@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TVTracker</string>
+
+    <!-- Navigation -->
+    <string name="nav_movies">الأفلام</string>
+    <string name="nav_tv">المسلسلات</string>
+    <string name="nav_profile">الحساب</string>
+
+    <!-- Auth -->
+    <string name="login">تسجيل الدخول</string>
+    <string name="register">إنشاء حساب</string>
+    <string name="username">اسم المستخدم</string>
+    <string name="password">كلمة المرور</string>
+    <string name="login_title">مرحباً بعودتك</string>
+    <string name="register_title">حساب جديد</string>
+
+    <!-- Common -->
+    <string name="save">حفظ</string>
+    <string name="cancel">إلغاء</string>
+    <string name="delete">حذف</string>
+    <string name="search">بحث</string>
+    <string name="loading">جار التحميل…</string>
+    <string name="error_generic">حدث خطأ، حاول مرة أخرى</string>
+    <string name="offline">لا يوجد اتصال بالإنترنت</string>
+
+    <!-- Browse -->
+    <string name="trending_movies">الأفلام الرائجة</string>
+    <string name="trending_tv">المسلسلات الرائجة</string>
+    <string name="search_results">نتائج البحث</string>
+    <string name="no_results">لا توجد نتائج</string>
+
+    <!-- Details -->
+    <string name="rating">التقييم</string>
+    <string name="watch_later">المشاهدة لاحقاً</string>
+    <string name="add_to_list">إضافة إلى قائمة</string>
+    <string name="cast">الممثلون</string>
+    <string name="seasons">المواسم</string>
+    <string name="similar">محتوى مشابه</string>
+    <string name="where_to_watch">أين تشاهد</string>
+
+    <!-- Profile -->
+    <string name="rated">تم تقييمها</string>
+    <string name="watch_later_list">المشاهدة لاحقاً</string>
+    <string name="lists">القوائم</string>
+    <string name="badges">الشارات</string>
+    <string name="notifications">الإشعارات</string>
+    <string name="settings">الإعدادات</string>
+    <string name="logout">تسجيل الخروج</string>
+</resources>

@@ -1,0 +1,4 @@
+Build should be ready. Key fixes:
+1. fetchListPosters() now uses for loop instead of mapNotNull (suspend function issue fixed)
+2. fetchListPosters() triggers when customLists data is actually available (not fixed delay)
+3. Better rate limiting with 400ms spacing
