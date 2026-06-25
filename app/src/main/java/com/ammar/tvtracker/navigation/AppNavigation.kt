@@ -1,6 +1,7 @@
 package com.ammar.tvtracker.navigation
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -14,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.ammar.tvtracker.core.ui.theme.CinematiqueColors
 
 data class BottomNavItem(
     val label: String,
@@ -22,9 +24,9 @@ data class BottomNavItem(
 )
 
 val bottomNavItems = listOf(
-    BottomNavItem("تصفح", Icons.Default.Home, Routes.BROWSE),
-    BottomNavItem("بحث", Icons.Default.Search, Routes.SEARCH),
-    BottomNavItem("الملف الشخصي", Icons.Default.Person, Routes.PROFILE),
+    BottomNavItem("\u062A\u0635\u0641\u062D", Icons.Default.Home, Routes.BROWSE),
+    BottomNavItem("\u0628\u062D\u062B", Icons.Default.Search, Routes.SEARCH),
+    BottomNavItem("\u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A", Icons.Default.Person, Routes.PROFILE),
 )
 
 @Composable
@@ -40,7 +42,7 @@ fun AppScaffold(
         bottomBar = {
             AnimatedVisibility(visible = showBottomBar) {
                 NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = CinematiqueColors.CosmicBlack,
                     tonalElevation = 0.dp,
                 ) {
                     bottomNavItems.forEach { item ->
@@ -57,19 +59,24 @@ fun AppScaffold(
                             icon = { Icon(item.icon, contentDescription = item.label) },
                             label = { Text(item.label) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedIconColor = CinematiqueColors.ActiveAccent,
+                                selectedTextColor = CinematiqueColors.ActiveAccent,
+                                indicatorColor = CinematiqueColors.ActiveAccent.copy(alpha = 0.05f),
+                                unselectedIconColor = CinematiqueColors.SlateSilver,
+                                unselectedTextColor = CinematiqueColors.SlateSilver,
                             ),
                         )
                     }
                 }
             }
         },
+        containerColor = CinematiqueColors.CosmicBlack,
     ) { padding ->
-        Box(modifier = Modifier.padding(padding)) {
+        Box(
+            modifier = Modifier
+                .padding(padding)
+                .background(CinematiqueColors.CosmicBlack),
+        ) {
             NavGraph(
                 navController = navController,
                 isLoggedIn = isLoggedIn,

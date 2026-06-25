@@ -1,4 +1,4 @@
-package com.ammar.tvtracker.listdetail
+﻿package com.ammar.tvtracker.listdetail
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -44,6 +44,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.ammar.tvtracker.core.database.entity.ItemKey
 import com.ammar.tvtracker.core.ui.theme.StarIcon
+import com.ammar.tvtracker.core.ui.theme.CinematiqueColors
+import com.ammar.tvtracker.core.ui.theme.CinematiqueSpacing
 import com.ammar.tvtracker.listdetail.ListDetailRepository.PickerItem
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,13 +78,13 @@ fun ListDetailScreen(
                 showRenameDialog = false
                 viewModel.clearError()
             },
-            title = { Text("إعادة تسمية القائمة") },
+            title = { Text("ط¥ط¹ط§ط¯ط© طھط³ظ…ظٹط© ط§ظ„ظ‚ط§ط¦ظ…ط©") },
             text = {
                 Column {
                     OutlinedTextField(
                         value = renameText,
                         onValueChange = { renameText = it },
-                        label = { Text("الاسم") },
+                        label = { Text("ط§ظ„ط§ط³ظ…") },
                         singleLine = true,
                         isError = errorMessage != null,
                     )
@@ -90,7 +92,7 @@ fun ListDetailScreen(
                         Text(
                             text = errorMessage,
                             color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyLarge,
                         )
                     }
                 }
@@ -100,13 +102,13 @@ fun ListDetailScreen(
                     if (renameText.isNotBlank()) {
                         viewModel.renameList(renameText.trim())
                     }
-                }) { Text("حفظ") }
+                }) { Text("ط­ظپط¸") }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showRenameDialog = false
                     viewModel.clearError()
-                }) { Text("إلغاء") }
+                }) { Text("ط¥ظ„ط؛ط§ط،") }
             },
         )
     }
@@ -128,16 +130,16 @@ fun ListDetailScreen(
     if (deleteConfirm != null) {
         AlertDialog(
             onDismissRequest = { deleteConfirm = null },
-            title = { Text("حذف العنصر") },
-            text = { Text("هل أنت متأكد من حذف هذا العنصر؟") },
+            title = { Text("ط­ط°ظپ ط§ظ„ط¹ظ†طµط±") },
+            text = { Text("ظ‡ظ„ ط£ظ†طھ ظ…طھط£ظƒط¯ ظ…ظ† ط­ط°ظپ ظ‡ط°ط§ ط§ظ„ط¹ظ†طµط±طں") },
             confirmButton = {
                 TextButton(onClick = {
                     deleteConfirm?.toIntOrNull()?.let { viewModel.removeItem(it) }
                     deleteConfirm = null
-                }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+                }) { Text("ط­ط°ظپ", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteConfirm = null }) { Text("إلغاء") }
+                TextButton(onClick = { deleteConfirm = null }) { Text("ط¥ظ„ط؛ط§ط،") }
             },
         )
     }
@@ -164,36 +166,36 @@ fun ListDetailScreen(
                 title = {
                     Column {
                         Text(
-                            text = state.list?.name ?: "القائمة",
+                            text = state.list?.name ?: "ط§ظ„ظ‚ط§ط¦ظ…ط©",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                         )
                         if (state.list != null) {
                             val count = state.items.size
                             Text(
-                                text = "${state.list!!.viewType} — ${state.list!!.contentType} — $count عنصر",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = "${state.list!!.viewType} â€” ${state.list!!.contentType} â€” $count ط¹ظ†طµط±",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = CinematiqueColors.SlateSilver,
                             )
                         }
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "عودة")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "ط¹ظˆط¯ط©")
                     }
                 },
                 actions = {
                     IconButton(onClick = {
                         renameText = state.list?.name ?: ""
                         showRenameDialog = true
-                    }) { Icon(Icons.Default.Edit, contentDescription = "إعادة تسمية") }
+                    }) { Icon(Icons.Default.Edit, contentDescription = "ط¥ط¹ط§ط¯ط© طھط³ظ…ظٹط©") }
                     IconButton(onClick = { showDetailsEditor = true }) {
-                        Icon(Icons.Default.Tune, contentDescription = "تعديل التفاصيل")
+                        Icon(Icons.Default.Tune, contentDescription = "طھط¹ط¯ظٹظ„ ط§ظ„طھظپط§طµظٹظ„")
                     }
                     IconButton(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Default.Add, contentDescription = "إضافة عنصر")
+                        Icon(Icons.Default.Add, contentDescription = "ط¥ط¶ط§ظپط© ط¹ظ†طµط±")
                     }
                 },
             )
@@ -214,15 +216,15 @@ fun ListDetailScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = "لا توجد عناصر في هذه القائمة",
+                            text = "ظ„ط§ طھظˆط¬ط¯ ط¹ظ†ط§طµط± ظپظٹ ظ‡ط°ظ‡ ط§ظ„ظ‚ط§ط¦ظ…ط©",
                             style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = CinematiqueColors.SlateSilver,
                         )
                         Spacer(Modifier.height(8.dp))
                         FilledTonalButton(onClick = { showAddDialog = true }) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("إضافة عناصر")
+                            Text("ط¥ط¶ط§ظپط© ط¹ظ†ط§طµط±")
                         }
                     }
                 }
@@ -333,7 +335,7 @@ fun ListDetailScreen(
     }
 }
 
-// ── Rating Dialog ──────────────────────────────────────────────────────────
+// â”€â”€ Rating Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun FavoritePopup(
@@ -356,7 +358,7 @@ private fun FavoritePopup(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = CinematiqueColors.ElevatedSlate),
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
@@ -364,7 +366,7 @@ private fun FavoritePopup(
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "إغلاق", modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Close, contentDescription = "ط¥ط؛ظ„ط§ظ‚", modifier = Modifier.size(20.dp))
                     }
                 }
 
@@ -372,8 +374,8 @@ private fun FavoritePopup(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 ) {
-                    ToggleButton(selected = reviewed, icon = Icons.Default.CheckCircle, label = "شاهدته") { reviewed = !reviewed; if (!reviewed) dateText = "" }
-                    ToggleButton(selected = liked, icon = Icons.Default.Favorite, label = "أعجبني") { liked = !liked }
+                    ToggleButton(selected = reviewed, icon = Icons.Default.CheckCircle, label = "ط´ط§ظ‡ط¯طھظ‡") { reviewed = !reviewed; if (!reviewed) dateText = "" }
+                    ToggleButton(selected = liked, icon = Icons.Default.Favorite, label = "ط£ط¹ط¬ط¨ظ†ظٹ") { liked = !liked }
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -384,20 +386,20 @@ private fun FavoritePopup(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Default.DateRange, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                        Text("تاريخ المشاهدة", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.Default.DateRange, contentDescription = null, tint = CinematiqueColors.SlateSilver, modifier = Modifier.size(16.dp))
+                        Text("طھط§ط±ظٹط® ط§ظ„ظ…ط´ط§ظ‡ط¯ط©", style = MaterialTheme.typography.bodyLarge, color = CinematiqueColors.SlateSilver)
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick = {
                             val now = java.util.Date()
                             dateText = dateFormat.format(now)
                         }) {
-                            Text(dateText.ifEmpty { "اليوم" }, style = MaterialTheme.typography.bodySmall)
+                            Text(dateText.ifEmpty { "ط§ظ„ظٹظˆظ…" }, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
 
-                Text("تقييمك", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("طھظ‚ظٹظٹظ…ظƒ", style = MaterialTheme.typography.bodyLarge, color = CinematiqueColors.SlateSilver)
                 Spacer(Modifier.height(4.dp))
 
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -432,8 +434,8 @@ private fun FavoritePopup(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "${String.format(java.util.Locale.US, "%.1f", rating)} / 10",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = CinematiqueColors.ActiveAccent,
                 )
 
                 Spacer(Modifier.height(12.dp))
@@ -441,7 +443,7 @@ private fun FavoritePopup(
                 OutlinedTextField(
                     value = reviewText,
                     onValueChange = { reviewText = it },
-                    label = { Text("اكتب مراجعتك هنا (اختياري)...") },
+                    label = { Text("ط§ظƒطھط¨ ظ…ط±ط§ط¬ط¹طھظƒ ظ‡ظ†ط§ (ط§ط®طھظٹط§ط±ظٹ)...") },
                     modifier = Modifier.fillMaxWidth().height(100.dp),
                     shape = RoundedCornerShape(12.dp),
                 )
@@ -459,13 +461,13 @@ private fun FavoritePopup(
                         ) {
                             Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("حذف")
+                            Text("ط­ط°ظپ")
                         }
                     }
                     Button(onClick = { onSave(rating, liked, reviewText.ifBlank { null }, dateText.ifBlank { null }) }) {
                         Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("حفظ التغييرات")
+                        Text("ط­ظپط¸ ط§ظ„طھط؛ظٹظٹط±ط§طھ")
                     }
                 }
             }
@@ -478,7 +480,7 @@ private fun ToggleButton(selected: Boolean, icon: ImageVector, label: String, on
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        color = if (selected) CinematiqueColors.ActiveAccent.copy(alpha = 0.15f) else CinematiqueColors.InteractiveGray,
         border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
@@ -494,7 +496,7 @@ private fun ToggleButton(selected: Boolean, icon: ImageVector, label: String, on
 
 
 
-// ── Card View ──────────────────────────────────────────────────────────────
+// â”€â”€ Card View â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun ListItemCard(
@@ -516,7 +518,7 @@ private fun ListItemCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+            containerColor = CinematiqueColors.SmokedGlass,
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
@@ -568,14 +570,14 @@ private fun ListItemCard(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                            .background(CinematiqueColors.InteractiveGray),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             if (item.mediaType == "character") Icons.Default.Person else Icons.Default.Movie,
                             contentDescription = null,
                             modifier = Modifier.size(32.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            tint = CinematiqueColors.SlateSilver.copy(alpha = 0.4f),
                         )
                     }
                 }
@@ -583,33 +585,33 @@ private fun ListItemCard(
                 // Actions menu overlay
                 Box(modifier = Modifier.align(Alignment.TopEnd)) {
                     IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "خيارات", tint = Color.White)
+                        Icon(Icons.Default.MoreVert, contentDescription = "ط®ظٹط§ط±ط§طھ", tint = Color.White)
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         if (onMoveUp != null) {
                             DropdownMenuItem(
-                                text = { Text("نقل للأعلى") },
+                                text = { Text("ظ†ظ‚ظ„ ظ„ظ„ط£ط¹ظ„ظ‰") },
                                 onClick = { showMenu = false; onMoveUp() },
                                 leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, contentDescription = null) },
                             )
                         }
                         if (onMoveDown != null) {
                             DropdownMenuItem(
-                                text = { Text("نقل للأسفل") },
+                                text = { Text("ظ†ظ‚ظ„ ظ„ظ„ط£ط³ظپظ„") },
                                 onClick = { showMenu = false; onMoveDown() },
                                 leadingIcon = { Icon(Icons.Default.KeyboardArrowDown, contentDescription = null) },
                             )
                         }
                         if (onChangePoster != null) {
                             DropdownMenuItem(
-                                text = { Text("تغيير البوستر") },
+                                text = { Text("طھط؛ظٹظٹط± ط§ظ„ط¨ظˆط³طھط±") },
                                 onClick = { showMenu = false; onChangePoster() },
                                 leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
                             )
                         }
                         if (onChangeSecondaryPoster != null) {
                             DropdownMenuItem(
-                                text = { Text("تغيير البوستر الإضافي") },
+                                text = { Text("طھط؛ظٹظٹط± ط§ظ„ط¨ظˆط³طھط± ط§ظ„ط¥ط¶ط§ظپظٹ") },
                                 onClick = { showMenu = false; onChangeSecondaryPoster() },
                                 leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
                             )
@@ -618,7 +620,7 @@ private fun ListItemCard(
                             HorizontalDivider()
                         }
                         DropdownMenuItem(
-                            text = { Text("حذف", color = MaterialTheme.colorScheme.error) },
+                            text = { Text("ط­ط°ظپ", color = MaterialTheme.colorScheme.error) },
                             onClick = { showMenu = false; onDelete() },
                             leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                         )
@@ -637,7 +639,7 @@ private fun ListItemCard(
                     Text(
                         text = item.seriesName,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = CinematiqueColors.ActiveAccent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -667,9 +669,9 @@ private fun ListItemCard(
 
                     if (hasWorkName) {
                         Text(
-                            text = "في ${item.workName}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = "ظپظٹ ${item.workName}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = CinematiqueColors.SlateSilver,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -682,7 +684,7 @@ private fun ListItemCard(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = CinematiqueColors.ActiveAccent,
                         )
                     }
                 } else if (config.title && item.title.isNotEmpty()) {
@@ -712,7 +714,7 @@ private fun ListItemCard(
                             text = epLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = CinematiqueColors.SlateSilver,
                         )
                     }
                 }
@@ -720,9 +722,9 @@ private fun ListItemCard(
                 // Season number only
                 if (item.mediaType == "season" && config.seasonNumber && item.seasonNumber != null) {
                     Text(
-                        text = "الموسم ${item.seasonNumber}",
+                        text = "ط§ظ„ظ…ظˆط³ظ… ${item.seasonNumber}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = CinematiqueColors.SlateSilver,
                     )
                 }
 
@@ -739,8 +741,8 @@ private fun ListItemCard(
                 if (config.summary && !item.overview.isNullOrEmpty()) {
                     Text(
                         text = item.overview.take(100) + if (item.overview.length > 100) "..." else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = CinematiqueColors.SlateSilver.copy(alpha = 0.8f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -760,7 +762,7 @@ private fun ListItemCard(
     }
 }
 
-// ── List View ──────────────────────────────────────────────────────────────
+// â”€â”€ List View â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun ListItemRow(
@@ -782,7 +784,7 @@ private fun ListItemRow(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+            containerColor = CinematiqueColors.SmokedGlass,
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
@@ -833,14 +835,14 @@ private fun ListItemRow(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                            .background(CinematiqueColors.InteractiveGray),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             if (item.mediaType == "character") Icons.Default.Person else Icons.Default.Movie,
                             contentDescription = null,
                             modifier = Modifier.size(28.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            tint = CinematiqueColors.SlateSilver.copy(alpha = 0.4f),
                         )
                     }
                 }
@@ -858,7 +860,7 @@ private fun ListItemRow(
                     Text(
                         text = item.seriesName,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = CinematiqueColors.ActiveAccent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -886,11 +888,11 @@ private fun ListItemRow(
                     }
 
                     if (hasWorkName) {
-                        Text(text = "في ${item.workName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(text = "ظپظٹ ${item.workName}", style = MaterialTheme.typography.bodyLarge, color = CinematiqueColors.SlateSilver, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     if (hasActorName && hasCharName) {
-                        Text(text = item.actorName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
+                        Text(text = item.actorName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = CinematiqueColors.ActiveAccent)
                     }
                 } else if (config.title && item.title.isNotEmpty()) {
                     Text(
@@ -914,11 +916,11 @@ private fun ListItemRow(
                         if (config.episodeNumber && item.episodeNumber != null) append("E${"%02d".format(item.episodeNumber)}")
                     }
                     if (epLabel.isNotEmpty()) {
-                        Text(text = epLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(text = epLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = CinematiqueColors.SlateSilver)
                     }
                 }
                 if (item.mediaType == "season" && config.seasonNumber && item.seasonNumber != null) {
-                    Text(text = "الموسم ${item.seasonNumber}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text = "ط§ظ„ظ…ظˆط³ظ… ${item.seasonNumber}", style = MaterialTheme.typography.labelSmall, color = CinematiqueColors.SlateSilver)
                 }
 
                 // Web-style personal rating badge
@@ -933,8 +935,8 @@ private fun ListItemRow(
                 if (config.summary && !item.overview.isNullOrEmpty()) {
                     Text(
                         text = item.overview.take(120) + if (item.overview.length > 120) "..." else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = CinematiqueColors.SlateSilver.copy(alpha = 0.8f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -948,33 +950,33 @@ private fun ListItemRow(
             // Actions button
             Box(modifier = Modifier.align(Alignment.CenterVertically)) {
                 IconButton(onClick = { showMenu = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "خيارات")
+                    Icon(Icons.Default.MoreVert, contentDescription = "ط®ظٹط§ط±ط§طھ")
                 }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     if (onMoveUp != null) {
                         DropdownMenuItem(
-                            text = { Text("نقل للأعلى") },
+                            text = { Text("ظ†ظ‚ظ„ ظ„ظ„ط£ط¹ظ„ظ‰") },
                             onClick = { showMenu = false; onMoveUp() },
                             leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, contentDescription = null) },
                         )
                     }
                     if (onMoveDown != null) {
                         DropdownMenuItem(
-                            text = { Text("نقل للأسفل") },
+                            text = { Text("ظ†ظ‚ظ„ ظ„ظ„ط£ط³ظپظ„") },
                             onClick = { showMenu = false; onMoveDown() },
                             leadingIcon = { Icon(Icons.Default.KeyboardArrowDown, contentDescription = null) },
                         )
                     }
                     if (onChangePoster != null) {
                         DropdownMenuItem(
-                            text = { Text("تغيير البوستر") },
+                            text = { Text("طھط؛ظٹظٹط± ط§ظ„ط¨ظˆط³طھط±") },
                             onClick = { showMenu = false; onChangePoster() },
                             leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
                         )
                     }
                     if (onChangeSecondaryPoster != null) {
                         DropdownMenuItem(
-                            text = { Text("تغيير البوستر الإضافي") },
+                            text = { Text("طھط؛ظٹظٹط± ط§ظ„ط¨ظˆط³طھط± ط§ظ„ط¥ط¶ط§ظپظٹ") },
                             onClick = { showMenu = false; onChangeSecondaryPoster() },
                             leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
                         )
@@ -983,7 +985,7 @@ private fun ListItemRow(
                         HorizontalDivider()
                     }
                     DropdownMenuItem(
-                        text = { Text("حذف", color = MaterialTheme.colorScheme.error) },
+                        text = { Text("ط­ط°ظپ", color = MaterialTheme.colorScheme.error) },
                         onClick = { showMenu = false; onDelete() },
                         leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                     )
@@ -993,7 +995,7 @@ private fun ListItemRow(
     }
 }
 
-// ── Personal Rating Badge (web-style: stars + heart + review) ─────────────
+// â”€â”€ Personal Rating Badge (web-style: stars + heart + review) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun PersonalRatingBadge(
@@ -1001,7 +1003,7 @@ private fun PersonalRatingBadge(
     isLiked: Boolean,
     review: String?,
 ) {
-    // Normalize 10-scale → 5-scale for star rendering
+    // Normalize 10-scale â†’ 5-scale for star rendering
     val ratingOn5 = rating / 2f
     Column(
         modifier = Modifier
@@ -1013,7 +1015,7 @@ private fun PersonalRatingBadge(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            // Heart icon (if liked) — shown before stars like web's order:-1
+            // Heart icon (if liked) â€” shown before stars like web's order:-1
             if (isLiked) {
                 Icon(
                     imageVector = Icons.Default.Favorite,
@@ -1023,7 +1025,7 @@ private fun PersonalRatingBadge(
                 )
             }
 
-            // Stars — 5 stars with quarter-step precision
+            // Stars â€” 5 stars with quarter-step precision
             Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 for (i in 1..5) {
                     val fill = (ratingOn5 - (i - 1)).coerceIn(0f, 1f)
@@ -1040,7 +1042,7 @@ private fun PersonalRatingBadge(
             Text(
                 text = review,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = CinematiqueColors.SlateSilver.copy(alpha = 0.7f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1048,7 +1050,7 @@ private fun PersonalRatingBadge(
     }
 }
 
-// ── Genres Chips ────────────────────────────────────────────────────────────
+// â”€â”€ Genres Chips â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun GenresChips(genres: List<String>) {
@@ -1059,13 +1061,13 @@ private fun GenresChips(genres: List<String>) {
         genres.take(3).forEach { genre ->
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                color = CinematiqueColors.ActiveAccent.copy(alpha = 0.15f),
                 tonalElevation = 0.dp,
             ) {
                 Text(
                     text = genre,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = CinematiqueColors.ActiveAccent,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     maxLines = 1,
                 )
@@ -1075,13 +1077,13 @@ private fun GenresChips(genres: List<String>) {
             Text(
                 text = "+${genres.size - 3}",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                color = CinematiqueColors.SlateSilver.copy(alpha = 0.6f),
             )
         }
     }
 }
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
+// â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 private fun hasCardInfo(item: ListItemData, config: DetailsConfig, ratingData: PersonalRatingData?): Boolean {
     if (config.showSeriesName && item.seriesName != null && item.mediaType == "episode") return true
@@ -1116,7 +1118,7 @@ private fun hasAnyStat(item: ListItemData, config: DetailsConfig): Boolean {
     return false
 }
 
-// ── Stats Bar ──────────────────────────────────────────────────────────────
+// â”€â”€ Stats Bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun StatsBar(item: ListItemData, config: DetailsConfig, index: Int) {
@@ -1131,7 +1133,7 @@ private fun StatsBar(item: ListItemData, config: DetailsConfig, index: Int) {
     if (config.rating && item.voteAverage != null) {
         stats.add(StatItem(
             label = "%.1f".format(item.voteAverage),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = CinematiqueColors.SlateSilver,
             icon = null,
             starFill = (item.voteAverage / 10f).toFloat().coerceIn(0f, 1f),
         ))
@@ -1163,23 +1165,23 @@ private fun StatsBar(item: ListItemData, config: DetailsConfig, index: Int) {
             else -> null
         }
         if (dur != null) {
-            stats.add(StatItem("$dur د", Color(0xFF4DD0E1), Icons.Default.Timer))
+            stats.add(StatItem("$dur ط¯", Color(0xFF4DD0E1), Icons.Default.Timer))
         }
     }
 
     // Episode count (for tv characters, like website)
     if (item.mediaType == "character" && config.duration && item.workMediaType != "movie" && item.episodeCount != null) {
-        stats.add(StatItem("${item.episodeCount} حلقة", Color(0xFF4DD0E1), Icons.AutoMirrored.Filled.List))
+        stats.add(StatItem("${item.episodeCount} ط­ظ„ظ‚ط©", Color(0xFF4DD0E1), Icons.AutoMirrored.Filled.List))
     }
 
     // Episode count (for tv)
     if (config.episodeCount && item.episodeCount != null && (item.mediaType == "tv" || item.mediaType == "season")) {
-        stats.add(StatItem("${item.episodeCount} حلقة", Color(0xFFCE93D8), Icons.AutoMirrored.Filled.List))
+        stats.add(StatItem("${item.episodeCount} ط­ظ„ظ‚ط©", Color(0xFFCE93D8), Icons.AutoMirrored.Filled.List))
     }
 
     // Season count
     if (config.seasonCount && item.seasonCount != null && item.mediaType == "tv") {
-        stats.add(StatItem("${item.seasonCount} موسم", Color(0xFFCE93D8), Icons.Default.Layers))
+        stats.add(StatItem("${item.seasonCount} ظ…ظˆط³ظ…", Color(0xFFCE93D8), Icons.Default.Layers))
     }
 
     // Network
@@ -1189,7 +1191,7 @@ private fun StatsBar(item: ListItemData, config: DetailsConfig, index: Int) {
 
     if (stats.isEmpty()) return
 
-    // Layout: like web's series-stats grid — 2 columns, first item spans full if odd count
+    // Layout: like web's series-stats grid â€” 2 columns, first item spans full if odd count
     val columns = if (stats.size == 1) 1 else 2
 
     Column(
@@ -1234,7 +1236,7 @@ private fun StatChip(stat: StatItem, modifier: Modifier = Modifier, fullWidth: B
     Surface(
         modifier = modifier then if (fullWidth) Modifier.fillMaxWidth() else Modifier,
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+        color = CinematiqueColors.InteractiveGray,
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -1267,7 +1269,7 @@ private fun StatChip(stat: StatItem, modifier: Modifier = Modifier, fullWidth: B
                 text = stat.label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = CinematiqueColors.SlateSilver,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1275,7 +1277,7 @@ private fun StatChip(stat: StatItem, modifier: Modifier = Modifier, fullWidth: B
     }
 }
 
-// ── Skeleton Loading ────────────────────────────────────────────────────────
+// â”€â”€ Skeleton Loading â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun ListDetailSkeleton(viewType: String) {
@@ -1307,13 +1309,13 @@ private fun ShimmerCard() {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+        colors = CardDefaults.cardColors(containerColor = CinematiqueColors.SmokedGlass),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                .background(CinematiqueColors.SmokedGlass),
         )
         Column(modifier = Modifier.padding(8.dp)) {
             Box(
@@ -1321,7 +1323,7 @@ private fun ShimmerCard() {
                     .fillMaxWidth(0.7f)
                     .height(14.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                    .background(CinematiqueColors.SmokedGlass),
             )
             Spacer(Modifier.height(6.dp))
             Box(
@@ -1329,7 +1331,7 @@ private fun ShimmerCard() {
                     .fillMaxWidth(0.4f)
                     .height(12.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                    .background(CinematiqueColors.SmokedGlass),
             )
         }
     }
@@ -1340,14 +1342,14 @@ private fun ShimmerRow() {
     Card(
         modifier = Modifier.fillMaxWidth().height(120.dp),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+        colors = CardDefaults.cardColors(containerColor = CinematiqueColors.SmokedGlass),
     ) {
         Row {
             Box(
                 modifier = Modifier
                     .width(90.dp)
                     .fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                    .background(CinematiqueColors.SmokedGlass),
             )
             Column(
                 modifier = Modifier.weight(1f).padding(10.dp),
@@ -1358,21 +1360,21 @@ private fun ShimmerRow() {
                         .fillMaxWidth(0.6f)
                         .height(14.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                        .background(CinematiqueColors.SmokedGlass),
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.3f)
                         .height(12.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                        .background(CinematiqueColors.SmokedGlass),
                 )
             }
         }
     }
 }
 
-// ── Add Item Sheet ──────────────────────────────────────────────────────────
+// â”€â”€ Add Item Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun AddItemSheet(
@@ -1399,12 +1401,12 @@ private fun AddItemSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (searchState.pickerStep != null) {
                     IconButton(onClick = { viewModel.closePicker() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "ط±ط¬ظˆط¹")
                     }
                 }
                 Text(
-                    text = searchState.pickerTitle ?: "بحث وإضافة",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = searchState.pickerTitle ?: "ط¨ط­ط« ظˆط¥ط¶ط§ظپط©",
+                    style = MaterialTheme.typography.titleLarge,
                 )
             }
         },
@@ -1415,7 +1417,7 @@ private fun AddItemSheet(
                     .heightIn(max = 480.dp),
             ) {
                 if (searchState.pickerStep != null) {
-                    // ── Picker view ──
+                    // â”€â”€ Picker view â”€â”€
                     if (searchState.isLoadingPicker) {
                         Box(
                             modifier = Modifier.fillMaxWidth().padding(32.dp),
@@ -1423,9 +1425,9 @@ private fun AddItemSheet(
                         ) { CircularProgressIndicator() }
                     } else if (searchState.pickerItems.isEmpty()) {
                         Text(
-                            text = "لا توجد عناصر",
+                            text = "ظ„ط§ طھظˆط¬ط¯ ط¹ظ†ط§طµط±",
                             modifier = Modifier.padding(16.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = CinematiqueColors.SlateSilver,
                         )
                     } else {
                         LazyColumn(
@@ -1452,7 +1454,7 @@ private fun AddItemSheet(
                                 Surface(
                                     onClick = onClick,
                                     shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                    color = CinematiqueColors.SmokedGlass,
                                 ) {
                                     Text(
                                         text = item.label,
@@ -1466,16 +1468,16 @@ private fun AddItemSheet(
                         }
                     }
                 } else {
-                    // ── Search view ──
+                    // â”€â”€ Search view â”€â”€
                     OutlinedTextField(
                         value = searchState.query,
                         onValueChange = { viewModel.search(it) },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text(if (ct.contains("character")) "ابحث عن ممثل..." else "ابحث عن مسلسل أو فيلم...") },
+                        placeholder = { Text(if (ct.contains("character")) "ط§ط¨ط­ط« ط¹ظ† ظ…ظ…ط«ظ„..." else "ط§ط¨ط­ط« ط¹ظ† ظ…ط³ظ„ط³ظ„ ط£ظˆ ظپظٹظ„ظ…...") },
                         singleLine = true,
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         trailingIcon = if (searchState.query.isNotEmpty()) {
-                            { IconButton(onClick = { viewModel.resetSearch() }) { Icon(Icons.Default.Clear, contentDescription = "مسح") } }
+                            { IconButton(onClick = { viewModel.resetSearch() }) { Icon(Icons.Default.Clear, contentDescription = "ظ…ط³ط­") } }
                         } else null,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -1489,9 +1491,9 @@ private fun AddItemSheet(
                         }
                         searchState.query.isNotEmpty() && searchState.results.isEmpty() -> {
                             Text(
-                                text = "لا توجد نتائج",
+                                text = "ظ„ط§ طھظˆط¬ط¯ ظ†طھط§ط¦ط¬",
                                 modifier = Modifier.padding(16.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = CinematiqueColors.SlateSilver,
                             )
                         }
                         searchState.results.isNotEmpty() -> {
@@ -1522,10 +1524,10 @@ private fun AddItemSheet(
                         }
                         else -> {
                             Text(
-                                text = "ابحث عن مسلسل أو فيلم لإضافته إلى القائمة",
+                                text = "ط§ط¨ط­ط« ط¹ظ† ظ…ط³ظ„ط³ظ„ ط£ظˆ ظپظٹظ„ظ… ظ„ط¥ط¶ط§ظپطھظ‡ ط¥ظ„ظ‰ ط§ظ„ظ‚ط§ط¦ظ…ط©",
                                 modifier = Modifier.padding(16.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = CinematiqueColors.SlateSilver,
                             )
                         }
                     }
@@ -1541,7 +1543,7 @@ private fun SearchResultRow(item: SearchResultItem, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        color = CinematiqueColors.SmokedGlass,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(8.dp),
@@ -1552,7 +1554,7 @@ private fun SearchResultRow(item: SearchResultItem, onClick: () -> Unit) {
                 modifier = Modifier
                     .size(56.dp, 80.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(CinematiqueColors.InteractiveGray),
             ) {
                 if (posterUrl != null) {
                     AsyncImage(
@@ -1580,16 +1582,16 @@ private fun SearchResultRow(item: SearchResultItem, onClick: () -> Unit) {
                         Text(
                             text = item.year,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = CinematiqueColors.SlateSilver,
                         )
                     }
                     Surface(
                         shape = RoundedCornerShape(4.dp),
-                        color = if (item.mediaType == "movie") MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                        color = if (item.mediaType == "movie") CinematiqueColors.ActiveAccent.copy(alpha = 0.2f)
                                 else MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
                     ) {
                         Text(
-                            text = if (item.mediaType == "movie") "فيلم" else "مسلسل",
+                            text = if (item.mediaType == "movie") "ظپظٹظ„ظ…" else "ظ…ط³ظ„ط³ظ„",
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
@@ -1601,7 +1603,7 @@ private fun SearchResultRow(item: SearchResultItem, onClick: () -> Unit) {
     }
 }
 
-// ── Details Editor Dialog ──────────────────────────────────────────────────
+// â”€â”€ Details Editor Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun DetailsEditorDialog(
@@ -1625,7 +1627,7 @@ private fun DetailsEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تعديل التفاصيل المعروضة") },
+        title = { Text("طھط¹ط¯ظٹظ„ ط§ظ„طھظپط§طµظٹظ„ ط§ظ„ظ…ط¹ط±ظˆط¶ط©") },
         text = {
             Column(
                 modifier = Modifier
@@ -1633,35 +1635,35 @@ private fun DetailsEditorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                if (showFor("series season episode movie")) DetailToggle("العنوان", edited.title) { edited = edited.copy(title = it) }
-                if (showFor("series season episode movie")) DetailToggle("الملخص", edited.summary) { edited = edited.copy(summary = it) }
-                if (showFor("series season episode movie")) DetailToggle("التقييم العام", edited.rating) { edited = edited.copy(rating = it) }
-                if (showFor("series season episode movie")) DetailToggle("الجمهور", edited.audience) { edited = edited.copy(audience = it) }
-                if (showFor("episode character movie series season")) DetailToggle("المدة", edited.duration) { edited = edited.copy(duration = it) }
-                DetailToggle("تقييمي", edited.personalRating) { edited = edited.copy(personalRating = it) }
-                if (showFor("series season episode movie")) DetailToggle("التاريخ", edited.date) { edited = edited.copy(date = it) }
-                if (showFor("series movie")) DetailToggle("التصنيفات", edited.genres) { edited = edited.copy(genres = it) }
-                DetailToggle("الشبكة", edited.network) { edited = edited.copy(network = it) }
-                if (showFor("season series")) DetailToggle("عدد الحلقات", edited.episodeCount) { edited = edited.copy(episodeCount = it) }
-                if (showFor("series")) DetailToggle("عدد المواسم", edited.seasonCount) { edited = edited.copy(seasonCount = it) }
-                if (showFor("season")) DetailToggle("رقم الموسم", edited.seasonNumber) { edited = edited.copy(seasonNumber = it) }
-                if (showFor("episode")) DetailToggle("رقم الحلقة", edited.episodeNumber) { edited = edited.copy(episodeNumber = it) }
-                if (showFor("episode")) DetailToggle("اسم المسلسل", edited.showSeriesName) { edited = edited.copy(showSeriesName = it) }
-                if (showFor("season episode")) DetailToggle("صورة ثابتة (still)", edited.still) { edited = edited.copy(still = it) }
-                DetailToggle("الترتيب بالأرقام", edited.order) { edited = edited.copy(order = it) }
-                if (showFor("character")) DetailToggle("اسم الشخصية", edited.characterName) { edited = edited.copy(characterName = it) }
-                if (showFor("character")) DetailToggle("اسم العمل (الشخصية)", edited.characterWorkName) { edited = edited.copy(characterWorkName = it) }
-                if (showFor("character")) DetailToggle("اسم الممثل", edited.actorName) { edited = edited.copy(actorName = it) }
+                if (showFor("series season episode movie")) DetailToggle("ط§ظ„ط¹ظ†ظˆط§ظ†", edited.title) { edited = edited.copy(title = it) }
+                if (showFor("series season episode movie")) DetailToggle("ط§ظ„ظ…ظ„ط®طµ", edited.summary) { edited = edited.copy(summary = it) }
+                if (showFor("series season episode movie")) DetailToggle("ط§ظ„طھظ‚ظٹظٹظ… ط§ظ„ط¹ط§ظ…", edited.rating) { edited = edited.copy(rating = it) }
+                if (showFor("series season episode movie")) DetailToggle("ط§ظ„ط¬ظ…ظ‡ظˆط±", edited.audience) { edited = edited.copy(audience = it) }
+                if (showFor("episode character movie series season")) DetailToggle("ط§ظ„ظ…ط¯ط©", edited.duration) { edited = edited.copy(duration = it) }
+                DetailToggle("طھظ‚ظٹظٹظ…ظٹ", edited.personalRating) { edited = edited.copy(personalRating = it) }
+                if (showFor("series season episode movie")) DetailToggle("ط§ظ„طھط§ط±ظٹط®", edited.date) { edited = edited.copy(date = it) }
+                if (showFor("series movie")) DetailToggle("ط§ظ„طھطµظ†ظٹظپط§طھ", edited.genres) { edited = edited.copy(genres = it) }
+                DetailToggle("ط§ظ„ط´ط¨ظƒط©", edited.network) { edited = edited.copy(network = it) }
+                if (showFor("season series")) DetailToggle("ط¹ط¯ط¯ ط§ظ„ط­ظ„ظ‚ط§طھ", edited.episodeCount) { edited = edited.copy(episodeCount = it) }
+                if (showFor("series")) DetailToggle("ط¹ط¯ط¯ ط§ظ„ظ…ظˆط§ط³ظ…", edited.seasonCount) { edited = edited.copy(seasonCount = it) }
+                if (showFor("season")) DetailToggle("ط±ظ‚ظ… ط§ظ„ظ…ظˆط³ظ…", edited.seasonNumber) { edited = edited.copy(seasonNumber = it) }
+                if (showFor("episode")) DetailToggle("ط±ظ‚ظ… ط§ظ„ط­ظ„ظ‚ط©", edited.episodeNumber) { edited = edited.copy(episodeNumber = it) }
+                if (showFor("episode")) DetailToggle("ط§ط³ظ… ط§ظ„ظ…ط³ظ„ط³ظ„", edited.showSeriesName) { edited = edited.copy(showSeriesName = it) }
+                if (showFor("season episode")) DetailToggle("طµظˆط±ط© ط«ط§ط¨طھط© (still)", edited.still) { edited = edited.copy(still = it) }
+                DetailToggle("ط§ظ„طھط±طھظٹط¨ ط¨ط§ظ„ط£ط±ظ‚ط§ظ…", edited.order) { edited = edited.copy(order = it) }
+                if (showFor("character")) DetailToggle("ط§ط³ظ… ط§ظ„ط´ط®طµظٹط©", edited.characterName) { edited = edited.copy(characterName = it) }
+                if (showFor("character")) DetailToggle("ط§ط³ظ… ط§ظ„ط¹ظ…ظ„ (ط§ظ„ط´ط®طµظٹط©)", edited.characterWorkName) { edited = edited.copy(characterWorkName = it) }
+                if (showFor("character")) DetailToggle("ط§ط³ظ… ط§ظ„ظ…ظ…ط«ظ„", edited.actorName) { edited = edited.copy(actorName = it) }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 val json = buildJsonString(edited, currentJson)
                 onSave(json)
-            }) { Text("حفظ") }
+            }) { Text("ط­ظپط¸") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("إلغاء") }
+            TextButton(onClick = onDismiss) { Text("ط¥ظ„ط؛ط§ط،") }
         },
     )
 }
@@ -1680,14 +1682,14 @@ private fun DetailToggle(label: String, checked: Boolean, onToggle: (Boolean) ->
                 .size(22.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(
-                    if (checked) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surface,
+                    if (checked) CinematiqueColors.ActiveAccent
+                    else CinematiqueColors.ElevatedSlate,
                     RoundedCornerShape(4.dp),
                 )
                 .border(
                     1.5.dp,
-                    if (checked) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    if (checked) CinematiqueColors.ActiveAccent
+                    else CinematiqueColors.SlateSilver.copy(alpha = 0.5f),
                     RoundedCornerShape(4.dp),
                 ),
             contentAlignment = Alignment.Center,
@@ -1696,7 +1698,7 @@ private fun DetailToggle(label: String, checked: Boolean, onToggle: (Boolean) ->
                 Icon(
                     Icons.Default.Check,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
+                    tint = CinematiqueColors.CosmicBlack,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -1743,7 +1745,7 @@ private fun buildJsonString(config: DetailsConfig, existingJson: String = "{}"):
     }
 }
 
-// ── Poster Picker Dialog ────────────────────────────────────────────────────
+// â”€â”€ Poster Picker Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun PosterPickerDialog(
@@ -1763,7 +1765,7 @@ private fun PosterPickerDialog(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = CinematiqueColors.ElevatedSlate),
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1774,9 +1776,9 @@ private fun PosterPickerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("اختر البوستر الأساسي", style = MaterialTheme.typography.titleMedium)
+                    Text("ط§ط®طھط± ط§ظ„ط¨ظˆط³طھط± ط§ظ„ط£ط³ط§ط³ظٹ", style = MaterialTheme.typography.titleLarge)
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "إغلاق")
+                        Icon(Icons.Default.Close, contentDescription = "ط¥ط؛ظ„ط§ظ‚")
                     }
                 }
 
@@ -1787,7 +1789,7 @@ private fun PosterPickerDialog(
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("إزالة البوستر المخصص")
+                        Text("ط¥ط²ط§ظ„ط© ط§ظ„ط¨ظˆط³طھط± ط§ظ„ظ…ط®طµطµ")
                     }
                 }
 
@@ -1800,9 +1802,9 @@ private fun PosterPickerDialog(
                     ) { CircularProgressIndicator() }
                 } else if (posters.isEmpty()) {
                     Text(
-                        text = "لا توجد بوسترات بديلة",
+                        text = "ظ„ط§ طھظˆط¬ط¯ ط¨ظˆط³طھط±ط§طھ ط¨ط¯ظٹظ„ط©",
                         modifier = Modifier.padding(24.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = CinematiqueColors.SlateSilver,
                     )
                 } else {
                     LazyVerticalGrid(
@@ -1830,15 +1832,15 @@ private fun PosterPickerDialog(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .background(
-                                                MaterialTheme.colorScheme.primary,
+                                                CinematiqueColors.ActiveAccent,
                                                 shape = RoundedCornerShape(bottomStart = 8.dp),
                                             )
                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                     ) {
                                         Text(
-                                            "الحالي",
+                                            "ط§ظ„ط­ط§ظ„ظٹ",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            color = CinematiqueColors.CosmicBlack,
                                         )
                                     }
                                 }
@@ -1850,7 +1852,7 @@ private fun PosterPickerDialog(
                 if (showWorkPostersLink) {
                     Spacer(Modifier.height(12.dp))
                     TextButton(onClick = onLoadWorkPosters) {
-                        Text("هل تريد تحميل صور للعمل؟", color = MaterialTheme.colorScheme.primary)
+                        Text("ظ‡ظ„ طھط±ظٹط¯ طھط­ظ…ظٹظ„ طµظˆط± ظ„ظ„ط¹ظ…ظ„طں", color = CinematiqueColors.ActiveAccent)
                     }
                 }
 
@@ -1864,7 +1866,7 @@ private fun PosterPickerDialog(
                     singleLine = true,
                     trailingIcon = {
                         IconButton(onClick = onUploadImage) {
-                            Icon(Icons.Default.Upload, contentDescription = "رفع صورة من الجهاز")
+                            Icon(Icons.Default.Upload, contentDescription = "ط±ظپط¹ طµظˆط±ط© ظ…ظ† ط§ظ„ط¬ظ‡ط§ط²")
                         }
                     },
                 )
@@ -1874,14 +1876,14 @@ private fun PosterPickerDialog(
                     enabled = customUrl.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("تطبيق البوستر المخصص")
+                    Text("طھط·ط¨ظٹظ‚ ط§ظ„ط¨ظˆط³طھط± ط§ظ„ظ…ط®طµطµ")
                 }
             }
         }
     }
 }
 
-// ── Secondary Poster Picker Dialog ───────────────────────────────────────────
+// â”€â”€ Secondary Poster Picker Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun SecondaryPosterPickerDialog(
@@ -1897,7 +1899,7 @@ private fun SecondaryPosterPickerDialog(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = CinematiqueColors.ElevatedSlate),
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1908,9 +1910,9 @@ private fun SecondaryPosterPickerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("اختر البوستر الإضافي", style = MaterialTheme.typography.titleMedium)
+                    Text("ط§ط®طھط± ط§ظ„ط¨ظˆط³طھط± ط§ظ„ط¥ط¶ط§ظپظٹ", style = MaterialTheme.typography.titleLarge)
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "إغلاق")
+                        Icon(Icons.Default.Close, contentDescription = "ط¥ط؛ظ„ط§ظ‚")
                     }
                 }
 
@@ -1921,7 +1923,7 @@ private fun SecondaryPosterPickerDialog(
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("إزالة البوستر الإضافي")
+                        Text("ط¥ط²ط§ظ„ط© ط§ظ„ط¨ظˆط³طھط± ط§ظ„ط¥ط¶ط§ظپظٹ")
                     }
                 }
 
@@ -1934,9 +1936,9 @@ private fun SecondaryPosterPickerDialog(
                     ) { CircularProgressIndicator() }
                 } else if (posters.isEmpty()) {
                     Text(
-                        text = "لا توجد صور إضافية متوفرة",
+                        text = "ظ„ط§ طھظˆط¬ط¯ طµظˆط± ط¥ط¶ط§ظپظٹط© ظ…طھظˆظپط±ط©",
                         modifier = Modifier.padding(24.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = CinematiqueColors.SlateSilver,
                     )
                 } else {
                     LazyVerticalGrid(
@@ -1952,7 +1954,7 @@ private fun SecondaryPosterPickerDialog(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable { onSelect(url) }
-                                    .border(if (isCurrent) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(0.dp, Color.Transparent), RoundedCornerShape(8.dp)),
+                                    .border(if (isCurrent) BorderStroke(2.dp, CinematiqueColors.ActiveAccent) else BorderStroke(0.dp, Color.Transparent), RoundedCornerShape(8.dp)),
                             ) {
                                 AsyncImage(
                                     model = url,
@@ -1968,15 +1970,15 @@ private fun SecondaryPosterPickerDialog(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .background(
-                                                MaterialTheme.colorScheme.primary,
+                                                CinematiqueColors.ActiveAccent,
                                                 shape = RoundedCornerShape(bottomStart = 8.dp),
                                             )
                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                     ) {
                                         Text(
-                                            "الحالي",
+                                            "ط§ظ„ط­ط§ظ„ظٹ",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            color = CinematiqueColors.CosmicBlack,
                                         )
                                     }
                                 }
@@ -1988,3 +1990,6 @@ private fun SecondaryPosterPickerDialog(
         }
     }
 }
+
+
+

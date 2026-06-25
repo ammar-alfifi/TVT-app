@@ -2,18 +2,20 @@ package com.ammar.tvtracker.auth
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.ammar.tvtracker.core.ui.components.CinematiqueButton
+import com.ammar.tvtracker.core.ui.theme.CinematiqueColors
+import com.ammar.tvtracker.core.ui.theme.CinematiqueSpacing
 
 @Composable
 fun LoginScreen(
@@ -28,46 +30,54 @@ fun LoginScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 32.dp),
+            .background(CinematiqueColors.CosmicBlack)
+            .padding(horizontal = CinematiqueSpacing.xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
             text = "TVTracker",
             style = MaterialTheme.typography.displayLarge,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold,
+            color = CinematiqueColors.ActiveAccent,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(CinematiqueSpacing.sm))
         Text(
-            text = "تطبيق لتتبع وتقييم الأفلام والمسلسلات",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = "\u062A\u0637\u0628\u064A\u0642 \u0644\u062A\u062A\u0628\u0639 \u0648\u062A\u0642\u064A\u064A\u0645 \u0627\u0644\u0623\u0641\u0644\u0627\u0645 \u0648\u0627\u0644\u0645\u0633\u0644\u0633\u0644\u0627\u062A",
+            style = MaterialTheme.typography.bodyLarge,
+            color = CinematiqueColors.SlateSilver,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(48.dp))
         Text(
-            text = "مرحباً بعودتك",
+            text = "\u0645\u0631\u062D\u0628\u0627\u064B \u0628\u0639\u0648\u062F\u062A\u0643",
             style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = CinematiqueColors.ActiveAccent,
         )
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(CinematiqueSpacing.xl))
 
         OutlinedTextField(
             value = username,
             onValueChange = { username = it },
-            label = { Text("اسم المستخدم") },
+            label = { Text("\u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             enabled = !isLoading,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = CinematiqueColors.ActiveAccent,
+                unfocusedBorderColor = CinematiqueColors.GlassBorder,
+                focusedLabelColor = CinematiqueColors.ActiveAccent,
+                unfocusedLabelColor = CinematiqueColors.SlateSilver,
+                cursorColor = CinematiqueColors.ActiveAccent,
+                focusedTextColor = CinematiqueColors.ActiveAccent,
+                unfocusedTextColor = CinematiqueColors.ActiveAccent,
+            ),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(CinematiqueSpacing.md))
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("كلمة المرور") },
+            label = { Text("\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
@@ -76,37 +86,39 @@ fun LoginScreen(
                 imeAction = ImeAction.Done,
             ),
             enabled = !isLoading,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = CinematiqueColors.ActiveAccent,
+                unfocusedBorderColor = CinematiqueColors.GlassBorder,
+                focusedLabelColor = CinematiqueColors.ActiveAccent,
+                unfocusedLabelColor = CinematiqueColors.SlateSilver,
+                cursorColor = CinematiqueColors.ActiveAccent,
+                focusedTextColor = CinematiqueColors.ActiveAccent,
+                unfocusedTextColor = CinematiqueColors.ActiveAccent,
+            ),
         )
 
         if (error != null) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(CinematiqueSpacing.md))
             Text(
                 text = error,
                 color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
             )
         }
 
-        Spacer(Modifier.height(24.dp))
-        Button(
+        Spacer(Modifier.height(CinematiqueSpacing.xl))
+        CinematiqueButton(
+            text = "\u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062F\u062E\u0648\u0644",
             onClick = { onLogin(username.trim(), password) },
-            modifier = Modifier.fillMaxWidth().height(50.dp),
             enabled = username.isNotBlank() && password.isNotBlank() && !isLoading,
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-            } else {
-                Text("تسجيل الدخول", fontSize = 16.sp)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
+        )
+        Spacer(Modifier.height(CinematiqueSpacing.lg))
         TextButton(onClick = onSwitchToRegister) {
-            Text("ليس لديك حساب؟ إنشاء حساب جديد")
+            Text(
+                "\u0644\u064A\u0633 \u0644\u062F\u064A\u0643 \u062D\u0633\u0627\u0628\u061F \u0625\u0646\u0634\u0627\u0621 \u062D\u0633\u0627\u0628 \u062C\u062F\u064A\u062F",
+                color = CinematiqueColors.SlateSilver,
+            )
         }
     }
 }

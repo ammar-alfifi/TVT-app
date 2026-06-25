@@ -75,7 +75,11 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.compose.AsyncImage
 import coil3.toBitmap
-import com.ammar.tvtracker.core.ui.theme.Typography
+import com.ammar.tvtracker.core.ui.components.CastSection
+import com.ammar.tvtracker.core.ui.theme.CinematiqueColors
+import com.ammar.tvtracker.core.ui.theme.CinematiqueShapes
+import com.ammar.tvtracker.core.ui.theme.CinematiqueSpacing
+import com.ammar.tvtracker.core.ui.theme.CinematiqueTypography
 import com.ammar.tvtracker.core.ui.theme.StarIcon
 import kotlin.math.roundToInt
 import androidx.compose.ui.input.pointer.pointerInput
@@ -143,7 +147,7 @@ fun DetailsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
@@ -209,8 +213,8 @@ fun DetailsScreen(
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 16.dp, end = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(top = CinematiqueSpacing.lg, end = CinematiqueSpacing.lg),
+                    horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
                 ) {
                     FloatingActionButton(
                         onClick = { showRatingDialog = true },
@@ -288,14 +292,14 @@ private fun HeroSection(uiState: DetailsUiState, onBack: () -> Unit, onChangePos
             AsyncImage(
                 model = url,
                 contentDescription = null,
-                modifier = Modifier.fillMaxWidth().height(350.dp),
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 contentScale = ContentScale.Crop,
             )
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(350.dp)
+                .aspectRatio(16f / 9f)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(Color.Transparent, MaterialTheme.colorScheme.background),
@@ -305,7 +309,7 @@ private fun HeroSection(uiState: DetailsUiState, onBack: () -> Unit, onChangePos
         )
         IconButton(
             onClick = onBack,
-            modifier = Modifier.padding(top = 8.dp, start = 8.dp),
+            modifier = Modifier.padding(CinematiqueSpacing.sm),
         ) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = Color.White)
         }
@@ -314,19 +318,19 @@ private fun HeroSection(uiState: DetailsUiState, onBack: () -> Unit, onChangePos
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = CinematiqueSpacing.lg)
                 .align(Alignment.BottomCenter)
                 .offset(y = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.lg),
             verticalAlignment = Alignment.Bottom,
         ) {
-            Box(modifier = Modifier.width(140.dp).height(210.dp)) {
+            Box(modifier = Modifier.fillMaxWidth(0.3f).aspectRatio(2f / 3f)) {
                 AsyncImage(
                     model = uiState.posterUrl,
                     contentDescription = uiState.title,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(CinematiqueShapes.posterRadius))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .clickable(onClick = onChangePoster),
                     contentScale = ContentScale.Crop,
@@ -340,7 +344,7 @@ private fun HeroSection(uiState: DetailsUiState, onBack: () -> Unit, onChangePos
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.xs))
                 if (uiState.genres.isNotEmpty()) {
                     Text(
                         text = uiState.genres.joinToString(" · ") { it.name },
@@ -349,14 +353,16 @@ private fun HeroSection(uiState: DetailsUiState, onBack: () -> Unit, onChangePos
                         maxLines = 1,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.sm))
                 if (uiState.overview.isNotBlank()) {
+                    var expanded by remember { mutableStateOf(false) }
                     Text(
                         text = uiState.overview,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3,
+                        maxLines = if (expanded) Int.MAX_VALUE else 3,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { expanded = !expanded },
                     )
                 }
             }
@@ -370,8 +376,8 @@ private fun QuickStatsBar(uiState: DetailsUiState) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
     ) {
         val displayRating = uiState.normalizedRating ?: uiState.voteAverage
         StatChip(icon = Icons.Default.Star, value = String.format(Locale.US, "%.1f", displayRating))
@@ -427,8 +433,8 @@ private fun StatChip(icon: androidx.compose.ui.graphics.vector.ImageVector, valu
 @Composable
 private fun PlatformsRow(providers: List<DetailsRepository.ProviderItem>) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
     ) {
         items(providers) { provider ->
             Surface(
@@ -437,15 +443,15 @@ private fun PlatformsRow(providers: List<DetailsRepository.ProviderItem>) {
                 tonalElevation = 0.dp,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
                 ) {
                     provider.logoPath?.let { logo ->
                         AsyncImage(
                             model = logo,
                             contentDescription = provider.name,
-                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)),
+                            modifier = Modifier.size(CinematiqueSpacing.xxl).clip(RoundedCornerShape(CinematiqueShapes.metricRadius)),
                         )
                     }
                     Text(provider.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -459,8 +465,8 @@ private fun PlatformsRow(providers: List<DetailsRepository.ProviderItem>) {
 private fun ExternalLinksSection(uiState: DetailsUiState) {
     val uriHandler = LocalUriHandler.current
     Row(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
     ) {
         uiState.imdbId?.let { imdbId ->
             Surface(
@@ -468,7 +474,7 @@ private fun ExternalLinksSection(uiState: DetailsUiState) {
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
-                Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md), horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                     Text("IMDb", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
@@ -480,7 +486,7 @@ private fun ExternalLinksSection(uiState: DetailsUiState) {
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
-                Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md), horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                     Text("الموقع الرسمي", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
@@ -501,8 +507,8 @@ private fun GallerySection(uiState: DetailsUiState, onMediaClick: (String) -> Un
     }
     if (items.isEmpty()) return
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
     ) {
         items(items) { item ->
             if (item.startsWith("video:")) {
@@ -550,8 +556,8 @@ private fun GallerySection(uiState: DetailsUiState, onMediaClick: (String) -> Un
 @Composable
 private fun NetworksRow(networks: List<DetailsRepository.NetworkItem>) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
     ) {
         items(networks) { network ->
             Surface(
@@ -559,15 +565,15 @@ private fun NetworksRow(networks: List<DetailsRepository.NetworkItem>) {
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
                 ) {
                     network.logoPath?.let { logo ->
                         AsyncImage(
                             model = logo,
                             contentDescription = network.name,
-                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)),
+                            modifier = Modifier.size(CinematiqueSpacing.xxl).clip(RoundedCornerShape(CinematiqueShapes.metricRadius)),
                         )
                     }
                     Text(network.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -584,7 +590,7 @@ private fun SectionTitle(title: String) {
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md),
     )
 }
 
@@ -602,7 +608,7 @@ private fun RatingsGrid(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(280.dp)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = CinematiqueSpacing.lg),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
@@ -629,11 +635,11 @@ private fun RatingsGrid(
     val numSeasons = seasonNumbers.size
     val cellHeight = 40.dp
 
-    Row(modifier = Modifier.padding(horizontal = 16.dp)) {
+    Row(modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg)) {
         BoxWithConstraints {
             val availWidthDp = maxWidth
             val headerW = 48.dp
-            val gap = 4.dp
+            val gap = CinematiqueSpacing.xs
             val totalGaps = gap * (numSeasons - 1).coerceAtLeast(0)
             val idealCell = if (numSeasons > 0) (availWidthDp - headerW - totalGaps) / numSeasons else 48.dp
             val minCell = 32.dp
@@ -770,27 +776,27 @@ private fun FeaturedEpisodesRow(
     onEpisodeClick: (seasonNumber: Int, episodeNumber: Int) -> Unit = { _, _ -> },
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
     ) {
         items(episodes) { episode ->
             val rating = episode.voteAverage ?: 0.0
             val color = ratingColor(rating)
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(CinematiqueShapes.posterRadius),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
                     .width(140.dp)
                     .clickable { onEpisodeClick(episode.seasonNumber, episode.episodeNumber) },
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(modifier = Modifier.padding(CinematiqueSpacing.md)) {
                     Text(
                         text = "S${episode.seasonNumber}E${episode.episodeNumber}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(CinematiqueSpacing.xs))
                     Text(
                         text = episode.name ?: "",
                         style = MaterialTheme.typography.bodySmall,
@@ -798,16 +804,16 @@ private fun FeaturedEpisodesRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(CinematiqueSpacing.sm))
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(CinematiqueShapes.metricRadius),
                         color = color,
                     ) {
                         Text(
                             text = String.format(Locale.US, "%.1f", rating),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = CinematiqueSpacing.md, vertical = 6.dp),
                             color = ratingTextColor(rating),
                         )
                     }
@@ -921,12 +927,12 @@ private fun RatingsGridScreenshot(uiState: DetailsUiState, posterBitmap: Bitmap?
         color = Color.Black,
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(CinematiqueSpacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.lg),
         ) {
             Column(
                 modifier = Modifier.width(posterW),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
             ) {
                 if (posterBitmap != null) {
                     Image(
@@ -985,7 +991,7 @@ private fun RatingsGridScreenshot(uiState: DetailsUiState, posterBitmap: Bitmap?
                     ScreenshotStatItem(Icons.Default.Star, String.format(Locale.US, "%.1f", displayRating))
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.sm))
 
                 Text(
                     text = uiState.overview,
@@ -995,7 +1001,7 @@ private fun RatingsGridScreenshot(uiState: DetailsUiState, posterBitmap: Bitmap?
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.md))
 
                 val cellH = 28.dp
 
@@ -1018,7 +1024,7 @@ private fun RatingsGridScreenshot(uiState: DetailsUiState, posterBitmap: Bitmap?
                                 if (episode != null && episode.voteAverage != null && isAired(episode.airDate)) {
                                     val r = episode.voteAverage
                                     Box(
-                                        Modifier.width(cellWdp).height(cellH).padding(2.dp)
+                                        Modifier.width(cellWdp).height(cellH).padding(CinematiqueSpacing.xs)
                                             .background(ratingColor(r), RoundedCornerShape(6.dp)),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -1029,14 +1035,14 @@ private fun RatingsGridScreenshot(uiState: DetailsUiState, posterBitmap: Bitmap?
                                         modifier = Modifier
                                             .width(cellWdp)
                                             .height(cellH)
-                                            .padding(2.dp)
+                                            .padding(CinematiqueSpacing.xs)
                                             .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(6.dp)),
                                     )
                                 }
                             }
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(CinematiqueSpacing.xs))
                     HorizontalDivider(thickness = 1.dp, color = Color.White.copy(alpha = 0.1f))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(headerWdp).height(cellH), contentAlignment = Alignment.Center) {
@@ -1047,7 +1053,7 @@ private fun RatingsGridScreenshot(uiState: DetailsUiState, posterBitmap: Bitmap?
                             if (avg != null && avg != "-") {
                                 val avgVal = avg.toDoubleOrNull() ?: 0.0
                                 Box(
-                                    Modifier.width(cellWdp).height(cellH).padding(2.dp)
+                                    Modifier.width(cellWdp).height(cellH).padding(CinematiqueSpacing.xs)
                                         .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
                                         .background(ratingColor(avgVal), RoundedCornerShape(6.dp)),
                                     contentAlignment = Alignment.Center,
@@ -1059,7 +1065,7 @@ private fun RatingsGridScreenshot(uiState: DetailsUiState, posterBitmap: Bitmap?
                                     modifier = Modifier
                                         .width(cellWdp)
                                         .height(cellH)
-                                        .padding(2.dp)
+                                        .padding(CinematiqueSpacing.xs)
                                         .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(6.dp)),
                                 )
                             }
@@ -1073,7 +1079,7 @@ private fun RatingsGridScreenshot(uiState: DetailsUiState, posterBitmap: Bitmap?
 
 @Composable
 private fun ScreenshotStatItem(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs)) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color.White.copy(alpha = 0.5f))
         Text(text, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
     }
@@ -1165,7 +1171,7 @@ private suspend fun captureGridScreenshot(
                     LocalLayoutDirection provides LayoutDirection.Ltr,
                     LocalDensity provides Density(2f),
                 ) {
-                    MaterialTheme(typography = Typography) {
+                    MaterialTheme(typography = CinematiqueTypography) {
                         RatingsGridScreenshot(uiState, posterBitmap)
                     }
                 }
@@ -1302,21 +1308,21 @@ private fun FavoritePopup(
                 // Toggle sections
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm, Alignment.CenterHorizontally),
                 ) {
                     ToggleButton(selected = reviewed, icon = Icons.Default.CheckCircle, label = "شاهدته") { reviewed = !reviewed; if (!reviewed) dateText = "" }
                     ToggleButton(selected = liked, icon = Icons.Default.Favorite, label = "أعجبني") { liked = !liked }
                     ToggleButton(selected = watchLater, icon = Icons.Default.Bookmark, label = "لاحقاً") { watchLater = !watchLater }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.md))
 
                 // Date picker (shown when watched)
                 if (reviewed) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
                     ) {
                         Icon(Icons.Default.DateRange, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                         Text("تاريخ المشاهدة", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1328,17 +1334,17 @@ private fun FavoritePopup(
                             Text(dateText.ifEmpty { "اليوم" }, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(CinematiqueSpacing.sm))
                 }
 
                 // Rating slider
                 Text("تقييمك", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.xs))
 
                 // Stars display — tappable/swipeable with quarter-star precision
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
                         modifier = Modifier.pointerInput(Unit) {
                             awaitPointerEventScope {
                                 while (true) {
@@ -1365,14 +1371,14 @@ private fun FavoritePopup(
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.xs))
                 Text(
                     "${String.format(java.util.Locale.US, "%.1f", rating)} / 10",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.md))
 
                 // Review textarea
                 OutlinedTextField(
@@ -1383,7 +1389,7 @@ private fun FavoritePopup(
                     shape = RoundedCornerShape(12.dp),
                 )
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.lg))
 
                 // Save / Delete buttons
                 Row(
@@ -1420,7 +1426,7 @@ private fun ToggleButton(selected: Boolean, icon: androidx.compose.ui.graphics.v
         border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = CinematiqueSpacing.md, vertical = CinematiqueSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -1454,7 +1460,7 @@ private fun PosterPickerDialog(
                 .heightIn(max = 500.dp),
             shape = RoundedCornerShape(24.dp),
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(CinematiqueSpacing.lg)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1473,10 +1479,10 @@ private fun PosterPickerDialog(
                 if (isCustom && onRemove != null) {
                     TextButton(
                         onClick = onRemove,
-                        modifier = Modifier.padding(bottom = 8.dp),
+                        modifier = Modifier.padding(bottom = CinematiqueSpacing.sm),
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(CinematiqueSpacing.xs))
                         Text("إزالة البوستر المخصص")
                     }
                 }
@@ -1499,8 +1505,8 @@ private fun PosterPickerDialog(
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
                     ) {
                         items(posters) { url: String ->
                             Surface(
@@ -1539,7 +1545,7 @@ private fun ScreenshotPreviewDialog(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(CinematiqueSpacing.lg),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -1549,7 +1555,7 @@ private fun ScreenshotPreviewDialog(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.md))
 
                 Image(
                     bitmap = bitmap.asImageBitmap(),
@@ -1560,7 +1566,7 @@ private fun ScreenshotPreviewDialog(
                     contentScale = ContentScale.Fit,
                 )
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.lg))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

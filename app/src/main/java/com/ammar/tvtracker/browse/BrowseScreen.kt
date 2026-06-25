@@ -1,36 +1,42 @@
 package com.ammar.tvtracker.browse
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.remember
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import com.ammar.tvtracker.core.model.MediaItem
+import com.ammar.tvtracker.core.ui.components.MoviePosterCard
+import com.ammar.tvtracker.core.ui.theme.CinematiqueColors
+import com.ammar.tvtracker.core.ui.theme.CinematiqueShapes
+import com.ammar.tvtracker.core.ui.theme.CinematiqueSpacing
 import com.ammar.tvtracker.core.util.TVTrackerLogger
+import java.text.NumberFormat
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,11 +71,11 @@ private fun BrowseContent(
     viewModel: BrowseViewModel,
 ) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(CinematiqueColors.CosmicBlack),
         contentPadding = PaddingValues(bottom = 80.dp),
     ) {
         item(key = "header_popular_tv") {
-            SectionHeader("الأكثر شهرة - مسلسلات")
+            SectionHeader("\u0627\u0644\u0623\u0643\u062B\u0631 \u0634\u0647\u0631\u0629 - \u0645\u0633\u0644\u0633\u0644\u0627\u062A")
         }
         item(key = "popular_tv") {
             SectionRow(
@@ -82,7 +88,7 @@ private fun BrowseContent(
             )
         }
         item(key = "header_trending_tv") {
-            SectionHeader("الرائج حالياً - مسلسلات")
+            SectionHeader("\u0627\u0644\u0631\u0627\u0626\u062C \u062D\u0627\u0644\u064A\u0627\u064B - \u0645\u0633\u0644\u0633\u0644\u0627\u062A")
         }
         item(key = "trending_tv") {
             SectionRow(
@@ -95,7 +101,7 @@ private fun BrowseContent(
             )
         }
         item(key = "header_popular_movies") {
-            SectionHeader("الأكثر شهرة - أفلام")
+            SectionHeader("\u0627\u0644\u0623\u0643\u062B\u0631 \u0634\u0647\u0631\u0629 - \u0623\u0641\u0644\u0627\u0645")
         }
         item(key = "popular_movies") {
             SectionRow(
@@ -108,7 +114,7 @@ private fun BrowseContent(
             )
         }
         item(key = "header_trending_movies") {
-            SectionHeader("الرائج حالياً - أفلام")
+            SectionHeader("\u0627\u0644\u0631\u0627\u0626\u062C \u062D\u0627\u0644\u064A\u0627\u064B - \u0623\u0641\u0644\u0627\u0645")
         }
         item(key = "trending_movies") {
             SectionRow(
@@ -170,69 +176,30 @@ private fun InfiniteRow(
 
     LazyRow(
         state = listState,
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
     ) {
         items(items) { item ->
-            MediaCard(item, onClick = { onMediaClick(item) })
+            val displayRating = item.normalizedRating?.let { (it * 10).toInt() }
+            MoviePosterCard(
+                posterUrl = item.posterPath,
+                title = item.title,
+                ratingText = displayRating?.let { NumberFormat.getPercentInstance().format(it / 100.0) } ?: item.releaseDate?.take(4),
+                onClick = { onMediaClick(item) },
+            )
         }
         if (isLoadingMore) {
             item {
-                Box(Modifier.width(60.dp).height(100.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(24.dp))
+                Box(
+                    modifier = Modifier.width(60.dp).height(100.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = CinematiqueColors.ActiveAccent,
+                        strokeWidth = 2.dp,
+                    )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun MediaCard(
-    item: MediaItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .width(120.dp)
-            .clickable(onClick = onClick),
-    ) {
-        AsyncImage(
-            model = item.posterPath,
-            contentDescription = item.title,
-            modifier = Modifier
-                .width(120.dp)
-                .height(180.dp)
-                .clip(MaterialTheme.shapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentScale = ContentScale.Crop,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            item.releaseDate?.take(4)?.let { year ->
-                Text(
-                    text = year,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            val displayRating = item.normalizedRating?.let { (it * 10).toInt() }
-            if (displayRating != null) {
-                Text(
-                    text = "$displayRating%",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
             }
         }
     }
@@ -242,10 +209,12 @@ fun MediaCard(
 private fun SectionHeader(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleLarge,
-        color = MaterialTheme.colorScheme.onBackground,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        style = MaterialTheme.typography.headlineMedium,
+        color = CinematiqueColors.ActiveAccent,
+        modifier = Modifier.padding(
+            horizontal = CinematiqueSpacing.lg,
+            vertical = CinematiqueSpacing.md,
+        ),
     )
 }
 
@@ -257,14 +226,14 @@ private fun LoadingState() {
 @Composable
 private fun SkeletonBrowseContent() {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(CinematiqueColors.CosmicBlack),
         contentPadding = PaddingValues(bottom = 80.dp),
     ) {
         val sections = listOf(
-            "الأكثر شهرة - مسلسلات",
-            "الرائج حالياً - مسلسلات",
-            "الأكثر شهرة - أفلام",
-            "الرائج حالياً - أفلام",
+            "\u0627\u0644\u0623\u0643\u062B\u0631 \u0634\u0647\u0631\u0629 - \u0645\u0633\u0644\u0633\u0644\u0627\u062A",
+            "\u0627\u0644\u0631\u0627\u0626\u062C \u062D\u0627\u0644\u064A\u0627\u064B - \u0645\u0633\u0644\u0633\u0644\u0627\u062A",
+            "\u0627\u0644\u0623\u0643\u062B\u0631 \u0634\u0647\u0631\u0629 - \u0623\u0641\u0644\u0627\u0645",
+            "\u0627\u0644\u0631\u0627\u0626\u062C \u062D\u0627\u0644\u064A\u0627\u064B - \u0623\u0641\u0644\u0627\u0645",
         )
         sections.forEachIndexed { index, title ->
             item(key = "skeleton_header_$index") {
@@ -281,8 +250,8 @@ private fun SkeletonBrowseContent() {
 private fun SkeletonRow() {
     val shimmerBrush = rememberShimmerBrush()
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
     ) {
         items(7) {
             SkeletonCard(shimmerBrush)
@@ -292,37 +261,19 @@ private fun SkeletonRow() {
 
 @Composable
 private fun SkeletonCard(shimmerBrush: Brush) {
-    Column(modifier = Modifier.width(120.dp)) {
-        Box(
-            modifier = Modifier
-                .width(120.dp)
-                .height(180.dp)
-                .clip(MaterialTheme.shapes.medium)
-                .background(shimmerBrush),
-        )
-        Spacer(Modifier.height(4.dp))
-        Box(
-            modifier = Modifier
-                .width(80.dp)
-                .height(12.dp)
-                .clip(MaterialTheme.shapes.small)
-                .background(shimmerBrush),
-        )
-        Spacer(Modifier.height(4.dp))
-        Box(
-            modifier = Modifier
-                .width(50.dp)
-                .height(12.dp)
-                .clip(MaterialTheme.shapes.small)
-                .background(shimmerBrush),
-        )
-    }
+    Box(
+        modifier = Modifier
+            .width(120.dp)
+            .aspectRatio(2f / 3f)
+            .clip(RoundedCornerShape(CinematiqueShapes.posterRadius))
+            .background(shimmerBrush),
+    )
 }
 
 @Composable
 private fun rememberShimmerBrush(): Brush {
-    val base = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f)
-    val highlight = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.20f)
+    val base = CinematiqueColors.SlateSilver.copy(alpha = 0.08f)
+    val highlight = CinematiqueColors.SlateSilver.copy(alpha = 0.20f)
     val transition = rememberInfiniteTransition(label = "shimmer")
     val translateAnim by transition.animateFloat(
         initialValue = 0f,
@@ -342,8 +293,10 @@ private fun rememberShimmerBrush(): Brush {
 
 @Composable
 private fun ErrorState(message: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(CinematiqueColors.CosmicBlack),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(message, color = MaterialTheme.colorScheme.error)
     }
 }
-

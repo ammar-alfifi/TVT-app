@@ -44,7 +44,15 @@ import com.ammar.tvtracker.core.database.entity.RatingEntity
 import com.ammar.tvtracker.core.database.entity.WatchLaterEntity
 import com.ammar.tvtracker.core.database.entity.CustomListEntity
 import com.ammar.tvtracker.core.database.entity.UserEntity
+import com.ammar.tvtracker.core.ui.components.GlassmorphicSurface
+import com.ammar.tvtracker.core.ui.theme.CinematiqueColors
+import com.ammar.tvtracker.core.ui.theme.CinematiqueShapes
+import com.ammar.tvtracker.core.ui.theme.CinematiqueSpacing
 import com.ammar.tvtracker.core.ui.theme.StarIcon
+import com.ammar.tvtracker.core.ui.util.symmetricPadding
+import com.ammar.tvtracker.core.ui.util.uniformPadding
+import com.ammar.tvtracker.core.ui.util.uniformHeight
+import com.ammar.tvtracker.core.ui.util.thumbnailRatio
 import androidx.compose.ui.graphics.vector.ImageVector
 
 @Composable
@@ -131,7 +139,7 @@ fun ProfileScreen(
     }
     var isReordering by remember { mutableStateOf(false) }
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(CinematiqueColors.CosmicBlack),
         contentPadding = PaddingValues(bottom = 80.dp),
     ) {
         item { ProfileHeader(uiState.user, uiState.badges.size, showBadges = onBadgesClick, onSettingsClick = onSettingsClick, onNotificationsClick = onNotifClick, onShareClick = { }, unreadNotifCount = uiState.unreadNotifCount) }
@@ -173,7 +181,7 @@ fun ProfileScreen(
                     ProfileTab.RATED -> {
                         Column {
                             SortBar(
-                                label = "تم التقييمها (${sortedRatings.size})",
+                                label = "المقيمة (${sortedRatings.size})",
                                 sortValue = uiState.sortByRated,
                                 options = listOf("date" to "تاريخ التقييم", "rating" to "التقييم", "title" to "الاسم"),
                                 onSortChange = viewModel::setSortByRated,
@@ -213,7 +221,7 @@ fun ProfileScreen(
                         Column {
                             if (viewModel.isInFolder()) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                    modifier = Modifier.fillMaxWidth().symmetricPadding(),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     IconButton(onClick = viewModel::navigateUp) {
@@ -439,8 +447,9 @@ private fun ProfileHeader(user: UserEntity?, badgeCount: Int, showBadges: () -> 
             try { java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(it)) } catch (_: Exception) { "" }
         }
     }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth().height(180.dp)) {
+    Box(modifier = Modifier.fillMaxWidth().height(280.dp)) {
+        // Layer 1: Cover image at top 180dp
+        Box(modifier = Modifier.fillMaxWidth().height(180.dp).align(Alignment.TopCenter)) {
             if (user?.coverImage != null) {
                 AsyncImage(
                     model = user.coverImage,
@@ -455,9 +464,9 @@ private fun ProfileHeader(user: UserEntity?, badgeCount: Int, showBadges: () -> 
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                                    MaterialTheme.colorScheme.surface,
+                                    CinematiqueColors.ActiveAccent.copy(alpha = 0.6f),
+                                    CinematiqueColors.ActiveAccent.copy(alpha = 0.3f),
+                                    CinematiqueColors.ElevatedSlate,
                                 ),
                             ),
                         ),
@@ -474,9 +483,11 @@ private fun ProfileHeader(user: UserEntity?, badgeCount: Int, showBadges: () -> 
                     ),
             )
         }
+        // Layer 2: Buttons row at y=180dp (below cover)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .offset(y = 180.dp)
                 .padding(horizontal = 4.dp, vertical = 4.dp)
                 .height(48.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -484,16 +495,16 @@ private fun ProfileHeader(user: UserEntity?, badgeCount: Int, showBadges: () -> 
         ) {
             Row {
                 IconButton(onClick = onSettingsClick) {
-                    Icon(Icons.Default.Settings, contentDescription = "الإعدادات", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Default.Settings, contentDescription = "الإعدادات", tint = CinematiqueColors.SlateSilver)
                 }
                 IconButton(onClick = onShareClick) {
-                    Icon(Icons.Default.Share, contentDescription = "مشاركة", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Default.Share, contentDescription = "مشاركة", tint = CinematiqueColors.SlateSilver)
                 }
             }
             Row {
                 Box {
                     IconButton(onClick = onNotificationsClick) {
-                        Icon(Icons.Default.Notifications, contentDescription = "الإشعارات", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.Default.Notifications, contentDescription = "الإشعارات", tint = CinematiqueColors.SlateSilver)
                     }
                     if (unreadNotifCount > 0) {
                         Surface(
@@ -514,7 +525,7 @@ private fun ProfileHeader(user: UserEntity?, badgeCount: Int, showBadges: () -> 
                 }
                 Box {
                     IconButton(onClick = showBadges) {
-                        Icon(Icons.Default.EmojiEvents, contentDescription = "الشارات", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.Default.EmojiEvents, contentDescription = "الشارات", tint = CinematiqueColors.SlateSilver)
                     }
                     if (badgeCount > 0) {
                         Surface(
@@ -535,48 +546,49 @@ private fun ProfileHeader(user: UserEntity?, badgeCount: Int, showBadges: () -> 
                 }
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().offset(y = (-100).dp)) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (user?.profileImage != null) {
-                    AsyncImage(
-                        model = user.profileImage,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(80.dp)
-                            .clip(CircleShape)
-                            .border(3.dp, MaterialTheme.colorScheme.surface, CircleShape),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    Surface(
-                        modifier = Modifier
-                            .size(80.dp)
-                            .border(3.dp, MaterialTheme.colorScheme.surface, CircleShape),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
+        // Layer 3: Avatar overlapping cover bottom + buttons
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = 128.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (user?.profileImage != null) {
+                AsyncImage(
+                    model = user.profileImage,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(80.dp)
+                        .clip(CircleShape)
+                        .border(3.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Surface(
+                    modifier = Modifier
+                        .size(80.dp)
+                        .border(3.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = user?.username ?: "المستخدم",
+                style = MaterialTheme.typography.headlineLarge,
+                color = CinematiqueColors.ActiveAccent,
+            )
+            if (!joinDate.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = user?.username ?: "المستخدم",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    text = "عضو منذ $joinDate",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = CinematiqueColors.SlateSilver,
                 )
-                if (!joinDate.isNullOrBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "عضو منذ $joinDate",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    )
-                }
             }
         }
     }
@@ -587,34 +599,32 @@ private fun ContentTypeTabs(contentType: ContentType, onTypeChange: (ContentType
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.sm),
         horizontalArrangement = Arrangement.Center,
     ) {
         Surface(
             onClick = { onTypeChange(ContentType.MOVIES) },
             shape = RoundedCornerShape(50),
-            color = if (contentType == ContentType.MOVIES) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+            color = if (contentType == ContentType.MOVIES) CinematiqueColors.ActiveAccent else CinematiqueColors.InteractiveGray,
         ) {
             Text(
                 text = "أفلام",
-                modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (contentType == ContentType.MOVIES) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = CinematiqueSpacing.md),
+                style = MaterialTheme.typography.titleMedium,
+                color = if (contentType == ContentType.MOVIES) CinematiqueColors.CosmicBlack else CinematiqueColors.SlateSilver,
             )
         }
         Spacer(Modifier.width(20.dp))
         Surface(
             onClick = { onTypeChange(ContentType.SERIES) },
             shape = RoundedCornerShape(50),
-            color = if (contentType == ContentType.SERIES) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+            color = if (contentType == ContentType.SERIES) CinematiqueColors.ActiveAccent else CinematiqueColors.InteractiveGray,
         ) {
             Text(
                 text = "مسلسلات",
-                modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (contentType == ContentType.SERIES) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = CinematiqueSpacing.md),
+                style = MaterialTheme.typography.titleMedium,
+                color = if (contentType == ContentType.SERIES) CinematiqueColors.CosmicBlack else CinematiqueColors.SlateSilver,
             )
         }
     }
@@ -622,12 +632,11 @@ private fun ContentTypeTabs(contentType: ContentType, onTypeChange: (ContentType
 
 @Composable
 private fun StatsBar(watchedCount: Int, watchLaterCount: Int, likedCount: Int) {
-    Card(
+    GlassmorphicSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.sm),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
     ) {
         Row(
             modifier = Modifier
@@ -635,19 +644,19 @@ private fun StatsBar(watchedCount: Int, watchLaterCount: Int, likedCount: Int) {
                 .padding(vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StatItem("اعجبني", "$likedCount", Icons.Default.Favorite, Modifier.weight(1f), Color(0xFFFF4081))
+            StatItem("أعجبني", "$likedCount", Icons.Default.Favorite, Modifier.weight(1f), Color(0xFFFF4081))
             Box(
                 modifier = Modifier
                     .width(1.dp)
                     .height(36.dp)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)),
+                    .background(CinematiqueColors.SlateSilver.copy(alpha = 0.15f)),
             )
-            StatItem("المشاهدة لاحقا", "$watchLaterCount", Icons.Default.WatchLater, Modifier.weight(1f), MaterialTheme.colorScheme.primary)
+            StatItem("المشاهدة لاحقا", "$watchLaterCount", Icons.Default.WatchLater, Modifier.weight(1f), CinematiqueColors.ActiveAccent)
             Box(
                 modifier = Modifier
                     .width(1.dp)
                     .height(36.dp)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)),
+                    .background(CinematiqueColors.SlateSilver.copy(alpha = 0.15f)),
             )
             StatItem("تمت مشاهدته", "$watchedCount", Icons.Default.CheckCircle, Modifier.weight(1f), Color(0xFF66BB6A))
         }
@@ -660,10 +669,10 @@ private fun StatItem(label: String, count: String, icon: ImageVector, modifier: 
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, contentDescription = null, tint = accentColor.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = accentColor.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
         Spacer(Modifier.height(4.dp))
-        Text(count, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+        Text(count, style = MaterialTheme.typography.headlineLarge, color = CinematiqueColors.ActiveAccent)
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = CinematiqueColors.SlateSilver)
     }
 }
 
@@ -676,8 +685,7 @@ private fun WatchedThumbnails(ratings: List<RatingEntity>, onMediaClick: (String
         items(ratings.take(30)) { rating ->
             Box(
                 modifier = Modifier
-                    .width(85.dp)
-                    .height(125.dp)
+                    .uniformHeight(height = 126.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable { onMediaClick(rating.mediaType.lowercase(), rating.mediaId) },
             ) {
@@ -685,26 +693,25 @@ private fun WatchedThumbnails(ratings: List<RatingEntity>, onMediaClick: (String
                     SubcomposeAsyncImage(
                         model = rating.posterPath,
                         contentDescription = rating.title,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
                         contentScale = ContentScale.Crop,
                         error = {
-                            Surface(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                            GlassmorphicSurface(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(10.dp)) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(24.dp))
+                                    Icon(Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(24.dp), tint = CinematiqueColors.SlateSilver)
                                 }
                             }
                         },
                     )
                 } else {
-                    Surface(
+                    GlassmorphicSurface(
                         modifier = Modifier.fillMaxSize(),
                         shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(24.dp))
-                        }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(24.dp), tint = CinematiqueColors.SlateSilver)
                     }
+                }
                 }
                 if (rating.isLiked) {
                     Icon(
@@ -727,7 +734,7 @@ private fun TabBar(activeTab: ProfileTab, onTabChange: (ProfileTab) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         TabButton("تم تقييمها", activeTab == ProfileTab.RATED) { onTabChange(ProfileTab.RATED) }
@@ -742,15 +749,14 @@ private fun RowScope.TabButton(text: String, selected: Boolean, onClick: () -> U
         onClick = onClick,
         modifier = Modifier.weight(1f),
         shape = RoundedCornerShape(50),
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (selected) CinematiqueColors.ActiveAccent else CinematiqueColors.InteractiveGray,
     ) {
         Text(
             text = text,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg, vertical = 10.dp),
+            style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) CinematiqueColors.CosmicBlack else CinematiqueColors.SlateSilver,
         )
     }
 }
@@ -760,11 +766,11 @@ private fun SortBar(label: String, sortValue: String, options: List<Pair<String,
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .symmetricPadding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.xs),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.titleLarge, color = CinematiqueColors.ActiveAccent)
         var expanded by remember { mutableStateOf(false) }
         Box {
             TextButton(onClick = { expanded = true }) {
@@ -820,8 +826,8 @@ private fun RatedCard(rating: RatingEntity, onMediaClick: (String, Int) -> Unit)
             .fillMaxWidth()
             .clickable { onMediaClick(rating.mediaType.lowercase(), rating.mediaId) },
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(containerColor = CinematiqueColors.SmokedGlass),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -832,8 +838,7 @@ private fun RatedCard(rating: RatingEntity, onMediaClick: (String, Int) -> Unit)
                     model = rating.posterPath,
                     contentDescription = rating.title,
                     modifier = Modifier
-                        .width(100.dp)
-                        .height(150.dp)
+                        .uniformHeight(height = 150.dp)
                         .clip(RoundedCornerShape(12.dp)),
                     contentScale = ContentScale.Crop,
                     error = {
@@ -846,7 +851,7 @@ private fun RatedCard(rating: RatingEntity, onMediaClick: (String, Int) -> Unit)
                 )
             } else {
                 Surface(
-                    modifier = Modifier.width(100.dp).height(150.dp),
+                    modifier = Modifier.uniformHeight(height = 150.dp),
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
                 ) {
@@ -858,8 +863,8 @@ private fun RatedCard(rating: RatingEntity, onMediaClick: (String, Int) -> Unit)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = rating.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = CinematiqueColors.ActiveAccent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -868,13 +873,13 @@ private fun RatedCard(rating: RatingEntity, onMediaClick: (String, Int) -> Unit)
                     Icon(
                         Icons.Default.DateRange,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        tint = CinematiqueColors.SlateSilver,
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
                         text = getRelativeDate(rating.createdAt),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = CinematiqueColors.SlateSilver,
                     )
                 }
                 Spacer(Modifier.height(8.dp))
@@ -896,8 +901,8 @@ private fun RatedCard(rating: RatingEntity, onMediaClick: (String, Int) -> Unit)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = rating.review,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = CinematiqueColors.SlateSilver,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -940,8 +945,8 @@ private fun WatchLaterCard(item: WatchLaterEntity, onMediaClick: (String, Int) -
             .fillMaxWidth()
             .clickable { onMediaClick(item.mediaType.lowercase(), item.mediaId) },
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(containerColor = CinematiqueColors.SmokedGlass),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -952,8 +957,7 @@ private fun WatchLaterCard(item: WatchLaterEntity, onMediaClick: (String, Int) -
                     model = item.posterPath,
                     contentDescription = item.title,
                     modifier = Modifier
-                        .width(100.dp)
-                        .height(150.dp)
+                        .uniformHeight(height = 150.dp)
                         .clip(RoundedCornerShape(12.dp)),
                     contentScale = ContentScale.Crop,
                     error = {
@@ -966,7 +970,7 @@ private fun WatchLaterCard(item: WatchLaterEntity, onMediaClick: (String, Int) -
                 )
             } else {
                 Surface(
-                    modifier = Modifier.width(100.dp).height(150.dp),
+                    modifier = Modifier.uniformHeight(height = 150.dp),
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
                 ) {
@@ -978,16 +982,16 @@ private fun WatchLaterCard(item: WatchLaterEntity, onMediaClick: (String, Int) -
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = CinematiqueColors.ActiveAccent,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = getRelativeDate(item.addedAt),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = CinematiqueColors.SlateSilver,
                 )
                 Spacer(Modifier.weight(1f))
             }
@@ -999,9 +1003,9 @@ private fun WatchLaterCard(item: WatchLaterEntity, onMediaClick: (String, Int) -
 private fun SectionTitle(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.ExtraBold,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.headlineMedium,
+        color = CinematiqueColors.ActiveAccent,
+        modifier = Modifier.symmetricPadding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.sm),
     )
 }
 
@@ -1017,13 +1021,13 @@ private fun EmptyState(text: String) {
             Icons.Default.Inbox,
             contentDescription = null,
             modifier = Modifier.size(48.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+            tint = CinematiqueColors.SlateSilver.copy(alpha = 0.3f),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(CinematiqueSpacing.md))
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = CinematiqueColors.SlateSilver,
             textAlign = TextAlign.Center,
         )
     }
@@ -1053,17 +1057,23 @@ private fun ListsGrid(
         ) {
             Text(
                 text = "القوائم (${customLists.size})",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge,
+                color = CinematiqueColors.ActiveAccent,
                 modifier = Modifier.align(Alignment.CenterVertically),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onReorderClick) {
-                    Icon(Icons.Default.SwapVert, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.SwapVert, contentDescription = null, modifier = Modifier.size(18.dp), tint = CinematiqueColors.SlateSilver)
                     Spacer(Modifier.width(2.dp))
-                    Text("ترتيب")
+                    Text("ترتيب", color = CinematiqueColors.SlateSilver)
                 }
-                FilledTonalButton(onClick = onCreateClick) {
+                FilledTonalButton(
+                    onClick = onCreateClick,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = CinematiqueColors.ActiveAccent,
+                        contentColor = CinematiqueColors.CosmicBlack,
+                    ),
+                ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("إضافة قائمة")
@@ -1110,8 +1120,8 @@ private fun ListCard(
         onClick = onClick,
         modifier = modifier.height(160.dp),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(containerColor = CinematiqueColors.SmokedGlass),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             val hasFolderChildren = preview?.childPreviews?.isNotEmpty() == true
@@ -1134,7 +1144,7 @@ private fun ListCard(
                                                 contentScale = ContentScale.Crop,
                                             )
                                         } else {
-                                            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)))
+                                            Box(Modifier.fillMaxSize().background(CinematiqueColors.ElevatedSlate))
                                         }
                                     }
                                 }
@@ -1153,15 +1163,15 @@ private fun ListCard(
                 else -> {
                     Box(Modifier.fillMaxSize().background(
                         Brush.linearGradient(listOf(
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                            MaterialTheme.colorScheme.surfaceVariant,
+                            CinematiqueColors.SlateSilver.copy(alpha = 0.1f),
+                            CinematiqueColors.ElevatedSlate,
                         ))
                     ))
                     if (list.type == "folder") {
                         Icon(
                             imageVector = Icons.Default.Folder,
                             contentDescription = "مجلد",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                            tint = CinematiqueColors.SlateSilver.copy(alpha = 0.3f),
                             modifier = Modifier.size(64.dp).align(Alignment.Center),
                         )
                     }
@@ -1211,17 +1221,16 @@ private fun ListCard(
             ) {
                 Text(
                     text = list.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = CinematiqueColors.ActiveAccent,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = contentLabels[list.contentType] ?: list.contentType,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = CinematiqueColors.SlateSilver,
                 )
             }
         }
@@ -1376,8 +1385,8 @@ private fun ProfileSkeleton() {
                 Spacer(Modifier.height(16.dp))
                 ShimmerBox(Modifier.width(120.dp).height(18.dp), RoundedCornerShape(4.dp))
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    repeat(5) { ShimmerBox(Modifier.width(85.dp).height(125.dp), RoundedCornerShape(10.dp)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm)) {
+                    repeat(5) { ShimmerBox(Modifier.width(84.dp).aspectRatio(2f / 3f), RoundedCornerShape(CinematiqueShapes.posterRadius)) }
                 }
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1393,7 +1402,7 @@ private fun ProfileSkeleton() {
                             modifier = Modifier.padding(10.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            ShimmerBox(Modifier.width(75.dp).height(110.dp), RoundedCornerShape(10.dp))
+                            ShimmerBox(Modifier.width(75.dp).aspectRatio(2f / 3f), RoundedCornerShape(CinematiqueShapes.posterRadius))
                             Column(modifier = Modifier.weight(1f)) {
                                 ShimmerBox(Modifier.fillMaxWidth().height(16.dp), RoundedCornerShape(4.dp))
                                 Spacer(Modifier.height(6.dp))

@@ -1,4 +1,4 @@
-package com.ammar.tvtracker.notifications
+﻿package com.ammar.tvtracker.notifications
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.ammar.tvtracker.core.database.entity.NotificationEntity
 import com.ammar.tvtracker.profile.getRelativeDate
+import com.ammar.tvtracker.core.ui.theme.CinematiqueColors
+import com.ammar.tvtracker.core.ui.theme.CinematiqueSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,7 +75,7 @@ fun NotificationsScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = CinematiqueColors.CosmicBlack),
             )
         },
     ) { padding ->
@@ -122,15 +124,14 @@ fun NotificationsScreen(
 @Composable
 private fun SectionHeader(label: String) {
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = CinematiqueColors.CosmicBlack,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
             text = label,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.titleLarge,
+            color = CinematiqueColors.SlateSilver,
         )
     }
 }
@@ -143,11 +144,14 @@ private fun SwipeToDismissNotifCard(
     onDelete: () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
 
     val dismissState = rememberSwipeToDismissBoxState()
 
+    val dismissEndValue = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) SwipeToDismissBoxValue.StartToEnd else SwipeToDismissBoxValue.EndToStart
+
     LaunchedEffect(dismissState.currentValue) {
-        if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
+        if (dismissState.currentValue == dismissEndValue) {
             onDelete()
         }
     }
@@ -160,18 +164,19 @@ private fun SwipeToDismissNotifCard(
                     .fillMaxSize()
                     .padding(horizontal = 20.dp, vertical = 4.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.errorContainer),
+                    .background(CinematiqueColors.ActiveAccent.copy(alpha = 0.1f)),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Icon(
                     Icons.Default.Delete,
-                    contentDescription = "حذف",
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    contentDescription = "\u062D\u0630\u0641",
+                    tint = CinematiqueColors.ActiveAccent,
                     modifier = Modifier.padding(end = 20.dp),
                 )
             }
         },
-        enableDismissFromStartToEnd = false,
+        enableDismissFromStartToEnd = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl,
+        enableDismissFromEndToStart = layoutDirection != androidx.compose.ui.unit.LayoutDirection.Rtl,
     ) {
         NotifCard(
             notif = notif,
@@ -206,7 +211,7 @@ private fun NotifCard(
     onLongClick: () -> Unit,
 ) {
     val bgColor by animateColorAsState(
-        targetValue = if (notif.isRead) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+        targetValue = if (notif.isRead) CinematiqueColors.CosmicBlack else CinematiqueColors.ActiveAccent.copy(alpha = 0.05f),
         label = "notifBg",
     )
 
@@ -216,7 +221,7 @@ private fun NotifCard(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = CinematiqueSpacing.lg, vertical = 4.dp),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = bgColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -230,16 +235,16 @@ private fun NotifCard(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(CircleShape)
-                    .background(if (notif.isRead) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = notifIcon(notif.notifType),
-                    contentDescription = null,
-                    tint = if (notif.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp),
-                )
+                .clip(CircleShape)
+                .background(CinematiqueColors.InteractiveGray),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = notifIcon(notif.notifType),
+                contentDescription = null,
+                tint = CinematiqueColors.SlateSilver,
+                modifier = Modifier.size(24.dp),
+            )
             }
 
             Column(modifier = Modifier.weight(1f)) {
@@ -250,8 +255,8 @@ private fun NotifCard(
                 ) {
                     Text(
                         notif.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (notif.isRead) FontWeight.Normal else FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = CinematiqueColors.ActiveAccent,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -259,16 +264,16 @@ private fun NotifCard(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         getRelativeDate(notif.createdAt),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CinematiqueColors.SlateSilver,
                     )
                 }
                 if (notif.body != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         notif.body,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = CinematiqueColors.SlateSilver,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -281,7 +286,7 @@ private fun NotifCard(
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
+                        .background(CinematiqueColors.ActiveAccent)
                         .offset(y = 4.dp),
                 )
             }
@@ -301,3 +306,4 @@ private fun notifIcon(type: String): ImageVector = when (type) {
     "badge" -> Icons.Default.EmojiEvents
     else -> Icons.Default.Notifications
 }
+
