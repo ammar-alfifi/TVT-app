@@ -830,7 +830,7 @@ private fun RatedCard(rating: RatingEntity, onMediaClick: (String, Int) -> Unit)
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.uniformPadding(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (!rating.posterPath.isNullOrBlank()) {
@@ -949,7 +949,7 @@ private fun WatchLaterCard(item: WatchLaterEntity, onMediaClick: (String, Int) -
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.uniformPadding(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (!item.posterPath.isNullOrBlank()) {
@@ -1014,7 +1014,7 @@ private fun EmptyState(text: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(32.dp),
+            .uniformPadding(all = CinematiqueSpacing.xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
@@ -1217,7 +1217,7 @@ private fun ListCard(
             }
             // النص
             Column(
-                modifier = Modifier.fillMaxWidth().padding(12.dp).align(Alignment.BottomStart),
+                modifier = Modifier.fillMaxWidth().uniformPadding().align(Alignment.BottomStart),
             ) {
                 Text(
                     text = list.name,
@@ -1242,7 +1242,7 @@ private fun ListsReorderList(customLists: List<CustomListEntity>, onMoveUp: (Str
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .symmetricPadding(horizontal = CinematiqueSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
@@ -1284,7 +1284,7 @@ private fun ReorderListItem(list: CustomListEntity, isFirst: Boolean, isLast: Bo
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .symmetricPadding(horizontal = CinematiqueSpacing.md, vertical = CinematiqueSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
