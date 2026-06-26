@@ -3,8 +3,8 @@ package com.ammar.tvtracker.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import com.ammar.tvtracker.core.ui.util.LazyEqualRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -142,26 +142,26 @@ private fun BadgesHero(totalPoints: Int, levelInfo: BadgeCatalog.LevelInfo, unlo
 
 @Composable
 private fun BadgesCategoryTabs(selected: String, onSelect: (String) -> Unit) {
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    LazyEqualRow(
+        items = BadgeCatalog.categories,
         modifier = Modifier.fillMaxWidth(),
-    ) {
-        items(BadgeCatalog.categories) { cat ->
-            val label = BadgeCatalog.categoryLabels[cat] ?: cat
-            val isSelected = cat == selected
-            Surface(
-                onClick = { onSelect(cat) },
-                shape = RoundedCornerShape(50),
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-            ) {
-                Text(
-                    text = label,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) { cat ->
+        val label = BadgeCatalog.categoryLabels[cat] ?: cat
+        val isSelected = cat == selected
+        Surface(
+            onClick = { onSelect(cat) },
+            shape = RoundedCornerShape(50),
+            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxHeight(),
+        ) {
+            Text(
+                text = label,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

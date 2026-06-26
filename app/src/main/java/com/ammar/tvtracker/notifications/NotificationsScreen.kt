@@ -7,6 +7,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -100,6 +102,9 @@ fun NotificationsScreen(
                 }
             }
         } else {
+            var maxNotifHeight by remember { mutableStateOf(0.dp) }
+            val density = LocalDensity.current
+
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentPadding = PaddingValues(vertical = 8.dp),
@@ -109,11 +114,21 @@ fun NotificationsScreen(
                         SectionHeader(group.label)
                     }
                     items(group.items, key = { it.id }) { notif ->
-                        SwipeToDismissNotifCard(
-                            notif = notif,
-                            onMarkRead = { viewModel.markAsRead(notif.id) },
-                            onDelete = { viewModel.delete(notif.id) },
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { size ->
+                                    val h = with(density) { size.height.toDp() }
+                                    if (h > maxNotifHeight) maxNotifHeight = h
+                                }
+                                .then(if (maxNotifHeight > 0.dp) Modifier.height(maxNotifHeight) else Modifier),
+                        ) {
+                            SwipeToDismissNotifCard(
+                                notif = notif,
+                                onMarkRead = { viewModel.markAsRead(notif.id) },
+                                onDelete = { viewModel.delete(notif.id) },
+                            )
+                        }
                     }
                 }
             }

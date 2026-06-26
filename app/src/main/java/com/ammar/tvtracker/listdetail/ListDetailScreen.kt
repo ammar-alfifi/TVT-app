@@ -12,9 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
@@ -43,9 +41,12 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.ammar.tvtracker.core.database.entity.ItemKey
-import com.ammar.tvtracker.core.ui.theme.StarIcon
-import com.ammar.tvtracker.core.ui.theme.CinematiqueColors
+import com.ammar.tvtracker.core.ui.theme.CinematiqueShapes
 import com.ammar.tvtracker.core.ui.theme.CinematiqueSpacing
+import com.ammar.tvtracker.core.ui.theme.StarIcon
+import com.ammar.tvtracker.core.ui.util.LazyEqualColumn
+import com.ammar.tvtracker.core.ui.util.LazyEqualVerticalGrid
+import com.ammar.tvtracker.core.ui.util.posterRatio
 import com.ammar.tvtracker.listdetail.ListDetailRepository.PickerItem
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,13 +79,13 @@ fun ListDetailScreen(
                 showRenameDialog = false
                 viewModel.clearError()
             },
-            title = { Text("ط¥ط¹ط§ط¯ط© طھط³ظ…ظٹط© ط§ظ„ظ‚ط§ط¦ظ…ط©") },
+            title = { Text("إعادة تسمية القائمة") },
             text = {
                 Column {
                     OutlinedTextField(
                         value = renameText,
                         onValueChange = { renameText = it },
-                        label = { Text("ط§ظ„ط§ط³ظ…") },
+                        label = { Text("الاسم") },
                         singleLine = true,
                         isError = errorMessage != null,
                     )
@@ -92,7 +93,7 @@ fun ListDetailScreen(
                         Text(
                             text = errorMessage,
                             color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
@@ -102,13 +103,13 @@ fun ListDetailScreen(
                     if (renameText.isNotBlank()) {
                         viewModel.renameList(renameText.trim())
                     }
-                }) { Text("ط­ظپط¸") }
+                }) { Text("حفظ") }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showRenameDialog = false
                     viewModel.clearError()
-                }) { Text("ط¥ظ„ط؛ط§ط،") }
+                }) { Text("إلغاء") }
             },
         )
     }
@@ -130,16 +131,16 @@ fun ListDetailScreen(
     if (deleteConfirm != null) {
         AlertDialog(
             onDismissRequest = { deleteConfirm = null },
-            title = { Text("ط­ط°ظپ ط§ظ„ط¹ظ†طµط±") },
-            text = { Text("ظ‡ظ„ ط£ظ†طھ ظ…طھط£ظƒط¯ ظ…ظ† ط­ط°ظپ ظ‡ط°ط§ ط§ظ„ط¹ظ†طµط±طں") },
+            title = { Text("حذف العنصر") },
+            text = { Text("هل أنت متأكد من حذف هذا العنصر؟") },
             confirmButton = {
                 TextButton(onClick = {
                     deleteConfirm?.toIntOrNull()?.let { viewModel.removeItem(it) }
                     deleteConfirm = null
-                }) { Text("ط­ط°ظپ", color = MaterialTheme.colorScheme.error) }
+                }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteConfirm = null }) { Text("ط¥ظ„ط؛ط§ط،") }
+                TextButton(onClick = { deleteConfirm = null }) { Text("إلغاء") }
             },
         )
     }
@@ -166,36 +167,36 @@ fun ListDetailScreen(
                 title = {
                     Column {
                         Text(
-                            text = state.list?.name ?: "ط§ظ„ظ‚ط§ط¦ظ…ط©",
+                            text = state.list?.name ?: "القائمة",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                         )
                         if (state.list != null) {
                             val count = state.items.size
                             Text(
-                                text = "${state.list!!.viewType} â€” ${state.list!!.contentType} â€” $count ط¹ظ†طµط±",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = CinematiqueColors.SlateSilver,
+                                text = "${state.list!!.viewType} — ${state.list!!.contentType} — $count عنصر",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "ط¹ظˆط¯ط©")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "عودة")
                     }
                 },
                 actions = {
                     IconButton(onClick = {
                         renameText = state.list?.name ?: ""
                         showRenameDialog = true
-                    }) { Icon(Icons.Default.Edit, contentDescription = "ط¥ط¹ط§ط¯ط© طھط³ظ…ظٹط©") }
+                    }) { Icon(Icons.Default.Edit, contentDescription = "إعادة تسمية") }
                     IconButton(onClick = { showDetailsEditor = true }) {
-                        Icon(Icons.Default.Tune, contentDescription = "طھط¹ط¯ظٹظ„ ط§ظ„طھظپط§طµظٹظ„")
+                        Icon(Icons.Default.Tune, contentDescription = "تعديل التفاصيل")
                     }
                     IconButton(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Default.Add, contentDescription = "ط¥ط¶ط§ظپط© ط¹ظ†طµط±")
+                        Icon(Icons.Default.Add, contentDescription = "إضافة عنصر")
                     }
                 },
             )
@@ -216,15 +217,15 @@ fun ListDetailScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = "ظ„ط§ طھظˆط¬ط¯ ط¹ظ†ط§طµط± ظپظٹ ظ‡ط°ظ‡ ط§ظ„ظ‚ط§ط¦ظ…ط©",
+                            text = "لا توجد عناصر في هذه القائمة",
                             style = MaterialTheme.typography.bodyLarge,
-                            color = CinematiqueColors.SlateSilver,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(CinematiqueSpacing.sm))
                         FilledTonalButton(onClick = { showAddDialog = true }) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("ط¥ط¶ط§ظپط© ط¹ظ†ط§طµط±")
+                            Spacer(Modifier.width(CinematiqueSpacing.xs))
+                            Text("إضافة عناصر")
                         }
                     }
                 }
@@ -233,48 +234,47 @@ fun ListDetailScreen(
                     val config = DetailsConfig.fromJson(state.list?.detailsJson ?: "{}")
 
                     if (viewType == "list") {
-                        LazyColumn(
-                            contentPadding = PaddingValues(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            itemsIndexed(state.items, key = { index, _ -> index }) { index, item ->
-                                val ratingData = state.personalRatings[item.key.encode()]
-                                ListItemRow(
-                                    item = item,
-                                    config = config,
-                                    index = index,
-                                    ratingData = ratingData,
-                                    onClick = { if (config.personalRating) viewModel.openRating(item) },
-                                    onDelete = { deleteConfirm = index.toString() },
-                                    onMoveUp = if (index > 0) {{ viewModel.moveItem(index, index - 1) }} else null,
-                                    onMoveDown = if (index < state.items.lastIndex) {{ viewModel.moveItem(index, index + 1) }} else null,
-                                    onChangePoster = { viewModel.loadAlternativePosters(item) },
-                                    onChangeSecondaryPoster = if (item.mediaType == "episode") {{ viewModel.loadAlternativeSecondaryPosters(item) }} else null,
-                                )
-                            }
+                        LazyEqualColumn(
+                            items = state.items,
+                            contentPadding = PaddingValues(CinematiqueSpacing.md),
+                            verticalSpacing = CinematiqueSpacing.md,
+                        ) { index, item ->
+                            val ratingData = state.personalRatings[item.key.encode()]
+                            ListItemRow(
+                                item = item,
+                                config = config,
+                                index = index,
+                                ratingData = ratingData,
+                                onClick = { if (config.personalRating) viewModel.openRating(item) },
+                                onDelete = { deleteConfirm = index.toString() },
+                                onMoveUp = if (index > 0) {{ viewModel.moveItem(index, index - 1) }} else null,
+                                onMoveDown = if (index < state.items.lastIndex) {{ viewModel.moveItem(index, index + 1) }} else null,
+                                onChangePoster = { viewModel.loadAlternativePosters(item) },
+                                onChangeSecondaryPoster = if (item.mediaType == "episode") {{ viewModel.loadAlternativeSecondaryPosters(item) }} else null,
+                            )
                         }
                     } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            itemsIndexed(state.items, key = { index, _ -> index }) { index, item ->
-                                val ratingData = state.personalRatings[item.key.encode()]
-                                ListItemCard(
-                                    item = item,
-                                    config = config,
-                                    index = index,
-                                    ratingData = ratingData,
-                                    onClick = { if (config.personalRating) viewModel.openRating(item) },
-                                    onDelete = { deleteConfirm = index.toString() },
-                                    onMoveUp = if (index > 0) {{ viewModel.moveItem(index, index - 1) }} else null,
-                                    onMoveDown = if (index < state.items.lastIndex) {{ viewModel.moveItem(index, index + 1) }} else null,
-                                    onChangePoster = { viewModel.loadAlternativePosters(item) },
-                                    onChangeSecondaryPoster = if (item.mediaType == "episode") {{ viewModel.loadAlternativeSecondaryPosters(item) }} else null,
-                                )
-                            }
+                        LazyEqualVerticalGrid(
+                            columns = 2,
+                            items = state.items,
+                            contentPadding = PaddingValues(CinematiqueSpacing.md),
+                            horizontalSpacing = CinematiqueSpacing.sm,
+                            verticalSpacing = CinematiqueSpacing.md,
+                            userScrollEnabled = true,
+                        ) { index, item ->
+                            val ratingData = state.personalRatings[item.key.encode()]
+                            ListItemCard(
+                                item = item,
+                                config = config,
+                                index = index,
+                                ratingData = ratingData,
+                                onClick = { if (config.personalRating) viewModel.openRating(item) },
+                                onDelete = { deleteConfirm = index.toString() },
+                                onMoveUp = if (index > 0) {{ viewModel.moveItem(index, index - 1) }} else null,
+                                onMoveDown = if (index < state.items.lastIndex) {{ viewModel.moveItem(index, index + 1) }} else null,
+                                onChangePoster = { viewModel.loadAlternativePosters(item) },
+                                onChangeSecondaryPoster = if (item.mediaType == "episode") {{ viewModel.loadAlternativeSecondaryPosters(item) }} else null,
+                            )
                         }
                     }
                 }
@@ -335,7 +335,7 @@ fun ListDetailScreen(
     }
 }
 
-// â”€â”€ Rating Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Rating Dialog ──────────────────────────────────────────────────────────
 
 @Composable
 private fun FavoritePopup(
@@ -357,54 +357,54 @@ private fun FavoritePopup(
     Dialog(onDismissRequest = onDismiss) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = CinematiqueColors.ElevatedSlate),
+            shape = RoundedCornerShape(CinematiqueShapes.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(CinematiqueSpacing.xl),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "ط¥ط؛ظ„ط§ظ‚", modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Close, contentDescription = "إغلاق", modifier = Modifier.size(20.dp))
                     }
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm, Alignment.CenterHorizontally),
                 ) {
-                    ToggleButton(selected = reviewed, icon = Icons.Default.CheckCircle, label = "ط´ط§ظ‡ط¯طھظ‡") { reviewed = !reviewed; if (!reviewed) dateText = "" }
-                    ToggleButton(selected = liked, icon = Icons.Default.Favorite, label = "ط£ط¹ط¬ط¨ظ†ظٹ") { liked = !liked }
+                    ToggleButton(selected = reviewed, icon = Icons.Default.CheckCircle, label = "شاهدته") { reviewed = !reviewed; if (!reviewed) dateText = "" }
+                    ToggleButton(selected = liked, icon = Icons.Default.Favorite, label = "أعجبني") { liked = !liked }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.md))
 
                 if (reviewed) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
                     ) {
-                        Icon(Icons.Default.DateRange, contentDescription = null, tint = CinematiqueColors.SlateSilver, modifier = Modifier.size(16.dp))
-                        Text("طھط§ط±ظٹط® ط§ظ„ظ…ط´ط§ظ‡ط¯ط©", style = MaterialTheme.typography.bodyLarge, color = CinematiqueColors.SlateSilver)
+                        Icon(Icons.Default.DateRange, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                        Text("تاريخ المشاهدة", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick = {
                             val now = java.util.Date()
                             dateText = dateFormat.format(now)
                         }) {
-                            Text(dateText.ifEmpty { "ط§ظ„ظٹظˆظ…" }, style = MaterialTheme.typography.bodyLarge)
+                            Text(dateText.ifEmpty { "اليوم" }, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(CinematiqueSpacing.sm))
                 }
 
-                Text("طھظ‚ظٹظٹظ…ظƒ", style = MaterialTheme.typography.bodyLarge, color = CinematiqueColors.SlateSilver)
-                Spacer(Modifier.height(4.dp))
+                Text("تقييمك", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(CinematiqueSpacing.xs))
 
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
                         modifier = Modifier.pointerInput(Unit) {
                             awaitPointerEventScope {
                                 while (true) {
@@ -431,28 +431,28 @@ private fun FavoritePopup(
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.xs))
                 Text(
                     "${String.format(java.util.Locale.US, "%.1f", rating)} / 10",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = CinematiqueColors.ActiveAccent,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
                 )
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.md))
 
                 OutlinedTextField(
                     value = reviewText,
                     onValueChange = { reviewText = it },
-                    label = { Text("ط§ظƒطھط¨ ظ…ط±ط§ط¬ط¹طھظƒ ظ‡ظ†ط§ (ط§ط®طھظٹط§ط±ظٹ)...") },
+                    label = { Text("اكتب مراجعتك هنا (اختياري)...") },
                     modifier = Modifier.fillMaxWidth().height(100.dp),
-                    shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(CinematiqueShapes.posterRadius),
                 )
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.lg))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md, Alignment.CenterHorizontally),
                 ) {
                     if (currentRating != null || reviewed || reviewText.isNotBlank() || liked) {
                         OutlinedButton(
@@ -460,14 +460,14 @@ private fun FavoritePopup(
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) {
                             Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("ط­ط°ظپ")
+                            Spacer(Modifier.width(CinematiqueSpacing.xs))
+                            Text("حذف")
                         }
                     }
                     Button(onClick = { onSave(rating, liked, reviewText.ifBlank { null }, dateText.ifBlank { null }) }) {
                         Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("ط­ظپط¸ ط§ظ„طھط؛ظٹظٹط±ط§طھ")
+                        Spacer(Modifier.width(CinematiqueSpacing.xs))
+                        Text("حفظ التغييرات")
                     }
                 }
             }
@@ -480,13 +480,13 @@ private fun ToggleButton(selected: Boolean, icon: ImageVector, label: String, on
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) CinematiqueColors.ActiveAccent.copy(alpha = 0.15f) else CinematiqueColors.InteractiveGray,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(horizontal = CinematiqueSpacing.md, vertical = CinematiqueSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
         ) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
             Text(label, style = MaterialTheme.typography.labelSmall)
@@ -496,7 +496,7 @@ private fun ToggleButton(selected: Boolean, icon: ImageVector, label: String, on
 
 
 
-// â”€â”€ Card View â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Card View ──────────────────────────────────────────────────────────────
 
 @Composable
 private fun ListItemCard(
@@ -516,25 +516,26 @@ private fun ListItemCard(
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(CinematiqueShapes.posterRadius),
         colors = CardDefaults.cardColors(
-            containerColor = CinematiqueColors.SmokedGlass,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column {
-            val hasInfo = hasCardInfo(item, config, ratingData)
-
+        val hasInfo = hasCardInfo(item, config, ratingData)
+        Column(
+            verticalArrangement = if (hasInfo) Arrangement.Top else Arrangement.Center,
+        ) {
             // Poster
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(if (item.mediaType == "episode" && item.secondaryPosterUrl == null) 2.3f / 3f else 2f / 3f)
+                    .posterRatio()
                     .clip(RoundedCornerShape(
-                        topStart = 14.dp,
-                        topEnd = 14.dp,
-                        bottomStart = if (hasInfo) 0.dp else 14.dp,
-                        bottomEnd = if (hasInfo) 0.dp else 14.dp,
+                        topStart = CinematiqueShapes.posterRadius,
+                        topEnd = CinematiqueShapes.posterRadius,
+                        bottomStart = if (hasInfo) 0.dp else CinematiqueShapes.posterRadius,
+                        bottomEnd = if (hasInfo) 0.dp else CinematiqueShapes.posterRadius,
                     )),
             ) {
                 if (item.mediaType == "episode" && item.posterUrl != null && item.secondaryPosterUrl != null) {
@@ -570,14 +571,14 @@ private fun ListItemCard(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(CinematiqueColors.InteractiveGray),
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             if (item.mediaType == "character") Icons.Default.Person else Icons.Default.Movie,
                             contentDescription = null,
                             modifier = Modifier.size(32.dp),
-                            tint = CinematiqueColors.SlateSilver.copy(alpha = 0.4f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                         )
                     }
                 }
@@ -585,33 +586,33 @@ private fun ListItemCard(
                 // Actions menu overlay
                 Box(modifier = Modifier.align(Alignment.TopEnd)) {
                     IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "ط®ظٹط§ط±ط§طھ", tint = Color.White)
+                        Icon(Icons.Default.MoreVert, contentDescription = "خيارات", tint = Color.White)
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         if (onMoveUp != null) {
                             DropdownMenuItem(
-                                text = { Text("ظ†ظ‚ظ„ ظ„ظ„ط£ط¹ظ„ظ‰") },
+                                text = { Text("نقل للأعلى") },
                                 onClick = { showMenu = false; onMoveUp() },
                                 leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, contentDescription = null) },
                             )
                         }
                         if (onMoveDown != null) {
                             DropdownMenuItem(
-                                text = { Text("ظ†ظ‚ظ„ ظ„ظ„ط£ط³ظپظ„") },
+                                text = { Text("نقل للأسفل") },
                                 onClick = { showMenu = false; onMoveDown() },
                                 leadingIcon = { Icon(Icons.Default.KeyboardArrowDown, contentDescription = null) },
                             )
                         }
                         if (onChangePoster != null) {
                             DropdownMenuItem(
-                                text = { Text("طھط؛ظٹظٹط± ط§ظ„ط¨ظˆط³طھط±") },
+                                text = { Text("تغيير البوستر") },
                                 onClick = { showMenu = false; onChangePoster() },
                                 leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
                             )
                         }
                         if (onChangeSecondaryPoster != null) {
                             DropdownMenuItem(
-                                text = { Text("طھط؛ظٹظٹط± ط§ظ„ط¨ظˆط³طھط± ط§ظ„ط¥ط¶ط§ظپظٹ") },
+                                text = { Text("تغيير البوستر الإضافي") },
                                 onClick = { showMenu = false; onChangeSecondaryPoster() },
                                 leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
                             )
@@ -620,7 +621,7 @@ private fun ListItemCard(
                             HorizontalDivider()
                         }
                         DropdownMenuItem(
-                            text = { Text("ط­ط°ظپ", color = MaterialTheme.colorScheme.error) },
+                            text = { Text("حذف", color = MaterialTheme.colorScheme.error) },
                             onClick = { showMenu = false; onDelete() },
                             leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                         )
@@ -631,15 +632,15 @@ private fun ListItemCard(
             // Info (only if there's anything to show)
             if (hasInfo) {
                 Column(
-                    modifier = Modifier.padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(CinematiqueSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
                 ) {
                 // Series name (for episodes)
                 if (config.showSeriesName && item.seriesName != null && item.mediaType == "episode") {
                     Text(
                         text = item.seriesName,
                         style = MaterialTheme.typography.labelSmall,
-                        color = CinematiqueColors.ActiveAccent,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -669,9 +670,9 @@ private fun ListItemCard(
 
                     if (hasWorkName) {
                         Text(
-                            text = "ظپظٹ ${item.workName}",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = CinematiqueColors.SlateSilver,
+                            text = "في ${item.workName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -684,7 +685,7 @@ private fun ListItemCard(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            color = CinematiqueColors.ActiveAccent,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 } else if (config.title && item.title.isNotEmpty()) {
@@ -714,7 +715,7 @@ private fun ListItemCard(
                             text = epLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
-                            color = CinematiqueColors.SlateSilver,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -722,9 +723,9 @@ private fun ListItemCard(
                 // Season number only
                 if (item.mediaType == "season" && config.seasonNumber && item.seasonNumber != null) {
                     Text(
-                        text = "ط§ظ„ظ…ظˆط³ظ… ${item.seasonNumber}",
+                        text = "الموسم ${item.seasonNumber}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = CinematiqueColors.SlateSilver,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
 
@@ -741,14 +742,14 @@ private fun ListItemCard(
                 if (config.summary && !item.overview.isNullOrEmpty()) {
                     Text(
                         text = item.overview.take(100) + if (item.overview.length > 100) "..." else "",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = CinematiqueColors.SlateSilver.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
 
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.xs))
 
                 // Stats bar
                 StatsBar(
@@ -762,7 +763,7 @@ private fun ListItemCard(
     }
 }
 
-// â”€â”€ List View â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── List View ──────────────────────────────────────────────────────────────
 
 @Composable
 private fun ListItemRow(
@@ -782,24 +783,24 @@ private fun ListItemRow(
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(CinematiqueShapes.posterRadius),
         colors = CardDefaults.cardColors(
-            containerColor = CinematiqueColors.SmokedGlass,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         val hasInfo = hasCardInfo(item, config, ratingData)
-        Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+        Row {
             // Poster
             Box(
                 modifier = Modifier
                     .width(100.dp)
-                    .fillMaxHeight()
+                    .posterRatio()
                     .clip(RoundedCornerShape(
-                        topStart = 14.dp,
-                        bottomStart = 14.dp,
-                        topEnd = if (hasInfo) 0.dp else 14.dp,
-                        bottomEnd = if (hasInfo) 0.dp else 14.dp,
+                        topStart = CinematiqueShapes.posterRadius,
+                        bottomStart = CinematiqueShapes.posterRadius,
+                        topEnd = if (hasInfo) 0.dp else CinematiqueShapes.posterRadius,
+                        bottomEnd = if (hasInfo) 0.dp else CinematiqueShapes.posterRadius,
                     )),
             ) {
                 if (item.mediaType == "episode" && item.posterUrl != null && item.secondaryPosterUrl != null) {
@@ -835,14 +836,14 @@ private fun ListItemRow(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(CinematiqueColors.InteractiveGray),
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             if (item.mediaType == "character") Icons.Default.Person else Icons.Default.Movie,
                             contentDescription = null,
                             modifier = Modifier.size(28.dp),
-                            tint = CinematiqueColors.SlateSilver.copy(alpha = 0.4f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                         )
                     }
                 }
@@ -853,14 +854,14 @@ private fun ListItemRow(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                        .padding(CinematiqueSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
                 ) {
                 if (config.showSeriesName && item.seriesName != null && item.mediaType == "episode") {
                     Text(
                         text = item.seriesName,
                         style = MaterialTheme.typography.labelSmall,
-                        color = CinematiqueColors.ActiveAccent,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -888,11 +889,11 @@ private fun ListItemRow(
                     }
 
                     if (hasWorkName) {
-                        Text(text = "ظپظٹ ${item.workName}", style = MaterialTheme.typography.bodyLarge, color = CinematiqueColors.SlateSilver, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(text = "في ${item.workName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     if (hasActorName && hasCharName) {
-                        Text(text = item.actorName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = CinematiqueColors.ActiveAccent)
+                        Text(text = item.actorName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
                     }
                 } else if (config.title && item.title.isNotEmpty()) {
                     Text(
@@ -916,11 +917,11 @@ private fun ListItemRow(
                         if (config.episodeNumber && item.episodeNumber != null) append("E${"%02d".format(item.episodeNumber)}")
                     }
                     if (epLabel.isNotEmpty()) {
-                        Text(text = epLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = CinematiqueColors.SlateSilver)
+                        Text(text = epLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 if (item.mediaType == "season" && config.seasonNumber && item.seasonNumber != null) {
-                    Text(text = "ط§ظ„ظ…ظˆط³ظ… ${item.seasonNumber}", style = MaterialTheme.typography.labelSmall, color = CinematiqueColors.SlateSilver)
+                    Text(text = "الموسم ${item.seasonNumber}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
                 // Web-style personal rating badge
@@ -935,14 +936,14 @@ private fun ListItemRow(
                 if (config.summary && !item.overview.isNullOrEmpty()) {
                     Text(
                         text = item.overview.take(120) + if (item.overview.length > 120) "..." else "",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = CinematiqueColors.SlateSilver.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
 
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.xs))
                 StatsBar(item = item, config = config, index = index)
             }
             }
@@ -950,33 +951,33 @@ private fun ListItemRow(
             // Actions button
             Box(modifier = Modifier.align(Alignment.CenterVertically)) {
                 IconButton(onClick = { showMenu = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "ط®ظٹط§ط±ط§طھ")
+                    Icon(Icons.Default.MoreVert, contentDescription = "خيارات")
                 }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     if (onMoveUp != null) {
                         DropdownMenuItem(
-                            text = { Text("ظ†ظ‚ظ„ ظ„ظ„ط£ط¹ظ„ظ‰") },
+                            text = { Text("نقل للأعلى") },
                             onClick = { showMenu = false; onMoveUp() },
                             leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, contentDescription = null) },
                         )
                     }
                     if (onMoveDown != null) {
                         DropdownMenuItem(
-                            text = { Text("ظ†ظ‚ظ„ ظ„ظ„ط£ط³ظپظ„") },
+                            text = { Text("نقل للأسفل") },
                             onClick = { showMenu = false; onMoveDown() },
                             leadingIcon = { Icon(Icons.Default.KeyboardArrowDown, contentDescription = null) },
                         )
                     }
                     if (onChangePoster != null) {
                         DropdownMenuItem(
-                            text = { Text("طھط؛ظٹظٹط± ط§ظ„ط¨ظˆط³طھط±") },
+                            text = { Text("تغيير البوستر") },
                             onClick = { showMenu = false; onChangePoster() },
                             leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
                         )
                     }
                     if (onChangeSecondaryPoster != null) {
                         DropdownMenuItem(
-                            text = { Text("طھط؛ظٹظٹط± ط§ظ„ط¨ظˆط³طھط± ط§ظ„ط¥ط¶ط§ظپظٹ") },
+                            text = { Text("تغيير البوستر الإضافي") },
                             onClick = { showMenu = false; onChangeSecondaryPoster() },
                             leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
                         )
@@ -985,7 +986,7 @@ private fun ListItemRow(
                         HorizontalDivider()
                     }
                     DropdownMenuItem(
-                        text = { Text("ط­ط°ظپ", color = MaterialTheme.colorScheme.error) },
+                        text = { Text("حذف", color = MaterialTheme.colorScheme.error) },
                         onClick = { showMenu = false; onDelete() },
                         leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                     )
@@ -995,7 +996,7 @@ private fun ListItemRow(
     }
 }
 
-// â”€â”€ Personal Rating Badge (web-style: stars + heart + review) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Personal Rating Badge (web-style: stars + heart + review) ─────────────
 
 @Composable
 private fun PersonalRatingBadge(
@@ -1003,19 +1004,19 @@ private fun PersonalRatingBadge(
     isLiked: Boolean,
     review: String?,
 ) {
-    // Normalize 10-scale â†’ 5-scale for star rendering
+    // Normalize 10-scale → 5-scale for star rendering
     val ratingOn5 = rating / 2f
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(vertical = CinematiqueSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
         ) {
-            // Heart icon (if liked) â€” shown before stars like web's order:-1
+            // Heart icon (if liked) — shown before stars like web's order:-1
             if (isLiked) {
                 Icon(
                     imageVector = Icons.Default.Favorite,
@@ -1025,7 +1026,7 @@ private fun PersonalRatingBadge(
                 )
             }
 
-            // Stars â€” 5 stars with quarter-step precision
+            // Stars — 5 stars with quarter-step precision
             Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 for (i in 1..5) {
                     val fill = (ratingOn5 - (i - 1)).coerceIn(0f, 1f)
@@ -1042,7 +1043,7 @@ private fun PersonalRatingBadge(
             Text(
                 text = review,
                 style = MaterialTheme.typography.labelSmall,
-                color = CinematiqueColors.SlateSilver.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1050,25 +1051,25 @@ private fun PersonalRatingBadge(
     }
 }
 
-// â”€â”€ Genres Chips â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Genres Chips ────────────────────────────────────────────────────────────
 
 @Composable
 private fun GenresChips(genres: List<String>) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
     ) {
         genres.take(3).forEach { genre ->
             Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = CinematiqueColors.ActiveAccent.copy(alpha = 0.15f),
+                shape = RoundedCornerShape(CinematiqueShapes.badgeRadius),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                 tonalElevation = 0.dp,
             ) {
                 Text(
                     text = genre,
                     style = MaterialTheme.typography.labelSmall,
-                    color = CinematiqueColors.ActiveAccent,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = CinematiqueSpacing.sm, vertical = CinematiqueSpacing.xs),
                     maxLines = 1,
                 )
             }
@@ -1077,13 +1078,13 @@ private fun GenresChips(genres: List<String>) {
             Text(
                 text = "+${genres.size - 3}",
                 style = MaterialTheme.typography.labelSmall,
-                color = CinematiqueColors.SlateSilver.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             )
         }
     }
 }
 
-// â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Helpers ─────────────────────────────────────────────────────────────────
 
 private fun hasCardInfo(item: ListItemData, config: DetailsConfig, ratingData: PersonalRatingData?): Boolean {
     if (config.showSeriesName && item.seriesName != null && item.mediaType == "episode") return true
@@ -1118,7 +1119,7 @@ private fun hasAnyStat(item: ListItemData, config: DetailsConfig): Boolean {
     return false
 }
 
-// â”€â”€ Stats Bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Stats Bar ──────────────────────────────────────────────────────────────
 
 @Composable
 private fun StatsBar(item: ListItemData, config: DetailsConfig, index: Int) {
@@ -1133,7 +1134,7 @@ private fun StatsBar(item: ListItemData, config: DetailsConfig, index: Int) {
     if (config.rating && item.voteAverage != null) {
         stats.add(StatItem(
             label = "%.1f".format(item.voteAverage),
-            color = CinematiqueColors.SlateSilver,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             icon = null,
             starFill = (item.voteAverage / 10f).toFloat().coerceIn(0f, 1f),
         ))
@@ -1165,23 +1166,23 @@ private fun StatsBar(item: ListItemData, config: DetailsConfig, index: Int) {
             else -> null
         }
         if (dur != null) {
-            stats.add(StatItem("$dur ط¯", Color(0xFF4DD0E1), Icons.Default.Timer))
+            stats.add(StatItem("$dur د", Color(0xFF4DD0E1), Icons.Default.Timer))
         }
     }
 
     // Episode count (for tv characters, like website)
     if (item.mediaType == "character" && config.duration && item.workMediaType != "movie" && item.episodeCount != null) {
-        stats.add(StatItem("${item.episodeCount} ط­ظ„ظ‚ط©", Color(0xFF4DD0E1), Icons.AutoMirrored.Filled.List))
+        stats.add(StatItem("${item.episodeCount} حلقة", Color(0xFF4DD0E1), Icons.AutoMirrored.Filled.List))
     }
 
     // Episode count (for tv)
     if (config.episodeCount && item.episodeCount != null && (item.mediaType == "tv" || item.mediaType == "season")) {
-        stats.add(StatItem("${item.episodeCount} ط­ظ„ظ‚ط©", Color(0xFFCE93D8), Icons.AutoMirrored.Filled.List))
+        stats.add(StatItem("${item.episodeCount} حلقة", Color(0xFFCE93D8), Icons.AutoMirrored.Filled.List))
     }
 
     // Season count
     if (config.seasonCount && item.seasonCount != null && item.mediaType == "tv") {
-        stats.add(StatItem("${item.seasonCount} ظ…ظˆط³ظ…", Color(0xFFCE93D8), Icons.Default.Layers))
+        stats.add(StatItem("${item.seasonCount} موسم", Color(0xFFCE93D8), Icons.Default.Layers))
     }
 
     // Network
@@ -1191,12 +1192,12 @@ private fun StatsBar(item: ListItemData, config: DetailsConfig, index: Int) {
 
     if (stats.isEmpty()) return
 
-    // Layout: like web's series-stats grid â€” 2 columns, first item spans full if odd count
+    // Layout: like web's series-stats grid — 2 columns, first item spans full if odd count
     val columns = if (stats.size == 1) 1 else 2
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
     ) {
         // First item full width if odd count >= 3
         val firstFullWidth = stats.size >= 3 && stats.size % 2 == 1
@@ -1210,7 +1211,7 @@ private fun StatsBar(item: ListItemData, config: DetailsConfig, index: Int) {
         subLists.forEach { rowStats ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
             ) {
                 rowStats.forEach { stat ->
                     StatChip(stat, modifier = Modifier.weight(1f))
@@ -1235,12 +1236,12 @@ private data class StatItem(
 private fun StatChip(stat: StatItem, modifier: Modifier = Modifier, fullWidth: Boolean = false) {
     Surface(
         modifier = modifier then if (fullWidth) Modifier.fillMaxWidth() else Modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = CinematiqueColors.InteractiveGray,
+        shape = RoundedCornerShape(CinematiqueShapes.metricRadius),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
         tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = CinematiqueSpacing.sm, vertical = CinematiqueSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -1264,12 +1265,12 @@ private fun StatChip(stat: StatItem, modifier: Modifier = Modifier, fullWidth: B
                     modifier = Modifier.size(14.dp),
                 )
             }
-            Spacer(Modifier.width(3.dp))
+            Spacer(Modifier.width(CinematiqueSpacing.xs))
             Text(
                 text = stat.label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = CinematiqueColors.SlateSilver,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1277,29 +1278,29 @@ private fun StatChip(stat: StatItem, modifier: Modifier = Modifier, fullWidth: B
     }
 }
 
-// â”€â”€ Skeleton Loading â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Skeleton Loading ────────────────────────────────────────────────────────
 
 @Composable
 private fun ListDetailSkeleton(viewType: String) {
     if (viewType == "list") {
         LazyColumn(
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(CinematiqueSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
         ) {
             items(6) {
                 ShimmerRow()
             }
         }
     } else {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(6) {
-                ShimmerCard()
-            }
+        val shimmerItems = remember { List(6) { it } }
+        LazyEqualVerticalGrid(
+            columns = 2,
+            items = shimmerItems,
+            contentPadding = PaddingValues(CinematiqueSpacing.md),
+            horizontalSpacing = CinematiqueSpacing.sm,
+            verticalSpacing = CinematiqueSpacing.md,
+        ) { _, _ ->
+            ShimmerCard()
         }
     }
 }
@@ -1308,22 +1309,22 @@ private fun ListDetailSkeleton(viewType: String) {
 private fun ShimmerCard() {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = CinematiqueColors.SmokedGlass),
+        shape = RoundedCornerShape(CinematiqueShapes.posterRadius),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .background(CinematiqueColors.SmokedGlass),
+                .posterRatio()
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
         )
-        Column(modifier = Modifier.padding(8.dp)) {
+        Column(modifier = Modifier.padding(CinematiqueSpacing.sm)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.7f)
                     .height(14.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(CinematiqueColors.SmokedGlass),
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
             )
             Spacer(Modifier.height(6.dp))
             Box(
@@ -1331,7 +1332,7 @@ private fun ShimmerCard() {
                     .fillMaxWidth(0.4f)
                     .height(12.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(CinematiqueColors.SmokedGlass),
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
             )
         }
     }
@@ -1341,40 +1342,40 @@ private fun ShimmerCard() {
 private fun ShimmerRow() {
     Card(
         modifier = Modifier.fillMaxWidth().height(120.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = CinematiqueColors.SmokedGlass),
+        shape = RoundedCornerShape(CinematiqueShapes.posterRadius),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
     ) {
         Row {
             Box(
                 modifier = Modifier
                     .width(90.dp)
                     .fillMaxHeight()
-                    .background(CinematiqueColors.SmokedGlass),
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
             )
             Column(
-                modifier = Modifier.weight(1f).padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f).padding(CinematiqueSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.6f)
                         .height(14.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(CinematiqueColors.SmokedGlass),
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.3f)
                         .height(12.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(CinematiqueColors.SmokedGlass),
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
                 )
             }
         }
     }
 }
 
-// â”€â”€ Add Item Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Add Item Sheet ──────────────────────────────────────────────────────────
 
 @Composable
 private fun AddItemSheet(
@@ -1401,12 +1402,12 @@ private fun AddItemSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (searchState.pickerStep != null) {
                     IconButton(onClick = { viewModel.closePicker() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "ط±ط¬ظˆط¹")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
                     }
                 }
                 Text(
-                    text = searchState.pickerTitle ?: "ط¨ط­ط« ظˆط¥ط¶ط§ظپط©",
-                    style = MaterialTheme.typography.titleLarge,
+                    text = searchState.pickerTitle ?: "بحث وإضافة",
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
         },
@@ -1417,22 +1418,22 @@ private fun AddItemSheet(
                     .heightIn(max = 480.dp),
             ) {
                 if (searchState.pickerStep != null) {
-                    // â”€â”€ Picker view â”€â”€
+                    // ── Picker view ──
                     if (searchState.isLoadingPicker) {
                         Box(
-                            modifier = Modifier.fillMaxWidth().padding(32.dp),
+                            modifier = Modifier.fillMaxWidth().padding(CinematiqueSpacing.xxl),
                             contentAlignment = Alignment.Center,
                         ) { CircularProgressIndicator() }
                     } else if (searchState.pickerItems.isEmpty()) {
                         Text(
-                            text = "ظ„ط§ طھظˆط¬ط¯ ط¹ظ†ط§طµط±",
-                            modifier = Modifier.padding(16.dp),
-                            color = CinematiqueColors.SlateSilver,
+                            text = "لا توجد عناصر",
+                            modifier = Modifier.padding(CinematiqueSpacing.lg),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
                         ) {
                             items(searchState.pickerItems) { item ->
                                 val onClick: () -> Unit = {
@@ -1453,12 +1454,12 @@ private fun AddItemSheet(
                                 }
                                 Surface(
                                     onClick = onClick,
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = CinematiqueColors.SmokedGlass,
+                                    shape = RoundedCornerShape(CinematiqueShapes.metricRadius),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                                 ) {
                                     Text(
                                         text = item.label,
-                                        modifier = Modifier.padding(12.dp),
+                                        modifier = Modifier.padding(CinematiqueSpacing.md),
                                         style = MaterialTheme.typography.bodyMedium,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -1468,38 +1469,38 @@ private fun AddItemSheet(
                         }
                     }
                 } else {
-                    // â”€â”€ Search view â”€â”€
+                    // ── Search view ──
                     OutlinedTextField(
                         value = searchState.query,
                         onValueChange = { viewModel.search(it) },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text(if (ct.contains("character")) "ط§ط¨ط­ط« ط¹ظ† ظ…ظ…ط«ظ„..." else "ط§ط¨ط­ط« ط¹ظ† ظ…ط³ظ„ط³ظ„ ط£ظˆ ظپظٹظ„ظ…...") },
+                        placeholder = { Text(if (ct.contains("character")) "ابحث عن ممثل..." else "ابحث عن مسلسل أو فيلم...") },
                         singleLine = true,
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         trailingIcon = if (searchState.query.isNotEmpty()) {
-                            { IconButton(onClick = { viewModel.resetSearch() }) { Icon(Icons.Default.Clear, contentDescription = "ظ…ط³ط­") } }
+                            { IconButton(onClick = { viewModel.resetSearch() }) { Icon(Icons.Default.Clear, contentDescription = "مسح") } }
                         } else null,
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(CinematiqueSpacing.sm))
 
                     when {
                         searchState.isSearching -> {
                             Box(
-                                modifier = Modifier.fillMaxWidth().padding(32.dp),
+                                modifier = Modifier.fillMaxWidth().padding(CinematiqueSpacing.xxl),
                                 contentAlignment = Alignment.Center,
                             ) { CircularProgressIndicator() }
                         }
                         searchState.query.isNotEmpty() && searchState.results.isEmpty() -> {
                             Text(
-                                text = "ظ„ط§ طھظˆط¬ط¯ ظ†طھط§ط¦ط¬",
-                                modifier = Modifier.padding(16.dp),
-                                color = CinematiqueColors.SlateSilver,
+                                text = "لا توجد نتائج",
+                                modifier = Modifier.padding(CinematiqueSpacing.lg),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         searchState.results.isNotEmpty() -> {
                             LazyColumn(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
                             ) {
                                 items(searchState.results) { result ->
                                     SearchResultRow(
@@ -1524,10 +1525,10 @@ private fun AddItemSheet(
                         }
                         else -> {
                             Text(
-                                text = "ط§ط¨ط­ط« ط¹ظ† ظ…ط³ظ„ط³ظ„ ط£ظˆ ظپظٹظ„ظ… ظ„ط¥ط¶ط§ظپطھظ‡ ط¥ظ„ظ‰ ط§ظ„ظ‚ط§ط¦ظ…ط©",
-                                modifier = Modifier.padding(16.dp),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = CinematiqueColors.SlateSilver,
+                                text = "ابحث عن مسلسل أو فيلم لإضافته إلى القائمة",
+                                modifier = Modifier.padding(CinematiqueSpacing.lg),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -1542,19 +1543,19 @@ private fun AddItemSheet(
 private fun SearchResultRow(item: SearchResultItem, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = CinematiqueColors.SmokedGlass,
+        shape = RoundedCornerShape(CinematiqueShapes.metricRadius),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(CinematiqueSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val posterUrl = item.posterPath?.let { "https://image.tmdb.org/t/p/w92$it" }
             Box(
                 modifier = Modifier
                     .size(56.dp, 80.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(CinematiqueColors.InteractiveGray),
+                    .clip(RoundedCornerShape(CinematiqueShapes.badgeRadius))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 if (posterUrl != null) {
                     AsyncImage(
@@ -1565,7 +1566,7 @@ private fun SearchResultRow(item: SearchResultItem, onClick: () -> Unit) {
                     )
                 }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(CinematiqueSpacing.sm))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
@@ -1575,24 +1576,24 @@ private fun SearchResultRow(item: SearchResultItem, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (item.year != null) {
                         Text(
                             text = item.year,
                             style = MaterialTheme.typography.labelSmall,
-                            color = CinematiqueColors.SlateSilver,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = if (item.mediaType == "movie") CinematiqueColors.ActiveAccent.copy(alpha = 0.2f)
+                        shape = RoundedCornerShape(CinematiqueShapes.badgeRadius),
+                        color = if (item.mediaType == "movie") MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                                 else MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
                     ) {
                         Text(
-                            text = if (item.mediaType == "movie") "ظپظٹظ„ظ…" else "ظ…ط³ظ„ط³ظ„",
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            text = if (item.mediaType == "movie") "فيلم" else "مسلسل",
+                            modifier = Modifier.padding(horizontal = CinematiqueSpacing.sm, vertical = CinematiqueSpacing.xs),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                         )
@@ -1603,7 +1604,7 @@ private fun SearchResultRow(item: SearchResultItem, onClick: () -> Unit) {
     }
 }
 
-// â”€â”€ Details Editor Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Details Editor Dialog ──────────────────────────────────────────────────
 
 @Composable
 private fun DetailsEditorDialog(
@@ -1627,43 +1628,43 @@ private fun DetailsEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("طھط¹ط¯ظٹظ„ ط§ظ„طھظپط§طµظٹظ„ ط§ظ„ظ…ط¹ط±ظˆط¶ط©") },
+        title = { Text("تعديل التفاصيل المعروضة") },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
             ) {
-                if (showFor("series season episode movie")) DetailToggle("ط§ظ„ط¹ظ†ظˆط§ظ†", edited.title) { edited = edited.copy(title = it) }
-                if (showFor("series season episode movie")) DetailToggle("ط§ظ„ظ…ظ„ط®طµ", edited.summary) { edited = edited.copy(summary = it) }
-                if (showFor("series season episode movie")) DetailToggle("ط§ظ„طھظ‚ظٹظٹظ… ط§ظ„ط¹ط§ظ…", edited.rating) { edited = edited.copy(rating = it) }
-                if (showFor("series season episode movie")) DetailToggle("ط§ظ„ط¬ظ…ظ‡ظˆط±", edited.audience) { edited = edited.copy(audience = it) }
-                if (showFor("episode character movie series season")) DetailToggle("ط§ظ„ظ…ط¯ط©", edited.duration) { edited = edited.copy(duration = it) }
-                DetailToggle("طھظ‚ظٹظٹظ…ظٹ", edited.personalRating) { edited = edited.copy(personalRating = it) }
-                if (showFor("series season episode movie")) DetailToggle("ط§ظ„طھط§ط±ظٹط®", edited.date) { edited = edited.copy(date = it) }
-                if (showFor("series movie")) DetailToggle("ط§ظ„طھطµظ†ظٹظپط§طھ", edited.genres) { edited = edited.copy(genres = it) }
-                DetailToggle("ط§ظ„ط´ط¨ظƒط©", edited.network) { edited = edited.copy(network = it) }
-                if (showFor("season series")) DetailToggle("ط¹ط¯ط¯ ط§ظ„ط­ظ„ظ‚ط§طھ", edited.episodeCount) { edited = edited.copy(episodeCount = it) }
-                if (showFor("series")) DetailToggle("ط¹ط¯ط¯ ط§ظ„ظ…ظˆط§ط³ظ…", edited.seasonCount) { edited = edited.copy(seasonCount = it) }
-                if (showFor("season")) DetailToggle("ط±ظ‚ظ… ط§ظ„ظ…ظˆط³ظ…", edited.seasonNumber) { edited = edited.copy(seasonNumber = it) }
-                if (showFor("episode")) DetailToggle("ط±ظ‚ظ… ط§ظ„ط­ظ„ظ‚ط©", edited.episodeNumber) { edited = edited.copy(episodeNumber = it) }
-                if (showFor("episode")) DetailToggle("ط§ط³ظ… ط§ظ„ظ…ط³ظ„ط³ظ„", edited.showSeriesName) { edited = edited.copy(showSeriesName = it) }
-                if (showFor("season episode")) DetailToggle("طµظˆط±ط© ط«ط§ط¨طھط© (still)", edited.still) { edited = edited.copy(still = it) }
-                DetailToggle("ط§ظ„طھط±طھظٹط¨ ط¨ط§ظ„ط£ط±ظ‚ط§ظ…", edited.order) { edited = edited.copy(order = it) }
-                if (showFor("character")) DetailToggle("ط§ط³ظ… ط§ظ„ط´ط®طµظٹط©", edited.characterName) { edited = edited.copy(characterName = it) }
-                if (showFor("character")) DetailToggle("ط§ط³ظ… ط§ظ„ط¹ظ…ظ„ (ط§ظ„ط´ط®طµظٹط©)", edited.characterWorkName) { edited = edited.copy(characterWorkName = it) }
-                if (showFor("character")) DetailToggle("ط§ط³ظ… ط§ظ„ظ…ظ…ط«ظ„", edited.actorName) { edited = edited.copy(actorName = it) }
+                if (showFor("series season episode movie")) DetailToggle("العنوان", edited.title) { edited = edited.copy(title = it) }
+                if (showFor("series season episode movie")) DetailToggle("الملخص", edited.summary) { edited = edited.copy(summary = it) }
+                if (showFor("series season episode movie")) DetailToggle("التقييم العام", edited.rating) { edited = edited.copy(rating = it) }
+                if (showFor("series season episode movie")) DetailToggle("الجمهور", edited.audience) { edited = edited.copy(audience = it) }
+                if (showFor("episode character movie series season")) DetailToggle("المدة", edited.duration) { edited = edited.copy(duration = it) }
+                DetailToggle("تقييمي", edited.personalRating) { edited = edited.copy(personalRating = it) }
+                if (showFor("series season episode movie")) DetailToggle("التاريخ", edited.date) { edited = edited.copy(date = it) }
+                if (showFor("series movie")) DetailToggle("التصنيفات", edited.genres) { edited = edited.copy(genres = it) }
+                DetailToggle("الشبكة", edited.network) { edited = edited.copy(network = it) }
+                if (showFor("season series")) DetailToggle("عدد الحلقات", edited.episodeCount) { edited = edited.copy(episodeCount = it) }
+                if (showFor("series")) DetailToggle("عدد المواسم", edited.seasonCount) { edited = edited.copy(seasonCount = it) }
+                if (showFor("season")) DetailToggle("رقم الموسم", edited.seasonNumber) { edited = edited.copy(seasonNumber = it) }
+                if (showFor("episode")) DetailToggle("رقم الحلقة", edited.episodeNumber) { edited = edited.copy(episodeNumber = it) }
+                if (showFor("episode")) DetailToggle("اسم المسلسل", edited.showSeriesName) { edited = edited.copy(showSeriesName = it) }
+                if (showFor("season episode")) DetailToggle("صورة ثابتة (still)", edited.still) { edited = edited.copy(still = it) }
+                DetailToggle("الترتيب بالأرقام", edited.order) { edited = edited.copy(order = it) }
+                if (showFor("character")) DetailToggle("اسم الشخصية", edited.characterName) { edited = edited.copy(characterName = it) }
+                if (showFor("character")) DetailToggle("اسم العمل (الشخصية)", edited.characterWorkName) { edited = edited.copy(characterWorkName = it) }
+                if (showFor("character")) DetailToggle("اسم الممثل", edited.actorName) { edited = edited.copy(actorName = it) }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 val json = buildJsonString(edited, currentJson)
                 onSave(json)
-            }) { Text("ط­ظپط¸") }
+            }) { Text("حفظ") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("ط¥ظ„ط؛ط§ط،") }
+            TextButton(onClick = onDismiss) { Text("إلغاء") }
         },
     )
 }
@@ -1674,23 +1675,23 @@ private fun DetailToggle(label: String, checked: Boolean, onToggle: (Boolean) ->
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onToggle(!checked) }
-            .padding(vertical = 6.dp),
+            .padding(vertical = CinematiqueSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .size(22.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(CinematiqueSpacing.xs))
                 .background(
-                    if (checked) CinematiqueColors.ActiveAccent
-                    else CinematiqueColors.ElevatedSlate,
-                    RoundedCornerShape(4.dp),
+                    if (checked) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surface,
+                    RoundedCornerShape(CinematiqueSpacing.xs),
                 )
                 .border(
                     1.5.dp,
-                    if (checked) CinematiqueColors.ActiveAccent
-                    else CinematiqueColors.SlateSilver.copy(alpha = 0.5f),
-                    RoundedCornerShape(4.dp),
+                    if (checked) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    RoundedCornerShape(CinematiqueSpacing.xs),
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -1698,12 +1699,12 @@ private fun DetailToggle(label: String, checked: Boolean, onToggle: (Boolean) ->
                 Icon(
                     Icons.Default.Check,
                     contentDescription = null,
-                    tint = CinematiqueColors.CosmicBlack,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(18.dp),
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(CinematiqueSpacing.md))
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -1745,7 +1746,7 @@ private fun buildJsonString(config: DetailsConfig, existingJson: String = "{}"):
     }
 }
 
-// â”€â”€ Poster Picker Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Poster Picker Dialog ────────────────────────────────────────────────────
 
 @Composable
 private fun PosterPickerDialog(
@@ -1764,11 +1765,11 @@ private fun PosterPickerDialog(
     Dialog(onDismissRequest = onDismiss) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = CinematiqueColors.ElevatedSlate),
+            shape = RoundedCornerShape(CinematiqueShapes.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(CinematiqueSpacing.lg),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(
@@ -1776,24 +1777,24 @@ private fun PosterPickerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("ط§ط®طھط± ط§ظ„ط¨ظˆط³طھط± ط§ظ„ط£ط³ط§ط³ظٹ", style = MaterialTheme.typography.titleLarge)
+                    Text("اختر البوستر الأساسي", style = MaterialTheme.typography.titleMedium)
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "ط¥ط؛ظ„ط§ظ‚")
+                        Icon(Icons.Default.Close, contentDescription = "إغلاق")
                     }
                 }
 
                 if (isCustom && onRemove != null) {
                     TextButton(
                         onClick = onRemove,
-                        modifier = Modifier.padding(bottom = 8.dp),
+                        modifier = Modifier.padding(bottom = CinematiqueSpacing.sm),
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("ط¥ط²ط§ظ„ط© ط§ظ„ط¨ظˆط³طھط± ط§ظ„ظ…ط®طµطµ")
+                        Spacer(Modifier.width(CinematiqueSpacing.xs))
+                        Text("إزالة البوستر المخصص")
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.md))
 
                 if (isLoading) {
                     Box(
@@ -1802,23 +1803,23 @@ private fun PosterPickerDialog(
                     ) { CircularProgressIndicator() }
                 } else if (posters.isEmpty()) {
                     Text(
-                        text = "ظ„ط§ طھظˆط¬ط¯ ط¨ظˆط³طھط±ط§طھ ط¨ط¯ظٹظ„ط©",
-                        modifier = Modifier.padding(24.dp),
-                        color = CinematiqueColors.SlateSilver,
+                        text = "لا توجد بوسترات بديلة",
+                        modifier = Modifier.padding(CinematiqueSpacing.xl),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
                         modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
                     ) {
                         items(posters) { url ->
                             val isCurrent = currentPoster != null && url == currentPoster
                             Box(modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .posterRatio()
+                                .clip(RoundedCornerShape(CinematiqueShapes.metricRadius))
                                 .clickable { onSelect(url) }
                             ) {
                                 AsyncImage(
@@ -1832,15 +1833,15 @@ private fun PosterPickerDialog(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .background(
-                                                CinematiqueColors.ActiveAccent,
-                                                shape = RoundedCornerShape(bottomStart = 8.dp),
+                                                MaterialTheme.colorScheme.primary,
+                                                shape = RoundedCornerShape(bottomStart = CinematiqueShapes.metricRadius),
                                             )
-                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            .padding(horizontal = CinematiqueSpacing.sm, vertical = CinematiqueSpacing.xs),
                                     ) {
                                         Text(
-                                            "ط§ظ„ط­ط§ظ„ظٹ",
+                                            "الحالي",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = CinematiqueColors.CosmicBlack,
+                                            color = MaterialTheme.colorScheme.onPrimary,
                                         )
                                     }
                                 }
@@ -1850,13 +1851,13 @@ private fun PosterPickerDialog(
                 }
 
                 if (showWorkPostersLink) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(CinematiqueSpacing.md))
                     TextButton(onClick = onLoadWorkPosters) {
-                        Text("ظ‡ظ„ طھط±ظٹط¯ طھط­ظ…ظٹظ„ طµظˆط± ظ„ظ„ط¹ظ…ظ„طں", color = CinematiqueColors.ActiveAccent)
+                        Text("هل تريد تحميل صور للعمل؟", color = MaterialTheme.colorScheme.primary)
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.md))
 
                 OutlinedTextField(
                     value = customUrl,
@@ -1866,24 +1867,24 @@ private fun PosterPickerDialog(
                     singleLine = true,
                     trailingIcon = {
                         IconButton(onClick = onUploadImage) {
-                            Icon(Icons.Default.Upload, contentDescription = "ط±ظپط¹ طµظˆط±ط© ظ…ظ† ط§ظ„ط¬ظ‡ط§ط²")
+                            Icon(Icons.Default.Upload, contentDescription = "رفع صورة من الجهاز")
                         }
                     },
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.sm))
                 Button(
                     onClick = { if (customUrl.isNotBlank()) onSelect(customUrl.trim()) },
                     enabled = customUrl.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("طھط·ط¨ظٹظ‚ ط§ظ„ط¨ظˆط³طھط± ط§ظ„ظ…ط®طµطµ")
+                    Text("تطبيق البوستر المخصص")
                 }
             }
         }
     }
 }
 
-// â”€â”€ Secondary Poster Picker Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Secondary Poster Picker Dialog ───────────────────────────────────────────
 
 @Composable
 private fun SecondaryPosterPickerDialog(
@@ -1898,11 +1899,11 @@ private fun SecondaryPosterPickerDialog(
     Dialog(onDismissRequest = onDismiss) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = CinematiqueColors.ElevatedSlate),
+            shape = RoundedCornerShape(CinematiqueShapes.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(CinematiqueSpacing.lg),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(
@@ -1910,9 +1911,9 @@ private fun SecondaryPosterPickerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("ط§ط®طھط± ط§ظ„ط¨ظˆط³طھط± ط§ظ„ط¥ط¶ط§ظپظٹ", style = MaterialTheme.typography.titleLarge)
+                    Text("اختر البوستر الإضافي", style = MaterialTheme.typography.titleMedium)
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "ط¥ط؛ظ„ط§ظ‚")
+                        Icon(Icons.Default.Close, contentDescription = "إغلاق")
                     }
                 }
 
@@ -1922,12 +1923,12 @@ private fun SecondaryPosterPickerDialog(
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("ط¥ط²ط§ظ„ط© ط§ظ„ط¨ظˆط³طھط± ط§ظ„ط¥ط¶ط§ظپظٹ")
+                        Spacer(Modifier.width(CinematiqueSpacing.xs))
+                        Text("إزالة البوستر الإضافي")
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(CinematiqueSpacing.md))
 
                 if (isLoading) {
                     Box(
@@ -1936,33 +1937,33 @@ private fun SecondaryPosterPickerDialog(
                     ) { CircularProgressIndicator() }
                 } else if (posters.isEmpty()) {
                     Text(
-                        text = "ظ„ط§ طھظˆط¬ط¯ طµظˆط± ط¥ط¶ط§ظپظٹط© ظ…طھظˆظپط±ط©",
-                        modifier = Modifier.padding(24.dp),
-                        color = CinematiqueColors.SlateSilver,
+                        text = "لا توجد صور إضافية متوفرة",
+                        modifier = Modifier.padding(CinematiqueSpacing.xl),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
                         modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
                     ) {
                         items(posters) { url ->
                             val isCurrent = url == currentSecondaryUrl
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CinematiqueShapes.metricRadius))
                                     .clickable { onSelect(url) }
-                                    .border(if (isCurrent) BorderStroke(2.dp, CinematiqueColors.ActiveAccent) else BorderStroke(0.dp, Color.Transparent), RoundedCornerShape(8.dp)),
+                                    .border(if (isCurrent) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(0.dp, Color.Transparent), RoundedCornerShape(CinematiqueShapes.metricRadius)),
                             ) {
                                 AsyncImage(
                                     model = url,
                                     contentDescription = null,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .aspectRatio(2f / 3f)
-                                        .clip(RoundedCornerShape(8.dp)),
+                                        .posterRatio()
+                                        .clip(RoundedCornerShape(CinematiqueShapes.metricRadius)),
                                     contentScale = ContentScale.Crop,
                                 )
                                 if (isCurrent) {
@@ -1970,15 +1971,15 @@ private fun SecondaryPosterPickerDialog(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .background(
-                                                CinematiqueColors.ActiveAccent,
-                                                shape = RoundedCornerShape(bottomStart = 8.dp),
+                                                MaterialTheme.colorScheme.primary,
+                                                shape = RoundedCornerShape(bottomStart = CinematiqueShapes.metricRadius),
                                             )
-                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            .padding(horizontal = CinematiqueSpacing.sm, vertical = CinematiqueSpacing.xs),
                                     ) {
                                         Text(
-                                            "ط§ظ„ط­ط§ظ„ظٹ",
+                                            "الحالي",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = CinematiqueColors.CosmicBlack,
+                                            color = MaterialTheme.colorScheme.onPrimary,
                                         )
                                     }
                                 }
@@ -1990,6 +1991,3 @@ private fun SecondaryPosterPickerDialog(
         }
     }
 }
-
-
-

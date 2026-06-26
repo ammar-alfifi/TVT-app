@@ -23,7 +23,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -76,6 +76,9 @@ import coil3.request.allowHardware
 import coil3.compose.AsyncImage
 import coil3.toBitmap
 import com.ammar.tvtracker.core.ui.components.CastSection
+import com.ammar.tvtracker.core.ui.util.EqualHeightRow
+import com.ammar.tvtracker.core.ui.util.LazyEqualRow
+import com.ammar.tvtracker.core.ui.util.matchRowHeight
 import com.ammar.tvtracker.core.ui.theme.CinematiqueColors
 import com.ammar.tvtracker.core.ui.theme.CinematiqueShapes
 import com.ammar.tvtracker.core.ui.theme.CinematiqueSpacing
@@ -373,14 +376,14 @@ private fun HeroSection(uiState: DetailsUiState, onBack: () -> Unit, onChangePos
 
 @Composable
 private fun QuickStatsBar(uiState: DetailsUiState) {
-    Row(
+    EqualHeightRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
     ) {
         val displayRating = uiState.normalizedRating ?: uiState.voteAverage
-        StatChip(icon = Icons.Default.Star, value = String.format(Locale.US, "%.1f", displayRating))
+        StatChip(icon = Icons.Default.Star, value = String.format(Locale.US, "%.1f", displayRating), modifier = Modifier.matchRowHeight())
         val yearText = buildString {
             append(uiState.releaseDate.take(4))
             if (uiState.status.isNotBlank()) {
@@ -396,66 +399,68 @@ private fun QuickStatsBar(uiState: DetailsUiState) {
                 append(" ($arStatus)")
             }
         }
-        StatChip(icon = Icons.Default.DateRange, value = yearText)
+        StatChip(icon = Icons.Default.DateRange, value = yearText, modifier = Modifier.matchRowHeight())
         if (uiState.numberOfEpisodes > 0) {
-            StatChip(icon = Icons.Default.Tv, value = "${uiState.numberOfEpisodes} حلقة")
+            StatChip(icon = Icons.Default.Tv, value = "${uiState.numberOfEpisodes} حلقة", modifier = Modifier.matchRowHeight())
         }
         val runtime = uiState.episodeRunTime.firstOrNull()
         if (runtime != null) {
-            StatChip(icon = Icons.Default.Schedule, value = "${runtime}د")
+            StatChip(icon = Icons.Default.Schedule, value = "${runtime}د", modifier = Modifier.matchRowHeight())
         }
     }
 }
 
 @Composable
-private fun StatChip(icon: androidx.compose.ui.graphics.vector.ImageVector, value: String) {
+private fun StatChip(icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, modifier: Modifier = Modifier) {
     Surface(
+        modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         tonalElevation = 0.dp,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun PlatformsRow(providers: List<DetailsRepository.ProviderItem>) {
-    LazyRow(
+    LazyEqualRow(
+        items = providers,
         contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
-        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
-    ) {
-        items(providers) { provider ->
-            Surface(
-                shape = RoundedCornerShape(15.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                tonalElevation = 0.dp,
+    ) { provider ->
+        Surface(
+            modifier = Modifier.fillMaxHeight(),
+            shape = RoundedCornerShape(15.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            tonalElevation = 0.dp,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxHeight().padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
-                ) {
-                    provider.logoPath?.let { logo ->
-                        AsyncImage(
-                            model = logo,
-                            contentDescription = provider.name,
-                            modifier = Modifier.size(CinematiqueSpacing.xxl).clip(RoundedCornerShape(CinematiqueShapes.metricRadius)),
-                        )
-                    }
-                    Text(provider.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                provider.logoPath?.let { logo ->
+                    AsyncImage(
+                        model = logo,
+                        contentDescription = provider.name,
+                        modifier = Modifier.size(CinematiqueSpacing.xxl).clip(RoundedCornerShape(CinematiqueShapes.metricRadius)),
+                    )
                 }
+                Text(provider.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -464,34 +469,40 @@ private fun PlatformsRow(providers: List<DetailsRepository.ProviderItem>) {
 @Composable
 private fun ExternalLinksSection(uiState: DetailsUiState) {
     val uriHandler = LocalUriHandler.current
-    Row(
+    EqualHeightRow(
         modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg),
         horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
     ) {
         uiState.imdbId?.let { imdbId ->
             Surface(
+                modifier = Modifier.matchRowHeight(),
                 onClick = { uriHandler.openUri("https://www.imdb.com/title/$imdbId") },
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
-                Row(modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md), horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text("IMDb", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Row(modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md), horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text("IMDb", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
         uiState.homepage?.let { homepage ->
             Surface(
+                modifier = Modifier.matchRowHeight(),
                 onClick = { uriHandler.openUri(homepage) },
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
-                Row(modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md), horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Row(modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md), horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                     Text("الموقع الرسمي", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
             }
         }
+    }
     }
 }
 
@@ -506,48 +517,46 @@ private fun GallerySection(uiState: DetailsUiState, onMediaClick: (String) -> Un
         }
     }
     if (items.isEmpty()) return
-    LazyRow(
+    LazyEqualRow(
+        items = items,
         contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
-        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
-    ) {
-        items(items) { item ->
-            if (item.startsWith("video:")) {
-                val key = item.removePrefix("video:")
-                Surface(
-                    onClick = { onMediaClick(item) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.width(200.dp),
-                ) {
-                    Box(modifier = Modifier.height(120.dp)) {
-                        AsyncImage(
-                            model = "https://img.youtube.com/vi/$key/mqdefault.jpg",
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
-                            contentScale = ContentScale.Crop,
-                        )
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
-                        }
-                    }
-                }
-            } else {
-                Surface(
-                    onClick = { onMediaClick(item) },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.width(200.dp),
-                ) {
+    ) { item ->
+        if (item.startsWith("video:")) {
+            val key = item.removePrefix("video:")
+            Surface(
+                onClick = { onMediaClick(item) },
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.width(200.dp),
+            ) {
+                Box(modifier = Modifier.height(120.dp)) {
                     AsyncImage(
-                        model = item,
+                        model = "https://img.youtube.com/vi/$key/mqdefault.jpg",
                         contentDescription = null,
-                        modifier = Modifier
-                            .width(200.dp)
-                            .height(120.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
                         contentScale = ContentScale.Crop,
                     )
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
+                    }
                 }
+            }
+        } else {
+            Surface(
+                onClick = { onMediaClick(item) },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.width(200.dp),
+            ) {
+                AsyncImage(
+                    model = item,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .width(200.dp)
+                        .height(120.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentScale = ContentScale.Crop,
+                )
             }
         }
     }
@@ -555,17 +564,17 @@ private fun GallerySection(uiState: DetailsUiState, onMediaClick: (String) -> Un
 
 @Composable
 private fun NetworksRow(networks: List<DetailsRepository.NetworkItem>) {
-    LazyRow(
+    LazyEqualRow(
+        items = networks,
         contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
-        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
-    ) {
-        items(networks) { network ->
-            Surface(
+    ) { network ->
+        Surface(
+                modifier = Modifier.fillMaxHeight(),
                 shape = RoundedCornerShape(15.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md),
+                    modifier = Modifier.fillMaxHeight().padding(horizontal = CinematiqueSpacing.lg, vertical = CinematiqueSpacing.md),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
                 ) {
@@ -579,7 +588,6 @@ private fun NetworksRow(networks: List<DetailsRepository.NetworkItem>) {
                     Text(network.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
             }
-        }
     }
 }
 
@@ -775,48 +783,49 @@ private fun FeaturedEpisodesRow(
     episodes: List<DetailsRepository.EpisodeItem>,
     onEpisodeClick: (seasonNumber: Int, episodeNumber: Int) -> Unit = { _, _ -> },
 ) {
-    LazyRow(
+    LazyEqualRow(
+        items = episodes,
         contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
-        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
-    ) {
-        items(episodes) { episode ->
-            val rating = episode.voteAverage ?: 0.0
-            val color = ratingColor(rating)
-            Surface(
-                shape = RoundedCornerShape(CinematiqueShapes.posterRadius),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier
-                    .width(140.dp)
-                    .clickable { onEpisodeClick(episode.seasonNumber, episode.episodeNumber) },
+    ) { episode ->
+        val rating = episode.voteAverage ?: 0.0
+        val color = ratingColor(rating)
+        Surface(
+            shape = RoundedCornerShape(CinematiqueShapes.posterRadius),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(140.dp)
+                .clickable { onEpisodeClick(episode.seasonNumber, episode.episodeNumber) },
+        ) {
+            Column(
+                modifier = Modifier.fillMaxHeight().padding(CinematiqueSpacing.md),
             ) {
-                Column(modifier = Modifier.padding(CinematiqueSpacing.md)) {
+                Text(
+                    text = "S${episode.seasonNumber}E${episode.episodeNumber}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.height(CinematiqueSpacing.xs))
+                Text(
+                    text = episode.name ?: "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.weight(1f))
+                Surface(
+                    shape = RoundedCornerShape(CinematiqueShapes.metricRadius),
+                    color = color,
+                ) {
                     Text(
-                        text = "S${episode.seasonNumber}E${episode.episodeNumber}",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = String.format(Locale.US, "%.1f", rating),
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = CinematiqueSpacing.md, vertical = 6.dp),
+                        color = ratingTextColor(rating),
                     )
-                    Spacer(Modifier.height(CinematiqueSpacing.xs))
-                    Text(
-                        text = episode.name ?: "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(CinematiqueSpacing.sm))
-                    Surface(
-                        shape = RoundedCornerShape(CinematiqueShapes.metricRadius),
-                        color = color,
-                    ) {
-                        Text(
-                            text = String.format(Locale.US, "%.1f", rating),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = CinematiqueSpacing.md, vertical = 6.dp),
-                            color = ratingTextColor(rating),
-                        )
-                    }
                 }
             }
         }

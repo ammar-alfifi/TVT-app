@@ -22,6 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -31,6 +33,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import com.ammar.tvtracker.core.model.MediaItem
 import com.ammar.tvtracker.core.ui.components.MoviePosterCard
+import com.ammar.tvtracker.core.ui.util.LazyEqualRow
 import com.ammar.tvtracker.core.ui.theme.CinematiqueColors
 import com.ammar.tvtracker.core.ui.theme.CinematiqueShapes
 import com.ammar.tvtracker.core.ui.theme.CinematiqueSpacing
@@ -174,6 +177,9 @@ private fun InfiniteRow(
         }
     }
 
+    var maxHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
+
     LazyRow(
         state = listState,
         contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
@@ -181,12 +187,22 @@ private fun InfiniteRow(
     ) {
         items(items) { item ->
             val displayRating = item.normalizedRating?.let { (it * 10).toInt() }
-            MoviePosterCard(
-                posterUrl = item.posterPath,
-                title = item.title,
-                ratingText = displayRating?.let { NumberFormat.getPercentInstance().format(it / 100.0) } ?: item.releaseDate?.take(4),
-                onClick = { onMediaClick(item) },
-            )
+            Box(
+                modifier = Modifier
+                    .onSizeChanged { size ->
+                        val h = with(density) { size.height.toDp() }
+                        if (h > maxHeight) maxHeight = h
+                    }
+                    .then(if (maxHeight > 0.dp) Modifier.height(maxHeight) else Modifier),
+            ) {
+                MoviePosterCard(
+                    modifier = Modifier.fillMaxHeight(),
+                    posterUrl = item.posterPath,
+                    title = item.title,
+                    ratingText = displayRating?.let { NumberFormat.getPercentInstance().format(it / 100.0) } ?: item.releaseDate?.take(4),
+                    onClick = { onMediaClick(item) },
+                )
+            }
         }
         if (isLoadingMore) {
             item {
@@ -249,13 +265,11 @@ private fun SkeletonBrowseContent() {
 @Composable
 private fun SkeletonRow() {
     val shimmerBrush = rememberShimmerBrush()
-    LazyRow(
+    LazyEqualRow(
+        items = List(7) { it },
         contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
-        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
     ) {
-        items(7) {
-            SkeletonCard(shimmerBrush)
-        }
+        SkeletonCard(shimmerBrush)
     }
 }
 

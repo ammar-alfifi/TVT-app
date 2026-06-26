@@ -3,8 +3,8 @@ package com.ammar.tvtracker.core.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import com.ammar.tvtracker.core.ui.util.LazyEqualRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,13 +33,11 @@ fun CastSection(cast: List<CastMember>, onCastClick: (CastMember) -> Unit) {
                 vertical = CinematiqueSpacing.sm,
             ),
         )
-        LazyRow(
+        LazyEqualRow(
+            items = cast.take(20),
             contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
-            horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
-        ) {
-            items(cast.take(20)) { member ->
-                CastCard(member, onClick = { onCastClick(member) })
-            }
+        ) { member ->
+            CastCard(member, onClick = { onCastClick(member) })
         }
     }
 }
@@ -47,7 +45,7 @@ fun CastSection(cast: List<CastMember>, onCastClick: (CastMember) -> Unit) {
 @Composable
 private fun CastCard(member: CastMember, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.width(80.dp).clickable(onClick = onClick),
+        modifier = Modifier.width(80.dp).fillMaxHeight().clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AsyncImage(
@@ -76,5 +74,6 @@ private fun CastCard(member: CastMember, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Spacer(Modifier.weight(1f))
     }
 }

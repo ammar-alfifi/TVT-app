@@ -3,8 +3,8 @@ package com.ammar.tvtracker.core.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import com.ammar.tvtracker.core.ui.util.LazyEqualRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,13 +38,11 @@ fun SeasonsSection(
                 vertical = CinematiqueSpacing.sm,
             ),
         )
-        LazyRow(
+        LazyEqualRow(
+            items = seasons,
             contentPadding = PaddingValues(horizontal = CinematiqueSpacing.lg),
-            horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.md),
-        ) {
-            items(seasons) { season ->
-                SeasonCard(season, onClick = { onSeasonClick(season) })
-            }
+        ) { season ->
+            SeasonCard(season, onClick = { onSeasonClick(season) })
         }
     }
 }
@@ -52,7 +50,7 @@ fun SeasonsSection(
 @Composable
 private fun SeasonCard(season: Season, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.width(120.dp).clickable(onClick = onClick),
+        modifier = Modifier.width(120.dp).fillMaxHeight().clickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier
@@ -94,5 +92,6 @@ private fun SeasonCard(season: Season, onClick: () -> Unit) {
                 )
             }
         }
+        Spacer(Modifier.weight(1f))
     }
 }

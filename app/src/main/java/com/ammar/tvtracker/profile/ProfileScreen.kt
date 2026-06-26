@@ -10,7 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +53,7 @@ import com.ammar.tvtracker.core.ui.util.symmetricPadding
 import com.ammar.tvtracker.core.ui.util.uniformPadding
 import com.ammar.tvtracker.core.ui.util.uniformHeight
 import com.ammar.tvtracker.core.ui.util.thumbnailRatio
+import com.ammar.tvtracker.core.ui.util.LazyEqualRow
 import androidx.compose.ui.graphics.vector.ImageVector
 
 @Composable
@@ -678,17 +679,17 @@ private fun StatItem(label: String, count: String, icon: ImageVector, modifier: 
 
 @Composable
 private fun WatchedThumbnails(ratings: List<RatingEntity>, onMediaClick: (String, Int) -> Unit) {
-    LazyRow(
+    LazyEqualRow(
+        items = ratings.take(30),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(ratings.take(30)) { rating ->
-            Box(
-                modifier = Modifier
-                    .uniformHeight(height = 126.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onMediaClick(rating.mediaType.lowercase(), rating.mediaId) },
-            ) {
+    ) { rating ->
+        Box(
+            modifier = Modifier
+                .uniformHeight(height = 126.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { onMediaClick(rating.mediaType.lowercase(), rating.mediaId) },
+        ) {
                 if (!rating.posterPath.isNullOrBlank()) {
                     SubcomposeAsyncImage(
                         model = rating.posterPath,
@@ -726,7 +727,6 @@ private fun WatchedThumbnails(ratings: List<RatingEntity>, onMediaClick: (String
                 }
             }
         }
-    }
 }
 
 @Composable

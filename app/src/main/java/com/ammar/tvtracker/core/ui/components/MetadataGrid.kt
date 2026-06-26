@@ -5,11 +5,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import com.ammar.tvtracker.core.ui.util.LazyEqualVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,48 +34,48 @@ fun MetadataGrid(
     modifier: Modifier = Modifier,
     columns: Int = 4,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
+    LazyEqualVerticalGrid(
+        columns = columns,
+        items = metrics,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = CinematiqueSpacing.lg),
         contentPadding = PaddingValues(0.dp),
-        verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(CinematiqueSpacing.sm),
+        verticalSpacing = CinematiqueSpacing.sm,
+        horizontalSpacing = CinematiqueSpacing.sm,
         userScrollEnabled = false,
-    ) {
-        items(metrics) { metric ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        color = CinematiqueColors.MetricCardBg,
-                        shape = RoundedCornerShape(CinematiqueShapes.metricRadius),
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = CinematiqueColors.MetricCardBorder,
-                        shape = RoundedCornerShape(CinematiqueShapes.metricRadius),
-                    )
-                    .padding(CinematiqueSpacing.md),
-                horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
-            ) {
-                Text(
-                    text = metric.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = CinematiqueColors.SlateSilver,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+    ) { _, metric ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = CinematiqueColors.MetricCardBg,
+                    shape = RoundedCornerShape(CinematiqueShapes.metricRadius),
                 )
-                Text(
-                    text = metric.value,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = CinematiqueColors.ActiveAccent,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                .border(
+                    width = 1.dp,
+                    color = CinematiqueColors.MetricCardBorder,
+                    shape = RoundedCornerShape(CinematiqueShapes.metricRadius),
                 )
-            }
+                .fillMaxHeight()
+                .padding(CinematiqueSpacing.md),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
+        ) {
+            Text(
+                text = metric.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = CinematiqueColors.SlateSilver,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = metric.value,
+                style = MaterialTheme.typography.titleLarge,
+                color = CinematiqueColors.ActiveAccent,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
