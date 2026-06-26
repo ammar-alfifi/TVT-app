@@ -5,12 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.items
-import com.ammar.tvtracker.core.ui.util.LazyEqualVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.ammar.tvtracker.core.ui.theme.CinematiqueColors
 import com.ammar.tvtracker.core.ui.theme.CinematiqueShapes
 import com.ammar.tvtracker.core.ui.theme.CinematiqueSpacing
+import com.ammar.tvtracker.core.ui.util.LazyEqualVerticalGrid
 
 data class MetricItem(
     val label: String,
@@ -57,7 +54,6 @@ fun MetadataGrid(
                     color = CinematiqueColors.MetricCardBorder,
                     shape = RoundedCornerShape(CinematiqueShapes.metricRadius),
                 )
-                .fillMaxHeight()
                 .padding(CinematiqueSpacing.md),
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
