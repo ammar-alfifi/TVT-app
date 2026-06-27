@@ -526,20 +526,26 @@ private fun ListItemCard(
     ) {
         val hasInfo = hasCardInfo(item, config, ratingData)
         Column(
+            modifier = Modifier.fillMaxHeight(),
             verticalArrangement = if (hasInfo) Arrangement.Top else Arrangement.Center,
         ) {
             // Poster
-            Box(
-                modifier = Modifier
+            val posterModifier = if (hasInfo) {
+                Modifier
                     .fillMaxWidth()
                     .posterRatio()
                     .clip(RoundedCornerShape(
                         topStart = CinematiqueShapes.posterRadius,
                         topEnd = CinematiqueShapes.posterRadius,
-                        bottomStart = if (hasInfo) 0.dp else CinematiqueShapes.posterRadius,
-                        bottomEnd = if (hasInfo) 0.dp else CinematiqueShapes.posterRadius,
-                    )),
-            ) {
+                        bottomStart = 0.dp,
+                        bottomEnd = 0.dp,
+                    ))
+            } else {
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(CinematiqueShapes.posterRadius))
+            }
+            Box(modifier = posterModifier) {
                 if (item.mediaType == "episode" && item.posterUrl != null && item.secondaryPosterUrl != null) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         AsyncImage(
@@ -634,7 +640,9 @@ private fun ListItemCard(
             // Info (only if there's anything to show)
             if (hasInfo) {
                 Column(
-                    modifier = Modifier.padding(CinematiqueSpacing.sm),
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(CinematiqueSpacing.sm),
                     verticalArrangement = Arrangement.spacedBy(CinematiqueSpacing.xs),
                 ) {
                 // Series name (for episodes)
@@ -699,6 +707,8 @@ private fun ListItemCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+
+                Spacer(modifier = Modifier.weight(1f))
 
                 // Genres as chips under title
                 if (config.genres && item.genres.isNotEmpty()) {
