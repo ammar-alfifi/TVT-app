@@ -11,11 +11,16 @@ android {
 }
 
 dependencies {
+    api(project(":core:database"))
     implementation(project(":core:domain"))
     implementation(project(":core:network"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.paging.runtime.ktx)
+    api(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization)
     implementation(libs.java.inject)
 
     implementation(libs.retrofit)

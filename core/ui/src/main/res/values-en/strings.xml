@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="state_error_title">Something went wrong</string>
+    <string name="state_error_fallback">Check your connection and try again</string>
+    <string name="state_retry">Retry</string>
+</resources>

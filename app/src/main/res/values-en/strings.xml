@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TVTracker</string>
-    <string name="stage0_placeholder">Stage 0 complete — clean base (no samples, no RxJava).</string>
+    <string name="stage0_placeholder">Stage 0 complete — clean base.</string>
+    <string name="home_trending_movies">Trending this week</string>
 </resources>
