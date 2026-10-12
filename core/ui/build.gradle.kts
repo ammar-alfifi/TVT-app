@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "app.web.drjackycv.core.ui"
+    namespace = "com.alfifi.tvtracker.core.ui"
 }
 
 dependencies {

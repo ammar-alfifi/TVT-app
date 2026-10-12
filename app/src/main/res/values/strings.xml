@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">MVVMTemplate</string>
+    <string name="app_name">مُتتبِّع</string>
+    <string name="stage0_placeholder">تم إنجاز المرحلة 0 — وضع الأساس (Stage 0). يشغّل هذا قالباً نظيفاً بلا عيّنتين ولا RxJava.</string>
 </resources>

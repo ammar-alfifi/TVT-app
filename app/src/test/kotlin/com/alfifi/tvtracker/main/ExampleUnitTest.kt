@@ -1,4 +1,4 @@
-package app.web.drjackycv.mvvmtemplate
+package com.alfifi.tvtracker
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test

@@ -419,7 +419,7 @@ Sync (core:sync): Room ◄──BackupCodec──► حمولة مفاتيح ا�
 
 المهام:
 1. `settings.gradle.kts`: `rootProject.name = "TVTracker"` + حذف `include(":feature:products")`.
-2. نقل/إعادة تسمية الحزم: `app.web.drjackycv.*` → `com.alfifi.tvtracker.*` عبر Android Studio refactor (أو سكربت + `git mv`) — يشمل `app/`, `core/*`, وتبقية `feature/` حتى إنشائها.
+2. نقل/إعادة تسمية الحزم: `com.alfifi.tvtracker.*` → `com.alfifi.tvtracker.*` عبر Android Studio refactor (أو سكربت + `git mv`) — يشمل `app/`, `core/*`, وتبقية `feature/` حتى إنشائها.
 3. `app/build.gradle.kts`: `applicationId`, `namespace`, إزالة وسيط KSP المتروك `room.schemaLocation` (سيُعاد لاحقاً مع Room فعلياً في المرحلة 1).
 4. حذف `feature/products/` بالكامل + عقدته في `app/navigation/AppNavigation.kt` + `Choose*`.
 5. إزالة RxJava: `RxJavaCustomCallAdapter*`, أذرع `.flowable` في المستودعات/APIs/ViewModels، وأعمدة الكتالوج Rx (`rxjava`, `rxkotlin`, `rxandroid`, `rxbinding`, `paging-rxjava3`, محوّل retrofit-rx).

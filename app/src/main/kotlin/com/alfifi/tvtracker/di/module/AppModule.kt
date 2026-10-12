@@ -1,11 +1,11 @@
-package app.web.drjackycv.mvvmtemplate.di.module
+package com.alfifi.tvtracker.di.module
 
 import android.app.Application
 import android.content.Context
 import android.content.res.Resources
-import app.web.drjackycv.core.domain.extension.allowWrites
-import app.web.drjackycv.core.network.BaseHttpClient
-import app.web.drjackycv.core.network.BaseRetrofit
+import com.alfifi.tvtracker.core.domain.extension.allowWrites
+import com.alfifi.tvtracker.core.network.BaseHttpClient
+import com.alfifi.tvtracker.core.network.BaseRetrofit
 import com.chuckerteam.chucker.api.ChuckerCollector
 import com.chuckerteam.chucker.api.RetentionManager
 import dagger.Module

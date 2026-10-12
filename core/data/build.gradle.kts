@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "app.web.drjackycv.core.data"
+    namespace = "com.alfifi.tvtracker.core.data"
 }
 
 dependencies {
@@ -16,12 +16,9 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.paging.runtime.ktx)
-    implementation(libs.androidx.paging.rx)
-    implementation(libs.rx.coroutine)
     implementation(libs.java.inject)
 
     implementation(libs.retrofit)
-    implementation(libs.retrofit.adapter.rx)
 
     implementation(libs.timber)
 

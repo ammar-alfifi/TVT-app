@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "app.web.drjackycv.core.network"
+    namespace = "com.alfifi.tvtracker.core.network"
 
     buildFeatures {
         buildConfig = true
@@ -17,14 +17,14 @@ android {
             buildConfigField(
                 "String",
                 "BASE_URL",
-                "\"" + "https://rickandmortyapi.com/api/" + "\""
+                "\"" + "https://shownow.pages.dev/api/" + "\""
             )
         }
         release {
             buildConfigField(
                 "String",
                 "BASE_URL",
-                "\"" + "https://rickandmortyapi.com/api/" + "\""
+                "\"" + "https://shownow.pages.dev/api/" + "\""
             )
             consumerProguardFiles("consumer-rules.pro")
         }
@@ -34,11 +34,9 @@ android {
 dependencies {
     api(libs.retrofit.converter.kotlinx.serialization)
     implementation(libs.retrofit)
-    implementation(libs.retrofit.adapter.rx)
     implementation(libs.okhttp.logging.interceptor)
     debugImplementation(libs.chucker)
     releaseImplementation(libs.chucker.no.op)
 
-    implementation(libs.rx.java)
     implementation(libs.timber)
 }

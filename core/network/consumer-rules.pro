@@ -13,10 +13,10 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
--keep,includedescriptorclasses class app.web.drjackycv.core.**$$serializer { *; }
--keepclassmembers class app.web.drjackycv.core.** {
+-keep,includedescriptorclasses class com.alfifi.tvtracker.core.**$$serializer { *; }
+-keepclassmembers class com.alfifi.tvtracker.core.** {
     *** Companion;
 }
--keepclasseswithmembers class app.web.drjackycv.core.** {
+-keepclasseswithmembers class com.alfifi.tvtracker.core.** {
     kotlinx.serialization.KSerializer serializer(...);
 }

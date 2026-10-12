@@ -2,7 +2,7 @@ plugins {
     `kotlin-dsl`
 }
 
-group = "app.web.drjackycv.buildlogic"
+group = "com.alfifi.tvtracker.buildlogic"
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17

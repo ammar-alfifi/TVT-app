@@ -8,15 +8,12 @@ plugins {
 }
 
 android {
-    namespace = "app.web.drjackycv.mvvmtemplate"
+    namespace = "com.alfifi.tvtracker"
 
     defaultConfig {
-        applicationId = "app.web.drjackycv.mvvmtemplate"
+        applicationId = "com.alfifi.tvtracker"
         versionCode = 1
         versionName = "1.0.0"
-        javaCompileOptions.annotationProcessorOptions.arguments += mapOf(
-            "room.schemaLocation" to "$projectDir/schemas"
-        )
     }
 
     buildTypes {
@@ -58,17 +55,13 @@ dependencies {
     implementation(projects.core.common)
     implementation(projects.core.network)
     implementation(projects.core.ui)
-    implementation(projects.feature.products)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.paging.runtime.ktx)
-    implementation(libs.androidx.paging.rx)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.rx.java)
-    implementation(libs.rx.kotlin)
     implementation(libs.hilt.navigation.compose)
     implementation(libs.java.inject)
 

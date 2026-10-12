@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "app.web.drjackycv.core.common"
+    namespace = "com.alfifi.tvtracker.core.common"
 }
 
 dependencies {
@@ -17,6 +17,4 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.java.inject)
 
-    implementation(libs.rx.java)
-    implementation(libs.rx.kotlin)
 }

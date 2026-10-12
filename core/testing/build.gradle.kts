@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "app.web.drjackycv.core.testing"
+    namespace = "com.alfifi.tvtracker.core.testing"
 }
 
 dependencies {
@@ -16,7 +16,5 @@ dependencies {
     api(libs.kotlin.test)
 
     implementation(libs.androidx.paging.runtime.ktx)
-    implementation(libs.rx.java)
-    implementation(libs.rx.kotlin)
     implementation(libs.kotlinx.coroutines.android)
 }
