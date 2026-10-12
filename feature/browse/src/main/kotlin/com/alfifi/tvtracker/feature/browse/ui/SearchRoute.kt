@@ -1,0 +1,307 @@
+package com.alfifi.tvtracker.feature.browse.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.SearchResult
+import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.component.TvStateSection
+import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.feature.browse.R
+import com.alfifi.tvtracker.feature.browse.search.SearchUiState
+import com.alfifi.tvtracker.feature.browse.search.SearchViewModel
+
+/** Full-screen multi-search: query field, recent searches and mixed media/person results. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SearchRoute(
+    onBack: () -> Unit,
+    onPersonClick: (Long) -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SearchViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
+    val focusRequester = remember { FocusRequester() }
+
+    BackHandler(onBack = onBack)
+
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = { Text(text = stringResource(R.string.search_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.search_back),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize(),
+        ) {
+            SearchField(
+                query = state.query,
+                onQueryChange = viewModel::onQueryChange,
+                focusRequester = focusRequester,
+            )
+            SearchBody(
+                state = state,
+                history = history,
+                onHistorySelect = viewModel::onHistorySelected,
+                onPersonClick = onPersonClick,
+                onMediaClick = onMediaClick,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchBody(
+    state: SearchUiState,
+    history: List<String>,
+    onHistorySelect: (String) -> Unit,
+    onPersonClick: (Long) -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        when {
+            state.loading && state.results.isEmpty() -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+
+            state.results.isNotEmpty() -> LazyColumn(
+                contentPadding = PaddingValues(vertical = 8.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(items = state.results, key = { result -> result.id }) { result ->
+                    when (result) {
+                        is SearchResult.Person -> SearchPersonRow(
+                            result = result,
+                            onClick = { onPersonClick(result.summary.id) },
+                        )
+
+                        is SearchResult.Media -> SearchMediaRow(
+                            summary = result.summary,
+                            onClick = { onMediaClick(result.summary) },
+                        )
+                    }
+                }
+            }
+
+            state.searched -> TvStateSection(
+                title = stringResource(R.string.search_no_results_title),
+                description = stringResource(R.string.search_no_results_desc),
+            )
+
+            else -> HistorySection(
+                history = history,
+                onHistorySelect = onHistorySelect,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HistorySection(
+    history: List<String>,
+    onHistorySelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (history.isEmpty()) {
+            Text(
+                text = stringResource(R.string.search_recent_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.search_recent),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                history.forEach { term ->
+                    SuggestionChip(
+                        onClick = { onHistorySelect(term) },
+                        label = { Text(text = term) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchMediaRow(
+    summary: MediaSummary,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TvRemoteImage(
+            url = TmdbImages.poster(summary.posterPath, size = TmdbImages.LOGO_SIZE),
+            contentDescription = summary.title,
+            modifier = Modifier
+                .size(width = POSTER_WIDTH, height = POSTER_HEIGHT)
+                .clip(RoundedCornerShape(8.dp)),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = summary.title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = summary.releaseDate.orEmpty(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchPersonRow(
+    result: SearchResult.Person,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TvRemoteImage(
+            url = TmdbImages.profile(result.summary.profilePath),
+            contentDescription = result.summary.name,
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = result.summary.name,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.search_person),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = { Text(text = stringResource(R.string.search_hint)) },
+        leadingIcon = {
+            Icon(imageVector = Icons.Filled.Search, contentDescription = null)
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.search_clear),
+                    )
+                }
+            }
+        },
+        singleLine = true,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .focusRequester(focusRequester),
+    )
+}
+
+private val POSTER_WIDTH = 48.dp
+private val POSTER_HEIGHT = 72.dp

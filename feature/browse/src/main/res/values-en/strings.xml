@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_title">Browse</string>
+    <string name="browse_search">Search</string>
+    <string name="browse_filters">Filters</string>
+    <string name="browse_no_filters">No filters</string>
+    <string name="browse_retry">Retry</string>
+
+    <string name="browse_tab_movies">Movies</string>
+    <string name="browse_tab_series">Series</string>
+    <string name="browse_tab_trending">Trending</string>
+
+    <string name="browse_summary_genres">%1$d genres</string>
+    <string name="browse_summary_year">Year %1$d</string>
+    <string name="browse_summary_providers">%1$d providers</string>
+    <string name="browse_summary_votes">+%1$d votes</string>
+
+    <string name="browse_empty_title">No results</string>
+    <string name="browse_empty_desc">Try changing or clearing some filters.</string>
+    <string name="browse_error">Could not load content. Check your connection.</string>
+    <string name="browse_footer_error">Could not load more.</string>
+    <string name="browse_details_soon">The details screen arrives in the next stage</string>
+
+    <string name="sort_popularity">Most popular</string>
+    <string name="sort_rating">Top rated</string>
+    <string name="sort_newest">Newest</string>
+    <string name="sort_oldest">Oldest</string>
+
+    <string name="filter_title">Filter results</string>
+    <string name="filter_genres">Genres</string>
+    <string name="filter_exclude_animation">Exclude animation</string>
+    <string name="filter_year">Release year</string>
+    <string name="filter_all_years">All years</string>
+    <string name="filter_sort_by">Sort by</string>
+    <string name="filter_min_votes">Minimum votes: %1$d</string>
+    <string name="filter_providers">Watch providers</string>
+    <string name="filter_reset">Reset</string>
+    <string name="filter_apply">Apply</string>
+
+    <string name="search_title">Search</string>
+    <string name="search_hint">Search movies, series or people</string>
+    <string name="search_back">Back</string>
+    <string name="search_clear">Clear</string>
+    <string name="search_recent">Recent searches</string>
+    <string name="search_recent_empty">Type at least two characters to search.</string>
+    <string name="search_no_results_title">No matches</string>
+    <string name="search_no_results_desc">Try different keywords.</string>
+    <string name="search_person">Person</string>
+
+    <string name="person_back">Back</string>
+    <string name="person_error">Could not load this person.</string>
+    <string name="person_known_for">Known for</string>
+    <string name="person_birthday">Born: %1$s</string>
+    <string name="person_place_of_birth">Place of birth: %1$s</string>
+</resources>

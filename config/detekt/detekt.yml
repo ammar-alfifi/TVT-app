@@ -48,7 +48,7 @@ complexity:
     active: true
     ignoreDefaultParameters: false
     ignoreDataClasses: true
-    ignoreAnnotated: []
+    ignoreAnnotated: ['Composable']
   NestedBlockDepth:
     active: true
   ReplaceSafeCallChainWithRun:

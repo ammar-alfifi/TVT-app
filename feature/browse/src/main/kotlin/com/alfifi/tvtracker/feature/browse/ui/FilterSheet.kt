@@ -1,0 +1,316 @@
+@file:Suppress("TooManyFunctions") // cohesive set of small filter-sheet sections
+
+package com.alfifi.tvtracker.feature.browse.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.model.BrowseFilters
+import com.alfifi.tvtracker.core.domain.model.Genre
+import com.alfifi.tvtracker.core.domain.model.SortOption
+import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.feature.browse.R
+import java.util.Calendar
+import kotlin.math.roundToInt
+
+/** Filter sheet for the discover tabs: genres, year, sort, minimum votes and watch providers. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TvFilterSheet(
+    filters: BrowseFilters,
+    genres: List<Genre>,
+    providers: List<WatchProvider>,
+    loading: Boolean,
+    onDismiss: () -> Unit,
+    onApply: (BrowseFilters) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var draft by remember(filters) { mutableStateOf(filters) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.filter_title),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            if (loading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            GenresSection(
+                genres = genres,
+                selected = draft.includedGenres,
+                onToggle = { id -> draft = draft.toggleGenre(id) },
+            )
+            ExcludeAnimationSection(
+                excluded = draft.excludedGenres.contains(BrowseFilters.ANIMATION_GENRE_ID),
+                onToggle = { exclude -> draft = draft.toggleAnimation(exclude) },
+            )
+            YearSection(
+                year = draft.year,
+                onYearSelect = { year -> draft = draft.copy(year = year) },
+            )
+            SortSection(
+                selected = draft.sort,
+                onSortSelect = { sort -> draft = draft.copy(sort = sort) },
+            )
+            MinVotesSection(
+                minVotes = draft.minVotes,
+                onChange = { votes -> draft = draft.copy(minVotes = votes) },
+            )
+            ProvidersSection(
+                providers = providers,
+                selected = draft.providerIds,
+                onToggle = { id -> draft = draft.toggleProvider(id) },
+            )
+            SheetActions(
+                onReset = { draft = BrowseFilters() },
+                onApply = { onApply(draft) },
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GenresSection(
+    genres: List<Genre>,
+    selected: Set<Int>,
+    onToggle: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        SectionLabel(text = stringResource(R.string.filter_genres))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            genres.forEach { genre ->
+                FilterChip(
+                    selected = selected.contains(genre.id),
+                    onClick = { onToggle(genre.id) },
+                    label = { Text(text = genre.name) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExcludeAnimationSection(
+    excluded: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.filter_exclude_animation),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = excluded, onCheckedChange = onToggle)
+    }
+}
+
+@Composable
+private fun YearSection(
+    year: Int?,
+    onYearSelect: (Int?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val currentYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        SectionLabel(text = stringResource(R.string.filter_year))
+        Box {
+            OutlinedButton(onClick = { expanded = true }) {
+                Text(text = year?.toString() ?: stringResource(R.string.filter_all_years))
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(R.string.filter_all_years)) },
+                    onClick = {
+                        onYearSelect(null)
+                        expanded = false
+                    },
+                )
+                for (value in currentYear downTo MIN_YEAR) {
+                    DropdownMenuItem(
+                        text = { Text(text = value.toString()) },
+                        onClick = {
+                            onYearSelect(value)
+                            expanded = false
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SortSection(
+    selected: SortOption,
+    onSortSelect: (SortOption) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        SectionLabel(text = stringResource(R.string.filter_sort_by))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            SortOption.entries.forEach { option ->
+                FilterChip(
+                    selected = option == selected,
+                    onClick = { onSortSelect(option) },
+                    label = { Text(text = stringResource(option.labelRes())) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinVotesSection(
+    minVotes: Int,
+    onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        SectionLabel(text = stringResource(R.string.filter_min_votes, minVotes))
+        Slider(
+            value = minVotes.toFloat(),
+            onValueChange = { value -> onChange(value.roundToInt()) },
+            valueRange = MIN_VOTES_RANGE,
+            steps = MIN_VOTES_STEPS,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProvidersSection(
+    providers: List<WatchProvider>,
+    selected: Set<Int>,
+    onToggle: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        SectionLabel(text = stringResource(R.string.filter_providers))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            providers.forEach { provider ->
+                FilterChip(
+                    selected = selected.contains(provider.id),
+                    onClick = { onToggle(provider.id) },
+                    label = { Text(text = provider.name) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetActions(
+    onReset: () -> Unit,
+    onApply: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(onClick = onReset) {
+            Text(text = stringResource(R.string.filter_reset))
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        Button(onClick = onApply) {
+            Text(text = stringResource(R.string.filter_apply))
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        modifier = modifier.padding(top = 4.dp),
+    )
+}
+
+private fun BrowseFilters.toggleGenre(id: Int): BrowseFilters = copy(
+    includedGenres = if (includedGenres.contains(id)) {
+        includedGenres - id
+    } else {
+        includedGenres + id
+    },
+)
+
+private fun BrowseFilters.toggleAnimation(exclude: Boolean): BrowseFilters = copy(
+    excludedGenres = if (exclude) {
+        excludedGenres + BrowseFilters.ANIMATION_GENRE_ID
+    } else {
+        excludedGenres - BrowseFilters.ANIMATION_GENRE_ID
+    },
+)
+
+private fun BrowseFilters.toggleProvider(id: Int): BrowseFilters = copy(
+    providerIds = if (providerIds.contains(id)) providerIds - id else providerIds + id,
+)
+
+private const val MIN_YEAR = 1950
+private val MIN_VOTES_RANGE = 0f..2000f
+private const val MIN_VOTES_STEPS = 39

@@ -5,10 +5,10 @@ import androidx.room.Room
 import com.alfifi.tvtracker.core.database.TvDatabase
 import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
+import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
-import com.alfifi.tvtracker.core.database.dao.MediaSnapshotDao
 import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
@@ -42,7 +42,7 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun mediaSnapshotDao(db: TvDatabase): MediaSnapshotDao = db.mediaSnapshotDao()
+    fun browseDao(db: TvDatabase): BrowseDao = db.browseDao()
 
     @Provides
     @Singleton

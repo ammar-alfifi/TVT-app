@@ -1,0 +1,237 @@
+package com.alfifi.tvtracker.core.data.repository
+
+import androidx.paging.ExperimentalPagingApi
+import androidx.paging.LoadType
+import androidx.paging.PagingConfig
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
+import androidx.paging.RemoteMediator
+import com.alfifi.tvtracker.core.database.dao.BrowseDao
+import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
+import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
+import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
+import com.alfifi.tvtracker.core.domain.model.BrowseFilters
+import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.network.api.TmdbApi
+import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
+import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
+import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
+import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import java.io.IOException
+
+@OptIn(ExperimentalPagingApi::class)
+class BrowseRemoteMediatorTest {
+
+    private val filters = BrowseFilters(kind = MediaKind.MOVIE)
+    private val browseDao = FakeBrowseDao()
+    private val remoteKeyDao = FakeRemoteKeyDao()
+    private val api = FakeTmdbApi()
+    private val mediator = BrowseRemoteMediator(
+        filters = filters,
+        tmdbApi = api,
+        browseDao = browseDao,
+        remoteKeyDao = remoteKeyDao,
+        transactionRunner = TransactionRunner { block -> block() },
+    )
+
+    @Test
+    fun `refresh stores the first page and the next cursor`() = runTest {
+        api.pages[1] = page(page = 1, totalPages = 3, count = 2)
+
+        val result = mediator.load(LoadType.REFRESH, state())
+
+        assertThat(result).isInstanceOf(RemoteMediator.MediatorResult.Success::class.java)
+        assertThat((result as RemoteMediator.MediatorResult.Success).endOfPaginationReached)
+            .isFalse()
+        assertThat(browseDao.count(filters.label)).isEqualTo(2)
+        assertThat(remoteKeyDao.get(filters.label)?.nextPage).isEqualTo(2)
+        assertThat(browseDao.items.map { it.orderIndex }).containsExactly(0, 1)
+    }
+
+    @Test
+    fun `refresh clears previously cached rows`() = runTest {
+        browseDao.insertAll(listOf(item(mediaId = 99, orderIndex = 0), item(mediaId = 98, orderIndex = 1)))
+        api.pages[1] = page(page = 1, totalPages = 1, count = 2)
+
+        mediator.load(LoadType.REFRESH, state())
+
+        assertThat(browseDao.count(filters.label)).isEqualTo(2)
+        assertThat(browseDao.items.map { it.mediaId }).containsNoneOf(99L, 98L)
+    }
+
+    @Test
+    fun `append reaches the end of pagination`() = runTest {
+        remoteKeyDao.put(RemoteKeyEntity(filters.label, nextPage = 2, reachedEnd = false, createdAt = 0))
+        api.pages[2] = page(page = 2, totalPages = 2, count = 2)
+
+        val result = mediator.load(LoadType.APPEND, state())
+
+        assertThat((result as RemoteMediator.MediatorResult.Success).endOfPaginationReached)
+            .isTrue()
+        assertThat(browseDao.count(filters.label)).isEqualTo(2)
+        assertThat(remoteKeyDao.get(filters.label)?.nextPage).isNull()
+        assertThat(remoteKeyDao.get(filters.label)?.reachedEnd).isTrue()
+    }
+
+    @Test
+    fun `append is a no-op once the cursor reached the end`() = runTest {
+        remoteKeyDao.put(RemoteKeyEntity(filters.label, nextPage = null, reachedEnd = true, createdAt = 0))
+
+        val result = mediator.load(LoadType.APPEND, state())
+
+        assertThat((result as RemoteMediator.MediatorResult.Success).endOfPaginationReached).isTrue()
+        assertThat(api.calls).isEmpty()
+    }
+
+    @Test
+    fun `load failure surfaces an error`() = runTest {
+        api.failure = IOException("offline")
+
+        val result = mediator.load(LoadType.REFRESH, state())
+
+        assertThat(result).isInstanceOf(RemoteMediator.MediatorResult.Error::class.java)
+    }
+
+    @Test
+    fun `initialize refreshes only when the local feed is empty`() = runTest {
+        assertThat(mediator.initialize())
+            .isEqualTo(RemoteMediator.InitializeAction.LAUNCH_INITIAL_REFRESH)
+
+        browseDao.insertAll(listOf(item(mediaId = 1, orderIndex = 0)))
+
+        assertThat(mediator.initialize())
+            .isEqualTo(RemoteMediator.InitializeAction.SKIP_INITIAL_REFRESH)
+    }
+
+    private fun state(): PagingState<Int, BrowseItemEntity> =
+        PagingState(pages = emptyList(), anchorPosition = null, config = PagingConfig(20), leadingPlaceholderCount = 0)
+
+    private fun page(page: Int, totalPages: Int, count: Int): TmdbPagedResponse = TmdbPagedResponse(
+        page = page,
+        results = (1..count).map { index ->
+            TmdbMediaDto(id = (page * 100 + index).toLong(), title = "Movie $index")
+        },
+        totalPages = totalPages,
+        totalResults = totalPages * 20,
+    )
+
+    private fun item(mediaId: Long, orderIndex: Int): BrowseItemEntity = BrowseItemEntity(
+        label = filters.label,
+        orderIndex = orderIndex,
+        mediaId = mediaId,
+        mediaType = MediaKind.MOVIE.raw,
+        title = "Movie $mediaId",
+        posterPath = null,
+        backdropPath = null,
+        overview = null,
+        voteAverage = null,
+        releaseDate = null,
+        fetchedAt = 0,
+    )
+}
+
+private class FakeBrowseDao : BrowseDao {
+
+    val items = mutableListOf<BrowseItemEntity>()
+
+    override fun pagingSource(label: String): PagingSource<Int, BrowseItemEntity> =
+        throw UnsupportedOperationException("not used by the mediator")
+
+    override fun observeCount(label: String): Flow<Int> = flowOf(items.count { it.label == label })
+
+    override suspend fun count(label: String): Int = items.count { it.label == label }
+
+    override suspend fun insertAll(items: List<BrowseItemEntity>) {
+        this.items.removeAll { existing ->
+            items.any {
+                it.label == existing.label &&
+                    it.mediaType == existing.mediaType &&
+                    it.mediaId == existing.mediaId
+            }
+        }
+        this.items.addAll(items)
+    }
+
+    override suspend fun clear(label: String) {
+        items.removeAll { it.label == label }
+    }
+
+    override suspend fun deleteFrom(label: String, fromIndex: Int) {
+        items.removeAll { it.label == label && it.orderIndex >= fromIndex }
+    }
+}
+
+private class FakeRemoteKeyDao : RemoteKeyDao {
+
+    private val keys = mutableMapOf<String, RemoteKeyEntity>()
+
+    override suspend fun get(label: String): RemoteKeyEntity? = keys[label]
+
+    override suspend fun put(entity: RemoteKeyEntity) {
+        keys[entity.label] = entity
+    }
+
+    override suspend fun clear(label: String) {
+        keys.remove(label)
+    }
+}
+
+private class FakeTmdbApi : TmdbApi {
+
+    val pages = mutableMapOf<Int, TmdbPagedResponse>()
+    val calls = mutableListOf<Int>()
+    var failure: Throwable? = null
+
+    private fun respond(page: Int): TmdbPagedResponse {
+        failure?.let { throw it }
+        calls += page
+        return pages[page] ?: TmdbPagedResponse(page = page, results = emptyList(), totalPages = page)
+    }
+
+    override suspend fun trendingMovies(language: String, page: Int) = respond(page)
+
+    override suspend fun trendingSeries(language: String, page: Int) = respond(page)
+
+    override suspend fun discover(
+        kind: String,
+        language: String,
+        page: Int,
+        sortBy: String,
+        withGenres: String?,
+        withoutGenres: String?,
+        minVotes: Int?,
+        providers: String?,
+        watchRegion: String?,
+        monetization: String?,
+        releaseYear: Int?,
+        airYear: Int?,
+    ) = respond(page)
+
+    override suspend fun genres(kind: String, language: String): TmdbGenreListResponse =
+        TmdbGenreListResponse()
+
+    override suspend fun watchProviders(
+        kind: String,
+        language: String,
+        watchRegion: String,
+    ): TmdbWatchProvidersResponse = TmdbWatchProvidersResponse()
+
+    override suspend fun searchMulti(
+        query: String,
+        language: String,
+        page: Int,
+        includeAdult: Boolean,
+    ): TmdbPagedResponse = respond(page)
+
+    override suspend fun person(
+        personId: Long,
+        language: String,
+        appendToResponse: String,
+    ): TmdbPersonResponse = TmdbPersonResponse(id = personId, name = "Person")
+}

@@ -6,9 +6,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.alfifi.tvtracker.core.ui.image.TmdbImages
 
 /**
- * Poster loader against the TMDB "w342" bucket.
+ * Poster loader resolving a TMDB `poster_path` against the `w342` bucket.
  * @param path the TMDB `poster_path` value ("/xyz.jpg").
  */
 @Composable
@@ -20,7 +21,7 @@ fun CoilAsyncPoster(
     val context = LocalContext.current
     AsyncImage(
         model = ImageRequest.Builder(context)
-            .data("https://image.tmdb.org/t/p/w342$path")
+            .data(TmdbImages.poster(path))
             .crossfade(true)
             .build(),
         contentDescription = contentDescription,

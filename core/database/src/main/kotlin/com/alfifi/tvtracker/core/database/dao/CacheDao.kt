@@ -6,7 +6,6 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import com.alfifi.tvtracker.core.database.entity.ApiCacheEntity
-import com.alfifi.tvtracker.core.database.entity.MediaSnapshotEntity
 import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -30,26 +29,6 @@ interface ApiCacheDao {
     suspend fun clear()
 }
 
-/** Local snapshot of media metadata needed to render UI without network. */
-@Dao
-interface MediaSnapshotDao {
-
-    @Query("SELECT * FROM media_snapshot WHERE mediaType = :mediaType ORDER BY fetchedAt DESC")
-    fun observeByType(mediaType: String): Flow<List<MediaSnapshotEntity>>
-
-    @Query("SELECT * FROM media_snapshot WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1")
-    suspend fun get(mediaId: Long, mediaType: String): MediaSnapshotEntity?
-
-    @Query("SELECT * FROM media_snapshot WHERE mediaType = :mediaType ORDER BY fetchedAt DESC LIMIT :limit")
-    suspend fun listByType(mediaType: String, limit: Int = 60): List<MediaSnapshotEntity>
-
-    @Upsert
-    suspend fun upsertAll(snapshots: List<MediaSnapshotEntity>)
-
-    @Query("SELECT COUNT(*) FROM media_snapshot")
-    fun observeCount(): Flow<Int>
-}
-
 /** Cursor/next-page store for RemoteMediator (introduced fully in Stage 2). */
 @Dao
 interface RemoteKeyDao {
@@ -59,4 +38,7 @@ interface RemoteKeyDao {
 
     @Upsert
     suspend fun put(entity: RemoteKeyEntity)
+
+    @Query("DELETE FROM remote_keys WHERE label = :label")
+    suspend fun clear(label: String)
 }

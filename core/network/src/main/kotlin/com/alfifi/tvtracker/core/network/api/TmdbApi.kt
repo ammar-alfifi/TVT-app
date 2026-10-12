@@ -1,6 +1,9 @@
 package com.alfifi.tvtracker.core.network.api
 
+import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
+import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -20,34 +23,51 @@ interface TmdbApi {
         @Query("page") page: Int = 1,
     ): TmdbPagedResponse
 
-    @GET("tmdb/discover/{mediaType}")
+    /**
+     * Discover with the full filter set. `kind` is `movie` or `tv`; date sorting differs per kind,
+     * so callers pass the appropriate sort value and only one of the year params is set.
+     */
+    @GET("tmdb/discover/{kind}")
     suspend fun discover(
-        @Path("mediaType") mediaType: String,
+        @Path("kind") kind: String,
         @Query("language") language: String = "ar",
         @Query("page") page: Int = 1,
         @Query("sort_by") sortBy: String = "popularity.desc",
-        @Query("with_watch_monetization_types") monetization: String? = null,
+        @Query("with_genres") withGenres: String? = null,
+        @Query("without_genres") withoutGenres: String? = null,
+        @Query("vote_count.gte") minVotes: Int? = null,
+        @Query("with_watch_providers") providers: String? = null,
         @Query("watch_region") watchRegion: String? = null,
+        @Query("with_watch_monetization_types") monetization: String? = null,
+        @Query("primary_release_year") releaseYear: Int? = null,
+        @Query("first_air_date_year") airYear: Int? = null,
     ): TmdbPagedResponse
+
+    @GET("tmdb/genre/{kind}/list")
+    suspend fun genres(
+        @Path("kind") kind: String,
+        @Query("language") language: String = "ar",
+    ): TmdbGenreListResponse
+
+    @GET("tmdb/watch/providers/{kind}")
+    suspend fun watchProviders(
+        @Path("kind") kind: String,
+        @Query("language") language: String = "ar",
+        @Query("watch_region") watchRegion: String = "SA",
+    ): TmdbWatchProvidersResponse
 
     @GET("tmdb/search/multi")
     suspend fun searchMulti(
         @Query("query") query: String,
         @Query("language") language: String = "ar",
         @Query("page") page: Int = 1,
+        @Query("include_adult") includeAdult: Boolean = false,
     ): TmdbPagedResponse
 
-    @GET("tmdb/search/movie")
-    suspend fun searchMovies(
-        @Query("query") query: String,
+    @GET("tmdb/person/{personId}")
+    suspend fun person(
+        @Path("personId") personId: Long,
         @Query("language") language: String = "ar",
-        @Query("page") page: Int = 1,
-    ): TmdbPagedResponse
-
-    @GET("tmdb/search/tv")
-    suspend fun searchSeries(
-        @Query("query") query: String,
-        @Query("language") language: String = "ar",
-        @Query("page") page: Int = 1,
-    ): TmdbPagedResponse
+        @Query("append_to_response") appendToResponse: String = "combined_credits",
+    ): TmdbPersonResponse
 }

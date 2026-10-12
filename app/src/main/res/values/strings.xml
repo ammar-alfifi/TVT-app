@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">مُتتبِّع</string>
-    <string name="stage0_placeholder">تم إنجاز المرحلة 0 — وضع الأساس (Stage 0).</string>
-    <string name="home_trending_movies">الرائج هذا الأسبوع</string>
 </resources>

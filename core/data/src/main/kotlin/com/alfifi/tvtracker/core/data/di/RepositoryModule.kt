@@ -1,7 +1,9 @@
 package com.alfifi.tvtracker.core.data.di
 
-import com.alfifi.tvtracker.core.data.repository.MediaRepositoryImpl
-import com.alfifi.tvtracker.core.domain.repository.MediaRepository
+import com.alfifi.tvtracker.core.data.repository.BrowseRepositoryImpl
+import com.alfifi.tvtracker.core.data.repository.RoomTransactionRunner
+import com.alfifi.tvtracker.core.data.repository.TransactionRunner
+import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -14,5 +16,9 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindMediaRepository(impl: MediaRepositoryImpl): MediaRepository
+    abstract fun bindBrowseRepository(impl: BrowseRepositoryImpl): BrowseRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTransactionRunner(impl: RoomTransactionRunner): TransactionRunner
 }

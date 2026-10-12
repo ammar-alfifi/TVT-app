@@ -1,0 +1,131 @@
+package com.alfifi.tvtracker.feature.browse
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import com.alfifi.tvtracker.core.domain.model.BrowseFilters
+import com.alfifi.tvtracker.core.domain.model.BrowseMode
+import com.alfifi.tvtracker.core.domain.model.Genre
+import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
+import com.alfifi.tvtracker.feature.browse.data.BrowsePreferences
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Owns the browse query and derives the offline-first paging stream. Any filter change re-creates
+ * the Pager (new label → dedicated Room row set + cursor), which is the "immediate correct result"
+ * path required by the Stage 2 acceptance criteria.
+ */
+@HiltViewModel
+class BrowseViewModel @Inject constructor(
+    private val repository: BrowseRepository,
+    private val preferences: BrowsePreferences,
+) : ViewModel() {
+
+    private val tab = MutableStateFlow(BrowseTab.MOVIES)
+    private val filters = MutableStateFlow(BrowseFilters())
+    private val genres = MutableStateFlow(emptyList<Genre>())
+    private val providers = MutableStateFlow(emptyList<WatchProvider>())
+    private val metadataLoading = MutableStateFlow(false)
+
+    /** Bumped on pull-to-refresh to rebuild the Pager after the cached feed is cleared. */
+    private val refreshToken = MutableStateFlow(0L)
+
+    val uiState: StateFlow<BrowseUiState> = combine(
+        tab,
+        filters,
+        genres,
+        providers,
+        metadataLoading,
+    ) { currentTab, currentFilters, currentGenres, currentProviders, loading ->
+        BrowseUiState(
+            tab = currentTab,
+            filters = currentFilters,
+            genres = currentGenres,
+            providers = currentProviders,
+            metadataLoading = loading,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MILLIS),
+        initialValue = BrowseUiState(),
+    )
+
+    val pagingData: Flow<PagingData<MediaSummary>> = filters
+        .combine(refreshToken) { current, _ -> current }
+        .flatMapLatest { current -> repository.browsePaging(current) }
+        .cachedIn(viewModelScope)
+
+    init {
+        viewModelScope.launch {
+            val saved = preferences.filters.first()
+            filters.value = saved
+            tab.value = BrowseTab.fromFilters(saved)
+            loadMetadata(saved.kind)
+        }
+    }
+
+    fun onTabSelected(selected: BrowseTab) {
+        tab.value = selected
+        val updated = when (selected) {
+            BrowseTab.MOVIES -> filters.value.copy(kind = MediaKind.MOVIE, mode = BrowseMode.DISCOVER)
+            BrowseTab.SERIES -> filters.value.copy(kind = MediaKind.SERIES, mode = BrowseMode.DISCOVER)
+            BrowseTab.TRENDING -> filters.value.copy(mode = BrowseMode.TRENDING)
+        }
+        applyFilters(updated, persist = false)
+    }
+
+    /** Kind switch inside the trending tab. */
+    fun onTrendingKindSelected(kind: MediaKind) {
+        applyFilters(filters.value.copy(kind = kind))
+    }
+
+    fun onFiltersApplied(updated: BrowseFilters) {
+        applyFilters(updated)
+    }
+
+    fun onRefresh() {
+        viewModelScope.launch {
+            repository.refresh(filters.value)
+            refreshToken.value += 1
+        }
+    }
+
+    private fun applyFilters(updated: BrowseFilters, persist: Boolean = true) {
+        val kindChanged = updated.kind != filters.value.kind
+        filters.value = updated
+        if (persist) {
+            viewModelScope.launch { preferences.save(updated) }
+        }
+        if (kindChanged) {
+            loadMetadata(updated.kind)
+        }
+    }
+
+    private fun loadMetadata(kind: MediaKind) {
+        viewModelScope.launch {
+            metadataLoading.value = true
+            genres.value = runCatching { repository.genres(kind) }.getOrDefault(emptyList())
+            providers.value = runCatching { repository.watchProviders(kind) }
+                .getOrDefault(emptyList())
+            metadataLoading.value = false
+        }
+    }
+
+    private companion object {
+        const val SUBSCRIPTION_TIMEOUT_MILLIS = 5_000L
+    }
+}

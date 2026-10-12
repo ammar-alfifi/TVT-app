@@ -1,0 +1,359 @@
+@file:Suppress("TooManyFunctions") // cohesive browse grid + tab composables
+
+package com.alfifi.tvtracker.feature.browse.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.itemKey
+import com.alfifi.tvtracker.core.domain.model.BrowseFilters
+import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.SortOption
+import com.alfifi.tvtracker.core.ui.component.TvErrorSection
+import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
+import com.alfifi.tvtracker.core.ui.component.TvStateSection
+import com.alfifi.tvtracker.feature.browse.BrowseTab
+import com.alfifi.tvtracker.feature.browse.BrowseUiState
+import com.alfifi.tvtracker.feature.browse.R
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BrowseContent(
+    state: BrowseUiState,
+    pagingItems: LazyPagingItems<MediaSummary>,
+    snackbarHostState: SnackbarHostState,
+    onTabSelect: (BrowseTab) -> Unit,
+    onTrendingKindSelect: (MediaKind) -> Unit,
+    onRefresh: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenFilters: () -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = { Text(text = stringResource(R.string.browse_title)) },
+                    actions = {
+                        IconButton(onClick = onOpenSearch) {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = stringResource(R.string.browse_search),
+                            )
+                        }
+                    },
+                )
+                PrimaryTabRow(selectedTabIndex = state.tab.ordinal) {
+                    BrowseTab.entries.forEach { tab ->
+                        Tab(
+                            selected = state.tab == tab,
+                            onClick = { onTabSelect(tab) },
+                            text = { Text(text = stringResource(tab.labelRes())) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize(),
+        ) {
+            if (state.tab == BrowseTab.TRENDING) {
+                TrendingKindRow(kind = state.filters.kind, onKindSelect = onTrendingKindSelect)
+            } else {
+                ActiveFiltersRow(filters = state.filters, onOpenFilters = onOpenFilters)
+            }
+            BrowseGrid(
+                pagingItems = pagingItems,
+                onRefresh = onRefresh,
+                onMediaClick = onMediaClick,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun BrowseTab.labelRes(): Int = when (this) {
+    BrowseTab.MOVIES -> R.string.browse_tab_movies
+    BrowseTab.SERIES -> R.string.browse_tab_series
+    BrowseTab.TRENDING -> R.string.browse_tab_trending
+}
+
+@Composable
+internal fun SortOption.labelRes(): Int = when (this) {
+    SortOption.POPULARITY -> R.string.sort_popularity
+    SortOption.RATING -> R.string.sort_rating
+    SortOption.NEWEST -> R.string.sort_newest
+    SortOption.OLDEST -> R.string.sort_oldest
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TrendingKindRow(
+    kind: MediaKind,
+    onKindSelect: (MediaKind) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SingleChoiceSegmentedButtonRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        SegmentedButton(
+            selected = kind == MediaKind.MOVIE,
+            onClick = { onKindSelect(MediaKind.MOVIE) },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = KIND_COUNT),
+            label = { Text(text = stringResource(R.string.browse_tab_movies)) },
+        )
+        SegmentedButton(
+            selected = kind == MediaKind.SERIES,
+            onClick = { onKindSelect(MediaKind.SERIES) },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = KIND_COUNT),
+            label = { Text(text = stringResource(R.string.browse_tab_series)) },
+        )
+    }
+}
+
+@Composable
+private fun ActiveFiltersRow(
+    filters: BrowseFilters,
+    onOpenFilters: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(
+            selected = filters.hasActiveFilters,
+            onClick = onOpenFilters,
+            label = { Text(text = stringResource(R.string.browse_filters)) },
+            leadingIcon = {
+                Icon(imageVector = Icons.Filled.Tune, contentDescription = null)
+            },
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = filters.summary(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun BrowseFilters.summary(): String {
+    if (!hasActiveFilters) return stringResource(R.string.browse_no_filters)
+    val selectedYear = year
+    val parts = buildList {
+        if (includedGenres.isNotEmpty()) {
+            add(stringResource(R.string.browse_summary_genres, includedGenres.size))
+        }
+        if (selectedYear != null) add(stringResource(R.string.browse_summary_year, selectedYear))
+        add(stringResource(sort.labelRes()))
+        if (providerIds.isNotEmpty()) {
+            add(stringResource(R.string.browse_summary_providers, providerIds.size))
+        }
+        if (minVotes != DEFAULT_MIN_VOTES) {
+            add(stringResource(R.string.browse_summary_votes, minVotes))
+        }
+    }
+    return parts.joinToString(separator = " · ")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BrowseGrid(
+    pagingItems: LazyPagingItems<MediaSummary>,
+    onRefresh: () -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val refreshState = pagingItems.loadState.refresh
+    PullToRefreshBox(
+        isRefreshing = refreshState is LoadState.Loading,
+        onRefresh = onRefresh,
+        modifier = modifier,
+    ) {
+        when {
+            refreshState is LoadState.Error && pagingItems.itemCount == 0 -> TvErrorSection(
+                message = stringResource(R.string.browse_error),
+                onRetry = { pagingItems.retry() },
+            )
+
+            refreshState is LoadState.Loading && pagingItems.itemCount == 0 -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+
+            pagingItems.itemCount == 0 -> TvStateSection(
+                title = stringResource(R.string.browse_empty_title),
+                description = stringResource(R.string.browse_empty_desc),
+            )
+
+            else -> BrowsePosterGrid(
+                pagingItems = pagingItems,
+                onMediaClick = onMediaClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrowsePosterGrid(
+    pagingItems: LazyPagingItems<MediaSummary>,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithAdaptiveColumns(modifier = modifier) { columns ->
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(
+                count = pagingItems.itemCount,
+                key = pagingItems.itemKey { media -> media.mediaId },
+            ) { index ->
+                val media = pagingItems[index]
+                if (media != null) {
+                    TvMediaPosterCard(media = media, onClick = { onMediaClick(media) })
+                } else {
+                    PosterPlaceholder()
+                }
+            }
+            if (pagingItems.loadState.append is LoadState.Loading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+            }
+            if (pagingItems.loadState.append is LoadState.Error) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    AppendErrorFooter(onRetry = { pagingItems.retry() })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppendErrorFooter(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.browse_footer_error),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onRetry) {
+            Text(text = stringResource(R.string.browse_retry))
+        }
+    }
+}
+
+@Composable
+private fun PosterPlaceholder(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(POSTER_ASPECT_RATIO)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    )
+}
+
+@Composable
+private fun BoxWithAdaptiveColumns(
+    modifier: Modifier = Modifier,
+    content: @Composable (columns: Int) -> Unit,
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = modifier) {
+        content(columnsFor(maxWidth))
+    }
+}
+
+private fun columnsFor(width: Dp): Int = when {
+    width < MEDIUM_WIDTH -> COLUMNS_COMPACT
+    width < EXPANDED_WIDTH -> COLUMNS_MEDIUM
+    else -> COLUMNS_EXPANDED
+}
+
+private val MEDIUM_WIDTH = 600.dp
+private val EXPANDED_WIDTH = 840.dp
+private const val COLUMNS_COMPACT = 3
+private const val COLUMNS_MEDIUM = 5
+private const val COLUMNS_EXPANDED = 7
+private const val KIND_COUNT = 2
+private const val DEFAULT_MIN_VOTES = 50
+private const val POSTER_ASPECT_RATIO = 2f / 3f

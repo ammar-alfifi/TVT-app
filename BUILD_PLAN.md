@@ -6,7 +6,7 @@
 | **التاريخ** | 2026-10-12 |
 | **المصدر (هندسة عكسية)** | `github.com/ammar-alfifi/tvt-web` (TVTracker / ShowNow / mlib) — تحليل REA ثابت |
 | **القالب الأساس** | MVVMTemplate (Drjacky) الموجود في هذا المستودع — Clean Architecture + MVVM متعدد الوحدات |
-| **الحالة** | **تنفيذ جارٍ — المرحلة 0 ✅ والمرحلة 1 ✅ (commit 0d1e06c)؛ التالي: المرحلة 2 (الاستكشاف)** |
+| **الحالة** | **تنفيذ جارٍ — المرحلة 0 ✅ والمرحلة 1 ✅ والمرحلة 2 ✅؛ التالي: المرحلة 3 (التفاصيل)** |
 | **القرارات المعتمدة** | منصة Android + Compose + M3 · إعادة استخدام الوسيط `shownow.pages.dev/api` كما هو · نفس نظام تيليغرام لاستمرارية البيانات |
 
 ---
@@ -456,6 +456,19 @@ Sync (core:sync): Room ◄──BackupCodec──► حمولة مفاتيح ا�
 **الاختبارات:** DAOs (Room in-memory)، مستودع بـ FakeApi، `BackupCodec` لم يبدأ بعد — تخطى؛ Golden fixture واحد للـ `api_cache`.
 **المدة:** 3–5 أيام.
 
+**حالة التنفيذ (المرحلة 2 — مكتملة):**
+- ✅ `core/database`: جدول `browse_items` (مفتاح مركّب + فهرس `label,orderIndex`) + `BrowseDao` (PagingSource + count + clear/deleteFrom)، وترقية `TvDatabase` إلى v2.
+- ✅ `core/data`: `BrowseRemoteMediator` (refresh/append/end-of-pagination/خطأ) + `TransactionRunner` (فصل `withTransaction` للاختبار) + `BrowseRepositoryImpl` (Paging + أنواع/منصات بمهلة 24س في `api_cache` + بحث multi + تفاصيل شخص).
+- ✅ `core:domain`: `BrowseFilters` (label حتمي)، `MediaKind/BrowseMode/SortOption`، `Genre/WatchProvider/PersonSummary/PersonDetail/SearchResult`، `BrowseRepository`.
+- ✅ `core:network`: توسعة `TmdbApi` (discover بكل الفلاتر + genre/list + watch/providers + search/multi + person/combined_credits) وDTOs بـ`@SerialName`.
+- ✅ `feature/browse` (وحدة جديدة): `BrowseScreen` بتبويبات أفلام/مسلسلات/رائج، `TvFilterSheet`، `SearchRoute`، `PersonRoute`، ترقيم لا نهائي + Pull-to-refresh، أعمدة تكيّفية 3/5/7، RTL.
+- ✅ `:app`: ربط `BrowseRoute` كوجهة رئيسية + وجهة `PersonDetails` + Deep link `tvt://person?id=NN`.
+- ✅ مزامنة الفلاتر عبر DataStore (`BrowsePreferences`) — مكافئ URL sync، ونجاة من موت العملية.
+- ✅ الاختبارات: 6 اختبارات RemoteMediator (نجاح/فشل/انتهاء ترقيم/تهيئة/مسح) + 6 اختبارات ViewModel (Turbine: فلاتر→طلب، تبويبات، استمرارية، تحديث) + 4 اختبارات `BrowseFilters`.
+- ⚠️ **تعديل عن الخطة:** تبويب «رائج» يستخدم TMDB trending بدل Trakt — مسار `trakt/*` في الوسيط المُنشَر يعيد 404، وصور Trakt غير متوافقة مع بناء بوسترات TMDB (تفصيل في ARCHITECTURE.md).
+- ⚠️ **تأجيل:** اختبار UI للفلاتر (instrumented) — يُنفَّذ مع أول شاشة تفاصيل في المرحلة 3 حيث يكتمل مسار النقر.
+- 🔎 **تحقق على الجهاز:** خط الأنابيب الكامل يعمل (40 صفاً في `browse_items` لمفتاح discover-movie + مؤشر `nextPage=3` + كاش الأنواع/المنصات)، وعند التشغيل البارد مع وجود بيانات **لم يُجرَ أي طلب شبكة** (الرسم من Room = أوفلاين أولاً).
+
 ### المرحلة 2 — ميزة الاستكشاف (Browse) كاملة
 
 **الهدف:** مكافئ `browse.html` + `browse-*.js` بكل الفلاتر والترقيم اللا نهائي والبحث.
@@ -476,6 +489,19 @@ Sync (core:sync): Room ◄──BackupCodec──► حمولة مفاتيح ا�
 **معيار القبول:** تصفّح بلا انكسار أوفلاين بعد أول تحميل ناجح؛ تغيير فلتر يعيد نتيجة صحيحة فورية؛ لا تسريب ذاكرة عند تبديل التبويبات السريع (LeakCanary).
 **الاختبارات:** وحدة في ViewModel بTurbine (فلاتر→طلب)، RemoteMediator بنجاح/فشل/انتهاء ترقيم، UI test للفلاتر.
 **المدة:** 3–5 أيام.
+
+**حالة التنفيذ (المرحلة 2 — مكتملة):**
+- ✅ `core/database`: جدول `browse_items` (مفتاح مركّب + فهرس `label,orderIndex`) + `BrowseDao` (PagingSource + count + clear/deleteFrom)، وترقية `TvDatabase` إلى v2.
+- ✅ `core/data`: `BrowseRemoteMediator` (refresh/append/end-of-pagination/خطأ) + `TransactionRunner` (فصل `withTransaction` للاختبار) + `BrowseRepositoryImpl` (Paging + أنواع/منصات بمهلة 24س في `api_cache` + بحث multi + تفاصيل شخص).
+- ✅ `core:domain`: `BrowseFilters` (label حتمي)، `MediaKind/BrowseMode/SortOption`، `Genre/WatchProvider/PersonSummary/PersonDetail/SearchResult`، `BrowseRepository`.
+- ✅ `core:network`: توسعة `TmdbApi` (discover بكل الفلاتر + genre/list + watch/providers + search/multi + person/combined_credits) وDTOs بـ`@SerialName`.
+- ✅ `feature/browse` (وحدة جديدة): `BrowseScreen` بتبويبات أفلام/مسلسلات/رائج، `TvFilterSheet`، `SearchRoute`، `PersonRoute`، ترقيم لا نهائي + Pull-to-refresh، أعمدة تكيّفية 3/5/7، RTL.
+- ✅ `:app`: ربط `BrowseRoute` كوجهة رئيسية + وجهة `PersonDetails` + Deep link `tvt://person?id=NN`.
+- ✅ مزامنة الفلاتر عبر DataStore (`BrowsePreferences`) — مكافئ URL sync، ونجاة من موت العملية.
+- ✅ الاختبارات: 6 اختبارات RemoteMediator (نجاح/فشل/انتهاء ترقيم/تهيئة/مسح) + 6 اختبارات ViewModel (Turbine: فلاتر→طلب، تبويبات، استمرارية، تحديث) + 4 اختبارات `BrowseFilters`.
+- ⚠️ **تعديل عن الخطة:** تبويب «رائج» يستخدم TMDB trending بدل Trakt — مسار `trakt/*` في الوسيط المُنشَر يعيد 404، وصور Trakt غير متوافقة مع بناء بوسترات TMDB (تفصيل في ARCHITECTURE.md).
+- ⚠️ **تأجيل:** اختبار UI للفلاتر (instrumented) — يُنفَّذ مع أول شاشة تفاصيل في المرحلة 3 حيث يكتمل مسار النقر.
+- 🔎 **تحقق على الجهاز:** خط الأنابيب الكامل يعمل (40 صفاً في `browse_items` لمفتاح discover-movie + مؤشر `nextPage=3` + كاش الأنواع/المنصات)، وعند التشغيل البارد مع وجود بيانات **لم يُجرَ أي طلب شبكة** (الرسم من Room = أوفلاين أولاً).
 
 ### المرحلة 3 — ميزة التفاصيل (Details) كاملة
 

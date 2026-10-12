@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Titles & actions -->
+    <string name="browse_title">استكشف</string>
+    <string name="browse_search">بحث</string>
+    <string name="browse_filters">تصفية</string>
+    <string name="browse_no_filters">بلا فلاتر</string>
+    <string name="browse_retry">إعادة المحاولة</string>
+
+    <!-- Tabs -->
+    <string name="browse_tab_movies">أفلام</string>
+    <string name="browse_tab_series">مسلسلات</string>
+    <string name="browse_tab_trending">رائج</string>
+
+    <!-- Active filter summary -->
+    <string name="browse_summary_genres">%1$d تصنيفات</string>
+    <string name="browse_summary_year">سنة %1$d</string>
+    <string name="browse_summary_providers">%1$d منصات</string>
+    <string name="browse_summary_votes">+%1$d صوت</string>
+
+    <!-- States -->
+    <string name="browse_empty_title">لا توجد نتائج</string>
+    <string name="browse_empty_desc">جرّب تغيير الفلاتر أو إزالة بعضها.</string>
+    <string name="browse_error">تعذّر تحميل المحتوى. تحقّق من اتصالك.</string>
+    <string name="browse_footer_error">تعذّر تحميل المزيد.</string>
+    <string name="browse_details_soon">شاشة التفاصيل قادمة في المرحلة القادمة</string>
+
+    <!-- Sort options -->
+    <string name="sort_popularity">الأكثر رواجاً</string>
+    <string name="sort_rating">الأعلى تقييماً</string>
+    <string name="sort_newest">الأحدث</string>
+    <string name="sort_oldest">الأقدم</string>
+
+    <!-- Filter sheet -->
+    <string name="filter_title">تصفية النتائج</string>
+    <string name="filter_genres">التصنيفات</string>
+    <string name="filter_exclude_animation">استثناء الأنيميشن</string>
+    <string name="filter_year">سنة الإصدار</string>
+    <string name="filter_all_years">كل السنوات</string>
+    <string name="filter_sort_by">الترتيب حسب</string>
+    <string name="filter_min_votes">الحد الأدنى للأصوات: %1$d</string>
+    <string name="filter_providers">منصات المشاهدة</string>
+    <string name="filter_reset">إعادة تعيين</string>
+    <string name="filter_apply">تطبيق</string>
+
+    <!-- Search -->
+    <string name="search_title">البحث</string>
+    <string name="search_hint">ابحث عن فيلم أو مسلسل أو شخص</string>
+    <string name="search_back">رجوع</string>
+    <string name="search_clear">مسح</string>
+    <string name="search_recent">عمليات بحث حديثة</string>
+    <string name="search_recent_empty">اكتب حرفين على الأقل للبحث.</string>
+    <string name="search_no_results_title">لا نتائج مطابقة</string>
+    <string name="search_no_results_desc">جرّب كلمات مختلفة.</string>
+    <string name="search_person">شخص</string>
+
+    <!-- Person -->
+    <string name="person_back">رجوع</string>
+    <string name="person_error">تعذّر تحميل بيانات الشخص.</string>
+    <string name="person_known_for">الأعمال المعروفة</string>
+    <string name="person_birthday">الميلاد: %1$s</string>
+    <string name="person_place_of_birth">مكان الميلاد: %1$s</string>
+</resources>
