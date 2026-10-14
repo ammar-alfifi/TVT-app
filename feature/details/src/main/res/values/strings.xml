@@ -18,6 +18,9 @@
     <!-- Actions -->
     <string name="details_watchlist_add">مشاهدة لاحقاً</string>
     <string name="details_watchlist_remove">في قائمة المشاهدة</string>
+    <string name="details_watched_add">شوهد</string>
+    <string name="details_watched_remove">مُشاهد</string>
+    <string name="details_add_to_list">قائمة</string>
     <string name="details_like_add">إعجاب</string>
     <string name="details_like_remove">أُعجب</string>
     <string name="details_rate">تقييمي</string>

@@ -118,6 +118,10 @@ class DetailsRepositoryImpl @Inject constructor(
     override suspend fun setLiked(media: MediaSummary, liked: Boolean) =
         updateUserMedia(media) { it.copy(isLiked = liked) }
 
+    override suspend fun setWatched(media: MediaSummary, watched: Boolean) = updateUserMedia(media) {
+        it.copy(isWatched = watched, watchedAt = if (watched) now() else null)
+    }
+
     override suspend fun setRating(media: MediaSummary, rating: Double?) =
         updateUserMedia(media) { it.copy(userRating = rating) }
 
@@ -137,7 +141,8 @@ class DetailsRepositoryImpl @Inject constructor(
         episodeId: Long,
         title: String?,
         watched: Boolean,
-    ) = updateEpisode(showId, mediaType, seasonNumber, episodeNumber, episodeId, title) {
+        seasonTotal: Int?,
+    ) = updateEpisode(showId, mediaType, seasonNumber, episodeNumber, episodeId, title, seasonTotal) {
         it.copy(isWatched = watched, watchedAt = if (watched) now() else null)
     }
 
@@ -149,7 +154,7 @@ class DetailsRepositoryImpl @Inject constructor(
         episodeId: Long,
         title: String?,
         rating: Double?,
-    ) = updateEpisode(showId, mediaType, seasonNumber, episodeNumber, episodeId, title) {
+    ) = updateEpisode(showId, mediaType, seasonNumber, episodeNumber, episodeId, title, null) {
         it.copy(userRating = rating)
     }
 
@@ -235,6 +240,8 @@ class DetailsRepositoryImpl @Inject constructor(
             review = null,
             isLiked = false,
             isInWatchlist = false,
+            isWatched = false,
+            watchedAt = null,
             createdAt = now(),
             updatedAt = now(),
         )
@@ -248,6 +255,7 @@ class DetailsRepositoryImpl @Inject constructor(
         episodeNumber: Int,
         episodeId: Long,
         title: String?,
+        seasonTotal: Int?,
         transform: (EpisodeEntity) -> EpisodeEntity,
     ) {
         val existing = episodeDao.get(showId, seasonNumber, episodeNumber) ?: EpisodeEntity(
@@ -260,8 +268,11 @@ class DetailsRepositoryImpl @Inject constructor(
             isWatched = false,
             watchedAt = null,
             userRating = null,
+            seasonTotal = seasonTotal,
         )
-        episodeDao.upsertAll(listOf(transform(existing)))
+        // Rating an episode must not wipe the season size learned when it was marked watched.
+        val merged = if (seasonTotal != null) existing.copy(seasonTotal = seasonTotal) else existing
+        episodeDao.upsertAll(listOf(transform(merged)))
     }
 
     private fun DetailCacheEntity.decodeDetails(mediaType: String): MediaDetails? =
@@ -288,6 +299,8 @@ class DetailsRepositoryImpl @Inject constructor(
         review = review,
         isLiked = isLiked,
         isInWatchlist = isInWatchlist,
+        isWatched = isWatched,
+        watchedAt = watchedAt,
     )
 
     private companion object {

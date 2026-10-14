@@ -73,6 +73,7 @@ internal fun BrowseContent(
     onOpenSearch: () -> Unit,
     onOpenFilters: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
+    onMediaLongClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -117,6 +118,7 @@ internal fun BrowseContent(
                 pagingItems = pagingItems,
                 onRefresh = onRefresh,
                 onMediaClick = onMediaClick,
+                onMediaLongClick = onMediaLongClick,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -223,6 +225,7 @@ private fun BrowseGrid(
     pagingItems: LazyPagingItems<MediaSummary>,
     onRefresh: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
+    onMediaLongClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val refreshState = pagingItems.loadState.refresh
@@ -252,6 +255,7 @@ private fun BrowseGrid(
             else -> BrowsePosterGrid(
                 pagingItems = pagingItems,
                 onMediaClick = onMediaClick,
+                onMediaLongClick = onMediaLongClick,
             )
         }
     }
@@ -261,6 +265,7 @@ private fun BrowseGrid(
 private fun BrowsePosterGrid(
     pagingItems: LazyPagingItems<MediaSummary>,
     onMediaClick: (MediaSummary) -> Unit,
+    onMediaLongClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithAdaptiveColumns(modifier = modifier) { columns ->
@@ -277,7 +282,11 @@ private fun BrowsePosterGrid(
             ) { index ->
                 val media = pagingItems[index]
                 if (media != null) {
-                    TvMediaPosterCard(media = media, onClick = { onMediaClick(media) })
+                    TvMediaPosterCard(
+                        media = media,
+                        onClick = { onMediaClick(media) },
+                        onLongClick = { onMediaLongClick(media) },
+                    )
                 } else {
                     PosterPlaceholder()
                 }

@@ -158,11 +158,13 @@ class DetailsRepositoryImplTest {
             episodeId = 999,
             title = "Episode 3",
             watched = true,
+            seasonTotal = 6,
         )
 
         val stored = episodeDao.get(MEDIA_ID, 1, 3)
         assertThat(stored?.isWatched).isTrue()
         assertThat(stored?.episodeId).isEqualTo(999)
+        assertThat(stored?.seasonTotal).isEqualTo(6)
         assertThat(repository.observeEpisodeStates(MEDIA_ID).first().single().isWatched).isTrue()
     }
 
@@ -332,6 +334,15 @@ private class FakeUserMediaDao : UserMediaDao {
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> =
         flowOf(rows.values.filter { it.mediaType == mediaType && it.isInWatchlist })
 
+    override fun observeWatchlistAll(): Flow<List<UserMediaEntity>> =
+        flowOf(rows.values.filter { it.isInWatchlist })
+
+    override fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>> =
+        flowOf(rows.values.filter { it.mediaType == mediaType && it.isWatched })
+
+    override fun observeWatchedAll(): Flow<List<UserMediaEntity>> =
+        flowOf(rows.values.filter { it.isWatched })
+
     override fun observeRated(): Flow<List<UserMediaEntity>> =
         flowOf(rows.values.filter { it.userRating != null })
 
@@ -351,6 +362,12 @@ private class FakeUserMediaDao : UserMediaDao {
 
     override fun observeRatedCount(): Flow<Int> =
         flowOf(rows.values.count { it.userRating != null })
+
+    override fun observeWatchlistCount(): Flow<Int> = flowOf(rows.values.count { it.isInWatchlist })
+
+    override fun observeWatchedCount(): Flow<Int> = flowOf(rows.values.count { it.isWatched })
+
+    override fun observeLikedCount(): Flow<Int> = flowOf(rows.values.count { it.isLiked })
 
     override suspend fun insertReplace(entity: UserMediaEntity) = upsert(entity)
 }
@@ -378,6 +395,15 @@ private class FakeEpisodeDao : EpisodeDao {
 
     override suspend fun countWatched(showId: Long): Int =
         rows.values.count { it.showId == showId && it.isWatched }
+
+    override fun observeWatchedCount(): Flow<Int> = flowOf(rows.values.count { it.isWatched })
+
+    override fun observeCompletedSeasonsCount(): Flow<Int> = flowOf(
+        rows.values
+            .filter { it.isWatched && it.seasonTotal != null }
+            .groupBy { it.showId to it.season }
+            .count { (_, episodes) -> episodes.size >= episodes.maxOf { it.seasonTotal ?: 0 } },
+    )
 
     override suspend fun deleteForShow(showId: Long, mediaType: String) {
         rows.values.removeAll { it.showId == showId && it.mediaType == mediaType }

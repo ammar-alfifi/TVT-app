@@ -44,6 +44,9 @@ interface DetailsRepository {
 
     suspend fun setLiked(media: MediaSummary, liked: Boolean)
 
+    /** Title-level "تمت مشاهدته" flag (the web's `watched_<id>` / `watched_tv_<id>`). */
+    suspend fun setWatched(media: MediaSummary, watched: Boolean)
+
     suspend fun setRating(media: MediaSummary, rating: Double?)
 
     suspend fun setReview(media: MediaSummary, review: String?)
@@ -51,6 +54,10 @@ interface DetailsRepository {
     /** Watched/rating state of every tracked episode of [showId], keyed by season+episode. */
     fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>>
 
+    /**
+     * Marks one episode watched/unwatched. [seasonTotal] is the season's episode count (when known)
+     * so the library can tell a completed season from a partially-watched one.
+     */
     suspend fun setEpisodeWatched(
         showId: Long,
         mediaType: String,
@@ -59,6 +66,7 @@ interface DetailsRepository {
         episodeId: Long,
         title: String?,
         watched: Boolean,
+        seasonTotal: Int? = null,
     )
 
     suspend fun setEpisodeRating(

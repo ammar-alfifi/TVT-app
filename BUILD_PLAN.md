@@ -6,7 +6,7 @@
 | **التاريخ** | 2026-10-12 |
 | **المصدر (هندسة عكسية)** | `github.com/ammar-alfifi/tvt-web` (TVTracker / ShowNow / mlib) — تحليل REA ثابت |
 | **القالب الأساس** | MVVMTemplate (Drjacky) الموجود في هذا المستودع — Clean Architecture + MVVM متعدد الوحدات |
-| **الحالة** | **تنفيذ جارٍ — المرحلة 0 ✅ والمرحلة 1 ✅ والمرحلة 2 ✅ والمرحلة 3 ✅؛ التالي: المرحلة 4 (مكتبتي)** |
+| **الحالة** | **تنفيذ جارٍ — المرحلة 0 ✅ والمرحلة 1 ✅ والمرحلة 2 ✅ والمرحلة 3 ✅ والمرحلة 4 ✅؛ التالي: المرحلة 5 (الملف الشخصي والشارات)** |
 | **القرارات المعتمدة** | منصة Android + Compose + M3 · إعادة استخدام الوسيط `shownow.pages.dev/api` كما هو · نفس نظام تيليغرام لاستمرارية البيانات |
 
 ---
@@ -279,8 +279,8 @@ Sync (core:sync): Room ◄──BackupCodec──► حمولة مفاتيح ا�
 
 | الجدول | الأعمدة الأساسية | مقابلها في الويب |
 |---|---|---|
-| `user_media` | `mediaId`, `mediaType (MOVIE/SERIES)`, `title`, `posterPath`, `backdropPath`, `userRating REAL?`, `review TEXT?`, `isLiked BOOL`, `watchlist BOOL`, `createdAt`, `updatedAt` | `rating_*`, `review_*`, `like_*`, `mlate`/`tvlate` |
-| `episodes` | `episodeId`, `showId`, `season`, `episode`, `isWatched`, `watchedAt?`, `userRating REAL?` | `watched_tv_*`, `watched_date_tv_`, تقييم الحلقات |
+| `user_media` | `mediaId`, `mediaType (MOVIE/SERIES)`, `title`, `posterPath`, `backdropPath`, `userRating REAL?`, `review TEXT?`, `isLiked BOOL`, `watchlist BOOL`, `isWatched BOOL`, `watchedAt?`, `createdAt`, `updatedAt` | `rating_*`, `review_*`, `like_*`, `watched_*`/`watch_date_*`, `mlate`/`tvlate` |
+| `episodes` | `episodeId`, `showId`, `season`, `episode`, `isWatched`, `watchedAt?`, `userRating REAL?`, `seasonTotal?` | `watched_tv_*`, `watched_date_tv_`, تقييم الحلقات |
 | `custom_lists` | `id`, `name`, `description`, `coverUrl?`, `createdAt`, `sortOrder` | قوائم `customTabsManager` (الصيغة تُوثَّق في WP-7.1) |
 | `custom_list_items` | `listId`, `mediaId`, `mediaType`, `position`, `addedAt`, `titleSnapshot`, `posterSnapshot` | عناصر القوائم |
 | `favorite_people` | `personId`, `name`, `profilePath`, `addedAt` | `favorite_people` |
@@ -556,6 +556,18 @@ Sync (core:sync): Room ◄──BackupCodec──► حمولة مفاتيح ا�
 **الاختبارات:** DAO لترتيب القوائم/العناصر، ViewModel لعمليات القائمة، UI test للسحب (compose-ui-test).
 **المدة:** 4–6 أيام.
 
+**حالة التنفيذ (المرحلة 4 — مكتملة):**
+- ✅ `core:domain`: نماذج المكتبة (`LibraryEntry`, `LibraryItem`, `CustomList`, `WatchedEpisode`, `LibraryStats`, `CustomListExport`) + `LibraryRepository` + مساعد `moved(from, to)` لإعادة الترتيب + `LibraryExportFormatter` (JSON/نص، نقيّ وقابل للاختبار).
+- ✅ `core:database` (v4): `user_media.isWatched` + `watchedAt` (علم «تمت مشاهدته» على مستوى العمل، مقابل `watched_<id>`/`watched_tv_<id>` في الويب)، `episodes.seasonTotal` (لحساب المواسم المكتملة)، استعلامات `observeWatchlistAll`/`observeWatched(All)`/عدّادات، و`CustomListSummary` (قائمة + عدد عناصرها باستعلام واحد) + `updatePosition`/`itemsOf`/`updateListFields`/`deleteItem`/`observeListIdsFor`.
+- ✅ `core:data`: `LibraryRepositoryImpl` — تدفّقات Room خالصة للقوائم/التقييمات/سجل الحلقات + إحصاءات مركّبة (`combine` لستة عدّادات) + CRUD القوائم (إنشاء/تعديل/حذف/نسخ مع عناصرها) + `reorderList` داخل معاملة + `exportList`.
+- ✅ `feature:library` (وحدة جديدة): شاشة `LibraryRoute` بتبويبات **المشاهدة لاحقاً / تمت مشاهدته / تقييماتي / قوائمي**، صف إحصاءات حيّ (تمت مشاهدته/المشاهدة لاحقاً/أعجبني/تقييماتي/حلقات مشهودة/مواسم مكتملة)، مرشّحات وترتيب للتقييمات، `TvLibraryCard` (تقييم المستخدم + شارات الحالة)، مدير القوائم (بطاقات + قائمة خيارات: إعادة تسمية/نسخ/حذف بتأكيد)، `CustomListDetailRoute` بسحب-وإفلات (`ReorderableItemList`)، `ListEditorRoute` (اسم/وصف/رابط غلاف)، `ExportListDialog` (JSON/نص + مشاركة عبر ShareSheet + نسخ)، وورقة `AddToListSheet` (تحديد عضوية + إنشاء قائمة سريع).
+- ✅ `core:ui`: `TvMediaPosterCard` يقبل `onLongClick` (فتح ورقة «أضف إلى قائمة» من شبكة التصفّح) + `TvLibraryCard` الجديدة.
+- ✅ `feature:details`: زر **شوهد** الجديد (علم على مستوى العمل) + زر **قائمة**؛ أزرار الحالة صارت `FlowRow` (5 أزرار تتكيّف مع العرض)، وتُمرَّر `seasonTotal` عند تعليم حلقة (لإحصاء المواسم المكتملة).
+- ✅ `:app`: وجهتا `Library` و`CustomListDetail`/`CustomListEditor` + **شريط تنقّل سفلي** (استكشف/مكتبتي) يظهر في الوجهات الجذرية فقط + ورقة «أضف إلى قائمة» مُضافة على مستوى الرسم البياني (بلا اعتماد بين وحدات المزايا).
+- ✅ الاختبارات: 15 لمستودع المكتبة (تدفّقات/CRUD/نسخ/ترتيب/تصدير/إحصاءات)، 14 للمُنسّق وإعادة الترتيب (منها تصدير 50 عنصراً)، 24 لأربعة ViewModels في `feature:library`، وتحديث اختبارات التفاصيل (علم «شوهد» + `seasonTotal`) — **إجمالي المشروع 95 اختباراً، 0 فشل**.
+- ⚠️ **تعديل عن الخطة:** (1) أُضيف تبويب رابع «تمت مشاهدته» لأن الويب يملك علماً مستقلاً لكل عمل (`watched_<id>`) وإحصاء «تمت مشاهدته» — كان مفقوداً من نموذج §4. (2) الغلاف يقبل **رابط صورة** فقط (لا رفع ImgBB) لأن الوسيط المُنشَر لا يملك مسار رفع، وقاعدة «بلا مفاتيح داخل التطبيق». (3) اختبار السحب أُنجز كاختبارات وحدة لمنطق الترتيب + تحقّق يدوي على المحاكي (تدوير الشاشة)، لأن `androidTest` معطّل في إعداد المشروع.
+- ✅ **التحقق على المحاكي (at35/x86_64):** تم — شريط التنقّل السفلي، صف الإحصاءات الحيّ، التبويبات الأربعة، أزرار التفاصيل الخمسة (شوهد/مشاهدة لاحقاً/إعجاب/مراجعة/قائمة)، إنشاء قائمة من الورقة السفلية، السحب-والإفلات (تغيّر `position` في Room)، **نجاة الترتيب من تدوير الشاشة**، تصدير JSON/نص + مشاركة، نسخ قائمة (مع العناصر)، ومحرّر القائمة. صفر أعطال في logcat.
+
 ### المرحلة 5 — الملف الشخصي والشارات
 
 **الهدف:** مكافئ `index.html` + `profile*.js` + `badges.js`.
@@ -739,7 +751,9 @@ Sync (core:sync): Room ◄──BackupCodec──► حمولة مفاتيح ا�
 | `rating_<id>` / `rating_tv_<id>` | `user_media.userRating` | رقم نصي — موثقة (نجوم 1–10) |
 | `review_<id>` / `review_tv_<id>` | `user_media.review` | نص |
 | `like_<id>` / `like_tv_<id>` | `user_media.isLiked` | علامة — WP-7.1 |
-| `watched_tv_<showId>` | `episodes` | أزواج موسم/حلقة — WP-7.1 |
+| `watched_<id>` / `watched_tv_<id>` | `user_media.isWatched` | **علم على مستوى العمل** (زر «شوهد» في التفاصيل) — أُضيف في المرحلة 4 |
+| `watch_date_<id>` / `watched_date_tv_<id>` | `user_media.watchedAt` | تاريخ — أُضيف في المرحلة 4 |
+| حلقات السلسلة (موسم/حلقة) | `episodes` | أزواج موسم/حلقة + `seasonTotal` (المرحلة 4) — WP-7.1 |
 | `watched_date_tv_<showId>` | `episodes.watchedAt` | تاريخ — WP-7.1 |
 | `rating_tv_<showId>_<s>_<e>` | `episodes.userRating` | رقم نصي |
 | قوائم `customTabsManager` | `custom_lists` + `custom_list_items` | **WP-7.1 (الصيغة الأهم غير المستخرجة بعد)** |

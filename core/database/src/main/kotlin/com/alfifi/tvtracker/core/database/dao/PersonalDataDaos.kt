@@ -9,6 +9,7 @@ import androidx.room.Upsert
 import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
+import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationHistoryEntity
@@ -45,11 +46,28 @@ interface EpisodeDao {
     @Query("SELECT COUNT(*) FROM episodes WHERE showId = :showId AND isWatched = 1")
     suspend fun countWatched(showId: Long): Int
 
+    @Query("SELECT COUNT(*) FROM episodes WHERE isWatched = 1")
+    fun observeWatchedCount(): Flow<Int>
+
+    /** Seasons whose every known episode is watched (needs `seasonTotal` from the details screen). */
+    @Query(
+        """
+        SELECT COUNT(*) FROM (
+            SELECT showId, season FROM episodes
+            WHERE isWatched = 1 AND seasonTotal IS NOT NULL
+            GROUP BY showId, season
+            HAVING COUNT(*) >= MAX(seasonTotal)
+        )
+        """
+    )
+    fun observeCompletedSeasonsCount(): Flow<Int>
+
     @Query("DELETE FROM episodes WHERE showId = :showId AND mediaType = :mediaType")
     suspend fun deleteForShow(showId: Long, mediaType: String)
 }
 
 /** Custom lists + items (mirrors the web's customTabsManager). */
+@Suppress("TooManyFunctions") // one accessor per list operation is the Room idiom.
 @Dao
 interface CustomListDao {
 
@@ -57,14 +75,47 @@ interface CustomListDao {
     @Query("SELECT * FROM custom_lists ORDER BY sortOrder ASC")
     fun observeLists(): Flow<List<CustomListEntity>>
 
+    @Query(
+        """
+        SELECT l.id AS id, l.name AS name, l.description AS description, l.coverUrl AS coverUrl,
+               l.createdAt AS createdAt, l.sortOrder AS sortOrder,
+               (SELECT COUNT(*) FROM custom_list_items i WHERE i.listId = l.id) AS itemCount
+        FROM custom_lists l ORDER BY l.sortOrder ASC
+        """
+    )
+    fun observeSummaries(): Flow<List<CustomListSummary>>
+
     @Query("SELECT * FROM custom_list_items WHERE listId = :listId ORDER BY position ASC")
     fun observeItems(listId: Long): Flow<List<CustomListItemEntity>>
+
+    @Query("SELECT * FROM custom_list_items WHERE listId = :listId ORDER BY position ASC")
+    suspend fun itemsOf(listId: Long): List<CustomListItemEntity>
 
     @Query("SELECT * FROM custom_lists WHERE id = :id LIMIT 1")
     suspend fun get(id: Long): CustomListEntity?
 
+    @Query("SELECT listId FROM custom_list_items WHERE mediaId = :mediaId AND mediaType = :mediaType")
+    fun observeListIdsFor(mediaId: Long, mediaType: String): Flow<List<Long>>
+
+    @Query("SELECT COALESCE(MAX(position), -1) FROM custom_list_items WHERE listId = :listId")
+    suspend fun maxPosition(listId: Long): Int
+
+    @Query(
+        """
+        SELECT * FROM custom_list_items
+        WHERE listId = :listId AND mediaId = :mediaId AND mediaType = :mediaType LIMIT 1
+        """
+    )
+    suspend fun item(listId: Long, mediaId: Long, mediaType: String): CustomListItemEntity?
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM custom_lists")
+    suspend fun maxSortOrder(): Int
+
     @Upsert
     suspend fun upsertList(entity: CustomListEntity): Long
+
+    @Query("UPDATE custom_lists SET name = :name, description = :description, coverUrl = :coverUrl WHERE id = :id")
+    suspend fun updateListFields(id: Long, name: String, description: String?, coverUrl: String?)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertItems(items: List<CustomListItemEntity>)
@@ -72,11 +123,22 @@ interface CustomListDao {
     @Upsert
     suspend fun upsertItem(entity: CustomListItemEntity)
 
+    @Query(
+        """
+        UPDATE custom_list_items SET position = :position
+        WHERE listId = :listId AND mediaId = :mediaId AND mediaType = :mediaType
+        """
+    )
+    suspend fun updatePosition(listId: Long, mediaId: Long, mediaType: String, position: Int)
+
     @Query("DELETE FROM custom_lists WHERE id = :id")
     suspend fun deleteList(id: Long)
 
     @Query("DELETE FROM custom_list_items WHERE listId = :listId")
     suspend fun deleteItemsOfList(listId: Long)
+
+    @Query("DELETE FROM custom_list_items WHERE listId = :listId AND mediaId = :mediaId AND mediaType = :mediaType")
+    suspend fun deleteItem(listId: Long, mediaId: Long, mediaType: String)
 }
 
 /** Favorite people list (الممثلون المفضلون في الويب). */

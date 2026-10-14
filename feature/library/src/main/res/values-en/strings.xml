@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_title">My library</string>
+    <string name="library_tab_watchlist">Watch later</string>
+    <string name="library_tab_watched">Watched</string>
+    <string name="library_tab_rated">My ratings</string>
+    <string name="library_tab_lists">My lists</string>
+
+    <string name="library_kind_movies">Movies</string>
+    <string name="library_kind_series">Series</string>
+    <string name="library_filter_all">All</string>
+    <string name="library_sort_recent">Recent</string>
+    <string name="library_sort_highest">Top rated</string>
+    <string name="library_sort_lowest">Lowest rated</string>
+
+    <string name="library_stat_watched">Watched</string>
+    <string name="library_stat_watchlist">Watch later</string>
+    <string name="library_stat_liked">Liked</string>
+    <string name="library_stat_rated">My ratings</string>
+    <string name="library_stat_episodes">Episodes watched</string>
+    <string name="library_stat_seasons">Seasons completed</string>
+
+    <string name="library_empty_watchlist_title">Your watchlist is empty</string>
+    <string name="library_empty_watchlist_desc">Add titles from the details screen to see them here.</string>
+    <string name="library_empty_watched_title">Nothing watched yet</string>
+    <string name="library_empty_watched_desc">Mark the titles you have watched to see them here.</string>
+    <string name="library_empty_rated_title">No ratings yet</string>
+    <string name="library_empty_rated_desc">Rate titles with stars to see them here.</string>
+    <string name="library_empty_lists_title">No custom lists</string>
+    <string name="library_empty_lists_desc">Create your first list to organise what you love.</string>
+
+    <string name="library_new_list">New list</string>
+    <string name="library_list_items">%1$d items</string>
+    <string name="library_list_open">Open list</string>
+    <string name="library_list_rename">Rename</string>
+    <string name="library_list_duplicate">Duplicate</string>
+    <string name="library_list_delete">Delete</string>
+    <string name="library_list_delete_title">Delete this list?</string>
+    <string name="library_list_delete_text">The list and all of its items will be removed.</string>
+    <string name="library_delete">Delete</string>
+    <string name="library_cancel">Cancel</string>
+    <string name="library_list_deleted">List deleted.</string>
+    <string name="library_list_duplicated">List duplicated.</string>
+    <string name="library_list_actions">List options</string>
+    <string name="library_remove_item">Remove from list</string>
+    <string name="library_drag_handle">Reorder</string>
+    <string name="library_reorder_hint">Drag the handle to reorder</string>
+    <string name="library_list_empty_title">This list is empty</string>
+    <string name="library_list_empty_desc">Add titles from the details screen via “Add to list”.</string>
+
+    <string name="library_export">Export</string>
+    <string name="library_export_title">Export list</string>
+    <string name="library_export_json">JSON</string>
+    <string name="library_export_text">Text</string>
+    <string name="library_export_share">Share</string>
+    <string name="library_export_copy">Copy</string>
+    <string name="library_export_copied">Copied to clipboard.</string>
+    <string name="library_export_empty">This list is empty.</string>
+
+    <string name="library_editor_new_title">New list</string>
+    <string name="library_editor_edit_title">Edit list</string>
+    <string name="library_editor_name">Name</string>
+    <string name="library_editor_name_hint">e.g. Best movies of 2026</string>
+    <string name="library_editor_description">Description</string>
+    <string name="library_editor_description_hint">Short description (optional)</string>
+    <string name="library_editor_cover">Cover URL</string>
+    <string name="library_editor_cover_hint">https://… (optional)</string>
+    <string name="library_editor_save">Save</string>
+    <string name="library_editor_back">Back</string>
+    <string name="library_editor_name_required">A name is required.</string>
+
+    <string name="library_add_to_list">Add to list</string>
+    <string name="library_add_to_list_title">Add “%1$s” to a list</string>
+    <string name="library_add_to_list_new">New list…</string>
+    <string name="library_add_to_list_create">Create &amp; add</string>
+    <string name="library_add_to_list_added">Added to the list.</string>
+    <string name="library_add_to_list_removed">Removed from the list.</string>
+    <string name="library_add_to_list_empty">No lists yet — create one below.</string>
+</resources>

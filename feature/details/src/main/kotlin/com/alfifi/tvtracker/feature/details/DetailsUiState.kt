@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.details
 
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 
@@ -25,6 +26,8 @@ data class DetailsUiState(
 
     val watchlist: Boolean get() = userState?.isInWatchlist == true
 
+    val watched: Boolean get() = userState?.isWatched == true
+
     val liked: Boolean get() = userState?.isLiked == true
 
     val userRating: Double? get() = userState?.userRating
@@ -32,3 +35,16 @@ data class DetailsUiState(
     /** Watched/total episodes across the loaded seasons, for the header stats line. */
     val watchedEpisodes: Int get() = episodeStates.values.sumOf { season -> season.values.count { it.isWatched } }
 }
+
+/** Detached snapshot of the aggregate, used for the personal-action writes and "add to list". */
+internal fun MediaDetails.toSummary(): MediaSummary = MediaSummary(
+    mediaId = mediaId,
+    mediaType = mediaType,
+    title = title,
+    originalTitle = originalTitle,
+    posterPath = posterPath,
+    backdropPath = backdropPath,
+    overview = overview,
+    voteAverage = voteAverage,
+    releaseDate = releaseDate,
+)

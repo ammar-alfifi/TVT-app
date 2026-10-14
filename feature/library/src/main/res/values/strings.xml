@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Header & tabs -->
+    <string name="library_title">مكتبتي</string>
+    <string name="library_tab_watchlist">المشاهدة لاحقاً</string>
+    <string name="library_tab_watched">تمت مشاهدته</string>
+    <string name="library_tab_rated">تقييماتي</string>
+    <string name="library_tab_lists">قوائمي</string>
+
+    <!-- Kind / filters -->
+    <string name="library_kind_movies">أفلام</string>
+    <string name="library_kind_series">مسلسلات</string>
+    <string name="library_filter_all">الكل</string>
+    <string name="library_sort_recent">الأحدث</string>
+    <string name="library_sort_highest">الأعلى تقييماً</string>
+    <string name="library_sort_lowest">الأقل تقييماً</string>
+
+    <!-- Stats -->
+    <string name="library_stat_watched">تمت مشاهدته</string>
+    <string name="library_stat_watchlist">المشاهدة لاحقاً</string>
+    <string name="library_stat_liked">أعجبني</string>
+    <string name="library_stat_rated">تقييماتي</string>
+    <string name="library_stat_episodes">حلقات مشهودة</string>
+    <string name="library_stat_seasons">مواسم مكتملة</string>
+
+    <!-- Empty states -->
+    <string name="library_empty_watchlist_title">قائمة المشاهدة فارغة</string>
+    <string name="library_empty_watchlist_desc">أضف أعمالاً من شاشة التفاصيل لتظهر هنا.</string>
+    <string name="library_empty_watched_title">لا أعمال مُشاهَدة</string>
+    <string name="library_empty_watched_desc">علّم الأعمال التي شاهدتها لتظهر هنا.</string>
+    <string name="library_empty_rated_title">لا تقييمات بعد</string>
+    <string name="library_empty_rated_desc">قيّم الأعمال بالنجوم لتظهر هنا.</string>
+    <string name="library_empty_lists_title">لا قوائم مخصّصة</string>
+    <string name="library_empty_lists_desc">أنشئ قائمتك الأولى لتنظيم ما تحب.</string>
+
+    <!-- Custom lists -->
+    <string name="library_new_list">قائمة جديدة</string>
+    <string name="library_list_items">%1$d عنصر</string>
+    <string name="library_list_open">فتح القائمة</string>
+    <string name="library_list_rename">إعادة تسمية</string>
+    <string name="library_list_duplicate">نسخ</string>
+    <string name="library_list_delete">حذف</string>
+    <string name="library_list_delete_title">حذف القائمة؟</string>
+    <string name="library_list_delete_text">ستُحذف القائمة وعناصرها نهائياً.</string>
+    <string name="library_delete">حذف</string>
+    <string name="library_cancel">إلغاء</string>
+    <string name="library_list_deleted">حُذفت القائمة.</string>
+    <string name="library_list_duplicated">نُسخت القائمة.</string>
+    <string name="library_list_actions">خيارات القائمة</string>
+    <string name="library_remove_item">إزالة من القائمة</string>
+    <string name="library_drag_handle">إعادة الترتيب</string>
+    <string name="library_reorder_hint">اسحب المقبض لإعادة الترتيب</string>
+    <string name="library_list_empty_title">هذه القائمة فارغة</string>
+    <string name="library_list_empty_desc">أضف أعمالاً من شاشة التفاصيل عبر «أضف إلى قائمة».</string>
+
+    <!-- Export -->
+    <string name="library_export">تصدير</string>
+    <string name="library_export_title">تصدير القائمة</string>
+    <string name="library_export_json">JSON</string>
+    <string name="library_export_text">نص</string>
+    <string name="library_export_share">مشاركة</string>
+    <string name="library_export_copy">نسخ</string>
+    <string name="library_export_copied">نُسخ إلى الحافظة.</string>
+    <string name="library_export_empty">القائمة فارغة.</string>
+
+    <!-- Editor -->
+    <string name="library_editor_new_title">قائمة جديدة</string>
+    <string name="library_editor_edit_title">تعديل القائمة</string>
+    <string name="library_editor_name">الاسم</string>
+    <string name="library_editor_name_hint">مثال: أفضل أفلام 2026</string>
+    <string name="library_editor_description">الوصف</string>
+    <string name="library_editor_description_hint">وصف مختصر (اختياري)</string>
+    <string name="library_editor_cover">رابط الغلاف</string>
+    <string name="library_editor_cover_hint">https://… (اختياري)</string>
+    <string name="library_editor_save">حفظ</string>
+    <string name="library_editor_back">رجوع</string>
+    <string name="library_editor_name_required">الاسم مطلوب.</string>
+
+    <!-- Add to list -->
+    <string name="library_add_to_list">أضف إلى قائمة</string>
+    <string name="library_add_to_list_title">أضف «%1$s» إلى قائمة</string>
+    <string name="library_add_to_list_new">قائمة جديدة…</string>
+    <string name="library_add_to_list_create">إنشاء وإضافة</string>
+    <string name="library_add_to_list_added">أُضيف إلى القائمة.</string>
+    <string name="library_add_to_list_removed">أُزيل من القائمة.</string>
+    <string name="library_add_to_list_empty">لا قوائم بعد — أنشئ واحدة من الأسفل.</string>
+</resources>

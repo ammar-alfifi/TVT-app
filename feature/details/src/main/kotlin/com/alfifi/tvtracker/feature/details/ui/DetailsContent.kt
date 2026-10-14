@@ -21,9 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -60,9 +63,11 @@ fun DetailsContent(
     onPersonClick: (Long) -> Unit,
     onOpenUrl: (String) -> Unit,
     onToggleWatchlist: () -> Unit,
+    onToggleWatchStatus: () -> Unit,
     onToggleLike: () -> Unit,
     onSetRating: (Double?) -> Unit,
     onOpenReview: () -> Unit,
+    onAddToList: () -> Unit,
     onSelectSeason: (Int) -> Unit,
     onToggleEpisodeWatch: (EpisodeItem) -> Unit,
     onSetEpisodeRating: (EpisodeItem, Double?) -> Unit,
@@ -83,9 +88,11 @@ fun DetailsContent(
             onPersonClick = onPersonClick,
             onOpenUrl = onOpenUrl,
             onToggleWatchlist = onToggleWatchlist,
+            onToggleWatchStatus = onToggleWatchStatus,
             onToggleLike = onToggleLike,
             onSetRating = onSetRating,
             onOpenReview = onOpenReview,
+            onAddToList = onAddToList,
             onSelectSeason = onSelectSeason,
             onToggleEpisodeWatch = onToggleEpisodeWatch,
             onSetEpisodeRating = onSetEpisodeRating,
@@ -102,9 +109,11 @@ private fun LazyListScope.detailsSections(
     onPersonClick: (Long) -> Unit,
     onOpenUrl: (String) -> Unit,
     onToggleWatchlist: () -> Unit,
+    onToggleWatchStatus: () -> Unit,
     onToggleLike: () -> Unit,
     onSetRating: (Double?) -> Unit,
     onOpenReview: () -> Unit,
+    onAddToList: () -> Unit,
     onSelectSeason: (Int) -> Unit,
     onToggleEpisodeWatch: (EpisodeItem) -> Unit,
     onSetEpisodeRating: (EpisodeItem, Double?) -> Unit,
@@ -115,9 +124,11 @@ private fun LazyListScope.detailsSections(
         StatusActionsBar(
             state = state,
             onToggleWatchlist = onToggleWatchlist,
+            onToggleWatchStatus = onToggleWatchStatus,
             onToggleLike = onToggleLike,
             onSetRating = onSetRating,
             onOpenReview = onOpenReview,
+            onAddToList = onAddToList,
         )
     }
     item { OverviewSection(details = details) }
@@ -414,9 +425,11 @@ private fun OverviewSection(details: MediaDetails, modifier: Modifier = Modifier
 private fun StatusActionsBar(
     state: DetailsUiState,
     onToggleWatchlist: () -> Unit,
+    onToggleWatchStatus: () -> Unit,
     onToggleLike: () -> Unit,
     onSetRating: (Double?) -> Unit,
     onOpenReview: () -> Unit,
+    onAddToList: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -425,37 +438,14 @@ private fun StatusActionsBar(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            StatusButton(
-                icon = if (state.watchlist) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                label = stringResource(
-                    if (state.watchlist) {
-                        R.string.details_watchlist_remove
-                    } else {
-                        R.string.details_watchlist_add
-                    },
-                ),
-                active = state.watchlist,
-                onClick = onToggleWatchlist,
-            )
-            StatusButton(
-                icon = if (state.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                label = stringResource(
-                    if (state.liked) R.string.details_like_remove else R.string.details_like_add,
-                ),
-                active = state.liked,
-                onClick = onToggleLike,
-            )
-            StatusButton(
-                icon = Icons.Filled.Edit,
-                label = stringResource(R.string.details_review),
-                active = !state.userState?.review.isNullOrBlank(),
-                onClick = onOpenReview,
-            )
-        }
+        StatusButtonRow(
+            state = state,
+            onToggleWatchlist = onToggleWatchlist,
+            onToggleWatchStatus = onToggleWatchStatus,
+            onToggleLike = onToggleLike,
+            onOpenReview = onOpenReview,
+            onAddToList = onAddToList,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -467,6 +457,68 @@ private fun StatusActionsBar(
             )
             RatingStars(rating = state.userRating, onSelect = onSetRating)
         }
+    }
+}
+
+@Composable
+private fun StatusButtonRow(
+    state: DetailsUiState,
+    onToggleWatchlist: () -> Unit,
+    onToggleWatchStatus: () -> Unit,
+    onToggleLike: () -> Unit,
+    onOpenReview: () -> Unit,
+    onAddToList: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        StatusButton(
+            icon = if (state.watchlist) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+            label = stringResource(
+                if (state.watchlist) {
+                    R.string.details_watchlist_remove
+                } else {
+                    R.string.details_watchlist_add
+                },
+            ),
+            active = state.watchlist,
+            onClick = onToggleWatchlist,
+        )
+        StatusButton(
+            icon = if (state.watched) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+            label = stringResource(
+                if (state.watched) {
+                    R.string.details_watched_remove
+                } else {
+                    R.string.details_watched_add
+                },
+            ),
+            active = state.watched,
+            onClick = onToggleWatchStatus,
+        )
+        StatusButton(
+            icon = if (state.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            label = stringResource(
+                if (state.liked) R.string.details_like_remove else R.string.details_like_add,
+            ),
+            active = state.liked,
+            onClick = onToggleLike,
+        )
+        StatusButton(
+            icon = Icons.Filled.Edit,
+            label = stringResource(R.string.details_review),
+            active = !state.userState?.review.isNullOrBlank(),
+            onClick = onOpenReview,
+        )
+        StatusButton(
+            icon = Icons.Filled.PlaylistAdd,
+            label = stringResource(R.string.details_add_to_list),
+            active = false,
+            onClick = onAddToList,
+        )
     }
 }
 

@@ -57,6 +57,7 @@ dependencies {
     implementation(projects.core.ui)
     implementation(projects.feature.browse)
     implementation(projects.feature.details)
+    implementation(projects.feature.library)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -71,6 +72,7 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.compose.runtime)
     implementation(libs.androidx.compose.animation.graphics)
     implementation(libs.androidx.navigation3.runtime)

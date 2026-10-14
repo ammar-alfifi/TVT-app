@@ -19,6 +19,17 @@ data class CustomListEntity(
     val sortOrder: Int,
 )
 
+/** Projection: a list plus how many items it holds (one cheap query for the lists grid). */
+data class CustomListSummary(
+    val id: Long,
+    val name: String,
+    val description: String?,
+    val coverUrl: String?,
+    val createdAt: Long,
+    val sortOrder: Int,
+    val itemCount: Int,
+)
+
 /** An item within a custom list, with an explicit order for drag & drop parity. */
 @Entity(
     tableName = "custom_list_items",

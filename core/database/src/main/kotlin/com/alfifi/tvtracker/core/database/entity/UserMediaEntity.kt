@@ -21,6 +21,8 @@ data class UserMediaEntity(
     val review: String?,
     val isLiked: Boolean,
     val isInWatchlist: Boolean,
+    val isWatched: Boolean = false,
+    val watchedAt: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
 )

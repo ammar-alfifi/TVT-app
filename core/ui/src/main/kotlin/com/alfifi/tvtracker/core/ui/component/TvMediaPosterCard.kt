@@ -1,7 +1,7 @@
 package com.alfifi.tvtracker.core.ui.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +28,8 @@ import com.alfifi.tvtracker.core.ui.theme.BaseTheme
 
 /**
  * 2:3 poster card (M3 `elevated` semantics) that navigates to the details screen.
- * Used across browse/library/detail grids per BUILD_PLAN §6.4.
+ * Used across browse/library/detail grids per BUILD_PLAN §6.4. [onLongClick] opens the quick
+ * "add to list" sheet on browse grids.
  */
 @Suppress("MagicNumber") // internal rating formatting threshold
 @Composable
@@ -36,11 +37,12 @@ fun TvMediaPosterCard(
     media: MediaSummary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(

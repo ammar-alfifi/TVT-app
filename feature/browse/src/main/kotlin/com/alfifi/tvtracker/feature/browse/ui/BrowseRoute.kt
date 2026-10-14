@@ -22,6 +22,7 @@ import com.alfifi.tvtracker.feature.browse.BrowseViewModel
 fun BrowseRoute(
     onPersonClick: (Long) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
+    onAddToList: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: BrowseViewModel = hiltViewModel(),
 ) {
@@ -50,6 +51,7 @@ fun BrowseRoute(
             onOpenSearch = { searchOpen = true },
             onOpenFilters = { filterSheetOpen = true },
             onMediaClick = onMediaClick,
+            onMediaLongClick = onAddToList,
             modifier = modifier,
         )
     }

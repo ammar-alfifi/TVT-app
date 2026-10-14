@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">مُتتبِّع</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_browse">استكشف</string>
+    <string name="nav_library">مكتبتي</string>
 </resources>

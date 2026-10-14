@@ -7,20 +7,27 @@
 - `app` — Navigation 3 + Scaffold + DI تجميع + Deep links
 - `core/domain` — نماذج + واجهات مستودعات (BrowseRepository، DetailsRepository، BrowseFilters…)
 - `core/network` — وسيط `https://shownow.pages.dev/api` (لا مفاتيح داخل التطبيق) + DTOs لكل مزوّد
-- `core/database` — Room 2.8.5: كيانات + DAOs + `browse_items` + `remote_keys` + `api_cache` + `detail_cache` + جداول المستخدم
-- `core/data` — تنفيذ المستودعات + `BrowseRemoteMediator` + `ApiCacheStore` + `DetailsRepositoryImpl` + مبدّلات DTO→Domain
-- `core/ui` — نظام التصميم (M3): ثيم + `TvMediaPosterCard` + `TvStateSection` + `TvRemoteImage` + `TmdbImages`
+- `core/database` — Room 2.8.5 (v4): كيانات + DAOs + `browse_items` + `remote_keys` + `api_cache` + `detail_cache` + جداول المستخدم
+- `core/data` — تنفيذ المستودعات + `BrowseRemoteMediator` + `ApiCacheStore` + `DetailsRepositoryImpl` + `LibraryRepositoryImpl` + مبدّلات DTO→Domain
+- `core/ui` — نظام التصميم (M3): ثيم + `TvMediaPosterCard` + `TvLibraryCard` + `TvStateSection` + `TvRemoteImage` + `TmdbImages`
 - `feature/browse` — استكشف: تبويبات + فلاتر + ترقيم + بحث + شاشة شخص
 - `feature/details` — التفاصيل: Backdrop + AppBar قابل للطي + إحصاءات + مواسم/حلقات + منصات + أزرار الحالة
+- `feature/library` — مكتبتي: مشاهدة لاحقاً/تمت مشاهدته/تقييماتي/قوائمي + محرّر القوائم + سحب-وإفلات + تصدير
 
 ## Navigation (Nav3)
 
 ```kotlin
 @Serializable sealed interface TvKey : NavKey
-data object Home : TvKey                       // استكشف
+data object Home : TvKey                       // استكشف  (تبويب جذري)
+data object Library : TvKey                    // مكتبتي (تبويب جذري)
 data class PersonDetails(val personId: Long)   // شاشة شخص
 data class Details(val mediaType: String, val mediaId: Long)  // تفاصيل فيلم/مسلسل
+data class CustomListDetail(val listId: Long)  // قائمة مخصّصة
+data class CustomListEditor(val listId: Long?) // إنشاء/تعديل قائمة (null = إنشاء)
 ```
+
+شريط التنقّل السفلي (`NavigationBar`) يظهر في الوجهات الجذرية فقط (`Home`/`Library`)؛ اختيار تبويب
+يقصّ المكدّس إلى الجذر ثم يضيف الوجهة المطلوبة (فيبقى زر الرجوع يعمل منطقياً).
 
 Deep links تجريبية: `tvt://person?id=31` و`tvt://details?type=movie|tv&id=278` (يُحلَّلان في `AppNavigation`).
 
@@ -86,6 +93,45 @@ DetailsViewModel
 | تحليل الـDeep link بـ`java.net.URI` | قابلية الاختبار على JVM (بلا `android.net.Uri`) |
 | `rememberPosterTint` (Palette + Coil، `allowHardware(false)`) | صبغة Header مشتقة من البوستر (N6) مع تراجع آمن عند الفشل |
 | تقييم النجوم 5 نجوم → مقياس 0–5 | مطابق لمقياس الويب الافتراضي (`personalRatingScale=5`)؛ نصف النجمة يأتي مع إعداد المقياس (المرحلة 8) |
+
+## Library pipeline (المرحلة 4)
+
+```
+LibraryViewModel
+  observeStats ────► combine(6 عدّادات Room) ──► LibraryStats   (حيّ: يتبع كل كتابة)
+  observeWatchlist(mediaType) ─┐
+  observeWatched(mediaType)   ─┼──flatMapLatest(kind)──► الشبكات
+  observeRated ────────────────┘        (تصفية/ترتيب في LibraryUiState.visibleRated)
+  observeLists ──► CustomListSummary (قائمة + COUNT بعناصرها في استعلام واحد)
+
+CustomListDetailViewModel
+  observeListItems(listId) ──► LibraryItem(position)
+  onMove(from,to) ──► moved() ──► optimistic state ──► reorderList() داخل معاملة
+
+AddToListSheet ──► observeListIdsFor(mediaId) (عضوية) + createList/addToList
+```
+
+- **Room هو مصدر الحقيقة للترتيب**: السحب يكتب `custom_list_items.position` فوراً، لذا نجاة الترتيب من
+  تدوير الشاشة (وموت العملية) مضمونة بنيوياً لا بحالة محفوظة في الـComposition.
+- **`user_media.isWatched`/`watchedAt`**: العلم على مستوى العمل (مقابل `watched_<id>`/`watch_date_<id>` في
+  الويب)، يُكتب من زر «شوهد» في التفاصيل ويظهر في تبويب «تمت مشاهدته» وإحصاء «تمت مشاهدته».
+- **`episodes.seasonTotal`**: يُخزَّن عند تعليم حلقة (من عدد حلقات الموسم المحمَّل) ليتيح عدّ «المواسم المكتملة»
+  بلا استعلامات شبكة: `HAVING COUNT(*) >= MAX(seasonTotal)`.
+- **التصدير نقيّ في Domain**: `LibraryExportFormatter` (JSON مهرَّب + نص مرقَّم بروابط TMDB) — نفس الدالة
+  المُختبرة هي التي تُعرض في المعاينة وتُشارَك/تُنسخ.
+- **ورقة «أضف إلى قائمة»** تُستضاف في `:app` (لا اعتماد بين `feature:browse`/`feature:details` و`feature:library`):
+  الشبكة تفتحها بالضغط المطوّل والتفاصيل بزر «قائمة».
+
+## قرارات معمارية (المرحلة 4)
+
+| القرار | السبب |
+|---|---|
+| إضافة `isWatched`/`watchedAt` إلى `user_media` | الويب يملك علماً مستقلاً لكل عمل وإحصاء «تمت مشاهدته»؛ نموذج §4 لم يكن يشمله |
+| `seasonTotal` في `episodes` | عدّ «المواسم المكتملة» محلياً بلا جلب مواسم كاملة |
+| `moved(from, to)` كدالة نقية في Domain | منطق الترتيب قابل للاختبار بلا Compose/DB، والـViewModel يبقى رقيقاً |
+| `CustomListSummary` (projection) | بطاقات القوائم تحتاج عدد العناصر: استعلام واحد بدل N |
+| غلاف القائمة = رابط صورة فقط | لا مسار رفع في الوسيط المُنشَر + قاعدة «بلا مفاتيح داخل التطبيق» |
+| تصدير عبر `ACTION_SEND` نصي + حافظة | يكفي لـJSON/نص بلا FileProvider ولا ملفات مؤقتة |
 
 ## Package
 

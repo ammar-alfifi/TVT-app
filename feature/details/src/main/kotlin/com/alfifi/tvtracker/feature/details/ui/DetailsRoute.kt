@@ -46,6 +46,7 @@ import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.DetailsViewModel
 import com.alfifi.tvtracker.feature.details.R
+import com.alfifi.tvtracker.feature.details.toSummary
 import kotlinx.coroutines.launch
 
 /**
@@ -61,6 +62,7 @@ fun DetailsRoute(
     onPersonClick: (Long) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onOpenUrl: (String) -> Unit,
+    onAddToList: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: DetailsViewModel = hiltViewModel(),
 ) {
@@ -82,9 +84,11 @@ fun DetailsRoute(
             onPersonClick = onPersonClick,
             onOpenUrl = onOpenUrl,
             onToggleWatchlist = viewModel::onToggleWatchlist,
+            onToggleWatchStatus = viewModel::onToggleWatchStatus,
             onToggleLike = viewModel::onToggleLike,
             onSetRating = viewModel::onSetRating,
             onOpenReview = { reviewOpen = true },
+            onAddToList = { state.details?.let { onAddToList(it.toSummary()) } },
             onSelectSeason = viewModel::onSelectSeason,
             onToggleEpisodeWatch = viewModel::onToggleEpisodeWatch,
             onSetEpisodeRating = viewModel::onSetEpisodeRating,
@@ -127,9 +131,11 @@ private fun DetailsBody(
     onPersonClick: (Long) -> Unit,
     onOpenUrl: (String) -> Unit,
     onToggleWatchlist: () -> Unit,
+    onToggleWatchStatus: () -> Unit,
     onToggleLike: () -> Unit,
     onSetRating: (Double?) -> Unit,
     onOpenReview: () -> Unit,
+    onAddToList: () -> Unit,
     onSelectSeason: (Int) -> Unit,
     onToggleEpisodeWatch: (EpisodeItem) -> Unit,
     onSetEpisodeRating: (EpisodeItem, Double?) -> Unit,
@@ -154,9 +160,11 @@ private fun DetailsBody(
                 onPersonClick = onPersonClick,
                 onOpenUrl = onOpenUrl,
                 onToggleWatchlist = onToggleWatchlist,
+                onToggleWatchStatus = onToggleWatchStatus,
                 onToggleLike = onToggleLike,
                 onSetRating = onSetRating,
                 onOpenReview = onOpenReview,
+                onAddToList = onAddToList,
                 onSelectSeason = onSelectSeason,
                 onToggleEpisodeWatch = onToggleEpisodeWatch,
                 onSetEpisodeRating = onSetEpisodeRating,

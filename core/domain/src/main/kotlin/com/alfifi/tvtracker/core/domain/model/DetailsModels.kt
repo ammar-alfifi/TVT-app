@@ -141,6 +141,8 @@ data class UserMediaState(
     val review: String?,
     val isLiked: Boolean,
     val isInWatchlist: Boolean,
+    val isWatched: Boolean = false,
+    val watchedAt: Long? = null,
 )
 
 /** Watch/rating state of one episode for the tracked series. */

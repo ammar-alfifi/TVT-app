@@ -9,7 +9,8 @@ import androidx.room.Upsert
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import kotlinx.coroutines.flow.Flow
 
-/** Source of truth for the user's tracking decisions (rating/watchlist/like). */
+/** Source of truth for the user's tracking decisions (watched/rating/watchlist/like). */
+@Suppress("TooManyFunctions") // one accessor per tracking query is the Room idiom.
 @Dao
 interface UserMediaDao {
 
@@ -23,6 +24,15 @@ interface UserMediaDao {
 
     @Query("SELECT * FROM user_media WHERE isInWatchlist = 1 AND mediaType = :mediaType ORDER BY updatedAt DESC")
     fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>>
+
+    @Query("SELECT * FROM user_media WHERE isInWatchlist = 1 ORDER BY updatedAt DESC")
+    fun observeWatchlistAll(): Flow<List<UserMediaEntity>>
+
+    @Query("SELECT * FROM user_media WHERE isWatched = 1 AND mediaType = :mediaType ORDER BY watchedAt DESC")
+    fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>>
+
+    @Query("SELECT * FROM user_media WHERE isWatched = 1 ORDER BY watchedAt DESC")
+    fun observeWatchedAll(): Flow<List<UserMediaEntity>>
 
     @Query("SELECT * FROM user_media WHERE userRating IS NOT NULL ORDER BY updatedAt DESC")
     fun observeRated(): Flow<List<UserMediaEntity>>
@@ -43,12 +53,17 @@ interface UserMediaDao {
     @Query("DELETE FROM user_media WHERE mediaId = :mediaId AND mediaType = :mediaType")
     suspend fun delete(mediaId: Long, mediaType: String)
 
-    @Query(
-        """
-        SELECT COUNT(*) FROM user_media WHERE userRating IS NOT NULL
-        """
-    )
+    @Query("SELECT COUNT(*) FROM user_media WHERE userRating IS NOT NULL")
     fun observeRatedCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM user_media WHERE isInWatchlist = 1")
+    fun observeWatchlistCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM user_media WHERE isWatched = 1")
+    fun observeWatchedCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM user_media WHERE isLiked = 1")
+    fun observeLikedCount(): Flow<Int>
 
     @Transaction
     suspend fun toggleWatchlist(entity: UserMediaEntity) {

@@ -70,6 +70,17 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun `watched toggle writes the title-level flag`() = runTest(testDispatcher) {
+        repository.refreshResult = movieDetails()
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+        viewModel.onToggleWatchStatus()
+
+        assertThat(repository.watchedCalls).containsExactly(MEDIA_ID to true)
+    }
+
+    @Test
     fun `episode watched toggle writes through with the flipped value`() = runTest(testDispatcher) {
         repository.refreshResult = seriesDetails()
         val viewModel = viewModel()
@@ -89,6 +100,7 @@ class DetailsViewModelTest {
         viewModel.onToggleEpisodeWatch(episode)
 
         assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 2, true))
+        assertThat(repository.episodeSeasonTotals).containsExactly(SEASON_EPISODE_COUNT)
     }
 
     @Test
@@ -192,6 +204,8 @@ class DetailsViewModelTest {
     }
 }
 
+private const val SEASON_EPISODE_COUNT = 2
+
 private class FakeDetailsRepository : DetailsRepository {
 
     private val detailsFlow = MutableStateFlow<MediaDetails?>(null)
@@ -200,9 +214,11 @@ private class FakeDetailsRepository : DetailsRepository {
 
     var refreshResult: MediaDetails? = null
     val watchlistCalls = mutableListOf<Pair<Long, Boolean>>()
+    val watchedCalls = mutableListOf<Pair<Long, Boolean>>()
     val ratingCalls = mutableListOf<Double?>()
     val reviewCalls = mutableListOf<String?>()
     val episodeWatchedCalls = mutableListOf<Triple<Int, Int, Boolean>>()
+    val episodeSeasonTotals = mutableListOf<Int?>()
     val seasonRequests = mutableListOf<Int>()
 
     override fun observeDetails(mediaType: String, mediaId: Long, language: String): Flow<MediaDetails?> =
@@ -230,7 +246,19 @@ private class FakeDetailsRepository : DetailsRepository {
             name = null,
             overview = null,
             posterPath = null,
-            episodes = emptyList(),
+            episodes = (1..SEASON_EPISODE_COUNT).map { number ->
+                EpisodeItem(
+                    episodeId = seasonNumber * 100L + number,
+                    seasonNumber = seasonNumber,
+                    episodeNumber = number,
+                    name = "Episode $number",
+                    overview = null,
+                    stillPath = null,
+                    airDate = null,
+                    runtime = null,
+                    voteAverage = null,
+                )
+            },
         )
     }
 
@@ -250,6 +278,10 @@ private class FakeDetailsRepository : DetailsRepository {
 
     override suspend fun setLiked(media: MediaSummary, liked: Boolean) = Unit
 
+    override suspend fun setWatched(media: MediaSummary, watched: Boolean) {
+        watchedCalls += media.mediaId to watched
+    }
+
     override suspend fun setRating(media: MediaSummary, rating: Double?) {
         ratingCalls += rating
     }
@@ -268,8 +300,10 @@ private class FakeDetailsRepository : DetailsRepository {
         episodeId: Long,
         title: String?,
         watched: Boolean,
+        seasonTotal: Int?,
     ) {
         episodeWatchedCalls += Triple(seasonNumber, episodeNumber, watched)
+        episodeSeasonTotals += seasonTotal
     }
 
     override suspend fun setEpisodeRating(

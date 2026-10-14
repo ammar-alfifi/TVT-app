@@ -18,6 +18,9 @@
     <!-- Actions -->
     <string name="details_watchlist_add">Watch later</string>
     <string name="details_watchlist_remove">In watchlist</string>
+    <string name="details_watched_add">Watched</string>
+    <string name="details_watched_remove">Watched</string>
+    <string name="details_add_to_list">List</string>
     <string name="details_like_add">Like</string>
     <string name="details_like_remove">Liked</string>
     <string name="details_rate">My rating</string>

@@ -19,4 +19,6 @@ data class EpisodeEntity(
     val isWatched: Boolean,
     val watchedAt: Long?,
     val userRating: Double?,
+    /** Episode count of the season when it was last touched; drives "completed seasons". */
+    val seasonTotal: Int? = null,
 )

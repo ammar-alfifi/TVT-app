@@ -3,8 +3,6 @@ package com.alfifi.tvtracker.feature.details
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
-import com.alfifi.tvtracker.core.domain.model.MediaDetails
-import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -66,6 +64,12 @@ class DetailsViewModel @Inject constructor(
         viewModelScope.launch { repository.setLiked(details.toSummary(), next) }
     }
 
+    fun onToggleWatchStatus() {
+        val details = _uiState.value.details ?: return
+        val next = !_uiState.value.watched
+        viewModelScope.launch { repository.setWatched(details.toSummary(), next) }
+    }
+
     fun onSetRating(rating: Double?) {
         val details = _uiState.value.details ?: return
         viewModelScope.launch { repository.setRating(details.toSummary(), rating) }
@@ -80,6 +84,7 @@ class DetailsViewModel @Inject constructor(
         val details = _uiState.value.details ?: return
         val watched = _uiState.value.episodeStates[episode.seasonNumber]
             ?.get(episode.episodeNumber)?.isWatched ?: false
+        val seasonTotal = _uiState.value.seasons[episode.seasonNumber]?.episodes?.size
         viewModelScope.launch {
             repository.setEpisodeWatched(
                 showId = details.mediaId,
@@ -89,6 +94,7 @@ class DetailsViewModel @Inject constructor(
                 episodeId = episode.episodeId,
                 title = episode.name,
                 watched = !watched,
+                seasonTotal = seasonTotal,
             )
         }
     }
@@ -171,15 +177,3 @@ class DetailsViewModel @Inject constructor(
             .onFailure { _uiState.update { it.copy(seasonLoading = false) } }
     }
 }
-
-private fun MediaDetails.toSummary(): MediaSummary = MediaSummary(
-    mediaId = mediaId,
-    mediaType = mediaType,
-    title = title,
-    originalTitle = originalTitle,
-    posterPath = posterPath,
-    backdropPath = backdropPath,
-    overview = overview,
-    voteAverage = voteAverage,
-    releaseDate = releaseDate,
-)
