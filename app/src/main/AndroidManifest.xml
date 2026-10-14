@@ -23,7 +23,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Demo deep link: tvt://person?id=NN -->
+            <!-- Demo deep links: tvt://person?id=NN and tvt://details?type=movie|tv&id=NN -->
             <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
 
@@ -32,6 +32,9 @@
 
                 <data
                     android:host="person"
+                    android:scheme="tvt" />
+                <data
+                    android:host="details"
                     android:scheme="tvt" />
             </intent-filter>
         </activity>

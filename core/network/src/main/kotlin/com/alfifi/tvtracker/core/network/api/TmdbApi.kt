@@ -1,8 +1,11 @@
 package com.alfifi.tvtracker.core.network.api
 
+import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
 import retrofit2.http.GET
 import retrofit2.http.Path
@@ -70,4 +73,39 @@ interface TmdbApi {
         @Query("language") language: String = "ar",
         @Query("append_to_response") appendToResponse: String = "combined_credits",
     ): TmdbPersonResponse
+
+    /**
+     * Full title payload for a movie (`kind = "movie"`) or series (`kind = "tv"`). The append list
+     * mirrors the web client (`details.js`) so one round-trip yields credits, media, ratings and
+     * external ids.
+     */
+    @GET("tmdb/{kind}/{id}")
+    suspend fun details(
+        @Path("kind") kind: String,
+        @Path("id") id: Long,
+        @Query("language") language: String = "ar",
+        @Query("append_to_response") appendToResponse: String = DETAILS_APPEND,
+        @Query("include_image_language") includeImageLanguage: String = IMAGE_LANGUAGES,
+        @Query("include_video_language") includeVideoLanguage: String = VIDEO_LANGUAGES,
+    ): TmdbDetailsResponse
+
+    @GET("tmdb/tv/{id}/season/{season}")
+    suspend fun season(
+        @Path("id") id: Long,
+        @Path("season") season: Int,
+        @Query("language") language: String = "ar",
+    ): TmdbSeasonResponse
+
+    @GET("tmdb/{kind}/{id}/watch/providers")
+    suspend fun titleWatchProviders(
+        @Path("kind") kind: String,
+        @Path("id") id: Long,
+    ): TmdbTitleWatchProvidersResponse
+
+    companion object {
+        const val DETAILS_APPEND =
+            "external_ids,credits,recommendations,similar,videos,images,networks,production_companies"
+        const val IMAGE_LANGUAGES = "ar,en,null"
+        const val VIDEO_LANGUAGES = "ar,en,null"
+    }
 }

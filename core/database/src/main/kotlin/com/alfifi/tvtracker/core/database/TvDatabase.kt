@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
@@ -18,6 +19,7 @@ import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
+import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationHistoryEntity
@@ -26,6 +28,7 @@ import com.alfifi.tvtracker.core.database.entity.SearchHistoryEntity
 import com.alfifi.tvtracker.core.database.entity.SubscriptionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 
+@Suppress("TooManyFunctions") // Room databases legitimately expose one accessor per DAO.
 @Database(
     entities = [
         BrowseItemEntity::class,
@@ -35,19 +38,21 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         EpisodeEntity::class,
         CustomListEntity::class,
         CustomListItemEntity::class,
+        DetailCacheEntity::class,
         FavoritePersonEntity::class,
         SubscriptionEntity::class,
         NotificationHistoryEntity::class,
         BadgeEntity::class,
         SearchHistoryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {
     abstract fun apiCacheDao(): ApiCacheDao
     abstract fun browseDao(): BrowseDao
     abstract fun remoteKeyDao(): RemoteKeyDao
+    abstract fun detailCacheDao(): DetailCacheDao
     abstract fun userMediaDao(): UserMediaDao
     abstract fun episodeDao(): EpisodeDao
     abstract fun customListDao(): CustomListDao

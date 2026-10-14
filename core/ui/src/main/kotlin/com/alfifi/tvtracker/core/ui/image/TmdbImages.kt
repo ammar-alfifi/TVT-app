@@ -8,6 +8,7 @@ object TmdbImages {
     const val POSTER_SIZE = "w342"
     const val PROFILE_SIZE = "w185"
     const val BACKDROP_SIZE = "w780"
+    const val STILL_SIZE = "w300"
     const val LOGO_SIZE = "w92"
 
     fun poster(path: String?, size: String = POSTER_SIZE): String? = url(path, size)
@@ -15,6 +16,8 @@ object TmdbImages {
     fun profile(path: String?, size: String = PROFILE_SIZE): String? = url(path, size)
 
     fun backdrop(path: String?, size: String = BACKDROP_SIZE): String? = url(path, size)
+
+    fun still(path: String?, size: String = STILL_SIZE): String? = url(path, size)
 
     fun logo(path: String?, size: String = LOGO_SIZE): String? = url(path, size)
 

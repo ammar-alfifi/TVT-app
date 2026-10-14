@@ -1,0 +1,185 @@
+package com.alfifi.tvtracker.feature.details
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.domain.model.EpisodeItem
+import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Details screen state holder. The cached aggregate is observed continuously (offline-first) while
+ * the personal state (watchlist/like/rating/review + episode progress) streams from Room.
+ */
+@HiltViewModel
+@Suppress("TooManyFunctions")
+class DetailsViewModel @Inject constructor(
+    private val repository: DetailsRepository,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(DetailsUiState())
+    val uiState: StateFlow<DetailsUiState> = _uiState.asStateFlow()
+
+    private var loadJob: Job? = null
+
+    /** Idempotent: re-entering the same title keeps the existing collectors. */
+    fun load(mediaType: String, mediaId: Long, language: String = "ar") {
+        val current = _uiState.value
+        if (loadJob != null && current.mediaType == mediaType && current.mediaId == mediaId) return
+        loadJob?.cancel()
+        _uiState.value = DetailsUiState(mediaType = mediaType, mediaId = mediaId, loading = true)
+        loadJob = viewModelScope.launch {
+            launch { observeDetails(mediaType, mediaId, language) }
+            launch { observeUserState(mediaId, mediaType) }
+            launch { observeEpisodeStates(mediaId) }
+            refresh(force = false)
+        }
+    }
+
+    fun onRetry() {
+        viewModelScope.launch { refresh(force = true) }
+    }
+
+    fun onSelectSeason(seasonNumber: Int) {
+        _uiState.update { it.copy(selectedSeason = seasonNumber) }
+        val mediaId = _uiState.value.mediaId
+        viewModelScope.launch { loadSeason(mediaId, seasonNumber) }
+    }
+
+    fun onToggleWatchlist() {
+        val details = _uiState.value.details ?: return
+        val next = !_uiState.value.watchlist
+        viewModelScope.launch { repository.setInWatchlist(details.toSummary(), next) }
+    }
+
+    fun onToggleLike() {
+        val details = _uiState.value.details ?: return
+        val next = !_uiState.value.liked
+        viewModelScope.launch { repository.setLiked(details.toSummary(), next) }
+    }
+
+    fun onSetRating(rating: Double?) {
+        val details = _uiState.value.details ?: return
+        viewModelScope.launch { repository.setRating(details.toSummary(), rating) }
+    }
+
+    fun onSetReview(review: String?) {
+        val details = _uiState.value.details ?: return
+        viewModelScope.launch { repository.setReview(details.toSummary(), review) }
+    }
+
+    fun onToggleEpisodeWatch(episode: EpisodeItem) {
+        val details = _uiState.value.details ?: return
+        val watched = _uiState.value.episodeStates[episode.seasonNumber]
+            ?.get(episode.episodeNumber)?.isWatched ?: false
+        viewModelScope.launch {
+            repository.setEpisodeWatched(
+                showId = details.mediaId,
+                mediaType = details.mediaType,
+                seasonNumber = episode.seasonNumber,
+                episodeNumber = episode.episodeNumber,
+                episodeId = episode.episodeId,
+                title = episode.name,
+                watched = !watched,
+            )
+        }
+    }
+
+    fun onSetEpisodeRating(episode: EpisodeItem, rating: Double?) {
+        val details = _uiState.value.details ?: return
+        viewModelScope.launch {
+            repository.setEpisodeRating(
+                showId = details.mediaId,
+                mediaType = details.mediaType,
+                seasonNumber = episode.seasonNumber,
+                episodeNumber = episode.episodeNumber,
+                episodeId = episode.episodeId,
+                title = episode.name,
+                rating = rating,
+            )
+        }
+    }
+
+    private suspend fun observeDetails(mediaType: String, mediaId: Long, language: String) {
+        repository.observeDetails(mediaType, mediaId, language).collect { details ->
+            _uiState.update { state ->
+                state.copy(
+                    details = details,
+                    loading = state.loading && details == null,
+                )
+            }
+        }
+    }
+
+    private suspend fun observeUserState(mediaId: Long, mediaType: String) {
+        repository.observeUserState(mediaId, mediaType).collect { userState ->
+            _uiState.update { it.copy(userState = userState) }
+        }
+    }
+
+    private suspend fun observeEpisodeStates(showId: Long) {
+        repository.observeEpisodeStates(showId).collect { states ->
+            _uiState.update { state ->
+                state.copy(
+                    episodeStates = states.groupBy(
+                        keySelector = { it.seasonNumber },
+                        valueTransform = { it.episodeNumber to it },
+                    ).mapValues { (_, values) -> values.toMap() },
+                )
+            }
+        }
+    }
+
+    private suspend fun refresh(force: Boolean) {
+        _uiState.update { it.copy(refreshing = true) }
+        val state = _uiState.value
+        val details = repository.refreshDetails(state.mediaType, state.mediaId, force = force)
+        _uiState.update {
+            it.copy(
+                refreshing = false,
+                loading = false,
+                error = details == null,
+            )
+        }
+        if (details != null && details.isSeries) {
+            val season = _uiState.value.selectedSeason
+                ?: details.seasons.firstOrNull()?.seasonNumber
+            if (season != null) {
+                _uiState.update { it.copy(selectedSeason = season) }
+                loadSeason(details.mediaId, season)
+            }
+        }
+    }
+
+    private suspend fun loadSeason(mediaId: Long, seasonNumber: Int) {
+        if (_uiState.value.seasons.containsKey(seasonNumber)) return
+        _uiState.update { it.copy(seasonLoading = true) }
+        runCatching { repository.season(mediaId, seasonNumber) }
+            .onSuccess { season ->
+                _uiState.update {
+                    it.copy(seasons = it.seasons + (seasonNumber to season), seasonLoading = false)
+                }
+            }
+            .onFailure { _uiState.update { it.copy(seasonLoading = false) } }
+    }
+}
+
+private fun MediaDetails.toSummary(): MediaSummary = MediaSummary(
+    mediaId = mediaId,
+    mediaType = mediaType,
+    title = title,
+    originalTitle = originalTitle,
+    posterPath = posterPath,
+    backdropPath = backdropPath,
+    overview = overview,
+    voteAverage = voteAverage,
+    releaseDate = releaseDate,
+)

@@ -86,6 +86,9 @@ interface FavoritePersonDao {
     @Query("SELECT * FROM favorite_people ORDER BY addedAt DESC")
     fun observeAll(): Flow<List<FavoritePersonEntity>>
 
+    @Query("SELECT * FROM favorite_people WHERE personId = :personId LIMIT 1")
+    fun observe(personId: Long): Flow<FavoritePersonEntity?>
+
     @Upsert
     suspend fun upsert(entity: FavoritePersonEntity)
 

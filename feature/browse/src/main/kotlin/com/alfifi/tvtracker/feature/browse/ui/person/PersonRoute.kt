@@ -16,10 +16,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -42,7 +45,7 @@ import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.browse.R
 
-/** Person screen: identity header, biography and a "known for" credits grid. */
+/** Person screen: identity header, biography, favorites toggle and a "known for" credits grid. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PersonRoute(
@@ -58,16 +61,11 @@ fun PersonRoute(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                title = { Text(text = state.detail?.person?.name.orEmpty()) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.person_back),
-                        )
-                    }
-                },
+            PersonTopBar(
+                name = state.detail?.person?.name.orEmpty(),
+                isFavorite = state.isFavorite,
+                onBack = onBack,
+                onToggleFavorite = viewModel::onToggleFavorite,
             )
         },
     ) { padding ->
@@ -94,6 +92,52 @@ fun PersonRoute(
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PersonTopBar(
+    name: String,
+    isFavorite: Boolean,
+    onBack: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TopAppBar(
+        title = { Text(text = name) },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.person_back),
+                )
+            }
+        },
+        actions = {
+            IconButton(onClick = onToggleFavorite) {
+                Icon(
+                    imageVector = if (isFavorite) {
+                        Icons.Filled.Favorite
+                    } else {
+                        Icons.Filled.FavoriteBorder
+                    },
+                    contentDescription = stringResource(
+                        if (isFavorite) {
+                            R.string.person_favorite_remove
+                        } else {
+                            R.string.person_favorite_add
+                        },
+                    ),
+                    tint = if (isFavorite) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        LocalContentColor.current
+                    },
+                )
+            }
+        },
+        modifier = modifier,
+    )
 }
 
 @Composable

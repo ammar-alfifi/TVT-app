@@ -1,0 +1,379 @@
+package com.alfifi.tvtracker.core.data.repository
+
+import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeDao
+import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
+import com.alfifi.tvtracker.core.database.dao.UserMediaDao
+import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
+import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
+import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
+import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
+import com.alfifi.tvtracker.core.network.api.TmdbApi
+import com.alfifi.tvtracker.core.network.api.WatchmodeApi
+import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
+import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
+import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
+import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
+import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
+import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbProviderDto
+import com.alfifi.tvtracker.core.network.model.TmdbRegionProvidersDto
+import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
+import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
+import com.alfifi.tvtracker.core.network.model.WatchmodeSearchResponse
+import com.alfifi.tvtracker.core.network.model.WatchmodeSourceDto
+import com.alfifi.tvtracker.core.network.model.WatchmodeTitleDto
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import org.junit.Test
+import java.io.IOException
+
+class DetailsRepositoryImplTest {
+
+    private val tmdbApi = StubTmdbApi()
+    private val imdbApi = StubImdbRatingApi()
+    private val watchmodeApi = StubWatchmodeApi()
+    private val detailCacheDao = FakeDetailCacheDao()
+    private val userMediaDao = FakeUserMediaDao()
+    private val episodeDao = FakeEpisodeDao()
+    private val favoritePersonDao = FakeFavoritePersonDao()
+
+    private val repository = DetailsRepositoryImpl(
+        tmdbApi = tmdbApi,
+        imdbRatingApi = imdbApi,
+        watchmodeApi = watchmodeApi,
+        detailCacheDao = detailCacheDao,
+        userMediaDao = userMediaDao,
+        episodeDao = episodeDao,
+        favoritePersonDao = favoritePersonDao,
+        json = Json { ignoreUnknownKeys = true },
+    )
+
+    @Test
+    fun `refresh fetches, aggregates and caches the details`() = runTest {
+        tmdbApi.details = details(imdbId = "tt0111161")
+        imdbApi.response = ImdbRatingResponse(rating = 9.3, votes = 100, source = "imdb_scraping_ld")
+        tmdbApi.providers = providers()
+
+        val result = repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
+
+        assertThat(result).isNotNull()
+        assertThat(result?.imdbRating?.rating).isEqualTo(9.3)
+        assertThat(tmdbApi.detailsCalls).isEqualTo(1)
+        assertThat(detailCacheDao.rows).containsKey("details|movie|278|ar")
+        assertThat(repository.observeDetails(MEDIA_TYPE, MEDIA_ID).first()).isNotNull()
+    }
+
+    @Test
+    fun `a second refresh within the ttl is served from cache`() = runTest {
+        tmdbApi.details = details(imdbId = null)
+
+        repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
+        repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
+
+        assertThat(tmdbApi.detailsCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `keeps the cached details when the network fails`() = runTest {
+        tmdbApi.details = details(imdbId = null)
+        repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
+
+        tmdbApi.detailsError = IOException("offline")
+        val result = repository.refreshDetails(MEDIA_TYPE, MEDIA_ID, force = true)
+
+        assertThat(result).isNotNull()
+        assertThat(result?.title).isEqualTo("The Shawshank Redemption")
+    }
+
+    @Test
+    fun `aggregates even when the imdb rating fails`() = runTest {
+        tmdbApi.details = details(imdbId = "tt0111161")
+        imdbApi.error = IOException("rating service down")
+
+        val result = repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
+
+        assertThat(result).isNotNull()
+        assertThat(result?.imdbRating).isNull()
+        assertThat(result?.externalIds?.imdbId).isEqualTo("tt0111161")
+    }
+
+    @Test
+    fun `caches each season payload`() = runTest {
+        tmdbApi.seasonResponse = TmdbSeasonResponse(seasonNumber = 1)
+
+        repository.season(MEDIA_ID, seasonNumber = 1)
+        repository.season(MEDIA_ID, seasonNumber = 1)
+
+        assertThat(tmdbApi.seasonCalls).isEqualTo(1)
+        assertThat(detailCacheDao.rows).containsKey("season|278|1|ar")
+    }
+
+    @Test
+    fun `watchlist and rating writes are persisted`() = runTest {
+        val media = summary()
+
+        repository.setInWatchlist(media, inWatchlist = true)
+        repository.setRating(media, rating = 4.0)
+
+        val stored = userMediaDao.get(MEDIA_ID, MEDIA_TYPE)
+        assertThat(stored?.isInWatchlist).isTrue()
+        assertThat(stored?.userRating).isEqualTo(4.0)
+        assertThat(repository.observeUserState(MEDIA_ID, MEDIA_TYPE).first()?.userRating)
+            .isEqualTo(4.0)
+    }
+
+    @Test
+    fun `episode watched toggles are persisted`() = runTest {
+        repository.setEpisodeWatched(
+            showId = MEDIA_ID,
+            mediaType = "tv",
+            seasonNumber = 1,
+            episodeNumber = 3,
+            episodeId = 999,
+            title = "Episode 3",
+            watched = true,
+        )
+
+        val stored = episodeDao.get(MEDIA_ID, 1, 3)
+        assertThat(stored?.isWatched).isTrue()
+        assertThat(stored?.episodeId).isEqualTo(999)
+        assertThat(repository.observeEpisodeStates(MEDIA_ID).first().single().isWatched).isTrue()
+    }
+
+    private fun details(imdbId: String?) = TmdbDetailsResponse(
+        id = MEDIA_ID,
+        title = "The Shawshank Redemption",
+        runtime = 142,
+        externalIds = TmdbExternalIdsDto(imdbId = imdbId),
+    )
+
+    private fun providers() = TmdbTitleWatchProvidersResponse(
+        results = mapOf(
+            "SA" to TmdbRegionProvidersDto(
+                flatrate = listOf(TmdbProviderDto(providerId = 8, providerName = "Netflix")),
+            ),
+        ),
+    )
+
+    private fun summary() = MediaSummary(
+        mediaId = MEDIA_ID,
+        mediaType = MEDIA_TYPE,
+        title = "The Shawshank Redemption",
+        originalTitle = null,
+        posterPath = null,
+        backdropPath = null,
+        overview = null,
+        voteAverage = 8.7,
+        releaseDate = "1994-09-23",
+    )
+
+    private companion object {
+        const val MEDIA_ID = 278L
+        const val MEDIA_TYPE = "movie"
+    }
+}
+
+private class StubTmdbApi : TmdbApi {
+
+    var details: TmdbDetailsResponse? = null
+    var detailsError: Throwable? = null
+    var providers = TmdbTitleWatchProvidersResponse()
+    var seasonResponse = TmdbSeasonResponse(seasonNumber = 1)
+    var detailsCalls = 0
+    var seasonCalls = 0
+
+    override suspend fun details(
+        kind: String,
+        id: Long,
+        language: String,
+        appendToResponse: String,
+        includeImageLanguage: String,
+        includeVideoLanguage: String,
+    ): TmdbDetailsResponse {
+        detailsCalls++
+        detailsError?.let { throw it }
+        return details ?: error("details not stubbed")
+    }
+
+    override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse {
+        seasonCalls++
+        return seasonResponse
+    }
+
+    override suspend fun titleWatchProviders(
+        kind: String,
+        id: Long,
+    ): TmdbTitleWatchProvidersResponse = providers
+
+    override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun discover(
+        kind: String,
+        language: String,
+        page: Int,
+        sortBy: String,
+        withGenres: String?,
+        withoutGenres: String?,
+        minVotes: Int?,
+        providers: String?,
+        watchRegion: String?,
+        monetization: String?,
+        releaseYear: Int?,
+        airYear: Int?,
+    ): TmdbPagedResponse = TmdbPagedResponse()
+
+    override suspend fun genres(kind: String, language: String): TmdbGenreListResponse =
+        TmdbGenreListResponse()
+
+    override suspend fun watchProviders(
+        kind: String,
+        language: String,
+        watchRegion: String,
+    ): TmdbWatchProvidersResponse = TmdbWatchProvidersResponse()
+
+    override suspend fun searchMulti(
+        query: String,
+        language: String,
+        page: Int,
+        includeAdult: Boolean,
+    ): TmdbPagedResponse = TmdbPagedResponse()
+
+    override suspend fun person(
+        personId: Long,
+        language: String,
+        appendToResponse: String,
+    ): TmdbPersonResponse = TmdbPersonResponse(id = personId, name = "Person")
+}
+
+private class StubImdbRatingApi : ImdbRatingApi {
+
+    var response = ImdbRatingResponse(rating = 8.0, votes = 10, source = "stub")
+    var error: Throwable? = null
+
+    override suspend fun rating(imdbId: String): ImdbRatingResponse {
+        error?.let { throw it }
+        return response
+    }
+}
+
+private class StubWatchmodeApi : WatchmodeApi {
+
+    override suspend fun search(value: String, field: String): WatchmodeSearchResponse =
+        WatchmodeSearchResponse(titleResults = listOf(WatchmodeTitleDto(id = 1)))
+
+    override suspend fun sources(id: Long, region: String): List<WatchmodeSourceDto> = emptyList()
+}
+
+private class FakeDetailCacheDao : DetailCacheDao {
+
+    val rows = mutableMapOf<String, DetailCacheEntity>()
+
+    override suspend fun get(cacheKey: String): DetailCacheEntity? = rows[cacheKey]
+
+    override fun observe(cacheKey: String): Flow<DetailCacheEntity?> = flowOf(rows[cacheKey])
+
+    override suspend fun put(entity: DetailCacheEntity) {
+        rows[entity.cacheKey] = entity
+    }
+
+    override suspend fun delete(cacheKey: String) {
+        rows.remove(cacheKey)
+    }
+
+    override suspend fun clear() {
+        rows.clear()
+    }
+}
+
+private class FakeUserMediaDao : UserMediaDao {
+
+    private val rows = mutableMapOf<String, UserMediaEntity>()
+
+    private fun key(mediaId: Long, mediaType: String) = "$mediaType-$mediaId"
+
+    override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> =
+        flowOf(rows.values.filter { it.mediaType == mediaType })
+
+    override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> =
+        flowOf(rows.values.filter { it.mediaType == mediaType && it.isInWatchlist })
+
+    override fun observeRated(): Flow<List<UserMediaEntity>> =
+        flowOf(rows.values.filter { it.userRating != null })
+
+    override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? =
+        rows[key(mediaId, mediaType)]
+
+    override fun observe(mediaId: Long, mediaType: String): Flow<UserMediaEntity?> =
+        flowOf(rows[key(mediaId, mediaType)])
+
+    override suspend fun upsert(entity: UserMediaEntity) {
+        rows[key(entity.mediaId, entity.mediaType)] = entity
+    }
+
+    override suspend fun delete(mediaId: Long, mediaType: String) {
+        rows.remove(key(mediaId, mediaType))
+    }
+
+    override fun observeRatedCount(): Flow<Int> =
+        flowOf(rows.values.count { it.userRating != null })
+
+    override suspend fun insertReplace(entity: UserMediaEntity) = upsert(entity)
+}
+
+private class FakeEpisodeDao : EpisodeDao {
+
+    private val rows = mutableMapOf<String, EpisodeEntity>()
+
+    private fun key(showId: Long, season: Int, episode: Int) = "$showId-$season-$episode"
+
+    override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = flowOf(
+        rows.values.filter { it.showId == showId }
+            .sortedWith(compareBy({ it.season }, { it.episode })),
+    )
+
+    override fun observeWatched(): Flow<List<EpisodeEntity>> =
+        flowOf(rows.values.filter { it.isWatched })
+
+    override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
+        rows[key(showId, season, episode)]
+
+    override suspend fun upsertAll(shown: List<EpisodeEntity>) {
+        shown.forEach { rows[key(it.showId, it.season, it.episode)] = it }
+    }
+
+    override suspend fun countWatched(showId: Long): Int =
+        rows.values.count { it.showId == showId && it.isWatched }
+
+    override suspend fun deleteForShow(showId: Long, mediaType: String) {
+        rows.values.removeAll { it.showId == showId && it.mediaType == mediaType }
+    }
+}
+
+private class FakeFavoritePersonDao : FavoritePersonDao {
+
+    private val rows = mutableMapOf<Long, FavoritePersonEntity>()
+
+    override fun observeAll(): Flow<List<FavoritePersonEntity>> = flowOf(rows.values.toList())
+
+    override fun observe(personId: Long): Flow<FavoritePersonEntity?> = flowOf(rows[personId])
+
+    override suspend fun upsert(entity: FavoritePersonEntity) {
+        rows[entity.personId] = entity
+    }
+
+    override suspend fun remove(personId: Long) {
+        rows.remove(personId)
+    }
+}

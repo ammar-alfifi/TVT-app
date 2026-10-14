@@ -1,0 +1,34 @@
+package com.alfifi.tvtracker.feature.details
+
+import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
+import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.SeasonDetails
+import com.alfifi.tvtracker.core.domain.model.UserMediaState
+
+/** Everything the details screen renders, derived from the cached aggregate + personal state. */
+data class DetailsUiState(
+    val mediaType: String = "movie",
+    val mediaId: Long = 0L,
+    val loading: Boolean = true,
+    val refreshing: Boolean = false,
+    val error: Boolean = false,
+    val details: MediaDetails? = null,
+    val userState: UserMediaState? = null,
+    /** episodeStates[season][episode] — O(1) lookup while rendering the episode list. */
+    val episodeStates: Map<Int, Map<Int, EpisodeWatchState>> = emptyMap(),
+    val seasons: Map<Int, SeasonDetails> = emptyMap(),
+    val selectedSeason: Int? = null,
+    val seasonLoading: Boolean = false,
+) {
+
+    val isSeries: Boolean get() = details?.isSeries == true
+
+    val watchlist: Boolean get() = userState?.isInWatchlist == true
+
+    val liked: Boolean get() = userState?.isLiked == true
+
+    val userRating: Double? get() = userState?.userRating
+
+    /** Watched/total episodes across the loaded seasons, for the header stats line. */
+    val watchedEpisodes: Int get() = episodeStates.values.sumOf { season -> season.values.count { it.isWatched } }
+}

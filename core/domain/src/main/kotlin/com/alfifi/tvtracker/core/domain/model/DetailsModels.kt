@@ -1,0 +1,152 @@
+package com.alfifi.tvtracker.core.domain.model
+
+/** External identifiers used to talk to non-TMDB services (IMDb rating, Watchmode). */
+data class ExternalIds(
+    val imdbId: String? = null,
+    val tvdbId: Long? = null,
+    val facebookId: String? = null,
+    val instagramId: String? = null,
+    val twitterId: String? = null,
+)
+
+/** Aggregated IMDb rating (scraper → OMDb → MDBList, resolved server-side by the proxy). */
+data class ImdbRating(
+    val rating: Double,
+    val votes: Int?,
+    val source: String?,
+)
+
+/** A cast credit on a title. */
+data class CastMember(
+    val personId: Long,
+    val name: String,
+    val character: String?,
+    val profilePath: String?,
+    val order: Int,
+)
+
+/** A key crew credit (director, writer, …). */
+data class CrewMember(
+    val personId: Long,
+    val name: String,
+    val job: String?,
+    val department: String?,
+    val profilePath: String?,
+)
+
+/** A playable video (YouTube trailer/teaser) attached to a title. */
+data class VideoItem(
+    val key: String,
+    val name: String?,
+    val site: String?,
+    val type: String?,
+    val official: Boolean,
+)
+
+/** A gallery image (backdrop or still) for a title. */
+data class ImageItem(
+    val filePath: String,
+    val width: Int?,
+    val height: Int?,
+    val language: String?,
+)
+
+/** A legal streaming offer for the configured region. [category] is `flatrate`/`free`/`ads`/`rent`/`buy`. */
+data class ProviderOffer(
+    val providerId: Int,
+    val name: String,
+    val logoPath: String?,
+    val category: String,
+    val link: String?,
+)
+
+/** A season row in the series header (before its episodes are loaded). */
+data class SeasonSummary(
+    val seasonNumber: Int,
+    val name: String?,
+    val overview: String?,
+    val posterPath: String?,
+    val airDate: String?,
+    val episodeCount: Int,
+)
+
+/** A single episode with its TMDB metadata. */
+data class EpisodeItem(
+    val episodeId: Long,
+    val seasonNumber: Int,
+    val episodeNumber: Int,
+    val name: String?,
+    val overview: String?,
+    val stillPath: String?,
+    val airDate: String?,
+    val runtime: Int?,
+    val voteAverage: Double?,
+)
+
+/** A season with its episode list (fetched lazily when a season tab is opened). */
+data class SeasonDetails(
+    val seasonNumber: Int,
+    val name: String?,
+    val overview: String?,
+    val posterPath: String?,
+    val episodes: List<EpisodeItem>,
+)
+
+/**
+ * The full aggregate the details screen renders: TMDB title payload + IMDb rating + provider
+ * offers, assembled once by the repository and cached as a single offline-first payload.
+ */
+data class MediaDetails(
+    val mediaId: Long,
+    val mediaType: String,
+    val title: String,
+    val originalTitle: String?,
+    val tagline: String?,
+    val overview: String?,
+    val posterPath: String?,
+    val backdropPath: String?,
+    val voteAverage: Double?,
+    val voteCount: Int?,
+    val releaseDate: String?,
+    val runtime: Int?,
+    val status: String?,
+    val homepage: String?,
+    val genres: List<Genre>,
+    val externalIds: ExternalIds?,
+    val imdbRating: ImdbRating?,
+    val numberOfSeasons: Int?,
+    val numberOfEpisodes: Int?,
+    val seasons: List<SeasonSummary>,
+    val cast: List<CastMember>,
+    val crew: List<CrewMember>,
+    val videos: List<VideoItem>,
+    val images: List<ImageItem>,
+    val recommendations: List<MediaSummary>,
+    val similar: List<MediaSummary>,
+    val providers: List<ProviderOffer>,
+    val networks: List<WatchProvider>,
+    val fetchedAt: Long,
+) {
+    val isSeries: Boolean get() = mediaType == "tv"
+
+    /** Runtime for series is the typical episode length. */
+    val displayRuntime: Int? get() = runtime
+}
+
+/** The user's own tracking state for a title (mirrors a `user_media` row). */
+data class UserMediaState(
+    val mediaId: Long,
+    val mediaType: String,
+    val userRating: Double?,
+    val review: String?,
+    val isLiked: Boolean,
+    val isInWatchlist: Boolean,
+)
+
+/** Watch/rating state of one episode for the tracked series. */
+data class EpisodeWatchState(
+    val seasonNumber: Int,
+    val episodeNumber: Int,
+    val isWatched: Boolean,
+    val userRating: Double?,
+)

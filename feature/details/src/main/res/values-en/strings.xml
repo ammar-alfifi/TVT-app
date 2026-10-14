@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation & states -->
+    <string name="details_back">Back</string>
+    <string name="details_error">Couldn\'t load the details. Check your connection.</string>
+    <string name="details_open_tmdb">Open on TMDB</string>
+    <string name="details_no_overview">No description available.</string>
+
+    <!-- Stats -->
+    <string name="details_imdb">IMDb</string>
+    <string name="details_runtime_minutes">%1$d min</string>
+    <string name="details_seasons_count">%1$d seasons</string>
+    <string name="details_episodes_count">%1$d episodes</string>
+    <string name="details_watched_progress">%1$d/%2$d watched</string>
+    <string name="details_status">Status</string>
+    <string name="details_release">Released</string>
+
+    <!-- Actions -->
+    <string name="details_watchlist_add">Watch later</string>
+    <string name="details_watchlist_remove">In watchlist</string>
+    <string name="details_like_add">Like</string>
+    <string name="details_like_remove">Liked</string>
+    <string name="details_rate">My rating</string>
+    <string name="details_review">Review</string>
+    <string name="details_review_title">My review</string>
+    <string name="details_review_hint">Write your thoughts…</string>
+    <string name="details_review_save">Save</string>
+    <string name="details_review_cancel">Cancel</string>
+    <string name="details_review_saved">Review saved.</string>
+
+    <!-- Sections -->
+    <string name="details_overview">Overview</string>
+    <string name="details_cast">Cast</string>
+    <string name="details_videos">Videos</string>
+    <string name="details_gallery">Images</string>
+    <string name="details_recommendations">Recommendations</string>
+    <string name="details_similar">Similar</string>
+    <string name="details_seasons">Seasons</string>
+    <string name="details_providers">Where to watch</string>
+    <string name="details_providers_flatrate">Stream</string>
+    <string name="details_providers_free">Free</string>
+    <string name="details_providers_ads">With ads</string>
+    <string name="details_providers_rent">Rent</string>
+    <string name="details_providers_buy">Buy</string>
+    <string name="details_season_label">Season %1$d</string>
+    <string name="details_episode_label">Episode %1$d</string>
+    <string name="details_mark_watched">Mark as watched</string>
+    <string name="details_mark_unwatched">Mark as unwatched</string>
+    <string name="details_episode_rating">Episode rating</string>
+    <string name="details_trailer_play">Play video</string>
+    <string name="details_rating_clear">Clear rating</string>
+    <string name="details_person_favorite_add">Add to favorites</string>
+    <string name="details_person_favorite_remove">In favorites</string>
+</resources>

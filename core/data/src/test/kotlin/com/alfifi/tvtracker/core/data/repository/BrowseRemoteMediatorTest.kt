@@ -13,10 +13,13 @@ import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.network.api.TmdbApi
+import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
@@ -234,4 +237,21 @@ private class FakeTmdbApi : TmdbApi {
         language: String,
         appendToResponse: String,
     ): TmdbPersonResponse = TmdbPersonResponse(id = personId, name = "Person")
+
+    override suspend fun details(
+        kind: String,
+        id: Long,
+        language: String,
+        appendToResponse: String,
+        includeImageLanguage: String,
+        includeVideoLanguage: String,
+    ): TmdbDetailsResponse = TmdbDetailsResponse(id = id)
+
+    override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse =
+        TmdbSeasonResponse(seasonNumber = season)
+
+    override suspend fun titleWatchProviders(
+        kind: String,
+        id: Long,
+    ): TmdbTitleWatchProvidersResponse = TmdbTitleWatchProvidersResponse()
 }

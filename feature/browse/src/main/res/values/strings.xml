@@ -60,4 +60,6 @@
     <string name="person_known_for">الأعمال المعروفة</string>
     <string name="person_birthday">الميلاد: %1$s</string>
     <string name="person_place_of_birth">مكان الميلاد: %1$s</string>
+    <string name="person_favorite_add">إضافة إلى المفضّلة</string>
+    <string name="person_favorite_remove">في المفضّلة</string>
 </resources>

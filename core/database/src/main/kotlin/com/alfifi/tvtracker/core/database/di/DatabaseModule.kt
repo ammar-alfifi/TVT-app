@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
@@ -47,6 +48,10 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun remoteKeyDao(db: TvDatabase): RemoteKeyDao = db.remoteKeyDao()
+
+    @Provides
+    @Singleton
+    fun detailCacheDao(db: TvDatabase): DetailCacheDao = db.detailCacheDao()
 
     @Provides
     @Singleton

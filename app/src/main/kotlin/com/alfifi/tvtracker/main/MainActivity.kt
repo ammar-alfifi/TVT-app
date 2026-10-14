@@ -42,20 +42,10 @@ class MainActivity : AppCompatActivity() {
 
             MyApp(
                 darkMode = darkMode,
-                deepLinkPersonId = personIdFromIntent(intent),
+                deepLinkUri = intent.data?.toString(),
             )
         }
         setupUI()
-    }
-
-    /** Demo deep link: `tvt://person?id=NN` opens that person directly. */
-    private fun personIdFromIntent(intent: android.content.Intent?): Long? {
-        val uri = intent?.data ?: return null
-        return if (uri.scheme == DEEP_LINK_SCHEME && uri.host == DEEP_LINK_PERSON_HOST) {
-            uri.getQueryParameter(DEEP_LINK_PERSON_PARAM)?.toLongOrNull()
-        } else {
-            null
-        }
     }
 
     override fun onStop() {
@@ -80,11 +70,5 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-    }
-
-    private companion object {
-        const val DEEP_LINK_SCHEME = "tvt"
-        const val DEEP_LINK_PERSON_HOST = "person"
-        const val DEEP_LINK_PERSON_PARAM = "id"
     }
 }

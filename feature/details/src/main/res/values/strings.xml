@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation & states -->
+    <string name="details_back">رجوع</string>
+    <string name="details_error">تعذّر تحميل التفاصيل. تحقّق من اتصالك.</string>
+    <string name="details_open_tmdb">فتح صفحة TMDB</string>
+    <string name="details_no_overview">لا يوجد وصف متاح.</string>
+
+    <!-- Stats -->
+    <string name="details_imdb">IMDb</string>
+    <string name="details_runtime_minutes">%1$d د</string>
+    <string name="details_seasons_count">%1$d مواسم</string>
+    <string name="details_episodes_count">%1$d حلقة</string>
+    <string name="details_watched_progress">%1$d/%2$d مشاهدة</string>
+    <string name="details_status">الحالة</string>
+    <string name="details_release">الإصدار</string>
+
+    <!-- Actions -->
+    <string name="details_watchlist_add">مشاهدة لاحقاً</string>
+    <string name="details_watchlist_remove">في قائمة المشاهدة</string>
+    <string name="details_like_add">إعجاب</string>
+    <string name="details_like_remove">أُعجب</string>
+    <string name="details_rate">تقييمي</string>
+    <string name="details_review">مراجعة</string>
+    <string name="details_review_title">مراجعتي</string>
+    <string name="details_review_hint">اكتب رأيك…</string>
+    <string name="details_review_save">حفظ</string>
+    <string name="details_review_cancel">إلغاء</string>
+    <string name="details_review_saved">حُفظت المراجعة.</string>
+
+    <!-- Sections -->
+    <string name="details_overview">القصة</string>
+    <string name="details_cast">طاقم التمثيل</string>
+    <string name="details_videos">المقاطع</string>
+    <string name="details_gallery">الصور</string>
+    <string name="details_recommendations">توصيات</string>
+    <string name="details_similar">مشابه</string>
+    <string name="details_seasons">المواسم</string>
+    <string name="details_providers">منصات المشاهدة</string>
+    <string name="details_providers_flatrate">اشتراك</string>
+    <string name="details_providers_free">مجاني</string>
+    <string name="details_providers_ads">بالإعلانات</string>
+    <string name="details_providers_rent">إيجار</string>
+    <string name="details_providers_buy">شراء</string>
+    <string name="details_season_label">الموسم %1$d</string>
+    <string name="details_episode_label">حلقة %1$d</string>
+    <string name="details_mark_watched">وضع كمُشاهدة</string>
+    <string name="details_mark_unwatched">إلغاء المشاهدة</string>
+    <string name="details_episode_rating">تقييم الحلقة</string>
+    <string name="details_trailer_play">تشغيل المقطع</string>
+    <string name="details_rating_clear">إزالة التقييم</string>
+    <string name="details_person_favorite_add">إضافة للمفضلة</string>
+    <string name="details_person_favorite_remove">في المفضلة</string>
+</resources>

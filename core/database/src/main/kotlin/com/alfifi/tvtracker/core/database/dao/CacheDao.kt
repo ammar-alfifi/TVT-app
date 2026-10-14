@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import com.alfifi.tvtracker.core.database.entity.ApiCacheEntity
+import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -41,4 +42,27 @@ interface RemoteKeyDao {
 
     @Query("DELETE FROM remote_keys WHERE label = :label")
     suspend fun clear(label: String)
+}
+
+/**
+ * Offline-first details cache (title aggregate + season payloads). The row is always readable;
+ * only [DetailCacheEntity.fetchedAt] gates background refreshes.
+ */
+@Dao
+interface DetailCacheDao {
+
+    @Query("SELECT * FROM detail_cache WHERE cacheKey = :cacheKey LIMIT 1")
+    suspend fun get(cacheKey: String): DetailCacheEntity?
+
+    @Query("SELECT * FROM detail_cache WHERE cacheKey = :cacheKey LIMIT 1")
+    fun observe(cacheKey: String): Flow<DetailCacheEntity?>
+
+    @Upsert
+    suspend fun put(entity: DetailCacheEntity)
+
+    @Query("DELETE FROM detail_cache WHERE cacheKey = :cacheKey")
+    suspend fun delete(cacheKey: String)
+
+    @Query("DELETE FROM detail_cache")
+    suspend fun clear()
 }

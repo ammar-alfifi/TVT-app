@@ -10,12 +10,12 @@ import com.alfifi.tvtracker.navigation.AppNavigation
 fun MyApp(
     darkMode: Boolean,
     modifier: Modifier = Modifier,
-    deepLinkPersonId: Long? = null,
+    deepLinkUri: String? = null,
 ) {
     BaseTheme(darkMode) {
         AppNavigation(
             modifier = modifier,
-            deepLinkPersonId = deepLinkPersonId,
+            deepLinkUri = deepLinkUri,
         )
     }
 }
