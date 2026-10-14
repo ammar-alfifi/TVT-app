@@ -35,6 +35,7 @@ import com.alfifi.tvtracker.feature.library.ui.AddToListSheet
 import com.alfifi.tvtracker.feature.library.ui.CustomListDetailRoute
 import com.alfifi.tvtracker.feature.library.ui.LibraryRoute
 import com.alfifi.tvtracker.feature.library.ui.ListEditorRoute
+import com.alfifi.tvtracker.feature.notifications.ui.NotificationsRoute
 import com.alfifi.tvtracker.feature.profile.BadgeWatcherViewModel
 import com.alfifi.tvtracker.feature.profile.ui.BadgesRoute
 import com.alfifi.tvtracker.feature.profile.ui.ProfileRoute
@@ -63,14 +64,21 @@ fun AppNavigation(
     val onAddToList: (MediaSummary) -> Unit = { media -> addToListTarget = media }
     val actions = rememberNavActions(backStack)
     val provider = tvEntryProvider(actions = actions, openUrl = openUrl, onAddToList = onAddToList)
+    val unreadNotifications = rememberUnreadNotificationCount(deepLinkUri)
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                if (currentKey is Home || currentKey is Library || currentKey is Profile) {
-                    TvBottomBar(current = currentKey, onSelect = { backStack.switchToRoot(it) })
+                val isTopLevel = currentKey is Home || currentKey is Library ||
+                    currentKey is Notifications || currentKey is Profile
+                if (isTopLevel) {
+                    TvBottomBar(
+                        current = currentKey,
+                        unreadCount = unreadNotifications,
+                        onSelect = { backStack.switchToRoot(it) },
+                    )
                 }
             },
         ) { padding ->
@@ -109,6 +117,7 @@ private fun BadgeUnlockNotifier(
 /** Navigation callbacks bundled so the graph builder stays a short, readable call. */
 private class NavActions(
     val openMedia: (MediaSummary) -> Unit,
+    val openDetails: (String, Long) -> Unit,
     val openPerson: (Long) -> Unit,
     val openList: (Long) -> Unit,
     val openListEditor: (Long?) -> Unit,
@@ -120,6 +129,7 @@ private class NavActions(
 private fun rememberNavActions(backStack: NavBackStack<NavKey>): NavActions = remember(backStack) {
     NavActions(
         openMedia = { media -> backStack.add(Details(mediaType = media.mediaType, mediaId = media.mediaId)) },
+        openDetails = { mediaType, mediaId -> backStack.add(Details(mediaType = mediaType, mediaId = mediaId)) },
         openPerson = { personId -> backStack.add(PersonDetails(personId)) },
         openList = { listId -> backStack.add(CustomListDetail(listId)) },
         openListEditor = { listId -> backStack.add(CustomListEditor(listId)) },
@@ -186,6 +196,9 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
             onListClick = actions.openList,
             onBadges = actions.openBadges,
         )
+    }
+    entry<Notifications> {
+        NotificationsRoute(onMediaClick = actions.openDetails)
     }
 }
 

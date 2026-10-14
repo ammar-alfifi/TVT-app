@@ -21,6 +21,7 @@ import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbProviderDto
 import com.alfifi.tvtracker.core.network.model.TmdbRegionProvidersDto
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
 import com.alfifi.tvtracker.core.network.model.WatchmodeSearchResponse
@@ -239,6 +240,19 @@ private class StubTmdbApi : TmdbApi {
     override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
+    override suspend fun trendingAll(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun show(id: Long, language: String, appendToResponse: String): TmdbShowResponse =
+        error("show not stubbed")
+
+    override suspend fun recommendations(
+        kind: String,
+        id: Long,
+        language: String,
+        page: Int,
+    ): TmdbPagedResponse = error("recommendations not stubbed")
+
     override suspend fun discover(
         kind: String,
         language: String,
@@ -438,6 +452,12 @@ private class FakeFavoritePersonDao : FavoritePersonDao {
     override fun observe(personId: Long): Flow<FavoritePersonEntity?> = flowOf(rows[personId])
 
     override fun observeCount(): Flow<Int> = flowOf(rows.size)
+
+    override suspend fun all(): List<FavoritePersonEntity> = rows.values.toList()
+
+    override suspend fun setCheckedWorks(personId: Long, workIds: String) {
+        rows[personId]?.let { rows[personId] = it.copy(lastCheckedWorkIds = workIds) }
+    }
 
     override suspend fun upsert(entity: FavoritePersonEntity) {
         rows[entity.personId] = entity

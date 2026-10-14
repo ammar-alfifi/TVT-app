@@ -6,7 +6,7 @@
 | **التاريخ** | 2026-10-12 |
 | **المصدر (هندسة عكسية)** | `github.com/ammar-alfifi/tvt-web` (TVTracker / ShowNow / mlib) — تحليل REA ثابت |
 | **القالب الأساس** | MVVMTemplate (Drjacky) الموجود في هذا المستودع — Clean Architecture + MVVM متعدد الوحدات |
-| **الحالة** | **تنفيذ جارٍ — المرحلة 0 ✅ والمرحلة 1 ✅ والمرحلة 2 ✅ والمرحلة 3 ✅ والمرحلة 4 ✅ والمرحلة 5 ✅؛ التالي: المرحلة 6 (الإشعارات)** |
+| **الحالة** | **تنفيذ جارٍ — المرحلة 0 ✅ والمرحلة 1 ✅ والمرحلة 2 ✅ والمرحلة 3 ✅ والمرحلة 4 ✅ والمرحلة 5 ✅ والمرحلة 6 ✅؛ التالي: المرحلة 7 (المزامنة السحابية عبر تيليغرام)** |
 | **القرارات المعتمدة** | منصة Android + Compose + M3 · إعادة استخدام الوسيط `shownow.pages.dev/api` كما هو · نفس نظام تيليغرام لاستمرارية البيانات |
 
 ---
@@ -284,8 +284,9 @@ Sync (core:sync): Room ◄──BackupCodec──► حمولة مفاتيح ا�
 | `custom_lists` | `id`, `name`, `description`, `coverUrl?`, `createdAt`, `sortOrder` | قوائم `customTabsManager` (الصيغة تُوثَّق في WP-7.1) |
 | `custom_list_items` | `listId`, `mediaId`, `mediaType`, `position`, `addedAt`, `titleSnapshot`, `posterSnapshot` | عناصر القوائم |
 | `favorite_people` | `personId`, `name`, `profilePath`, `addedAt` | `favorite_people` |
-| `subscriptions` | `mediaId`, `mediaType`, `title`, `posterPath`, `lastSeasonCount`, `lastEpisodeCount`, `createdAt` | `notification_subscriptions` |
-| `notification_history` | `id`, `type`, `mediaId?`, `mediaType?`, `title`, `body`, `receivedAt`, `isRead` | `notification_history` |
+| `subscriptions` | `mediaId`, `mediaType`, `title`, `posterPath`, `lastKnownSeason?`, `lastKnownEpisode?` (رمز `S2E3`)، `lastAnnouncedSeason?`, `notifyNewSeason`, `notifyNewEpisodes`, `createdAt` | `notification_subscriptions` |
+| `notification_history` | `id`, `dedupKey` (فريد)، `type`, `mediaId?`, `mediaType?`, `title`, `body`, `posterPath?`, `priority`, `receivedAt`, `isRead` | `notification_history` |
+| `notification_state` | `key`, `value`, `updatedAt` | مفاتيح `passive_last_season_*` / `last_status_*` / `last_daily_discovery_date` |
 | `badges` | `badgeId`, `tier`, `unlockedAt` | بادئة مفاتيح الشارات |
 | `search_history` | `query`, `searchedAt` | `search_results_` (مؤقت في الويب — يصبح دائماً) |
 | `media_snapshot` | `mediaId`, `mediaType`, `title`, `posterPath`, `summary`, `voteAverage`, `releaseDate` — لقطة تُستخدم في المكتبة دون الشبكة | كاش تفاصيل الويب |
@@ -614,6 +615,20 @@ Sync (core:sync): Room ◄──BackupCodec──► حمولة مفاتيح ا�
 **معيار القبول:** إشعار حالة صحيح لكل نوع (سيناريوهات اختبار مصطنعة ببيانات ثابتة)؛ لا إشعار مكرر خلال فترة التبريد؛ تعطيل نوع من الإعدادات يوقفه فعلياً.
 **الاختبارات:** منطق الفحص كله فحص وحدة نقي (زمن وهمي عبر `kotlinx-datetime`/اختبار الساعة)، WorkManager عبر `WorkManagerTestInitHelper`، UI test للسجل والاشتراك.
 **المدة:** 4–5 أيام.
+
+**حالة التنفيذ (المرحلة 6 — مكتملة):**
+- ✅ `core:domain`: نماذج `NotificationType` (الأنواع التسعة + `UNKNOWN` للحصانة عند الاستعادة) / `NotificationChannel` / `NotificationPriority` / `AppNotification` / `NotificationCandidate` / `NotificationSettings` / `NotificationSubscription` / `ShowSnapshot`…، و`NotificationRules` (منحنى التبريد `[1,6,12,24,48,72]`، صيغة «المتبقي» العربية، عتبة `isComplete`، `statusMap`، نوافذ التبريد 72س/7أيام، نافذة أعمال الشخص `-30..90`، حد 100 عمل/شخص، سقف 2 تنبيه سلبي/يوم، عتبة رواج 10) + `AirTimeFormatter` (تثبيت التاريخ المجرّد على 20:00 محلياً كما الويب + لاحقة `\nالموعد: …`) + قوالب النصوص العربية بنفس **مفاتيح إلغاء التكرار** في الويب.
+- ✅ **فصل نقي/غير نقي:** كل قرار في `NotificationRules` دوال خالصة تأخذ الزمن والمنطقة والمصادر كوسائط وتُرجع `SubscriptionOutcome` — أي أن المنطق كله مُختبَر بساعة ثابتة وبلا شبكة (كما طلبت الخطة حرفياً)، والتنفيذ في `NotificationEngine` يوفّر البيانات ويكتب النتائج فقط.
+- ✅ `core:database` (v6): `notification_history.dedupKey` (فهرس **فريد** — إلغاء التكرار مفروض بقاعدة البيانات بدل `history.some(...)`)، `posterPath`، `priority`، `subscriptions` بحقول الويب (`lastKnownSeason`/`lastKnownEpisode` كرمز/`lastAnnouncedSeason`/مفتاحا النوع)، `favorite_people.lastCheckedWorkIds`، وجدول `notification_state` لدفاتر الفحص.
+- ✅ `core:data`: `NotificationSettingsStore` (DataStore `notification_settings`، خارج الحمولة) + `NotificationRepositoryImpl` (بوابة الفاصل الزمني + `checkNow(force)`) + `NotificationEngine` (ستّ فحوص: اشتراكات/أعمال المفضلين/رائج SA/توصيات/اكتشاف اليوم/مشاهدة سلبية) + `TimeModule` (ساعة قابلة للتثبيت في الاختبارات).
+- ✅ `core:notifications` (وحدة جديدة): `NotificationChannels` (ثلاث قنوات: حلقات ومواسم / توصيات / **رائج صامتة** `IMPORTANCE_LOW`)، `NotificationPoster` (نقر → `tvt://details?…&notif_id=` + صمت للأولوية المنخفضة)، `NotificationsWorker` (`@HiltWorker`)، و`NotificationSchedule` + تنفيذه بـWorkManager (دوري 1–24س بقيود شبكة+بطارية، و«فحص الآن» **مُعجَّل** بقيود الشبكة وحدها).
+- ✅ `feature:notifications` (وحدة جديدة): سجل بثلاث قنوات بصرياً (شرائح تصفية بعدّاد غير المقروء لكل قناة)، قراءة/حذف/تعليم الكل/مسح بتأكيد، بطاقة إعدادات (مفتاح رئيسي + 9 مفاتيح أنواع + منزلق الفترة 1–24 + **ملاحظة Doze** بلغة واضحة)، وزر «فحص الآن» بمؤشّر تقدّم + Snackbar بالنتيجة.
+- ✅ `:app`: تبويب رابع **الإشعارات** بشارة غير المقروء، `WorkManagerConfiguration` بـ`HiltWorkerFactory` (مع إزالة مُهيّئ androidx.startup)، إنشاء القنوات عند الإقلاع، ومتابعة الإعدادات (تفعيل ⇒ جدولة بالفترة، تعطيل ⇒ إلغاء) في `Application`، ومعالجة `notif_id` عند النقر.
+- ✅ `feature:details`: زرّ **تنبيهات** سادس بحالة الاشتراك (اشتراك/إلغاء) يمرّر عدد المواسم — والاشتراك يبدأ **غير مُهيّأ** فيسجّل خط أساس صامت في أول فحص بدل إعلان حلقة عُرضت سابقاً.
+- ✅ الاختبارات: 35 لمنطق الشارات/النصوص/تنسيق الوقت، 14 لمحرّك الفحص (تهيئة/إلغاء تكرار/تبريد/سقوف/مفاتيح الأنواع)، 12 لـViewModel — **إجمالي المشروع 216 اختباراً، 0 فشل**.
+- ⚠️ **تعديلات عن الويب:** (1) **لا TVMaze** (كما المرحلة 3) — الاشتراكات تُفحص من TMDB `tv/{id}` وحدها. (2) **الاشتراك يبدأ غير مُهيّأ** بدل بذرة `S1E1` في الويب (التي تُعلن آخر حلقة عند أول فحص). (3) اختيار القالب حتمي بمفتاح الحدث بدل العشوائي (نفس التنوّع، قابل للاختبار). (4) «الرائج» و«اكتشاف اليوم» بمفتاح يوم `yyyy-MM-dd` بدل `Date.toDateString()`. (5) لا `BroadcastChannel`/قفل تبويبات (عملية واحدة + عمل فريد في WorkManager).
+- ⚠️ **عطل حقيقي اكتُشف على المحاكي وأُصلح:** طلب «فحص الآن» المُعجَّل كان يحمل قيد «البطارية غير منخفضة»، و`WorkRequest.Builder.build()` يرفض ذلك (`Expedited jobs only support network and storage constraints`) فيُسقط التطبيق — فُصلت القيود (دوريّة: شبكة+بطارية، مُعجَّلة: شبكة فقط). لولا التحقق على الجهاز لما ظهر (اختبارات الوحدة لا تلمس عقد WorkManager هذا).
+- ✅ **التحقق على المحاكي (at35/x86_64):** تم — شريط بأربعة تبويبات وشارة غير المقروء؛ الدورة الأولى للعمل الدوري أنتجت 3 إشعارات حقيقية على القناتين `tvt_trending`/`tvt_recommendations`؛ السجل والشرائح والعدّادات؛ النقر على إشعار ⇒ فتح التفاصيل + تعليمه مقروءاً (3←2)؛ «فحص الآن» بعد الإصلاح؛ تعطيل «الرائج» أوقفه فعلاً (4 صفوف قبل وبعد)؛ اشتراك من زر التفاصيل ⇒ صف Room غير مُهيّأ + **فتح شارة «دائماً على اطلاع»**؛ تعليم الكل كمقروء؛ مسح السجل بتأكيد ⇒ الحالة الفارغة؛ `WM-WorkerWrapper: Worker result SUCCESS`. صفر أعطال.
 
 ### المرحلة 7 — المزامنة السحابية عبر تيليغرام (الحرجة)
 

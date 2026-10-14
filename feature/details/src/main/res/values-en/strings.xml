@@ -21,6 +21,8 @@
     <string name="details_watched_add">Watched</string>
     <string name="details_watched_remove">Watched</string>
     <string name="details_add_to_list">List</string>
+    <string name="details_notify_add">Alerts</string>
+    <string name="details_notify_remove">Stop alerts</string>
     <string name="details_like_add">Like</string>
     <string name="details_like_remove">Liked</string>
     <string name="details_rate">My rating</string>

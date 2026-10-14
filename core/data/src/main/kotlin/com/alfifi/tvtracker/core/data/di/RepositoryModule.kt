@@ -3,6 +3,9 @@ package com.alfifi.tvtracker.core.data.di
 import com.alfifi.tvtracker.core.data.repository.BrowseRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.DetailsRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.LibraryRepositoryImpl
+import com.alfifi.tvtracker.core.data.repository.NotificationRepositoryImpl
+import com.alfifi.tvtracker.core.data.repository.NotificationSettingsDataStore
+import com.alfifi.tvtracker.core.data.repository.NotificationSettingsStore
 import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.repository.ProfileRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ProfileStore
@@ -11,6 +14,7 @@ import com.alfifi.tvtracker.core.data.repository.TransactionRunner
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
+import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import dagger.Binds
 import dagger.Module
@@ -41,6 +45,16 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindProfileHeaderStore(impl: ProfileStore): ProfileHeaderStore
+
+    @Binds
+    @Singleton
+    abstract fun bindNotificationRepository(impl: NotificationRepositoryImpl): NotificationRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindNotificationSettingsStore(
+        impl: NotificationSettingsDataStore,
+    ): NotificationSettingsStore
 
     @Binds
     @Singleton

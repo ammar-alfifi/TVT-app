@@ -10,6 +10,7 @@ import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
+import com.alfifi.tvtracker.core.database.dao.NotificationStateDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
 import com.alfifi.tvtracker.core.database.dao.SubscriptionDao
@@ -23,6 +24,7 @@ import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationHistoryEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationStateEntity
 import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.database.entity.SearchHistoryEntity
 import com.alfifi.tvtracker.core.database.entity.SubscriptionEntity
@@ -42,10 +44,11 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         FavoritePersonEntity::class,
         SubscriptionEntity::class,
         NotificationHistoryEntity::class,
+        NotificationStateEntity::class,
         BadgeEntity::class,
         SearchHistoryEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {
@@ -59,6 +62,7 @@ abstract class TvDatabase : RoomDatabase() {
     abstract fun favoritePersonDao(): FavoritePersonDao
     abstract fun subscriptionDao(): SubscriptionDao
     abstract fun notificationHistoryDao(): NotificationHistoryDao
+    abstract fun notificationStateDao(): NotificationStateDao
     abstract fun badgeDao(): BadgeDao
     abstract fun searchHistoryDao(): SearchHistoryDao
 }

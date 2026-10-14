@@ -15,24 +15,51 @@ data class SubscriptionEntity(
     val mediaType: String,
     val title: String,
     val posterPath: String?,
-    val lastKnownSeasonCount: Int?,
-    val lastKnownEpisodeCount: Int?,
+    /** The web's `last_known_season`: highest season the user has already been told about. */
+    val lastKnownSeason: Int?,
+    /** The web's `last_known_episode`: an episode **code** (`S2E3`), not a count. */
+    val lastKnownEpisode: String?,
+    /** The web's `last_announced_season`: guards the "season announced" variant. */
+    val lastAnnouncedSeason: Int?,
+    val notifyNewSeason: Boolean = true,
+    val notifyNewEpisodes: Boolean = true,
     val createdAt: Long,
 )
 
 /** Notification history log (الوسيط بين الأنواع الثمانية والمستخدم). */
 @Entity(
     tableName = "notification_history",
-    indices = [Index("receivedAt"), Index("isRead")],
+    indices = [
+        Index("receivedAt"),
+        Index("isRead"),
+        Index(value = ["dedupKey"], unique = true),
+        Index(value = ["type", "mediaId", "receivedAt"]),
+    ],
 )
 data class NotificationHistoryEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
+    /** Stable web-style identity (`new_episodes_123_S2E3`) — the permanent dedup key. */
+    val dedupKey: String,
     val type: String,
     val mediaId: Long?,
     val mediaType: String?,
     val title: String,
     val body: String,
+    val posterPath: String?,
+    val priority: String = "normal",
     val receivedAt: Long,
-    val isRead: Boolean,
+    val isRead: Boolean = false,
+)
+
+/**
+ * Checker bookkeeping that the web keeps as loose `localStorage` keys
+ * (`passive_last_season_*`, `last_status_*`, `last_daily_discovery_date`, …).
+ */
+@Entity(tableName = "notification_state")
+data class NotificationStateEntity(
+    @PrimaryKey
+    val key: String,
+    val value: String,
+    val updatedAt: Long,
 )

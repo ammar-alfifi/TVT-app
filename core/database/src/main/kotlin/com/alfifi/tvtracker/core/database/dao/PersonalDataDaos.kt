@@ -12,7 +12,6 @@ import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationHistoryEntity
 import com.alfifi.tvtracker.core.database.entity.SearchHistoryEntity
 import com.alfifi.tvtracker.core.database.entity.SubscriptionEntity
 import kotlinx.coroutines.flow.Flow
@@ -167,6 +166,13 @@ interface FavoritePersonDao {
     @Upsert
     suspend fun upsert(entity: FavoritePersonEntity)
 
+    @Query("SELECT * FROM favorite_people ORDER BY addedAt DESC")
+    suspend fun all(): List<FavoritePersonEntity>
+
+    /** Stores the web's `last_checked_work_ids` array (JSON) after a people check. */
+    @Query("UPDATE favorite_people SET lastCheckedWorkIds = :workIds WHERE personId = :personId")
+    suspend fun setCheckedWorks(personId: Long, workIds: String)
+
     @Query("SELECT COUNT(*) FROM favorite_people")
     fun observeCount(): Flow<Int>
 
@@ -187,34 +193,18 @@ interface SubscriptionDao {
     @Query("SELECT COUNT(*) FROM subscriptions")
     fun observeCount(): Flow<Int>
 
+    @Query("SELECT * FROM subscriptions WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1")
+    suspend fun get(mediaId: Long, mediaType: String): SubscriptionEntity?
+
+    /** Subscription state of one title, for the details-screen bell. */
+    @Query("SELECT * FROM subscriptions WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1")
+    fun observeForMedia(mediaId: Long, mediaType: String): Flow<SubscriptionEntity?>
+
     @Upsert
     suspend fun upsert(entity: SubscriptionEntity)
 
     @Query("DELETE FROM subscriptions WHERE mediaId = :mediaId AND mediaType = :mediaType")
     suspend fun remove(mediaId: Long, mediaType: String)
-}
-
-/** Notification history store (completed log of received notifications). */
-@Dao
-interface NotificationHistoryDao {
-
-    @Query("SELECT * FROM notification_history ORDER BY receivedAt DESC LIMIT :limit")
-    fun observeRecent(limit: Int = 100): Flow<List<NotificationHistoryEntity>>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(entity: NotificationHistoryEntity)
-
-    @Query(
-        """
-        SELECT * FROM notification_history
-        WHERE type = :type AND mediaId = :mediaId
-        AND receivedAt >= :since LIMIT 1
-        """
-    )
-    suspend fun findRecent(type: String, mediaId: Long, since: Long): NotificationHistoryEntity?
-
-    @Query("DELETE FROM notification_history WHERE id = :id")
-    suspend fun delete(id: Long)
 }
 
 /** Badge unlock ledger. */

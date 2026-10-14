@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_episodes_name">Episodes &amp; seasons</string>
+    <string name="channel_episodes_description">New seasons, new episodes and air-time countdowns for the shows you follow</string>
+    <string name="channel_recommendations_name">Recommendations</string>
+    <string name="channel_recommendations_description">Personalised suggestions, the daily discovery and favourite-people works</string>
+    <string name="channel_trending_name">Trending</string>
+    <string name="channel_trending_description">What is trending in Saudi Arabia (silent channel)</string>
+</resources>

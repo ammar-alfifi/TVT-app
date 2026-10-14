@@ -11,6 +11,7 @@ import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
+import com.alfifi.tvtracker.core.database.dao.NotificationStateDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
 import com.alfifi.tvtracker.core.database.dao.SubscriptionDao
@@ -76,6 +77,10 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun notificationHistoryDao(db: TvDatabase): NotificationHistoryDao = db.notificationHistoryDao()
+
+    @Provides
+    @Singleton
+    fun notificationStateDao(db: TvDatabase): NotificationStateDao = db.notificationStateDao()
 
     @Provides
     @Singleton

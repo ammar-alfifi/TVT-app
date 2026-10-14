@@ -42,5 +42,15 @@ private const val HOST_PROFILE = "profile"
 private const val PARAM_ID = "id"
 private const val PARAM_TYPE = "type"
 private const val PARAM_DATA = "data"
+private const val PARAM_NOTIF_ID = "notif_id"
 private const val MEDIA_TYPE_MOVIE = "movie"
 private val MEDIA_TYPES = setOf(MEDIA_TYPE_MOVIE, "tv")
+
+/**
+ * The notification row a deep link came from, when the tap carried `notif_id` — the Android
+ * counterpart of the web's `checkUrlForNotifId()`.
+ */
+internal fun deepLinkNotificationId(uri: String?): Long? {
+    val parsed = uri?.let { runCatching { URI(it) }.getOrNull() } ?: return null
+    return parseQuery(parsed.rawQuery)[PARAM_NOTIF_ID]?.toLongOrNull()
+}

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,7 @@ import javax.inject.Inject
 @Suppress("TooManyFunctions")
 class DetailsViewModel @Inject constructor(
     private val repository: DetailsRepository,
+    private val notifications: NotificationRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DetailsUiState())
@@ -38,6 +40,7 @@ class DetailsViewModel @Inject constructor(
             launch { observeDetails(mediaType, mediaId, language) }
             launch { observeUserState(mediaId, mediaType) }
             launch { observeEpisodeStates(mediaId) }
+            launch { observeSubscription(mediaId, mediaType) }
             refresh(force = false)
         }
     }
@@ -68,6 +71,17 @@ class DetailsViewModel @Inject constructor(
         val details = _uiState.value.details ?: return
         val next = !_uiState.value.watched
         viewModelScope.launch { repository.setWatched(details.toSummary(), next) }
+    }
+
+    /** Subscribes/unsubscribes this title for season and episode notifications. */
+    fun onToggleSubscription() {
+        val details = _uiState.value.details ?: return
+        viewModelScope.launch {
+            notifications.toggleSubscription(
+                media = details.toSummary(),
+                seasonCount = details.numberOfSeasons,
+            )
+        }
     }
 
     fun onSetRating(rating: Double?) {
@@ -175,5 +189,11 @@ class DetailsViewModel @Inject constructor(
                 }
             }
             .onFailure { _uiState.update { it.copy(seasonLoading = false) } }
+    }
+
+    private suspend fun observeSubscription(mediaId: Long, mediaType: String) {
+        notifications.observeSubscription(mediaId, mediaType).collect { subscription ->
+            _uiState.update { it.copy(subscriptionSubscribed = subscription != null) }
+        }
     }
 }

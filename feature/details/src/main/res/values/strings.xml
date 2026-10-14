@@ -21,6 +21,8 @@
     <string name="details_watched_add">شوهد</string>
     <string name="details_watched_remove">مُشاهد</string>
     <string name="details_add_to_list">قائمة</string>
+    <string name="details_notify_add">تنبيهات</string>
+    <string name="details_notify_remove">إلغاء التنبيهات</string>
     <string name="details_like_add">إعجاب</string>
     <string name="details_like_remove">أُعجب</string>
     <string name="details_rate">تقييمي</string>

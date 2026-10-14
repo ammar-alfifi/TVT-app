@@ -15,9 +15,13 @@ data object Home : TvKey
 @Serializable
 data object Library : TvKey
 
-/** Profile is the third top-level tab (account header, stats, badges, share). */
+/** Profile is the fourth top-level tab (account header, stats, badges, share). */
 @Serializable
 data object Profile : TvKey
+
+/** Notification centre — the third top-level tab. */
+@Serializable
+data object Notifications : TvKey
 
 /** Person details, reachable from search results, cast rows and the `tvt://person` deep link. */
 @Serializable

@@ -20,6 +20,8 @@ data class DetailsUiState(
     val seasons: Map<Int, SeasonDetails> = emptyMap(),
     val selectedSeason: Int? = null,
     val seasonLoading: Boolean = false,
+    /** Raw subscription flag, surfaced through [subscribed]. */
+    val subscriptionSubscribed: Boolean = false,
 ) {
 
     val isSeries: Boolean get() = details?.isSeries == true
@@ -31,6 +33,9 @@ data class DetailsUiState(
     val liked: Boolean get() = userState?.isLiked == true
 
     val userRating: Double? get() = userState?.userRating
+
+    /** Whether the user follows this title for season/episode notifications. */
+    val subscribed: Boolean get() = subscriptionSubscribed
 
     /** Watched/total episodes across the loaded seasons, for the header stats line. */
     val watchedEpisodes: Int get() = episodeStates.values.sumOf { season -> season.values.count { it.isWatched } }

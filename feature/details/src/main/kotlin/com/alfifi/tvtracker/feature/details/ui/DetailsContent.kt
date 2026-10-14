@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.Icon
@@ -65,6 +67,7 @@ fun DetailsContent(
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
     onToggleLike: () -> Unit,
+    onToggleSubscription: () -> Unit,
     onSetRating: (Double?) -> Unit,
     onOpenReview: () -> Unit,
     onAddToList: () -> Unit,
@@ -90,6 +93,7 @@ fun DetailsContent(
             onToggleWatchlist = onToggleWatchlist,
             onToggleWatchStatus = onToggleWatchStatus,
             onToggleLike = onToggleLike,
+            onToggleSubscription = onToggleSubscription,
             onSetRating = onSetRating,
             onOpenReview = onOpenReview,
             onAddToList = onAddToList,
@@ -111,6 +115,7 @@ private fun LazyListScope.detailsSections(
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
     onToggleLike: () -> Unit,
+    onToggleSubscription: () -> Unit,
     onSetRating: (Double?) -> Unit,
     onOpenReview: () -> Unit,
     onAddToList: () -> Unit,
@@ -126,6 +131,7 @@ private fun LazyListScope.detailsSections(
             onToggleWatchlist = onToggleWatchlist,
             onToggleWatchStatus = onToggleWatchStatus,
             onToggleLike = onToggleLike,
+            onToggleSubscription = onToggleSubscription,
             onSetRating = onSetRating,
             onOpenReview = onOpenReview,
             onAddToList = onAddToList,
@@ -427,6 +433,7 @@ private fun StatusActionsBar(
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
     onToggleLike: () -> Unit,
+    onToggleSubscription: () -> Unit,
     onSetRating: (Double?) -> Unit,
     onOpenReview: () -> Unit,
     onAddToList: () -> Unit,
@@ -443,6 +450,7 @@ private fun StatusActionsBar(
             onToggleWatchlist = onToggleWatchlist,
             onToggleWatchStatus = onToggleWatchStatus,
             onToggleLike = onToggleLike,
+            onToggleSubscription = onToggleSubscription,
             onOpenReview = onOpenReview,
             onAddToList = onAddToList,
         )
@@ -468,59 +476,99 @@ private fun StatusButtonRow(
     onToggleLike: () -> Unit,
     onOpenReview: () -> Unit,
     onAddToList: () -> Unit,
+    onToggleSubscription: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val buttons = statusButtonSpecs(
+        state = state,
+        onToggleWatchlist = onToggleWatchlist,
+        onToggleWatchStatus = onToggleWatchStatus,
+        onToggleLike = onToggleLike,
+        onOpenReview = onOpenReview,
+        onAddToList = onAddToList,
+        onToggleSubscription = onToggleSubscription,
+    )
+
     FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        StatusButton(
-            icon = if (state.watchlist) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-            label = stringResource(
-                if (state.watchlist) {
-                    R.string.details_watchlist_remove
-                } else {
-                    R.string.details_watchlist_add
-                },
-            ),
-            active = state.watchlist,
-            onClick = onToggleWatchlist,
-        )
-        StatusButton(
-            icon = if (state.watched) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-            label = stringResource(
-                if (state.watched) {
-                    R.string.details_watched_remove
-                } else {
-                    R.string.details_watched_add
-                },
-            ),
-            active = state.watched,
-            onClick = onToggleWatchStatus,
-        )
-        StatusButton(
-            icon = if (state.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-            label = stringResource(
-                if (state.liked) R.string.details_like_remove else R.string.details_like_add,
-            ),
-            active = state.liked,
-            onClick = onToggleLike,
-        )
-        StatusButton(
-            icon = Icons.Filled.Edit,
-            label = stringResource(R.string.details_review),
-            active = !state.userState?.review.isNullOrBlank(),
-            onClick = onOpenReview,
-        )
-        StatusButton(
-            icon = Icons.Filled.PlaylistAdd,
-            label = stringResource(R.string.details_add_to_list),
-            active = false,
-            onClick = onAddToList,
-        )
+        buttons.forEach { spec ->
+            StatusButton(
+                icon = spec.icon,
+                label = spec.label,
+                active = spec.active,
+                onClick = spec.onClick,
+            )
+        }
     }
 }
+
+/** The six personal actions, as data — keeps the row itself a short, readable layout. */
+@Composable
+private fun statusButtonSpecs(
+    state: DetailsUiState,
+    onToggleWatchlist: () -> Unit,
+    onToggleWatchStatus: () -> Unit,
+    onToggleLike: () -> Unit,
+    onOpenReview: () -> Unit,
+    onAddToList: () -> Unit,
+    onToggleSubscription: () -> Unit,
+): List<StatusButtonSpec> = listOf(
+    StatusButtonSpec(
+        icon = if (state.watchlist) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+        label = stringResource(
+            if (state.watchlist) R.string.details_watchlist_remove else R.string.details_watchlist_add,
+        ),
+        active = state.watchlist,
+        onClick = onToggleWatchlist,
+    ),
+    StatusButtonSpec(
+        icon = if (state.watched) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+        label = stringResource(
+            if (state.watched) R.string.details_watched_remove else R.string.details_watched_add,
+        ),
+        active = state.watched,
+        onClick = onToggleWatchStatus,
+    ),
+    StatusButtonSpec(
+        icon = if (state.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+        label = stringResource(
+            if (state.liked) R.string.details_like_remove else R.string.details_like_add,
+        ),
+        active = state.liked,
+        onClick = onToggleLike,
+    ),
+    StatusButtonSpec(
+        icon = Icons.Filled.Edit,
+        label = stringResource(R.string.details_review),
+        active = !state.userState?.review.isNullOrBlank(),
+        onClick = onOpenReview,
+    ),
+    StatusButtonSpec(
+        icon = Icons.Filled.PlaylistAdd,
+        label = stringResource(R.string.details_add_to_list),
+        active = false,
+        onClick = onAddToList,
+    ),
+    StatusButtonSpec(
+        icon = if (state.subscribed) Icons.Filled.Notifications else Icons.Filled.NotificationsNone,
+        label = stringResource(
+            if (state.subscribed) R.string.details_notify_remove else R.string.details_notify_add,
+        ),
+        active = state.subscribed,
+        onClick = onToggleSubscription,
+    ),
+)
+
+/** One personal-action button: icon, label, highlighted state and action. */
+private data class StatusButtonSpec(
+    val icon: ImageVector,
+    val label: String,
+    val active: Boolean,
+    val onClick: () -> Unit,
+)
 
 @Composable
 private fun StatusButton(

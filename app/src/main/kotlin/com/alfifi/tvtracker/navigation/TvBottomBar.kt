@@ -3,7 +3,10 @@ package com.alfifi.tvtracker.navigation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -14,10 +17,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation3.runtime.NavKey
 import com.alfifi.tvtracker.R
 
-/** Bottom navigation for the three top-level tabs. */
+/** Bottom navigation for the four top-level tabs, with the unread badge on the third. */
 @Composable
 internal fun TvBottomBar(
     current: NavKey?,
+    unreadCount: Int,
     onSelect: (NavKey) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -35,6 +39,24 @@ internal fun TvBottomBar(
             label = { Text(text = stringResource(R.string.nav_library)) },
         )
         NavigationBarItem(
+            selected = current is Notifications,
+            onClick = { onSelect(Notifications) },
+            icon = {
+                BadgedBox(
+                    badge = {
+                        if (unreadCount > 0) {
+                            Badge {
+                                Text(text = if (unreadCount > BADGE_MAX) "$BADGE_MAX+" else unreadCount.toString())
+                            }
+                        }
+                    },
+                ) {
+                    Icon(imageVector = Icons.Filled.Notifications, contentDescription = null)
+                }
+            },
+            label = { Text(text = stringResource(R.string.nav_notifications)) },
+        )
+        NavigationBarItem(
             selected = current is Profile,
             onClick = { onSelect(Profile) },
             icon = { Icon(imageVector = Icons.Filled.Person, contentDescription = null) },
@@ -42,3 +64,5 @@ internal fun TvBottomBar(
         )
     }
 }
+
+private const val BADGE_MAX = 9

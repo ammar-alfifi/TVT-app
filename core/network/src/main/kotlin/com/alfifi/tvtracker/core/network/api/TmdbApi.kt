@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
 import retrofit2.http.GET
@@ -12,6 +13,7 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 /** TMDB surface exposed via the unified proxy `/api/tmdb/...`. */
+@Suppress("TooManyFunctions") // one accessor per endpoint the app uses.
 interface TmdbApi {
 
     @GET("tmdb/trending/movie/week")
@@ -22,6 +24,13 @@ interface TmdbApi {
 
     @GET("tmdb/trending/tv/week")
     suspend fun trendingSeries(
+        @Query("language") language: String = "ar",
+        @Query("page") page: Int = 1,
+    ): TmdbPagedResponse
+
+    /** Mixed trending feed used by the "daily discovery" notification. */
+    @GET("tmdb/trending/all/day")
+    suspend fun trendingAll(
         @Query("language") language: String = "ar",
         @Query("page") page: Int = 1,
     ): TmdbPagedResponse
@@ -95,6 +104,23 @@ interface TmdbApi {
         @Path("season") season: Int,
         @Query("language") language: String = "ar",
     ): TmdbSeasonResponse
+
+    /** Lean TV payload for the notification checker (see [TmdbShowResponse]). */
+    @GET("tmdb/tv/{id}")
+    suspend fun show(
+        @Path("id") id: Long,
+        @Query("language") language: String = "ar",
+        @Query("append_to_response") appendToResponse: String = "external_ids",
+    ): TmdbShowResponse
+
+    /** Title recommendations, used for the "smart recommendation" notification. */
+    @GET("tmdb/{kind}/{id}/recommendations")
+    suspend fun recommendations(
+        @Path("kind") kind: String,
+        @Path("id") id: Long,
+        @Query("language") language: String = "ar",
+        @Query("page") page: Int = 1,
+    ): TmdbPagedResponse
 
     @GET("tmdb/{kind}/{id}/watch/providers")
     suspend fun titleWatchProviders(

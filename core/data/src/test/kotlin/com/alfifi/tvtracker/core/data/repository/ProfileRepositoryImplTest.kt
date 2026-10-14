@@ -281,6 +281,8 @@ private class ProfileFavoritePersonDao : FavoritePersonDao {
 
     override fun observeAll(): Flow<List<FavoritePersonEntity>> = unused()
     override fun observe(personId: Long): Flow<FavoritePersonEntity?> = unused()
+    override suspend fun all(): List<FavoritePersonEntity> = unused()
+    override suspend fun setCheckedWorks(personId: Long, workIds: String) = unused()
     override suspend fun upsert(entity: FavoritePersonEntity) = unused()
     override suspend fun remove(personId: Long) = unused()
 }
@@ -293,6 +295,8 @@ private class ProfileSubscriptionDao : SubscriptionDao {
 
     override fun observeAll(): Flow<List<SubscriptionEntity>> = unused()
     override suspend fun all(): List<SubscriptionEntity> = unused()
+    override suspend fun get(mediaId: Long, mediaType: String): SubscriptionEntity? = unused()
+    override fun observeForMedia(mediaId: Long, mediaType: String): Flow<SubscriptionEntity?> = unused()
     override suspend fun upsert(entity: SubscriptionEntity) = unused()
     override suspend fun remove(mediaId: Long, mediaType: String) = unused()
 }

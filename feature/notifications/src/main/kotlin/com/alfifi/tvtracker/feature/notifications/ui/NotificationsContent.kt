@@ -1,0 +1,415 @@
+@file:Suppress("TooManyFunctions") // one cohesive screen: top bar, banner, filters, rows, settings.
+
+package com.alfifi.tvtracker.feature.notifications.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.model.AppNotification
+import com.alfifi.tvtracker.core.domain.model.NotificationChannel
+import com.alfifi.tvtracker.core.domain.model.NotificationType
+import com.alfifi.tvtracker.core.ui.component.TvStateSection
+import com.alfifi.tvtracker.feature.notifications.NotificationFilter
+import com.alfifi.tvtracker.feature.notifications.NotificationsUiState
+import com.alfifi.tvtracker.feature.notifications.R
+
+/** The notification centre: permission banner, channel tabs, the log and the settings card. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun NotificationsContent(
+    state: NotificationsUiState,
+    snackbarHostState: SnackbarHostState,
+    permissionGranted: Boolean,
+    onRequestPermission: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
+    onFilterSelect: (NotificationFilter) -> Unit,
+    onCheckNow: () -> Unit,
+    onClearUnread: () -> Unit,
+    onClearHistory: () -> Unit,
+    onOpen: (AppNotification) -> Unit,
+    onDelete: (Long) -> Unit,
+    onEnableChange: (Boolean) -> Unit,
+    onToggleType: (NotificationType, Boolean) -> Unit,
+    onIntervalChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+
+    Scaffold(
+        modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            NotificationsTopBar(
+                state = state,
+                onCheckNow = onCheckNow,
+                onClearUnread = onClearUnread,
+                onClearHistory = { confirmClear = true },
+            )
+        },
+    ) { padding ->
+        NotificationsList(
+            state = state,
+            permissionGranted = permissionGranted,
+            onRequestPermission = onRequestPermission,
+            onOpenSystemSettings = onOpenSystemSettings,
+            onFilterSelect = onFilterSelect,
+            onOpen = onOpen,
+            onDelete = onDelete,
+            onEnableChange = onEnableChange,
+            onToggleType = onToggleType,
+            onIntervalChange = onIntervalChange,
+            modifier = Modifier.padding(padding),
+        )
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(text = stringResource(R.string.notifications_clear_title)) },
+            text = { Text(text = stringResource(R.string.notifications_clear_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClear = false
+                        onClearHistory()
+                    },
+                ) {
+                    Text(text = stringResource(R.string.notifications_clear_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) {
+                    Text(text = stringResource(R.string.notifications_cancel))
+                }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotificationsList(
+    state: NotificationsUiState,
+    permissionGranted: Boolean,
+    onRequestPermission: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
+    onFilterSelect: (NotificationFilter) -> Unit,
+    onOpen: (AppNotification) -> Unit,
+    onDelete: (Long) -> Unit,
+    onEnableChange: (Boolean) -> Unit,
+    onToggleType: (NotificationType, Boolean) -> Unit,
+    onIntervalChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val now = remember(state.history.firstOrNull()?.id) { System.currentTimeMillis() }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (!permissionGranted) {
+            item(key = KEY_PERMISSION) {
+                PermissionBanner(
+                    onRequestPermission = onRequestPermission,
+                    onOpenSystemSettings = onOpenSystemSettings,
+                )
+            }
+        }
+        item(key = KEY_FILTERS) {
+            FilterRow(state = state, onFilterSelect = onFilterSelect)
+        }
+        if (state.isEmpty) {
+            item(key = KEY_EMPTY) { EmptyState(filter = state.filter) }
+        } else {
+            items(state.visible, key = { item -> item.id }) { item ->
+                NotificationRow(
+                    item = item,
+                    now = now,
+                    onClick = { onOpen(item) },
+                    onDelete = { onDelete(item.id) },
+                )
+            }
+        }
+        item(key = KEY_SETTINGS) {
+            NotificationSettingsCard(
+                settings = state.settings,
+                onEnableChange = onEnableChange,
+                onToggleType = onToggleType,
+                onIntervalChange = onIntervalChange,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotificationsTopBar(
+    state: NotificationsUiState,
+    onCheckNow: () -> Unit,
+    onClearUnread: () -> Unit,
+    onClearHistory: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TopAppBar(
+        modifier = modifier,
+        title = { Text(text = stringResource(R.string.notifications_title)) },
+        actions = {
+            if (state.checking) {
+                CircularProgressIndicator(
+                    strokeWidth = 2.dp,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .size(20.dp),
+                )
+            } else {
+                IconButton(onClick = onCheckNow) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = stringResource(R.string.notifications_check_now),
+                    )
+                }
+            }
+            IconButton(onClick = onClearUnread, enabled = state.unreadCount > 0) {
+                Icon(
+                    imageVector = Icons.Filled.DoneAll,
+                    contentDescription = stringResource(R.string.notifications_mark_all_read),
+                )
+            }
+            IconButton(onClick = onClearHistory, enabled = state.history.isNotEmpty()) {
+                Icon(
+                    imageVector = Icons.Filled.DeleteSweep,
+                    contentDescription = stringResource(R.string.notifications_clear),
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun PermissionBanner(
+    onRequestPermission: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.notifications_permission_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(R.string.notifications_permission_message),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onRequestPermission) {
+                    Text(text = stringResource(R.string.notifications_permission_grant))
+                }
+                TextButton(onClick = onOpenSystemSettings) {
+                    Text(text = stringResource(R.string.notifications_permission_settings))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterRow(
+    state: NotificationsUiState,
+    onFilterSelect: (NotificationFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(NotificationFilter.entries, key = { filter -> filter.name }) { filter ->
+            val unread = state.unreadOf(filter)
+            FilterChip(
+                selected = state.filter == filter,
+                onClick = { onFilterSelect(filter) },
+                label = {
+                    Text(
+                        text = if (unread > 0) "${filter.label()} ($unread)" else filter.label(),
+                        maxLines = 1,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun NotificationFilter.label(): String = when (this) {
+    NotificationFilter.ALL -> stringResource(R.string.notifications_filter_all)
+    NotificationFilter.EPISODES -> stringResource(R.string.notifications_filter_episodes)
+    NotificationFilter.RECOMMENDATIONS -> stringResource(R.string.notifications_filter_recommendations)
+    NotificationFilter.TRENDING -> stringResource(R.string.notifications_filter_trending)
+}
+
+@Composable
+private fun EmptyState(filter: NotificationFilter, modifier: Modifier = Modifier) {
+    val titleRes = if (filter == NotificationFilter.ALL) {
+        R.string.notifications_empty_all
+    } else {
+        R.string.notifications_empty_channel
+    }
+    TvStateSection(
+        title = stringResource(titleRes),
+        description = stringResource(R.string.notifications_empty_desc),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 32.dp),
+    )
+}
+
+@Composable
+private fun NotificationRow(
+    item: AppNotification,
+    now: Long,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        color = if (item.isRead) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ChannelAvatar(channel = item.channel)
+            NotificationBody(item = item, now = now, modifier = Modifier.weight(1f))
+            IconButton(onClick = onDelete) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.notifications_delete),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationBody(item: AppNotification, now: Long, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (item.isRead) FontWeight.Normal else FontWeight.Bold,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (!item.isRead) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                )
+            }
+        }
+        Text(
+            text = item.body,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = relativeTime(epochMillis = item.receivedAt, now = now),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ChannelAvatar(channel: NotificationChannel, modifier: Modifier = Modifier) {
+    val tint = channel.tint()
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .background(tint.copy(alpha = CHANNEL_SCRIM_ALPHA), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = channel.icon(),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+private const val CHANNEL_SCRIM_ALPHA = 0.15f
+private const val KEY_PERMISSION = "permission"
+private const val KEY_FILTERS = "filters"
+private const val KEY_EMPTY = "empty"
+private const val KEY_SETTINGS = "settings"

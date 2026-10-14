@@ -14,6 +14,8 @@
 - `feature/details` — التفاصيل: Backdrop + AppBar قابل للطي + إحصاءات + مواسم/حلقات + منصات + أزرار الحالة
 - `feature/library` — مكتبتي: مشاهدة لاحقاً/تمت مشاهدته/تقييماتي/قوائمي + محرّر القوائم + سحب-وإفلات + تصدير
 - `feature/profile` — حسابي: رأس + إحصاءات + تبويبات (ثابتة + قائمة لكل قائمة) + الشارات + المشاركة
+- `core/notifications` — قنوات النظام + ناشِر الإشعارات + عامل WorkManager + الجدولة (`NotificationSchedule`)
+- `feature/notifications` — مركز الإشعارات: سجل بقنواته + إعدادات الأنواع + «فحص الآن»
 
 ## Navigation (Nav3)
 
@@ -22,6 +24,7 @@
 data object Home : TvKey                       // استكشف  (تبويب جذري)
 data object Library : TvKey                    // مكتبتي (تبويب جذري)
 data object Profile : TvKey                    // حسابي  (تبويب جذري)
+data object Notifications : TvKey              // الإشعارات (تبويب جذري)
 data class PersonDetails(val personId: Long)   // شاشة شخص
 data class Details(val mediaType: String, val mediaId: Long)  // تفاصيل فيلم/مسلسل
 data class CustomListDetail(val listId: Long)  // قائمة مخصّصة
@@ -30,11 +33,12 @@ data object Badges : TvKey                     // شاشة الشارات
 data class SharedProfile(val data: String)     // ملف مشترك (حمولة الرابط)
 ```
 
-شريط التنقّل السفلي (`NavigationBar`) يظهر في الوجهات الجذرية الثلاث (`Home`/`Library`/`Profile`)؛
-اختيار تبويب يقصّ المكدّس إلى الجذر ثم يضيف الوجهة المطلوبة (فيبقى زر الرجوع يعمل منطقياً).
+شريط التنقّل السفلي (`NavigationBar`) يظهر في الوجهات الجذرية الأربع (`Home`/`Library`/`Notifications`/`Profile`)
+مع شارة غير المقروء على تبويب الإشعارات؛ اختيار تبويب يقصّ المكدّس إلى الجذر ثم يضيف الوجهة المطلوبة
+(فيبقى زر الرجوع يعمل منطقياً).
 
-Deep links تجريبية: `tvt://person?id=31`، `tvt://details?type=movie|tv&id=278`،
-`tvt://profile?data=<base64url>` (تُحلَّل في `DeepLinks.kt`).
+Deep links تجريبية: `tvt://person?id=31`، `tvt://details?type=movie|tv&id=278` (وقد تحمل `&notif_id=NN`
+من نقرة إشعار)، `tvt://profile?data=<base64url>` (تُحلَّل في `DeepLinks.kt`).
 
 ## Browse pipeline (المرحلة 2)
 
@@ -180,6 +184,53 @@ ShareProfileDialog ── ShareProfileCard داخل GraphicsLayer ──► Bitm
 | لون «مفتوح» بلون الثيم لا بلون الطبقة | يطابق الويب (`--accent`) ويُبقي نصّ البلاتيني مقروءاً |
 | `tvt://profile?data=` بدل رابط سحابي | لا سحابة قبل المرحلة 7؛ نفس نقطة الدخول ستنتقل إليها |
 | `unlocked` صريحة في `TvBadgeCard` | الملف المشترك يحمل معرّفات الشارات بلا تواريخ فتح |
+
+## Notifications pipeline (المرحلة 6)
+
+```
+NotificationSchedule (WorkManager)
+  schedulePeriodic(1..24h) ── قيود: شبكة + بطارية غير منخفضة
+  runCheckNow() ───────────── مُعجَّل، قيود: شبكة فقط (شرط WorkManager للمُعجَّل)
+        │
+        └─► NotificationsWorker ─► NotificationRepository.checkNow(force)
+                                     │  بوابة الفاصل الزمني (notification_last_check)
+                                     ▼
+                              NotificationEngine.run(settings)
+   subscriptions ─► TMDB tv/{id} ─► NotificationRules.evaluateSubscription ─┐
+   favorite_people ─► person credits ─► نافذة -30..90 ─────────────────────┤
+   trending ─► discover(SA, flatrate|free) ─► تبريد 72س ───────────────────┤
+   recommendations ─► أعلى 5 تقييمات ─► /recommendations ─► تبريد 7 أيام ───┤
+   daily_discovery ─► trending/all/day ─► مفتاح اليوم ─────────────────────┤
+   passive_watched ─► مشاهَد غير مشترَك ─► سقف 2/يوم ──────────────────────┤
+                                                                           ▼
+                        INSERT OR IGNORE (dedupKey فريد) ─► AppNotification
+                                     │
+                    NotificationPoster.post() ─► قناة النظام ─► ACTION_VIEW
+                                     │                             tvt://details?…&notif_id=
+                                     └─► السجل في Room ─► شارة الشريط السفلي
+```
+
+- **الفصل نقي/غير نقي:** كل قرار في `NotificationRules` (دوال خالصة تأخذ `now` و`zone` والمصادر وتُرجع
+  `SubscriptionOutcome`)، و`NotificationEngine` يوفّر البيانات ويكتب النتائج فقط — فالمنطق كله يُختبر بساعة
+  ثابتة وبلا شبكة، والتنفيذ لا يحمل أي شرط قابل للاختبار.
+- **إلغاء التكرار مفروض بقاعدة البيانات:** فهرس فريد على `dedupKey` + `INSERT OR IGNORE`، بدل
+  `history.some(n => n.id === id)` في الويب — لا يمكن أن يُسجَّل حدث مرتين حتى عبر عمليتين.
+- **التبريد لكل وسيط:** `countRecentForMedia` يعادل `hasRecentNotificationForMedia` (72س للرائج، 7 أيام للتوصيات).
+- **الاشتراك غير مُهيّأ أول مرة:** `lastKnownSeason = null` ⇒ أول فحص يسجّل خط الأساس بصمت، فلا يُعلن عن
+  حلقة عُرضت قبل الاشتراك (الويب يبذر `S1E1` فيُعلن آخر حلقة).
+- **قناة صامتة للرائج:** `IMPORTANCE_LOW` + `setSilent` للأولوية المنخفضة (مشاهدة سلبية)، فلا تهتزّ أبداً.
+- **Doze بلا استثناءات:** لا يُطلب أي إعفاء من تحسين البطارية؛ تُشرح النتيجة للمستخدم في بطاقة الإعدادات،
+  و«فحص الآن» يوفّر التحقق الفوري.
+
+## قرارات معمارية (المرحلة 6)
+
+| القرار | السبب |
+|---|---|
+| `NotificationSchedule` بواجهة | الشاشة واختباراتها لا تعرف WorkManager؛ `WorkInfo` يبقى داخل التنفيذ |
+| القيود مفصولة (دورية/مُعجَّلة) | `build()` يرفض أي قيد غير الشبكة/التخزين للعمل المُعجَّل (عطل حقيقي أُصلح) |
+| `notification_state` في Room لا DataStore | خرائط `passive_last_season_*`/`last_status_*` مفتاحية، والاستعلامات أسهل |
+| `Scheduled` في `Application` لا في ViewModel | الجدولة تتبع الإعدادات لعمر العملية، لا لعمر شاشة |
+| نصوص الإشعارات عربية في `core:domain` | محتوى منتج كالويب (نفس قرار كتالوج الشارات) |
 
 ## Package
 

@@ -19,6 +19,7 @@ import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
 import com.google.common.truth.Truth.assertThat
@@ -200,6 +201,18 @@ private class FakeTmdbApi : TmdbApi {
     override suspend fun trendingMovies(language: String, page: Int) = respond(page)
 
     override suspend fun trendingSeries(language: String, page: Int) = respond(page)
+
+    override suspend fun trendingAll(language: String, page: Int) = respond(page)
+
+    override suspend fun show(id: Long, language: String, appendToResponse: String): TmdbShowResponse =
+        error("show not stubbed")
+
+    override suspend fun recommendations(
+        kind: String,
+        id: Long,
+        language: String,
+        page: Int,
+    ): TmdbPagedResponse = error("recommendations not stubbed")
 
     override suspend fun discover(
         kind: String,

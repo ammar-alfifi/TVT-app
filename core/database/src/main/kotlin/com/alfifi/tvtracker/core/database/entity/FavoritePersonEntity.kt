@@ -11,5 +11,7 @@ data class FavoritePersonEntity(
     val personId: Long,
     val name: String,
     val profilePath: String?,
+    /** JSON array of already-seen work ids — the web's `last_checked_work_ids`. */
+    val lastCheckedWorkIds: String = "[]",
     val addedAt: Long,
 )

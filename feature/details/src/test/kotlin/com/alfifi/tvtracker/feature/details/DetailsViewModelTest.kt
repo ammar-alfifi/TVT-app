@@ -1,15 +1,19 @@
 package com.alfifi.tvtracker.feature.details
 
 import app.cash.turbine.test
+import com.alfifi.tvtracker.core.domain.model.AppNotification
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.NotificationSettings
+import com.alfifi.tvtracker.core.domain.model.NotificationSubscription
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,8 +34,9 @@ class DetailsViewModelTest {
     val dispatcherRule = TestDispatcherRule(testDispatcher)
 
     private val repository = FakeDetailsRepository()
+    private val notifications = FakeNotificationRepository()
 
-    private fun viewModel() = DetailsViewModel(repository)
+    private fun viewModel() = DetailsViewModel(repository, notifications)
 
     @Test
     fun `loads the cached details and clears loading`() = runTest(testDispatcher) {
@@ -142,6 +147,37 @@ class DetailsViewModelTest {
         viewModel.uiState.test {
             assertThat(expectMostRecentItem().watchedEpisodes).isEqualTo(2)
         }
+    }
+
+    @Test
+    fun `toggles the notification subscription with the season count`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+        viewModel.onToggleSubscription()
+
+        assertThat(notifications.toggles).containsExactly(MEDIA_ID to 2)
+    }
+
+    @Test
+    fun `reflects the subscription stream in the ui state`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE, MEDIA_ID)
+        assertThat(viewModel.uiState.value.subscribed).isFalse()
+
+        notifications.subscription.value = NotificationSubscription(
+            mediaId = MEDIA_ID,
+            mediaType = MEDIA_TYPE,
+            title = "Title",
+            posterPath = null,
+            lastKnownSeason = 1,
+            lastKnownEpisode = "S1E1",
+            lastAnnouncedSeason = 1,
+            createdAt = 0L,
+        )
+
+        assertThat(viewModel.uiState.value.subscribed).isTrue()
     }
 
     private fun movieDetails() = MediaDetails(
@@ -320,3 +356,37 @@ private class FakeDetailsRepository : DetailsRepository {
 
     override suspend fun setFavoritePerson(person: PersonSummary, favorite: Boolean) = Unit
 }
+
+/** Minimal [NotificationRepository]: only the subscription surface the details screen reads. */
+private class FakeNotificationRepository : NotificationRepository {
+
+    val subscription = MutableStateFlow<NotificationSubscription?>(null)
+    val toggles = mutableListOf<Pair<Long, Int?>>()
+
+    override fun observeSubscription(mediaId: Long, mediaType: String): Flow<NotificationSubscription?> =
+        subscription
+
+    override suspend fun toggleSubscription(media: MediaSummary, seasonCount: Int?): Boolean {
+        toggles += media.mediaId to seasonCount
+        return true
+    }
+
+    override fun observeHistory(limit: Int): Flow<List<AppNotification>> = unusedNotifications()
+    override fun observeUnreadCount(): Flow<Int> = unusedNotifications()
+    override fun observeSettings(): Flow<NotificationSettings> = unusedNotifications()
+    override fun observeSubscriptions(): Flow<List<NotificationSubscription>> = unusedNotifications()
+    override suspend fun setSubscribed(
+        media: MediaSummary,
+        subscribed: Boolean,
+        seasonCount: Int?,
+    ): Boolean = unusedNotifications()
+    override suspend fun updateSettings(settings: NotificationSettings) = unusedNotifications()
+    override suspend fun checkNow(force: Boolean): List<AppNotification> = unusedNotifications()
+    override suspend fun markRead(id: Long) = unusedNotifications()
+    override suspend fun markAllRead() = unusedNotifications()
+    override suspend fun delete(id: Long) = unusedNotifications()
+    override suspend fun clearHistory() = unusedNotifications()
+    override suspend fun pruneOlderThan(maxAgeDays: Int) = unusedNotifications()
+}
+
+private fun unusedNotifications(): Nothing = error("not used by DetailsViewModelTest")

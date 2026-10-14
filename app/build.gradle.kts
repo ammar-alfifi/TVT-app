@@ -59,6 +59,8 @@ dependencies {
     implementation(projects.feature.details)
     implementation(projects.feature.library)
     implementation(projects.feature.profile)
+    implementation(projects.feature.notifications)
+    implementation(projects.core.notifications)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -69,6 +71,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.hilt.navigation.compose)
     implementation(libs.java.inject)
+
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
 
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui)
