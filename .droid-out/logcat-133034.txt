@@ -1,0 +1,104 @@
+--------- beginning of kernel
+10-14 13:30:33.863 I/logd    (    0): logdr: UID=2000 GID=2000 PID=6512 b tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+--------- beginning of main
+10-14 13:30:34.908 W/JobService( 3450): onNetworkChanged() not implemented in androidx.work.impl.background.systemjob.SystemJobService. Must override in a subclass.
+10-14 13:30:34.909 I/ChimeraSrvcProxy( 1289): NullBinder for android.net.action.RECOMMEND_NETWORKS triggering remote TransactionTooLargeException due to Service without Chimera impl
+10-14 13:30:34.909 W/.gms.persistent( 1289): Large reply transaction of 1056768 bytes, interface descriptor , code 1
+10-14 13:30:34.909 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:30:34.909 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:30:34.910 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:30:34.910 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:30:34.910 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:30:34.912 I/BugleRcsEngine( 3710): handleMessage processing message:[NOTIFY_UPTIME_IGNORE_STATE_CHANGED] with [non-null]:RcsEngineImpl reference [CONTEXT log_prefix="RcsEngineImpl[DUAL_REG]:[a2de6c2d-9e6c]>Handler" thread_id=60 ]
+10-14 13:30:34.912 I/BugleRcsEngine( 3710): Connected state: [1], networkType: [WIFI] [CONTEXT thread_id=57 ]
+10-14 13:30:40.917 W/JobService( 3450): onNetworkChanged() not implemented in androidx.work.impl.background.systemjob.SystemJobService. Must override in a subclass.
+10-14 13:30:40.918 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:30:40.918 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:30:40.920 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:30:40.920 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:30:40.920 I/BugleRcsEngine( 3710): Connected state: [1], networkType: [WIFI] [CONTEXT thread_id=57 ]
+10-14 13:30:40.920 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:30:40.920 I/BugleRcsEngine( 3710): handleMessage processing message:[NOTIFY_UPTIME_IGNORE_STATE_CHANGED] with [non-null]:RcsEngineImpl reference [CONTEXT log_prefix="RcsEngineImpl[DUAL_REG]:[a2de6c2d-9e6c]>Handler" thread_id=60 ]
+10-14 13:30:40.922 I/ChimeraSrvcProxy( 1289): NullBinder for android.net.action.RECOMMEND_NETWORKS triggering remote TransactionTooLargeException due to Service without Chimera impl
+10-14 13:30:40.922 W/.gms.persistent( 1289): Large reply transaction of 1056768 bytes, interface descriptor , code 1
+10-14 13:30:43.464 I/BugleRcsEngine( 3450): delay time out, reset attempts 3 and process SIM event [CONTEXT thread_id=95 ]
+10-14 13:30:43.465 I/BugleRcsEngine( 3450): process intent: android.intent.action.SIM_STATE_CHANGED [CONTEXT log_prefix="(Sim)" thread_id=95 ]
+10-14 13:30:43.467 I/BugleRcsEngine( 3450): Processing an intent [CONTEXT log_prefix="(Sim)" thread_id=95 ]
+10-14 13:30:43.468 I/BugleRcsEngine( 3450): SIM state LOADED [CONTEXT log_prefix="(Sim)" thread_id=95 ]
+10-14 13:30:43.470 I/BugleRcsEngine( 3450): SIM changed: false. current id: redacted-pii:sim_id[chars:20,last3:897]; stored id: redacted-pii:sim_id[chars:20,last3:897]; isFiDevice: false; subId: 1; slotIndex: 0 [CONTEXT log_prefix="(Sim)" thread_id=95 ]
+10-14 13:30:43.474 I/BugleRcsEngine( 3450): Skipping writing subId because this is main bugle process. [CONTEXT log_prefix="(Sim)" thread_id=95 ]
+10-14 13:30:43.475 I/BugleRcsEngine( 3450): Updated SIM info: currentSimId: redacted-pii:sim_id[chars:20,last3:897]; imsi: redacted-pii:imsi[chars:15]; rawMsisdn: redacted-pii:phone_number[chars:12,last2:67]; formattedMsisdn: redacted-pii:phone_number[chars:12,last2:67]; mccmnc: redacted-pii:sim_operator[chars:6]; gid1: redacted-pii:sim_gid[chars:0]; isFiDevice: false; subId: 1; slotIndex: 0 [CONTEXT log_prefix="(Sim)" thread_id=95 ]
+10-14 13:30:43.476 I/BugleRcsEngine( 3450): Handling SIM_LOADED in PhoneSimsStateUpdater. [CONTEXT log_prefix="(Sim)" thread_id=95 ]
+10-14 13:30:43.490 I/BugleRcsEngine( 3710): delay time out, reset attempts 3 and process SIM event [CONTEXT thread_id=59 ]
+10-14 13:30:43.491 I/BugleRcsEngine( 3710): process intent: android.intent.action.SIM_STATE_CHANGED [CONTEXT log_prefix="(Sim)" thread_id=59 ]
+10-14 13:30:43.493 I/BugleRcsEngine( 3710): Processing an intent [CONTEXT log_prefix="(Sim)" thread_id=59 ]
+10-14 13:30:43.493 I/BugleRcsEngine( 3710): SIM state LOADED [CONTEXT log_prefix="(Sim)" thread_id=59 ]
+10-14 13:30:43.498 I/BugleRcsEngine( 3710): SIM changed: false. current id: redacted-pii:sim_id[chars:20,last3:897]; stored id: redacted-pii:sim_id[chars:20,last3:897]; isFiDevice: false; subId: 1; slotIndex: 0 [CONTEXT log_prefix="(Sim)" thread_id=59 ]
+10-14 13:30:43.501 I/BugleRcsEngine( 3710): Skipping writing to Msisdn because this is not main bugle process. [CONTEXT log_prefix="(Sim)" thread_id=59 ]
+10-14 13:30:43.502 I/BugleRcsEngine( 3710): Updated SIM info: currentSimId: redacted-pii:sim_id[chars:20,last3:897]; imsi: redacted-pii:imsi[chars:15]; rawMsisdn: redacted-pii:phone_number[chars:12,last2:67]; formattedMsisdn: redacted-pii:phone_number[chars:0,last2:]; mccmnc: redacted-pii:sim_operator[chars:6]; gid1: redacted-pii:sim_gid[chars:0]; isFiDevice: false; subId: 1; slotIndex: 0 [CONTEXT log_prefix="(Sim)" thread_id=59 ]
+10-14 13:30:43.505 I/BugleRcsEngine( 3710): Handling SIM_LOADED in PhoneSimsStateUpdater. [CONTEXT log_prefix="(Sim)" thread_id=59 ]
+10-14 13:30:44.960 W/TimedProcessReaper( 3450): Memory state is: 125
+10-14 13:30:44.960 D/TimedProcessReaper( 3450): Attempted to reap process, but was too important
+10-14 13:30:45.339 W/TimedProcessReaper( 3710): Memory state is: 125
+10-14 13:30:45.339 D/TimedProcessReaper( 3710): Attempted to reap process, but was too important
+10-14 13:30:48.622 D/EGL_emulation( 1004): app_time_stats: avg=48607.80ms min=48607.80ms max=48607.80ms count=1
+10-14 13:30:58.587 I/BistoHotwordHelper( 1618): (REDACTED) getHotwordActive::active query: %s, watch: %s, devices connected: %s
+10-14 13:31:00.007 I/AiAiEcho( 1583): Predicting[0]:  [CONTEXT sampling_count=5 ]
+10-14 13:31:00.007 I/AiAiEcho( 1583): EchoTargets: 
+10-14 13:31:00.007 I/AiAiEcho( 1583): Filtered by AiAi flag check: 
+10-14 13:31:00.007 I/AiAiEcho( 1583): [CONTEXT ratelimit_period="10 SECONDS" ]
+10-14 13:31:00.008 I/AiAiEcho( 1583): Ranked targets strategy: SORT, count: 0, ranking metadata:  [CONTEXT ratelimit_period="10 SECONDS" ]
+10-14 13:31:00.008 I/AiAiEcho( 1583): #remoteViewsTwiddler: feature disabled.
+10-14 13:31:00.008 I/AiAiEcho( 1583): Predicting[0]:  [CONTEXT sampling_count=5 ]
+10-14 13:31:00.008 I/AiAiEcho( 1583): EchoTargets: 
+10-14 13:31:00.008 I/AiAiEcho( 1583): Filtered by AiAi flag check: 
+10-14 13:31:00.008 I/AiAiEcho( 1583): [CONTEXT ratelimit_period="10 SECONDS" ]
+10-14 13:31:00.008 I/AiAiEcho( 1583): Ranked targets strategy: SORT, count: 0, ranking metadata:  [CONTEXT ratelimit_period="10 SECONDS" ]
+10-14 13:31:00.008 I/AiAiEcho( 1583): #remoteViewsTwiddler: feature disabled.
+10-14 13:31:00.009 I/AiAiEcho( 1583): #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+10-14 13:31:00.009 I/AiAiEcho( 1583): #postPredictionTargets: Sending updates to UISurface home with targets# 0 (types=[])
+10-14 13:31:00.010 D/SsBaseTemplateCard( 1310): No text view can be set up
+10-14 13:31:00.010 D/SsBaseTemplateCard( 1310): Passed-in item info is null
+10-14 13:31:00.010 D/SsBaseTemplateCard( 1310): Passed-in item info is null
+10-14 13:31:00.010 D/SsBaseTemplateCard( 1310): Passed-in item info is null
+10-14 13:31:00.010 I/SsBaseTemplateCard( 1310): Secondary card pane is null
+10-14 13:31:00.012 D/EGL_emulation( 1004): app_time_stats: avg=11389.72ms min=11389.72ms max=11389.72ms count=1
+10-14 13:31:00.020 W/PageIndicator( 1004): Total number of pages invalid: 0. Assuming 1 page.
+10-14 13:31:00.065 D/ApfFilter( 1092): (wlan0): Ignoring RA RA fe80::2 -> ff02::1 1800s fec0::/64 86400s/14400s DNS 1200000s fec0::3  which matches RA fe80::2 -> ff02::1 1800s fec0::/64 86400s/14400s DNS 1200000s fec0::3 
+10-14 13:31:04.955 W/JobService( 3450): onNetworkChanged() not implemented in androidx.work.impl.background.systemjob.SystemJobService. Must override in a subclass.
+10-14 13:31:04.955 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:04.955 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:04.956 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:04.956 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:04.956 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:04.958 I/BugleRcsEngine( 3710): handleMessage processing message:[NOTIFY_UPTIME_IGNORE_STATE_CHANGED] with [non-null]:RcsEngineImpl reference [CONTEXT log_prefix="RcsEngineImpl[DUAL_REG]:[a2de6c2d-9e6c]>Handler" thread_id=60 ]
+10-14 13:31:04.958 I/BugleRcsEngine( 3710): Connected state: [1], networkType: [WIFI] [CONTEXT thread_id=57 ]
+10-14 13:31:04.959 I/ChimeraSrvcProxy( 1289): NullBinder for android.net.action.RECOMMEND_NETWORKS triggering remote TransactionTooLargeException due to Service without Chimera impl
+10-14 13:31:04.959 W/.gms.persistent( 1289): Large reply transaction of 1056768 bytes, interface descriptor , code 1
+10-14 13:31:07.690 I/GnssLocationProvider(  589): WakeLock acquired by handleDownloadPsdsData()
+10-14 13:31:07.690 E/GnssPsdsDownloader(  589): No Long-Term PSDS servers were specified in the GnssConfiguration
+10-14 13:31:07.856 I/AlarmManager( 1289): setExactAndAllowWhileIdle [name: GCM_HB_ALARM type: 2 triggerAtMillis: 2307152]
+10-14 13:31:07.857 I/AlarmManager( 1289): setExactAndAllowWhileIdle [name: GCM_HB_ALARM type: 2 triggerAtMillis: 2307153]
+10-14 13:31:07.959 W/JobService( 3450): onNetworkChanged() not implemented in androidx.work.impl.background.systemjob.SystemJobService. Must override in a subclass.
+10-14 13:31:07.960 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:07.961 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:07.961 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:07.961 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:07.961 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:07.961 I/ChimeraSrvcProxy( 1289): NullBinder for android.net.action.RECOMMEND_NETWORKS triggering remote TransactionTooLargeException due to Service without Chimera impl
+10-14 13:31:07.961 W/.gms.persistent( 1289): Large reply transaction of 1056768 bytes, interface descriptor , code 1
+10-14 13:31:07.962 I/BugleRcsEngine( 3710): Connected state: [1], networkType: [WIFI] [CONTEXT thread_id=57 ]
+10-14 13:31:07.962 I/BugleRcsEngine( 3710): handleMessage processing message:[NOTIFY_UPTIME_IGNORE_STATE_CHANGED] with [non-null]:RcsEngineImpl reference [CONTEXT log_prefix="RcsEngineImpl[DUAL_REG]:[a2de6c2d-9e6c]>Handler" thread_id=60 ]
+10-14 13:31:08.620 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:08.620 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:10.964 W/JobService( 3450): onNetworkChanged() not implemented in androidx.work.impl.background.systemjob.SystemJobService. Must override in a subclass.
+10-14 13:31:10.966 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:10.966 I/ChimeraSrvcProxy( 1289): NullBinder for android.net.action.RECOMMEND_NETWORKS triggering remote TransactionTooLargeException due to Service without Chimera impl
+10-14 13:31:10.966 W/.gms.persistent( 1289): Large reply transaction of 1056768 bytes, interface descriptor , code 1
+10-14 13:31:10.966 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:10.967 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:10.967 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:10.967 W/IPCThreadState(  589): Sending oneway calls to frozen process.
+10-14 13:31:10.968 I/BugleRcsEngine( 3710): handleMessage processing message:[NOTIFY_UPTIME_IGNORE_STATE_CHANGED] with [non-null]:RcsEngineImpl reference [CONTEXT log_prefix="RcsEngineImpl[DUAL_REG]:[a2de6c2d-9e6c]>Handler" thread_id=60 ]
+10-14 13:31:10.968 I/BugleRcsEngine( 3710): Connected state: [1], networkType: [WIFI] [CONTEXT thread_id=57 ]
+10-14 13:31:12.807 W/healthd (    0): battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=3000000 cc=10 chg=a
