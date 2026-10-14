@@ -30,6 +30,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -199,19 +200,25 @@ class DetailsRepositoryImpl @Inject constructor(
         providers: TmdbTitleWatchProvidersResponse?,
     ): Map<String, String> {
         val region = providers?.results?.get(REGION)
-        val names = region?.providerNames().orEmpty()
-        if (imdbId.isNullOrBlank() || names.isEmpty()) return emptyMap()
+        val tmdbNames = region?.providerNames().orEmpty()
+            .associateBy { it.normalizeProviderName() }
+        if (imdbId.isNullOrBlank() || tmdbNames.isEmpty()) return emptyMap()
         val titleId = runCatching {
             watchmodeApi.search(imdbId).titleResults.firstOrNull()?.id
         }.getOrNull()
         val sources = titleId
             ?.let { id -> runCatching { watchmodeApi.sources(id, REGION) }.getOrNull() }
             .orEmpty()
-        return sources.mapNotNull { source ->
-            val name = source.name
-            val url = source.webUrl
-            if (name != null && url != null && name in names) name to url else null
-        }.toMap()
+        return sources.asSequence()
+            .filter { it.region == REGION }
+            .mapNotNull { source ->
+                val name = source.name ?: return@mapNotNull null
+                val url = source.webUrl ?: return@mapNotNull null
+                // Watchmode spells providers differently ("AppleTV+" vs TMDB's "Apple TV").
+                val tmdbName = tmdbNames[name.normalizeProviderName()] ?: return@mapNotNull null
+                tmdbName to url
+            }
+            .toMap()
     }
 
     private suspend fun updateUserMedia(
@@ -296,3 +303,6 @@ private fun TmdbRegionProvidersDto.providerNames(): Set<String> = buildSet {
     addAll(free.map { it.providerName })
     addAll(ads.map { it.providerName })
 }
+
+/** Case- and punctuation-insensitive key so "Apple TV" and "AppleTV+" are the same provider. */
+private fun String.normalizeProviderName(): String = lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }

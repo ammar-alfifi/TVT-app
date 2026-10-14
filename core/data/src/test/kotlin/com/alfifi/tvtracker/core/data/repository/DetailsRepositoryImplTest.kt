@@ -106,6 +106,24 @@ class DetailsRepositoryImplTest {
     }
 
     @Test
+    fun `attaches watchmode direct links with normalized provider names`() = runTest {
+        tmdbApi.details = details(imdbId = "tt0111161")
+        tmdbApi.providers = TmdbTitleWatchProvidersResponse(
+            results = mapOf(
+                "SA" to TmdbRegionProvidersDto(
+                    flatrate = listOf(TmdbProviderDto(providerId = 8, providerName = "Apple TV")),
+                ),
+            ),
+        )
+
+        val result = repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
+
+        // Watchmode reports "AppleTV+"; the normalized match must still attach its direct link.
+        val appleTv = result?.providers?.firstOrNull { it.name == "Apple TV" }
+        assertThat(appleTv?.link).isEqualTo("https://tv.apple.com/x")
+    }
+
+    @Test
     fun `caches each season payload`() = runTest {
         tmdbApi.seasonResponse = TmdbSeasonResponse(seasonNumber = 1)
 
@@ -270,10 +288,15 @@ private class StubImdbRatingApi : ImdbRatingApi {
 
 private class StubWatchmodeApi : WatchmodeApi {
 
+    var sources = listOf(
+        WatchmodeSourceDto(sourceId = 371, name = "AppleTV+", region = "SA", webUrl = "https://tv.apple.com/x"),
+        WatchmodeSourceDto(sourceId = 8, name = "Netflix", region = "US", webUrl = "https://netflix.com/x"),
+    )
+
     override suspend fun search(value: String, field: String): WatchmodeSearchResponse =
         WatchmodeSearchResponse(titleResults = listOf(WatchmodeTitleDto(id = 1)))
 
-    override suspend fun sources(id: Long, region: String): List<WatchmodeSourceDto> = emptyList()
+    override suspend fun sources(id: Long, region: String): List<WatchmodeSourceDto> = sources
 }
 
 private class FakeDetailCacheDao : DetailCacheDao {
