@@ -23,7 +23,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Demo deep links: tvt://person?id=NN and tvt://details?type=movie|tv&id=NN -->
+            <!-- Demo deep links: tvt://person?id=NN, tvt://details?type=movie|tv&id=NN
+                 and tvt://profile?data=<base64 share payload> -->
             <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
 
@@ -36,8 +37,22 @@
                 <data
                     android:host="details"
                     android:scheme="tvt" />
+                <data
+                    android:host="profile"
+                    android:scheme="tvt" />
             </intent-filter>
         </activity>
+
+        <!-- Rendered share cards: cache-dir images exposed read-only to the share target. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 

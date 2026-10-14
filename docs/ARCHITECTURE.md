@@ -7,12 +7,13 @@
 - `app` — Navigation 3 + Scaffold + DI تجميع + Deep links
 - `core/domain` — نماذج + واجهات مستودعات (BrowseRepository، DetailsRepository، BrowseFilters…)
 - `core/network` — وسيط `https://shownow.pages.dev/api` (لا مفاتيح داخل التطبيق) + DTOs لكل مزوّد
-- `core/database` — Room 2.8.5 (v4): كيانات + DAOs + `browse_items` + `remote_keys` + `api_cache` + `detail_cache` + جداول المستخدم
-- `core/data` — تنفيذ المستودعات + `BrowseRemoteMediator` + `ApiCacheStore` + `DetailsRepositoryImpl` + `LibraryRepositoryImpl` + مبدّلات DTO→Domain
-- `core/ui` — نظام التصميم (M3): ثيم + `TvMediaPosterCard` + `TvLibraryCard` + `TvStateSection` + `TvRemoteImage` + `TmdbImages`
+- `core/database` — Room 2.8.5 (v5): كيانات + DAOs + `browse_items` + `remote_keys` + `api_cache` + `detail_cache` + جداول المستخدم
+- `core/data` — تنفيذ المستودعات + `BrowseRemoteMediator` + `ApiCacheStore` + `DetailsRepositoryImpl` + `LibraryRepositoryImpl` + `ProfileRepositoryImpl` + مبدّلات DTO→Domain
+- `core/ui` — نظام التصميم (M3): ثيم + `TvMediaPosterCard` + `TvLibraryCard` + `TvStatCard` + `TvBadgeCard` + `TvStateSection` + `TvRemoteImage` + `TmdbImages`
 - `feature/browse` — استكشف: تبويبات + فلاتر + ترقيم + بحث + شاشة شخص
 - `feature/details` — التفاصيل: Backdrop + AppBar قابل للطي + إحصاءات + مواسم/حلقات + منصات + أزرار الحالة
 - `feature/library` — مكتبتي: مشاهدة لاحقاً/تمت مشاهدته/تقييماتي/قوائمي + محرّر القوائم + سحب-وإفلات + تصدير
+- `feature/profile` — حسابي: رأس + إحصاءات + تبويبات (ثابتة + قائمة لكل قائمة) + الشارات + المشاركة
 
 ## Navigation (Nav3)
 
@@ -20,16 +21,20 @@
 @Serializable sealed interface TvKey : NavKey
 data object Home : TvKey                       // استكشف  (تبويب جذري)
 data object Library : TvKey                    // مكتبتي (تبويب جذري)
+data object Profile : TvKey                    // حسابي  (تبويب جذري)
 data class PersonDetails(val personId: Long)   // شاشة شخص
 data class Details(val mediaType: String, val mediaId: Long)  // تفاصيل فيلم/مسلسل
 data class CustomListDetail(val listId: Long)  // قائمة مخصّصة
 data class CustomListEditor(val listId: Long?) // إنشاء/تعديل قائمة (null = إنشاء)
+data object Badges : TvKey                     // شاشة الشارات
+data class SharedProfile(val data: String)     // ملف مشترك (حمولة الرابط)
 ```
 
-شريط التنقّل السفلي (`NavigationBar`) يظهر في الوجهات الجذرية فقط (`Home`/`Library`)؛ اختيار تبويب
-يقصّ المكدّس إلى الجذر ثم يضيف الوجهة المطلوبة (فيبقى زر الرجوع يعمل منطقياً).
+شريط التنقّل السفلي (`NavigationBar`) يظهر في الوجهات الجذرية الثلاث (`Home`/`Library`/`Profile`)؛
+اختيار تبويب يقصّ المكدّس إلى الجذر ثم يضيف الوجهة المطلوبة (فيبقى زر الرجوع يعمل منطقياً).
 
-Deep links تجريبية: `tvt://person?id=31` و`tvt://details?type=movie|tv&id=278` (يُحلَّلان في `AppNavigation`).
+Deep links تجريبية: `tvt://person?id=31`، `tvt://details?type=movie|tv&id=278`،
+`tvt://profile?data=<base64url>` (تُحلَّل في `DeepLinks.kt`).
 
 ## Browse pipeline (المرحلة 2)
 
@@ -132,6 +137,49 @@ AddToListSheet ──► observeListIdsFor(mediaId) (عضوية) + createList/ad
 | `CustomListSummary` (projection) | بطاقات القوائم تحتاج عدد العناصر: استعلام واحد بدل N |
 | غلاف القائمة = رابط صورة فقط | لا مسار رفع في الوسيط المُنشَر + قاعدة «بلا مفاتيح داخل التطبيق» |
 | تصدير عبر `ACTION_SEND` نصي + حافظة | يكفي لـJSON/نص بلا FileProvider ولا ملفات مؤقتة |
+
+## Profile & badges pipeline (المرحلة 5)
+
+```
+ProfileRepositoryImpl
+  observeBadgeStats ── combine(Room×9) ──► BadgeStats   (نفس gatherStats للويب)
+       │
+       ├─► BadgesEvaluator.evaluate(stats, unlockedIds) ──► BadgesCatalog (24 شارة)
+       │        │
+       │        └─► checkBadges(): كتابة BadgeEntity + إرجاع الجديد
+       │
+  observeStats ────────► ProfileStats (رأس الشاشة)
+  observeBadges ───────► UnlockedBadge(tier, unlockedAt)
+  observeProfile ──────► UserProfile  (DataStore profile_prefs)
+
+BadgeWatcherViewModel (:app) ── observeBadgeStats.distinctUntilChanged() ──► checkBadges()
+                                        └── SharedFlow<BadgeDefinition> ──► Snackbar عام
+
+ShareProfileDialog ── ShareProfileCard داخل GraphicsLayer ──► Bitmap ──► PNG في cacheDir
+                              └── FileProvider ──► ACTION_SEND (image/png)
+                     └── shareLink(): JSON مضغوط ──► base64url ──► tvt://profile?data=…
+                                                        └── SharedProfileRoute (قراءة فقط)
+```
+
+- **الفحص «عند كل كتابة» بلا ربط `setItem`**: الويب يرقّع `localStorage.setItem` ويؤجّل الفحص؛ هنا لقطة
+  الإحصاءات تدفّق Room، فأي كتابة (تقييم/قائمة/مفضّل شخص/اشتراك) تُعيد الإصدار تلقائياً — نفس العقد بلا مؤقّت.
+- **الشارات تُخزَّن لا تُحسب**: `badges(badgeId, tier, unlockedAt)` سجلّ دائم، فتاريخ الفتح يبقى بعد إعادة التشغيل.
+- **`old_school` بلا شبكة**: `user_media.releaseDate` يُلتقط عند أول تفاعل مع العمل، فيصبح عدّ «ما قبل 1990»
+  استعلاماً محلياً بدل فحص TMDB لكل فيلم مشاهد كما يفعل الويب.
+- **الرابط المشارك**: حمولة JSON بمفاتيح قصيرة (`n,p,l,w,r,q,k,s,e,g,b`) بلا `gzip` — الرابط الناتج ~230 حرفاً،
+  و`SharedProfileRoute` يقرؤه بلا إنترنت. الرابط السحابي المتوافق مع الويب يأتي مع المرحلة 7.
+- **صورة المشاركة بلا صور شبكية**: البطاقة أيقونات ونصوص فقط، فتوليد الـBitmap فوري وحتمي (Coil لم يكن لينتهي).
+
+## قرارات معمارية (المرحلة 5)
+
+| القرار | السبب |
+|---|---|
+| نقل `TvStatCard` إلى `core:ui` | المكتبة والحساب يعرضان نفس البطاقة تماماً |
+| `ProfileHeaderStore` خلف واجهة | `ProfileRepositoryImpl` يُختبر بالكامل على JVM بلا DataStore |
+| `badges.tier` نصّية | الصف يوصف نفسه (bronze/silver/gold/platinum) كما أسماء الويب |
+| لون «مفتوح» بلون الثيم لا بلون الطبقة | يطابق الويب (`--accent`) ويُبقي نصّ البلاتيني مقروءاً |
+| `tvt://profile?data=` بدل رابط سحابي | لا سحابة قبل المرحلة 7؛ نفس نقطة الدخول ستنتقل إليها |
+| `unlocked` صريحة في `TvBadgeCard` | الملف المشترك يحمل معرّفات الشارات بلا تواريخ فتح |
 
 ## Package
 

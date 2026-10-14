@@ -9,7 +9,8 @@ import androidx.room.PrimaryKey
 data class BadgeEntity(
     @PrimaryKey(autoGenerate = false)
     val badgeId: String,
-    val tier: Int,
+    /** Tier name as in the web catalog: `bronze` / `silver` / `gold` / `platinum`. */
+    val tier: String,
     val unlockedAt: Long,
 )
 

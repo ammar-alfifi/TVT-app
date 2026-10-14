@@ -6,7 +6,7 @@
 | **التاريخ** | 2026-10-12 |
 | **المصدر (هندسة عكسية)** | `github.com/ammar-alfifi/tvt-web` (TVTracker / ShowNow / mlib) — تحليل REA ثابت |
 | **القالب الأساس** | MVVMTemplate (Drjacky) الموجود في هذا المستودع — Clean Architecture + MVVM متعدد الوحدات |
-| **الحالة** | **تنفيذ جارٍ — المرحلة 0 ✅ والمرحلة 1 ✅ والمرحلة 2 ✅ والمرحلة 3 ✅ والمرحلة 4 ✅؛ التالي: المرحلة 5 (الملف الشخصي والشارات)** |
+| **الحالة** | **تنفيذ جارٍ — المرحلة 0 ✅ والمرحلة 1 ✅ والمرحلة 2 ✅ والمرحلة 3 ✅ والمرحلة 4 ✅ والمرحلة 5 ✅؛ التالي: المرحلة 6 (الإشعارات)** |
 | **القرارات المعتمدة** | منصة Android + Compose + M3 · إعادة استخدام الوسيط `shownow.pages.dev/api` كما هو · نفس نظام تيليغرام لاستمرارية البيانات |
 
 ---
@@ -279,14 +279,14 @@ Sync (core:sync): Room ◄──BackupCodec──► حمولة مفاتيح ا�
 
 | الجدول | الأعمدة الأساسية | مقابلها في الويب |
 |---|---|---|
-| `user_media` | `mediaId`, `mediaType (MOVIE/SERIES)`, `title`, `posterPath`, `backdropPath`, `userRating REAL?`, `review TEXT?`, `isLiked BOOL`, `watchlist BOOL`, `isWatched BOOL`, `watchedAt?`, `createdAt`, `updatedAt` | `rating_*`, `review_*`, `like_*`, `watched_*`/`watch_date_*`, `mlate`/`tvlate` |
+| `user_media` | `mediaId`, `mediaType (MOVIE/SERIES)`, `title`, `posterPath`, `backdropPath`, `userRating REAL?`, `review TEXT?`, `isLiked BOOL`, `watchlist BOOL`, `isWatched BOOL`, `watchedAt?`, `releaseDate?`, `createdAt`, `updatedAt` | `rating_*`, `review_*`, `like_*`, `watched_*`/`watch_date_*`, `mlate`/`tvlate` |
 | `episodes` | `episodeId`, `showId`, `season`, `episode`, `isWatched`, `watchedAt?`, `userRating REAL?`, `seasonTotal?` | `watched_tv_*`, `watched_date_tv_`, تقييم الحلقات |
 | `custom_lists` | `id`, `name`, `description`, `coverUrl?`, `createdAt`, `sortOrder` | قوائم `customTabsManager` (الصيغة تُوثَّق في WP-7.1) |
 | `custom_list_items` | `listId`, `mediaId`, `mediaType`, `position`, `addedAt`, `titleSnapshot`, `posterSnapshot` | عناصر القوائم |
 | `favorite_people` | `personId`, `name`, `profilePath`, `addedAt` | `favorite_people` |
 | `subscriptions` | `mediaId`, `mediaType`, `title`, `posterPath`, `lastSeasonCount`, `lastEpisodeCount`, `createdAt` | `notification_subscriptions` |
 | `notification_history` | `id`, `type`, `mediaId?`, `mediaType?`, `title`, `body`, `receivedAt`, `isRead` | `notification_history` |
-| `badges` | `badgeId`, `unlockedAt` | بادئة مفاتيح الشارات |
+| `badges` | `badgeId`, `tier`, `unlockedAt` | بادئة مفاتيح الشارات |
 | `search_history` | `query`, `searchedAt` | `search_results_` (مؤقت في الويب — يصبح دائماً) |
 | `media_snapshot` | `mediaId`, `mediaType`, `title`, `posterPath`, `summary`, `voteAverage`, `releaseDate` — لقطة تُستخدم في المكتبة دون الشبكة | كاش تفاصيل الويب |
 
@@ -584,6 +584,17 @@ Sync (core:sync): Room ◄──BackupCodec──► حمولة مفاتيح ا�
 **معيار القبول:** إحصاءات تطابق 100% عمليات المستخدم (مطابقة صيغة حساب الويب موثقة WP-7.1)؛ فتح شارة يُعلن Snackbar + يُخزّن؛ المشاركة تُنتج صورة ورابطاً قابلين للفتح من نسخة الويب.
 **الاختبارات:** `BadgesEvaluator` بجدول حالات، ViewModel إحصاءات ببيانات معروفة، UI test لعرض الشارات.
 **المدة:** 3–4 أيام.
+
+**حالة التنفيذ (المرحلة 5 — مكتملة):**
+- ✅ `core:domain`: `BadgesCatalog` (24 شارة — نفس المعرّفات والفئات والطبقات والنقاط والعتبات ونفس الترتيب الوارد في `js/badges.js`)، `BadgesEvaluator` (تقييم نقيّ = نفس حلقة `checkAndUnlock`)، `BadgeLevels` (منحنى `getLevelInfo` حرفياً)، ونماذج `BadgeStats`/`ProfileStats`/`UserProfile`/`ProfileShare` + `ProfileRepository`.
+- ✅ `core:database` (v5): `user_media.releaseDate` (لشارة الكلاسيكيات **بلا شبكة** — الويب يجلب تواريخ الإصدار لكل فيلم)، `badges.tier` نصّية (bronze/silver/gold/platinum)، وعدّادات مُجمَّعة: `observeWatchedMovieCount`/`observeWatchedSeriesCount`/`observePerfectRatedCount`/`observeLowRatingCount`/`observeClassicMovieCount` + `observeListCount`/`observeMaxItemsInList` + `observeCount` لـ(favorite_people/subscriptions/badges) + `BadgeDao.observeIds`.
+- ✅ `core:data`: `ProfileRepositoryImpl` — لقطة إحصاءات واحدة مدمجة من Room (تسعة تدفّقات) + `checkBadges()` (تقييم + كتابة + إرجاع الجديد) + `shareLink()`/`decodeShareLink()` + `ProfileStore` (DataStore `profile_prefs`: الاسم/الصورة/الغلاف + `cloud_username` كخطّاف للمرحلة 7) خلف واجهة `ProfileHeaderStore` القابلة للاختبار.
+- ✅ `feature:profile` (وحدة جديدة): `ProfileRoute` (رأس: غلاف + صورة رمزية + الاسم + المستوى/النقاط + عدّاد الشارات، صف إحصاءات حيّ بـ7 بطاقات، `ScrollableTabRow` بالتبويبات الثابتة الثلاثة **+ تبويب لكل قائمة مخصّصة** كما الويب، مرشّحات ترتيب، شبكات تعيد استخدام `TvLibraryCard`)، `BadgesRoute` (بطل بالنقاط + حلقة تقدّم المستوى + المحقّق/الكل، تبويبات الفئات الست، شبكة مقفل/مفتوح **بتاريخ الفتح**)، `ProfileEditDialog`، `ShareProfileDialog` + `ShareProfileCard` + `ShareImageWriter` (PNG عبر GraphicsLayer → FileProvider → ShareSheet)، و`SharedProfileRoute` لقراءة الرابط.
+- ✅ `core:ui`: `TvStatCard` (نُقلت من `LibraryContent` لتُشارَك مع المكتبة) + `TvBadgeCard` + خرائط `BadgeIcon→Material` وألوان الطبقات (نفس قيم `TIER_COLORS`).
+- ✅ `:app`: تبويب ثالث **حسابي** في شريط التنقّل، وجهات `Badges`/`SharedProfile`، `FileProvider` (`${applicationId}.fileprovider`) + `file_paths.xml`، رابط `tvt://profile?data=…`، و`BadgeWatcherViewModel` يفحص الشارات عند كل تغيير في Room ويعلن الجديد عبر **Snackbar** على مستوى التطبيق.
+- ✅ الاختبارات: 24 لكتالوج/مُقيّم/مستويات الشارات، 20 لمستودع البروفايل ومرمّز الرابط، 22 لأربعة ViewModels — **إجمالي المشروع 153 اختباراً، 0 فشل**.
+- ⚠️ **تعديل عن الخطة:** (1) **الرابط المشارك محلي بالكامل** (`tvt://profile?data=<base64url>` من JSON مضغوط) بدل رابط السحابة `?cloudProfile=&token=` — لأن الرابط المتوافق مع الويب يتحقّق عبر تيليغرام ولا يوجد إلا في المرحلة 7؛ نقطة الدخول نفسها ستنتقل إليه هناك. (2) الصورة الرمزية/الغلاف **برابط صورة** (لا رفع ImgBB) لنفس سبب المرحلة 4. (3) `old_school` تُحسب محلياً من `releaseDate` بدل فحص شبكي لكل فيلم مشاهد.
+- ✅ **التحقق على المحاكي (at35/x86_64):** تم — تبويب «حسابي»، الرأس (الاسم + المستوى/النقاط + العدّاد)، الإحصاءات الحيّة، التبويبات الثلاثة + ترتيب، شبكة التقييمات بشارات الحالة، **إعلان فتح الشارات عبر Snackbar** مع تخزينها في Room (4 شارات: bronze/silver بتواريخها)، شاشة الشارات (النقاط/حلقة المستوى/الفئات/المقفل-المفتوح)، حوار المشاركة وتوليد البطاقة (PNG 714×579 → مُنتقي المشاركة)، **فتح `tvt://profile?data=…`** وعرض الملف المشترك، ومحرّر الملف (حفظ الاسم في DataStore). صفر أعطال في logcat.
 
 ### المرحلة 6 — الإشعارات
 

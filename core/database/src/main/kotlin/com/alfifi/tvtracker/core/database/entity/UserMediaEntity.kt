@@ -23,6 +23,8 @@ data class UserMediaEntity(
     val isInWatchlist: Boolean,
     val isWatched: Boolean = false,
     val watchedAt: Long? = null,
+    /** Release date snapshot (`yyyy-MM-dd`), kept so the "classic movies" badge is offline-safe. */
+    val releaseDate: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
 )

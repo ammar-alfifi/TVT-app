@@ -5,4 +5,5 @@
     <!-- Bottom navigation -->
     <string name="nav_browse">استكشف</string>
     <string name="nav_library">مكتبتي</string>
+    <string name="nav_profile">حسابي</string>
 </resources>

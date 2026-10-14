@@ -369,6 +369,25 @@ private class FakeUserMediaDao : UserMediaDao {
 
     override fun observeLikedCount(): Flow<Int> = flowOf(rows.values.count { it.isLiked })
 
+    override fun observeWatchedMovieCount(): Flow<Int> =
+        flowOf(rows.values.count { it.isWatched && it.mediaType == "movie" })
+
+    override fun observeWatchedSeriesCount(): Flow<Int> =
+        flowOf(rows.values.count { it.isWatched && it.mediaType == "tv" })
+
+    override fun observePerfectRatedCount(scale: Double): Flow<Int> =
+        flowOf(rows.values.count { (it.userRating ?: 0.0) >= scale })
+
+    override fun observeLowRatingCount(): Flow<Int> =
+        flowOf(rows.values.count { row -> row.userRating?.let { it > 0 && it <= 1 } == true })
+
+    override fun observeClassicMovieCount(before: String): Flow<Int> = flowOf(
+        rows.values.count { row ->
+            val releaseDate = row.releaseDate
+            row.isWatched && row.mediaType == "movie" && releaseDate != null && releaseDate < before
+        },
+    )
+
     override suspend fun insertReplace(entity: UserMediaEntity) = upsert(entity)
 }
 
@@ -417,6 +436,8 @@ private class FakeFavoritePersonDao : FavoritePersonDao {
     override fun observeAll(): Flow<List<FavoritePersonEntity>> = flowOf(rows.values.toList())
 
     override fun observe(personId: Long): Flow<FavoritePersonEntity?> = flowOf(rows[personId])
+
+    override fun observeCount(): Flow<Int> = flowOf(rows.size)
 
     override suspend fun upsert(entity: FavoritePersonEntity) {
         rows[entity.personId] = entity

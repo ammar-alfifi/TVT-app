@@ -5,23 +5,21 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.EntryProviderScope
+import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -29,7 +27,6 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import com.alfifi.tvtracker.R
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.feature.browse.ui.BrowseRoute
 import com.alfifi.tvtracker.feature.browse.ui.person.PersonRoute
@@ -38,36 +35,11 @@ import com.alfifi.tvtracker.feature.library.ui.AddToListSheet
 import com.alfifi.tvtracker.feature.library.ui.CustomListDetailRoute
 import com.alfifi.tvtracker.feature.library.ui.LibraryRoute
 import com.alfifi.tvtracker.feature.library.ui.ListEditorRoute
-import kotlinx.serialization.Serializable
-import java.net.URI
-
-/** Root destinations of the app graph (expanded feature by feature per BUILD_PLAN). */
-@Serializable
-sealed interface TvKey : NavKey
-
-/** Browse is the first top-level tab. */
-@Serializable
-data object Home : TvKey
-
-/** Library is the second top-level tab (watchlist / watched / ratings / custom lists). */
-@Serializable
-data object Library : TvKey
-
-/** Person details, reachable from search results, cast rows and the `tvt://person` deep link. */
-@Serializable
-data class PersonDetails(val personId: Long) : TvKey
-
-/** Movie/series details, reachable from every card and the `tvt://details` deep link. */
-@Serializable
-data class Details(val mediaType: String, val mediaId: Long) : TvKey
-
-/** One custom list (drag reorder, export, remove). */
-@Serializable
-data class CustomListDetail(val listId: Long) : TvKey
-
-/** Create/rename a custom list; a null [listId] means "create". */
-@Serializable
-data class CustomListEditor(val listId: Long?) : TvKey
+import com.alfifi.tvtracker.feature.profile.BadgeWatcherViewModel
+import com.alfifi.tvtracker.feature.profile.ui.BadgesRoute
+import com.alfifi.tvtracker.feature.profile.ui.ProfileRoute
+import com.alfifi.tvtracker.feature.profile.ui.SharedProfileRoute
+import com.alfifi.tvtracker.feature.profile.R as ProfileR
 
 @Composable
 fun AppNavigation(
@@ -76,6 +48,10 @@ fun AppNavigation(
 ) {
     val backStack = rememberNavBackStack(*startKeys(deepLinkUri))
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val currentKey = backStack.lastOrNull()
+    var addToListTarget by remember { mutableStateOf<MediaSummary?>(null) }
+
     val openUrl: (String) -> Unit = remember(context) {
         { url ->
             if (url.isNotBlank()) {
@@ -84,46 +60,23 @@ fun AppNavigation(
             }
         }
     }
-    var addToListTarget by remember { mutableStateOf<MediaSummary?>(null) }
-    val currentKey = backStack.lastOrNull()
-
-    val openMedia: (MediaSummary) -> Unit = remember(backStack) {
-        { media -> backStack.add(Details(mediaType = media.mediaType, mediaId = media.mediaId)) }
-    }
-    val openPerson: (Long) -> Unit = remember(backStack) {
-        { personId -> backStack.add(PersonDetails(personId)) }
-    }
-    val openList: (Long) -> Unit = remember(backStack) {
-        { listId -> backStack.add(CustomListDetail(listId)) }
-    }
-    val openListEditor: (Long?) -> Unit = remember(backStack) {
-        { listId -> backStack.add(CustomListEditor(listId)) }
-    }
-    val onBack: () -> Unit = remember(backStack) { { backStack.removeLastOrNull() } }
-    val onAddToList: (MediaSummary) -> Unit = remember { { media -> addToListTarget = media } }
-
-    val provider = tvEntryProvider(
-        onBack = onBack,
-        openMedia = openMedia,
-        openPerson = openPerson,
-        openList = openList,
-        openListEditor = openListEditor,
-        openUrl = openUrl,
-        onAddToList = onAddToList,
-    )
+    val onAddToList: (MediaSummary) -> Unit = { media -> addToListTarget = media }
+    val actions = rememberNavActions(backStack)
+    val provider = tvEntryProvider(actions = actions, openUrl = openUrl, onAddToList = onAddToList)
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                if (currentKey is Home || currentKey is Library) {
+                if (currentKey is Home || currentKey is Library || currentKey is Profile) {
                     TvBottomBar(current = currentKey, onSelect = { backStack.switchToRoot(it) })
                 }
             },
         ) { padding ->
             TvNavGraph(
                 backStack = backStack,
-                onBack = onBack,
+                onBack = actions.onBack,
                 provider = provider,
                 modifier = Modifier.padding(padding),
             )
@@ -133,7 +86,46 @@ fun AppNavigation(
         if (target != null) {
             AddToListSheet(media = target, onDismiss = { addToListTarget = null })
         }
+
+        BadgeUnlockNotifier(hostState = snackbarHostState)
     }
+}
+
+/** Announces freshly earned badges; the watcher persists them before emitting. */
+@Composable
+private fun BadgeUnlockNotifier(
+    hostState: SnackbarHostState,
+    viewModel: BadgeWatcherViewModel = hiltViewModel(),
+) {
+    val context = LocalContext.current
+
+    LaunchedEffect(viewModel) {
+        viewModel.unlocked.collect { badge ->
+            hostState.showSnackbar(context.getString(ProfileR.string.badges_unlocked_message, badge.title))
+        }
+    }
+}
+
+/** Navigation callbacks bundled so the graph builder stays a short, readable call. */
+private class NavActions(
+    val openMedia: (MediaSummary) -> Unit,
+    val openPerson: (Long) -> Unit,
+    val openList: (Long) -> Unit,
+    val openListEditor: (Long?) -> Unit,
+    val openBadges: () -> Unit,
+    val onBack: () -> Unit,
+)
+
+@Composable
+private fun rememberNavActions(backStack: NavBackStack<NavKey>): NavActions = remember(backStack) {
+    NavActions(
+        openMedia = { media -> backStack.add(Details(mediaType = media.mediaType, mediaId = media.mediaId)) },
+        openPerson = { personId -> backStack.add(PersonDetails(personId)) },
+        openList = { listId -> backStack.add(CustomListDetail(listId)) },
+        openListEditor = { listId -> backStack.add(CustomListEditor(listId)) },
+        openBadges = { backStack.add(Badges) },
+        onBack = { backStack.removeLastOrNull() },
+    )
 }
 
 /** The navigation graph itself, kept separate so the app shell stays readable. */
@@ -159,85 +151,87 @@ private fun navEntryDecorators(): List<NavEntryDecorator<NavKey>> = listOf(
     rememberViewModelStoreNavEntryDecorator(),
 )
 
-@Suppress("LongParameterList")
 private fun tvEntryProvider(
-    onBack: () -> Unit,
-    openMedia: (MediaSummary) -> Unit,
-    openPerson: (Long) -> Unit,
-    openList: (Long) -> Unit,
-    openListEditor: (Long?) -> Unit,
+    actions: NavActions,
     openUrl: (String) -> Unit,
     onAddToList: (MediaSummary) -> Unit,
 ): (NavKey) -> NavEntry<NavKey> = entryProvider {
+    topLevelEntries(actions = actions, onAddToList = onAddToList)
+    pushedEntries(actions = actions, openUrl = openUrl, onAddToList = onAddToList)
+}
+
+/** The three bottom-navigation roots. */
+private fun EntryProviderScope<NavKey>.topLevelEntries(
+    actions: NavActions,
+    onAddToList: (MediaSummary) -> Unit,
+) {
     entry<Home> {
         BrowseRoute(
-            onPersonClick = openPerson,
-            onMediaClick = openMedia,
+            onPersonClick = actions.openPerson,
+            onMediaClick = actions.openMedia,
             onAddToList = onAddToList,
         )
     }
     entry<Library> {
         LibraryRoute(
-            onMediaClick = openMedia,
-            onListClick = openList,
-            onCreateList = { openListEditor(null) },
-            onEditList = openListEditor,
+            onMediaClick = actions.openMedia,
+            onListClick = actions.openList,
+            onCreateList = { actions.openListEditor(null) },
+            onEditList = actions.openListEditor,
         )
+    }
+    entry<Profile> {
+        ProfileRoute(
+            onMediaClick = actions.openMedia,
+            onListClick = actions.openList,
+            onBadges = actions.openBadges,
+        )
+    }
+}
+
+/** Everything reachable on top of a root: badges, shared profiles, lists, people and details. */
+private fun EntryProviderScope<NavKey>.pushedEntries(
+    actions: NavActions,
+    openUrl: (String) -> Unit,
+    onAddToList: (MediaSummary) -> Unit,
+) {
+    entry<Badges> {
+        BadgesRoute(onBack = actions.onBack)
+    }
+    entry<SharedProfile> { key ->
+        SharedProfileRoute(payload = key.data, onBack = actions.onBack)
     }
     entry<CustomListDetail> { key ->
         CustomListDetailRoute(
             listId = key.listId,
-            onBack = onBack,
-            onMediaClick = openMedia,
-            onEdit = openListEditor,
+            onBack = actions.onBack,
+            onMediaClick = actions.openMedia,
+            onEdit = actions.openListEditor,
         )
     }
     entry<CustomListEditor> { key ->
         ListEditorRoute(
             listId = key.listId,
-            onBack = onBack,
-            onSaveSuccess = onBack,
+            onBack = actions.onBack,
+            onSaveSuccess = actions.onBack,
         )
     }
     entry<PersonDetails> { key ->
         PersonRoute(
             personId = key.personId,
-            onBack = onBack,
-            onMediaClick = openMedia,
+            onBack = actions.onBack,
+            onMediaClick = actions.openMedia,
         )
     }
     entry<Details> { key ->
         DetailsRoute(
             mediaType = key.mediaType,
             mediaId = key.mediaId,
-            onBack = onBack,
-            onPersonClick = openPerson,
-            onMediaClick = openMedia,
+            onBack = actions.onBack,
+            onPersonClick = actions.openPerson,
+            onMediaClick = actions.openMedia,
             onOpenUrl = openUrl,
             onAddToList = onAddToList,
-        )
-    }
-}
-
-/** Bottom navigation for the two top-level tabs; selecting one pops back to the root first. */
-@Composable
-private fun TvBottomBar(
-    current: NavKey?,
-    onSelect: (NavKey) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    NavigationBar(modifier = modifier) {
-        NavigationBarItem(
-            selected = current is Home,
-            onClick = { onSelect(Home) },
-            icon = { Icon(imageVector = Icons.Filled.Explore, contentDescription = null) },
-            label = { Text(text = stringResource(R.string.nav_browse)) },
-        )
-        NavigationBarItem(
-            selected = current is Library,
-            onClick = { onSelect(Library) },
-            icon = { Icon(imageVector = Icons.Filled.Bookmarks, contentDescription = null) },
-            label = { Text(text = stringResource(R.string.nav_library)) },
         )
     }
 }
@@ -252,40 +246,3 @@ private fun startKeys(deepLinkUri: String?): Array<NavKey> {
     val target = deepLinkTarget(deepLinkUri) ?: return arrayOf(Home)
     return arrayOf(Home, target)
 }
-
-/**
- * Parses `tvt://person?id=NN` and `tvt://details?type=movie|tv&id=NN`.
- *
- * Uses `java.net.URI` (not `android.net.Uri`) so the parser stays unit-testable on the JVM.
- */
-internal fun deepLinkTarget(uri: String?): NavKey? {
-    val parsed = uri?.let { runCatching { URI(it) }.getOrNull() }
-    if (parsed == null || parsed.scheme != DEEP_LINK_SCHEME) return null
-    val params = parseQuery(parsed.rawQuery)
-    return when (parsed.host) {
-        HOST_PERSON -> params[PARAM_ID]?.toLongOrNull()?.let(::PersonDetails)
-        HOST_DETAILS -> {
-            val mediaId = params[PARAM_ID]?.toLongOrNull()
-            val mediaType = params[PARAM_TYPE]?.takeIf { it in MEDIA_TYPES } ?: MEDIA_TYPE_MOVIE
-            mediaId?.let { Details(mediaType = mediaType, mediaId = it) }
-        }
-        else -> null
-    }
-}
-
-private fun parseQuery(rawQuery: String?): Map<String, String> = rawQuery
-    ?.split('&')
-    ?.mapNotNull { part ->
-        val separator = part.indexOf('=')
-        if (separator <= 0) null else part.substring(0, separator) to part.substring(separator + 1)
-    }
-    ?.toMap()
-    .orEmpty()
-
-private const val DEEP_LINK_SCHEME = "tvt"
-private const val HOST_PERSON = "person"
-private const val HOST_DETAILS = "details"
-private const val PARAM_ID = "id"
-private const val PARAM_TYPE = "type"
-private const val MEDIA_TYPE_MOVIE = "movie"
-private val MEDIA_TYPES = setOf(MEDIA_TYPE_MOVIE, "tv")

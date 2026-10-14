@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_title">My profile</string>
+    <string name="profile_edit">Edit profile</string>
+    <string name="profile_badges">Badges</string>
+    <string name="profile_share">Share</string>
+    <string name="profile_avatar">Profile picture</string>
+    <string name="profile_level_points">%1$s · %2$d points</string>
+    <string name="profile_badges_progress">%1$d/%2$d badges</string>
+
+    <string name="profile_stat_watched">Watched</string>
+    <string name="profile_stat_rated">My ratings</string>
+    <string name="profile_stat_watchlist">Watch later</string>
+    <string name="profile_stat_liked">Liked</string>
+    <string name="profile_stat_lists">My lists</string>
+    <string name="profile_stat_episodes">Episodes watched</string>
+    <string name="profile_stat_badges">Badges</string>
+
+    <string name="profile_tab_rated">Rated</string>
+    <string name="profile_tab_watchlist">Watch later</string>
+    <string name="profile_tab_lists">Lists</string>
+
+    <string name="profile_sort_date">Recent</string>
+    <string name="profile_sort_rating">Rating</string>
+    <string name="profile_sort_title">Title</string>
+
+    <string name="profile_empty_rated_title">No ratings yet</string>
+    <string name="profile_empty_rated_desc">Rate titles with stars to see them here.</string>
+    <string name="profile_empty_watchlist_title">Your watchlist is empty</string>
+    <string name="profile_empty_watchlist_desc">Add titles from the details screen to see them here.</string>
+    <string name="profile_empty_lists_title">No custom lists</string>
+    <string name="profile_empty_lists_desc">Create lists in My library to organise what you love.</string>
+    <string name="profile_empty_list_title">This list is empty</string>
+    <string name="profile_empty_list_desc">Add titles from the details screen via “Add to list”.</string>
+
+    <string name="profile_edit_title">Edit profile</string>
+    <string name="profile_edit_name">Name</string>
+    <string name="profile_edit_name_hint">Your display name</string>
+    <string name="profile_edit_image">Image URL</string>
+    <string name="profile_edit_image_hint">https://… (optional)</string>
+    <string name="profile_edit_cover">Cover URL</string>
+    <string name="profile_edit_cover_hint">https://… (optional)</string>
+    <string name="profile_edit_save">Save</string>
+    <string name="profile_edit_cancel">Cancel</string>
+
+    <string name="badges_title">Badges</string>
+    <string name="badges_back">Back</string>
+    <string name="badges_points_label">points</string>
+    <string name="badges_unlocked_of">%1$d/%2$d badges unlocked</string>
+    <string name="badges_unlocked_label">badges unlocked</string>
+    <string name="badges_category_all">All</string>
+    <string name="badges_category_watching">Watching</string>
+    <string name="badges_category_rating">Rating</string>
+    <string name="badges_category_liking">Liking</string>
+    <string name="badges_category_lists">Lists</string>
+    <string name="badges_category_special">Special</string>
+    <string name="badges_unlocked_message">New badge unlocked: %1$s</string>
+
+    <string name="share_title">Share profile</string>
+    <string name="share_image">Share image</string>
+    <string name="share_link">Share link</string>
+    <string name="share_copy_link">Copy link</string>
+    <string name="share_copied">Link copied to clipboard.</string>
+    <string name="share_failed">Could not share.</string>
+    <string name="share_note">The link works inside the app offline. The web-compatible cloud link arrives with sync.</string>
+    <string name="share_stats_line">%1$d watched · %2$d rated · %3$d badges</string>
+
+    <string name="shared_title">Shared profile</string>
+    <string name="shared_invalid">This link is invalid or corrupted.</string>
+    <string name="shared_badges_title">Unlocked badges</string>
+    <string name="shared_no_badges">No badges yet.</string>
+</resources>

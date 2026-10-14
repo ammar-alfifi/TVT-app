@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Header -->
+    <string name="profile_title">حسابي</string>
+    <string name="profile_edit">تعديل الملف</string>
+    <string name="profile_badges">الشارات</string>
+    <string name="profile_share">مشاركة</string>
+    <string name="profile_avatar">صورة الحساب</string>
+    <string name="profile_level_points">%1$s · %2$d نقطة</string>
+    <string name="profile_badges_progress">%1$d/%2$d شارة</string>
+
+    <!-- Stats -->
+    <string name="profile_stat_watched">تمت مشاهدته</string>
+    <string name="profile_stat_rated">تقييماتي</string>
+    <string name="profile_stat_watchlist">المشاهدة لاحقاً</string>
+    <string name="profile_stat_liked">أعجبني</string>
+    <string name="profile_stat_lists">قوائمي</string>
+    <string name="profile_stat_episodes">حلقات مشهودة</string>
+    <string name="profile_stat_badges">شارات</string>
+
+    <!-- Tabs -->
+    <string name="profile_tab_rated">تم تقييمها</string>
+    <string name="profile_tab_watchlist">المشاهدة لاحقاً</string>
+    <string name="profile_tab_lists">القوائم</string>
+
+    <!-- Sorting -->
+    <string name="profile_sort_date">الأحدث</string>
+    <string name="profile_sort_rating">التقييم</string>
+    <string name="profile_sort_title">الاسم</string>
+
+    <!-- Empty states -->
+    <string name="profile_empty_rated_title">لا تقييمات بعد</string>
+    <string name="profile_empty_rated_desc">قيّم الأعمال بالنجوم لتظهر هنا.</string>
+    <string name="profile_empty_watchlist_title">قائمة المشاهدة فارغة</string>
+    <string name="profile_empty_watchlist_desc">أضف أعمالاً من شاشة التفاصيل لتظهر هنا.</string>
+    <string name="profile_empty_lists_title">لا قوائم مخصّصة</string>
+    <string name="profile_empty_lists_desc">أنشئ قوائمك من مكتبتي لتنظيم ما تحب.</string>
+    <string name="profile_empty_list_title">هذه القائمة فارغة</string>
+    <string name="profile_empty_list_desc">أضف أعمالاً من شاشة التفاصيل عبر «أضف إلى قائمة».</string>
+
+    <!-- Editor -->
+    <string name="profile_edit_title">تعديل الملف الشخصي</string>
+    <string name="profile_edit_name">الاسم</string>
+    <string name="profile_edit_name_hint">اسمك المعروض</string>
+    <string name="profile_edit_image">رابط الصورة</string>
+    <string name="profile_edit_image_hint">https://… (اختياري)</string>
+    <string name="profile_edit_cover">رابط الغلاف</string>
+    <string name="profile_edit_cover_hint">https://… (اختياري)</string>
+    <string name="profile_edit_save">حفظ</string>
+    <string name="profile_edit_cancel">إلغاء</string>
+
+    <!-- Badges -->
+    <string name="badges_title">الشارات</string>
+    <string name="badges_back">رجوع</string>
+    <string name="badges_points_label">نقطة</string>
+    <string name="badges_unlocked_of">%1$d/%2$d شارة محققة</string>
+    <string name="badges_unlocked_label">شارة محققة</string>
+    <string name="badges_category_all">الكل</string>
+    <string name="badges_category_watching">المشاهدة</string>
+    <string name="badges_category_rating">التقييم</string>
+    <string name="badges_category_liking">الإعجاب</string>
+    <string name="badges_category_lists">القوائم</string>
+    <string name="badges_category_special">خاص</string>
+    <string name="badges_unlocked_message">تم فتح شارة جديدة: %1$s</string>
+
+    <!-- Share -->
+    <string name="share_title">مشاركة الملف</string>
+    <string name="share_image">مشاركة الصورة</string>
+    <string name="share_link">مشاركة الرابط</string>
+    <string name="share_copy_link">نسخ الرابط</string>
+    <string name="share_copied">نُسخ الرابط إلى الحافظة.</string>
+    <string name="share_failed">تعذّرت المشاركة.</string>
+    <string name="share_note">رابط مباشر يعمل داخل التطبيق بلا إنترنت. الرابط السحابي المتوافق مع الويب يصل مع المزامنة.</string>
+    <string name="share_stats_line">%1$d مشاهدة · %2$d تقييم · %3$d شارة</string>
+
+    <!-- Shared profile -->
+    <string name="shared_title">ملف مشترك</string>
+    <string name="shared_invalid">الرابط غير صالح أو تالف.</string>
+    <string name="shared_badges_title">الشارات المفتوحة</string>
+    <string name="shared_no_badges">لا شارات بعد.</string>
+</resources>

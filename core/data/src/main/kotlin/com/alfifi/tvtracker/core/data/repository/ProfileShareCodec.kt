@@ -1,0 +1,95 @@
+package com.alfifi.tvtracker.core.data.repository
+
+import com.alfifi.tvtracker.core.domain.model.ProfileShare
+import com.alfifi.tvtracker.core.domain.model.ProfileStats
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+/**
+ * Encodes/decodes the self-contained profile share link.
+ *
+ * The web's share link is a *cloud* link (`?cloudProfile=…&token=…`) validated against Telegram —
+ * that arrives with Stage 7. Until then the app shares an offline-safe equivalent: the snapshot is
+ * packed into a compact JSON object, URL-safe base64 encoded and carried in `tvt://profile?data=…`,
+ * which `SharedProfileScreen` renders read-only. The payload is deliberately short-keyed to keep
+ * the link small enough for a QR code / message body.
+ */
+@OptIn(ExperimentalEncodingApi::class)
+object ProfileShareCodec {
+
+    private const val PREFIX = "tvt://profile?data="
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = false
+    }
+
+    /**
+     * Links are written without padding (cleaner in a query string) but decoded leniently, so a
+     * payload produced by another client — e.g. the web or a hand-built test fixture — still works.
+     */
+    private val encoder = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+    private val decoder = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
+
+    /** Builds the shareable link for [share]. */
+    fun encode(share: ProfileShare): String =
+        PREFIX + encoder.encode(json.encodeToString(share.toPayload()).encodeToByteArray())
+
+    /** Accepts either a full link or a bare payload; returns `null` on anything malformed. */
+    fun decode(data: String): ProfileShare? {
+        val raw = data.substringAfter("data=", data).trim()
+        if (raw.isEmpty()) return null
+        return runCatching {
+            json.decodeFromString<ProfileSharePayload>(decoder.decode(raw).decodeToString())
+                .toDomain()
+        }.getOrNull()
+    }
+
+    /** Compact wire form of [ProfileShare]. */
+    @Serializable
+    private data class ProfileSharePayload(
+        val n: String,
+        val p: Int,
+        val l: String,
+        val w: Int = 0,
+        val r: Int = 0,
+        val q: Int = 0,
+        val k: Int = 0,
+        val s: Int = 0,
+        val e: Int = 0,
+        val g: Int = 0,
+        val b: List<String> = emptyList(),
+    )
+
+    private fun ProfileShare.toPayload() = ProfileSharePayload(
+        n = name,
+        p = points,
+        l = level,
+        w = stats.watched,
+        r = stats.rated,
+        q = stats.watchlist,
+        k = stats.liked,
+        s = stats.lists,
+        e = stats.episodes,
+        g = stats.badges,
+        b = badgeIds,
+    )
+
+    private fun ProfileSharePayload.toDomain() = ProfileShare(
+        name = n,
+        points = p,
+        level = l,
+        stats = ProfileStats(
+            watched = w,
+            rated = r,
+            watchlist = q,
+            liked = k,
+            lists = s,
+            episodes = e,
+            badges = g,
+        ),
+        badgeIds = b,
+    )
+}

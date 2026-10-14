@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":core:network"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.dataStore.preferences)
     implementation(libs.androidx.paging.runtime.ktx)
     api(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

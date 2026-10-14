@@ -3,4 +3,8 @@
     <string name="state_error_title">Something went wrong</string>
     <string name="state_error_fallback">Check your connection and try again</string>
     <string name="state_retry">Retry</string>
+
+    <string name="badge_unlocked">Unlocked</string>
+    <string name="badge_unlocked_on">Unlocked · %1$s</string>
+    <string name="badge_points">%1$d points</string>
 </resources>

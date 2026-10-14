@@ -58,6 +58,7 @@ dependencies {
     implementation(projects.feature.browse)
     implementation(projects.feature.details)
     implementation(projects.feature.library)
+    implementation(projects.feature.profile)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

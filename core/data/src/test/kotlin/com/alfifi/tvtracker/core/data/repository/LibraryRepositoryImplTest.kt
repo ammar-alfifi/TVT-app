@@ -325,6 +325,25 @@ private class StubUserMediaDao : UserMediaDao {
 
     override fun observeLikedCount(): Flow<Int> = rows.map { all -> all.count { it.isLiked } }
 
+    override fun observeWatchedMovieCount(): Flow<Int> =
+        rows.map { all -> all.count { it.isWatched && it.mediaType == "movie" } }
+
+    override fun observeWatchedSeriesCount(): Flow<Int> =
+        rows.map { all -> all.count { it.isWatched && it.mediaType == "tv" } }
+
+    override fun observePerfectRatedCount(scale: Double): Flow<Int> =
+        rows.map { all -> all.count { (it.userRating ?: 0.0) >= scale } }
+
+    override fun observeLowRatingCount(): Flow<Int> =
+        rows.map { all -> all.count { row -> row.userRating?.let { it > 0 && it <= 1 } == true } }
+
+    override fun observeClassicMovieCount(before: String): Flow<Int> = rows.map { all ->
+        all.count { row ->
+            val releaseDate = row.releaseDate
+            row.isWatched && row.mediaType == "movie" && releaseDate != null && releaseDate < before
+        }
+    }
+
     override suspend fun insertReplace(entity: UserMediaEntity) = upsert(entity)
 }
 
@@ -455,5 +474,11 @@ private class StubCustomListDao : CustomListDao {
         itemRows.value = itemRows.value.filterNot {
             it.listId == listId && it.mediaId == mediaId && it.mediaType == mediaType
         }
+    }
+
+    override fun observeListCount(): Flow<Int> = listRows.map { it.size }
+
+    override fun observeMaxItemsInList(): Flow<Int> = itemRows.map { rows ->
+        rows.groupBy { it.listId }.values.maxOfOrNull { it.size } ?: 0
     }
 }

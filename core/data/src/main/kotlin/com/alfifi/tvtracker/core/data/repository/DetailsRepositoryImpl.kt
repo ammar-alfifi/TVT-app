@@ -242,6 +242,7 @@ class DetailsRepositoryImpl @Inject constructor(
             isInWatchlist = false,
             isWatched = false,
             watchedAt = null,
+            releaseDate = media.releaseDate,
             createdAt = now(),
             updatedAt = now(),
         )

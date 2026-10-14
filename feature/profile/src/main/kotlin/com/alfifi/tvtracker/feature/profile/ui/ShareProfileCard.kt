@@ -1,0 +1,123 @@
+package com.alfifi.tvtracker.feature.profile.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
+import com.alfifi.tvtracker.core.ui.badge.color
+import com.alfifi.tvtracker.core.ui.badge.vector
+import com.alfifi.tvtracker.feature.profile.ProfileUiState
+import com.alfifi.tvtracker.feature.profile.R
+
+/**
+ * The shareable card. It is drawn with icons and text only (no remote images) so the capture is
+ * deterministic and instant — a Coil load would not have finished when the bitmap is taken.
+ */
+@Composable
+internal fun ShareProfileCard(state: ProfileUiState, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = RoundedCornerShape(20.dp),
+        modifier = modifier.width(CARD_WIDTH),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(AVATAR_SIZE)
+                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(AVATAR_ICON),
+                )
+            }
+            Text(
+                text = state.profile.name,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(
+                    R.string.profile_level_points,
+                    state.level.name,
+                    state.points,
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(
+                    R.string.share_stats_line,
+                    state.stats.watched,
+                    state.stats.rated,
+                    state.stats.badges,
+                ),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            BadgeStrip(state = state)
+        }
+    }
+}
+
+@Composable
+private fun BadgeStrip(state: ProfileUiState, modifier: Modifier = Modifier) {
+    val unlockedIds = state.unlockedIds
+    val highlights = BadgesCatalog.all
+        .filter { it.id in unlockedIds }
+        .sortedByDescending { it.points }
+        .take(HIGHLIGHT_COUNT)
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        highlights.forEach { badge ->
+            Icon(
+                imageVector = badge.icon.vector(),
+                contentDescription = badge.title,
+                tint = badge.tier.color(),
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .size(BADGE_ICON),
+            )
+        }
+    }
+}
+
+private val CARD_WIDTH = 300.dp
+private val AVATAR_SIZE = 64.dp
+private val AVATAR_ICON = 34.dp
+private val BADGE_ICON = 22.dp
+private const val HIGHLIGHT_COUNT = 6

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -59,7 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +70,7 @@ import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.TvLibraryCard
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.component.TvStatCard
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.feature.library.LibraryTab
 import com.alfifi.tvtracker.feature.library.LibraryUiState
@@ -230,63 +229,45 @@ private fun LibraryStatsRow(stats: LibraryStats, modifier: Modifier = Modifier) 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            StatCard(icon = Icons.Filled.CheckCircle, value = stats.watched, labelRes = R.string.library_stat_watched)
+            TvStatCard(
+                icon = Icons.Filled.CheckCircle,
+                value = stats.watched,
+                label = stringResource(R.string.library_stat_watched),
+            )
         }
         item {
-            StatCard(icon = Icons.Filled.Bookmark, value = stats.watchlist, labelRes = R.string.library_stat_watchlist)
+            TvStatCard(
+                icon = Icons.Filled.Bookmark,
+                value = stats.watchlist,
+                label = stringResource(R.string.library_stat_watchlist),
+            )
         }
         item {
-            StatCard(icon = Icons.Filled.Favorite, value = stats.liked, labelRes = R.string.library_stat_liked)
+            TvStatCard(
+                icon = Icons.Filled.Favorite,
+                value = stats.liked,
+                label = stringResource(R.string.library_stat_liked),
+            )
         }
         item {
-            StatCard(icon = Icons.Filled.Star, value = stats.rated, labelRes = R.string.library_stat_rated)
+            TvStatCard(
+                icon = Icons.Filled.Star,
+                value = stats.rated,
+                label = stringResource(R.string.library_stat_rated),
+            )
         }
         item {
-            StatCard(
+            TvStatCard(
                 icon = Icons.Filled.PlayCircle,
                 value = stats.watchedEpisodes,
-                labelRes = R.string.library_stat_episodes,
+                label = stringResource(R.string.library_stat_episodes),
             )
         }
         item {
-            StatCard(
+            TvStatCard(
                 icon = Icons.Filled.DoneAll,
                 value = stats.completedSeasons,
-                labelRes = R.string.library_stat_seasons,
-            )
-        }
-    }
-}
-
-@Composable
-private fun StatCard(
-    icon: ImageVector,
-    value: Int,
-    labelRes: Int,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        shape = RoundedCornerShape(16.dp),
-        modifier = modifier.width(STAT_CARD_WIDTH),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(
-                text = value.toString(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = stringResource(labelRes),
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                label = stringResource(R.string.library_stat_seasons),
             )
         }
     }
@@ -610,7 +591,6 @@ private fun columnsFor(width: Dp): Int = when {
     else -> COLUMNS_EXPANDED
 }
 
-private val STAT_CARD_WIDTH = 108.dp
 private val COVER_SIZE = 56.dp
 private val MEDIUM_WIDTH = 600.dp
 private val EXPANDED_WIDTH = 840.dp

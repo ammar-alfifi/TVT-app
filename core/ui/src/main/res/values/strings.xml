@@ -15,4 +15,9 @@
     <string name="state_error_title">تعذّر التحميل</string>
     <string name="state_error_fallback">تأكد من اتصالك ثم أعد المحاولة</string>
     <string name="state_retry">إعادة المحاولة</string>
+
+    <!-- Badges -->
+    <string name="badge_unlocked">مفتوح</string>
+    <string name="badge_unlocked_on">مفتوح · %1$s</string>
+    <string name="badge_points">%1$d نقطة</string>
 </resources>

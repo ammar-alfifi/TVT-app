@@ -45,7 +45,7 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         BadgeEntity::class,
         SearchHistoryEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {

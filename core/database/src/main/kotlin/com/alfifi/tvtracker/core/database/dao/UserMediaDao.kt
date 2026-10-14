@@ -65,6 +65,35 @@ interface UserMediaDao {
     @Query("SELECT COUNT(*) FROM user_media WHERE isLiked = 1")
     fun observeLikedCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM user_media WHERE isWatched = 1 AND mediaType = 'movie'")
+    fun observeWatchedMovieCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM user_media WHERE isWatched = 1 AND mediaType = 'tv'")
+    fun observeWatchedSeriesCount(): Flow<Int>
+
+    /** Ratings at the top of the personal scale (the web's `perfectRatings`). */
+    @Query("SELECT COUNT(*) FROM user_media WHERE userRating IS NOT NULL AND userRating >= :scale")
+    fun observePerfectRatedCount(scale: Double): Flow<Int>
+
+    /** Ratings at or below one star (the web's `hasLowRating`). */
+    @Query(
+        """
+        SELECT COUNT(*) FROM user_media
+        WHERE userRating IS NOT NULL AND userRating > 0 AND userRating <= 1
+        """
+    )
+    fun observeLowRatingCount(): Flow<Int>
+
+    /** Watched movies released before [before] (`yyyy-MM-dd`), for the classics badge. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM user_media
+        WHERE isWatched = 1 AND mediaType = 'movie'
+        AND releaseDate IS NOT NULL AND releaseDate < :before
+        """
+    )
+    fun observeClassicMovieCount(before: String): Flow<Int>
+
     @Transaction
     suspend fun toggleWatchlist(entity: UserMediaEntity) {
         // Upsert path managed by upsert(); kept inline for strictness later.

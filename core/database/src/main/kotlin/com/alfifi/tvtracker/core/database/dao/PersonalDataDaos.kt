@@ -139,6 +139,19 @@ interface CustomListDao {
 
     @Query("DELETE FROM custom_list_items WHERE listId = :listId AND mediaId = :mediaId AND mediaType = :mediaType")
     suspend fun deleteItem(listId: Long, mediaId: Long, mediaType: String)
+
+    @Query("SELECT COUNT(*) FROM custom_lists")
+    fun observeListCount(): Flow<Int>
+
+    /** Largest number of items across all lists (the web's `maxItemsInList`). */
+    @Query(
+        """
+        SELECT COALESCE(MAX(items), 0) FROM (
+            SELECT COUNT(*) AS items FROM custom_list_items GROUP BY listId
+        )
+        """
+    )
+    fun observeMaxItemsInList(): Flow<Int>
 }
 
 /** Favorite people list (الممثلون المفضلون في الويب). */
@@ -154,6 +167,9 @@ interface FavoritePersonDao {
     @Upsert
     suspend fun upsert(entity: FavoritePersonEntity)
 
+    @Query("SELECT COUNT(*) FROM favorite_people")
+    fun observeCount(): Flow<Int>
+
     @Query("DELETE FROM favorite_people WHERE personId = :personId")
     suspend fun remove(personId: Long)
 }
@@ -167,6 +183,9 @@ interface SubscriptionDao {
 
     @Query("SELECT * FROM subscriptions")
     suspend fun all(): List<SubscriptionEntity>
+
+    @Query("SELECT COUNT(*) FROM subscriptions")
+    fun observeCount(): Flow<Int>
 
     @Upsert
     suspend fun upsert(entity: SubscriptionEntity)
@@ -204,6 +223,12 @@ interface BadgeDao {
 
     @Query("SELECT * FROM badges ORDER BY unlockedAt DESC")
     fun observeAll(): Flow<List<BadgeEntity>>
+
+    @Query("SELECT COUNT(*) FROM badges")
+    fun observeCount(): Flow<Int>
+
+    @Query("SELECT badgeId FROM badges")
+    fun observeIds(): Flow<List<String>>
 
     @Upsert
     suspend fun upsert(entity: BadgeEntity)
