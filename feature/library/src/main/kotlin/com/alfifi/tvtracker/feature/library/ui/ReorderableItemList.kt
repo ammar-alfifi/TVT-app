@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
@@ -43,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -138,8 +136,6 @@ private fun ListItemRow(
     onDragStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-
     Surface(
         onClick = onClick,
         color = if (isDragging) {
@@ -164,73 +160,88 @@ private fun ListItemRow(
             if (ListField.IMAGE in fields) {
                 ItemImage(item = item)
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (ListField.SUBTITLE in fields) {
-                    item.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (ListField.WORK_TITLE in fields) {
-                    item.workTitle?.takeIf { it.isNotBlank() }?.let { work ->
-                        Text(
-                            text = stringResource(R.string.library_item_in_work, work),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+            ListItemTexts(item = item, fields = fields, modifier = Modifier.weight(1f))
             if (ListField.RATING in fields) {
                 item.personalRating?.takeIf { it > 0.0 }?.let { rating ->
                     RatingChip(rating = rating)
                 }
             }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(
-                        imageVector = Icons.Filled.MoreVert,
-                        contentDescription = stringResource(R.string.library_item_more),
-                    )
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.library_item_rate)) },
-                        onClick = {
-                            menuOpen = false
-                            onRate()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.library_item_expand)) },
-                        onClick = {
-                            menuOpen = false
-                            onExpand()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.library_remove_item)) },
-                        onClick = {
-                            menuOpen = false
-                            onRemove()
-                        },
-                    )
-                }
-            }
+            ListItemActionsMenu(onRate = onRate, onExpand = onExpand, onRemove = onRemove)
             DragHandle(dragState = dragState, onDragStart = onDragStart, onDragStop = onDragStop)
+        }
+    }
+}
+
+@Composable
+private fun ListItemTexts(item: ListItem, fields: Set<ListField>, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (ListField.SUBTITLE in fields) {
+            item.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (ListField.WORK_TITLE in fields) {
+            item.workTitle?.takeIf { it.isNotBlank() }?.let { work ->
+                Text(
+                    text = stringResource(R.string.library_item_in_work, work),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListItemActionsMenu(
+    onRate: () -> Unit,
+    onExpand: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menuOpen = true }) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = stringResource(R.string.library_item_more),
+            )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.library_item_rate)) },
+                onClick = {
+                    menuOpen = false
+                    onRate()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.library_item_expand)) },
+                onClick = {
+                    menuOpen = false
+                    onExpand()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.library_remove_item)) },
+                onClick = {
+                    menuOpen = false
+                    onRemove()
+                },
+            )
         }
     }
 }

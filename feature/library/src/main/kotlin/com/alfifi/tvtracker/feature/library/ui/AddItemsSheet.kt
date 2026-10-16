@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.feature.library.AddItemOption
 import com.alfifi.tvtracker.feature.library.AddItemsMode
+import com.alfifi.tvtracker.feature.library.AddItemsUiState
 import com.alfifi.tvtracker.feature.library.AddItemsViewModel
 import com.alfifi.tvtracker.feature.library.R
 
@@ -60,108 +60,158 @@ fun AddItemsSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = modifier) {
         Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            Text(
-                text = state.expandTitle
-                    ?.takeIf { state.mode == AddItemsMode.EXPAND }
-                    ?.let { stringResource(R.string.library_add_items_expand_title, it) }
-                    ?: stringResource(R.string.library_add_items_title),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            AddItemsHeader(state = state)
 
             if (state.mode == AddItemsMode.SEARCH) {
-                OutlinedTextField(
-                    value = state.query,
-                    onValueChange = viewModel::onQueryChange,
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    placeholder = { Text(text = stringResource(R.string.library_add_items_search)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                AddItemsSearchFields(
+                    query = state.query,
+                    paste = state.paste,
+                    error = state.error,
+                    onQueryChange = viewModel::onQueryChange,
+                    onPasteChange = viewModel::onPasteChange,
+                    onPasteSubmit = viewModel::onPasteSubmit,
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = state.paste,
-                        onValueChange = viewModel::onPasteChange,
-                        placeholder = { Text(text = stringResource(R.string.library_add_items_paste)) },
-                        isError = state.error,
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = viewModel::onPasteSubmit) {
-                        Text(text = stringResource(R.string.library_add_items_paste_add))
-                    }
-                }
-                if (state.error) {
-                    Text(
-                        text = stringResource(R.string.library_add_items_error),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
             }
 
-            if (state.loading) {
-                CircularProgressIndicator(modifier = Modifier.padding(16.dp))
-            } else if (state.options.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.library_add_items_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = viewModel::onSelectAll) {
-                        Text(text = stringResource(R.string.library_add_items_select_all))
-                    }
-                    Text(
-                        text = stringResource(
-                            R.string.library_add_items_selected,
-                            state.selected.size.toString(),
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                LazyColumn(modifier = Modifier.heightIn(max = OPTIONS_MAX_HEIGHT)) {
-                    items(state.options, key = { it.ref.itemKey }) { option ->
-                        OptionRow(
-                            option = option,
-                            selected = option.ref.itemKey in state.selected,
-                            onToggle = { viewModel.onToggle(option.ref.itemKey) },
-                        )
-                    }
-                }
-            }
+            AddItemsOptionList(
+                loading = state.loading,
+                options = state.options,
+                selected = state.selected,
+                onSelectAll = viewModel::onSelectAll,
+                onToggle = viewModel::onToggle,
+            )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            AddItemsConfirmRow(canConfirm = state.canConfirm, onConfirm = viewModel::onConfirm)
+        }
+    }
+}
+
+@Composable
+private fun AddItemsHeader(state: AddItemsUiState) {
+    Text(
+        text = state.expandTitle
+            ?.takeIf { state.mode == AddItemsMode.EXPAND }
+            ?.let { stringResource(R.string.library_add_items_expand_title, it) }
+            ?: stringResource(R.string.library_add_items_title),
+        style = MaterialTheme.typography.titleMedium,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun AddItemsSearchFields(
+    query: String,
+    paste: String,
+    error: Boolean,
+    onQueryChange: (String) -> Unit,
+    onPasteChange: (String) -> Unit,
+    onPasteSubmit: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            placeholder = { Text(text = stringResource(R.string.library_add_items_search)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = paste,
+                onValueChange = onPasteChange,
+                placeholder = { Text(text = stringResource(R.string.library_add_items_paste)) },
+                isError = error,
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onPasteSubmit) {
+                Text(text = stringResource(R.string.library_add_items_paste_add))
+            }
+        }
+        if (error) {
+            Text(
+                text = stringResource(R.string.library_add_items_error),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddItemsOptionList(
+    loading: Boolean,
+    options: List<AddItemOption>,
+    selected: Set<String>,
+    onSelectAll: () -> Unit,
+    onToggle: (String) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.padding(16.dp))
+        } else if (options.isEmpty()) {
+            Text(
+                text = stringResource(R.string.library_add_items_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        } else {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.End,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
-                    onClick = viewModel::onConfirm,
-                    enabled = state.canConfirm,
-                ) {
-                    Text(text = stringResource(R.string.library_add_items_confirm))
+                TextButton(onClick = onSelectAll) {
+                    Text(text = stringResource(R.string.library_add_items_select_all))
+                }
+                Text(
+                    text = stringResource(
+                        R.string.library_add_items_selected,
+                        selected.size.toString(),
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            LazyColumn(modifier = Modifier.heightIn(max = OPTIONS_MAX_HEIGHT)) {
+                items(options, key = { it.ref.itemKey }) { option ->
+                    OptionRow(
+                        option = option,
+                        selected = option.ref.itemKey in selected,
+                        onToggle = { onToggle(option.ref.itemKey) },
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AddItemsConfirmRow(canConfirm: Boolean, onConfirm: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        TextButton(
+            onClick = onConfirm,
+            enabled = canConfirm,
+        ) {
+            Text(text = stringResource(R.string.library_add_items_confirm))
         }
     }
 }

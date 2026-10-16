@@ -242,21 +242,37 @@ class AddItemsViewModel @Inject constructor(
 /** Accepts a raw item key (`tv:1396:s2`) or a TMDB link. */
 internal fun parsePastedRef(raw: String): ListItemRef? {
     val text = raw.trim()
-    if (text.isEmpty()) return null
-    parseListItemKey(text)?.let { return it }
-    val tmdb = Regex("themoviedb\\.org/(movie|tv|person)/(\\d+)(?:/season/(\\d+))?(?:/episode/(\\d+))?")
-        .find(text) ?: return null
-    val id = tmdb.groupValues[2].toLongOrNull() ?: return null
-    val season = tmdb.groupValues[3].toIntOrNull()
-    val episode = tmdb.groupValues[4].toIntOrNull()
-    return when (tmdb.groupValues[1]) {
-        "movie" -> ListItemRef.Movie(id)
-        "person" -> ListItemRef.Person(id)
-        "tv" -> when {
-            episode != null && season != null -> ListItemRef.Episode(id, season, episode)
-            season != null -> ListItemRef.Season(id, season)
-            else -> ListItemRef.Series(id)
-        }
-        else -> null
+    return text
+        .takeIf { it.isNotEmpty() }
+        ?.let { parseListItemKey(it) ?: parseTmdbLink(it) }
+}
+
+private val TMDB_LINK =
+    Regex("themoviedb\\.org/(movie|tv|person)/(\\d+)(?:/season/(\\d+))?(?:/episode/(\\d+))?")
+
+/** Parses a `themoviedb.org/<kind>/<id>[/season/x][/episode/y]` URL. */
+private fun parseTmdbLink(text: String): ListItemRef? {
+    val tmdb = TMDB_LINK.find(text)
+    val id = tmdb?.groupValues?.get(2)?.toLongOrNull()
+    return if (tmdb == null || id == null) {
+        null
+    } else {
+        tmdbRef(
+            kind = tmdb.groupValues[1],
+            id = id,
+            season = tmdb.groupValues[3].toIntOrNull(),
+            episode = tmdb.groupValues[4].toIntOrNull(),
+        )
     }
+}
+
+private fun tmdbRef(kind: String, id: Long, season: Int?, episode: Int?): ListItemRef? = when (kind) {
+    "movie" -> ListItemRef.Movie(id)
+    "person" -> ListItemRef.Person(id)
+    "tv" -> when {
+        episode != null && season != null -> ListItemRef.Episode(id, season, episode)
+        season != null -> ListItemRef.Season(id, season)
+        else -> ListItemRef.Series(id)
+    }
+    else -> null
 }

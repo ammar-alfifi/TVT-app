@@ -124,30 +124,39 @@ data class ListItem(
 fun parseListItemKey(key: String): ListItemRef? {
     val parts = key.split(":")
     return when (parts.firstOrNull()) {
-        "movie" -> parts.getOrNull(1)?.toLongOrNull()?.let(ListItemRef::Movie)
-        "tv" -> when {
-            parts.size == 2 -> parts.getOrNull(1)?.toLongOrNull()?.let(ListItemRef::Series)
-            parts.size == 3 -> parts.getOrNull(1)?.toLongOrNull()?.let { showId ->
-                seasonNumber(parts[2])?.let { season -> ListItemRef.Season(showId, season) }
-            }
-            parts.size == 4 -> parts.getOrNull(1)?.toLongOrNull()?.let { showId ->
-                val season = seasonNumber(parts[2]) ?: return null
-                val episode = episodeNumber(parts[3]) ?: return null
-                ListItemRef.Episode(showId, season, episode)
-            }
-            else -> null
-        }
+        "movie" -> parts.toMovieRef()
+        "tv" -> parts.toTvRef()
         "person" -> parts.getOrNull(1)?.toLongOrNull()?.let(ListItemRef::Person)
-        "character" -> {
-            val personId = parts.getOrNull(1)?.toLongOrNull()
-            val workId = parts.getOrNull(2)?.toLongOrNull()
-            if (personId != null && workId != null) {
-                ListItemRef.Character(personId, workId, isMovie = parts.getOrNull(3) == "movie")
-            } else {
-                null
-            }
+        "character" -> parts.toCharacterRef()
+        else -> null
+    }
+}
+
+private fun List<String>.toMovieRef(): ListItemRef? =
+    getOrNull(1)?.toLongOrNull()?.let(ListItemRef::Movie)
+
+/** `tv:<showId>`, `tv:<showId>:s<n>` and `tv:<showId>:s<n>:e<m>`. */
+private fun List<String>.toTvRef(): ListItemRef? {
+    val showId = getOrNull(1)?.toLongOrNull()
+    return when (size) {
+        2 -> showId?.let(ListItemRef::Series)
+        3 -> showId?.let { id -> seasonNumber(this[2])?.let { ListItemRef.Season(id, it) } }
+        4 -> showId?.let { id ->
+            val season = seasonNumber(this[2])
+            val episode = episodeNumber(this[3])
+            if (season != null && episode != null) ListItemRef.Episode(id, season, episode) else null
         }
         else -> null
+    }
+}
+
+private fun List<String>.toCharacterRef(): ListItemRef? {
+    val personId = getOrNull(1)?.toLongOrNull()
+    val workId = getOrNull(2)?.toLongOrNull()
+    return if (personId != null && workId != null) {
+        ListItemRef.Character(personId, workId, isMovie = getOrNull(3) == "movie")
+    } else {
+        null
     }
 }
 

@@ -131,10 +131,10 @@ data class NotificationSettings(
     val weeklyDigestEnabled: Boolean = false,
 ) {
     /** Whether [type] should be delivered right now (master switch + per-type switch). */
-    fun isEnabled(type: NotificationType): Boolean {
-        if (!enabled) return false
-        if (type == NotificationType.WEEKLY_DIGEST) return weeklyDigestEnabled
-        return types[type] ?: true
+    fun isEnabled(type: NotificationType): Boolean = when {
+        !enabled -> false
+        type == NotificationType.WEEKLY_DIGEST -> weeklyDigestEnabled
+        else -> types[type] ?: true
     }
 
     /** True when [hour] (local 0–23) falls inside the quiet window. */

@@ -61,12 +61,11 @@ fun NotificationsRoute(
 
     LaunchedEffect(viewModel) {
         viewModel.checkResults.collect { posted ->
-            val message = when {
-                posted < 0 -> failedMessage
-                posted == 0 -> noneMessage
-                else -> context.getString(R.string.notifications_checked_some, posted)
-            }
-            snackbarHostState.showSnackbar(message)
+            snackbarHostState.showSnackbar(
+                checkResultMessage(posted, noneMessage, failedMessage) {
+                    context.getString(R.string.notifications_checked_some, it)
+                },
+            )
         }
     }
 
@@ -102,3 +101,15 @@ fun NotificationsRoute(
 }
 
 private const val MOVIE = "movie"
+
+/** Snackbar text for a manual check: `posted < 0` means the check failed. */
+private fun checkResultMessage(
+    posted: Int,
+    noneMessage: String,
+    failedMessage: String,
+    someMessage: (Int) -> String,
+): String = when {
+    posted < 0 -> failedMessage
+    posted == 0 -> noneMessage
+    else -> someMessage(posted)
+}

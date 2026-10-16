@@ -21,7 +21,14 @@ import com.alfifi.tvtracker.feature.library.CustomListDetailViewModel
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.launch
 
-/** Public entry point of the custom-list screen (drag reorder, remove, export, rename). */
+/**
+ * Public entry point of the custom-list screen (drag reorder, remove, export, rename).
+ *
+ * [addItemsViewModel] is acquired here as a composable default parameter (the rule-compliant way)
+ * and forwarded to [AddItemsSheet] on purpose: the route must call `onExpand` on that same instance
+ * before the sheet is composed, so both composables share the screen's ViewModel.
+ */
+@Suppress("ViewModelForwarding")
 @Composable
 fun CustomListDetailRoute(
     listId: Long,
@@ -31,6 +38,7 @@ fun CustomListDetailRoute(
     onEdit: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: CustomListDetailViewModel = hiltViewModel(),
+    addItemsViewModel: AddItemsViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(listId) { viewModel.load(listId) }
 
@@ -39,7 +47,6 @@ fun CustomListDetailRoute(
     val scope = rememberCoroutineScope()
     val copiedMessage = stringResource(R.string.library_export_copied)
 
-    val addItemsViewModel: AddItemsViewModel = hiltViewModel()
     var addItemsOpen by rememberSaveable { mutableStateOf(false) }
 
     CustomListDetailContent(

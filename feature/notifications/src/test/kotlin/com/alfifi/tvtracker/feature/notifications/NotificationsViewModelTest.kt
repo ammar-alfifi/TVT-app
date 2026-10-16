@@ -3,8 +3,8 @@ package com.alfifi.tvtracker.feature.notifications
 import app.cash.turbine.test
 import com.alfifi.tvtracker.core.domain.model.AppNotification
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.domain.model.NotificationPriority
 import com.alfifi.tvtracker.core.domain.model.NotificationAction
+import com.alfifi.tvtracker.core.domain.model.NotificationPriority
 import com.alfifi.tvtracker.core.domain.model.NotificationSettings
 import com.alfifi.tvtracker.core.domain.model.NotificationSubscription
 import com.alfifi.tvtracker.core.domain.model.NotificationType

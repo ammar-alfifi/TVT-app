@@ -99,7 +99,6 @@ private fun RatingBadgeFor(media: MediaSummary, modifier: Modifier = Modifier) {
             rating = imdb,
             label = stringResource(R.string.rating_label_imdb),
             emphasized = true,
-            contentDescription = stringResource(R.string.rating_source_imdb),
             modifier = modifier,
         )
 
@@ -108,7 +107,6 @@ private fun RatingBadgeFor(media: MediaSummary, modifier: Modifier = Modifier) {
                 rating = tmdb,
                 label = stringResource(R.string.rating_label_tmdb),
                 emphasized = false,
-                contentDescription = stringResource(R.string.rating_source_tmdb),
                 modifier = modifier,
             )
         }
@@ -141,7 +139,6 @@ private fun RatingBadge(
     rating: Double,
     label: String,
     emphasized: Boolean,
-    contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
     Surface(

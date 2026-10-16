@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -82,8 +82,14 @@ import com.alfifi.tvtracker.feature.profile.ProfileUiState
 import com.alfifi.tvtracker.feature.profile.R
 import java.util.Locale
 
-/** The account screen: hero header, live counters, the web's tab set and their grids. */
-@Suppress("LongParameterList")
+/**
+ * The account screen: hero header, live counters, the web's tab set and their grids.
+ *
+ * `onTabSelect`/`onSortSelect`/`onListClick` belong to the tabbed contract kept for reuse
+ * ([ProfileTabRow]/[ProfileTabContent]); the identity-first layout renders the dashboard only, so
+ * they stay part of the screen's signature (and its callers) even though this body does not use them.
+ */
+@Suppress("LongParameterList", "UnusedParameter")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProfileContent(
@@ -399,7 +405,11 @@ private fun QuickLinksCard(onOpenLibrary: () -> Unit, modifier: Modifier = Modif
     ProfileCard(titleRes = R.string.profile_quick_links, modifier = modifier) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QuickLink(labelRes = R.string.profile_quick_rated, onClick = onOpenLibrary, modifier = Modifier.weight(1f))
-            QuickLink(labelRes = R.string.profile_quick_watchlist, onClick = onOpenLibrary, modifier = Modifier.weight(1f))
+            QuickLink(
+                labelRes = R.string.profile_quick_watchlist,
+                onClick = onOpenLibrary,
+                modifier = Modifier.weight(1f),
+            )
             QuickLink(labelRes = R.string.profile_quick_lists, onClick = onOpenLibrary, modifier = Modifier.weight(1f))
         }
     }
