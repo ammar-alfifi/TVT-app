@@ -11,6 +11,7 @@ import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
+import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
@@ -115,6 +116,28 @@ class BrowseRemoteMediatorTest {
             .isEqualTo(RemoteMediator.InitializeAction.SKIP_INITIAL_REFRESH)
     }
 
+    @Test
+    fun `trending fetches the Saudi popularity discover feed`() = runTest {
+        val trending = BrowseRemoteMediator(
+            filters = BrowseFilters(kind = MediaKind.SERIES, mode = BrowseMode.TRENDING),
+            tmdbApi = api,
+            browseDao = browseDao,
+            remoteKeyDao = remoteKeyDao,
+            transactionRunner = TransactionRunner { block -> block() },
+            ratingsRepository = FakeRatingsRepository(),
+        )
+        api.pages[1] = page(page = 1, totalPages = 1, count = 1)
+
+        trending.load(LoadType.REFRESH, state())
+
+        val request = api.discoverRequests.single()
+        assertThat(request.kind).isEqualTo("tv")
+        assertThat(request.sortBy).isEqualTo("popularity.desc")
+        assertThat(request.watchRegion).isEqualTo("SA")
+        assertThat(request.withGenres).isNull()
+        assertThat(request.providers).isNull()
+    }
+
     private fun state(): PagingState<Int, BrowseItemEntity> =
         PagingState(pages = emptyList(), anchorPosition = null, config = PagingConfig(20), leadingPlaceholderCount = 0)
 
@@ -136,7 +159,6 @@ class BrowseRemoteMediatorTest {
         posterPath = null,
         backdropPath = null,
         overview = null,
-        voteAverage = null,
         releaseDate = null,
         fetchedAt = 0,
     )
@@ -192,6 +214,7 @@ private class FakeTmdbApi : TmdbApi {
 
     val pages = mutableMapOf<Int, TmdbPagedResponse>()
     val calls = mutableListOf<Int>()
+    val discoverRequests = mutableListOf<DiscoverRequest>()
     var failure: Throwable? = null
 
     private fun respond(page: Int): TmdbPagedResponse {
@@ -199,12 +222,6 @@ private class FakeTmdbApi : TmdbApi {
         calls += page
         return pages[page] ?: TmdbPagedResponse(page = page, results = emptyList(), totalPages = page)
     }
-
-    override suspend fun trendingMovies(language: String, page: Int) = respond(page)
-
-    override suspend fun trendingSeries(language: String, page: Int) = respond(page)
-
-    override suspend fun trendingAll(language: String, page: Int) = respond(page)
 
     override suspend fun show(id: Long, language: String, appendToResponse: String): TmdbShowResponse =
         error("show not stubbed")
@@ -223,13 +240,15 @@ private class FakeTmdbApi : TmdbApi {
         sortBy: String,
         withGenres: String?,
         withoutGenres: String?,
-        minVotes: Int?,
         providers: String?,
         watchRegion: String?,
         monetization: String?,
         releaseYear: Int?,
         airYear: Int?,
-    ) = respond(page)
+    ): TmdbPagedResponse {
+        discoverRequests += DiscoverRequest(kind, sortBy, watchRegion, withGenres, providers)
+        return respond(page)
+    }
 
     override suspend fun genres(kind: String, language: String): TmdbGenreListResponse =
         TmdbGenreListResponse()
@@ -273,3 +292,11 @@ private class FakeTmdbApi : TmdbApi {
         id: Long,
     ): TmdbTitleWatchProvidersResponse = TmdbTitleWatchProvidersResponse()
 }
+
+private data class DiscoverRequest(
+    val kind: String,
+    val sortBy: String,
+    val watchRegion: String?,
+    val withGenres: String?,
+    val providers: String?,
+)

@@ -110,7 +110,6 @@ class DetailsViewModelTest {
             stillPath = null,
             airDate = null,
             runtime = null,
-            voteAverage = null,
         )
         viewModel.onToggleEpisodeWatch(episode)
 
@@ -217,8 +216,6 @@ class DetailsViewModelTest {
         overview = null,
         posterPath = null,
         backdropPath = null,
-        voteAverage = 8.7,
-        voteCount = 100,
         releaseDate = "1994-09-23",
         runtime = 142,
         status = "Released",
@@ -319,7 +316,6 @@ private class FakeDetailsRepository : DetailsRepository {
                     stillPath = null,
                     airDate = null,
                     runtime = null,
-                    voteAverage = null,
                 )
             },
         )

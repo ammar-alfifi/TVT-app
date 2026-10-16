@@ -56,8 +56,6 @@ fun CachedDetailsPayload.toDomain(mediaType: String): MediaDetails = MediaDetail
     overview = details.overview?.takeIf { it.isNotBlank() },
     posterPath = details.posterPath,
     backdropPath = details.backdropPath,
-    voteAverage = details.voteAverage,
-    voteCount = details.voteCount,
     releaseDate = (details.releaseDate ?: details.firstAirDate)?.takeIf { it.isNotBlank() },
     runtime = details.runtime ?: details.episodeRunTime.firstOrNull(),
     status = details.status,
@@ -105,7 +103,6 @@ private fun TmdbEpisodeDto.toDomain(): EpisodeItem = EpisodeItem(
     stillPath = stillPath,
     airDate = airDate?.takeIf { it.isNotBlank() },
     runtime = runtime,
-    voteAverage = voteAverage,
 )
 
 private fun TmdbExternalIdsDto.toDomain(): ExternalIds = ExternalIds(

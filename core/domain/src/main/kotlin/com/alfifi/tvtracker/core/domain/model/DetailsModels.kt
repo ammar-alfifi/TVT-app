@@ -80,7 +80,6 @@ data class EpisodeItem(
     val stillPath: String?,
     val airDate: String?,
     val runtime: Int?,
-    val voteAverage: Double?,
 )
 
 /** A season with its episode list (fetched lazily when a season tab is opened). */
@@ -105,8 +104,6 @@ data class MediaDetails(
     val overview: String?,
     val posterPath: String?,
     val backdropPath: String?,
-    val voteAverage: Double?,
-    val voteCount: Int?,
     val releaseDate: String?,
     val runtime: Int?,
     val status: String?,

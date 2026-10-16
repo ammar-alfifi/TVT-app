@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.data.di.ApplicationScope
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
+import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
 import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
 import com.alfifi.tvtracker.core.database.entity.ImdbRatingEntity
@@ -44,8 +45,8 @@ import javax.inject.Singleton
  *    the episode ids already cached for the season.
  *
  * Everything is best-effort: a transient failure never wipes a rating we already hold, a failed or
- * missing stats-store answer simply hands the id to the chain above, and the TMDB score stays a
- * separately-stored last resort only consulted when every IMDb source misses.
+ * missing stats-store answer simply hands the id to the chain above, and a title no IMDb source can
+ * score is left un-enriched rather than labelled with a TMDB score.
  */
 @Singleton
 @Suppress("TooManyFunctions") // one small helper per pipeline stage keeps the repository readable.
@@ -83,34 +84,24 @@ class RatingsRepositoryImpl @Inject constructor(
         val byRef = items.associateBy { MediaRef(it.mediaType, it.mediaId) }
         val values = runCatching { resolve(byRef.keys.toList()) }.getOrDefault(emptyMap())
         values.forEach { (ref, value) ->
-            val item = byRef[ref] ?: return@forEach
-            when {
-                value != null -> runCatching {
-                    ratingsDao.updateBrowseRating(
-                        label = label,
-                        mediaId = ref.mediaId,
-                        mediaType = ref.mediaType,
-                        rating = value.value,
-                        source = value.source.raw,
-                    )
-                }
-
-                // Every IMDb source missed: label the row as the distinguished TMDB fallback, but
-                // never overwrite a real IMDb snapshot, and never store TMDB's value as imdbRating.
-                item.voteAverage != null && item.imdbRating == null -> runCatching {
-                    ratingsDao.updateBrowseRating(
-                        label = label,
-                        mediaId = ref.mediaId,
-                        mediaType = ref.mediaType,
-                        rating = null,
-                        source = RatingSource.TMDB.raw,
-                    )
-                }
-
-                else -> Unit
+            // A null only means "no IMDb source answered now": never touch the row, so an existing
+            // snapshot is never wiped.
+            if (value == null) return@forEach
+            runCatching {
+                ratingsDao.updateBrowseRating(
+                    label = label,
+                    mediaId = ref.mediaId,
+                    mediaType = ref.mediaType,
+                    rating = value.value,
+                    votes = value.votes,
+                    source = value.source.raw,
+                )
             }
         }
-        if (isRatingSorted(label)) runCatching { resortByRating(label) }
+        when {
+            isRatingSorted(label) -> runCatching { resortByRating(label) }
+            isVotesSorted(label) -> runCatching { resortByVotes(label) }
+        }
     }
 
     override suspend fun enrichLibrary(entries: List<LibraryEntry>) {
@@ -602,14 +593,28 @@ class RatingsRepositoryImpl @Inject constructor(
     private fun ImdbRatingEntity.toRatingValue(): RatingValue =
         RatingValue(rating, votes, RatingSource.IMDB)
 
+    /** "Top rated": IMDb score first, then the provider's original position. */
     private suspend fun resortByRating(label: String) {
         val items = ratingsDao.browseItems(label)
         if (items.isEmpty()) return
         val sorted = items.sortedWith(
-            compareByDescending<com.alfifi.tvtracker.core.database.entity.BrowseItemEntity> {
-                it.imdbRating ?: it.voteAverage ?: -1.0
-            }.thenBy { it.orderIndex },
+            compareByDescending<BrowseItemEntity> { it.imdbRating ?: -1.0 }.thenBy { it.orderIndex },
         )
+        reorder(label, sorted)
+    }
+
+    /** "Most popular": IMDb vote count first, then the provider's original position. */
+    private suspend fun resortByVotes(label: String) {
+        val items = ratingsDao.browseItems(label)
+        if (items.isEmpty()) return
+        val sorted = items.sortedWith(
+            compareByDescending<BrowseItemEntity> { it.imdbVotes ?: -1 }.thenBy { it.orderIndex },
+        )
+        reorder(label, sorted)
+    }
+
+    /** Writes back only the rows whose position actually changed, in a single transaction. */
+    private suspend fun reorder(label: String, sorted: List<BrowseItemEntity>) {
         val moved = sorted.mapIndexedNotNull { index, item ->
             if (item.orderIndex != index) item to index else null
         }
@@ -623,6 +628,8 @@ class RatingsRepositoryImpl @Inject constructor(
     }
 
     private fun isRatingSorted(label: String): Boolean = label.contains(RATING_SORT_MARKER)
+
+    private fun isVotesSorted(label: String): Boolean = label.contains(POPULARITY_SORT_MARKER)
 
     private data class MediaRef(val mediaType: String, val mediaId: Long)
 
@@ -646,7 +653,12 @@ class RatingsRepositoryImpl @Inject constructor(
         const val NEGATIVE_ID_TTL_MILLIS = 24L * 60 * 60 * 1000
 
         const val RATING_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
-        const val RATING_SORT_MARKER = "sort=vote_average.desc"
+
+        /** Label fragment of a rating-sorted feed (`BrowseFilters.label` uses the enum name). */
+        const val RATING_SORT_MARKER = "sort=RATING"
+
+        /** Label fragment of a most-popular feed, re-ordered locally by IMDb vote count. */
+        const val POPULARITY_SORT_MARKER = "sort=POPULARITY"
 
         /** The stats store accepts at most fifty ids per `/titles` request. */
         const val MAX_DB_BATCH = 50

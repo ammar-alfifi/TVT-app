@@ -36,9 +36,6 @@ object NotificationRules {
     /** At most two passive-watched alerts per day (the web's daily counter). */
     const val MAX_PASSIVE_PER_DAY: Int = 2
 
-    /** Trending candidates must beat this popularity (the web's `popularity > 10`). */
-    const val MIN_TRENDING_POPULARITY: Double = 10.0
-
     private const val HOURS_PER_DAY = 24
     private const val MILLIS_PER_HOUR = 3_600_000.0
     private const val DAYS_UP_TO_TEN = 10

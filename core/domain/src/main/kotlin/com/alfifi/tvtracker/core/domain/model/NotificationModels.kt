@@ -196,8 +196,6 @@ data class DiscoverSnapshot(
     val mediaType: String,
     val title: String,
     val posterPath: String?,
-    val popularity: Double = 0.0,
-    val voteCount: Int = 0,
     val releaseDate: String? = null,
 )
 

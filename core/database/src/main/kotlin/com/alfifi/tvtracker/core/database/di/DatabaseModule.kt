@@ -17,6 +17,7 @@ import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
 import com.alfifi.tvtracker.core.database.dao.SubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_10_11
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -37,7 +38,7 @@ object DatabaseModule {
         context,
         TvDatabase::class.java,
         DB_NAME,
-    ).fallbackToDestructiveMigration().build()
+    ).addMigrations(MIGRATION_10_11).fallbackToDestructiveMigration().build()
 
     @Provides
     @Singleton

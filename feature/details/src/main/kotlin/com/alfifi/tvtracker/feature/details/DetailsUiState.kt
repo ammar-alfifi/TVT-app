@@ -60,7 +60,6 @@ internal fun MediaDetails.toSummary(): MediaSummary = MediaSummary(
     posterPath = posterPath,
     backdropPath = backdropPath,
     overview = overview,
-    voteAverage = voteAverage,
     releaseDate = releaseDate,
     imdbRating = imdbRating?.rating,
     ratingSource = imdbRating?.let { RatingSource.IMDB },

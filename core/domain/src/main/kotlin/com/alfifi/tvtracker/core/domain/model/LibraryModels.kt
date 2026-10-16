@@ -37,7 +37,6 @@ data class LibraryEntry(
         posterPath = posterPath,
         backdropPath = backdropPath,
         overview = null,
-        voteAverage = null,
         releaseDate = null,
         imdbRating = imdbRating,
         ratingSource = ratingSource,

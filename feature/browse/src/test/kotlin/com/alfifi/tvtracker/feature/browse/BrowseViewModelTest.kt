@@ -88,7 +88,7 @@ class BrowseViewModelTest {
     @Test
     fun `applying filters updates state and persists them`() = runTest(testDispatcher) {
         val viewModel = viewModel()
-        val updated = BrowseFilters(year = 2024, minVotes = 500)
+        val updated = BrowseFilters(year = 2024, minImdbVotes = 500)
 
         viewModel.onFiltersApplied(updated)
 

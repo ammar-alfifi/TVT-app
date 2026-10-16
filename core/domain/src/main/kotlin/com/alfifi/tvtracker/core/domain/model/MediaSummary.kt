@@ -9,11 +9,12 @@ data class MediaSummary(
     val posterPath: String?,
     val backdropPath: String?,
     val overview: String?,
-    val voteAverage: Double?,
     val releaseDate: String?,
     /** IMDb rating snapshot when known (see MODIFICATIONS §1); drives the primary badge. */
     val imdbRating: Double? = null,
-    /** Source actually shown by the card badge; null falls back to TMDB's [voteAverage]. */
+    /** Number of IMDb votes behind [imdbRating] when known; drives the "most popular" ordering. */
+    val imdbVotes: Int? = null,
+    /** Source actually shown by the card badge; null when no IMDb snapshot is known yet. */
     val ratingSource: RatingSource? = null,
     /** TMDB adult flag, used by the adult-content filter (MODIFICATIONS §5.3). */
     val isAdult: Boolean = false,

@@ -35,8 +35,8 @@ import java.util.Locale
  * Used across browse/library/detail grids per BUILD_PLAN §6.4. [onLongClick] opens the quick
  * "add to list" sheet on browse grids.
  *
- * The rating badge shows the IMDb score when known, otherwise the TMDB score — and always names the
- * source so the two are never confused (MODIFICATIONS §1).
+ * The rating badge shows the IMDb score when known, and nothing at all when it is not — every
+ * community statistic in the app is IMDb-sourced (MODIFICATIONS §1).
  */
 @Suppress("MagicNumber") // internal rating formatting threshold
 @Composable
@@ -90,26 +90,16 @@ fun TvMediaPosterCard(
     }
 }
 
-/** IMDb first, TMDB (source-labelled) as the distinguished fallback. */
+/** The IMDb badge when known; no badge at all when it is not. */
 @Composable
 private fun RatingBadgeFor(media: MediaSummary, modifier: Modifier = Modifier) {
-    val imdb = media.imdbRating
-    when {
-        imdb != null -> RatingBadge(
+    media.imdbRating?.let { imdb ->
+        RatingBadge(
             rating = imdb,
             label = stringResource(R.string.rating_label_imdb),
             emphasized = true,
             modifier = modifier,
         )
-
-        else -> media.voteAverage?.takeIf { it > 0.0 }?.let { tmdb ->
-            RatingBadge(
-                rating = tmdb,
-                label = stringResource(R.string.rating_label_tmdb),
-                emphasized = false,
-                modifier = modifier,
-            )
-        }
     }
 }
 
@@ -126,7 +116,7 @@ private fun TvMediaPosterCardPreview() {
                 posterPath = null,
                 backdropPath = null,
                 overview = null,
-                voteAverage = 7.8,
+                imdbRating = 7.8,
                 releaseDate = "2026-07-31",
             ),
             onClick = {},

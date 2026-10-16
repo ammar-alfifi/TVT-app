@@ -159,6 +159,5 @@ private fun AppNotification.toSummary(mediaId: Long, mediaType: String): MediaSu
     posterPath = posterPath,
     backdropPath = null,
     overview = null,
-    voteAverage = null,
     releaseDate = null,
 )

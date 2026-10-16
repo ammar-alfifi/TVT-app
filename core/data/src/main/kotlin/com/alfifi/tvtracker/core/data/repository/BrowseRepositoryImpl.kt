@@ -4,11 +4,13 @@ import androidx.paging.ExperimentalPagingApi
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import androidx.paging.filter
 import androidx.paging.map
 import com.alfifi.tvtracker.core.data.mapper.toDomain
 import com.alfifi.tvtracker.core.data.mapper.toPersonSummary
 import com.alfifi.tvtracker.core.data.mapper.toSummary
 import com.alfifi.tvtracker.core.database.dao.BrowseDao
+import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.Genre
@@ -38,6 +40,7 @@ class BrowseRepositoryImpl @Inject constructor(
     private val tmdbApi: TmdbApi,
     private val browseDao: BrowseDao,
     private val remoteKeyDao: RemoteKeyDao,
+    private val ratingsDao: RatingsDao,
     private val transactionRunner: TransactionRunner,
     private val apiCache: ApiCacheStore,
     private val json: Json,
@@ -63,7 +66,14 @@ class BrowseRepositoryImpl @Inject constructor(
             ),
             remoteMediator = mediator,
             pagingSourceFactory = { browseDao.pagingSource(filters.label) },
-        ).flow.map { paging -> paging.map { entity -> entity.toSummary() } }
+        ).flow.map { paging ->
+            paging.map { entity -> entity.toSummary() }
+                // Hide rows we already know carry too few IMDb votes; un-enriched rows stay visible.
+                .filter { summary ->
+                    val votes = summary.imdbVotes
+                    votes == null || votes >= filters.minImdbVotes
+                }
+        }
     }
 
     override suspend fun refresh(filters: BrowseFilters) {
@@ -124,13 +134,19 @@ class BrowseRepositoryImpl @Inject constructor(
 
     override suspend fun personDetail(personId: Long, language: String): PersonDetail {
         val response = tmdbApi.person(personId = personId, language = language)
-        val credits = (response.combinedCredits?.cast.orEmpty() + response.combinedCredits?.crew.orEmpty())
+        val summaries = (response.combinedCredits?.cast.orEmpty() + response.combinedCredits?.crew.orEmpty())
             .filter { it.id != personId }
             .filterNot { it.adult == true }
             .distinctBy { it.mediaType.orEmpty() + it.id }
-            .sortedByDescending { it.popularity ?: 0.0 }
-            .take(MAX_CREDITS)
             .map { it.toSummary(fallbackMediaType = null) }
+        // Most-watched works first (IMDb vote count when the local cache knows it), then newest.
+        val votes = summaries.associateWith { cachedImdbVotes(it.mediaType, it.mediaId) }
+        val credits = summaries
+            .sortedWith(
+                compareByDescending<MediaSummary> { votes[it] ?: -1 }
+                    .thenByDescending { it.releaseDate ?: "" },
+            )
+            .take(MAX_CREDITS)
         return PersonDetail(
             person = PersonSummary(
                 id = response.id,
@@ -147,6 +163,12 @@ class BrowseRepositoryImpl @Inject constructor(
 
     private suspend fun cache(key: String, payload: String) {
         apiCache.put(key = key, payload = payload, ttlMillis = META_TTL_MILLIS)
+    }
+
+    /** IMDb vote count already cached for a title, or null when we have not learned it yet. */
+    private suspend fun cachedImdbVotes(mediaType: String, mediaId: Long): Int? {
+        val imdbId = ratingsDao.externalIdOf(mediaId, mediaType)?.imdbId ?: return null
+        return ratingsDao.ratingOf(imdbId)?.votes
     }
 
     private companion object {

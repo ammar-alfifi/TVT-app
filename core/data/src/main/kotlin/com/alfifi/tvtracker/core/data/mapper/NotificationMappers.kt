@@ -113,8 +113,6 @@ internal fun TmdbMediaDto.toDiscoverSnapshot(fallbackType: String): DiscoverSnap
         mediaType = mediaType?.takeIf { it == MOVIE || it == TV } ?: fallbackType,
         title = title ?: name.orEmpty(),
         posterPath = posterPath,
-        popularity = popularity ?: 0.0,
-        voteCount = voteCount ?: 0,
         releaseDate = releaseDate ?: firstAirDate,
     )
 

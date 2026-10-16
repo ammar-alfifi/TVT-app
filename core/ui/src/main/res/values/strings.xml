@@ -23,7 +23,5 @@
 
     <!-- Ratings -->
     <string name="rating_source_imdb">تقييم IMDb</string>
-    <string name="rating_source_tmdb">تقييم TMDB</string>
     <string name="rating_label_imdb">IMDb</string>
-    <string name="rating_label_tmdb">TMDB</string>
 </resources>

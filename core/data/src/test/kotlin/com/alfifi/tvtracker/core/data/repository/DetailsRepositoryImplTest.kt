@@ -224,7 +224,6 @@ class DetailsRepositoryImplTest {
         posterPath = null,
         backdropPath = null,
         overview = null,
-        voteAverage = 8.7,
         releaseDate = "1994-09-23",
     )
 
@@ -267,15 +266,6 @@ private class StubTmdbApi : TmdbApi {
         id: Long,
     ): TmdbTitleWatchProvidersResponse = providers
 
-    override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
-
-    override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
-
-    override suspend fun trendingAll(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
-
     override suspend fun show(id: Long, language: String, appendToResponse: String): TmdbShowResponse =
         error("show not stubbed")
 
@@ -293,7 +283,6 @@ private class StubTmdbApi : TmdbApi {
         sortBy: String,
         withGenres: String?,
         withoutGenres: String?,
-        minVotes: Int?,
         providers: String?,
         watchRegion: String?,
         monetization: String?,

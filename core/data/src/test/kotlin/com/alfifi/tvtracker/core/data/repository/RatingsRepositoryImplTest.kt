@@ -5,8 +5,10 @@ import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
 import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
 import com.alfifi.tvtracker.core.database.entity.ImdbRatingEntity
+import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatingSource
+import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.network.api.CinemetaApi
 import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
@@ -48,8 +50,8 @@ import java.time.ZoneOffset
 /**
  * Locks in the IMDb-first source chains (`docs/IMDB_RATINGS_SOURCES.md` §10): bulk probes the shards
  * first, the individual path probes the folder and Cinemeta concurrently with the folder winning on
- * accuracy, TMDB is stored only when every IMDb source
- * misses, and a transient failure never wipes a rating we already hold.
+ * accuracy, an un-scoreable title is left un-enriched rather than labelled with a TMDB score, and a
+ * transient failure never wipes a rating we already hold.
  */
 class RatingsRepositoryImplTest {
 
@@ -116,16 +118,14 @@ class RatingsRepositoryImplTest {
     }
 
     @Test
-    fun `every imdb source missing records the TMDB fallback without storing a TMDB score as IMDb`() = runTest {
+    fun `every imdb source missing leaves the row untouched`() = runTest {
         tmdbApi.imdbId = IMDB_ID
         shardApi.shards["61"] = emptyMap()
         imdbRatingApi.ratings[IMDB_ID] = ImdbRatingResponse(error = "not found")
 
         repository().enrichBrowse(LABEL, listOf(summary()))
 
-        val update = ratingsDao.browseUpdates.single()
-        assertThat(update.rating).isNull()
-        assertThat(update.source).isEqualTo(RatingSource.TMDB.raw)
+        assertThat(ratingsDao.browseUpdates).isEmpty()
     }
 
     @Test
@@ -209,7 +209,7 @@ class RatingsRepositoryImplTest {
 
         assertThat(ratingsDao.ratingOf(IMDB_ID)).isNull()
         assertThat(cinemetaApi.calls).isEqualTo(0)
-        assertThat(ratingsDao.browseUpdates.single().source).isEqualTo(RatingSource.TMDB.raw)
+        assertThat(ratingsDao.browseUpdates).isEmpty()
     }
 
     @Test
@@ -228,6 +228,58 @@ class RatingsRepositoryImplTest {
 
         assertThat(dbApi.batches.map { it.size }).containsExactly(50, 10).inOrder()
         assertThat(ratingsDao.browseUpdates).hasSize(60)
+    }
+
+    @Test
+    fun `bulk enrichment stores the IMDb vote count on the browse row`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        shardApi.shards["61"] = mapOf(IMDB_ID to listOf(9.3, 100.0))
+
+        repository().enrichBrowse(LABEL, listOf(summary()))
+
+        assertThat(ratingsDao.browseUpdates.single().votes).isEqualTo(100)
+    }
+
+    @Test
+    fun `a popularity-sorted feed is re-ordered by IMDb vote count`() = runTest {
+        dbApi.fail = false
+        tmdbApi.imdbIdsById[1L] = "tt0000001"
+        tmdbApi.imdbIdsById[2L] = "tt0000002"
+        dbApi.ratings["tt0000001"] = dbItem("tt0000001", rating = 8.0, votes = 10, ttl = 2_592_000L)
+        dbApi.ratings["tt0000002"] = dbItem("tt0000002", rating = 8.0, votes = 500, ttl = 2_592_000L)
+        ratingsDao.seedBrowse(
+            browseRow(POPULARITY_LABEL, orderIndex = 0, mediaId = 1),
+            browseRow(POPULARITY_LABEL, orderIndex = 1, mediaId = 2),
+        )
+
+        repository().enrichBrowse(
+            POPULARITY_LABEL,
+            listOf(summary(mediaId = 1), summary(mediaId = 2)),
+        )
+
+        // The 500-vote title jumps ahead of the 10-vote one.
+        assertThat(ratingsDao.browseOrderUpdates.map { it.first }).containsExactly(2L, 1L).inOrder()
+        assertThat(ratingsDao.browseOrderUpdates.map { it.third }).containsExactly(0, 1).inOrder()
+    }
+
+    @Test
+    fun `a rating-sorted feed is re-ordered by IMDb score`() = runTest {
+        dbApi.fail = false
+        tmdbApi.imdbIdsById[1L] = "tt0000001"
+        tmdbApi.imdbIdsById[2L] = "tt0000002"
+        dbApi.ratings["tt0000001"] = dbItem("tt0000001", rating = 6.0, votes = 10, ttl = 2_592_000L)
+        dbApi.ratings["tt0000002"] = dbItem("tt0000002", rating = 9.5, votes = 10, ttl = 2_592_000L)
+        ratingsDao.seedBrowse(
+            browseRow(RATING_LABEL, orderIndex = 0, mediaId = 1),
+            browseRow(RATING_LABEL, orderIndex = 1, mediaId = 2),
+        )
+
+        repository().enrichBrowse(
+            RATING_LABEL,
+            listOf(summary(mediaId = 1), summary(mediaId = 2)),
+        )
+
+        assertThat(ratingsDao.browseOrderUpdates.map { it.first }).containsExactly(2L, 1L).inOrder()
     }
 
     // ── Individual (details) ──────────────────────────────────────────────────
@@ -526,9 +578,21 @@ class RatingsRepositoryImplTest {
         posterPath = null,
         backdropPath = null,
         overview = null,
-        voteAverage = 8.7,
         releaseDate = "1994-09-23",
         imdbRating = imdbRating,
+    )
+
+    private fun browseRow(label: String, orderIndex: Int, mediaId: Long) = BrowseItemEntity(
+        label = label,
+        orderIndex = orderIndex,
+        mediaId = mediaId,
+        mediaType = MOVIE,
+        title = "Title $mediaId",
+        posterPath = null,
+        backdropPath = null,
+        overview = null,
+        releaseDate = null,
+        fetchedAt = 0,
     )
 
     /** A stats-store item as `/api/db/v1` returns it, for stubbing [StubDbApi.ratings]. */
@@ -566,11 +630,13 @@ class RatingsRepositoryImplTest {
         ttl = ttl,
     )
 
-    private data class BrowseUpdate(val rating: Double?, val source: String?)
+    private data class BrowseUpdate(val rating: Double?, val votes: Int?, val source: String?)
 
     private class FakeRatingsDao : RatingsDao {
 
         val browseUpdates = mutableListOf<BrowseUpdate>()
+        val browseOrderUpdates = mutableListOf<Triple<Long, String, Int>>()
+        private val browseRows = mutableListOf<BrowseItemEntity>()
         private val ratings = mutableMapOf<String, ImdbRatingEntity>()
         private val externalIds = mutableMapOf<String, ExternalIdEntity>()
         private val episodeCache = mutableMapOf<Triple<String, Int, Int>, EpisodeRatingEntity>()
@@ -578,6 +644,11 @@ class RatingsRepositoryImplTest {
         /** Pre-populates the cache, as an earlier app version or the folder would have. */
         fun seed(entity: ImdbRatingEntity) {
             ratings[entity.imdbId] = entity
+        }
+
+        /** Pre-populates cached browse rows, as the mediator would have. */
+        fun seedBrowse(vararg rows: BrowseItemEntity) {
+            browseRows += rows
         }
 
         override suspend fun ratingOf(imdbId: String): ImdbRatingEntity? = ratings[imdbId]
@@ -608,19 +679,37 @@ class RatingsRepositoryImplTest {
             mediaId: Long,
             mediaType: String,
             rating: Double?,
+            votes: Int?,
             source: String?,
         ) {
-            browseUpdates += BrowseUpdate(rating, source)
+            browseUpdates += BrowseUpdate(rating, votes, source)
+            browseRows.replaceAll { row ->
+                if (row.label == label && row.mediaId == mediaId && row.mediaType == mediaType) {
+                    row.copy(imdbRating = rating, imdbVotes = votes, ratingSource = source)
+                } else {
+                    row
+                }
+            }
         }
 
-        override suspend fun browseItems(label: String): List<BrowseItemEntity> = emptyList()
+        override suspend fun browseItems(label: String): List<BrowseItemEntity> =
+            browseRows.filter { it.label == label }.sortedBy { it.orderIndex }
 
         override suspend fun updateBrowseOrder(
             label: String,
             mediaId: Long,
             mediaType: String,
             orderIndex: Int,
-        ) = Unit
+        ) {
+            browseOrderUpdates += Triple(mediaId, mediaType, orderIndex)
+            browseRows.replaceAll { row ->
+                if (row.label == label && row.mediaId == mediaId && row.mediaType == mediaType) {
+                    row.copy(orderIndex = orderIndex)
+                } else {
+                    row
+                }
+            }
+        }
 
         override suspend fun updateUserMediaRating(
             mediaId: Long,
@@ -743,15 +832,6 @@ class RatingsRepositoryImplTest {
             id: Long,
         ): TmdbTitleWatchProvidersResponse = error("providers not stubbed")
 
-        override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
-            error("not stubbed")
-
-        override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
-            error("not stubbed")
-
-        override suspend fun trendingAll(language: String, page: Int): TmdbPagedResponse =
-            error("not stubbed")
-
         override suspend fun show(
             id: Long,
             language: String,
@@ -772,7 +852,6 @@ class RatingsRepositoryImplTest {
             sortBy: String,
             withGenres: String?,
             withoutGenres: String?,
-            minVotes: Int?,
             providers: String?,
             watchRegion: String?,
             monetization: String?,
@@ -811,5 +890,7 @@ class RatingsRepositoryImplTest {
         const val NOW = 10_000_000L
         const val VERSION = 1_000L
         const val RATING_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
+        val POPULARITY_LABEL = BrowseFilters().label
+        val RATING_LABEL = BrowseFilters(sort = SortOption.RATING).label
     }
 }

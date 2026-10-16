@@ -236,7 +236,6 @@ class ProfileRepositoryImpl @Inject constructor(
         posterPath = posterPath,
         backdropPath = backdropPath,
         overview = null,
-        voteAverage = null,
         releaseDate = releaseDate,
         imdbRating = imdbRating,
         ratingSource = RatingSource.fromRaw(ratingSource),

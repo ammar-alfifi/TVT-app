@@ -368,15 +368,11 @@ private fun EpisodeInfo(
     }
 }
 
-/** IMDb episode score when known, otherwise the TMDB score labelled with its source (MODIFICATIONS §1). */
+/** Air date, runtime and the IMDb episode score when the ratings matrix knows it (MODIFICATIONS §1). */
 private fun EpisodeItem.metaLine(community: RatingValue?): String = buildList {
     airDate?.let { add(it) }
     runtime?.takeIf { it > 0 }?.let { add("${it}m") }
-    when {
-        community != null -> add("IMDb " + String.format(Locale.US, "%.1f", community.value))
-        voteAverage?.takeIf { it > 0.0 } != null ->
-            add("TMDB " + String.format(Locale.US, "%.1f", voteAverage))
-    }
+    community?.let { add("IMDb " + String.format(Locale.US, "%.1f", it.value)) }
 }.joinToString(" · ")
 
 private val STILL_WIDTH = 120.dp

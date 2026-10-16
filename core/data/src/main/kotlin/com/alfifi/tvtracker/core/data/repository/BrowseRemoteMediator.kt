@@ -25,6 +25,10 @@ internal object BrowsePaging {
     const val PAGE_SIZE = 20
     const val FIRST_PAGE = 1
     const val MONETIZATION_FLATRATE = "flatrate"
+
+    /** The "رائج سعودي" feed always fetches by popularity within the Saudi region. */
+    const val TRENDING_SORT = "popularity.desc"
+    const val TRENDING_REGION = "SA"
 }
 
 /**
@@ -113,10 +117,16 @@ internal class BrowseRemoteMediator(
     }
 
     private suspend fun fetch(page: Int): TmdbPagedResponse = when (filters.mode) {
-        BrowseMode.TRENDING -> when (filters.kind) {
-            MediaKind.MOVIE -> tmdbApi.trendingMovies(language = filters.language, page = page)
-            MediaKind.SERIES -> tmdbApi.trendingSeries(language = filters.language, page = page)
-        }
+        // "رائج سعودي": popularity within what streams on Saudi platforms. Genre/year/provider
+        // filters are ignored, exactly like the old trending tab did.
+        BrowseMode.TRENDING -> tmdbApi.discover(
+            kind = filters.kind.raw,
+            language = filters.language,
+            page = page,
+            sortBy = BrowsePaging.TRENDING_SORT,
+            watchRegion = BrowsePaging.TRENDING_REGION,
+            monetization = BrowsePaging.MONETIZATION_FLATRATE,
+        )
 
         BrowseMode.DISCOVER -> tmdbApi.discover(
             kind = filters.kind.raw,
@@ -125,7 +135,6 @@ internal class BrowseRemoteMediator(
             sortBy = filters.sort.apiValueFor(filters.kind),
             withGenres = filters.includedGenres.joinedOrNull(),
             withoutGenres = filters.excludedGenres.joinedOrNull(),
-            minVotes = filters.minVotes.takeIf { it > 0 },
             providers = filters.providerIds.joinedOrNull(),
             watchRegion = filters.region.takeIf { it.isNotBlank() },
             monetization = BrowsePaging.MONETIZATION_FLATRATE,

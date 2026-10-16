@@ -212,8 +212,8 @@ private fun BrowseFilters.summary(): String {
         if (providerIds.isNotEmpty()) {
             add(stringResource(R.string.browse_summary_providers, providerIds.size))
         }
-        if (minVotes != DEFAULT_MIN_VOTES) {
-            add(stringResource(R.string.browse_summary_votes, minVotes))
+        if (minImdbVotes != DEFAULT_MIN_VOTES) {
+            add(stringResource(R.string.browse_summary_votes, minImdbVotes))
         }
     }
     return parts.joinToString(separator = " · ")

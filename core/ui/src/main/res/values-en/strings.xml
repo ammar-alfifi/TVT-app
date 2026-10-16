@@ -9,7 +9,5 @@
     <string name="badge_points">%1$d points</string>
 
     <string name="rating_source_imdb">IMDb rating</string>
-    <string name="rating_source_tmdb">TMDB rating</string>
     <string name="rating_label_imdb">IMDb</string>
-    <string name="rating_label_tmdb">TMDB</string>
 </resources>

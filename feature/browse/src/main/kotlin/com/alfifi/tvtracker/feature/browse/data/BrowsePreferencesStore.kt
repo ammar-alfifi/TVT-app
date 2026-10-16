@@ -54,7 +54,7 @@ class DataStoreBrowsePreferences @Inject constructor(
             prefs[Keys.EXCLUDED] = filters.excludedGenres.joinToString(SEPARATOR)
             prefs[Keys.YEAR] = filters.year ?: NO_YEAR
             prefs[Keys.SORT] = filters.sort.name
-            prefs[Keys.MIN_VOTES] = filters.minVotes
+            prefs[Keys.MIN_VOTES] = filters.minImdbVotes
             prefs[Keys.PROVIDERS] = filters.providerIds.joinToString(SEPARATOR)
         }
     }
@@ -85,7 +85,7 @@ class DataStoreBrowsePreferences @Inject constructor(
             year = year.takeIf { it > 0 },
             sort = SortOption.entries.firstOrNull { it.name == prefs[Keys.SORT] }
                 ?: SortOption.POPULARITY,
-            minVotes = prefs[Keys.MIN_VOTES] ?: DEFAULT_MIN_VOTES,
+            minImdbVotes = prefs[Keys.MIN_VOTES] ?: DEFAULT_MIN_VOTES,
             providerIds = prefs[Keys.PROVIDERS].toIntSet(),
         )
     }

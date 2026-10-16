@@ -188,6 +188,5 @@ internal fun mediaSummary(mediaId: Long, mediaType: String = "movie") = MediaSum
     posterPath = "/p$mediaId.jpg",
     backdropPath = null,
     overview = null,
-    voteAverage = 7.0,
     releaseDate = "2026-01-01",
 )

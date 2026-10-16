@@ -36,7 +36,7 @@ interface RatingsDao {
 
     @Query(
         """
-        UPDATE browse_items SET imdbRating = :rating, ratingSource = :source
+        UPDATE browse_items SET imdbRating = :rating, imdbVotes = :votes, ratingSource = :source
         WHERE label = :label AND mediaId = :mediaId AND mediaType = :mediaType
         """
     )
@@ -45,6 +45,7 @@ interface RatingsDao {
         mediaId: Long,
         mediaType: String,
         rating: Double?,
+        votes: Int?,
         source: String?,
     )
 

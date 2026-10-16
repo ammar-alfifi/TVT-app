@@ -42,4 +42,19 @@ class BrowseFiltersTest {
         assertThat(BrowseFilters(year = 2020).hasActiveFilters).isTrue()
         assertThat(BrowseFilters(sort = SortOption.RATING).hasActiveFilters).isTrue()
     }
+
+    @Test
+    fun `popularity and rating labels stay distinct despite the shared fetch order`() {
+        val popularity = BrowseFilters(sort = SortOption.POPULARITY)
+        val rating = BrowseFilters(sort = SortOption.RATING)
+
+        assertThat(popularity.sort.apiValue).isEqualTo(rating.sort.apiValue)
+        assertThat(popularity.label).isNotEqualTo(rating.label)
+    }
+
+    @Test
+    fun `minimum imdb votes is part of the query identity`() {
+        assertThat(BrowseFilters().label).isNotEqualTo(BrowseFilters(minImdbVotes = 500).label)
+        assertThat(BrowseFilters(minImdbVotes = 500).hasActiveFilters).isTrue()
+    }
 }

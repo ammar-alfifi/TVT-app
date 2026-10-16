@@ -430,10 +430,17 @@ private fun StatsRow(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         details.imdbRating?.let { rating ->
-            StatChip(text = "IMDb ${formatRating(rating.rating)}", emphasized = true)
-        }
-        details.voteAverage?.takeIf { it > 0.0 }?.let { average ->
-            StatChip(text = "TMDB ${formatRating(average)}")
+            val votes = rating.votes?.takeIf { it > 0 }
+            val text = if (votes != null) {
+                stringResource(
+                    R.string.details_imdb_chip_votes,
+                    formatRating(rating.rating),
+                    formatVoteCount(votes),
+                )
+            } else {
+                stringResource(R.string.details_imdb_chip, formatRating(rating.rating))
+            }
+            StatChip(text = text, emphasized = true)
         }
         details.ageRating?.let { age -> AgeRatingChip(rating = age) }
         details.runtime?.takeIf { it > 0 }?.let { runtime ->
@@ -731,6 +738,9 @@ private fun GenreChip(name: String, modifier: Modifier = Modifier) {
 }
 
 private fun formatRating(value: Double): String = String.format(Locale.US, "%.1f", value)
+
+/** `%,d` IMDb vote count, e.g. `509822` → `509,822` (MODIFICATIONS §1). */
+internal fun formatVoteCount(votes: Int): String = String.format(Locale.US, "%,d", votes)
 
 @Composable
 private fun AgeRatingChip(rating: AgeRating, modifier: Modifier = Modifier) {

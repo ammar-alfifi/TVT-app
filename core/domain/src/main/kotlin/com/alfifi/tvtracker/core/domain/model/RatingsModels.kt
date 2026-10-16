@@ -3,7 +3,6 @@ package com.alfifi.tvtracker.core.domain.model
 /** Which service a displayed rating came from — drives the visual source distinction. */
 enum class RatingSource(val raw: String) {
     IMDB("IMDB"),
-    TMDB("TMDB"),
     ;
 
     companion object {

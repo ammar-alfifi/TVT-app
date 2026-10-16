@@ -96,9 +96,9 @@ internal fun TvFilterSheet(
                 selected = draft.sort,
                 onSortSelect = { sort -> draft = draft.copy(sort = sort) },
             )
-            MinVotesSection(
-                minVotes = draft.minVotes,
-                onChange = { votes -> draft = draft.copy(minVotes = votes) },
+            MinImdbVotesSection(
+                minImdbVotes = draft.minImdbVotes,
+                onChange = { votes -> draft = draft.copy(minImdbVotes = votes) },
             )
             ProvidersSection(
                 providers = providers,
@@ -220,18 +220,18 @@ private fun SortSection(
 }
 
 @Composable
-private fun MinVotesSection(
-    minVotes: Int,
+private fun MinImdbVotesSection(
+    minImdbVotes: Int,
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        SectionLabel(text = stringResource(R.string.filter_min_votes, minVotes))
+        SectionLabel(text = stringResource(R.string.filter_min_votes, minImdbVotes))
         Slider(
-            value = minVotes.toFloat(),
+            value = minImdbVotes.toFloat(),
             onValueChange = { value -> onChange(value.roundToInt()) },
-            valueRange = MIN_VOTES_RANGE,
-            steps = MIN_VOTES_STEPS,
+            valueRange = MIN_IMDB_VOTES_RANGE,
+            steps = MIN_IMDB_VOTES_STEPS,
         )
     }
 }
@@ -312,5 +312,5 @@ private fun BrowseFilters.toggleProvider(id: Int): BrowseFilters = copy(
 )
 
 private const val MIN_YEAR = 1950
-private val MIN_VOTES_RANGE = 0f..2000f
-private const val MIN_VOTES_STEPS = 39
+private val MIN_IMDB_VOTES_RANGE = 0f..2000f
+private const val MIN_IMDB_VOTES_STEPS = 39

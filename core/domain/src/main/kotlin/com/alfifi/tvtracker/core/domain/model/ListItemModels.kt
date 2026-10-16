@@ -115,7 +115,6 @@ data class ListItem(
         posterPath = effectiveImagePath,
         backdropPath = null,
         overview = null,
-        voteAverage = null,
         releaseDate = null,
     )
 }

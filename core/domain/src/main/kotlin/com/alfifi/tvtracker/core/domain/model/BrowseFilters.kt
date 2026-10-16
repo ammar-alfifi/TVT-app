@@ -11,16 +11,23 @@ enum class MediaKind(val raw: String) {
     }
 }
 
-/** Browse presentation mode; `TRENDING` maps to the trending feeds. */
+/**
+ * Browse presentation mode. `TRENDING` is the "رائج سعودي" feed: a popularity-ordered discover
+ * query restricted to the titles streaming on Saudi platforms.
+ */
 enum class BrowseMode {
     DISCOVER,
     TRENDING,
 }
 
-/** TMDB discover sort options (series map their date sorts to `first_air_date.*`). */
+/**
+ * Sort options. [apiValue] is the TMDB fetch order; `POPULARITY` and `RATING` deliberately share
+ * `popularity.desc` — the final ordering is then re-applied locally from the IMDb statistics
+ * (vote count / score) once enrichment has run.
+ */
 enum class SortOption(val apiValue: String) {
     POPULARITY("popularity.desc"),
-    RATING("vote_average.desc"),
+    RATING("popularity.desc"),
     NEWEST("primary_release_date.desc"),
     OLDEST("primary_release_date.asc"),
 }
@@ -37,7 +44,11 @@ data class BrowseFilters(
     val excludedGenres: Set<Int> = setOf(ANIMATION_GENRE_ID),
     val year: Int? = null,
     val sort: SortOption = SortOption.POPULARITY,
-    val minVotes: Int = 50,
+    /**
+     * Minimum number of IMDb votes a browse row must carry to be shown. Applied to already-enriched
+     * rows only: a row whose `imdbVotes` is still unknown stays visible until enrichment answers.
+     */
+    val minImdbVotes: Int = 50,
     val providerIds: Set<Int> = emptySet(),
     val region: String = "SA",
     val language: String = "ar",
@@ -52,8 +63,9 @@ data class BrowseFilters(
             append("|inc=").append(includedGenres.sorted().joinToString(","))
             append("|exc=").append(excludedGenres.sorted().joinToString(","))
             append("|year=").append(year ?: 0)
-            append("|sort=").append(sort.apiValue)
-            append("|votes=").append(minVotes)
+            // The enum name, not the API value: POPULARITY and RATING fetch the same order.
+            append("|sort=").append(sort.name)
+            append("|votes=").append(minImdbVotes)
             append("|prov=").append(providerIds.sorted().joinToString(","))
             append("|reg=").append(region)
             append("|lang=").append(language)
@@ -64,7 +76,7 @@ data class BrowseFilters(
             excludedGenres != setOf(ANIMATION_GENRE_ID) ||
             year != null ||
             sort != SortOption.POPULARITY ||
-            minVotes != 50 ||
+            minImdbVotes != 50 ||
             providerIds.isNotEmpty()
 
     companion object {

@@ -9,6 +9,8 @@
 
     <!-- Stats -->
     <string name="details_imdb">IMDb</string>
+    <string name="details_imdb_chip">IMDb %1$s</string>
+    <string name="details_imdb_chip_votes">IMDb %1$s · %2$s صوت</string>
     <string name="details_runtime_minutes">%1$s د</string>
     <string name="details_seasons_count">%1$s مواسم</string>
     <string name="details_episodes_count">%1$s حلقة</string>

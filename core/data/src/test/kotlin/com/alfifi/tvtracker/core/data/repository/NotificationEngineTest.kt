@@ -184,8 +184,6 @@ class NotificationEngineTest {
         id: Long,
         type: String,
         name: String,
-        popularity: Double = 0.0,
-        voteCount: Int = 0,
         releaseDate: String? = null,
     ) = TmdbMediaDto(
         id = id,
@@ -193,8 +191,6 @@ class NotificationEngineTest {
         name = if (type == "tv") name else null,
         posterPath = "/p.jpg",
         mediaType = type,
-        popularity = popularity,
-        voteCount = voteCount,
         releaseDate = releaseDate,
     )
 
@@ -379,7 +375,6 @@ private class EngineTmdbApi : TmdbApi {
     var discoverTv: List<TmdbMediaDto> = emptyList()
     var discoverMovie: List<TmdbMediaDto> = emptyList()
     var recommendationItems: List<TmdbMediaDto> = emptyList()
-    var trending: List<TmdbMediaDto> = emptyList()
 
     override suspend fun show(id: Long, language: String, appendToResponse: String): TmdbShowResponse =
         showPayload
@@ -404,7 +399,6 @@ private class EngineTmdbApi : TmdbApi {
         sortBy: String,
         withGenres: String?,
         withoutGenres: String?,
-        minVotes: Int?,
         providers: String?,
         watchRegion: String?,
         monetization: String?,
@@ -419,11 +413,6 @@ private class EngineTmdbApi : TmdbApi {
         page: Int,
     ): TmdbPagedResponse = TmdbPagedResponse(results = recommendationItems)
 
-    override suspend fun trendingAll(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse(results = trending)
-
-    override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse = unusedEngine()
-    override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse = unusedEngine()
     override suspend fun genres(kind: String, language: String) = unusedEngine()
     override suspend fun watchProviders(kind: String, language: String, watchRegion: String) = unusedEngine()
     override suspend fun searchMulti(
