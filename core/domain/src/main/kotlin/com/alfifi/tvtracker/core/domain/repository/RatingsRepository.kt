@@ -11,9 +11,9 @@ import com.alfifi.tvtracker.core.domain.model.RatingValue
  * forever, ratings are read from the published shards, and every result is written back into the
  * snapshot rows (`browse_items`, `user_media`) so the paging/library flows pick it up reactively.
  *
- * Source priority is always IMDb-first (`docs/IMDB_RATINGS_SOURCES.md`): the published `ratings/`
- * folder, Cinemeta, the live `/api/imdb-rating` proxy (which itself cascades live IMDb → OMDb →
- * MDBList), then OMDb. The TMDB score is only ever the distinguished last resort.
+ * Source priority is always IMDb-first (`docs/IMDB_RATINGS_SOURCES.md`): the stats store
+ * (`/api/db/v1`), the published `ratings/` folder, Cinemeta, then the live `/api/imdb-rating` proxy.
+ * The TMDB score is only ever the distinguished last resort.
  */
 interface RatingsRepository {
 
@@ -44,10 +44,10 @@ interface RatingsRepository {
     suspend fun imdbIdFor(mediaType: String, mediaId: Long): String?
 
     /**
-     * The best IMDb rating for one title, resolved through the individual-access chain: Cinemeta
-     * first (an instant score), then the published `ratings/` folder (to attach the vote count), then
-     * the live proxy, then OMDb. Null only when *every* IMDb source misses, so the caller can fall
-     * back to the distinguished TMDB score.
+     * The best IMDb rating for one title, resolved through the individual-access chain: the stats
+     * store first, then the published `ratings/` folder and Cinemeta probed concurrently, then the
+     * live proxy. Null only when *every* IMDb source misses, so the caller can fall back to the
+     * distinguished TMDB score.
      *
      * [mediaType] (`movie`/`tv`) selects Cinemeta's `movie`/`series` endpoint; when omitted both are
      * probed (the wrong one simply answers empty).

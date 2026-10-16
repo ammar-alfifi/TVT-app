@@ -9,7 +9,7 @@ data class ExternalIds(
     val twitterId: String? = null,
 )
 
-/** Aggregated IMDb rating (scraper → OMDb → MDBList, resolved server-side by the proxy). */
+/** Aggregated IMDb rating (resolved server-side by the `/api/imdb-rating` proxy). */
 data class ImdbRating(
     val rating: Double,
     val votes: Int?,

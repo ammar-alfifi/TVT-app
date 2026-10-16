@@ -243,8 +243,8 @@ class DetailsRepositoryImpl @Inject constructor(
 
     /**
      * Source priority (MODIFICATIONS §1): the repository's individual chain (Cinemeta → shards →
-     * live → OMDb) first, then the live proxy directly as the caller's last resort. Null when
-     * nothing answers, so only then does the UI use the distinguished TMDB score.
+     * live) first, then the live proxy directly as the caller's last resort. Null when nothing
+     * answers, so only then does the UI use the distinguished TMDB score.
      */
     private suspend fun resolveRating(imdbId: String, mediaType: String): ImdbRatingResponse? {
         val fromRepository = runCatching { ratingsRepository.ratingFor(imdbId, mediaType) }.getOrNull()

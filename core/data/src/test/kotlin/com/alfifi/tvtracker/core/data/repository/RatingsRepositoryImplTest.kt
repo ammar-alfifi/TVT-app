@@ -11,7 +11,6 @@ import com.alfifi.tvtracker.core.network.api.CinemetaApi
 import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.ImdbShardApi
-import com.alfifi.tvtracker.core.network.api.OmdbApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.CinemetaMeta
 import com.alfifi.tvtracker.core.network.model.CinemetaResponse
@@ -23,9 +22,6 @@ import com.alfifi.tvtracker.core.network.model.DbStats
 import com.alfifi.tvtracker.core.network.model.DbTitleItem
 import com.alfifi.tvtracker.core.network.model.DbTitlesResponse
 import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
-import com.alfifi.tvtracker.core.network.model.OmdbEpisodeDto
-import com.alfifi.tvtracker.core.network.model.OmdbSeasonResponse
-import com.alfifi.tvtracker.core.network.model.OmdbTitleResponse
 import com.alfifi.tvtracker.core.network.model.RatingsVersionResponse
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
 import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
@@ -61,7 +57,6 @@ class RatingsRepositoryImplTest {
     private val shardApi = StubShardApi()
     private val cinemetaApi = StubCinemetaApi()
     private val imdbRatingApi = StubImdbRatingApi()
-    private val omdbApi = StubOmdbApi()
     private val dbApi = StubDbApi()
     private val ratingsDao = FakeRatingsDao()
 
@@ -72,7 +67,6 @@ class RatingsRepositoryImplTest {
         shardApi = shardApi,
         cinemetaApi = cinemetaApi,
         imdbRatingApi = imdbRatingApi,
-        omdbApi = omdbApi,
         dbApi = dbApi,
         ratingsDao = ratingsDao,
         clock = clock,
@@ -113,7 +107,7 @@ class RatingsRepositoryImplTest {
     fun `a folder and Cinemeta miss falls back to the live proxy and persists the rating`() = runTest {
         tmdbApi.imdbId = IMDB_ID
         shardApi.shards["61"] = emptyMap()
-        imdbRatingApi.ratings[IMDB_ID] = ImdbRatingResponse(rating = 8.7, votes = 42, source = "omdb")
+        imdbRatingApi.ratings[IMDB_ID] = ImdbRatingResponse(rating = 8.7, votes = 42, source = "json-ld")
 
         repository().enrichBrowse(LABEL, listOf(summary()))
 
@@ -316,17 +310,6 @@ class RatingsRepositoryImplTest {
     }
 
     @Test
-    fun `a zero vote count from OMDb is stored as unknown, not zero`() = runTest {
-        tmdbApi.imdbId = IMDB_ID
-        shardApi.shards["61"] = emptyMap()
-        omdbApi.titleResponse = OmdbTitleResponse(imdbRating = "8.7", imdbVotes = "0")
-
-        repository().enrichBrowse(LABEL, listOf(summary()))
-
-        assertThat(ratingsDao.ratingOf(IMDB_ID)?.votes).isNull()
-    }
-
-    @Test
     fun `a cached zero-vote proxy rating does not block the folder from attaching the real count`() = runTest {
         imdbRatingApi.ratings[IMDB_ID] = ImdbRatingResponse(rating = 8.7, votes = 0, source = "cinemeta")
         shardApi.shards["61"] = emptyMap()
@@ -368,15 +351,16 @@ class RatingsRepositoryImplTest {
     // ── Episodes ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `episode ratings come from the folder and OMDb and never from Cinemeta videos`() = runTest {
+    fun `episode ratings come from the folder for cached imdb ids and never Cinemeta videos`() = runTest {
         // A Cinemeta answer with misleading (TheTVDB) video scores must never be consulted here.
         cinemetaApi.error = true
         cinemetaApi.videos = listOf(CinemetaVideoDto(season = 1, episode = 1, name = "Pilot"))
         shardApi.shards["11"] = mapOf("tt0000011" to listOf(9.4, 100.0))
-        omdbApi.seasonResponse = OmdbSeasonResponse(
-            episodes = listOf(
-                OmdbEpisodeDto(episode = 1, imdbId = "tt0000011", imdbRating = "9.0"),
-                OmdbEpisodeDto(episode = 2, imdbId = "tt0000012", imdbRating = null),
+        // The episode ids were discovered by an earlier stats-store refresh and are already cached.
+        ratingsDao.putEpisodeRatings(
+            listOf(
+                EpisodeRatingEntity(SHOW_ID, 1, 1, "tt0000011", rating = null, fetchedAt = 0L),
+                EpisodeRatingEntity(SHOW_ID, 1, 2, "tt0000012", rating = null, fetchedAt = 0L),
             ),
         )
 
@@ -388,7 +372,7 @@ class RatingsRepositoryImplTest {
     }
 
     @Test
-    fun `the season store is written to Room and outranks OMDb and the folder`() = runTest {
+    fun `the season store is written to Room and outranks the folder`() = runTest {
         dbApi.fail = false
         dbApi.seasons["$SHOW_ID/1"] = dbSeason(
             episodes = listOf(
@@ -398,8 +382,8 @@ class RatingsRepositoryImplTest {
         )
         // Both legacy sources disagree; the season store must win and neither may be consulted.
         shardApi.shards["11"] = mapOf("tt0000011" to listOf(1.0, 1.0))
-        omdbApi.seasonResponse = OmdbSeasonResponse(
-            episodes = listOf(OmdbEpisodeDto(episode = 1, imdbId = "tt0000011", imdbRating = "2.0")),
+        ratingsDao.putEpisodeRatings(
+            listOf(EpisodeRatingEntity(SHOW_ID, 1, 1, "tt0000011", rating = 2.0, fetchedAt = 0L)),
         )
 
         val ratings = repository().episodeRatings(SHOW_ID, 1)
@@ -408,17 +392,18 @@ class RatingsRepositoryImplTest {
         assertThat(ratings[2]?.value).isEqualTo(8.4)
         assertThat(ratingsDao.episodeRatings(SHOW_ID, 1).map { it.rating }).containsExactly(9.7, 8.4)
         assertThat(dbApi.seasonCalls).isEqualTo(1)
-        assertThat(omdbApi.seasonCalls).isEqualTo(0)
+        assertThat(shardApi.shardCalls).isEqualTo(0)
     }
 
     @Test
-    fun `a season store failure falls back to OMDb and the folder`() = runTest {
+    fun `a season store failure falls back to the folder for known episodes`() = runTest {
         dbApi.fail = true
         shardApi.shards["11"] = mapOf("tt0000011" to listOf(9.4, 100.0))
-        omdbApi.seasonResponse = OmdbSeasonResponse(
-            episodes = listOf(
-                OmdbEpisodeDto(episode = 1, imdbId = "tt0000011", imdbRating = "9.0"),
-                OmdbEpisodeDto(episode = 2, imdbId = "tt0000012", imdbRating = "8.0"),
+        shardApi.shards["12"] = mapOf("tt0000012" to listOf(8.0, 50.0))
+        ratingsDao.putEpisodeRatings(
+            listOf(
+                EpisodeRatingEntity(SHOW_ID, 1, 1, "tt0000011", rating = 1.0, fetchedAt = 0L),
+                EpisodeRatingEntity(SHOW_ID, 1, 2, "tt0000012", rating = 1.0, fetchedAt = 0L),
             ),
         )
 
@@ -438,17 +423,13 @@ class RatingsRepositoryImplTest {
                 dbEpisode(episode = 2, id = "tt0000012", rating = null),
             ),
         )
-        // If the store were bypassed for the unscored episode, OMDb would supply 8.0.
-        omdbApi.seasonResponse = OmdbSeasonResponse(
-            episodes = listOf(OmdbEpisodeDto(episode = 2, imdbId = "tt0000012", imdbRating = "8.0")),
-        )
 
         val ratings = repository().episodeRatings(SHOW_ID, 1)
 
         assertThat(ratings[1]?.value).isEqualTo(9.7)
         assertThat(ratings).doesNotContainKey(2)
         assertThat(ratingsDao.episodeRatings(SHOW_ID, 1).map { it.episode }).containsExactly(1)
-        assertThat(omdbApi.seasonCalls).isEqualTo(0)
+        assertThat(shardApi.shardCalls).isEqualTo(0)
     }
 
     @Test
@@ -653,10 +634,13 @@ class RatingsRepositoryImplTest {
         val shards = mutableMapOf<String, Map<String, List<Double>>>()
         var version = RatingsVersionResponse(updated = VERSION)
         var versionCalls = 0
+        var shardCalls = 0
         var versionError = false
 
-        override suspend fun shard(shard: String): Map<String, List<Double>> =
-            shards[shard] ?: error("shard $shard not stubbed")
+        override suspend fun shard(shard: String): Map<String, List<Double>> {
+            shardCalls++
+            return shards[shard] ?: error("shard $shard not stubbed")
+        }
 
         override suspend fun version(): RatingsVersionResponse {
             versionCalls++
@@ -686,19 +670,6 @@ class RatingsRepositoryImplTest {
             calls++
             return ratings[imdbId] ?: error("rating for $imdbId not stubbed")
         }
-    }
-
-    private class StubOmdbApi : OmdbApi {
-        var seasonResponse = OmdbSeasonResponse()
-        var titleResponse = OmdbTitleResponse()
-        var seasonCalls = 0
-
-        override suspend fun season(imdbId: String, season: Int): OmdbSeasonResponse {
-            seasonCalls++
-            return seasonResponse
-        }
-
-        override suspend fun title(imdbId: String): OmdbTitleResponse = titleResponse
     }
 
     /**

@@ -30,8 +30,8 @@ data class ExternalIdEntity(
 )
 
 /**
- * Per-episode IMDb rating for a season. Also stores the episode IMDb id so a later refresh does not
- * have to re-query OMDb.
+ * Per-episode IMDb rating for a season. Also stores the episode IMDb id so a later refresh can query
+ * the rating shards for that episode without re-discovering its id.
  */
 @Entity(tableName = "episode_ratings", primaryKeys = ["showImdbId", "season", "episode"])
 data class EpisodeRatingEntity(

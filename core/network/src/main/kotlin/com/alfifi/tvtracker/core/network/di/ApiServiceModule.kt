@@ -5,7 +5,6 @@ import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.api.ImdbParentsGuideApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.ImdbShardApi
-import com.alfifi.tvtracker.core.network.api.OmdbApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import dagger.Module
 import dagger.Provides
@@ -34,10 +33,6 @@ object ApiServiceModule {
     @Provides
     @Singleton
     fun imdbShardApi(retrofit: Retrofit): ImdbShardApi = retrofit.create(ImdbShardApi::class.java)
-
-    @Provides
-    @Singleton
-    fun omdbApi(retrofit: Retrofit): OmdbApi = retrofit.create(OmdbApi::class.java)
 
     @Provides
     @Singleton
