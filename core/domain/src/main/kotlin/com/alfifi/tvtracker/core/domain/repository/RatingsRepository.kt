@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.domain.repository
 
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
+import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 
@@ -19,6 +20,14 @@ interface RatingsRepository {
 
     /** Resolve + persist IMDb ratings for one browse page. Best-effort; never throws. */
     suspend fun enrichBrowse(label: String, items: List<MediaSummary>)
+
+    /**
+     * Resolve the IMDb statistics for a page's items *before* they are stored, through the same
+     * batched bulk chain [enrichBrowse] uses (one stats-store call per ≤50 ids, cached
+     * `external_ids`). Every requested ref is present in the result; a null value only means "no
+     * IMDb source answered now". Best-effort; never throws.
+     */
+    suspend fun resolveBrowse(items: List<MediaSummary>): Map<MediaRef, RatingValue?>
 
     /** Resolve + persist IMDb ratings for the library rows the user is looking at. */
     suspend fun enrichLibrary(entries: List<LibraryEntry>)

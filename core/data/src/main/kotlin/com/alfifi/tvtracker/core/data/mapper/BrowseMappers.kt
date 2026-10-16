@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.RatingSource
+import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.network.model.TmdbGenreDto
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
@@ -33,23 +34,30 @@ fun TmdbMediaDto.toSummary(fallbackMediaType: String? = null): MediaSummary = Me
     genreIds = genreIds,
 )
 
-/** Maps a feed item to a paging row, recording its absolute position for stable ordering. */
-fun TmdbMediaDto.toBrowseItem(
+/**
+ * Maps an already-ranked summary to a paging row, recording its absolute position. [rating] is the
+ * IMDb snapshot resolved *before* the insert, so both the stored order and the badge are final from
+ * the first render.
+ */
+fun MediaSummary.toBrowseItem(
     label: String,
     orderIndex: Int,
-    mediaType: String,
     fetchedAt: Long,
+    rating: RatingValue?,
 ): BrowseItemEntity = BrowseItemEntity(
     label = label,
     orderIndex = orderIndex,
-    mediaId = id,
+    mediaId = mediaId,
     mediaType = mediaType,
-    title = displayTitle,
+    title = title,
     posterPath = posterPath,
     backdropPath = backdropPath,
     overview = overview,
-    releaseDate = (releaseDate ?: firstAirDate)?.takeIf { it.isNotBlank() },
-    isAdult = adult == true,
+    releaseDate = releaseDate,
+    imdbRating = rating?.value,
+    imdbVotes = rating?.votes,
+    ratingSource = rating?.source?.raw,
+    isAdult = isAdult,
     fetchedAt = fetchedAt,
 )
 

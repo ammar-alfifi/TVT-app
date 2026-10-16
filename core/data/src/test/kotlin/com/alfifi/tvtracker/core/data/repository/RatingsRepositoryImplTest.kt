@@ -5,10 +5,9 @@ import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
 import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
 import com.alfifi.tvtracker.core.database.entity.ImdbRatingEntity
-import com.alfifi.tvtracker.core.domain.model.BrowseFilters
+import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatingSource
-import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.network.api.CinemetaApi
 import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
@@ -241,45 +240,31 @@ class RatingsRepositoryImplTest {
     }
 
     @Test
-    fun `a popularity-sorted feed is re-ordered by IMDb vote count`() = runTest {
+    fun `resolveBrowse returns the IMDb value for every requested item`() = runTest {
         dbApi.fail = false
         tmdbApi.imdbIdsById[1L] = "tt0000001"
         tmdbApi.imdbIdsById[2L] = "tt0000002"
         dbApi.ratings["tt0000001"] = dbItem("tt0000001", rating = 8.0, votes = 10, ttl = 2_592_000L)
-        dbApi.ratings["tt0000002"] = dbItem("tt0000002", rating = 8.0, votes = 500, ttl = 2_592_000L)
-        ratingsDao.seedBrowse(
-            browseRow(POPULARITY_LABEL, orderIndex = 0, mediaId = 1),
-            browseRow(POPULARITY_LABEL, orderIndex = 1, mediaId = 2),
-        )
+        dbApi.ratings["tt0000002"] = dbItem("tt0000002", rating = 9.5, votes = 500, ttl = 2_592_000L)
 
-        repository().enrichBrowse(
-            POPULARITY_LABEL,
-            listOf(summary(mediaId = 1), summary(mediaId = 2)),
-        )
+        val resolved = repository().resolveBrowse(listOf(summary(mediaId = 1), summary(mediaId = 2)))
 
-        // The 500-vote title jumps ahead of the 10-vote one.
-        assertThat(ratingsDao.browseOrderUpdates.map { it.first }).containsExactly(2L, 1L).inOrder()
-        assertThat(ratingsDao.browseOrderUpdates.map { it.third }).containsExactly(0, 1).inOrder()
+        assertThat(resolved[MediaRef(MOVIE, 1)]?.value).isEqualTo(8.0)
+        assertThat(resolved[MediaRef(MOVIE, 1)]?.votes).isEqualTo(10)
+        assertThat(resolved[MediaRef(MOVIE, 2)]?.value).isEqualTo(9.5)
+        assertThat(resolved[MediaRef(MOVIE, 2)]?.votes).isEqualTo(500)
     }
 
     @Test
-    fun `a rating-sorted feed is re-ordered by IMDb score`() = runTest {
-        dbApi.fail = false
-        tmdbApi.imdbIdsById[1L] = "tt0000001"
-        tmdbApi.imdbIdsById[2L] = "tt0000002"
-        dbApi.ratings["tt0000001"] = dbItem("tt0000001", rating = 6.0, votes = 10, ttl = 2_592_000L)
-        dbApi.ratings["tt0000002"] = dbItem("tt0000002", rating = 9.5, votes = 10, ttl = 2_592_000L)
-        ratingsDao.seedBrowse(
-            browseRow(RATING_LABEL, orderIndex = 0, mediaId = 1),
-            browseRow(RATING_LABEL, orderIndex = 1, mediaId = 2),
-        )
+    fun `resolveBrowse reports null for an item no imdb source can score`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        shardApi.shards["61"] = emptyMap()
+        imdbRatingApi.ratings[IMDB_ID] = ImdbRatingResponse(error = "not found")
 
-        repository().enrichBrowse(
-            RATING_LABEL,
-            listOf(summary(mediaId = 1), summary(mediaId = 2)),
-        )
+        val resolved = repository().resolveBrowse(listOf(summary()))
 
-        assertThat(ratingsDao.browseOrderUpdates.map { it.first }).containsExactly(2L, 1L).inOrder()
+        assertThat(resolved).containsKey(MediaRef(MOVIE, 1))
+        assertThat(resolved[MediaRef(MOVIE, 1)]).isNull()
     }
 
     // ── Individual (details) ──────────────────────────────────────────────────
@@ -582,19 +567,6 @@ class RatingsRepositoryImplTest {
         imdbRating = imdbRating,
     )
 
-    private fun browseRow(label: String, orderIndex: Int, mediaId: Long) = BrowseItemEntity(
-        label = label,
-        orderIndex = orderIndex,
-        mediaId = mediaId,
-        mediaType = MOVIE,
-        title = "Title $mediaId",
-        posterPath = null,
-        backdropPath = null,
-        overview = null,
-        releaseDate = null,
-        fetchedAt = 0,
-    )
-
     /** A stats-store item as `/api/db/v1` returns it, for stubbing [StubDbApi.ratings]. */
     private fun dbItem(
         id: String,
@@ -635,7 +607,6 @@ class RatingsRepositoryImplTest {
     private class FakeRatingsDao : RatingsDao {
 
         val browseUpdates = mutableListOf<BrowseUpdate>()
-        val browseOrderUpdates = mutableListOf<Triple<Long, String, Int>>()
         private val browseRows = mutableListOf<BrowseItemEntity>()
         private val ratings = mutableMapOf<String, ImdbRatingEntity>()
         private val externalIds = mutableMapOf<String, ExternalIdEntity>()
@@ -644,11 +615,6 @@ class RatingsRepositoryImplTest {
         /** Pre-populates the cache, as an earlier app version or the folder would have. */
         fun seed(entity: ImdbRatingEntity) {
             ratings[entity.imdbId] = entity
-        }
-
-        /** Pre-populates cached browse rows, as the mediator would have. */
-        fun seedBrowse(vararg rows: BrowseItemEntity) {
-            browseRows += rows
         }
 
         override suspend fun ratingOf(imdbId: String): ImdbRatingEntity? = ratings[imdbId]
@@ -701,7 +667,6 @@ class RatingsRepositoryImplTest {
             mediaType: String,
             orderIndex: Int,
         ) {
-            browseOrderUpdates += Triple(mediaId, mediaType, orderIndex)
             browseRows.replaceAll { row ->
                 if (row.label == label && row.mediaId == mediaId && row.mediaType == mediaType) {
                     row.copy(orderIndex = orderIndex)
@@ -890,7 +855,5 @@ class RatingsRepositoryImplTest {
         const val NOW = 10_000_000L
         const val VERSION = 1_000L
         const val RATING_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
-        val POPULARITY_LABEL = BrowseFilters().label
-        val RATING_LABEL = BrowseFilters(sort = SortOption.RATING).label
     }
 }

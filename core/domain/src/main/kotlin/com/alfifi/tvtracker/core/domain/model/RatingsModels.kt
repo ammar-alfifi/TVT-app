@@ -16,3 +16,6 @@ data class RatingValue(
     val votes: Int? = null,
     val source: RatingSource,
 )
+
+/** Identity of a title in the rating cache: its media type (`movie`/`tv`) and TMDB id. */
+data class MediaRef(val mediaType: String, val mediaId: Long)

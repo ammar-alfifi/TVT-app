@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
+import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
@@ -9,11 +10,20 @@ import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 internal class FakeRatingsRepository(
     /** What the published `ratings/` folder is pretended to answer with (`ratingFor`). */
     private val folderRating: RatingValue? = null,
+    /** What the IMDb bulk chain is pretended to answer with (`resolveBrowse`), by title identity. */
+    private val browseRatings: Map<MediaRef, RatingValue?> = emptyMap(),
+    /** When true, `resolveBrowse` throws to exercise the pre-insert failure fallback. */
+    private val failResolve: Boolean = false,
 ) : RatingsRepository {
 
     val rememberedTitles = mutableListOf<Triple<String, Long, String?>>()
 
     override suspend fun enrichBrowse(label: String, items: List<MediaSummary>) = Unit
+
+    override suspend fun resolveBrowse(items: List<MediaSummary>): Map<MediaRef, RatingValue?> {
+        if (failResolve) throw IllegalStateException("ratings chain down")
+        return browseRatings
+    }
 
     override suspend fun enrichLibrary(entries: List<LibraryEntry>) = Unit
 

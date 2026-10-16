@@ -13,10 +13,16 @@ import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaRef
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import retrofit2.HttpException
 import java.io.IOException
 
@@ -29,6 +35,9 @@ internal object BrowsePaging {
     /** The "رائج سعودي" feed always fetches by popularity within the Saudi region. */
     const val TRENDING_SORT = "popularity.desc"
     const val TRENDING_REGION = "SA"
+
+    /** Ceiling for the pre-insert rating resolution; a slower page degrades to the provider order. */
+    const val RATING_RESOLVE_TIMEOUT_MILLIS = 15_000L
 }
 
 /**
@@ -79,14 +88,22 @@ internal class BrowseRemoteMediator(
         val baseIndex = (page - BrowsePaging.FIRST_PAGE) * BrowsePaging.PAGE_SIZE
         val now = System.currentTimeMillis()
         // Deep-defence filter: never store an adult-flagged title, whatever the server returns.
-        val items = response.results.filterNot { it.adult == true }.mapIndexed { index, dto ->
-            dto.toBrowseItem(
-                label = filters.label,
-                orderIndex = baseIndex + index,
-                mediaType = filters.kind.raw,
-                fetchedAt = now,
-            )
-        }
+        val summaries = response.results
+            .filterNot { it.adult == true }
+            .map { it.toSummary(filters.kind.raw) }
+        // Resolve + rank *before* insertion so the stored order is final from the first render and
+        // no later Room invalidation re-sorts the grid under the user.
+        val ratings = resolveRatings(summaries)
+        val items = rank(summaries, ratings)
+            .filterNot { (_, rating) -> belowMinVotes(rating) }
+            .mapIndexed { index, (summary, rating) ->
+                summary.toBrowseItem(
+                    label = filters.label,
+                    orderIndex = baseIndex + index,
+                    fetchedAt = now,
+                    rating = rating,
+                )
+            }
         val endOfPagination = response.totalPages?.let { page >= it } ?: items.isEmpty()
 
         transactionRunner.run {
@@ -104,17 +121,48 @@ internal class BrowseRemoteMediator(
                 ),
             )
         }
-        // IMDb enrichment runs in the background; Room invalidation refreshes the visible cards.
-        ratingsRepository.enrichBrowseInBackground(
-            filters.label,
-            items.filterNot { it.isAdult }.map { it.toSummary() },
-        )
         MediatorResult.Success(endOfPaginationReached = endOfPagination)
     } catch (e: IOException) {
         MediatorResult.Error(e)
     } catch (e: HttpException) {
         MediatorResult.Error(e)
     }
+
+    /**
+     * IMDb statistics for the whole page through the batched bulk chain. Best-effort: a timeout or a
+     * network failure degrades to the provider order with empty values rather than failing the page
+     * (a genuine cancellation of the paging coroutine still propagates).
+     */
+    private suspend fun resolveRatings(items: List<MediaSummary>): Map<MediaRef, RatingValue?> {
+        if (items.isEmpty()) return emptyMap()
+        val outcome = runCatching {
+            withTimeout(BrowsePaging.RATING_RESOLVE_TIMEOUT_MILLIS) {
+                ratingsRepository.resolveBrowse(items)
+            }
+        }
+        return outcome.getOrElse { error ->
+            if (error is CancellationException && error !is TimeoutCancellationException) throw error
+            emptyMap()
+        }
+    }
+
+    /** Final insert order: POPULARITY → votes desc, RATING → score desc, otherwise provider order. */
+    private fun rank(
+        items: List<MediaSummary>,
+        ratings: Map<MediaRef, RatingValue?>,
+    ): List<Pair<MediaSummary, RatingValue?>> {
+        val pairs = items.map { it to ratings[MediaRef(it.mediaType, it.mediaId)] }
+        return when (filters.sort) {
+            // Unknown values sort last; the stable sort keeps the provider order for ties.
+            SortOption.POPULARITY -> pairs.sortedByDescending { it.second?.votes ?: Int.MIN_VALUE }
+            SortOption.RATING -> pairs.sortedByDescending { it.second?.value ?: Double.NEGATIVE_INFINITY }
+            SortOption.NEWEST, SortOption.OLDEST -> pairs
+        }
+    }
+
+    /** Only a *known* vote count below the floor is dropped; an unresolved title stays visible. */
+    private fun belowMinVotes(rating: RatingValue?): Boolean =
+        rating?.votes?.let { it < filters.minImdbVotes } == true
 
     private suspend fun fetch(page: Int): TmdbPagedResponse = when (filters.mode) {
         // "رائج سعودي": popularity within what streams on Saudi platforms. Genre/year/provider

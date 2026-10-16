@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.ExternalIds
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.NotificationSettings
 import com.alfifi.tvtracker.core.domain.model.NotificationSubscription
@@ -431,6 +432,7 @@ private class FakeRatingsRepository : RatingsRepository {
     var episodeRatingsBySeason: Map<Int, Map<Int, RatingValue>> = emptyMap()
 
     override suspend fun enrichBrowse(label: String, items: List<MediaSummary>) = Unit
+    override suspend fun resolveBrowse(items: List<MediaSummary>): Map<MediaRef, RatingValue?> = emptyMap()
     override suspend fun enrichLibrary(entries: List<LibraryEntry>) = Unit
     override fun enrichBrowseInBackground(label: String, items: List<MediaSummary>) = Unit
     override fun enrichLibraryInBackground(entries: List<LibraryEntry>) = Unit

@@ -54,6 +54,7 @@ import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SortOption
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
@@ -240,12 +241,9 @@ private fun BrowseGrid(
                 onRetry = { pagingItems.retry() },
             )
 
-            refreshState is LoadState.Loading && pagingItems.itemCount == 0 -> Box(
+            refreshState is LoadState.Loading && pagingItems.itemCount == 0 -> BrowseSkeletonGrid(
                 modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
+            )
 
             pagingItems.itemCount == 0 -> TvStateSection(
                 title = stringResource(R.string.browse_empty_title),
@@ -331,6 +329,32 @@ private fun AppendErrorFooter(onRetry: () -> Unit, modifier: Modifier = Modifier
     }
 }
 
+/** Poster-shaped skeletons shown on the very first load, so the grid never pops in abruptly. */
+@Composable
+private fun BrowseSkeletonGrid(modifier: Modifier = Modifier) {
+    BoxWithAdaptiveColumns(modifier = modifier) { columns ->
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            userScrollEnabled = false,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(count = SKELETON_CARD_COUNT) { _ ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(POSTER_ASPECT_RATIO)
+                        .clip(MaterialTheme.shapes.medium),
+                ) {
+                    ShimmerBox(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun PosterPlaceholder(modifier: Modifier = Modifier) {
     Box(
@@ -366,3 +390,4 @@ private const val COLUMNS_EXPANDED = 7
 private const val KIND_COUNT = 2
 private const val DEFAULT_MIN_VOTES = 50
 private const val POSTER_ASPECT_RATIO = 2f / 3f
+private const val SKELETON_CARD_COUNT = 12

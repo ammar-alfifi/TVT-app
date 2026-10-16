@@ -13,6 +13,11 @@ import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaRef
+import com.alfifi.tvtracker.core.domain.model.RatingSource
+import com.alfifi.tvtracker.core.domain.model.RatingValue
+import com.alfifi.tvtracker.core.domain.model.SortOption
+import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
 import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
@@ -138,6 +143,86 @@ class BrowseRemoteMediatorTest {
         assertThat(request.providers).isNull()
     }
 
+    @Test
+    fun `the page is stored already sorted by imdb votes with no later reorder`() = runTest {
+        api.pages[1] = page(page = 1, totalPages = 1, count = 3)
+        val ratings = FakeRatingsRepository(
+            browseRatings = mapOf(
+                MediaRef(MOVIE, 101L) to RatingValue(8.0, votes = 100, source = RatingSource.IMDB),
+                MediaRef(MOVIE, 102L) to RatingValue(8.0, votes = 500, source = RatingSource.IMDB),
+            ),
+        )
+
+        newMediator(ratings).load(LoadType.REFRESH, state())
+
+        val stored = browseDao.items.sortedBy { it.orderIndex }
+        // 500 votes first, 100 votes next, the unresolved title last.
+        assertThat(stored.map { it.mediaId }).containsExactly(102L, 101L, 103L).inOrder()
+        assertThat(stored.map { it.orderIndex }).containsExactly(0, 1, 2).inOrder()
+        assertThat(stored.map { it.imdbVotes }).containsExactly(500, 100, null).inOrder()
+        assertThat(stored.map { it.ratingSource }).containsExactly("IMDB", "IMDB", null).inOrder()
+    }
+
+    @Test
+    fun `items below the minimum imdb votes are dropped at insert`() = runTest {
+        val filtered = BrowseFilters(kind = MediaKind.MOVIE, minImdbVotes = 100)
+        api.pages[1] = page(page = 1, totalPages = 1, count = 2)
+        val ratings = FakeRatingsRepository(
+            browseRatings = mapOf(
+                MediaRef(MOVIE, 101L) to RatingValue(8.0, votes = 50, source = RatingSource.IMDB),
+                MediaRef(MOVIE, 102L) to RatingValue(8.0, votes = 500, source = RatingSource.IMDB),
+            ),
+        )
+
+        newMediator(ratings, filtered).load(LoadType.REFRESH, state())
+
+        assertThat(browseDao.items.map { it.mediaId }).containsExactly(102L)
+        assertThat(browseDao.items.single().orderIndex).isEqualTo(0)
+    }
+
+    @Test
+    fun `a rating-sorted feed is stored by imdb score`() = runTest {
+        val ratingSort = BrowseFilters(kind = MediaKind.MOVIE, sort = SortOption.RATING)
+        api.pages[1] = page(page = 1, totalPages = 1, count = 2)
+        val ratings = FakeRatingsRepository(
+            browseRatings = mapOf(
+                MediaRef(MOVIE, 101L) to RatingValue(6.0, votes = 500, source = RatingSource.IMDB),
+                MediaRef(MOVIE, 102L) to RatingValue(9.5, votes = 100, source = RatingSource.IMDB),
+            ),
+        )
+
+        newMediator(ratings, ratingSort).load(LoadType.REFRESH, state())
+
+        assertThat(browseDao.items.sortedBy { it.orderIndex }.map { it.mediaId })
+            .containsExactly(102L, 101L).inOrder()
+    }
+
+    @Test
+    fun `a failed rating resolution keeps the provider order and still inserts`() = runTest {
+        api.pages[1] = page(page = 1, totalPages = 1, count = 2)
+        val ratings = FakeRatingsRepository(failResolve = true)
+
+        val result = newMediator(ratings).load(LoadType.REFRESH, state())
+
+        assertThat(result).isInstanceOf(RemoteMediator.MediatorResult.Success::class.java)
+        val stored = browseDao.items.sortedBy { it.orderIndex }
+        assertThat(stored.map { it.mediaId }).containsExactly(101L, 102L).inOrder()
+        assertThat(stored.map { it.imdbRating }).containsExactly(null, null)
+        assertThat(stored.map { it.imdbVotes }).containsExactly(null, null)
+    }
+
+    private fun newMediator(
+        ratings: RatingsRepository,
+        filters: BrowseFilters = this.filters,
+    ): BrowseRemoteMediator = BrowseRemoteMediator(
+        filters = filters,
+        tmdbApi = api,
+        browseDao = browseDao,
+        remoteKeyDao = remoteKeyDao,
+        transactionRunner = TransactionRunner { block -> block() },
+        ratingsRepository = ratings,
+    )
+
     private fun state(): PagingState<Int, BrowseItemEntity> =
         PagingState(pages = emptyList(), anchorPosition = null, config = PagingConfig(20), leadingPlaceholderCount = 0)
 
@@ -162,6 +247,10 @@ class BrowseRemoteMediatorTest {
         releaseDate = null,
         fetchedAt = 0,
     )
+
+    private companion object {
+        val MOVIE = MediaKind.MOVIE.raw
+    }
 }
 
 private class FakeBrowseDao : BrowseDao {

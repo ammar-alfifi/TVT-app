@@ -2,11 +2,11 @@ package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.data.di.ApplicationScope
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
-import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
 import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
 import com.alfifi.tvtracker.core.database.entity.ImdbRatingEntity
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
+import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.RatingValue
@@ -81,27 +81,34 @@ class RatingsRepositoryImpl @Inject constructor(
     private var cachedVersionAt: Long = 0L
 
     override suspend fun enrichBrowse(label: String, items: List<MediaSummary>) {
+        if (items.isEmpty()) return
         val byRef = items.associateBy { MediaRef(it.mediaType, it.mediaId) }
         val values = runCatching { resolve(byRef.keys.toList()) }.getOrDefault(emptyMap())
-        values.forEach { (ref, value) ->
-            // A null only means "no IMDb source answered now": never touch the row, so an existing
-            // snapshot is never wiped.
-            if (value == null) return@forEach
-            runCatching {
-                ratingsDao.updateBrowseRating(
-                    label = label,
-                    mediaId = ref.mediaId,
-                    mediaType = ref.mediaType,
-                    rating = value.value,
-                    votes = value.votes,
-                    source = value.source.raw,
-                )
+        // One transaction → a single Room invalidation instead of one per updated row.
+        transactionRunner.run {
+            values.forEach { (ref, value) ->
+                // A null only means "no IMDb source answered now": never touch the row, so an
+                // existing snapshot is never wiped.
+                if (value == null) return@forEach
+                runCatching {
+                    ratingsDao.updateBrowseRating(
+                        label = label,
+                        mediaId = ref.mediaId,
+                        mediaType = ref.mediaType,
+                        rating = value.value,
+                        votes = value.votes,
+                        source = value.source.raw,
+                    )
+                }
             }
         }
-        when {
-            isRatingSorted(label) -> runCatching { resortByRating(label) }
-            isVotesSorted(label) -> runCatching { resortByVotes(label) }
-        }
+    }
+
+    override suspend fun resolveBrowse(items: List<MediaSummary>): Map<MediaRef, RatingValue?> {
+        if (items.isEmpty()) return emptyMap()
+        val refs = items.map { MediaRef(it.mediaType, it.mediaId) }
+        // Best-effort: a failed chain must never fail the caller's page insert.
+        return runCatching { resolve(refs) }.getOrDefault(emptyMap())
     }
 
     override suspend fun enrichLibrary(entries: List<LibraryEntry>) {
@@ -593,46 +600,6 @@ class RatingsRepositoryImpl @Inject constructor(
     private fun ImdbRatingEntity.toRatingValue(): RatingValue =
         RatingValue(rating, votes, RatingSource.IMDB)
 
-    /** "Top rated": IMDb score first, then the provider's original position. */
-    private suspend fun resortByRating(label: String) {
-        val items = ratingsDao.browseItems(label)
-        if (items.isEmpty()) return
-        val sorted = items.sortedWith(
-            compareByDescending<BrowseItemEntity> { it.imdbRating ?: -1.0 }.thenBy { it.orderIndex },
-        )
-        reorder(label, sorted)
-    }
-
-    /** "Most popular": IMDb vote count first, then the provider's original position. */
-    private suspend fun resortByVotes(label: String) {
-        val items = ratingsDao.browseItems(label)
-        if (items.isEmpty()) return
-        val sorted = items.sortedWith(
-            compareByDescending<BrowseItemEntity> { it.imdbVotes ?: -1 }.thenBy { it.orderIndex },
-        )
-        reorder(label, sorted)
-    }
-
-    /** Writes back only the rows whose position actually changed, in a single transaction. */
-    private suspend fun reorder(label: String, sorted: List<BrowseItemEntity>) {
-        val moved = sorted.mapIndexedNotNull { index, item ->
-            if (item.orderIndex != index) item to index else null
-        }
-        if (moved.isEmpty()) return
-        // One transaction → a single Room invalidation instead of one per moved row.
-        transactionRunner.run {
-            moved.forEach { (item, index) ->
-                ratingsDao.updateBrowseOrder(label, item.mediaId, item.mediaType, index)
-            }
-        }
-    }
-
-    private fun isRatingSorted(label: String): Boolean = label.contains(RATING_SORT_MARKER)
-
-    private fun isVotesSorted(label: String): Boolean = label.contains(POPULARITY_SORT_MARKER)
-
-    private data class MediaRef(val mediaType: String, val mediaId: Long)
-
     private companion object {
         const val MAX_ID_CONCURRENCY = 3
         const val MAX_SHARD_CONCURRENCY = 2
@@ -653,12 +620,6 @@ class RatingsRepositoryImpl @Inject constructor(
         const val NEGATIVE_ID_TTL_MILLIS = 24L * 60 * 60 * 1000
 
         const val RATING_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
-
-        /** Label fragment of a rating-sorted feed (`BrowseFilters.label` uses the enum name). */
-        const val RATING_SORT_MARKER = "sort=RATING"
-
-        /** Label fragment of a most-popular feed, re-ordered locally by IMDb vote count. */
-        const val POPULARITY_SORT_MARKER = "sort=POPULARITY"
 
         /** The stats store accepts at most fifty ids per `/titles` request. */
         const val MAX_DB_BATCH = 50

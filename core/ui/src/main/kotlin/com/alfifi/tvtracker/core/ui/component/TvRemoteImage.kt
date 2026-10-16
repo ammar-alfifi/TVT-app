@@ -5,15 +5,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
 
 /**
  * Loads an absolute image URL (e.g. a TMDB `profile_path` resolved by the caller, or any remote
- * asset). Falls back to a neutral surface when [url] is null or blank.
+ * asset). A [ShimmerBox] shows while Coil loads and the image paints over it once it arrives; a
+ * null or blank [url] falls back to a neutral surface.
  */
 @Composable
 fun TvRemoteImage(
@@ -27,7 +33,11 @@ fun TvRemoteImage(
         return
     }
     val context = LocalContext.current
-    Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+    var settled by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        if (!settled) {
+            ShimmerBox(modifier = Modifier.fillMaxSize())
+        }
         AsyncImage(
             model = ImageRequest.Builder(context)
                 .data(url)
@@ -35,6 +45,10 @@ fun TvRemoteImage(
                 .build(),
             contentDescription = contentDescription,
             contentScale = contentScale,
+            onState = { state ->
+                settled = state is AsyncImagePainter.State.Success ||
+                    state is AsyncImagePainter.State.Error
+            },
             modifier = Modifier.fillMaxSize(),
         )
     }
