@@ -53,6 +53,13 @@ interface RatingsRepository {
     suspend fun imdbIdFor(mediaType: String, mediaId: Long): String?
 
     /**
+     * IMDb ids already cached in the local TMDB→IMDb bridge (`ExternalIdEntity`) for the given
+     * items — pure local reads, no network. A missing entry only means the bridge has not resolved
+     * that title yet; the caller keeps such a title unlinked.
+     */
+    suspend fun cachedImdbIds(items: List<MediaSummary>): Map<MediaRef, String>
+
+    /**
      * The best IMDb rating for one title, resolved through the individual-access chain: the stats
      * store first, then the published `ratings/` folder and Cinemeta probed concurrently, then the
      * live proxy. Null only when *every* IMDb source misses, so the caller can fall back to the

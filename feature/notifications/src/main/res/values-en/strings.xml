@@ -15,11 +15,10 @@
     <string name="notifications_filter_all">All</string>
     <string name="notifications_filter_episodes">Episodes</string>
     <string name="notifications_filter_recommendations">Suggestions</string>
-    <string name="notifications_filter_trending">Trending</string>
 
     <string name="notifications_empty_all">No notifications yet</string>
     <string name="notifications_empty_channel">Nothing in this channel</string>
-    <string name="notifications_empty_desc">New seasons, episodes, suggestions and trending titles will show up here.</string>
+    <string name="notifications_empty_desc">New seasons, episodes and suggestions will show up here.</string>
 
     <string name="notifications_permission_title">System notifications are off</string>
     <string name="notifications_permission_message">Allow notifications to get new seasons and episodes on your device. This log keeps working either way.</string>
@@ -55,6 +54,5 @@
     <string name="notification_type_favorite_people">Favourite people works</string>
     <string name="notification_type_recommendation">Personalised suggestions</string>
     <string name="notification_type_daily_discovery">Daily discovery</string>
-    <string name="notification_type_trending">Trending in Saudi Arabia</string>
     <string name="notification_type_unknown">Other</string>
 </resources>

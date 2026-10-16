@@ -8,7 +8,8 @@ import com.alfifi.tvtracker.core.domain.model.MediaKind
 /** Everything the library screen renders; every field streams straight from Room. */
 data class LibraryUiState(
     val tab: LibraryTab = LibraryTab.WATCHLIST,
-    val kind: MediaKind = MediaKind.MOVIE,
+    /** Active kind filter; null is "الكل" (the whole library). */
+    val kind: MediaKind? = null,
     val ratingFilter: RatingFilter = RatingFilter.ALL,
     val ratingSort: RatingSort = RatingSort.RECENT,
     val stats: LibraryStats = LibraryStats(),

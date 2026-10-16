@@ -57,4 +57,17 @@ class BrowseFiltersTest {
         assertThat(BrowseFilters().label).isNotEqualTo(BrowseFilters(minImdbVotes = 500).label)
         assertThat(BrowseFilters(minImdbVotes = 500).hasActiveFilters).isTrue()
     }
+
+    @Test
+    fun `popularity is the default sort`() {
+        assertThat(BrowseFilters().sort).isEqualTo(SortOption.POPULARITY)
+    }
+
+    @Test
+    fun `only the ranking-sorted queries consult the global ranking`() {
+        assertThat(SortOption.POPULARITY.rankBy).isEqualTo(RankBy.VOTES)
+        assertThat(SortOption.RATING.rankBy).isEqualTo(RankBy.RATING)
+        assertThat(SortOption.NEWEST.rankBy).isNull()
+        assertThat(SortOption.OLDEST.rankBy).isNull()
+    }
 }

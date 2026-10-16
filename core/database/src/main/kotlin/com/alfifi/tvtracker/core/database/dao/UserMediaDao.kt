@@ -57,17 +57,38 @@ interface UserMediaDao {
     @Query("DELETE FROM user_media WHERE mediaId = :mediaId AND mediaType = :mediaType")
     suspend fun delete(mediaId: Long, mediaType: String)
 
-    @Query("SELECT COUNT(*) FROM user_media WHERE userRating IS NOT NULL")
-    fun observeRatedCount(): Flow<Int>
+    /** Library counters, optionally narrowed to one media type to match the active kind filter. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM user_media
+        WHERE userRating IS NOT NULL AND (:mediaType IS NULL OR mediaType = :mediaType)
+        """
+    )
+    fun observeRatedCount(mediaType: String? = null): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM user_media WHERE isInWatchlist = 1")
-    fun observeWatchlistCount(): Flow<Int>
+    @Query(
+        """
+        SELECT COUNT(*) FROM user_media
+        WHERE isInWatchlist = 1 AND (:mediaType IS NULL OR mediaType = :mediaType)
+        """
+    )
+    fun observeWatchlistCount(mediaType: String? = null): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM user_media WHERE isWatched = 1")
-    fun observeWatchedCount(): Flow<Int>
+    @Query(
+        """
+        SELECT COUNT(*) FROM user_media
+        WHERE isWatched = 1 AND (:mediaType IS NULL OR mediaType = :mediaType)
+        """
+    )
+    fun observeWatchedCount(mediaType: String? = null): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM user_media WHERE isLiked = 1")
-    fun observeLikedCount(): Flow<Int>
+    @Query(
+        """
+        SELECT COUNT(*) FROM user_media
+        WHERE isLiked = 1 AND (:mediaType IS NULL OR mediaType = :mediaType)
+        """
+    )
+    fun observeLikedCount(mediaType: String? = null): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM user_media WHERE isWatched = 1 AND mediaType = 'movie'")
     fun observeWatchedMovieCount(): Flow<Int>

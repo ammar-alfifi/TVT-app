@@ -86,7 +86,7 @@ internal fun LibraryContent(
     state: LibraryUiState,
     snackbarHostState: SnackbarHostState,
     onTabSelect: (LibraryTab) -> Unit,
-    onKindSelect: (MediaKind) -> Unit,
+    onKindSelect: (MediaKind?) -> Unit,
     onFilterSelect: (RatingFilter) -> Unit,
     onSortSelect: (RatingSort) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
@@ -149,7 +149,7 @@ internal fun LibraryContent(
 @Composable
 private fun LibraryTabContent(
     state: LibraryUiState,
-    onKindSelect: (MediaKind) -> Unit,
+    onKindSelect: (MediaKind?) -> Unit,
     onFilterSelect: (RatingFilter) -> Unit,
     onSortSelect: (RatingSort) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
@@ -276,8 +276,8 @@ private fun LibraryStatsRow(stats: LibraryStats, modifier: Modifier = Modifier) 
 @Composable
 private fun KindGrid(
     entries: List<LibraryEntry>,
-    kind: MediaKind,
-    onKindSelect: (MediaKind) -> Unit,
+    kind: MediaKind?,
+    onKindSelect: (MediaKind?) -> Unit,
     emptyTitleRes: Int,
     emptyDescRes: Int,
     onMediaClick: (MediaSummary) -> Unit,
@@ -299,8 +299,8 @@ private fun KindGrid(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun KindFilterRow(
-    kind: MediaKind,
-    onKindSelect: (MediaKind) -> Unit,
+    kind: MediaKind?,
+    onKindSelect: (MediaKind?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     SingleChoiceSegmentedButtonRow(
@@ -309,15 +309,21 @@ private fun KindFilterRow(
             .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         SegmentedButton(
+            selected = kind == null,
+            onClick = { onKindSelect(null) },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = KIND_COUNT),
+            label = { Text(text = stringResource(R.string.library_kind_all)) },
+        )
+        SegmentedButton(
             selected = kind == MediaKind.MOVIE,
             onClick = { onKindSelect(MediaKind.MOVIE) },
-            shape = SegmentedButtonDefaults.itemShape(index = 0, count = KIND_COUNT),
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = KIND_COUNT),
             label = { Text(text = stringResource(R.string.library_kind_movies)) },
         )
         SegmentedButton(
             selected = kind == MediaKind.SERIES,
             onClick = { onKindSelect(MediaKind.SERIES) },
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = KIND_COUNT),
+            shape = SegmentedButtonDefaults.itemShape(index = 2, count = KIND_COUNT),
             label = { Text(text = stringResource(R.string.library_kind_series)) },
         )
     }
@@ -597,4 +603,4 @@ private val EXPANDED_WIDTH = 840.dp
 private const val COLUMNS_COMPACT = 3
 private const val COLUMNS_MEDIUM = 5
 private const val COLUMNS_EXPANDED = 7
-private const val KIND_COUNT = 2
+private const val KIND_COUNT = 3

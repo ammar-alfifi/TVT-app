@@ -10,7 +10,9 @@ import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.domain.model.rankBy
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
+import com.alfifi.tvtracker.core.domain.repository.RankRepository
 import com.alfifi.tvtracker.feature.browse.data.BrowsePreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
@@ -28,11 +30,17 @@ import javax.inject.Inject
  * Owns the browse query and derives the offline-first paging stream. Any filter change re-creates
  * the Pager (new label → dedicated Room row set + cursor), which is the "immediate correct result"
  * path required by the Stage 2 acceptance criteria.
+ *
+ * Feeds sorted by the global ranking (`POPULARITY`/`RATING`) also ask the statistics store for a
+ * fresh `/top` ordering here — asynchronously and best-effort, so the seed/cache orders the first
+ * render instantly and the refreshed ordering only shapes later inserts (never a re-sort of what is
+ * on screen).
  */
 @HiltViewModel
 class BrowseViewModel @Inject constructor(
     private val repository: BrowseRepository,
     private val preferences: BrowsePreferences,
+    private val rankRepository: RankRepository,
 ) : ViewModel() {
 
     private val tab = MutableStateFlow(BrowseTab.MOVIES)
@@ -75,6 +83,7 @@ class BrowseViewModel @Inject constructor(
             filters.value = saved
             tab.value = BrowseTab.fromFilters(saved)
             loadMetadata(saved.kind)
+            refreshRanking(saved)
         }
     }
 
@@ -100,6 +109,7 @@ class BrowseViewModel @Inject constructor(
     fun onRefresh() {
         viewModelScope.launch {
             repository.refresh(filters.value)
+            refreshRanking(filters.value)
             refreshToken.value += 1
         }
     }
@@ -112,6 +122,18 @@ class BrowseViewModel @Inject constructor(
         }
         if (kindChanged) {
             loadMetadata(updated.kind)
+        }
+        refreshRanking(updated)
+    }
+
+    /**
+     * Best-effort `/top` refresh for the ranking-sorted feeds; fire-and-forget so the paging stream
+     * never waits on the statistics store (the cached/seeded ranking already orders the feed).
+     */
+    private fun refreshRanking(current: BrowseFilters) {
+        val rankBy = current.sort.rankBy ?: return
+        viewModelScope.launch {
+            rankRepository.refresh(by = rankBy, minImdbVotes = current.minImdbVotes)
         }
     }
 

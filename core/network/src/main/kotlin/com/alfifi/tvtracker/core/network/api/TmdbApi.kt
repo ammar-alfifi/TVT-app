@@ -19,7 +19,9 @@ interface TmdbApi {
 
     /**
      * Discover with the full filter set. `kind` is `movie` or `tv`; date sorting differs per kind,
-     * so callers pass the appropriate sort value and only one of the year params is set.
+     * so callers pass the appropriate sort value and only one of the year params is set. The
+     * `*.gte` date floors (ISO `yyyy-MM-dd`) support the recent-window queries (the Saudi trending
+     * feed asks for the last twelve months).
      */
     @GET("tmdb/discover/{kind}")
     suspend fun discover(
@@ -34,6 +36,8 @@ interface TmdbApi {
         @Query("with_watch_monetization_types") monetization: String? = null,
         @Query("primary_release_year") releaseYear: Int? = null,
         @Query("first_air_date_year") airYear: Int? = null,
+        @Query("primary_release_date.gte") releaseDateGte: String? = null,
+        @Query("first_air_date.gte") firstAirDateGte: String? = null,
     ): TmdbPagedResponse
 
     @GET("tmdb/genre/{kind}/list")

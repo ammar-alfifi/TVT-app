@@ -28,6 +28,7 @@ internal class FakeLibraryRepository : LibraryRepository {
     val memberships = MutableStateFlow<Set<Long>>(emptySet())
 
     val requestedKinds = mutableListOf<String?>()
+    val requestedStatKinds = mutableListOf<String?>()
     val created = mutableListOf<Triple<String, String?, String?>>()
     val updated = mutableListOf<Long>()
     val deleted = mutableListOf<Long>()
@@ -60,7 +61,10 @@ internal class FakeLibraryRepository : LibraryRepository {
 
     override fun observeListIdsFor(itemKey: String): Flow<Set<Long>> = memberships
 
-    override fun observeStats(): Flow<LibraryStats> = stats
+    override fun observeStats(mediaType: String?): Flow<LibraryStats> {
+        requestedStatKinds += mediaType
+        return stats
+    }
 
     override suspend fun createList(name: String, description: String?, coverUrl: String?): Long {
         created += Triple(name, description, coverUrl)

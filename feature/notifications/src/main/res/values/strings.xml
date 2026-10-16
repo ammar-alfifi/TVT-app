@@ -20,7 +20,7 @@
     <!-- Empty states -->
     <string name="notifications_empty_all">لا إشعارات بعد</string>
     <string name="notifications_empty_channel">لا إشعارات في هذه القناة</string>
-    <string name="notifications_empty_desc">ستظهر هنا المواسم والحلقات الجديدة والتوصيات والرائج.</string>
+    <string name="notifications_empty_desc">ستظهر هنا المواسم والحلقات الجديدة والتوصيات.</string>
 
     <!-- Permission -->
     <string name="notifications_permission_title">إشعارات النظام متوقفة</string>

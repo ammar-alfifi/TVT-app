@@ -41,8 +41,11 @@ interface LibraryRepository {
     /** The list ids an item key currently belongs to, for the "add to list" sheet. */
     fun observeListIdsFor(itemKey: String): Flow<Set<Long>>
 
-    /** Live counters shown in the header. */
-    fun observeStats(): Flow<LibraryStats>
+    /**
+     * Live counters shown in the header. A [mediaType] narrows them to one kind so they can never
+     * contradict the kind-filtered lists below them (null = the whole library).
+     */
+    fun observeStats(mediaType: String? = null): Flow<LibraryStats>
 
     suspend fun createList(name: String, description: String?, coverUrl: String?): Long
 

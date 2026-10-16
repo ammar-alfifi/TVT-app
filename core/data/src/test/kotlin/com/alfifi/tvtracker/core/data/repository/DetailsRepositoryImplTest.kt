@@ -288,6 +288,8 @@ private class StubTmdbApi : TmdbApi {
         monetization: String?,
         releaseYear: Int?,
         airYear: Int?,
+        releaseDateGte: String?,
+        firstAirDateGte: String?,
     ): TmdbPagedResponse = TmdbPagedResponse()
 
     override suspend fun genres(kind: String, language: String): TmdbGenreListResponse =
@@ -419,14 +421,17 @@ private class FakeUserMediaDao : UserMediaDao {
         rows.remove(key(mediaId, mediaType))
     }
 
-    override fun observeRatedCount(): Flow<Int> =
-        flowOf(rows.values.count { it.userRating != null })
+    override fun observeRatedCount(mediaType: String?): Flow<Int> =
+        flowOf(rows.values.count { it.userRating != null && it.matches(mediaType) })
 
-    override fun observeWatchlistCount(): Flow<Int> = flowOf(rows.values.count { it.isInWatchlist })
+    override fun observeWatchlistCount(mediaType: String?): Flow<Int> =
+        flowOf(rows.values.count { it.isInWatchlist && it.matches(mediaType) })
 
-    override fun observeWatchedCount(): Flow<Int> = flowOf(rows.values.count { it.isWatched })
+    override fun observeWatchedCount(mediaType: String?): Flow<Int> =
+        flowOf(rows.values.count { it.isWatched && it.matches(mediaType) })
 
-    override fun observeLikedCount(): Flow<Int> = flowOf(rows.values.count { it.isLiked })
+    override fun observeLikedCount(mediaType: String?): Flow<Int> =
+        flowOf(rows.values.count { it.isLiked && it.matches(mediaType) })
 
     override fun observeWatchedMovieCount(): Flow<Int> =
         flowOf(rows.values.count { it.isWatched && it.mediaType == "movie" })
@@ -474,11 +479,12 @@ private class FakeEpisodeDao : EpisodeDao {
     override suspend fun countWatched(showId: Long): Int =
         rows.values.count { it.showId == showId && it.isWatched }
 
-    override fun observeWatchedCount(): Flow<Int> = flowOf(rows.values.count { it.isWatched })
+    override fun observeWatchedCount(mediaType: String?): Flow<Int> =
+        flowOf(rows.values.count { it.isWatched && it.matches(mediaType) })
 
-    override fun observeCompletedSeasonsCount(): Flow<Int> = flowOf(
+    override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = flowOf(
         rows.values
-            .filter { it.isWatched && it.seasonTotal != null }
+            .filter { it.isWatched && it.seasonTotal != null && it.matches(mediaType) }
             .groupBy { it.showId to it.season }
             .count { (_, episodes) -> episodes.size >= episodes.maxOf { it.seasonTotal ?: 0 } },
     )

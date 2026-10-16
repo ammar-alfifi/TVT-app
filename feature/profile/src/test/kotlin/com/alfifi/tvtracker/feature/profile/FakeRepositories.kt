@@ -88,7 +88,7 @@ internal class FakeLibraryRepository : LibraryRepository {
 
     override fun observeListIdsFor(itemKey: String): Flow<Set<Long>> = unused()
 
-    override fun observeStats(): Flow<LibraryStats> = unused()
+    override fun observeStats(mediaType: String?): Flow<LibraryStats> = unused()
 
     override suspend fun createList(name: String, description: String?, coverUrl: String?): Long = unused()
 

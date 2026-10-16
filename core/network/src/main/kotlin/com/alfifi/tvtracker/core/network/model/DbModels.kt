@@ -93,3 +93,37 @@ data class DbImdbStats(
     val stale: Boolean? = null,
     val provisional: Boolean? = null,
 )
+
+/**
+ * `/api/db/v1/top?by=…` — the store's global ranking: at most [limit] titles ordered by the
+ * requested key (`votes` → most voted, `rating` → best rated) among the titles carrying at least
+ * [min] IMDb votes (server-side nomination, applied before the answer is assembled). [asOf] is the
+ * snapshot date behind the ordering. Every field is nullable/tolerant because the store evolves
+ * independently of the app and the converter runs with `ignoreUnknownKeys = true`.
+ */
+@Serializable
+data class DbTopResponse(
+    val by: String? = null,
+    val limit: Int? = null,
+    val count: Int? = null,
+    val min: Int? = null,
+    val asOf: String? = null,
+    val items: List<DbTopItem> = emptyList(),
+)
+
+/**
+ * One row of a [DbTopResponse]. [id] and [rank] are the ordering spine; [rating]/[votes] echo the
+ * score behind the rank, while [tier]/[confidence]/[stale]/[provisional] carry the store's quality
+ * marks exactly as published (never re-interpreted client-side).
+ */
+@Serializable
+data class DbTopItem(
+    val id: String = "",
+    val rank: Int? = null,
+    val rating: Double? = null,
+    val votes: Int? = null,
+    val tier: String? = null,
+    val confidence: String? = null,
+    val stale: Boolean? = null,
+    val provisional: Boolean? = null,
+)

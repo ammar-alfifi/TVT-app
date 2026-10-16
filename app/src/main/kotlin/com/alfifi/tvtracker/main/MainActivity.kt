@@ -20,6 +20,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/**
+ * Single-activity host. Theming is Compose-driven (`MyApp(darkMode)` follows the DataStore value),
+ * and `android:configChanges="uiMode"` keeps a night-mode switch from recreating the activity —
+ * so no theme write can ever re-run the startup path or freeze the first frames.
+ */
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
 
@@ -62,6 +67,12 @@ class MainActivity : AppCompatActivity() {
         else -> isSystemInDarkTheme()
     }
 
+    /**
+     * Syncs the system night mode with the persisted value (non-Compose resources depend on it).
+     * Guarded twice: only a genuinely different mode is applied, and `uiMode` is handled through
+     * `onConfigurationChanged` (manifest `configChanges`), so applying it never recreates the
+     * activity — the Compose layer re-themes reactively instead.
+     */
     private fun setupUI() {
         nightModeJob = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

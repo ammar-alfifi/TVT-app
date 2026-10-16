@@ -12,11 +12,14 @@ import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
+import com.alfifi.tvtracker.core.domain.model.GlobalRankEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaRef
+import com.alfifi.tvtracker.core.domain.model.RankBy
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SortOption
+import com.alfifi.tvtracker.core.domain.repository.RankRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
@@ -25,6 +28,7 @@ import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbProviderDto
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
@@ -35,6 +39,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalPagingApi::class)
 class BrowseRemoteMediatorTest {
@@ -43,6 +50,7 @@ class BrowseRemoteMediatorTest {
     private val browseDao = FakeBrowseDao()
     private val remoteKeyDao = FakeRemoteKeyDao()
     private val api = FakeTmdbApi()
+    private val clock = Clock.fixed(Instant.parse("2026-10-16T12:00:00Z"), ZoneOffset.UTC)
     private val mediator = BrowseRemoteMediator(
         filters = filters,
         tmdbApi = api,
@@ -50,6 +58,8 @@ class BrowseRemoteMediatorTest {
         remoteKeyDao = remoteKeyDao,
         transactionRunner = TransactionRunner { block -> block() },
         ratingsRepository = FakeRatingsRepository(),
+        rankRepository = FakeRankRepository(),
+        clock = clock,
     )
 
     @Test
@@ -130,6 +140,8 @@ class BrowseRemoteMediatorTest {
             remoteKeyDao = remoteKeyDao,
             transactionRunner = TransactionRunner { block -> block() },
             ratingsRepository = FakeRatingsRepository(),
+            rankRepository = FakeRankRepository(),
+            clock = clock,
         )
         api.pages[1] = page(page = 1, totalPages = 1, count = 1)
 
@@ -140,27 +152,162 @@ class BrowseRemoteMediatorTest {
         assertThat(request.sortBy).isEqualTo("popularity.desc")
         assertThat(request.watchRegion).isEqualTo("SA")
         assertThat(request.withGenres).isNull()
-        assertThat(request.providers).isNull()
     }
 
     @Test
-    fun `the page is stored already sorted by imdb votes with no later reorder`() = runTest {
+    fun `trending is limited to the biggest Saudi platforms and the last twelve months`() = runTest {
+        api.watchProvidersResult = TmdbWatchProvidersResponse(
+            results = listOf(
+                TmdbProviderDto(providerId = 1, providerName = "A", displayPriority = 3),
+                TmdbProviderDto(providerId = 2, providerName = "B", displayPriority = 1),
+                TmdbProviderDto(providerId = 3, providerName = "C", displayPriority = 2),
+                TmdbProviderDto(providerId = 4, providerName = "D", displayPriority = 4),
+                TmdbProviderDto(providerId = 5, providerName = "E", displayPriority = 5),
+                TmdbProviderDto(providerId = 6, providerName = "F", displayPriority = 6),
+                TmdbProviderDto(providerId = 7, providerName = "G", displayPriority = 7),
+            ),
+        )
+        val trending = BrowseRemoteMediator(
+            filters = BrowseFilters(kind = MediaKind.MOVIE, mode = BrowseMode.TRENDING),
+            tmdbApi = api,
+            browseDao = browseDao,
+            remoteKeyDao = remoteKeyDao,
+            transactionRunner = TransactionRunner { block -> block() },
+            ratingsRepository = FakeRatingsRepository(),
+            rankRepository = FakeRankRepository(),
+            clock = clock,
+        )
+        api.pages[1] = page(page = 1, totalPages = 1, count = 1)
+
+        trending.load(LoadType.REFRESH, state())
+
+        val request = api.discoverRequests.single()
+        // Top five by display priority, not by provider id or arrival order.
+        assertThat(request.providers).isEqualTo("2,3,1,4,5")
+        assertThat(request.monetization).isEqualTo("flatrate")
+        assertThat(request.releaseDateGte).isEqualTo("2025-10-16")
+        assertThat(request.firstAirDateGte).isNull()
+    }
+
+    @Test
+    fun `trending series window uses the first-air-date floor`() = runTest {
+        val trending = BrowseRemoteMediator(
+            filters = BrowseFilters(kind = MediaKind.SERIES, mode = BrowseMode.TRENDING),
+            tmdbApi = api,
+            browseDao = browseDao,
+            remoteKeyDao = remoteKeyDao,
+            transactionRunner = TransactionRunner { block -> block() },
+            ratingsRepository = FakeRatingsRepository(),
+            rankRepository = FakeRankRepository(),
+            clock = clock,
+        )
+        api.pages[1] = page(page = 1, totalPages = 1, count = 1)
+
+        trending.load(LoadType.REFRESH, state())
+
+        val request = api.discoverRequests.single()
+        assertThat(request.firstAirDateGte).isEqualTo("2025-10-16")
+        assertThat(request.releaseDateGte).isNull()
+    }
+
+    @Test
+    fun `the page is stored by the global rank linked through the local imdb bridge`() = runTest {
+        api.pages[1] = page(page = 1, totalPages = 1, count = 3)
+        val ratings = FakeRatingsRepository(
+            imdbIds = mapOf(
+                MediaRef(MOVIE, 101L) to "tt0000101",
+                MediaRef(MOVIE, 102L) to "tt0000102",
+            ),
+        )
+        val ranks = FakeRankRepository(
+            ranking = listOf(
+                GlobalRankEntry(imdbId = "tt0000101", rank = 2),
+                GlobalRankEntry(imdbId = "tt0000102", rank = 1),
+            ),
+        )
+
+        newMediator(ratings, ranks = ranks).load(LoadType.REFRESH, state())
+
+        val stored = browseDao.items.sortedBy { it.orderIndex }
+        // Rank 1 first, rank 2 next, the unlinked title last in provider order.
+        assertThat(stored.map { it.mediaId }).containsExactly(102L, 101L, 103L).inOrder()
+        assertThat(stored.map { it.orderIndex }).containsExactly(0, 1, 2).inOrder()
+    }
+
+    @Test
+    fun `the global ranking is asked with the query minimum as its min`() = runTest {
+        val filtered = BrowseFilters(kind = MediaKind.MOVIE, minImdbVotes = 1_000)
+        api.pages[1] = page(page = 1, totalPages = 1, count = 1)
+        val ranks = FakeRankRepository()
+
+        newMediator(FakeRatingsRepository(), filters = filtered, ranks = ranks)
+            .load(LoadType.REFRESH, state())
+
+        assertThat(ranks.rankingRequests).containsExactly(RankBy.VOTES to 1_000)
+    }
+
+    @Test
+    fun `a rating-sorted feed asks the score ranking`() = runTest {
+        val ratingSort = BrowseFilters(kind = MediaKind.MOVIE, sort = SortOption.RATING)
+        api.pages[1] = page(page = 1, totalPages = 1, count = 2)
+        val ratings = FakeRatingsRepository(
+            imdbIds = mapOf(
+                MediaRef(MOVIE, 101L) to "tt0000101",
+                MediaRef(MOVIE, 102L) to "tt0000102",
+            ),
+        )
+        val ranks = FakeRankRepository(
+            ranking = listOf(
+                GlobalRankEntry(imdbId = "tt0000101", rank = 5),
+                GlobalRankEntry(imdbId = "tt0000102", rank = 1),
+            ),
+        )
+
+        newMediator(ratings, ratingSort, ranks).load(LoadType.REFRESH, state())
+
+        assertThat(ranks.rankingRequests).containsExactly(RankBy.RATING to BrowseFilters().minImdbVotes)
+        assertThat(browseDao.items.sortedBy { it.orderIndex }.map { it.mediaId })
+            .containsExactly(102L, 101L).inOrder()
+    }
+
+    @Test
+    fun `without any ranking source the provider order stands`() = runTest {
         api.pages[1] = page(page = 1, totalPages = 1, count = 3)
         val ratings = FakeRatingsRepository(
             browseRatings = mapOf(
-                MediaRef(MOVIE, 101L) to RatingValue(8.0, votes = 100, source = RatingSource.IMDB),
-                MediaRef(MOVIE, 102L) to RatingValue(8.0, votes = 500, source = RatingSource.IMDB),
+                MediaRef(MOVIE, 101L) to RatingValue(9.0, votes = 50, source = RatingSource.IMDB),
+                MediaRef(MOVIE, 102L) to RatingValue(6.0, votes = 9_000, source = RatingSource.IMDB),
             ),
         )
 
         newMediator(ratings).load(LoadType.REFRESH, state())
 
-        val stored = browseDao.items.sortedBy { it.orderIndex }
-        // 500 votes first, 100 votes next, the unresolved title last.
-        assertThat(stored.map { it.mediaId }).containsExactly(102L, 101L, 103L).inOrder()
-        assertThat(stored.map { it.orderIndex }).containsExactly(0, 1, 2).inOrder()
-        assertThat(stored.map { it.imdbVotes }).containsExactly(500, 100, null).inOrder()
-        assertThat(stored.map { it.ratingSource }).containsExactly("IMDB", "IMDB", null).inOrder()
+        assertThat(browseDao.items.sortedBy { it.orderIndex }.map { it.mediaId })
+            .containsExactly(101L, 102L, 103L).inOrder()
+    }
+
+    @Test
+    fun `date-sorted feeds keep the provider order`() = runTest {
+        val newest = BrowseFilters(kind = MediaKind.MOVIE, sort = SortOption.NEWEST)
+        api.pages[1] = page(page = 1, totalPages = 1, count = 2)
+        val ranks = FakeRankRepository(
+            ranking = listOf(
+                GlobalRankEntry(imdbId = "tt0000101", rank = 5),
+                GlobalRankEntry(imdbId = "tt0000102", rank = 1),
+            ),
+        )
+        val ratings = FakeRatingsRepository(
+            imdbIds = mapOf(
+                MediaRef(MOVIE, 101L) to "tt0000101",
+                MediaRef(MOVIE, 102L) to "tt0000102",
+            ),
+        )
+
+        newMediator(ratings, newest, ranks).load(LoadType.REFRESH, state())
+
+        assertThat(ranks.rankingRequests).isEmpty()
+        assertThat(browseDao.items.sortedBy { it.orderIndex }.map { it.mediaId })
+            .containsExactly(101L, 102L).inOrder()
     }
 
     @Test
@@ -181,23 +328,6 @@ class BrowseRemoteMediatorTest {
     }
 
     @Test
-    fun `a rating-sorted feed is stored by imdb score`() = runTest {
-        val ratingSort = BrowseFilters(kind = MediaKind.MOVIE, sort = SortOption.RATING)
-        api.pages[1] = page(page = 1, totalPages = 1, count = 2)
-        val ratings = FakeRatingsRepository(
-            browseRatings = mapOf(
-                MediaRef(MOVIE, 101L) to RatingValue(6.0, votes = 500, source = RatingSource.IMDB),
-                MediaRef(MOVIE, 102L) to RatingValue(9.5, votes = 100, source = RatingSource.IMDB),
-            ),
-        )
-
-        newMediator(ratings, ratingSort).load(LoadType.REFRESH, state())
-
-        assertThat(browseDao.items.sortedBy { it.orderIndex }.map { it.mediaId })
-            .containsExactly(102L, 101L).inOrder()
-    }
-
-    @Test
     fun `a failed rating resolution keeps the provider order and still inserts`() = runTest {
         api.pages[1] = page(page = 1, totalPages = 1, count = 2)
         val ratings = FakeRatingsRepository(failResolve = true)
@@ -214,6 +344,7 @@ class BrowseRemoteMediatorTest {
     private fun newMediator(
         ratings: RatingsRepository,
         filters: BrowseFilters = this.filters,
+        ranks: RankRepository = FakeRankRepository(),
     ): BrowseRemoteMediator = BrowseRemoteMediator(
         filters = filters,
         tmdbApi = api,
@@ -221,6 +352,8 @@ class BrowseRemoteMediatorTest {
         remoteKeyDao = remoteKeyDao,
         transactionRunner = TransactionRunner { block -> block() },
         ratingsRepository = ratings,
+        rankRepository = ranks,
+        clock = clock,
     )
 
     private fun state(): PagingState<Int, BrowseItemEntity> =
@@ -305,6 +438,7 @@ private class FakeTmdbApi : TmdbApi {
     val calls = mutableListOf<Int>()
     val discoverRequests = mutableListOf<DiscoverRequest>()
     var failure: Throwable? = null
+    var watchProvidersResult = TmdbWatchProvidersResponse()
 
     private fun respond(page: Int): TmdbPagedResponse {
         failure?.let { throw it }
@@ -334,8 +468,19 @@ private class FakeTmdbApi : TmdbApi {
         monetization: String?,
         releaseYear: Int?,
         airYear: Int?,
+        releaseDateGte: String?,
+        firstAirDateGte: String?,
     ): TmdbPagedResponse {
-        discoverRequests += DiscoverRequest(kind, sortBy, watchRegion, withGenres, providers)
+        discoverRequests += DiscoverRequest(
+            kind = kind,
+            sortBy = sortBy,
+            watchRegion = watchRegion,
+            withGenres = withGenres,
+            providers = providers,
+            monetization = monetization,
+            releaseDateGte = releaseDateGte,
+            firstAirDateGte = firstAirDateGte,
+        )
         return respond(page)
     }
 
@@ -346,7 +491,7 @@ private class FakeTmdbApi : TmdbApi {
         kind: String,
         language: String,
         watchRegion: String,
-    ): TmdbWatchProvidersResponse = TmdbWatchProvidersResponse()
+    ): TmdbWatchProvidersResponse = watchProvidersResult
 
     override suspend fun searchMulti(
         query: String,
@@ -388,4 +533,22 @@ private data class DiscoverRequest(
     val watchRegion: String?,
     val withGenres: String?,
     val providers: String?,
+    val monetization: String? = null,
+    val releaseDateGte: String? = null,
+    val firstAirDateGte: String? = null,
 )
+
+private class FakeRankRepository(
+    private val ranking: List<GlobalRankEntry> = emptyList(),
+) : RankRepository {
+
+    /** `(by, minImdbVotes)` of every `ranking` lookup the mediator made. */
+    val rankingRequests = mutableListOf<Pair<RankBy, Int>>()
+
+    override suspend fun ranking(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry> {
+        rankingRequests += by to minImdbVotes
+        return ranking
+    }
+
+    override suspend fun refresh(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry>? = ranking
+}

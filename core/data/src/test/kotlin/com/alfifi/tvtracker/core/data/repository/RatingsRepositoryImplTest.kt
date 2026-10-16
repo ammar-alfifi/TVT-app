@@ -22,6 +22,7 @@ import com.alfifi.tvtracker.core.network.model.DbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.DbStats
 import com.alfifi.tvtracker.core.network.model.DbTitleItem
 import com.alfifi.tvtracker.core.network.model.DbTitlesResponse
+import com.alfifi.tvtracker.core.network.model.DbTopResponse
 import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
 import com.alfifi.tvtracker.core.network.model.RatingsVersionResponse
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
@@ -555,6 +556,17 @@ class RatingsRepositoryImplTest {
         assertThat(tmdbApi.externalIdsCalls).isEqualTo(2)
     }
 
+    @Test
+    fun `cached imdb ids read the local bridge without touching the network`() = runTest {
+        ratingsDao.seedExternalId(ExternalIdEntity(1L, MOVIE, "tt0000001", NOW))
+        ratingsDao.seedExternalId(ExternalIdEntity(2L, MOVIE, null, NOW))
+
+        val resolved = repository().cachedImdbIds(listOf(summary(mediaId = 1L), summary(mediaId = 2L)))
+
+        assertThat(resolved).containsExactly(MediaRef(MOVIE, 1L), "tt0000001")
+        assertThat(tmdbApi.externalIdsCalls).isEqualTo(0)
+    }
+
     private fun summary(mediaId: Long = 1L, imdbRating: Double? = null) = MediaSummary(
         mediaId = mediaId,
         mediaType = MOVIE,
@@ -615,6 +627,11 @@ class RatingsRepositoryImplTest {
         /** Pre-populates the cache, as an earlier app version or the folder would have. */
         fun seed(entity: ImdbRatingEntity) {
             ratings[entity.imdbId] = entity
+        }
+
+        /** Pre-populates the local TMDB→IMDb bridge, as a resolved browse page would have. */
+        fun seedExternalId(entity: ExternalIdEntity) {
+            externalIds["${entity.mediaType}-${entity.mediaId}"] = entity
         }
 
         override suspend fun ratingOf(imdbId: String): ImdbRatingEntity? = ratings[imdbId]
@@ -761,6 +778,8 @@ class RatingsRepositoryImplTest {
             return seasons["$series/$season"]
                 ?: DbSeasonResponse(series = series, season = season, episodes = emptyList())
         }
+
+        override suspend fun top(by: String, limit: Int, min: Int): DbTopResponse = error("not stubbed")
     }
 
     /** A [Clock] whose time the test can advance to exercise TTLs. */
@@ -822,6 +841,8 @@ class RatingsRepositoryImplTest {
             monetization: String?,
             releaseYear: Int?,
             airYear: Int?,
+            releaseDateGte: String?,
+            firstAirDateGte: String?,
         ): TmdbPagedResponse = error("not stubbed")
 
         override suspend fun genres(kind: String, language: String): TmdbGenreListResponse =

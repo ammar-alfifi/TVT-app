@@ -14,6 +14,8 @@ internal class FakeRatingsRepository(
     private val browseRatings: Map<MediaRef, RatingValue?> = emptyMap(),
     /** When true, `resolveBrowse` throws to exercise the pre-insert failure fallback. */
     private val failResolve: Boolean = false,
+    /** The local TMDB→IMDb bridge (`cachedImdbIds`), by title identity. */
+    private val imdbIds: Map<MediaRef, String> = emptyMap(),
 ) : RatingsRepository {
 
     val rememberedTitles = mutableListOf<Triple<String, Long, String?>>()
@@ -40,7 +42,10 @@ internal class FakeRatingsRepository(
         rememberedTitles += Triple(mediaType, mediaId, imdbId)
     }
 
-    override suspend fun imdbIdFor(mediaType: String, mediaId: Long): String? = null
+    override suspend fun imdbIdFor(mediaType: String, mediaId: Long): String? =
+        imdbIds[MediaRef(mediaType, mediaId)]
+
+    override suspend fun cachedImdbIds(items: List<MediaSummary>): Map<MediaRef, String> = imdbIds
 
     override suspend fun ratingFor(imdbId: String, mediaType: String?): RatingValue? = folderRating
 

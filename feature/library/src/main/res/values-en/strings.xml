@@ -6,6 +6,7 @@
     <string name="library_tab_rated">My ratings</string>
     <string name="library_tab_lists">My lists</string>
 
+    <string name="library_kind_all">All</string>
     <string name="library_kind_movies">Movies</string>
     <string name="library_kind_series">Series</string>
     <string name="library_filter_all">All</string>

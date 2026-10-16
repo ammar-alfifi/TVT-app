@@ -45,8 +45,14 @@ interface EpisodeDao {
     @Query("SELECT COUNT(*) FROM episodes WHERE showId = :showId AND isWatched = 1")
     suspend fun countWatched(showId: Long): Int
 
-    @Query("SELECT COUNT(*) FROM episodes WHERE isWatched = 1")
-    fun observeWatchedCount(): Flow<Int>
+    /** Watched episodes, optionally narrowed to one media type to match the active kind filter. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM episodes
+        WHERE isWatched = 1 AND (:mediaType IS NULL OR mediaType = :mediaType)
+        """
+    )
+    fun observeWatchedCount(mediaType: String? = null): Flow<Int>
 
     /** Seasons whose every known episode is watched (needs `seasonTotal` from the details screen). */
     @Query(
@@ -54,12 +60,13 @@ interface EpisodeDao {
         SELECT COUNT(*) FROM (
             SELECT showId, season FROM episodes
             WHERE isWatched = 1 AND seasonTotal IS NOT NULL
+            AND (:mediaType IS NULL OR mediaType = :mediaType)
             GROUP BY showId, season
             HAVING COUNT(*) >= MAX(seasonTotal)
         )
         """
     )
-    fun observeCompletedSeasonsCount(): Flow<Int>
+    fun observeCompletedSeasonsCount(mediaType: String? = null): Flow<Int>
 
     @Query("DELETE FROM episodes WHERE showId = :showId AND mediaType = :mediaType")
     suspend fun deleteForShow(showId: Long, mediaType: String)

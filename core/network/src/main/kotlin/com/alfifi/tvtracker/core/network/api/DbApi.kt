@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.core.network.api
 import com.alfifi.tvtracker.core.network.model.DbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.DbTitleItem
 import com.alfifi.tvtracker.core.network.model.DbTitlesResponse
+import com.alfifi.tvtracker.core.network.model.DbTopResponse
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -33,4 +34,17 @@ interface DbApi {
         @Path("series") series: String,
         @Path("season") season: Int,
     ): DbSeasonResponse
+
+    /**
+     * The global ranking (`/top`): at most [limit] titles ordered by vote count (`by = "votes"`) or
+     * by score (`by = "rating"`), among the titles carrying at least [min] IMDb votes. It is the
+     * app's ordering spine for the popularity/rating browse sorts; the answer is taken as published
+     * and never re-filtered client-side.
+     */
+    @GET("db/v1/top")
+    suspend fun top(
+        @Query("by") by: String,
+        @Query("limit") limit: Int,
+        @Query("min") min: Int,
+    ): DbTopResponse
 }

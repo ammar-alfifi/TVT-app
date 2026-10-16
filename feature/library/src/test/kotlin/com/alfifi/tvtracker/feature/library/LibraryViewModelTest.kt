@@ -47,13 +47,34 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun `all kinds are selected by default so counters and lists show the same scope`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+
+            assertThat(viewModel.uiState.value.kind).isNull()
+            assertThat(repository.requestedKinds).contains(null)
+            assertThat(repository.requestedStatKinds).contains(null)
+        }
+
+    @Test
     fun `switching the kind re-subscribes the watchlist stream`() = runTest(testDispatcher) {
         val viewModel = viewModel()
 
         viewModel.onKindSelect(MediaKind.SERIES)
 
         assertThat(viewModel.uiState.value.kind).isEqualTo(MediaKind.SERIES)
-        assertThat(repository.requestedKinds).containsAtLeast("movie", "tv")
+        assertThat(repository.requestedKinds).containsAtLeast(null, "tv")
+    }
+
+    @Test
+    fun `the counters always follow the active kind filter`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.onKindSelect(MediaKind.SERIES)
+        viewModel.onKindSelect(MediaKind.MOVIE)
+        viewModel.onKindSelect(null)
+
+        assertThat(repository.requestedStatKinds).containsAtLeast("tv", "movie", null).inOrder()
     }
 
     @Test

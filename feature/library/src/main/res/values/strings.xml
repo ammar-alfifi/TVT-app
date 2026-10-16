@@ -8,6 +8,7 @@
     <string name="library_tab_lists">قوائمي</string>
 
     <!-- Kind / filters -->
+    <string name="library_kind_all">الكل</string>
     <string name="library_kind_movies">أفلام</string>
     <string name="library_kind_series">مسلسلات</string>
     <string name="library_filter_all">الكل</string>

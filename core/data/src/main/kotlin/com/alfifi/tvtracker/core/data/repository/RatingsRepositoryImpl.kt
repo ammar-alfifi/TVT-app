@@ -159,6 +159,13 @@ class RatingsRepositoryImpl @Inject constructor(
     override suspend fun imdbIdFor(mediaType: String, mediaId: Long): String? =
         ratingsDao.externalIdOf(mediaId, mediaType)?.imdbId
 
+    override suspend fun cachedImdbIds(items: List<MediaSummary>): Map<MediaRef, String> =
+        items.mapNotNull { item ->
+            val imdbId = ratingsDao.externalIdOf(item.mediaId, item.mediaType)?.imdbId
+                ?: return@mapNotNull null
+            MediaRef(item.mediaType, item.mediaId) to imdbId
+        }.toMap()
+
     override suspend fun ratingFor(imdbId: String, mediaType: String?): RatingValue? {
         if (imdbId.isBlank()) return null
         val now = clock.millis()

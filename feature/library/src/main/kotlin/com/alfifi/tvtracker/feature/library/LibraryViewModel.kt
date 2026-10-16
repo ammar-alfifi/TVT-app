@@ -16,6 +16,10 @@ import javax.inject.Inject
 /**
  * Library state holder. Every section is an independent Room stream, so a rating/watched toggle
  * made on the details screen updates the counters and grids without any refresh call.
+ *
+ * The kind filter drives *both* the watchlist/watched lists and the header counters, so a counter
+ * can never disagree with the list under it («المشاهدة لاحقاً 1» next to an empty grid is
+ * impossible); "الكل" (null) shows the whole library everywhere.
  */
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
@@ -25,24 +29,23 @@ class LibraryViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
-    /** Drives the watchlist/watched streams so a kind switch only re-subscribes those two. */
-    private val kindFlow = MutableStateFlow(MediaKind.MOVIE)
+    /** Drives the watchlist/watched streams and the counters; null = "الكل". */
+    private val kindFlow = MutableStateFlow<MediaKind?>(null)
 
     init {
         viewModelScope.launch {
-            repository.observeStats().collect { stats ->
-                _uiState.update { it.copy(stats = stats, loading = false) }
-            }
+            kindFlow.flatMapLatest { repository.observeStats(it?.raw) }
+                .collect { stats -> _uiState.update { it.copy(stats = stats, loading = false) } }
         }
         viewModelScope.launch {
             repository.observeLists().collect { lists -> _uiState.update { it.copy(lists = lists) } }
         }
         viewModelScope.launch {
-            kindFlow.flatMapLatest { repository.observeWatchlist(it.raw) }
+            kindFlow.flatMapLatest { repository.observeWatchlist(it?.raw) }
                 .collect { entries -> _uiState.update { it.copy(watchlist = entries) } }
         }
         viewModelScope.launch {
-            kindFlow.flatMapLatest { repository.observeWatched(it.raw) }
+            kindFlow.flatMapLatest { repository.observeWatched(it?.raw) }
                 .collect { entries -> _uiState.update { it.copy(watched = entries) } }
         }
         viewModelScope.launch {
@@ -52,7 +55,7 @@ class LibraryViewModel @Inject constructor(
 
     fun onTabSelect(tab: LibraryTab) = _uiState.update { it.copy(tab = tab) }
 
-    fun onKindSelect(kind: MediaKind) {
+    fun onKindSelect(kind: MediaKind?) {
         kindFlow.value = kind
         _uiState.update { it.copy(kind = kind) }
     }

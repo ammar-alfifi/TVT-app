@@ -334,10 +334,10 @@ private class EngineUserMediaDao : UserMediaDao {
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> = unusedEngine()
     override fun observeWatchlistAll(): Flow<List<UserMediaEntity>> = unusedEngine()
     override fun observeWatchedAll(): Flow<List<UserMediaEntity>> = unusedEngine()
-    override fun observeRatedCount(): Flow<Int> = unusedEngine()
-    override fun observeWatchlistCount(): Flow<Int> = unusedEngine()
-    override fun observeWatchedCount(): Flow<Int> = unusedEngine()
-    override fun observeLikedCount(): Flow<Int> = unusedEngine()
+    override fun observeRatedCount(mediaType: String?): Flow<Int> = unusedEngine()
+    override fun observeWatchlistCount(mediaType: String?): Flow<Int> = unusedEngine()
+    override fun observeWatchedCount(mediaType: String?): Flow<Int> = unusedEngine()
+    override fun observeLikedCount(mediaType: String?): Flow<Int> = unusedEngine()
     override fun observeWatchedMovieCount(): Flow<Int> = unusedEngine()
     override fun observeWatchedSeriesCount(): Flow<Int> = unusedEngine()
     override fun observePerfectRatedCount(scale: Double): Flow<Int> = unusedEngine()
@@ -404,6 +404,8 @@ private class EngineTmdbApi : TmdbApi {
         monetization: String?,
         releaseYear: Int?,
         airYear: Int?,
+        releaseDateGte: String?,
+        firstAirDateGte: String?,
     ): TmdbPagedResponse = TmdbPagedResponse(results = if (kind == "tv") discoverTv else discoverMovie)
 
     override suspend fun recommendations(
@@ -474,9 +476,10 @@ private class EngineEpisodeDao : EpisodeDao {
     override suspend fun countWatched(showId: Long): Int =
         rows.count { it.showId == showId && it.isWatched }
 
-    override fun observeWatchedCount(): Flow<Int> = MutableStateFlow(rows.count { it.isWatched })
+    override fun observeWatchedCount(mediaType: String?): Flow<Int> =
+        MutableStateFlow(rows.count { it.isWatched && it.matches(mediaType) })
 
-    override fun observeCompletedSeasonsCount(): Flow<Int> = MutableStateFlow(0)
+    override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = MutableStateFlow(0)
 
     override suspend fun deleteForShow(showId: Long, mediaType: String) {
         rows.removeAll { it.showId == showId && it.mediaType == mediaType }

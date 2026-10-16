@@ -81,6 +81,29 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
+    fun `stats follow the active kind filter so they match the lists`() = runTest {
+        userMediaDao.upsert(userRow(mediaId = 1, watchlist = true, watched = true))
+        userMediaDao.upsert(userRow(mediaId = 2, mediaType = "tv", watchlist = true, watched = true))
+        episodeDao.upsertAll(
+            listOf(
+                episodeRow(episodeId = 11, season = 1, episode = 1, watched = true, seasonTotal = 1),
+            ),
+        )
+
+        val movies = repository.observeStats("movie").first()
+        val series = repository.observeStats("tv").first()
+        val all = repository.observeStats().first()
+
+        // The counters always equal the rows the matching kind-filtered list shows.
+        assertThat(movies.watchlist).isEqualTo(repository.observeWatchlist("movie").first().size)
+        assertThat(movies.watched).isEqualTo(repository.observeWatched("movie").first().size)
+        assertThat(movies.watchedEpisodes).isEqualTo(0)
+        assertThat(series.watchlist).isEqualTo(repository.observeWatchlist("tv").first().size)
+        assertThat(series.watchedEpisodes).isEqualTo(1)
+        assertThat(all.watchlist).isEqualTo(2)
+    }
+
+    @Test
     fun `create list appends after the current maximum order and cleans blanks`() = runTest {
         val first = repository.createList("A", null, null)
         val second = repository.createList("  B  ", "   ", null)
@@ -322,13 +345,17 @@ private class StubUserMediaDao : UserMediaDao {
         rows.value = rows.value.filterNot { key(it.mediaId, it.mediaType) == id }
     }
 
-    override fun observeRatedCount(): Flow<Int> = rows.map { all -> all.count { it.userRating != null } }
+    override fun observeRatedCount(mediaType: String?): Flow<Int> =
+        rows.map { all -> all.count { it.userRating != null && it.matches(mediaType) } }
 
-    override fun observeWatchlistCount(): Flow<Int> = rows.map { all -> all.count { it.isInWatchlist } }
+    override fun observeWatchlistCount(mediaType: String?): Flow<Int> =
+        rows.map { all -> all.count { it.isInWatchlist && it.matches(mediaType) } }
 
-    override fun observeWatchedCount(): Flow<Int> = rows.map { all -> all.count { it.isWatched } }
+    override fun observeWatchedCount(mediaType: String?): Flow<Int> =
+        rows.map { all -> all.count { it.isWatched && it.matches(mediaType) } }
 
-    override fun observeLikedCount(): Flow<Int> = rows.map { all -> all.count { it.isLiked } }
+    override fun observeLikedCount(mediaType: String?): Flow<Int> =
+        rows.map { all -> all.count { it.isLiked && it.matches(mediaType) } }
 
     override fun observeWatchedMovieCount(): Flow<Int> =
         rows.map { all -> all.count { it.isWatched && it.mediaType == "movie" } }
@@ -376,10 +403,11 @@ private class StubEpisodeDao : EpisodeDao {
     override suspend fun countWatched(showId: Long): Int =
         rows.value.count { it.showId == showId && it.isWatched }
 
-    override fun observeWatchedCount(): Flow<Int> = rows.map { all -> all.count { it.isWatched } }
+    override fun observeWatchedCount(mediaType: String?): Flow<Int> =
+        rows.map { all -> all.count { it.isWatched && it.matches(mediaType) } }
 
-    override fun observeCompletedSeasonsCount(): Flow<Int> = rows.map { all ->
-        all.filter { it.isWatched && it.seasonTotal != null }
+    override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = rows.map { all ->
+        all.filter { it.isWatched && it.seasonTotal != null && it.matches(mediaType) }
             .groupBy { it.showId to it.season }
             .count { (_, episodes) -> episodes.size >= episodes.maxOf { it.seasonTotal ?: 0 } }
     }

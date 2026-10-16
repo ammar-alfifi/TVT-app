@@ -266,10 +266,10 @@ private class ProfileUserMediaDao : UserMediaDao {
 
     override fun observeWatchedMovieCount(): Flow<Int> = moviesWatched
     override fun observeWatchedSeriesCount(): Flow<Int> = seriesWatched
-    override fun observeRatedCount(): Flow<Int> = rated
+    override fun observeRatedCount(mediaType: String?): Flow<Int> = rated
     override fun observePerfectRatedCount(scale: Double): Flow<Int> = perfectRatings
-    override fun observeLikedCount(): Flow<Int> = liked
-    override fun observeWatchlistCount(): Flow<Int> = watchlist
+    override fun observeLikedCount(mediaType: String?): Flow<Int> = liked
+    override fun observeWatchlistCount(mediaType: String?): Flow<Int> = watchlist
     override fun observeClassicMovieCount(before: String): Flow<Int> = classicMovies
     override fun observeLowRatingCount(): Flow<Int> = lowRatings
 
@@ -280,7 +280,7 @@ private class ProfileUserMediaDao : UserMediaDao {
     override fun observeWatchedAll(): Flow<List<UserMediaEntity>> = unused()
     override fun observeRated(): Flow<List<UserMediaEntity>> = unused()
     override fun observeAllRows(): Flow<List<UserMediaEntity>> = allRows
-    override fun observeWatchedCount(): Flow<Int> = unused()
+    override fun observeWatchedCount(mediaType: String?): Flow<Int> = unused()
     override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? = unused()
     override fun observe(mediaId: Long, mediaType: String): Flow<UserMediaEntity?> = unused()
     override suspend fun upsert(entity: UserMediaEntity) = unused()
@@ -293,11 +293,11 @@ private class ProfileEpisodeDao : EpisodeDao {
     val watchedEpisodes = MutableStateFlow(0)
     val watchedRows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
 
-    override fun observeWatchedCount(): Flow<Int> = watchedEpisodes
+    override fun observeWatchedCount(mediaType: String?): Flow<Int> = watchedEpisodes
 
     override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = unused()
     override fun observeWatched(): Flow<List<EpisodeEntity>> = watchedRows
-    override fun observeCompletedSeasonsCount(): Flow<Int> = unused()
+    override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = unused()
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? = unused()
     override suspend fun upsertAll(shown: List<EpisodeEntity>) = unused()
     override suspend fun countWatched(showId: Long): Int = unused()

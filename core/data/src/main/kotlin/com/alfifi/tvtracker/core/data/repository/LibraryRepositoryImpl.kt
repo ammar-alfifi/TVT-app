@@ -70,14 +70,14 @@ class LibraryRepositoryImpl @Inject constructor(
     override fun observeListIdsFor(itemKey: String): Flow<Set<Long>> =
         customListDao.observeListIdsFor(itemKey).map { it.toSet() }
 
-    override fun observeStats(): Flow<LibraryStats> = combine(
-        userMediaDao.observeRatedCount(),
-        userMediaDao.observeWatchedCount(),
-        userMediaDao.observeWatchlistCount(),
-        userMediaDao.observeLikedCount(),
+    override fun observeStats(mediaType: String?): Flow<LibraryStats> = combine(
+        userMediaDao.observeRatedCount(mediaType),
+        userMediaDao.observeWatchedCount(mediaType),
+        userMediaDao.observeWatchlistCount(mediaType),
+        userMediaDao.observeLikedCount(mediaType),
     ) { rated, watched, watchlist, liked -> Counts(rated, watched, watchlist, liked) }
-        .combine(episodeDao.observeWatchedCount()) { counts, episodes -> counts to episodes }
-        .combine(episodeDao.observeCompletedSeasonsCount()) { (counts, episodes), seasons ->
+        .combine(episodeDao.observeWatchedCount(mediaType)) { counts, episodes -> counts to episodes }
+        .combine(episodeDao.observeCompletedSeasonsCount(mediaType)) { (counts, episodes), seasons ->
             LibraryStats(
                 rated = counts.rated,
                 watched = counts.watched,

@@ -21,13 +21,17 @@ import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
+import com.alfifi.tvtracker.core.domain.repository.RankRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,6 +49,8 @@ class BrowseRepositoryImpl @Inject constructor(
     private val apiCache: ApiCacheStore,
     private val json: Json,
     private val ratingsRepository: RatingsRepository,
+    private val rankRepository: RankRepository,
+    private val clock: Clock,
 ) : BrowseRepository {
 
     @OptIn(ExperimentalPagingApi::class)
@@ -56,6 +62,8 @@ class BrowseRepositoryImpl @Inject constructor(
             remoteKeyDao = remoteKeyDao,
             transactionRunner = transactionRunner,
             ratingsRepository = ratingsRepository,
+            rankRepository = rankRepository,
+            clock = clock,
         )
         return Pager(
             config = PagingConfig(
@@ -74,6 +82,10 @@ class BrowseRepositoryImpl @Inject constructor(
                     votes == null || votes >= filters.minImdbVotes
                 }
         }
+            // The whole paging pipeline (mediator loads, JSON parsing, Room writes) is shifted off
+            // the collector's thread: `collectAsLazyPagingItems` collects on main, and without this
+            // the remote-mediator work would stall the first frames.
+            .flowOn(Dispatchers.Default)
     }
 
     override suspend fun refresh(filters: BrowseFilters) {

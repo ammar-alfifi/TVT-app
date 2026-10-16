@@ -69,47 +69,50 @@ class DataStoreBrowsePreferences @Inject constructor(
         }
         return updated
     }
-
-    private fun toFilters(prefs: Preferences): BrowseFilters {
-        val year = prefs[Keys.YEAR] ?: NO_YEAR
-        return BrowseFilters(
-            kind = MediaKind.fromRaw(prefs[Keys.KIND] ?: MediaKind.MOVIE.raw),
-            mode = if (prefs[Keys.MODE] == BrowseMode.TRENDING.name) {
-                BrowseMode.TRENDING
-            } else {
-                BrowseMode.DISCOVER
-            },
-            includedGenres = prefs[Keys.INCLUDED].toIntSet(),
-            excludedGenres = prefs[Keys.EXCLUDED]?.toIntSet()
-                ?: setOf(BrowseFilters.ANIMATION_GENRE_ID),
-            year = year.takeIf { it > 0 },
-            sort = SortOption.entries.firstOrNull { it.name == prefs[Keys.SORT] }
-                ?: SortOption.POPULARITY,
-            minImdbVotes = prefs[Keys.MIN_VOTES] ?: DEFAULT_MIN_VOTES,
-            providerIds = prefs[Keys.PROVIDERS].toIntSet(),
-        )
-    }
-
-    private object Keys {
-        val KIND = stringPreferencesKey("kind")
-        val MODE = stringPreferencesKey("mode")
-        val INCLUDED = stringPreferencesKey("included_genres")
-        val EXCLUDED = stringPreferencesKey("excluded_genres")
-        val YEAR = intPreferencesKey("year")
-        val SORT = stringPreferencesKey("sort")
-        val MIN_VOTES = intPreferencesKey("min_votes")
-        val PROVIDERS = stringPreferencesKey("providers")
-        val SEARCH_HISTORY = stringPreferencesKey("search_history")
-    }
-
-    private companion object {
-        const val SEPARATOR = ","
-        const val TERM_SEPARATOR = "\u001F"
-        const val NO_YEAR = 0
-        const val DEFAULT_MIN_VOTES = 50
-        const val MAX_HISTORY = 10
-    }
 }
+
+/**
+ * Restores a query from the persisted preferences. A missing or unrecognised value falls back to
+ * the domain default — most importantly the sort, which is `POPULARITY` (الأكثر رواجاً) for a fresh
+ * install and for any legacy payload that predates a sort key.
+ */
+internal fun toFilters(prefs: Preferences): BrowseFilters {
+    val year = prefs[Keys.YEAR] ?: NO_YEAR
+    return BrowseFilters(
+        kind = MediaKind.fromRaw(prefs[Keys.KIND] ?: MediaKind.MOVIE.raw),
+        mode = if (prefs[Keys.MODE] == BrowseMode.TRENDING.name) {
+            BrowseMode.TRENDING
+        } else {
+            BrowseMode.DISCOVER
+        },
+        includedGenres = prefs[Keys.INCLUDED].toIntSet(),
+        excludedGenres = prefs[Keys.EXCLUDED]?.toIntSet()
+            ?: setOf(BrowseFilters.ANIMATION_GENRE_ID),
+        year = year.takeIf { it > 0 },
+        sort = SortOption.entries.firstOrNull { it.name == prefs[Keys.SORT] }
+            ?: SortOption.POPULARITY,
+        minImdbVotes = prefs[Keys.MIN_VOTES] ?: DEFAULT_MIN_VOTES,
+        providerIds = prefs[Keys.PROVIDERS].toIntSet(),
+    )
+}
+
+private object Keys {
+    val KIND = stringPreferencesKey("kind")
+    val MODE = stringPreferencesKey("mode")
+    val INCLUDED = stringPreferencesKey("included_genres")
+    val EXCLUDED = stringPreferencesKey("excluded_genres")
+    val YEAR = intPreferencesKey("year")
+    val SORT = stringPreferencesKey("sort")
+    val MIN_VOTES = intPreferencesKey("min_votes")
+    val PROVIDERS = stringPreferencesKey("providers")
+    val SEARCH_HISTORY = stringPreferencesKey("search_history")
+}
+
+private const val SEPARATOR = ","
+private const val TERM_SEPARATOR = "\u001F"
+private const val NO_YEAR = 0
+private const val DEFAULT_MIN_VOTES = 50
+private const val MAX_HISTORY = 10
 
 private fun String?.toIntSet(): Set<Int> =
     orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()

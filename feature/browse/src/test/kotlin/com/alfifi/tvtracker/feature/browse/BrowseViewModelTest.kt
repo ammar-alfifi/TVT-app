@@ -5,14 +5,17 @@ import app.cash.turbine.test
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.Genre
+import com.alfifi.tvtracker.core.domain.model.GlobalRankEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PersonDetail
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
+import com.alfifi.tvtracker.core.domain.model.RankBy
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
+import com.alfifi.tvtracker.core.domain.repository.RankRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.alfifi.tvtracker.feature.browse.data.BrowsePreferences
 import com.google.common.truth.Truth.assertThat
@@ -37,8 +40,9 @@ class BrowseViewModelTest {
 
     private val repository = FakeBrowseRepository()
     private val preferences = FakeBrowsePreferences()
+    private val ranks = FakeRankRepository()
 
-    private fun viewModel() = BrowseViewModel(repository, preferences)
+    private fun viewModel() = BrowseViewModel(repository, preferences, ranks)
 
     @Test
     fun `restores the saved query and maps it to a tab`() = runTest(testDispatcher) {
@@ -120,6 +124,47 @@ class BrowseViewModelTest {
         viewModel.onTrendingKindSelected(MediaKind.SERIES)
 
         assertThat(repository.requestedGenres).contains(MediaKind.SERIES)
+    }
+
+    @Test
+    fun `popularity feeds request a fresh global vote ranking on start`() = runTest(testDispatcher) {
+        viewModel()
+
+        val refresh = ranks.refreshes.single()
+        assertThat(refresh.first).isEqualTo(RankBy.VOTES)
+        assertThat(refresh.second).isEqualTo(BrowseFilters().minImdbVotes)
+    }
+
+    @Test
+    fun `a rating-sorted feed refreshes the score ranking with its own minimum`() =
+        runTest(testDispatcher) {
+            preferences.initial = BrowseFilters(sort = SortOption.RATING, minImdbVotes = 500)
+
+            viewModel()
+
+            assertThat(ranks.refreshes).containsExactly(RankBy.RATING to 500)
+        }
+
+    @Test
+    fun `date-sorted feeds never consult the global ranking`() = runTest(testDispatcher) {
+        preferences.initial = BrowseFilters(sort = SortOption.NEWEST)
+
+        viewModel()
+
+        assertThat(ranks.refreshes).isEmpty()
+    }
+}
+
+private class FakeRankRepository : RankRepository {
+
+    /** `(by, minImdbVotes)` of every `refresh` call the ViewModel made. */
+    val refreshes = mutableListOf<Pair<RankBy, Int>>()
+
+    override suspend fun ranking(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry> = emptyList()
+
+    override suspend fun refresh(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry>? {
+        refreshes += by to minImdbVotes
+        return emptyList()
     }
 }
 

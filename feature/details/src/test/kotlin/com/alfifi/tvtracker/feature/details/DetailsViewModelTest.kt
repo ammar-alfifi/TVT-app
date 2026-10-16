@@ -444,6 +444,7 @@ private class FakeRatingsRepository : RatingsRepository {
     ) = Unit
 
     override suspend fun imdbIdFor(mediaType: String, mediaId: Long): String? = null
+    override suspend fun cachedImdbIds(items: List<MediaSummary>): Map<MediaRef, String> = emptyMap()
     override suspend fun ratingFor(imdbId: String, mediaType: String?): RatingValue? = null
     override suspend fun episodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> {
         requestedSeasons += season
