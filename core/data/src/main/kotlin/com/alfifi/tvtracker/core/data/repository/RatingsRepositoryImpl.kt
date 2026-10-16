@@ -11,6 +11,7 @@ import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.api.CinemetaApi
+import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.ImdbShardApi
 import com.alfifi.tvtracker.core.network.api.OmdbApi
@@ -28,18 +29,21 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * IMDb-first ratings via the published shards (MODIFICATIONS §1).
+ * IMDb-first ratings. The aggregated statistics store (`/api/db/v1`) is the first source for both
+ * access patterns; the published shards and the rest of the chain below are its fallback.
  *
  * There are two source chains, chosen by access pattern (`docs/IMDB_RATINGS_SOURCES.md` §10):
- *  - bulk (browse/library): shards first — one request per shard covers thousands of ids and carries
- *    both the score and the vote count — then Cinemeta for whatever the shards missed, then the live
- *    proxy and finally OMDb.
- *  - individual (details): the folder and Cinemeta probed concurrently — the folder wins on accuracy
- *    (bit-exact against the official dataset; Cinemeta drifts and carries no votes) while Cinemeta
- *    covers brand-new titles the folder has not published — then the live proxy, then OMDb.
+ *  - bulk (browse/library): the stats store (batched, ≤50 ids) first, then shards — one request per
+ *    shard covers thousands of ids and carries both the score and the vote count — then Cinemeta for
+ *    whatever the shards missed, then the live proxy and finally OMDb.
+ *  - individual (details): the stats store first, then the folder and Cinemeta probed concurrently —
+ *    the folder wins on accuracy (bit-exact against the official dataset; Cinemeta drifts and carries
+ *    no votes) while Cinemeta covers brand-new titles the folder has not published — then the live
+ *    proxy, then OMDb.
  *
- * Everything is best-effort: a transient failure never wipes a rating we already hold, and the TMDB
- * score stays a separately-stored last resort only consulted when every IMDb source misses.
+ * Everything is best-effort: a transient failure never wipes a rating we already hold, a failed or
+ * missing stats-store answer simply hands the id to the chain above, and the TMDB score stays a
+ * separately-stored last resort only consulted when every IMDb source misses.
  */
 @Singleton
 @Suppress("TooManyFunctions") // one small helper per pipeline stage keeps the repository readable.
@@ -49,6 +53,7 @@ class RatingsRepositoryImpl @Inject constructor(
     private val cinemetaApi: CinemetaApi,
     private val imdbRatingApi: ImdbRatingApi,
     private val omdbApi: OmdbApi,
+    private val dbApi: DbApi,
     private val ratingsDao: RatingsDao,
     private val clock: Clock,
     private val transactionRunner: TransactionRunner,
@@ -201,17 +206,21 @@ class RatingsRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Bulk chain: shards first (batched by shard, carrying votes), Cinemeta second for the ids the
-     * shards have not published yet, then the live proxy and finally OMDb.
+     * Bulk chain: the stats store first (batched, ≤50 ids, carrying votes), then shards, then Cinemeta
+     * for the ids neither has published yet, then the live proxy and finally OMDb.
      */
     private suspend fun loadRatings(typeById: Map<String, String>, fresh: Long): Map<String, ImdbRatingEntity> {
         val knownIds = typeById.keys.toList()
         val cached = ratingsDao.ratingsOf(knownIds).associateBy { it.imdbId }
         // Missing, or older than the published version.json timestamp.
         val stale = knownIds.filter { (cached[it]?.fetchedAt ?: 0L) < fresh }
-        val fromShards = if (stale.isEmpty()) emptyList() else fetchShardRatings(stale)
+        val fromDb = fetchDbRatings(stale)
+        // An id the store answered (scored or authoritatively unscored) never reaches the chain; a
+        // failed/skipped batch leaves every id in play and the chain runs exactly as before.
+        val afterDb = stale.filterNot { it in fromDb.rated || it in fromDb.empty }
+        val fromShards = if (afterDb.isEmpty()) emptyList() else fetchShardRatings(afterDb)
         val byShard = fromShards.associateBy { it.imdbId }
-        val afterShards = stale.filterNot { it in byShard }
+        val afterShards = afterDb.filterNot { it in byShard }
         // Cinemeta is keyless and cheap; it covers brand-new titles the shards have not published yet.
         val fromCinemeta = afterShards.mapParallel(MAX_CINEMETA_CONCURRENCY) { id ->
             fetchCinemetaRating(id, typeById[id])
@@ -224,16 +233,17 @@ class RatingsRepositoryImpl @Inject constructor(
         val fromOmdb = afterLive.mapParallel(MAX_LIVE_CONCURRENCY) { fetchOmdbRating(it) }.filterNotNull()
         val fetched = fromShards + fromCinemeta + fromLive + fromOmdb
         if (fetched.isNotEmpty()) ratingsDao.putRatings(fetched)
-        return cached + byShard + byCinemeta + byLive + fromOmdb.associateBy { it.imdbId }
+        return cached + fromDb.rated + byShard + byCinemeta + byLive + fromOmdb.associateBy { it.imdbId }
     }
 
     /**
-     * Individual chain: the folder and Cinemeta are probed concurrently and the folder wins on
-     * accuracy — it is the authoritative daily IMDb snapshot, while Cinemeta drifts by up to ±1.1 and
-     * carries no votes. Cinemeta still covers brand-new titles the folder has not published, and only
-     * when both miss do the live proxy and OMDb get a turn. A fresh cache entry that already carries a
-     * *known* vote count is complete and short-circuits the chain; an entry with `votes == 0` (a legacy
-     * snapshot written before zero was treated as unknown) is re-resolved, which overwrites it.
+     * Individual chain: the stats store first, then the folder and Cinemeta probed concurrently — the
+     * folder wins on accuracy (it is the authoritative daily IMDb snapshot, while Cinemeta drifts by up
+     * to ±1.1 and carries no votes). Cinemeta still covers brand-new titles the folder has not
+     * published, and only when both miss do the live proxy and OMDb get a turn. A fresh cache entry
+     * that already carries a *known* vote count is complete and short-circuits the chain; an entry with
+     * `votes == 0` (a legacy snapshot written before zero was treated as unknown) is re-resolved, which
+     * overwrites it. A `null` IMDb block from the store is authoritative and keeps the chain untouched.
      */
     private suspend fun resolveOne(
         imdbId: String,
@@ -244,6 +254,20 @@ class RatingsRepositoryImpl @Inject constructor(
         if (cached != null && cached.votes.knownVotes() != null && cached.fetchedAt >= fresh) {
             return cached.toRatingValue()
         }
+        val fromDb = fetchDbRating(imdbId, mediaType)
+        val dbHit = fromDb.entity
+        val fetched = when {
+            dbHit != null -> dbHit
+            // The store knows the title but holds no IMDb score: keep what we have, never probe the chain.
+            fromDb.empty -> null
+            else -> fetchChainRating(imdbId, mediaType)
+        }
+        if (fetched != null) runCatching { ratingsDao.putRatings(listOf(fetched)) }
+        return (fetched ?: cached)?.toRatingValue()
+    }
+
+    /** The legacy folder ∘ Cinemeta ∘ live ∘ OMDb chain used when the stats store cannot answer. */
+    private suspend fun fetchChainRating(imdbId: String, mediaType: String?): ImdbRatingEntity? {
         // Both probes run concurrently: the winner is decided by accuracy, not by arrival order.
         val (shard, cinemeta) = coroutineScope {
             val folder = async {
@@ -252,9 +276,7 @@ class RatingsRepositoryImpl @Inject constructor(
             val meta = async { fetchCinemetaRating(imdbId, mediaType) }
             folder.await() to meta.await()
         }
-        val fetched = shard ?: cinemeta ?: fetchLiveRating(imdbId) ?: fetchOmdbRating(imdbId)
-        if (fetched != null) runCatching { ratingsDao.putRatings(listOf(fetched)) }
-        return (fetched ?: cached)?.toRatingValue()
+        return shard ?: cinemeta ?: fetchLiveRating(imdbId) ?: fetchOmdbRating(imdbId)
     }
 
     private suspend fun resolveImdbIds(refs: List<MediaRef>): Map<MediaRef, String?> {
@@ -317,9 +339,103 @@ class RatingsRepositoryImpl @Inject constructor(
         return data
     }
 
+    // ── Stats store (`/api/db/v1`) — the first source ─────────────────────────
+
+    /**
+     * Batched stats-store lookup. Every id is answered either by a row that carries an IMDb score
+     * (written to Room and returned) or by `stats.imdb == null`, which is authoritative: the store
+     * knows the title but has not scored it, so the id is reported in [DbBatch.empty] and must not be
+     * retried against the legacy chain. A batch that throws (network, timeout, malformed body) or an
+     * id the store omitted leaves the id untouched and the chain runs for it exactly as before.
+     */
+    private suspend fun fetchDbRatings(imdbIds: List<String>): DbBatch {
+        val valid = imdbIds.filter { TITLE_ID.matches(it) }
+        if (valid.isEmpty()) return DbBatch()
+        val now = clock.millis()
+        val rated = mutableMapOf<String, ImdbRatingEntity>()
+        val empty = mutableSetOf<String>()
+        for (batch in valid.chunked(MAX_DB_BATCH)) {
+            val response = runCatching { dbApi.titles(batch.joinToString(",")) }.getOrNull() ?: continue
+            for (item in response.results) {
+                val id = item.id
+                if (id.isEmpty() || id !in batch) continue
+                val imdb = item.stats?.imdb
+                val rating = imdb?.rating
+                if (imdb != null && rating != null) {
+                    rated[id] = dbEntity(id, rating, imdb.votes, item.ttl, now)
+                } else {
+                    empty += id
+                }
+            }
+        }
+        if (rated.isNotEmpty()) runCatching { ratingsDao.putRatings(rated.values.toList()) }
+        return DbBatch(rated, empty)
+    }
+
+    /**
+     * Single-title stats-store lookup for the details path. A response with no IMDb score sets
+     * [DbOne.empty] so the caller stops instead of probing the chain; anything else — a malformed or
+     * failed request, or an invalid id — leaves both fields unset and the chain runs untouched.
+     */
+    private suspend fun fetchDbRating(imdbId: String, mediaType: String?): DbOne {
+        val item = if (TITLE_ID.matches(imdbId)) {
+            runCatching { dbApi.title(imdbId, dbKind(mediaType), null) }.getOrNull()
+        } else {
+            null
+        }
+        val rating = item?.stats?.imdb?.rating
+        return when {
+            item == null -> DbOne()
+            rating == null -> DbOne(empty = true)
+            else -> DbOne(entity = dbEntity(imdbId, rating, item.stats?.imdb?.votes, item.ttl, clock.millis()))
+        }
+    }
+
+    /**
+     * Writes a stats-store row so it expires in the app exactly when the store's `ttl` runs out: the
+     * cache treats a row as fresh while it is younger than [RATING_TTL_MILLIS], so back-dating
+     * `fetchedAt` by `RATING_TTL − min(ttl, RATING_TTL)` makes the row valid for `min(ttl, ceiling)`
+     * seconds (e.g. `ttl = 1800` is re-asked after 30 minutes, not seven days). A missing `ttl` falls
+     * back to the app ceiling; a longer one is capped at it.
+     */
+    private fun dbFetchedAt(ttlSeconds: Long?, now: Long): Long {
+        val ttlMillis = ((ttlSeconds ?: (RATING_TTL_MILLIS / 1000)) * 1000L).coerceIn(0L, RATING_TTL_MILLIS)
+        return now - (RATING_TTL_MILLIS - ttlMillis)
+    }
+
+    private fun dbEntity(
+        imdbId: String,
+        rating: Double,
+        votes: Int?,
+        ttl: Long?,
+        now: Long,
+    ): ImdbRatingEntity = ImdbRatingEntity(
+        imdbId = imdbId,
+        rating = rating,
+        votes = votes.knownVotes(),
+        source = RatingSource.IMDB.raw,
+        fetchedAt = dbFetchedAt(ttl, now),
+    )
+
+    /** The store's `kind` vocabulary (`movie`/`series`); unknown types are left for the server to infer. */
+    private fun dbKind(mediaType: String?): String? = when (mediaType) {
+        SERIES_MEDIA_TYPE -> CINEMETA_SERIES
+        CINEMETA_MOVIE -> CINEMETA_MOVIE
+        else -> null
+    }
+
+    /** The bulk store answer: scored rows ready for the cache and ids the store marked unscored. */
+    private data class DbBatch(
+        val rated: Map<String, ImdbRatingEntity> = emptyMap(),
+        val empty: Set<String> = emptySet(),
+    )
+
+    /** The single-title store answer: an optional scored row and the "known but unscored" flag. */
+    private data class DbOne(val entity: ImdbRatingEntity? = null, val empty: Boolean = false)
+
     /**
      * Cinemeta's `meta.imdbRating` — real IMDb data for movies/series, keyless and cheap. It carries
-     * no vote count, so the shards stay the preferred bulk source.
+     * no vote count, so the stats store and the shards stay the preferred bulk sources.
      */
     private suspend fun fetchCinemetaRating(imdbId: String, mediaType: String?): ImdbRatingEntity? {
         val rating = cinemetaKinds(mediaType).firstNotNullOfOrNull { kind ->
@@ -502,6 +618,12 @@ class RatingsRepositoryImpl @Inject constructor(
 
         const val RATING_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
         const val RATING_SORT_MARKER = "sort=vote_average.desc"
+
+        /** The stats store accepts at most fifty ids per `/titles` request. */
+        const val MAX_DB_BATCH = 50
+
+        /** Valid IMDb title ids the store accepts: `tt` followed by at least five digits. */
+        val TITLE_ID = Regex("tt\\d{5,}")
 
         /** TMDB uses `tv` for series; Cinemeta spells it `series`. */
         const val SERIES_MEDIA_TYPE = "tv"

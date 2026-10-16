@@ -8,6 +8,7 @@ import com.alfifi.tvtracker.core.database.entity.ImdbRatingEntity
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.network.api.CinemetaApi
+import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.ImdbShardApi
 import com.alfifi.tvtracker.core.network.api.OmdbApi
@@ -15,6 +16,10 @@ import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.CinemetaMeta
 import com.alfifi.tvtracker.core.network.model.CinemetaResponse
 import com.alfifi.tvtracker.core.network.model.CinemetaVideoDto
+import com.alfifi.tvtracker.core.network.model.DbImdbStats
+import com.alfifi.tvtracker.core.network.model.DbStats
+import com.alfifi.tvtracker.core.network.model.DbTitleItem
+import com.alfifi.tvtracker.core.network.model.DbTitlesResponse
 import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
 import com.alfifi.tvtracker.core.network.model.OmdbEpisodeDto
 import com.alfifi.tvtracker.core.network.model.OmdbSeasonResponse
@@ -55,6 +60,7 @@ class RatingsRepositoryImplTest {
     private val cinemetaApi = StubCinemetaApi()
     private val imdbRatingApi = StubImdbRatingApi()
     private val omdbApi = StubOmdbApi()
+    private val dbApi = StubDbApi()
     private val ratingsDao = FakeRatingsDao()
 
     private fun repository(
@@ -65,6 +71,7 @@ class RatingsRepositoryImplTest {
         cinemetaApi = cinemetaApi,
         imdbRatingApi = imdbRatingApi,
         omdbApi = omdbApi,
+        dbApi = dbApi,
         ratingsDao = ratingsDao,
         clock = clock,
         transactionRunner = TransactionRunner { block -> block() },
@@ -134,6 +141,97 @@ class RatingsRepositoryImplTest {
         repository().enrichBrowse(LABEL, listOf(summary(imdbRating = 9.0)))
 
         assertThat(ratingsDao.browseUpdates).isEmpty()
+    }
+
+    // ── Stats store (`/api/db/v1`) ────────────────────────────────────────────
+
+    @Test
+    fun `the stats store outranks the folder and Cinemeta in bulk`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        dbApi.fail = false
+        dbApi.ratings[IMDB_ID] = dbItem(IMDB_ID, rating = 9.7, votes = 1234, ttl = 2_592_000L)
+        // If the store were ignored, the (unstubbed) folder would fall through to Cinemeta.
+        cinemetaApi.imdbRating = "9.1"
+
+        repository().enrichBrowse(LABEL, listOf(summary()))
+
+        val update = ratingsDao.browseUpdates.single()
+        assertThat(update.rating).isEqualTo(9.7)
+        assertThat(update.source).isEqualTo(RatingSource.IMDB.raw)
+        assertThat(cinemetaApi.calls).isEqualTo(0)
+        assertThat(imdbRatingApi.calls).isEqualTo(0)
+        assertThat(ratingsDao.ratingOf(IMDB_ID)?.votes).isEqualTo(1234)
+    }
+
+    @Test
+    fun `a stats store failure falls back to the existing folder chain`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        dbApi.fail = true
+        shardApi.shards["61"] = mapOf(IMDB_ID to listOf(9.3, 100.0))
+
+        repository().enrichBrowse(LABEL, listOf(summary()))
+
+        assertThat(ratingsDao.browseUpdates.single().rating).isEqualTo(9.3)
+        assertThat(dbApi.titlesCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `a short ttl row is re-asked after thirty minutes not seven days`() = runTest {
+        val clock = MutableClock(NOW)
+        shardApi.versionError = true // fall back to "now − RATING_TTL" as the freshness threshold
+        val repository = repository(clock)
+        dbApi.fail = false
+        dbApi.ratings[IMDB_ID] = dbItem(IMDB_ID, rating = 9.4, votes = 50, ttl = 1800L, provisional = true)
+
+        assertThat(repository.ratingFor(IMDB_ID, MOVIE)?.value).isEqualTo(9.4)
+        val stored = ratingsDao.ratingOf(IMDB_ID)
+        assertThat(stored?.fetchedAt).isEqualTo(NOW - RATING_TTL_MILLIS + 1_800_000L)
+        assertThat(stored?.source).isEqualTo(RatingSource.IMDB.raw)
+        assertThat(dbApi.titleCalls).isEqualTo(1)
+
+        clock.millis += 29L * 60 * 1000
+        assertThat(repository.ratingFor(IMDB_ID, MOVIE)?.value).isEqualTo(9.4)
+        assertThat(dbApi.titleCalls).isEqualTo(1) // still inside the ttl: served from the cache
+
+        clock.millis += 2L * 60 * 1000
+        repository.ratingFor(IMDB_ID, MOVIE)
+        assertThat(dbApi.titleCalls).isEqualTo(2) // ttl elapsed: the store is asked again
+    }
+
+    @Test
+    fun `an unscored stats store answer never stores a rating`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        dbApi.fail = false
+        dbApi.ratings[IMDB_ID] = DbTitleItem(
+            id = IMDB_ID,
+            stats = DbStats(imdb = null),
+            reason = "awaiting_votes",
+            ttl = 1800L,
+        )
+
+        repository().enrichBrowse(LABEL, listOf(summary()))
+
+        assertThat(ratingsDao.ratingOf(IMDB_ID)).isNull()
+        assertThat(cinemetaApi.calls).isEqualTo(0)
+        assertThat(ratingsDao.browseUpdates.single().source).isEqualTo(RatingSource.TMDB.raw)
+    }
+
+    @Test
+    fun `a sixty id refresh is split into batches of fifty`() = runTest {
+        dbApi.fail = false
+        val ids = (1..60).map { "tt%07d".format(it) }
+        ids.forEachIndexed { index, id ->
+            tmdbApi.imdbIdsById[(index + 1).toLong()] = id
+            dbApi.ratings[id] = dbItem(id, rating = 8.0, votes = 100, ttl = 2_592_000L)
+        }
+
+        repository().enrichBrowse(
+            LABEL,
+            ids.mapIndexed { index, _ -> summary(mediaId = (index + 1).toLong()) },
+        )
+
+        assertThat(dbApi.batches.map { it.size }).containsExactly(50, 10).inOrder()
+        assertThat(ratingsDao.browseUpdates).hasSize(60)
     }
 
     // ── Individual (details) ──────────────────────────────────────────────────
@@ -336,8 +434,8 @@ class RatingsRepositoryImplTest {
         assertThat(tmdbApi.externalIdsCalls).isEqualTo(2)
     }
 
-    private fun summary(imdbRating: Double? = null) = MediaSummary(
-        mediaId = 1L,
+    private fun summary(mediaId: Long = 1L, imdbRating: Double? = null) = MediaSummary(
+        mediaId = mediaId,
         mediaType = MOVIE,
         title = "The Shawshank Redemption",
         originalTitle = null,
@@ -347,6 +445,20 @@ class RatingsRepositoryImplTest {
         voteAverage = 8.7,
         releaseDate = "1994-09-23",
         imdbRating = imdbRating,
+    )
+
+    /** A stats-store item as `/api/db/v1` returns it, for stubbing [StubDbApi.ratings]. */
+    private fun dbItem(
+        id: String,
+        rating: Double,
+        votes: Int? = null,
+        ttl: Long? = null,
+        provisional: Boolean? = null,
+    ) = DbTitleItem(
+        id = id,
+        stats = DbStats(imdb = DbImdbStats(rating = rating, votes = votes, provisional = provisional)),
+        ttl = ttl,
+        provisional = provisional,
     )
 
     private data class BrowseUpdate(val rating: Double?, val source: String?)
@@ -414,12 +526,14 @@ class RatingsRepositoryImplTest {
         val shards = mutableMapOf<String, Map<String, List<Double>>>()
         var version = RatingsVersionResponse(updated = VERSION)
         var versionCalls = 0
+        var versionError = false
 
         override suspend fun shard(shard: String): Map<String, List<Double>> =
             shards[shard] ?: error("shard $shard not stubbed")
 
         override suspend fun version(): RatingsVersionResponse {
             versionCalls++
+            if (versionError) error("version down")
             return version
         }
     }
@@ -456,6 +570,34 @@ class RatingsRepositoryImplTest {
         override suspend fun title(imdbId: String): OmdbTitleResponse = titleResponse
     }
 
+    /**
+     * The stats store. It fails by default so every pre-existing test keeps exercising the legacy
+     * chain; a test opts in per id via [ratings] after setting [fail] to `false`.
+     */
+    private class StubDbApi : DbApi {
+        var fail = true
+        val ratings = mutableMapOf<String, DbTitleItem>()
+        val batches = mutableListOf<List<String>>()
+        var titlesCalls = 0
+        var titleCalls = 0
+
+        override suspend fun titles(ids: String): DbTitlesResponse {
+            titlesCalls++
+            val requested = ids.split(",").filter { it.isNotBlank() }
+            batches += requested
+            if (fail) error("stats store down")
+            val results = requested.mapNotNull { ratings[it] }
+            return DbTitlesResponse(count = results.size, results = results)
+        }
+
+        override suspend fun title(id: String, kind: String?, aired: String?): DbTitleItem {
+            titleCalls++
+            if (fail) error("stats store down")
+            return ratings[id]
+                ?: DbTitleItem(id = id, stats = DbStats(imdb = null), reason = "unavailable")
+        }
+    }
+
     /** A [Clock] whose time the test can advance to exercise TTLs. */
     private class MutableClock(var millis: Long) : Clock() {
         override fun getZone(): ZoneId = ZoneOffset.UTC
@@ -465,11 +607,12 @@ class RatingsRepositoryImplTest {
 
     private class StubTmdbApi : TmdbApi {
         var imdbId: String? = null
+        var imdbIdsById = mutableMapOf<Long, String?>()
         var externalIdsCalls = 0
 
         override suspend fun externalIds(kind: String, id: Long): TmdbExternalIdsDto {
             externalIdsCalls++
-            return TmdbExternalIdsDto(imdbId = imdbId)
+            return TmdbExternalIdsDto(imdbId = imdbIdsById[id] ?: imdbId)
         }
 
         override suspend fun details(
@@ -556,5 +699,6 @@ class RatingsRepositoryImplTest {
         const val MOVIE = "movie"
         const val NOW = 10_000_000L
         const val VERSION = 1_000L
+        const val RATING_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
     }
 }

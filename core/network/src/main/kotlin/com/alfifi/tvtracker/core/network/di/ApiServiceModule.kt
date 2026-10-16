@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.network.di
 
 import com.alfifi.tvtracker.core.network.api.CinemetaApi
+import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.api.ImdbParentsGuideApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.ImdbShardApi
@@ -25,6 +26,10 @@ object ApiServiceModule {
     @Provides
     @Singleton
     fun imdbRatingApi(retrofit: Retrofit): ImdbRatingApi = retrofit.create(ImdbRatingApi::class.java)
+
+    @Provides
+    @Singleton
+    fun dbApi(retrofit: Retrofit): DbApi = retrofit.create(DbApi::class.java)
 
     @Provides
     @Singleton
