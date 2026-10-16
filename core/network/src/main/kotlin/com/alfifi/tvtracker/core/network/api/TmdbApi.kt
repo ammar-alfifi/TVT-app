@@ -17,6 +17,19 @@ import retrofit2.http.Query
 @Suppress("TooManyFunctions") // one accessor per endpoint the app uses.
 interface TmdbApi {
 
+    /** Weekly activity trend — what people are into right now (the «رائج» tab). */
+    @GET("tmdb/trending/movie/week")
+    suspend fun trendingMovies(
+        @Query("language") language: String = "ar",
+        @Query("page") page: Int = 1,
+    ): TmdbPagedResponse
+
+    @GET("tmdb/trending/tv/week")
+    suspend fun trendingSeries(
+        @Query("language") language: String = "ar",
+        @Query("page") page: Int = 1,
+    ): TmdbPagedResponse
+
     /**
      * Discover with the full filter set. `kind` is `movie` or `tv`; date sorting differs per kind,
      * so callers pass the appropriate sort value and only one of the year params is set. The

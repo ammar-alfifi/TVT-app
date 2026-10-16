@@ -292,6 +292,12 @@ private class StubTmdbApi : TmdbApi {
         firstAirDateGte: String?,
     ): TmdbPagedResponse = TmdbPagedResponse()
 
+    override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
     override suspend fun genres(kind: String, language: String): TmdbGenreListResponse =
         TmdbGenreListResponse()
 

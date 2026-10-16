@@ -845,6 +845,12 @@ class RatingsRepositoryImplTest {
             firstAirDateGte: String?,
         ): TmdbPagedResponse = error("not stubbed")
 
+        override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
+            error("not stubbed")
+
+        override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
+            error("not stubbed")
+
         override suspend fun genres(kind: String, language: String): TmdbGenreListResponse =
             error("not stubbed")
 

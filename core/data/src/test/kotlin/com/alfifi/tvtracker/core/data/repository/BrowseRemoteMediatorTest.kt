@@ -28,7 +28,6 @@ import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
-import com.alfifi.tvtracker.core.network.model.TmdbProviderDto
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
@@ -132,82 +131,29 @@ class BrowseRemoteMediatorTest {
     }
 
     @Test
-    fun `trending fetches the Saudi popularity discover feed`() = runTest {
-        val trending = BrowseRemoteMediator(
-            filters = BrowseFilters(kind = MediaKind.SERIES, mode = BrowseMode.TRENDING),
-            tmdbApi = api,
-            browseDao = browseDao,
-            remoteKeyDao = remoteKeyDao,
-            transactionRunner = TransactionRunner { block -> block() },
-            ratingsRepository = FakeRatingsRepository(),
-            rankRepository = FakeRankRepository(),
-            clock = clock,
-        )
+    fun `trending movies use the weekly activity trend, not the discover feed`() = runTest {
         api.pages[1] = page(page = 1, totalPages = 1, count = 1)
 
-        trending.load(LoadType.REFRESH, state())
-
-        val request = api.discoverRequests.single()
-        assertThat(request.kind).isEqualTo("tv")
-        assertThat(request.sortBy).isEqualTo("popularity.desc")
-        assertThat(request.watchRegion).isEqualTo("SA")
-        assertThat(request.withGenres).isNull()
-    }
-
-    @Test
-    fun `trending is limited to the biggest Saudi platforms and the last twelve months`() = runTest {
-        api.watchProvidersResult = TmdbWatchProvidersResponse(
-            results = listOf(
-                TmdbProviderDto(providerId = 1, providerName = "A", displayPriority = 3),
-                TmdbProviderDto(providerId = 2, providerName = "B", displayPriority = 1),
-                TmdbProviderDto(providerId = 3, providerName = "C", displayPriority = 2),
-                TmdbProviderDto(providerId = 4, providerName = "D", displayPriority = 4),
-                TmdbProviderDto(providerId = 5, providerName = "E", displayPriority = 5),
-                TmdbProviderDto(providerId = 6, providerName = "F", displayPriority = 6),
-                TmdbProviderDto(providerId = 7, providerName = "G", displayPriority = 7),
-            ),
-        )
-        val trending = BrowseRemoteMediator(
+        newMediator(
+            FakeRatingsRepository(),
             filters = BrowseFilters(kind = MediaKind.MOVIE, mode = BrowseMode.TRENDING),
-            tmdbApi = api,
-            browseDao = browseDao,
-            remoteKeyDao = remoteKeyDao,
-            transactionRunner = TransactionRunner { block -> block() },
-            ratingsRepository = FakeRatingsRepository(),
-            rankRepository = FakeRankRepository(),
-            clock = clock,
-        )
-        api.pages[1] = page(page = 1, totalPages = 1, count = 1)
+        ).load(LoadType.REFRESH, state())
 
-        trending.load(LoadType.REFRESH, state())
-
-        val request = api.discoverRequests.single()
-        // Top five by display priority, not by provider id or arrival order.
-        assertThat(request.providers).isEqualTo("2,3,1,4,5")
-        assertThat(request.monetization).isEqualTo("flatrate")
-        assertThat(request.releaseDateGte).isEqualTo("2025-10-16")
-        assertThat(request.firstAirDateGte).isNull()
+        assertThat(api.trendingRequests).containsExactly("movie")
+        assertThat(api.discoverRequests).isEmpty()
     }
 
     @Test
-    fun `trending series window uses the first-air-date floor`() = runTest {
-        val trending = BrowseRemoteMediator(
-            filters = BrowseFilters(kind = MediaKind.SERIES, mode = BrowseMode.TRENDING),
-            tmdbApi = api,
-            browseDao = browseDao,
-            remoteKeyDao = remoteKeyDao,
-            transactionRunner = TransactionRunner { block -> block() },
-            ratingsRepository = FakeRatingsRepository(),
-            rankRepository = FakeRankRepository(),
-            clock = clock,
-        )
+    fun `trending series use the series activity trend`() = runTest {
         api.pages[1] = page(page = 1, totalPages = 1, count = 1)
 
-        trending.load(LoadType.REFRESH, state())
+        newMediator(
+            FakeRatingsRepository(),
+            filters = BrowseFilters(kind = MediaKind.SERIES, mode = BrowseMode.TRENDING),
+        ).load(LoadType.REFRESH, state())
 
-        val request = api.discoverRequests.single()
-        assertThat(request.firstAirDateGte).isEqualTo("2025-10-16")
-        assertThat(request.releaseDateGte).isNull()
+        assertThat(api.trendingRequests).containsExactly("tv")
+        assertThat(api.discoverRequests).isEmpty()
     }
 
     @Test
@@ -437,6 +383,7 @@ private class FakeTmdbApi : TmdbApi {
     val pages = mutableMapOf<Int, TmdbPagedResponse>()
     val calls = mutableListOf<Int>()
     val discoverRequests = mutableListOf<DiscoverRequest>()
+    val trendingRequests = mutableListOf<String>()
     var failure: Throwable? = null
     var watchProvidersResult = TmdbWatchProvidersResponse()
 
@@ -481,6 +428,16 @@ private class FakeTmdbApi : TmdbApi {
             releaseDateGte = releaseDateGte,
             firstAirDateGte = firstAirDateGte,
         )
+        return respond(page)
+    }
+
+    override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse {
+        trendingRequests += "movie"
+        return respond(page)
+    }
+
+    override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse {
+        trendingRequests += "tv"
         return respond(page)
     }
 

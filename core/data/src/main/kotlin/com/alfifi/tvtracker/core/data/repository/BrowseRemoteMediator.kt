@@ -28,28 +28,12 @@ import kotlinx.coroutines.withTimeout
 import retrofit2.HttpException
 import java.io.IOException
 import java.time.Clock
-import java.time.LocalDate
 
 /** Shared paging constants (TMDB serves 20 items per page). */
 internal object BrowsePaging {
     const val PAGE_SIZE = 20
     const val FIRST_PAGE = 1
     const val MONETIZATION_FLATRATE = "flatrate"
-
-    /** The "رائج سعودي" feed always fetches by popularity within the Saudi region. */
-    const val TRENDING_SORT = "popularity.desc"
-    const val TRENDING_REGION = "SA"
-
-    /**
-     * "رائج" is genuinely Saudi: only the biggest Saudi platforms qualify, i.e. the top N of
-     * `TmdbApi.watchProviders(kind, watchRegion = "SA")` by `display_priorities`, sent as
-     * `with_watch_providers` (TMDB ORs the ids). A failed provider lookup degrades to the region +
-     * monetization + recent-window filters alone.
-     */
-    const val TRENDING_PROVIDER_COUNT = 5
-
-    /** "Recent" for the trending feed: the last twelve months of release/first-air dates. */
-    const val TRENDING_WINDOW_MONTHS = 12L
 
     /** Ceiling for the pre-insert rating resolution; a slower page degrades to the provider order. */
     const val RATING_RESOLVE_TIMEOUT_MILLIS = 15_000L
@@ -107,7 +91,7 @@ internal class BrowseRemoteMediator(
     private suspend fun loadPage(page: Int, loadType: LoadType): MediatorResult = try {
         val response = fetch(page)
         val baseIndex = (page - BrowsePaging.FIRST_PAGE) * BrowsePaging.PAGE_SIZE
-        val now = System.currentTimeMillis()
+        val now = clock.millis()
         // Deep-defence filter: never store an adult-flagged title, whatever the server returns.
         val summaries = response.results
             .filterNot { it.adult == true }
@@ -198,19 +182,12 @@ internal class BrowseRemoteMediator(
         rating?.votes?.let { it < filters.minImdbVotes } == true
 
     private suspend fun fetch(page: Int): TmdbPagedResponse = when (filters.mode) {
-        // "رائج سعودي": recent popularity within what streams on the biggest Saudi platforms.
-        // Genre/year/provider filters are ignored, exactly like the old trending tab did.
-        BrowseMode.TRENDING -> tmdbApi.discover(
-            kind = filters.kind.raw,
-            language = filters.language,
-            page = page,
-            sortBy = BrowsePaging.TRENDING_SORT,
-            providers = saudiProviders(),
-            watchRegion = BrowsePaging.TRENDING_REGION,
-            monetization = BrowsePaging.MONETIZATION_FLATRATE,
-            releaseDateGte = trendingWindowStart().takeIf { filters.kind == MediaKind.MOVIE },
-            firstAirDateGte = trendingWindowStart().takeIf { filters.kind == MediaKind.SERIES },
-        )
+        // "رائج": what people are watching *now* — TMDB's weekly activity trend. Deliberately a
+        // different signal from the discover tabs (which rank by all-time IMDb statistics).
+        BrowseMode.TRENDING -> when (filters.kind) {
+            MediaKind.MOVIE -> tmdbApi.trendingMovies(language = filters.language, page = page)
+            MediaKind.SERIES -> tmdbApi.trendingSeries(language = filters.language, page = page)
+        }
 
         BrowseMode.DISCOVER -> tmdbApi.discover(
             kind = filters.kind.raw,
@@ -226,28 +203,6 @@ internal class BrowseRemoteMediator(
             airYear = filters.year.takeIf { filters.kind == MediaKind.SERIES },
         )
     }
-
-    /**
-     * The biggest Saudi streaming platforms — the top [BrowsePaging.TRENDING_PROVIDER_COUNT] of
-     * `watchProviders(kind, "SA")` by `display_priorities` — joined as `with_watch_providers`.
-     * Best-effort: a failed lookup degrades to the region + monetization + window filters alone.
-     */
-    private suspend fun saudiProviders(): String? = runCatching {
-        tmdbApi.watchProviders(
-            kind = filters.kind.raw,
-            language = filters.language,
-            watchRegion = BrowsePaging.TRENDING_REGION,
-        )
-    }.getOrNull()
-        ?.results
-        ?.sortedBy { it.displayPriority ?: Int.MAX_VALUE }
-        ?.take(BrowsePaging.TRENDING_PROVIDER_COUNT)
-        ?.joinToString(",") { it.providerId.toString() }
-        ?.takeIf { it.isNotBlank() }
-
-    /** First day of the trending window (ISO date), e.g. `2025-10-16` for a twelve-month window. */
-    private fun trendingWindowStart(): String =
-        LocalDate.now(clock).minusMonths(BrowsePaging.TRENDING_WINDOW_MONTHS).toString()
 }
 
 private fun Set<Int>.joinedOrNull(): String? =

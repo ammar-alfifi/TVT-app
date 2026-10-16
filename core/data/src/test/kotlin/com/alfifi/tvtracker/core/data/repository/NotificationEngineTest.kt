@@ -415,6 +415,12 @@ private class EngineTmdbApi : TmdbApi {
         page: Int,
     ): TmdbPagedResponse = TmdbPagedResponse(results = recommendationItems)
 
+    override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
+        unusedEngine()
+
+    override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
+        unusedEngine()
+
     override suspend fun genres(kind: String, language: String) = unusedEngine()
     override suspend fun watchProviders(kind: String, language: String, watchRegion: String) = unusedEngine()
     override suspend fun searchMulti(
