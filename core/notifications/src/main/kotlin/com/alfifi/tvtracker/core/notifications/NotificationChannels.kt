@@ -7,10 +7,8 @@ import androidx.core.content.getSystemService
 import com.alfifi.tvtracker.core.domain.model.NotificationChannel as DomainChannel
 
 /**
- * Creates the three notification channels of the plan.
- *
- * Importance mapping: episodes and recommendations are `DEFAULT` (they can make a sound), trending
- * is `LOW` — the "silent channel" of the plan, since a popularity alert should never buzz.
+ * Creates the notification channels of the personal system (MODIFICATIONS §7): a service channel
+ * that may make a sound, and a silent channel for everything else.
  */
 object NotificationChannels {
 
@@ -28,18 +26,9 @@ object NotificationChannels {
         manager.createNotificationChannel(
             channel(
                 context = context,
-                channel = DomainChannel.RECOMMENDATIONS,
-                nameRes = R.string.channel_recommendations_name,
-                descriptionRes = R.string.channel_recommendations_description,
-                importance = NotificationManager.IMPORTANCE_DEFAULT,
-            ),
-        )
-        manager.createNotificationChannel(
-            channel(
-                context = context,
-                channel = DomainChannel.TRENDING,
-                nameRes = R.string.channel_trending_name,
-                descriptionRes = R.string.channel_trending_description,
+                channel = DomainChannel.QUIET,
+                nameRes = R.string.channel_quiet_name,
+                descriptionRes = R.string.channel_quiet_description,
                 importance = NotificationManager.IMPORTANCE_LOW,
             ),
         )

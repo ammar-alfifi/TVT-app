@@ -61,9 +61,13 @@ fun AppNavigation(
             }
         }
     }
-    val onAddToList: (MediaSummary) -> Unit = { media -> addToListTarget = media }
+    val onAddToList: (MediaSummary) -> Unit = remember {
+        { media: MediaSummary -> addToListTarget = media }
+    }
     val actions = rememberNavActions(backStack)
-    val provider = tvEntryProvider(actions = actions, openUrl = openUrl, onAddToList = onAddToList)
+    val provider = remember(actions, openUrl, onAddToList) {
+        tvEntryProvider(actions = actions, openUrl = openUrl, onAddToList = onAddToList)
+    }
     val unreadNotifications = rememberUnreadNotificationCount(deepLinkUri)
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -122,6 +126,7 @@ private class NavActions(
     val openList: (Long) -> Unit,
     val openListEditor: (Long?) -> Unit,
     val openBadges: () -> Unit,
+    val openLibrary: () -> Unit,
     val onBack: () -> Unit,
 )
 
@@ -134,6 +139,7 @@ private fun rememberNavActions(backStack: NavBackStack<NavKey>): NavActions = re
         openList = { listId -> backStack.add(CustomListDetail(listId)) },
         openListEditor = { listId -> backStack.add(CustomListEditor(listId)) },
         openBadges = { backStack.add(Badges) },
+        openLibrary = { backStack.switchToRoot(Library) },
         onBack = { backStack.removeLastOrNull() },
     )
 }
@@ -195,6 +201,7 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
             onMediaClick = actions.openMedia,
             onListClick = actions.openList,
             onBadges = actions.openBadges,
+            onOpenLibrary = actions.openLibrary,
         )
     }
     entry<Notifications> {
@@ -219,6 +226,7 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
             listId = key.listId,
             onBack = actions.onBack,
             onMediaClick = actions.openMedia,
+            onPersonClick = actions.openPerson,
             onEdit = actions.openListEditor,
         )
     }

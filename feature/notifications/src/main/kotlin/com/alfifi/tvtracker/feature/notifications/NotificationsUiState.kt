@@ -9,8 +9,7 @@ import com.alfifi.tvtracker.core.domain.model.NotificationType
 enum class NotificationFilter(val channel: NotificationChannel?) {
     ALL(null),
     EPISODES(NotificationChannel.EPISODES),
-    RECOMMENDATIONS(NotificationChannel.RECOMMENDATIONS),
-    TRENDING(NotificationChannel.TRENDING),
+    QUIET(NotificationChannel.QUIET),
 }
 
 /** Everything the notification centre renders. */

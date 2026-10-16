@@ -1,12 +1,14 @@
 package com.alfifi.tvtracker.core.domain.format
 
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
-import com.alfifi.tvtracker.core.domain.model.LibraryItem
+import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import java.util.Locale
 
 /**
  * Renders a custom list for the share sheet. Two shapes are offered, mirroring the web export:
- * machine-readable JSON (re-importable) and a plain-text reading list with TMDB links.
+ * machine-readable JSON (re-importable, using the same item keys) and a plain-text reading list.
  */
 fun CustomListExport.toJson(): String = buildString {
     append("{\n")
@@ -27,29 +29,36 @@ fun CustomListExport.toJson(): String = buildString {
     append("]\n}\n")
 }
 
-/** Plain-text reading list: one numbered title per line, with its TMDB link. */
+/** Plain-text reading list: one numbered title per line, with its TMDB link when available. */
 fun CustomListExport.toPlainText(): String = buildString {
     append(listName).append('\n')
     description?.takeIf { it.isNotBlank() }?.let { append(it).append('\n') }
     append("— ").append(items.size).append(" عنصر\n\n")
     items.forEachIndexed { index, item ->
         append(index + 1).append(". ").append(item.title)
-        append(" — ").append(item.tmdbUrl()).append('\n')
+        item.tmdbUrl()?.let { append(" — ").append(it) }
+        append('\n')
     }
 }
 
-private fun LibraryItem.toJsonObject(): String = buildString {
+private fun ListItem.toJsonObject(): String = buildString {
     append('{')
-    append("\"type\": ").append(quote(mediaType)).append(", ")
-    append("\"id\": ").append(mediaId).append(", ")
+    append("\"key\": ").append(quote(itemKey)).append(", ")
+    append("\"type\": ").append(quote(itemType.raw)).append(", ")
     append("\"title\": ").append(quote(title)).append(", ")
-    append("\"posterPath\": ").append(posterPath?.let(::quote) ?: "null")
+    append("\"imagePath\": ").append(effectiveImagePath?.let(::quote) ?: "null")
     append('}')
 }
 
-private fun LibraryItem.tmdbUrl(): String {
-    val kind = if (mediaType == "tv") "tv" else "movie"
-    return "https://www.themoviedb.org/$kind/$mediaId"
+private fun ListItem.tmdbUrl(): String? = when (val ref = parseListItemKey(itemKey)) {
+    is ListItemRef.Movie -> "https://www.themoviedb.org/movie/${ref.mediaId}"
+    is ListItemRef.Series -> "https://www.themoviedb.org/tv/${ref.mediaId}"
+    is ListItemRef.Season -> "https://www.themoviedb.org/tv/${ref.showId}/season/${ref.seasonNumber}"
+    is ListItemRef.Episode ->
+        "https://www.themoviedb.org/tv/${ref.showId}/season/${ref.seasonNumber}/episode/${ref.episodeNumber}"
+    is ListItemRef.Person -> "https://www.themoviedb.org/person/${ref.personId}"
+    is ListItemRef.Character -> "https://www.themoviedb.org/person/${ref.personId}"
+    null -> null
 }
 
 /** Minimal JSON string literal escaper (the payload is a handful of known fields). */

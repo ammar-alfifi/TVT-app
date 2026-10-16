@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
-import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.feature.details.DetailsUiState
@@ -74,7 +72,6 @@ fun DetailsRoute(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val reviewSavedMessage = stringResource(R.string.details_review_saved)
-    val tmdbUrl = state.details?.tmdbUrl()
 
     Box(modifier = modifier.fillMaxSize()) {
         DetailsBody(
@@ -98,9 +95,7 @@ fun DetailsRoute(
         DetailsTopBar(
             title = state.details?.title.orEmpty(),
             collapsedFraction = scrollBehavior.state.collapsedFraction,
-            tmdbUrl = tmdbUrl,
             onBack = onBack,
-            onOpenUrl = onOpenUrl,
             scrollBehavior = scrollBehavior,
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -184,9 +179,7 @@ private fun DetailsBody(
 private fun DetailsTopBar(
     title: String,
     collapsedFraction: Float,
-    tmdbUrl: String?,
     onBack: () -> Unit,
-    onOpenUrl: (String) -> Unit,
     scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
 ) {
@@ -198,7 +191,11 @@ private fun DetailsTopBar(
 
     LargeTopAppBar(
         title = {
-            Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The title lives in the content header (poster + logo) while expanded; the app bar
+            // carries it only once collapsed.
+            if (collapsedFraction > COLLAPSE_THRESHOLD) {
+                Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         },
         navigationIcon = {
             IconButton(onClick = onBack) {
@@ -206,16 +203,6 @@ private fun DetailsTopBar(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.details_back),
                 )
-            }
-        },
-        actions = {
-            if (tmdbUrl != null) {
-                IconButton(onClick = { onOpenUrl(tmdbUrl) }) {
-                    Icon(
-                        imageVector = Icons.Filled.OpenInNew,
-                        contentDescription = stringResource(R.string.details_open_tmdb),
-                    )
-                }
             }
         },
         scrollBehavior = scrollBehavior,
@@ -269,11 +256,6 @@ fun ReviewDialog(
             }
         },
     )
-}
-
-private fun MediaDetails.tmdbUrl(): String {
-    val kind = if (isSeries) "tv" else "movie"
-    return "https://www.themoviedb.org/$kind/$mediaId"
 }
 
 private const val COLLAPSE_THRESHOLD = 0.5f

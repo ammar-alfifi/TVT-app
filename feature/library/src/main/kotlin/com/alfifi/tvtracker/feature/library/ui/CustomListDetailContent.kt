@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,7 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.alfifi.tvtracker.core.domain.model.LibraryItem
+import com.alfifi.tvtracker.core.domain.model.ListField
+import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
 import com.alfifi.tvtracker.feature.library.R
@@ -35,8 +37,11 @@ internal fun CustomListDetailContent(
     snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
     onMove: (Int, Int) -> Unit,
-    onRemove: (LibraryItem) -> Unit,
-    onItemClick: (LibraryItem) -> Unit,
+    onRemove: (ListItem) -> Unit,
+    onItemClick: (ListItem) -> Unit,
+    onSetItemRating: (ListItem, Double?) -> Unit,
+    onExpand: (ListItem) -> Unit,
+    onAddItems: () -> Unit,
     onExport: () -> Unit,
     onEdit: () -> Unit,
     onExportDismiss: () -> Unit,
@@ -51,6 +56,7 @@ internal fun CustomListDetailContent(
                 CustomListTopBar(
                     title = state.list?.name.orEmpty(),
                     onBack = onBack,
+                    onAddItems = onAddItems,
                     onExport = onExport,
                     onEdit = onEdit,
                 )
@@ -58,9 +64,12 @@ internal fun CustomListDetailContent(
         ) { padding ->
             ListItems(
                 items = state.items,
+                fields = state.list?.fields ?: ListField.DEFAULT,
                 onMove = onMove,
                 onRemove = onRemove,
                 onItemClick = onItemClick,
+                onSetItemRating = onSetItemRating,
+                onExpand = onExpand,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -81,6 +90,7 @@ internal fun CustomListDetailContent(
 private fun CustomListTopBar(
     title: String,
     onBack: () -> Unit,
+    onAddItems: () -> Unit,
     onExport: () -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
@@ -97,6 +107,12 @@ private fun CustomListTopBar(
             }
         },
         actions = {
+            IconButton(onClick = onAddItems) {
+                Icon(
+                    imageVector = Icons.Filled.PlaylistAdd,
+                    contentDescription = stringResource(R.string.library_add_items_title),
+                )
+            }
             IconButton(onClick = onExport) {
                 Icon(
                     imageVector = Icons.Filled.IosShare,
@@ -115,10 +131,13 @@ private fun CustomListTopBar(
 
 @Composable
 private fun ListItems(
-    items: List<LibraryItem>,
+    items: List<ListItem>,
+    fields: Set<ListField>,
     onMove: (Int, Int) -> Unit,
-    onRemove: (LibraryItem) -> Unit,
-    onItemClick: (LibraryItem) -> Unit,
+    onRemove: (ListItem) -> Unit,
+    onItemClick: (ListItem) -> Unit,
+    onSetItemRating: (ListItem, Double?) -> Unit,
+    onExpand: (ListItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -136,9 +155,12 @@ private fun ListItems(
             )
             ReorderableItemList(
                 items = items,
+                fields = fields,
                 onMove = onMove,
                 onRemove = onRemove,
                 onItemClick = onItemClick,
+                onSetItemRating = onSetItemRating,
+                onExpand = onExpand,
             )
         }
     }

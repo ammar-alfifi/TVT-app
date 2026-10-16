@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.core.domain.repository
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
@@ -82,4 +83,7 @@ interface DetailsRepository {
     fun observeIsFavoritePerson(personId: Long): Flow<Boolean>
 
     suspend fun setFavoritePerson(person: PersonSummary, favorite: Boolean)
+
+    /** IMDb parents guide for a title, or `null` when unavailable (UI falls back to the IMDb link). */
+    suspend fun parentsGuide(imdbId: String): ParentsGuide?
 }

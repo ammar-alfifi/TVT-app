@@ -20,4 +20,10 @@
     <string name="badge_unlocked">مفتوح</string>
     <string name="badge_unlocked_on">مفتوح · %1$s</string>
     <string name="badge_points">%1$d نقطة</string>
+
+    <!-- Ratings -->
+    <string name="rating_source_imdb">تقييم IMDb</string>
+    <string name="rating_source_tmdb">تقييم TMDB</string>
+    <string name="rating_label_imdb">IMDb</string>
+    <string name="rating_label_tmdb">TMDB</string>
 </resources>

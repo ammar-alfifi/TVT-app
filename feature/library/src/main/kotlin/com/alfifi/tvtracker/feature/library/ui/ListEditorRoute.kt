@@ -30,6 +30,7 @@ fun ListEditorRoute(
         onNameChange = viewModel::onNameChange,
         onDescriptionChange = viewModel::onDescriptionChange,
         onCoverChange = viewModel::onCoverChange,
+        onToggleField = viewModel::onToggleField,
         onSave = viewModel::onSave,
         modifier = modifier,
     )

@@ -15,8 +15,7 @@
     <!-- Filters -->
     <string name="notifications_filter_all">الكل</string>
     <string name="notifications_filter_episodes">حلقات ومواسم</string>
-    <string name="notifications_filter_recommendations">توصيات</string>
-    <string name="notifications_filter_trending">رائج</string>
+    <string name="notifications_filter_quiet">صامت</string>
 
     <!-- Empty states -->
     <string name="notifications_empty_all">لا إشعارات بعد</string>
@@ -49,6 +48,12 @@
 
     <!-- Relative time -->
     <string name="notifications_time_now">الآن</string>
+    <string name="notifications_group_today">اليوم</string>
+    <string name="notifications_group_yesterday">أمس</string>
+    <string name="notifications_group_week">هذا الأسبوع</string>
+    <string name="notifications_group_older">أقدم</string>
+    <string name="notifications_action_watched">علّم كمشاهد</string>
+    <string name="notifications_action_remind">ذكّرني لاحقًا</string>
     <string name="notifications_time_minutes">قبل %1$d دقيقة</string>
     <string name="notifications_time_hours">قبل %1$d ساعة</string>
     <string name="notifications_time_days">قبل %1$d يوم</string>
@@ -58,10 +63,9 @@
     <string name="notification_type_new_episodes">حلقات جديدة</string>
     <string name="notification_type_season_complete">اكتمال موسم</string>
     <string name="notification_type_countdown">عدّ تنازلي للموعد</string>
-    <string name="notification_type_passive_watched">مسلسلات شاهدتها</string>
     <string name="notification_type_favorite_people">أعمال الممثلين المفضّلين</string>
-    <string name="notification_type_recommendation">توصيات مخصّصة</string>
-    <string name="notification_type_daily_discovery">اكتشاف اليوم</string>
-    <string name="notification_type_trending">الرائج في السعودية</string>
+    <string name="notification_type_backlog_reminder">تذكير الحلقات المتراكمة</string>
+    <string name="notification_type_badge_level">الشارات والمستويات</string>
+    <string name="notification_type_weekly_digest">الملخص الأسبوعي (اختياري)</string>
     <string name="notification_type_unknown">أخرى</string>
 </resources>

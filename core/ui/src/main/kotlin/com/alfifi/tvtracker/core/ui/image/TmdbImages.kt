@@ -11,6 +11,9 @@ object TmdbImages {
     const val STILL_SIZE = "w300"
     const val LOGO_SIZE = "w92"
 
+    /** Title art for headers — full resolution so it stays crisp at display size. */
+    const val TITLE_LOGO_SIZE = "original"
+
     fun poster(path: String?, size: String = POSTER_SIZE): String? = url(path, size)
 
     fun profile(path: String?, size: String = PROFILE_SIZE): String? = url(path, size)
@@ -20,6 +23,8 @@ object TmdbImages {
     fun still(path: String?, size: String = STILL_SIZE): String? = url(path, size)
 
     fun logo(path: String?, size: String = LOGO_SIZE): String? = url(path, size)
+
+    fun titleLogo(path: String?): String? = url(path, TITLE_LOGO_SIZE)
 
     private fun url(path: String?, size: String): String? =
         path?.takeIf { it.isNotBlank() }?.let { "$BASE/$size$it" }

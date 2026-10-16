@@ -19,6 +19,7 @@ import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
+import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
@@ -40,6 +41,7 @@ class BrowseRepositoryImpl @Inject constructor(
     private val transactionRunner: TransactionRunner,
     private val apiCache: ApiCacheStore,
     private val json: Json,
+    private val ratingsRepository: RatingsRepository,
 ) : BrowseRepository {
 
     @OptIn(ExperimentalPagingApi::class)
@@ -50,6 +52,7 @@ class BrowseRepositoryImpl @Inject constructor(
             browseDao = browseDao,
             remoteKeyDao = remoteKeyDao,
             transactionRunner = transactionRunner,
+            ratingsRepository = ratingsRepository,
         )
         return Pager(
             config = PagingConfig(
@@ -109,7 +112,8 @@ class BrowseRepositoryImpl @Inject constructor(
 
     override suspend fun search(query: String, language: String): List<SearchResult> {
         val response = tmdbApi.searchMulti(query = query, language = language)
-        return response.results.map { dto ->
+        // Adult-flagged hits are always dropped (MODIFICATIONS §5.3).
+        return response.results.filterNot { it.adult == true }.map { dto ->
             if (dto.mediaType == PERSON_MEDIA_TYPE) {
                 SearchResult.Person(dto.toPersonSummary())
             } else {
@@ -122,6 +126,7 @@ class BrowseRepositoryImpl @Inject constructor(
         val response = tmdbApi.person(personId = personId, language = language)
         val credits = (response.combinedCredits?.cast.orEmpty() + response.combinedCredits?.crew.orEmpty())
             .filter { it.id != personId }
+            .filterNot { it.adult == true }
             .distinctBy { it.mediaType.orEmpty() + it.id }
             .sortedByDescending { it.popularity ?: 0.0 }
             .take(MAX_CREDITS)

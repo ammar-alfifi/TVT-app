@@ -3,8 +3,6 @@
     <!-- Notification channels -->
     <string name="channel_episodes_name">حلقات ومواسم</string>
     <string name="channel_episodes_description">إشعارات المواسم والحلقات الجديدة والعدّ التنازلي للمسلسلات التي تتابعها</string>
-    <string name="channel_recommendations_name">توصيات</string>
-    <string name="channel_recommendations_description">اقتراحات مخصّصة واكتشاف اليوم وأعمال الممثلين المفضّلين</string>
-    <string name="channel_trending_name">رائج</string>
-    <string name="channel_trending_description">الرائج في السعودية (قناة صامتة)</string>
+    <string name="channel_quiet_name">صامت</string>
+    <string name="channel_quiet_description">أشخاصك المفضّلون، الإنجازات، وتذكير الحلقات المتراكمة — بلا صوت</string>
 </resources>

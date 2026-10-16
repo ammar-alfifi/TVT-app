@@ -67,14 +67,7 @@ fun TvLibraryCard(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(8.dp),
-                )
+                PosterPlaceholder(title = entry.title, modifier = Modifier.fillMaxSize())
             }
             val rating = entry.userRating
             if (rating != null && rating > 0.0) {

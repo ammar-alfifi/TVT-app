@@ -3,8 +3,11 @@ package com.alfifi.tvtracker.feature.details
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
+import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
+import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +26,8 @@ import javax.inject.Inject
 class DetailsViewModel @Inject constructor(
     private val repository: DetailsRepository,
     private val notifications: NotificationRepository,
+    private val ratings: RatingsRepository,
+    private val contentFilter: ContentFilterSettings,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DetailsUiState())
@@ -162,12 +167,20 @@ class DetailsViewModel @Inject constructor(
         _uiState.update { it.copy(refreshing = true) }
         val state = _uiState.value
         val details = repository.refreshDetails(state.mediaType, state.mediaId, force = force)
+        // Adult protection: never render an adult-flagged title while the filter is on (§5.3).
+        if (details != null && details.isAdult && contentFilter.hideAdult.value) {
+            _uiState.update { it.copy(refreshing = false, loading = false, error = false, blocked = true) }
+            return
+        }
         _uiState.update {
             it.copy(
                 refreshing = false,
                 loading = false,
                 error = details == null,
             )
+        }
+        if (details != null) {
+            loadParentsGuide(details.externalIds?.imdbId)
         }
         if (details != null && details.isSeries) {
             val season = _uiState.value.selectedSeason
@@ -176,7 +189,15 @@ class DetailsViewModel @Inject constructor(
                 _uiState.update { it.copy(selectedSeason = season) }
                 loadSeason(details.mediaId, season)
             }
+            loadMatrixRatings(details)
         }
+    }
+
+    private suspend fun loadParentsGuide(imdbId: String?) {
+        if (imdbId.isNullOrBlank()) return
+        _uiState.update { it.copy(parentsGuideImdbId = imdbId) }
+        val guide = runCatching { repository.parentsGuide(imdbId) }.getOrNull() ?: return
+        _uiState.update { it.copy(parentsGuide = guide) }
     }
 
     private suspend fun loadSeason(mediaId: Long, seasonNumber: Int) {
@@ -187,8 +208,42 @@ class DetailsViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(seasons = it.seasons + (seasonNumber to season), seasonLoading = false)
                 }
+                _uiState.value.details?.externalIds?.imdbId?.let { imdbId ->
+                    loadEpisodeRatings(imdbId, seasonNumber)
+                }
             }
             .onFailure { _uiState.update { it.copy(seasonLoading = false) } }
+    }
+
+    /**
+     * Matrix fill-in (MODIFICATIONS §4.4): the ratings grid shows every season, so each season's
+     * IMDb ratings are fetched sequentially in the background (Room-cached, cheap on re-entry) and
+     * merged into the state as they arrive.
+     */
+    private var matrixRatingsJob: Job? = null
+
+    private fun loadMatrixRatings(details: MediaDetails) {
+        val imdbId = details.externalIds?.imdbId ?: return
+        if (matrixRatingsJob?.isActive == true) return
+        matrixRatingsJob = viewModelScope.launch {
+            details.seasons
+                .filter { it.seasonNumber > 0 }
+                .sortedBy { it.seasonNumber }
+                .forEach { season ->
+                    if (_uiState.value.episodeRatings[season.seasonNumber] == null) {
+                        loadEpisodeRatings(imdbId, season.seasonNumber)
+                    }
+                }
+        }
+    }
+
+    /** IMDb episode ratings for a season (falls back to TMDB when the shard has no entry). */
+    private suspend fun loadEpisodeRatings(imdbId: String, seasonNumber: Int) {
+        val ratingsMap = runCatching { ratings.episodeRatings(imdbId, seasonNumber) }
+            .getOrDefault(emptyMap())
+        _uiState.update {
+            it.copy(episodeRatings = it.episodeRatings + (seasonNumber to ratingsMap))
+        }
     }
 
     private suspend fun observeSubscription(mediaId: Long, mediaType: String) {

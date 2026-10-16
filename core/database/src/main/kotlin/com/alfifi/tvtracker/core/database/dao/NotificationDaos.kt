@@ -24,8 +24,11 @@ interface NotificationHistoryDao {
     @Query("SELECT * FROM notification_history ORDER BY receivedAt DESC")
     fun observeAll(): Flow<List<NotificationHistoryEntity>>
 
-    @Query("SELECT COUNT(*) FROM notification_history WHERE isRead = 0")
-    fun observeUnreadCount(): Flow<Int>
+    @Query(
+        "SELECT COUNT(*) FROM notification_history WHERE isRead = 0 " +
+            "AND (snoozedUntil IS NULL OR snoozedUntil <= :now)"
+    )
+    fun observeUnreadCount(now: Long): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM notification_history")
     fun observeCount(): Flow<Int>
@@ -57,8 +60,17 @@ interface NotificationHistoryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(entity: NotificationHistoryEntity): Long
 
+    @Query("SELECT COUNT(*) FROM notification_history WHERE receivedAt >= :since")
+    suspend fun countSince(since: Long): Int
+
     @Query("UPDATE notification_history SET isRead = 1 WHERE id = :id")
     suspend fun markRead(id: Long)
+
+    @Query("UPDATE notification_history SET snoozedUntil = :until WHERE id = :id")
+    suspend fun snooze(id: Long, until: Long)
+
+    @Query("UPDATE notification_history SET snoozedUntil = NULL WHERE id = :id")
+    suspend fun clearSnooze(id: Long)
 
     @Query("UPDATE notification_history SET isRead = 1")
     suspend fun markAllRead()

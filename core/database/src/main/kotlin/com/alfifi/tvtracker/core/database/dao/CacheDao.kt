@@ -60,6 +60,10 @@ interface DetailCacheDao {
     @Upsert
     suspend fun put(entity: DetailCacheEntity)
 
+    /** Title aggregates only, for the profile "top people" aggregation (MODIFICATIONS §6). */
+    @Query("SELECT * FROM detail_cache WHERE cacheKey LIKE 'details|%'")
+    suspend fun allDetails(): List<DetailCacheEntity>
+
     @Query("DELETE FROM detail_cache WHERE cacheKey = :cacheKey")
     suspend fun delete(cacheKey: String)
 

@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.library
 
+import com.alfifi.tvtracker.core.domain.model.ListField
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -93,5 +94,40 @@ class ListEditorViewModelTest {
         viewModel.onNameChange("A")
 
         assertThat(viewModel.uiState.value.nameError).isFalse()
+    }
+
+    @Test
+    fun `a new list starts with every field visible`() = runTest(testDispatcher) {
+        val viewModel = ListEditorViewModel(repository)
+
+        viewModel.load(null)
+
+        assertThat(viewModel.uiState.value.fields).containsExactlyElementsIn(ListField.DEFAULT)
+    }
+
+    @Test
+    fun `toggling a field off removes it and the last one cannot be removed`() = runTest(testDispatcher) {
+        val viewModel = ListEditorViewModel(repository)
+        viewModel.load(null)
+
+        viewModel.onToggleField(ListField.IMAGE)
+
+        assertThat(viewModel.uiState.value.fields).doesNotContain(ListField.IMAGE)
+
+        ListField.entries.forEach { viewModel.onToggleField(it) }
+
+        assertThat(viewModel.uiState.value.fields).hasSize(1)
+    }
+
+    @Test
+    fun `saving persists the chosen fields`() = runTest(testDispatcher) {
+        val viewModel = ListEditorViewModel(repository)
+        viewModel.load(null)
+        viewModel.onNameChange("L")
+        viewModel.onToggleField(ListField.RATING)
+
+        viewModel.onSave()
+
+        assertThat(repository.fieldUpdates.single().second).doesNotContain(ListField.RATING)
     }
 }

@@ -30,8 +30,9 @@ import com.alfifi.tvtracker.core.ui.R
 import com.alfifi.tvtracker.core.ui.badge.color
 import com.alfifi.tvtracker.core.ui.badge.vector
 import com.alfifi.tvtracker.core.ui.theme.BaseTheme
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -121,7 +122,13 @@ private fun BadgeRing(badge: BadgeDefinition, accent: Color, modifier: Modifier 
 
 /** `yyyy-MM-dd` in the Gregorian calendar, matching the web's unlock date format. */
 internal fun formatUnlockDate(millis: Long): String =
-    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
+    UNLOCK_DATE_FORMATTER.format(
+        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate(),
+    )
+
+/** Thread-safe and allocation-free across calls, unlike a per-call `SimpleDateFormat`. */
+private val UNLOCK_DATE_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
 
 @Preview(showBackground = true)
 @Composable

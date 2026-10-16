@@ -3,6 +3,8 @@ package com.alfifi.tvtracker.core.data.repository
 import com.alfifi.tvtracker.core.data.mapper.toAppNotification
 import com.alfifi.tvtracker.core.data.mapper.toDomain
 import com.alfifi.tvtracker.core.data.mapper.toSubscriptionEntity
+import com.alfifi.tvtracker.core.database.dao.BadgeDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
 import com.alfifi.tvtracker.core.database.dao.NotificationStateDao
@@ -19,6 +21,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,6 +40,8 @@ class NotificationRepositoryImpl @Inject constructor(
     private val userMediaDao: UserMediaDao,
     private val subscriptionDao: SubscriptionDao,
     private val favoritePersonDao: FavoritePersonDao,
+    private val episodeDao: EpisodeDao,
+    private val badgeDao: BadgeDao,
     private val historyDao: NotificationHistoryDao,
     private val stateDao: NotificationStateDao,
     private val tmdbApi: TmdbApi,
@@ -46,6 +53,8 @@ class NotificationRepositoryImpl @Inject constructor(
         userMediaDao = userMediaDao,
         subscriptionDao = subscriptionDao,
         favoritePersonDao = favoritePersonDao,
+        episodeDao = episodeDao,
+        badgeDao = badgeDao,
         historyDao = historyDao,
         stateDao = stateDao,
         tmdbApi = tmdbApi,
@@ -53,9 +62,12 @@ class NotificationRepositoryImpl @Inject constructor(
     )
 
     override fun observeHistory(limit: Int): Flow<List<AppNotification>> =
-        historyDao.observeRecent(limit).map { rows -> rows.map { it.toAppNotification() } }
+        historyDao.observeRecent(limit).map { rows ->
+            val now = clock.millis()
+            rows.map { it.toAppNotification() }.filterNot { it.isSnoozed(now) }
+        }
 
-    override fun observeUnreadCount(): Flow<Int> = historyDao.observeUnreadCount()
+    override fun observeUnreadCount(): Flow<Int> = historyDao.observeUnreadCount(clock.millis())
 
     override fun observeSettings(): Flow<NotificationSettings> = settingsStore.settings
 
@@ -90,15 +102,36 @@ class NotificationRepositoryImpl @Inject constructor(
         val settings = settingsStore.settings.first()
         val now = clock.millis()
         val due = settings.enabled && (force || isIntervalReached(settings, now))
-        return if (due) {
-            stateDao.put(NotificationStateEntity(key = KEY_LAST_CHECK, value = now.toString(), updatedAt = now))
-            engine.run(settings)
-        } else {
+        if (!due) return emptyList()
+        stateDao.put(NotificationStateEntity(key = KEY_LAST_CHECK, value = now.toString(), updatedAt = now))
+        val found = engine.run(settings)
+        return deliverable(settings, found, now)
+    }
+
+    /**
+     * Delivery discipline (MODIFICATIONS §7.3): nothing leaves during quiet hours, and no more than
+     * [NotificationSettings.dailyCap] service notifications per day. Everything found is already in
+     * the in-app centre; this only gates the system notifications.
+     */
+    private suspend fun deliverable(
+        settings: NotificationSettings,
+        found: List<AppNotification>,
+        now: Long,
+    ): List<AppNotification> {
+        val hour = LocalTime.ofInstant(Instant.ofEpochMilli(now), clock.zone).hour
+        val dayStart = LocalDate.now(clock).atStartOfDay(clock.zone).toInstant().toEpochMilli()
+        val deliveredBefore = (historyDao.countSince(dayStart) - found.size).coerceAtLeast(0)
+        val remaining = (settings.dailyCap - deliveredBefore).coerceAtLeast(0)
+        return if (found.isEmpty() || settings.isQuietHour(hour)) {
             emptyList()
+        } else {
+            found.sortedByDescending { it.priority.ordinal }.take(remaining)
         }
     }
 
     override suspend fun markRead(id: Long) = historyDao.markRead(id)
+
+    override suspend fun snooze(id: Long, until: Long) = historyDao.snooze(id, until)
 
     override suspend fun markAllRead() = historyDao.markAllRead()
 

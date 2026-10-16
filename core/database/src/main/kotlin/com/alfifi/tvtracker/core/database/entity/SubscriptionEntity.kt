@@ -50,6 +50,8 @@ data class NotificationHistoryEntity(
     val priority: String = "normal",
     val receivedAt: Long,
     val isRead: Boolean = false,
+    /** Epoch millis the row stays hidden until ("ذكّرني لاحقًا", MODIFICATIONS §7.4). */
+    val snoozedUntil: Long? = null,
 )
 
 /**

@@ -3,8 +3,11 @@ package com.alfifi.tvtracker.feature.library
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
-import com.alfifi.tvtracker.core.domain.model.LibraryItem
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
+import com.alfifi.tvtracker.core.domain.model.ListField
+import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
@@ -21,7 +24,7 @@ internal class FakeLibraryRepository : LibraryRepository {
     val rated = MutableStateFlow<List<LibraryEntry>>(emptyList())
     val episodes = MutableStateFlow<List<WatchedEpisode>>(emptyList())
     val lists = MutableStateFlow<List<CustomList>>(emptyList())
-    val listItems = MutableStateFlow<Map<Long, List<LibraryItem>>>(emptyMap())
+    val listItems = MutableStateFlow<Map<Long, List<ListItem>>>(emptyMap())
     val memberships = MutableStateFlow<Set<Long>>(emptySet())
 
     val requestedKinds = mutableListOf<String?>()
@@ -29,10 +32,12 @@ internal class FakeLibraryRepository : LibraryRepository {
     val updated = mutableListOf<Long>()
     val deleted = mutableListOf<Long>()
     val duplicated = mutableListOf<Long>()
-    val added = mutableListOf<Pair<Long, Long>>()
-    val removed = mutableListOf<Pair<Long, Long>>()
+    val added = mutableListOf<Pair<Long, String>>()
+    val removed = mutableListOf<Pair<Long, String>>()
     val reordered = mutableListOf<Pair<Long, List<String>>>()
     val exported = mutableListOf<Long>()
+    val itemRatings = mutableListOf<Triple<Long, String, Double?>>()
+    val fieldUpdates = mutableListOf<Pair<Long, Set<ListField>>>()
 
     var exportResult: CustomListExport? = null
     private var nextListId = 100L
@@ -50,10 +55,10 @@ internal class FakeLibraryRepository : LibraryRepository {
 
     override fun observeLists(): Flow<List<CustomList>> = lists
 
-    override fun observeListItems(listId: Long): Flow<List<LibraryItem>> =
+    override fun observeListItems(listId: Long): Flow<List<ListItem>> =
         listItems.map { items -> items[listId].orEmpty() }
 
-    override fun observeListIdsFor(mediaId: Long, mediaType: String): Flow<Set<Long>> = memberships
+    override fun observeListIdsFor(itemKey: String): Flow<Set<Long>> = memberships
 
     override fun observeStats(): Flow<LibraryStats> = stats
 
@@ -75,17 +80,38 @@ internal class FakeLibraryRepository : LibraryRepository {
         return nextListId++
     }
 
-    override suspend fun addToList(listId: Long, media: MediaSummary) {
-        added += listId to media.mediaId
+    override suspend fun addToList(listId: Long, ref: ListItemRef, snapshot: ListItemSnapshot) {
+        added += listId to ref.itemKey
     }
 
-    override suspend fun removeFromList(listId: Long, mediaId: Long, mediaType: String) {
-        removed += listId to mediaId
+    override suspend fun updateListFields(id: Long, fields: Set<ListField>) {
+        fieldUpdates += id to fields
+    }
+
+    override suspend fun addItems(
+        listId: Long,
+        items: List<Pair<ListItemRef, ListItemSnapshot>>,
+        afterKey: String?,
+    ) {
+        items.forEach { (ref, _) -> added += listId to ref.itemKey }
+    }
+
+    override suspend fun removeFromList(listId: Long, itemKey: String) {
+        removed += listId to itemKey
     }
 
     override suspend fun reorderList(listId: Long, orderedKeys: List<String>) {
         reordered += listId to orderedKeys
     }
+
+    override suspend fun setItemRating(listId: Long, itemKey: String, rating: Double?) {
+        itemRatings += Triple(listId, itemKey, rating)
+    }
+
+    override suspend fun setItemImage(listId: Long, itemKey: String, path: String?) = Unit
+
+    override suspend fun existingItemKeys(listId: Long): Set<String> =
+        listItems.value[listId].orEmpty().map { it.itemKey }.toSet()
 
     override suspend fun exportList(listId: Long): CustomListExport? {
         exported += listId
@@ -123,11 +149,20 @@ internal fun libraryItem(
     position: Int,
     mediaType: String = "movie",
     title: String = "Title $mediaId",
-) = LibraryItem(
-    mediaId = mediaId,
-    mediaType = mediaType,
+) = ListItem(
+    itemKey = if (mediaType == "tv") "tv:$mediaId" else "movie:$mediaId",
+    itemType = if (mediaType == "tv") {
+        com.alfifi.tvtracker.core.domain.model.ListItemType.TV
+    } else {
+        com.alfifi.tvtracker.core.domain.model.ListItemType.MOVIE
+    },
     title = title,
-    posterPath = "/p$mediaId.jpg",
+    subtitle = null,
+    workTitle = null,
+    imagePath = "/p$mediaId.jpg",
+    imageKind = com.alfifi.tvtracker.core.domain.model.ListImageKind.POSTER,
+    personalRating = null,
+    customImagePath = null,
     position = position,
 )
 

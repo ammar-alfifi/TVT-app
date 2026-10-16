@@ -77,7 +77,7 @@ interface CustomListDao {
     @Query(
         """
         SELECT l.id AS id, l.name AS name, l.description AS description, l.coverUrl AS coverUrl,
-               l.createdAt AS createdAt, l.sortOrder AS sortOrder,
+               l.createdAt AS createdAt, l.sortOrder AS sortOrder, l.fieldsConfig AS fieldsConfig,
                (SELECT COUNT(*) FROM custom_list_items i WHERE i.listId = l.id) AS itemCount
         FROM custom_lists l ORDER BY l.sortOrder ASC
         """
@@ -93,19 +93,17 @@ interface CustomListDao {
     @Query("SELECT * FROM custom_lists WHERE id = :id LIMIT 1")
     suspend fun get(id: Long): CustomListEntity?
 
-    @Query("SELECT listId FROM custom_list_items WHERE mediaId = :mediaId AND mediaType = :mediaType")
-    fun observeListIdsFor(mediaId: Long, mediaType: String): Flow<List<Long>>
+    @Query("SELECT listId FROM custom_list_items WHERE itemKey = :itemKey")
+    fun observeListIdsFor(itemKey: String): Flow<List<Long>>
+
+    @Query("SELECT itemKey FROM custom_list_items WHERE listId = :listId")
+    suspend fun itemKeysOf(listId: Long): List<String>
 
     @Query("SELECT COALESCE(MAX(position), -1) FROM custom_list_items WHERE listId = :listId")
     suspend fun maxPosition(listId: Long): Int
 
-    @Query(
-        """
-        SELECT * FROM custom_list_items
-        WHERE listId = :listId AND mediaId = :mediaId AND mediaType = :mediaType LIMIT 1
-        """
-    )
-    suspend fun item(listId: Long, mediaId: Long, mediaType: String): CustomListItemEntity?
+    @Query("SELECT * FROM custom_list_items WHERE listId = :listId AND itemKey = :itemKey LIMIT 1")
+    suspend fun item(listId: Long, itemKey: String): CustomListItemEntity?
 
     @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM custom_lists")
     suspend fun maxSortOrder(): Int
@@ -116,19 +114,23 @@ interface CustomListDao {
     @Query("UPDATE custom_lists SET name = :name, description = :description, coverUrl = :coverUrl WHERE id = :id")
     suspend fun updateListFields(id: Long, name: String, description: String?, coverUrl: String?)
 
+    @Query("UPDATE custom_lists SET fieldsConfig = :config WHERE id = :id")
+    suspend fun updateFieldsConfig(id: Long, config: String?)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertItems(items: List<CustomListItemEntity>)
 
     @Upsert
     suspend fun upsertItem(entity: CustomListItemEntity)
 
-    @Query(
-        """
-        UPDATE custom_list_items SET position = :position
-        WHERE listId = :listId AND mediaId = :mediaId AND mediaType = :mediaType
-        """
-    )
-    suspend fun updatePosition(listId: Long, mediaId: Long, mediaType: String, position: Int)
+    @Query("UPDATE custom_list_items SET position = :position WHERE listId = :listId AND itemKey = :itemKey")
+    suspend fun updatePosition(listId: Long, itemKey: String, position: Int)
+
+    @Query("UPDATE custom_list_items SET personalRating = :rating WHERE listId = :listId AND itemKey = :itemKey")
+    suspend fun updateItemRating(listId: Long, itemKey: String, rating: Double?)
+
+    @Query("UPDATE custom_list_items SET customImagePath = :path WHERE listId = :listId AND itemKey = :itemKey")
+    suspend fun updateItemImage(listId: Long, itemKey: String, path: String?)
 
     @Query("DELETE FROM custom_lists WHERE id = :id")
     suspend fun deleteList(id: Long)
@@ -136,8 +138,8 @@ interface CustomListDao {
     @Query("DELETE FROM custom_list_items WHERE listId = :listId")
     suspend fun deleteItemsOfList(listId: Long)
 
-    @Query("DELETE FROM custom_list_items WHERE listId = :listId AND mediaId = :mediaId AND mediaType = :mediaType")
-    suspend fun deleteItem(listId: Long, mediaId: Long, mediaType: String)
+    @Query("DELETE FROM custom_list_items WHERE listId = :listId AND itemKey = :itemKey")
+    suspend fun deleteItem(listId: Long, itemKey: String)
 
     @Query("SELECT COUNT(*) FROM custom_lists")
     fun observeListCount(): Flow<Int>

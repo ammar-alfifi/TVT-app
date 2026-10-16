@@ -360,7 +360,7 @@ private fun RatedTab(
                 )
             }
         }
-        val rated = state.visibleRated
+        val rated = remember(state.rated, state.ratingFilter, state.ratingSort) { state.visibleRated }
         if (rated.isEmpty()) {
             TvStateSection(
                 title = stringResource(R.string.library_empty_rated_title),

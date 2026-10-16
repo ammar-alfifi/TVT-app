@@ -2,6 +2,7 @@
 
 package com.alfifi.tvtracker.core.data.mapper
 
+import com.alfifi.tvtracker.core.domain.model.AgeRating
 import com.alfifi.tvtracker.core.domain.model.CastMember
 import com.alfifi.tvtracker.core.domain.model.CrewMember
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
@@ -9,11 +10,15 @@ import com.alfifi.tvtracker.core.domain.model.ExternalIds
 import com.alfifi.tvtracker.core.domain.model.ImageItem
 import com.alfifi.tvtracker.core.domain.model.ImdbRating
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.ParentalGuideEntry
+import com.alfifi.tvtracker.core.domain.model.ParentalSeverity
+import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.ProviderOffer
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.VideoItem
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.network.model.ImdbParentsGuideResponse
 import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
 import com.alfifi.tvtracker.core.network.model.TmdbCastDto
 import com.alfifi.tvtracker.core.network.model.TmdbCreditsDto
@@ -75,10 +80,11 @@ fun CachedDetailsPayload.toDomain(mediaType: String): MediaDetails = MediaDetail
     images = details.images?.gallery().orEmpty(),
     recommendations = details.recommendations?.results.orEmpty()
         .map { it.toSummary(fallbackMediaType = mediaType) },
-    similar = details.similar?.results.orEmpty()
-        .map { it.toSummary(fallbackMediaType = mediaType) },
-    providers = providers?.results?.get(REGION).toOffers(watchmodeLinks),
+    providers = providers?.results?.get(REGION).toOffers(),
     networks = details.networks.map { it.toDomain() },
+    ageRating = details.ageRating(),
+    isAdult = details.adult == true,
+    titleLogoPath = details.images?.titleLogoPath(),
     fetchedAt = fetchedAt,
 )
 
@@ -166,6 +172,26 @@ private fun TmdbImagesDto.gallery(): List<ImageItem> = (backdrops + stills).asSe
     .map { it.toDomain() }
     .toList()
 
+/**
+ * The title logo for the details header: Arabic first (the app's locale), then English, then the
+ * language-less art — most-loved wins within each language (MODIFICATIONS §4 header revamp).
+ */
+private fun TmdbImagesDto.titleLogoPath(): String? = logos.asSequence()
+    .filter { it.filePath.isNotBlank() }
+    .sortedWith(
+        compareBy<TmdbImageDto> { it.language.logoLanguageRank() }
+            .thenByDescending { it.voteAverage ?: 0.0 },
+    )
+    .firstOrNull()
+    ?.filePath
+
+private fun String?.logoLanguageRank(): Int = when (this) {
+    "ar" -> 0
+    "en" -> 1
+    null, "" -> 2
+    else -> 3
+}
+
 private fun TmdbImageDto.toDomain(): ImageItem = ImageItem(
     filePath = filePath,
     width = width,
@@ -188,27 +214,33 @@ private fun TmdbNetworkDto.toDomain(): WatchProvider = WatchProvider(
     logoPath = logoPath,
 )
 
-private fun TmdbRegionProvidersDto?.toOffers(links: Map<String, String>): List<ProviderOffer> {
+/**
+ * All offers for the configured region share the region's JustWatch page link. Tapping any
+ * provider chip therefore opens the correct regional offers page — never the title's own website,
+ * and never a different platform (see MODIFICATIONS §3).
+ */
+private fun TmdbRegionProvidersDto?.toOffers(): List<ProviderOffer> {
     if (this == null) return emptyList()
+    val regionLink = link?.takeIf { it.isNotBlank() }
     return buildList {
-        addAll(flatrate.toOffers(CATEGORY_FLATRATE, links))
-        addAll(free.toOffers(CATEGORY_FREE, links))
-        addAll(ads.toOffers(CATEGORY_ADS, links))
-        addAll(rent.toOffers(CATEGORY_RENT, links))
-        addAll(buy.toOffers(CATEGORY_BUY, links))
+        addAll(flatrate.toOffers(CATEGORY_FLATRATE, regionLink))
+        addAll(free.toOffers(CATEGORY_FREE, regionLink))
+        addAll(ads.toOffers(CATEGORY_ADS, regionLink))
+        addAll(rent.toOffers(CATEGORY_RENT, regionLink))
+        addAll(buy.toOffers(CATEGORY_BUY, regionLink))
     }.distinctBy { it.providerId to it.category }
 }
 
 private fun List<TmdbProviderDto>.toOffers(
     category: String,
-    links: Map<String, String>,
+    regionLink: String?,
 ): List<ProviderOffer> = map { dto ->
     ProviderOffer(
         providerId = dto.providerId,
         name = dto.providerName,
         logoPath = dto.logoPath,
         category = category,
-        link = links[dto.providerName],
+        link = regionLink,
     )
 }
 
@@ -226,3 +258,69 @@ private const val CATEGORY_BUY = "buy"
 private val KEY_DEPARTMENTS = setOf("Directing", "Writing", "Production")
 private val USABLE_VIDEO_TYPES = setOf("Trailer", "Teaser", "Clip", "Featurette")
 private val PREFERRED_LANGUAGES = setOf("ar", "en")
+
+/** US certification is the best-populated in TMDB; fall back to whatever country has one. */
+private fun TmdbDetailsResponse.ageRating(): AgeRating? {
+    val certification = usCertification() ?: anyCertification() ?: return null
+    return AgeRating(
+        certification = certification,
+        display = ageRatingDisplay(certification),
+        isMature = certification in MATURE_CERTIFICATIONS,
+    )
+}
+
+private fun TmdbDetailsResponse.usCertification(): String? =
+    contentRatings?.results
+        ?.firstOrNull { it.country == US_COUNTRY }
+        ?.rating?.takeIf { it.isNotBlank() }
+        ?: releaseDates?.results
+            ?.firstOrNull { it.country == US_COUNTRY }
+            ?.releaseDates
+            ?.firstNotNullOfOrNull { it.certification?.takeIf { cert -> cert.isNotBlank() } }
+
+private fun TmdbDetailsResponse.anyCertification(): String? =
+    contentRatings?.results?.firstNotNullOfOrNull { it.rating?.takeIf { value -> value.isNotBlank() } }
+        ?: releaseDates?.results?.firstNotNullOfOrNull { result ->
+            result.releaseDates.firstNotNullOfOrNull { it.certification?.takeIf { cert -> cert.isNotBlank() } }
+        }
+
+/** Arabic age scale (MODIFICATIONS §5.1). */
+private fun ageRatingDisplay(certification: String): String = when (certification) {
+    "TV-Y" -> "+5"
+    "TV-Y7", "TV-G", "G" -> "+7"
+    "TV-PG", "PG" -> "+12"
+    "TV-14", "PG-13" -> "+16"
+    "TV-MA", "R", "NC-17" -> "+18"
+    else -> UNRATED
+}
+
+/** Normalizes the proxy's parents-guide payload into the five Arabic categories. */
+fun ImdbParentsGuideResponse.toDomain(): ParentsGuide? {
+    val entries = categories.mapNotNull { dto ->
+        val label = dto.category?.trim()?.lowercase()?.let(CATEGORY_LABELS::get) ?: return@mapNotNull null
+        ParentalGuideEntry(
+            label = label,
+            severity = dto.severity.toSeverity(),
+            summary = dto.summary?.takeIf { it.isNotBlank() },
+        )
+    }
+    return entries.takeIf { it.isNotEmpty() }?.let { ParentsGuide(entries = it) }
+}
+
+private fun String?.toSeverity(): ParentalSeverity = when (this?.trim()?.lowercase()) {
+    "mild" -> ParentalSeverity.MILD
+    "moderate" -> ParentalSeverity.MODERATE
+    "severe" -> ParentalSeverity.SEVERE
+    else -> ParentalSeverity.NONE
+}
+
+private const val US_COUNTRY = "US"
+private const val UNRATED = "غير مصنف"
+private val MATURE_CERTIFICATIONS = setOf("TV-MA", "R", "NC-17")
+private val CATEGORY_LABELS = mapOf(
+    "sex & nudity" to "جنس وإيحاء",
+    "violence & gore" to "عنف ودماء",
+    "profanity" to "ألفاظ",
+    "alcohol, drugs & smoking" to "مواد مخدرة وتدخين",
+    "frightening & intense scenes" to "مشاهد مخيفة ومكثفة",
+)

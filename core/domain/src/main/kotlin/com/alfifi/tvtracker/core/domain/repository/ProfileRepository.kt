@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.domain.repository
 
 import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
 import com.alfifi.tvtracker.core.domain.model.BadgeStats
+import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
@@ -26,6 +27,9 @@ interface ProfileRepository {
 
     /** Unlocked badges, newest first. */
     fun observeBadges(): Flow<List<UnlockedBadge>>
+
+    /** The depth dashboard: hours, taste, streaks, summaries and highlights (MODIFICATIONS §6). */
+    fun observeDashboard(): Flow<ProfileDashboard>
 
     /**
      * Evaluates the catalog against the current stats, persists anything newly earned and returns

@@ -1,7 +1,9 @@
 package com.alfifi.tvtracker.core.domain.format
 
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
-import com.alfifi.tvtracker.core.domain.model.LibraryItem
+import com.alfifi.tvtracker.core.domain.model.ListImageKind
+import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -19,18 +21,18 @@ class LibraryExportFormatterTest {
     }
 
     @Test
-    fun `json export writes a null description and null poster`() {
+    fun `json export writes a null description and null image`() {
         val export = CustomListExport(
             listName = "L",
             description = null,
-            items = listOf(LibraryItem(1, "movie", "A", null, 0)),
+            items = listOf(item(1, imagePath = null)),
             exportedAt = 7L,
         )
 
         val json = export.toJson()
 
         assertThat(json).contains("\"description\": null")
-        assertThat(json).contains("\"posterPath\": null")
+        assertThat(json).contains("\"imagePath\": null")
         assertThat(json).contains("\"exportedAt\": 7")
     }
 
@@ -39,7 +41,7 @@ class LibraryExportFormatterTest {
         val export = CustomListExport(
             listName = "a \"quote\"",
             description = "line\nbreak\ttab",
-            items = listOf(LibraryItem(1, "movie", "back\\slash", null, 0)),
+            items = listOf(item(1, title = "back\\slash")),
             exportedAt = 1L,
         )
 
@@ -64,7 +66,7 @@ class LibraryExportFormatterTest {
         val export = CustomListExport(
             listName = "L",
             description = null,
-            items = listOf(LibraryItem(5, "tv", "Show", null, 0)),
+            items = listOf(item(5, type = "tv", title = "Show")),
             exportedAt = 1L,
         )
 
@@ -82,15 +84,25 @@ class LibraryExportFormatterTest {
     private fun export(itemCount: Int) = CustomListExport(
         listName = "قائمتي",
         description = "وصف",
-        items = (1..itemCount).map { index ->
-            LibraryItem(
-                mediaId = index.toLong(),
-                mediaType = "movie",
-                title = "Title $index",
-                posterPath = "/p$index.jpg",
-                position = index - 1,
-            )
-        },
+        items = (1..itemCount).map { index -> item(index.toLong(), title = "Title $index") },
         exportedAt = 1_700_000_000_000L,
+    )
+
+    private fun item(
+        index: Long,
+        type: String = "movie",
+        title: String = "Title $index",
+        imagePath: String? = "/p$index.jpg",
+    ) = ListItem(
+        itemKey = if (type == "tv") "tv:$index" else "movie:$index",
+        itemType = if (type == "tv") ListItemType.TV else ListItemType.MOVIE,
+        title = title,
+        subtitle = null,
+        workTitle = null,
+        imagePath = imagePath,
+        imageKind = ListImageKind.POSTER,
+        personalRating = null,
+        customImagePath = null,
+        position = (index - 1).toInt(),
     )
 }

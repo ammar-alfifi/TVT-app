@@ -8,7 +8,10 @@ import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +31,7 @@ class LibraryRepositoryImplTest {
         episodeDao = episodeDao,
         customListDao = customListDao,
         transactionRunner = TransactionRunner { block -> block() },
+        ratingsRepository = FakeRatingsRepository(),
     )
 
     @Test
@@ -120,7 +124,7 @@ class LibraryRepositoryImplTest {
         repository.addToList(id, summary(1))
 
         val items = repository.observeListItems(id).first()
-        assertThat(items.map { it.mediaId }).containsExactly(1L, 2L).inOrder()
+        assertThat(items.map { it.itemKey }).containsExactly("movie:1", "movie:2").inOrder()
         assertThat(items.map { it.position }).containsExactly(0, 1).inOrder()
     }
 
@@ -132,8 +136,8 @@ class LibraryRepositoryImplTest {
 
         val copyId = repository.duplicateList(id) ?: error("expected a copy")
 
-        assertThat(repository.observeListItems(copyId).first().map { it.mediaId })
-            .containsExactly(1L, 2L).inOrder()
+        assertThat(repository.observeListItems(copyId).first().map { it.itemKey })
+            .containsExactly("movie:1", "movie:2").inOrder()
         assertThat(repository.observeLists().first().map { it.name })
             .containsExactly("A", "A (نسخة)").inOrder()
     }
@@ -154,7 +158,7 @@ class LibraryRepositoryImplTest {
         repository.reorderList(id, listOf(keys[2], keys[0], keys[1]))
 
         val items = repository.observeListItems(id).first()
-        assertThat(items.map { it.mediaId }).containsExactly(3L, 1L, 2L).inOrder()
+        assertThat(items.map { it.itemKey }).containsExactly("movie:3", "movie:1", "movie:2").inOrder()
         assertThat(items.map { it.position }).containsExactly(0, 1, 2).inOrder()
     }
 
@@ -164,10 +168,10 @@ class LibraryRepositoryImplTest {
         repository.addToList(id, summary(1))
         repository.addToList(id, summary(2))
 
-        repository.removeFromList(id, mediaId = 1, mediaType = "movie")
+        repository.removeFromList(id, "movie:1")
 
-        assertThat(repository.observeListItems(id).first().map { it.mediaId })
-            .containsExactly(2L)
+        assertThat(repository.observeListItems(id).first().map { it.itemKey })
+            .containsExactly("movie:2")
     }
 
     @Test
@@ -179,7 +183,7 @@ class LibraryRepositoryImplTest {
 
         assertThat(export?.listName).isEqualTo("A")
         assertThat(export?.description).isEqualTo("desc")
-        assertThat(export?.items?.map { it.mediaId }).containsExactly(1L)
+        assertThat(export?.items?.map { it.itemKey }).containsExactly("movie:1")
         assertThat(repository.exportList(999L)).isNull()
     }
 
@@ -190,7 +194,7 @@ class LibraryRepositoryImplTest {
         repository.addToList(first, summary(7))
         repository.addToList(second, summary(7))
 
-        assertThat(repository.observeListIdsFor(7, "movie").first())
+        assertThat(repository.observeListIdsFor("movie:7").first())
             .containsExactly(first, second)
     }
 
@@ -285,6 +289,8 @@ private class StubUserMediaDao : UserMediaDao {
 
     override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> =
         rows.map { all -> all.filter { it.mediaType == mediaType } }
+
+    override fun observeAllRows(): Flow<List<UserMediaEntity>> = rows
 
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> =
         rows.map { all -> all.filter { it.mediaType == mediaType && it.isInWatchlist } }
@@ -416,16 +422,17 @@ private class StubCustomListDao : CustomListDao {
 
     override suspend fun get(id: Long): CustomListEntity? = listRows.value.firstOrNull { it.id == id }
 
-    override fun observeListIdsFor(mediaId: Long, mediaType: String): Flow<List<Long>> =
-        itemRows.map { all -> all.filter { it.mediaId == mediaId && it.mediaType == mediaType }.map { it.listId } }
+    override fun observeListIdsFor(itemKey: String): Flow<List<Long>> =
+        itemRows.map { all -> all.filter { it.itemKey == itemKey }.map { it.listId } }
+
+    override suspend fun itemKeysOf(listId: Long): List<String> =
+        itemRows.value.filter { it.listId == listId }.map { it.itemKey }
 
     override suspend fun maxPosition(listId: Long): Int =
         itemRows.value.filter { it.listId == listId }.maxOfOrNull { it.position } ?: -1
 
-    override suspend fun item(listId: Long, mediaId: Long, mediaType: String): CustomListItemEntity? =
-        itemRows.value.firstOrNull {
-            it.listId == listId && it.mediaId == mediaId && it.mediaType == mediaType
-        }
+    override suspend fun item(listId: Long, itemKey: String): CustomListItemEntity? =
+        itemRows.value.firstOrNull { it.listId == listId && it.itemKey == itemKey }
 
     override suspend fun maxSortOrder(): Int = listRows.value.maxOfOrNull { it.sortOrder } ?: -1
 
@@ -441,24 +448,38 @@ private class StubCustomListDao : CustomListDao {
         }
     }
 
+    override suspend fun updateFieldsConfig(id: Long, config: String?) {
+        listRows.value = listRows.value.map {
+            if (it.id == id) it.copy(fieldsConfig = config) else it
+        }
+    }
+
     override suspend fun insertItems(items: List<CustomListItemEntity>) {
-        val incoming = items.map { it.listId to (it.mediaId to it.mediaType) }.toSet()
-        itemRows.value = itemRows.value.filterNot { (it.listId to (it.mediaId to it.mediaType)) in incoming } + items
+        val incoming = items.map { it.listId to it.itemKey }.toSet()
+        itemRows.value = itemRows.value.filterNot { (it.listId to it.itemKey) in incoming } + items
     }
 
     override suspend fun upsertItem(entity: CustomListItemEntity) {
         itemRows.value = itemRows.value.filterNot {
-            it.listId == entity.listId && it.mediaId == entity.mediaId && it.mediaType == entity.mediaType
+            it.listId == entity.listId && it.itemKey == entity.itemKey
         } + entity
     }
 
-    override suspend fun updatePosition(listId: Long, mediaId: Long, mediaType: String, position: Int) {
+    override suspend fun updatePosition(listId: Long, itemKey: String, position: Int) {
         itemRows.value = itemRows.value.map {
-            if (it.listId == listId && it.mediaId == mediaId && it.mediaType == mediaType) {
-                it.copy(position = position)
-            } else {
-                it
-            }
+            if (it.listId == listId && it.itemKey == itemKey) it.copy(position = position) else it
+        }
+    }
+
+    override suspend fun updateItemRating(listId: Long, itemKey: String, rating: Double?) {
+        itemRows.value = itemRows.value.map {
+            if (it.listId == listId && it.itemKey == itemKey) it.copy(personalRating = rating) else it
+        }
+    }
+
+    override suspend fun updateItemImage(listId: Long, itemKey: String, path: String?) {
+        itemRows.value = itemRows.value.map {
+            if (it.listId == listId && it.itemKey == itemKey) it.copy(customImagePath = path) else it
         }
     }
 
@@ -470,10 +491,8 @@ private class StubCustomListDao : CustomListDao {
         itemRows.value = itemRows.value.filterNot { it.listId == listId }
     }
 
-    override suspend fun deleteItem(listId: Long, mediaId: Long, mediaType: String) {
-        itemRows.value = itemRows.value.filterNot {
-            it.listId == listId && it.mediaId == mediaId && it.mediaType == mediaType
-        }
+    override suspend fun deleteItem(listId: Long, itemKey: String) {
+        itemRows.value = itemRows.value.filterNot { it.listId == listId && it.itemKey == itemKey }
     }
 
     override fun observeListCount(): Flow<Int> = listRows.map { it.size }
@@ -481,4 +500,22 @@ private class StubCustomListDao : CustomListDao {
     override fun observeMaxItemsInList(): Flow<Int> = itemRows.map { rows ->
         rows.groupBy { it.listId }.values.maxOfOrNull { it.size } ?: 0
     }
+}
+
+/** Test convenience: a movie/series summary maps to its ref + snapshot, like the UI does. */
+private suspend fun LibraryRepository.addToList(listId: Long, media: MediaSummary) {
+    val ref = if (media.mediaType == "tv") {
+        ListItemRef.Series(media.mediaId)
+    } else {
+        ListItemRef.Movie(media.mediaId)
+    }
+    addToList(
+        listId = listId,
+        ref = ref,
+        snapshot = ListItemSnapshot(
+            title = media.title,
+            subtitle = media.releaseDate?.take(4),
+            imagePath = media.posterPath,
+        ),
+    )
 }

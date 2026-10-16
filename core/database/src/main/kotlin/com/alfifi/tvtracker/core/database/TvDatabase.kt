@@ -11,6 +11,7 @@ import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
 import com.alfifi.tvtracker.core.database.dao.NotificationStateDao
+import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
 import com.alfifi.tvtracker.core.database.dao.SubscriptionDao
@@ -22,7 +23,10 @@ import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
+import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
+import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
+import com.alfifi.tvtracker.core.database.entity.ImdbRatingEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationHistoryEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationStateEntity
 import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
@@ -47,8 +51,11 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         NotificationStateEntity::class,
         BadgeEntity::class,
         SearchHistoryEntity::class,
+        ImdbRatingEntity::class,
+        ExternalIdEntity::class,
+        EpisodeRatingEntity::class,
     ],
-    version = 6,
+    version = 10,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {
@@ -65,4 +72,5 @@ abstract class TvDatabase : RoomDatabase() {
     abstract fun notificationStateDao(): NotificationStateDao
     abstract fun badgeDao(): BadgeDao
     abstract fun searchHistoryDao(): SearchHistoryDao
+    abstract fun ratingsDao(): RatingsDao
 }

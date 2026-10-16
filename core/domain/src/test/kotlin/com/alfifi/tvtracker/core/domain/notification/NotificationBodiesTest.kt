@@ -44,27 +44,23 @@ class NotificationBodiesTest {
     }
 
     @Test
-    fun `discovery keys follow the web`() {
-        assertThat(DiscoveryNotificationBodies.trendingShow(item, "2026-10-14").dedupKey)
-            .isEqualTo("trending_tv_sa_100_2026-10-14")
-        assertThat(DiscoveryNotificationBodies.trendingMovie(item, "2026-10-14").dedupKey)
-            .isEqualTo("trending_movie_sa_100_2026-10-14")
-        assertThat(DiscoveryNotificationBodies.recommendation(baseId = 7, item = item).dedupKey)
-            .isEqualTo("smart_recommend_7_100")
-        assertThat(DiscoveryNotificationBodies.dailyDiscovery(item, "2026-10-14").dedupKey)
-            .isEqualTo("discovery_2026-10-14")
+    fun `personal keys are stable`() {
         assertThat(DiscoveryNotificationBodies.personWork(31, "Actor", item).dedupKey)
             .isEqualTo("person_work_31_100")
-        assertThat(DiscoveryNotificationBodies.passiveNewSeason(5, "Show", 3, null).dedupKey)
-            .isEqualTo("passive_new_season_5_3")
+        assertThat(DiscoveryNotificationBodies.backlogReminder(5, "Show", null, "3x4").dedupKey)
+            .isEqualTo("backlog_5_3x4")
+        assertThat(DiscoveryNotificationBodies.badgeLevel("first_rating", "bronze").dedupKey)
+            .isEqualTo("badge_first_rating")
     }
 
     @Test
-    fun `passive alerts are low priority`() {
-        val candidate = DiscoveryNotificationBodies.passiveNewSeason(5, "Show", 3, null)
+    fun `backlog and badge alerts are low priority`() {
+        val backlog = DiscoveryNotificationBodies.backlogReminder(5, "Show", null, "3x4")
+        val badge = DiscoveryNotificationBodies.badgeLevel("first_rating", "bronze")
 
-        assertThat(candidate.priority.raw).isEqualTo("low")
-        assertThat(candidate.type).isEqualTo(NotificationType.PASSIVE_WATCHED)
+        assertThat(backlog.priority.raw).isEqualTo("low")
+        assertThat(badge.priority.raw).isEqualTo("low")
+        assertThat(badge.type).isEqualTo(NotificationType.BADGE_LEVEL)
     }
 
     @Test

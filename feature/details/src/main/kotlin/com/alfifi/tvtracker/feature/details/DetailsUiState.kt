@@ -3,6 +3,9 @@ package com.alfifi.tvtracker.feature.details
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.ParentsGuide
+import com.alfifi.tvtracker.core.domain.model.RatingSource
+import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 
@@ -20,6 +23,13 @@ data class DetailsUiState(
     val seasons: Map<Int, SeasonDetails> = emptyMap(),
     val selectedSeason: Int? = null,
     val seasonLoading: Boolean = false,
+    /** episodeRatings[season][episode] — IMDb first (MODIFICATIONS §1). */
+    val episodeRatings: Map<Int, Map<Int, RatingValue>> = emptyMap(),
+    /** IMDb parents guide, or null when unavailable (falls back to the external IMDb link). */
+    val parentsGuide: ParentsGuide? = null,
+    val parentsGuideImdbId: String? = null,
+    /** True when an adult-flagged title is opened while the adult filter is on (MODIFICATIONS §5.3). */
+    val blocked: Boolean = false,
     /** Raw subscription flag, surfaced through [subscribed]. */
     val subscriptionSubscribed: Boolean = false,
 ) {
@@ -52,4 +62,8 @@ internal fun MediaDetails.toSummary(): MediaSummary = MediaSummary(
     overview = overview,
     voteAverage = voteAverage,
     releaseDate = releaseDate,
+    imdbRating = imdbRating?.rating,
+    ratingSource = imdbRating?.let { RatingSource.IMDB },
+    genreIds = genres.map { it.id },
+    runtimeMinutes = runtime,
 )

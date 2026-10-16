@@ -7,9 +7,15 @@ import com.alfifi.tvtracker.core.domain.model.BadgeTier
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
-import com.alfifi.tvtracker.core.domain.model.LibraryItem
+import com.alfifi.tvtracker.core.domain.model.ListField
+import com.alfifi.tvtracker.core.domain.model.ListImageKind
+import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
+import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
@@ -28,6 +34,7 @@ internal class FakeProfileRepository : ProfileRepository {
     val stats = MutableStateFlow(ProfileStats())
     val badgeStats = MutableStateFlow(BadgeStats())
     val badges = MutableStateFlow<List<UnlockedBadge>>(emptyList())
+    val dashboard = MutableStateFlow(ProfileDashboard())
 
     val saved = mutableListOf<Triple<String, String?, String?>>()
     val checkCount = MutableStateFlow(0)
@@ -42,6 +49,8 @@ internal class FakeProfileRepository : ProfileRepository {
     override fun observeBadgeStats(): Flow<BadgeStats> = badgeStats
 
     override fun observeBadges(): Flow<List<UnlockedBadge>> = badges
+
+    override fun observeDashboard(): Flow<ProfileDashboard> = dashboard
 
     override suspend fun checkBadges(): List<BadgeDefinition> {
         checkCount.value += 1
@@ -63,7 +72,7 @@ internal class FakeLibraryRepository : LibraryRepository {
     val rated = MutableStateFlow<List<LibraryEntry>>(emptyList())
     val watchlist = MutableStateFlow<List<LibraryEntry>>(emptyList())
     val lists = MutableStateFlow<List<CustomList>>(emptyList())
-    val listItems = MutableStateFlow<Map<Long, List<LibraryItem>>>(emptyMap())
+    val listItems = MutableStateFlow<Map<Long, List<ListItem>>>(emptyMap())
 
     override fun observeRated(): Flow<List<LibraryEntry>> = rated
 
@@ -71,14 +80,14 @@ internal class FakeLibraryRepository : LibraryRepository {
 
     override fun observeLists(): Flow<List<CustomList>> = lists
 
-    override fun observeListItems(listId: Long): Flow<List<LibraryItem>> =
+    override fun observeListItems(listId: Long): Flow<List<ListItem>> =
         listItems.map { items -> items[listId].orEmpty() }
 
     override fun observeWatched(mediaType: String?): Flow<List<LibraryEntry>> = unused()
 
     override fun observeWatchedEpisodes(): Flow<List<WatchedEpisode>> = unused()
 
-    override fun observeListIdsFor(mediaId: Long, mediaType: String): Flow<Set<Long>> = unused()
+    override fun observeListIdsFor(itemKey: String): Flow<Set<Long>> = unused()
 
     override fun observeStats(): Flow<LibraryStats> = unused()
 
@@ -91,15 +100,29 @@ internal class FakeLibraryRepository : LibraryRepository {
         coverUrl: String?,
     ) = unused()
 
+    override suspend fun updateListFields(id: Long, fields: Set<ListField>) = unused()
+
     override suspend fun deleteList(id: Long) = unused()
 
     override suspend fun duplicateList(id: Long): Long? = unused()
 
-    override suspend fun addToList(listId: Long, media: MediaSummary) = unused()
+    override suspend fun addToList(listId: Long, ref: ListItemRef, snapshot: ListItemSnapshot) = unused()
 
-    override suspend fun removeFromList(listId: Long, mediaId: Long, mediaType: String) = unused()
+    override suspend fun addItems(
+        listId: Long,
+        items: List<Pair<ListItemRef, ListItemSnapshot>>,
+        afterKey: String?,
+    ) = unused()
+
+    override suspend fun removeFromList(listId: Long, itemKey: String) = unused()
 
     override suspend fun reorderList(listId: Long, orderedKeys: List<String>) = unused()
+
+    override suspend fun setItemRating(listId: Long, itemKey: String, rating: Double?) = unused()
+
+    override suspend fun setItemImage(listId: Long, itemKey: String, path: String?) = unused()
+
+    override suspend fun existingItemKeys(listId: Long): Set<String> = unused()
 
     override suspend fun exportList(listId: Long): CustomListExport? = unused()
 }
@@ -126,11 +149,16 @@ internal fun libraryEntry(
     updatedAt = updatedAt,
 )
 
-internal fun libraryItem(mediaId: Long, position: Int, title: String = "Title $mediaId") = LibraryItem(
-    mediaId = mediaId,
-    mediaType = "movie",
+internal fun libraryItem(mediaId: Long, position: Int, title: String = "Title $mediaId") = ListItem(
+    itemKey = "movie:$mediaId",
+    itemType = ListItemType.MOVIE,
     title = title,
-    posterPath = null,
+    subtitle = null,
+    workTitle = null,
+    imagePath = null,
+    imageKind = ListImageKind.POSTER,
+    personalRating = null,
+    customImagePath = null,
     position = position,
 )
 

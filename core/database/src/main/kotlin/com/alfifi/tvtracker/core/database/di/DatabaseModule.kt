@@ -12,6 +12,7 @@ import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
 import com.alfifi.tvtracker.core.database.dao.NotificationStateDao
+import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
 import com.alfifi.tvtracker.core.database.dao.SubscriptionDao
@@ -89,4 +90,8 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun searchHistoryDao(db: TvDatabase): SearchHistoryDao = db.searchHistoryDao()
+
+    @Provides
+    @Singleton
+    fun ratingsDao(db: TvDatabase): RatingsDao = db.ratingsDao()
 }

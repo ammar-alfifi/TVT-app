@@ -4,6 +4,7 @@ import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
+import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.network.model.TmdbGenreDto
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
@@ -29,6 +30,8 @@ fun TmdbMediaDto.toSummary(fallbackMediaType: String? = null): MediaSummary = Me
     overview = overview,
     voteAverage = voteAverage,
     releaseDate = (releaseDate ?: firstAirDate)?.takeIf { it.isNotBlank() },
+    isAdult = adult == true,
+    genreIds = genreIds,
 )
 
 /** Maps a feed item to a paging row, recording its absolute position for stable ordering. */
@@ -48,6 +51,7 @@ fun TmdbMediaDto.toBrowseItem(
     overview = overview,
     voteAverage = voteAverage,
     releaseDate = (releaseDate ?: firstAirDate)?.takeIf { it.isNotBlank() },
+    isAdult = adult == true,
     fetchedAt = fetchedAt,
 )
 
@@ -61,6 +65,9 @@ fun BrowseItemEntity.toSummary(): MediaSummary = MediaSummary(
     overview = overview,
     voteAverage = voteAverage,
     releaseDate = releaseDate,
+    imdbRating = imdbRating,
+    ratingSource = RatingSource.fromRaw(ratingSource),
+    isAdult = isAdult,
 )
 
 fun TmdbMediaDto.toPersonSummary(): PersonSummary = PersonSummary(

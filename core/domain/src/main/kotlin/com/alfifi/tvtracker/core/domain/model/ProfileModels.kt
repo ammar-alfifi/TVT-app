@@ -131,6 +131,35 @@ data class ProfileShare(
     val badgeIds: List<String>,
 )
 
+/** One genre in the taste map (MODIFICATIONS §6). */
+data class GenreTaste(val genreId: Int, val name: String, val count: Int)
+
+/** One frequently-watched person (director or cast). */
+data class PersonTaste(val personId: Long, val name: String, val count: Int)
+
+/** The "depth" dashboard of the profile screen (MODIFICATIONS §6.3). */
+data class ProfileDashboard(
+    val watchMinutes: Long = 0,
+    val genres: List<GenreTaste> = emptyList(),
+    val topDirectors: List<PersonTaste> = emptyList(),
+    val topActors: List<PersonTaste> = emptyList(),
+    val currentStreak: Int = 0,
+    val longestStreak: Int = 0,
+    val monthWatched: Int = 0,
+    val monthRated: Int = 0,
+    val yearWatched: Int = 0,
+    val yearRated: Int = 0,
+    val topRated: List<MediaSummary> = emptyList(),
+    val recentlyWatched: List<MediaSummary> = emptyList(),
+) {
+    /** Estimated watch hours (runtimes are not known for every title). */
+    val watchHours: Double get() = watchMinutes / 60.0
+
+    val dominantGenre: GenreTaste? get() = genres.maxByOrNull { it.count }
+
+    val isEmpty: Boolean get() = genres.isEmpty() && topRated.isEmpty() && recentlyWatched.isEmpty()
+}
+
 const val DEFAULT_PROFILE_NAME = "زائر"
 
 /** The personal rating scale the web reads from `personalRatingScale` (default 5). */

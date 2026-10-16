@@ -13,11 +13,8 @@ object NotificationTitles {
     const val SEASON_COMPLETE = "الموسم أصبح مكتملاً! 🍿"
     const val NEW_EPISODE = "لا تفوت المتعة! 🎬"
     const val COUNTDOWN = "اقترب الموعد! ⏳"
-    const val TRENDING_SHOW = "رائج في السعودية 🇸🇦"
-    const val TRENDING_MOVIE = "فيلم رائج بالسعودية 🎬"
-    const val RECOMMENDATION = "اقتراح مخصص لك! ✨"
-    const val DAILY_DISCOVERY = "اكتشاف اليوم ✨"
-    const val PASSIVE_SEASON = "موسم جديد لمسلسل شاهدته 📺"
+    const val BACKLOG = "لديك حلقات بانتظارك 📺"
+    const val BADGE = "إنجاز جديد 🏅"
 
     /** The only title that interpolates (the web's `عمل جديد لـ ${name}! 🎭`). */
     fun personWork(personName: String): String = "عمل جديد لـ $personName! 🎭"

@@ -18,6 +18,9 @@ data class LibraryEntry(
     val isWatched: Boolean,
     val watchedAt: Long?,
     val updatedAt: Long,
+    /** IMDb rating snapshot (see MODIFICATIONS §1). */
+    val imdbRating: Double? = null,
+    val ratingSource: RatingSource? = null,
 ) {
 
     val isSeries: Boolean get() = mediaType == "tv"
@@ -36,31 +39,8 @@ data class LibraryEntry(
         overview = null,
         voteAverage = null,
         releaseDate = null,
-    )
-}
-
-/** One row of a custom list, ordered by its stored `position`. */
-data class LibraryItem(
-    val mediaId: Long,
-    val mediaType: String,
-    val title: String,
-    val posterPath: String?,
-    val position: Int,
-) {
-
-    val key: String get() = libraryKey(mediaType, mediaId)
-
-    /** Detached snapshot so list rows can open the details screen. */
-    fun toSummary(): MediaSummary = MediaSummary(
-        mediaId = mediaId,
-        mediaType = mediaType,
-        title = title,
-        originalTitle = null,
-        posterPath = posterPath,
-        backdropPath = null,
-        overview = null,
-        voteAverage = null,
-        releaseDate = null,
+        imdbRating = imdbRating,
+        ratingSource = ratingSource,
     )
 }
 
@@ -73,7 +53,34 @@ data class CustomList(
     val itemCount: Int,
     val createdAt: Long,
     val sortOrder: Int,
+    /** Which row fields the list shows (MODIFICATIONS §2.3). Defaults to all of them. */
+    val fields: Set<ListField> = ListField.DEFAULT,
 )
+
+/** A display field a custom list can show on each row (MODIFICATIONS §2.3). */
+enum class ListField(val raw: String) {
+    IMAGE("image"),
+    SUBTITLE("subtitle"),
+    WORK_TITLE("workTitle"),
+    RATING("rating"),
+    ;
+
+    companion object {
+        val DEFAULT: Set<ListField> = entries.toSet()
+
+        fun fromRaw(raw: String): ListField? = entries.firstOrNull { it.raw == raw }
+
+        /** Parses the stored comma list; blank/unknown values fall back to [DEFAULT]. */
+        fun parse(config: String?): Set<ListField> {
+            if (config.isNullOrBlank()) return DEFAULT
+            val parsed = config.split(',').mapNotNull { fromRaw(it.trim()) }.toSet()
+            return parsed.ifEmpty { DEFAULT }
+        }
+
+        fun serialize(fields: Set<ListField>): String =
+            entries.filter { it in fields }.joinToString(",") { it.raw }
+    }
+}
 
 /** A watched/rated episode, projected from an `episodes` row for the history log. */
 data class WatchedEpisode(
@@ -101,7 +108,7 @@ data class LibraryStats(
 data class CustomListExport(
     val listName: String,
     val description: String?,
-    val items: List<LibraryItem>,
+    val items: List<ListItem>,
     val exportedAt: Long,
 )
 

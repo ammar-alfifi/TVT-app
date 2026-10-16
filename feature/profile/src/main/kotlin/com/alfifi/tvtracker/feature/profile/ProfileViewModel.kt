@@ -43,6 +43,9 @@ class ProfileViewModel @Inject constructor(
             profiles.observeBadges().collect { value -> _uiState.update { it.copy(badges = value) } }
         }
         viewModelScope.launch {
+            profiles.observeDashboard().collect { value -> _uiState.update { it.copy(dashboard = value) } }
+        }
+        viewModelScope.launch {
             library.observeRated().collect { value -> _uiState.update { it.copy(rated = value) } }
         }
         viewModelScope.launch {

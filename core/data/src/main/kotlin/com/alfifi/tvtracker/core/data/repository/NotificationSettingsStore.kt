@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.alfifi.tvtracker.core.domain.model.DEFAULT_CHECK_INTERVAL_HOURS
-import com.alfifi.tvtracker.core.domain.model.DEFAULT_PASSIVE_CHECK_HOURS
+import com.alfifi.tvtracker.core.domain.model.DEFAULT_DAILY_CAP
+import com.alfifi.tvtracker.core.domain.model.DEFAULT_QUIET_HOURS_END
+import com.alfifi.tvtracker.core.domain.model.DEFAULT_QUIET_HOURS_START
 import com.alfifi.tvtracker.core.domain.model.MAX_CHECK_INTERVAL_HOURS
 import com.alfifi.tvtracker.core.domain.model.MIN_CHECK_INTERVAL_HOURS
 import com.alfifi.tvtracker.core.domain.model.NotificationSettings
@@ -31,9 +33,8 @@ interface NotificationSettingsStore {
 private val Context.notificationSettingsDataStore by preferencesDataStore("notification_settings")
 
 /**
- * The web's `notification_settings` object, kept outside the sync payload exactly as the plan
- * requires (`notification_settings` is never uploaded). Per-type toggles are stored one boolean per
- * key so an unknown/removed type simply falls back to "enabled".
+ * The notification settings object, kept outside the sync payload. Per-type toggles are stored one
+ * boolean per key so an unknown/removed type simply falls back to its default.
  */
 @Singleton
 class NotificationSettingsDataStore @Inject constructor(
@@ -46,11 +47,14 @@ class NotificationSettingsDataStore @Inject constructor(
         NotificationSettings(
             enabled = preferences[ENABLED] ?: true,
             types = NotificationType.entries.associateWith { type ->
-                preferences[typeKey(type)] ?: true
+                preferences[typeKey(type)] ?: (type != NotificationType.WEEKLY_DIGEST)
             },
             checkIntervalHours = (preferences[CHECK_INTERVAL] ?: DEFAULT_CHECK_INTERVAL_HOURS)
                 .coerceIn(MIN_CHECK_INTERVAL_HOURS, MAX_CHECK_INTERVAL_HOURS),
-            passiveCheckHours = preferences[PASSIVE_INTERVAL] ?: DEFAULT_PASSIVE_CHECK_HOURS,
+            quietHoursStart = preferences[QUIET_START] ?: DEFAULT_QUIET_HOURS_START,
+            quietHoursEnd = preferences[QUIET_END] ?: DEFAULT_QUIET_HOURS_END,
+            dailyCap = preferences[DAILY_CAP] ?: DEFAULT_DAILY_CAP,
+            weeklyDigestEnabled = preferences[WEEKLY_DIGEST] ?: false,
         )
     }
 
@@ -59,9 +63,13 @@ class NotificationSettingsDataStore @Inject constructor(
             preferences[ENABLED] = settings.enabled
             preferences[CHECK_INTERVAL] = settings.checkIntervalHours
                 .coerceIn(MIN_CHECK_INTERVAL_HOURS, MAX_CHECK_INTERVAL_HOURS)
-            preferences[PASSIVE_INTERVAL] = settings.passiveCheckHours
+            preferences[QUIET_START] = settings.quietHoursStart
+            preferences[QUIET_END] = settings.quietHoursEnd
+            preferences[DAILY_CAP] = settings.dailyCap
+            preferences[WEEKLY_DIGEST] = settings.weeklyDigestEnabled
             NotificationType.entries.forEach { type ->
-                preferences[typeKey(type)] = settings.types[type] ?: true
+                preferences[typeKey(type)] = settings.types[type]
+                    ?: (type != NotificationType.WEEKLY_DIGEST)
             }
         }
     }
@@ -69,7 +77,10 @@ class NotificationSettingsDataStore @Inject constructor(
     private companion object {
         val ENABLED = booleanPreferencesKey("enabled")
         val CHECK_INTERVAL = intPreferencesKey("check_interval_hours")
-        val PASSIVE_INTERVAL = intPreferencesKey("passive_check_hours")
+        val QUIET_START = intPreferencesKey("quiet_hours_start")
+        val QUIET_END = intPreferencesKey("quiet_hours_end")
+        val DAILY_CAP = intPreferencesKey("daily_cap")
+        val WEEKLY_DIGEST = booleanPreferencesKey("weekly_digest_enabled")
 
         fun typeKey(type: NotificationType) = booleanPreferencesKey("type_${type.raw}")
     }

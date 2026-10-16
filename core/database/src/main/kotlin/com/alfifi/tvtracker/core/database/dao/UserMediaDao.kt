@@ -37,6 +37,10 @@ interface UserMediaDao {
     @Query("SELECT * FROM user_media WHERE userRating IS NOT NULL ORDER BY updatedAt DESC")
     fun observeRated(): Flow<List<UserMediaEntity>>
 
+    /** Every tracking row, used by the profile dashboard aggregation (MODIFICATIONS §6). */
+    @Query("SELECT * FROM user_media")
+    fun observeAllRows(): Flow<List<UserMediaEntity>>
+
     @Query("SELECT * FROM user_media WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1")
     suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity?
 

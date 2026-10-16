@@ -2,12 +2,31 @@
 <resources>
     <!-- Header -->
     <string name="profile_title">حسابي</string>
+    <string name="profile_taste_title">ذوقك</string>
+    <string name="profile_taste_dominant">الأكثر مشاهدة: %1$s</string>
+    <string name="profile_depth_title">إحصاءاتك</string>
+    <string name="profile_hours">ساعة</string>
+    <string name="profile_streak">سلسلة حالية</string>
+    <string name="profile_longest_streak">أطول سلسلة</string>
+    <string name="profile_month_summary">هذا الشهر: %1$s مشاهدة · %2$s تقييم</string>
+    <string name="profile_year_summary">هذه السنة: %1$s مشاهدة · %2$s تقييم</string>
+    <string name="profile_top_directors">أكثر المخرجين</string>
+    <string name="profile_top_actors">أكثر النجوم</string>
+    <string name="profile_highlights_top_rated">أعلى ما قيّمته</string>
+    <string name="profile_highlights_recent">آخر ما شاهدت</string>
+    <string name="profile_quick_links">الانتقال السريع</string>
+    <string name="profile_quick_rated">تقييماتي</string>
+    <string name="profile_quick_watchlist">لاحقًا</string>
+    <string name="profile_quick_lists">قوائمي</string>
+    <string name="profile_achievements_title">الإنجازات</string>
+    <string name="profile_achievements_open">عرض كل الشارات</string>
+    <string name="profile_dashboard_empty">لا توجد بيانات كافية بعد — قيّم أو شاهد أعمالًا ليظهر ذوقك هنا.</string>
     <string name="profile_edit">تعديل الملف</string>
     <string name="profile_badges">الشارات</string>
     <string name="profile_share">مشاركة</string>
     <string name="profile_avatar">صورة الحساب</string>
     <string name="profile_level_points">%1$s · %2$d نقطة</string>
-    <string name="profile_badges_progress">%1$d/%2$d شارة</string>
+    <string name="profile_badges_progress">%1$s/%2$s شارة</string>
 
     <!-- Stats -->
     <string name="profile_stat_watched">تمت مشاهدته</string>

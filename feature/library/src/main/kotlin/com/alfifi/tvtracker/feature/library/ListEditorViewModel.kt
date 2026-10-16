@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.domain.model.ListField
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -39,6 +40,7 @@ class ListEditorViewModel @Inject constructor(
                     name = list?.name.orEmpty(),
                     description = list?.description.orEmpty(),
                     coverUrl = list?.coverUrl.orEmpty(),
+                    fields = list?.fields ?: ListField.DEFAULT,
                     loaded = true,
                 )
             }
@@ -51,6 +53,12 @@ class ListEditorViewModel @Inject constructor(
 
     fun onCoverChange(value: String) = _uiState.update { it.copy(coverUrl = value) }
 
+    /** Toggles one visible row field; the last remaining field cannot be switched off. */
+    fun onToggleField(field: ListField) = _uiState.update { state ->
+        val next = if (field in state.fields) state.fields - field else state.fields + field
+        state.copy(fields = next.ifEmpty { setOf(field) })
+    }
+
     fun onSave() {
         val state = _uiState.value
         if (state.name.isBlank()) {
@@ -60,9 +68,11 @@ class ListEditorViewModel @Inject constructor(
         viewModelScope.launch {
             val listId = state.listId
             if (listId == null) {
-                repository.createList(state.name, state.description, state.coverUrl)
+                val created = repository.createList(state.name, state.description, state.coverUrl)
+                repository.updateListFields(created, state.fields)
             } else {
                 repository.updateList(listId, state.name, state.description, state.coverUrl)
+                repository.updateListFields(listId, state.fields)
             }
             _uiState.update { it.copy(saved = true) }
         }

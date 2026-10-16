@@ -24,5 +24,11 @@ data class BrowseItemEntity(
     val overview: String?,
     val voteAverage: Double?,
     val releaseDate: String?,
+    /** IMDb rating snapshot (null until enriched) — see MODIFICATIONS §1. */
+    val imdbRating: Double? = null,
+    /** "IMDB" when [imdbRating] answered, else null (the card falls back to TMDB's [voteAverage]). */
+    val ratingSource: String? = null,
+    /** TMDB adult flag, filtered client-side from every list (MODIFICATIONS §5.3). */
+    val isAdult: Boolean = false,
     val fetchedAt: Long,
 )

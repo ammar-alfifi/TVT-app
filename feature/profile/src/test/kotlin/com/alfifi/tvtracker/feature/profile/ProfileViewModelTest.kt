@@ -79,7 +79,7 @@ class ProfileViewModelTest {
 
         viewModel.onTabSelect(ProfileTab.CustomList(listId = 7, name = "أفضل"))
 
-        assertThat(viewModel.uiState.value.listItems.map { it.mediaId }).containsExactly(1L)
+        assertThat(viewModel.uiState.value.listItems.map { it.itemKey }).containsExactly("movie:1")
         assertThat(viewModel.uiState.value.selectedListName).isEqualTo("أفضل")
     }
 

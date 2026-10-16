@@ -2,6 +2,8 @@ package com.alfifi.tvtracker.feature.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -37,8 +39,9 @@ class AddToListViewModel @Inject constructor(
     fun load(media: MediaSummary) {
         _uiState.update { it.copy(target = media, newListName = "") }
         membershipJob?.cancel()
+        val key = media.toListItemRef().itemKey
         membershipJob = viewModelScope.launch {
-            repository.observeListIdsFor(media.mediaId, media.mediaType)
+            repository.observeListIdsFor(key)
                 .collect { ids -> _uiState.update { it.copy(memberListIds = ids) } }
         }
     }
@@ -48,9 +51,9 @@ class AddToListViewModel @Inject constructor(
         val isMember = listId in _uiState.value.memberListIds
         viewModelScope.launch {
             if (isMember) {
-                repository.removeFromList(listId, media.mediaId, media.mediaType)
+                repository.removeFromList(listId, media.toListItemRef().itemKey)
             } else {
-                repository.addToList(listId, media)
+                repository.addToList(listId, media.toListItemRef(), media.toListItemSnapshot())
             }
         }
     }
@@ -63,8 +66,19 @@ class AddToListViewModel @Inject constructor(
         if (name.isEmpty()) return
         viewModelScope.launch {
             val listId = repository.createList(name, null, null)
-            repository.addToList(listId, media)
+            repository.addToList(listId, media.toListItemRef(), media.toListItemSnapshot())
             _uiState.update { it.copy(newListName = "") }
         }
     }
 }
+
+/** A movie/series summary maps to its web-compatible key (MODIFICATIONS §2.1). */
+internal fun MediaSummary.toListItemRef(): ListItemRef =
+    if (mediaType == "tv") ListItemRef.Series(mediaId) else ListItemRef.Movie(mediaId)
+
+/** Display snapshot captured at add time (offline-first rendering). */
+internal fun MediaSummary.toListItemSnapshot(): ListItemSnapshot = ListItemSnapshot(
+    title = title,
+    subtitle = releaseDate?.take(4),
+    imagePath = posterPath,
+)

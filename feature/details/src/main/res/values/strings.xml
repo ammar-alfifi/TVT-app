@@ -3,15 +3,16 @@
     <!-- Navigation & states -->
     <string name="details_back">رجوع</string>
     <string name="details_error">تعذّر تحميل التفاصيل. تحقّق من اتصالك.</string>
-    <string name="details_open_tmdb">فتح صفحة TMDB</string>
     <string name="details_no_overview">لا يوجد وصف متاح.</string>
+    <string name="details_show_more">عرض المزيد</string>
+    <string name="details_show_less">عرض أقل</string>
 
     <!-- Stats -->
     <string name="details_imdb">IMDb</string>
-    <string name="details_runtime_minutes">%1$d د</string>
-    <string name="details_seasons_count">%1$d مواسم</string>
-    <string name="details_episodes_count">%1$d حلقة</string>
-    <string name="details_watched_progress">%1$d/%2$d مشاهدة</string>
+    <string name="details_runtime_minutes">%1$s د</string>
+    <string name="details_seasons_count">%1$s مواسم</string>
+    <string name="details_episodes_count">%1$s حلقة</string>
+    <string name="details_watched_progress">%1$s/%2$s مشاهدة</string>
     <string name="details_status">الحالة</string>
     <string name="details_release">الإصدار</string>
 
@@ -39,7 +40,6 @@
     <string name="details_videos">المقاطع</string>
     <string name="details_gallery">الصور</string>
     <string name="details_recommendations">توصيات</string>
-    <string name="details_similar">مشابه</string>
     <string name="details_seasons">المواسم</string>
     <string name="details_providers">منصات المشاهدة</string>
     <string name="details_providers_flatrate">اشتراك</string>
@@ -47,13 +47,41 @@
     <string name="details_providers_ads">بالإعلانات</string>
     <string name="details_providers_rent">إيجار</string>
     <string name="details_providers_buy">شراء</string>
-    <string name="details_season_label">الموسم %1$d</string>
-    <string name="details_episode_label">حلقة %1$d</string>
+    <string name="details_season_label">الموسم %1$s</string>
+    <string name="details_ratings_view_grid">شبكة</string>
+    <string name="details_ratings_view_list">قائمة</string>
+    <string name="details_ratings_matrix_cell">الموسم %1$s، الحلقة %2$s، التقييم %3$s</string>
+    <string name="details_ratings_matrix_cell_unrated">الموسم %1$s، الحلقة %2$s، بلا تقييم</string>
+    <string name="details_ratings_unrated_short">—</string>
+    <string name="details_episode_label">حلقة %1$s</string>
     <string name="details_mark_watched">وضع كمُشاهدة</string>
     <string name="details_mark_unwatched">إلغاء المشاهدة</string>
     <string name="details_episode_rating">تقييم الحلقة</string>
     <string name="details_trailer_play">تشغيل المقطع</string>
+    <string name="details_media">الوسائط</string>
+    <string name="details_media_play">تشغيل المقطع</string>
+    <string name="details_media_counter">%1$s / %2$s</string>
+    <string name="details_viewer_close">إغلاق</string>
+    <string name="details_download">تنزيل الصورة</string>
+    <string name="details_download_done">تم حفظ الصورة في المعرض</string>
+    <string name="details_download_failed">تعذّر تنزيل الصورة</string>
+    <string name="details_download_denied">يُرفض التنزيل بدون إذن التخزين</string>
+    <string name="details_open_youtube">فتح في يوتيوب</string>
     <string name="details_rating_clear">إزالة التقييم</string>
+    <string name="details_rating_value">التقييم: %1$s من 5</string>
+    <string name="details_rating_none">بدون تقييم</string>
     <string name="details_person_favorite_add">إضافة للمفضلة</string>
     <string name="details_person_favorite_remove">في المفضلة</string>
+
+    <!-- Age rating & parental guidance (MODIFICATIONS §5) -->
+    <string name="details_age_rating">الفئة العمرية</string>
+    <string name="details_parental_guide">الرقابة الأبوية</string>
+    <string name="details_parental_expand">عرض/إخفاء تفاصيل الرقابة الأبوية</string>
+    <string name="details_parental_guide_imdb">عرض دليل الرقابة الأبوية على IMDb</string>
+    <string name="details_parental_severity_none">لا يوجد</string>
+    <string name="details_parental_severity_mild">خفيف</string>
+    <string name="details_parental_severity_moderate">معتدل</string>
+    <string name="details_parental_severity_severe">شديد</string>
+    <string name="details_blocked_title">محتوى محجوب</string>
+    <string name="details_blocked_message">هذا العمل مُعلَّم كمحتوى للبالغين. يمكنك تغيير ذلك من إعدادات المحتوى.</string>
 </resources>

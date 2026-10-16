@@ -15,39 +15,46 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
+import com.alfifi.tvtracker.core.domain.model.RatingSource
+import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
+import com.alfifi.tvtracker.core.network.api.ImdbParentsGuideApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
-import com.alfifi.tvtracker.core.network.api.WatchmodeApi
-import com.alfifi.tvtracker.core.network.model.TmdbRegionProvidersDto
+import com.alfifi.tvtracker.core.network.model.ImdbParentsGuideResponse
+import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
-import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Details aggregator: TMDB title payload + IMDb rating + region providers (+ optional Watchmode
- * direct links), assembled once and stored as a single offline-first payload in `detail_cache`.
+ * Details aggregator: TMDB title payload + IMDb rating + region providers, assembled once and
+ * stored as a single offline-first payload in `detail_cache`.
  */
 @Singleton
 @Suppress("TooManyFunctions")
 class DetailsRepositoryImpl @Inject constructor(
     private val tmdbApi: TmdbApi,
     private val imdbRatingApi: ImdbRatingApi,
-    private val watchmodeApi: WatchmodeApi,
+    private val parentsGuideApi: ImdbParentsGuideApi,
+    private val ratingsRepository: RatingsRepository,
     private val detailCacheDao: DetailCacheDao,
     private val userMediaDao: UserMediaDao,
     private val episodeDao: EpisodeDao,
     private val favoritePersonDao: FavoritePersonDao,
+    private val apiCache: ApiCacheStore,
     private val json: Json,
 ) : DetailsRepository {
 
@@ -57,6 +64,8 @@ class DetailsRepositoryImpl @Inject constructor(
         language: String,
     ): Flow<MediaDetails?> = detailCacheDao.observe(detailsCacheKey(mediaType, mediaId, language))
         .map { entity -> entity?.decodeDetails(mediaType) }
+        // Decoding the cached aggregate is CPU work; never run it on the collector's (Main) thread.
+        .flowOn(Dispatchers.Default)
 
     override suspend fun refreshDetails(
         mediaType: String,
@@ -123,7 +132,9 @@ class DetailsRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setRating(media: MediaSummary, rating: Double?) =
-        updateUserMedia(media) { it.copy(userRating = rating) }
+        updateUserMedia(media) {
+            it.copy(userRating = rating, ratedAt = if (rating != null) now() else null)
+        }
 
     override suspend fun setReview(media: MediaSummary, review: String?) =
         updateUserMedia(media) { it.copy(review = review?.takeIf { text -> text.isNotBlank() }) }
@@ -176,6 +187,29 @@ class DetailsRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun parentsGuide(imdbId: String): ParentsGuide? {
+        val key = ApiCacheStore.keyFor("parents-guide", imdbId)
+        val cached = apiCache.getFresh(key)?.let { entity ->
+            runCatching { json.decodeFromString(ImdbParentsGuideResponse.serializer(), entity.payload) }
+                .getOrNull()
+                ?.toDomain()
+        }
+        return cached ?: fetchParentsGuide(key, imdbId)
+    }
+
+    private suspend fun fetchParentsGuide(key: String, imdbId: String): ParentsGuide? {
+        val response = runCatching { parentsGuideApi.guide(imdbId) }.getOrNull() ?: return null
+        val guide = response.toDomain()
+        if (guide != null) {
+            apiCache.put(
+                key = key,
+                payload = json.encodeToString(ImdbParentsGuideResponse.serializer(), response),
+                ttlMillis = PARENTS_GUIDE_TTL_MILLIS,
+            )
+        }
+        return guide
+    }
+
     private suspend fun fetchDetails(
         mediaType: String,
         mediaId: Long,
@@ -184,46 +218,44 @@ class DetailsRepositoryImpl @Inject constructor(
         val details = tmdbApi.details(kind = mediaType, id = mediaId, language = language)
         val imdbId = details.externalIds?.imdbId
         val ratingDeferred = async {
-            imdbId?.let { runCatching { imdbRatingApi.rating(it) }.getOrNull() }
+            imdbId?.let { resolveRating(it, mediaType) }
         }
         val providersDeferred = async {
             runCatching { tmdbApi.titleWatchProviders(mediaType, mediaId) }.getOrNull()
         }
-        val providers = providersDeferred.await()
-        val linksDeferred = async { watchmodeLinks(imdbId, providers) }
+        val rating = ratingDeferred.await()
+        // Persist the IMDb id/rating so browse/library snapshots can be enriched without re-asking.
+        runCatching {
+            ratingsRepository.rememberTitle(
+                mediaType = mediaType,
+                mediaId = mediaId,
+                imdbId = imdbId,
+                rating = rating?.rating?.let { RatingValue(it, rating.votes, RatingSource.IMDB) },
+            )
+        }
         CachedDetailsPayload(
             details = details,
-            imdbRating = ratingDeferred.await(),
-            providers = providers,
-            watchmodeLinks = linksDeferred.await(),
+            imdbRating = rating,
+            providers = providersDeferred.await(),
             fetchedAt = now(),
         )
     }
 
-    private suspend fun watchmodeLinks(
-        imdbId: String?,
-        providers: TmdbTitleWatchProvidersResponse?,
-    ): Map<String, String> {
-        val region = providers?.results?.get(REGION)
-        val tmdbNames = region?.providerNames().orEmpty()
-            .associateBy { it.normalizeProviderName() }
-        if (imdbId.isNullOrBlank() || tmdbNames.isEmpty()) return emptyMap()
-        val titleId = runCatching {
-            watchmodeApi.search(imdbId).titleResults.firstOrNull()?.id
-        }.getOrNull()
-        val sources = titleId
-            ?.let { id -> runCatching { watchmodeApi.sources(id, REGION) }.getOrNull() }
-            .orEmpty()
-        return sources.asSequence()
-            .filter { it.region == REGION }
-            .mapNotNull { source ->
-                val name = source.name ?: return@mapNotNull null
-                val url = source.webUrl ?: return@mapNotNull null
-                // Watchmode spells providers differently ("AppleTV+" vs TMDB's "Apple TV").
-                val tmdbName = tmdbNames[name.normalizeProviderName()] ?: return@mapNotNull null
-                tmdbName to url
-            }
-            .toMap()
+    /**
+     * Source priority (MODIFICATIONS §1): the repository's individual chain (Cinemeta → shards →
+     * live → OMDb) first, then the live proxy directly as the caller's last resort. Null when
+     * nothing answers, so only then does the UI use the distinguished TMDB score.
+     */
+    private suspend fun resolveRating(imdbId: String, mediaType: String): ImdbRatingResponse? {
+        val fromRepository = runCatching { ratingsRepository.ratingFor(imdbId, mediaType) }.getOrNull()
+        if (fromRepository != null) {
+            return ImdbRatingResponse(
+                rating = fromRepository.value,
+                votes = fromRepository.votes,
+                source = fromRepository.source.raw,
+            )
+        }
+        return runCatching { imdbRatingApi.rating(imdbId) }.getOrNull()
     }
 
     private suspend fun updateUserMedia(
@@ -243,10 +275,17 @@ class DetailsRepositoryImpl @Inject constructor(
             isWatched = false,
             watchedAt = null,
             releaseDate = media.releaseDate,
+            genres = media.genreIds.takeIf { it.isNotEmpty() }?.joinToString(","),
+            runtimeMinutes = media.runtimeMinutes,
             createdAt = now(),
             updatedAt = now(),
         )
-        userMediaDao.upsert(transform(existing).copy(updatedAt = now()))
+        // Refresh the taste-map snapshots whenever the caller knows them.
+        val merged = existing.copy(
+            genres = media.genreIds.takeIf { it.isNotEmpty() }?.joinToString(",") ?: existing.genres,
+            runtimeMinutes = media.runtimeMinutes ?: existing.runtimeMinutes,
+        )
+        userMediaDao.upsert(transform(merged).copy(updatedAt = now()))
     }
 
     private suspend fun updateEpisode(
@@ -305,18 +344,7 @@ class DetailsRepositoryImpl @Inject constructor(
     )
 
     private companion object {
-        const val REGION = "SA"
         const val DETAILS_TTL_MILLIS = 24L * 60 * 60 * 1000
+        const val PARENTS_GUIDE_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
     }
 }
-
-private fun TmdbRegionProvidersDto.providerNames(): Set<String> = buildSet {
-    addAll(flatrate.map { it.providerName })
-    addAll(rent.map { it.providerName })
-    addAll(buy.map { it.providerName })
-    addAll(free.map { it.providerName })
-    addAll(ads.map { it.providerName })
-}
-
-/** Case- and punctuation-insensitive key so "Apple TV" and "AppleTV+" are the same provider. */
-private fun String.normalizeProviderName(): String = lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }

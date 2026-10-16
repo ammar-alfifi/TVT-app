@@ -3,15 +3,16 @@
     <!-- Navigation & states -->
     <string name="details_back">Back</string>
     <string name="details_error">Couldn\'t load the details. Check your connection.</string>
-    <string name="details_open_tmdb">Open on TMDB</string>
     <string name="details_no_overview">No description available.</string>
+    <string name="details_show_more">Show more</string>
+    <string name="details_show_less">Show less</string>
 
     <!-- Stats -->
     <string name="details_imdb">IMDb</string>
-    <string name="details_runtime_minutes">%1$d min</string>
-    <string name="details_seasons_count">%1$d seasons</string>
-    <string name="details_episodes_count">%1$d episodes</string>
-    <string name="details_watched_progress">%1$d/%2$d watched</string>
+    <string name="details_runtime_minutes">%1$s min</string>
+    <string name="details_seasons_count">%1$s seasons</string>
+    <string name="details_episodes_count">%1$s episodes</string>
+    <string name="details_watched_progress">%1$s/%2$s watched</string>
     <string name="details_status">Status</string>
     <string name="details_release">Released</string>
 
@@ -39,7 +40,6 @@
     <string name="details_videos">Videos</string>
     <string name="details_gallery">Images</string>
     <string name="details_recommendations">Recommendations</string>
-    <string name="details_similar">Similar</string>
     <string name="details_seasons">Seasons</string>
     <string name="details_providers">Where to watch</string>
     <string name="details_providers_flatrate">Stream</string>
@@ -47,8 +47,13 @@
     <string name="details_providers_ads">With ads</string>
     <string name="details_providers_rent">Rent</string>
     <string name="details_providers_buy">Buy</string>
-    <string name="details_season_label">Season %1$d</string>
-    <string name="details_episode_label">Episode %1$d</string>
+    <string name="details_season_label">Season %1$s</string>
+    <string name="details_ratings_view_grid">Grid</string>
+    <string name="details_ratings_view_list">List</string>
+    <string name="details_ratings_matrix_cell">Season %1$s, episode %2$s, rated %3$s</string>
+    <string name="details_ratings_matrix_cell_unrated">Season %1$s, episode %2$s, not rated</string>
+    <string name="details_ratings_unrated_short">—</string>
+    <string name="details_episode_label">Episode %1$s</string>
     <string name="details_mark_watched">Mark as watched</string>
     <string name="details_mark_unwatched">Mark as unwatched</string>
     <string name="details_episode_rating">Episode rating</string>
@@ -56,4 +61,31 @@
     <string name="details_rating_clear">Clear rating</string>
     <string name="details_person_favorite_add">Add to favorites</string>
     <string name="details_person_favorite_remove">In favorites</string>
+
+    <!-- Media viewer -->
+    <string name="details_media">Media</string>
+    <string name="details_media_play">Play video</string>
+    <string name="details_media_counter">%1$s / %2$s</string>
+    <string name="details_viewer_close">Close</string>
+    <string name="details_download">Download image</string>
+    <string name="details_download_done">Image saved to your gallery</string>
+    <string name="details_download_failed">Couldn\'t download the image</string>
+    <string name="details_download_denied">Download requires storage permission</string>
+    <string name="details_open_youtube">Open in YouTube</string>
+
+    <!-- Rating & age -->
+    <string name="details_rating_value">Rating: %1$s of 5</string>
+    <string name="details_rating_none">No rating</string>
+    <string name="details_age_rating">Age rating</string>
+    <string name="details_parental_guide">Parents guide</string>
+    <string name="details_parental_expand">Show or hide parents guide details</string>
+    <string name="details_parental_guide_imdb">View the IMDb parents guide</string>
+    <string name="details_parental_severity_none">None</string>
+    <string name="details_parental_severity_mild">Mild</string>
+    <string name="details_parental_severity_moderate">Moderate</string>
+    <string name="details_parental_severity_severe">Severe</string>
+
+    <!-- Adult filter -->
+    <string name="details_blocked_title">Blocked content</string>
+    <string name="details_blocked_message">This title is flagged as adult content. You can change that in content settings.</string>
 </resources>

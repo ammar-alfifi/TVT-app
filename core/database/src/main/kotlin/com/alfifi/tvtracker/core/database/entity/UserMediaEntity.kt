@@ -25,6 +25,18 @@ data class UserMediaEntity(
     val watchedAt: Long? = null,
     /** Release date snapshot (`yyyy-MM-dd`), kept so the "classic movies" badge is offline-safe. */
     val releaseDate: String? = null,
+    /** IMDb rating snapshot for library cards (null until enriched) — see MODIFICATIONS §1. */
+    val imdbRating: Double? = null,
+    /** "IMDB" when [imdbRating] answered, else null. */
+    val ratingSource: String? = null,
+    /** Date the rating was last changed (`userRating`), powering the profile summaries. */
+    val ratedAt: Long? = null,
+    /** TMDB adult flag, filtered client-side while the option is on (MODIFICATIONS §5.3). */
+    val isAdult: Boolean = false,
+    /** Comma-separated TMDB genre ids, powering the profile taste map (MODIFICATIONS §6). */
+    val genres: String? = null,
+    /** Runtime snapshot in minutes, powering the watch-hours estimate. */
+    val runtimeMinutes: Int? = null,
     val createdAt: Long,
     val updatedAt: Long,
 )

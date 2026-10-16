@@ -1,17 +1,22 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
+import com.alfifi.tvtracker.core.database.entity.ApiCacheEntity
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.RatingSource
+import com.alfifi.tvtracker.core.domain.model.RatingValue
+import com.alfifi.tvtracker.core.network.api.ImdbParentsGuideApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
-import com.alfifi.tvtracker.core.network.api.WatchmodeApi
+import com.alfifi.tvtracker.core.network.model.ImdbParentsGuideResponse
 import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
 import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
@@ -24,9 +29,6 @@ import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
-import com.alfifi.tvtracker.core.network.model.WatchmodeSearchResponse
-import com.alfifi.tvtracker.core.network.model.WatchmodeSourceDto
-import com.alfifi.tvtracker.core.network.model.WatchmodeTitleDto
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -40,20 +42,23 @@ class DetailsRepositoryImplTest {
 
     private val tmdbApi = StubTmdbApi()
     private val imdbApi = StubImdbRatingApi()
-    private val watchmodeApi = StubWatchmodeApi()
+    private val parentsGuideApi = StubImdbParentsGuideApi()
     private val detailCacheDao = FakeDetailCacheDao()
     private val userMediaDao = FakeUserMediaDao()
     private val episodeDao = FakeEpisodeDao()
     private val favoritePersonDao = FakeFavoritePersonDao()
+    private val apiCache = ApiCacheStore(FakeApiCacheDao())
 
     private val repository = DetailsRepositoryImpl(
         tmdbApi = tmdbApi,
         imdbRatingApi = imdbApi,
-        watchmodeApi = watchmodeApi,
+        parentsGuideApi = parentsGuideApi,
+        ratingsRepository = FakeRatingsRepository(),
         detailCacheDao = detailCacheDao,
         userMediaDao = userMediaDao,
         episodeDao = episodeDao,
         favoritePersonDao = favoritePersonDao,
+        apiCache = apiCache,
         json = Json { ignoreUnknownKeys = true },
     )
 
@@ -107,11 +112,38 @@ class DetailsRepositoryImplTest {
     }
 
     @Test
-    fun `attaches watchmode direct links with normalized provider names`() = runTest {
+    fun `the ratings folder outranks the live source on details`() = runTest {
+        tmdbApi.details = details(imdbId = "tt0111161")
+        val folderFake = FakeRatingsRepository(
+            folderRating = RatingValue(9.9, 500, RatingSource.IMDB),
+        )
+        val repository = DetailsRepositoryImpl(
+            tmdbApi = tmdbApi,
+            imdbRatingApi = imdbApi,
+            parentsGuideApi = parentsGuideApi,
+            ratingsRepository = folderFake,
+            detailCacheDao = detailCacheDao,
+            userMediaDao = userMediaDao,
+            episodeDao = episodeDao,
+            favoritePersonDao = favoritePersonDao,
+            apiCache = apiCache,
+            json = Json { ignoreUnknownKeys = true },
+        )
+
+        val result = repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
+
+        assertThat(result?.imdbRating?.rating).isEqualTo(9.9)
+        assertThat(imdbApi.calls).isEqualTo(0)
+        assertThat(folderFake.rememberedTitles).hasSize(1)
+    }
+
+    @Test
+    fun `attaches the region justwatch link to every provider offer`() = runTest {
         tmdbApi.details = details(imdbId = "tt0111161")
         tmdbApi.providers = TmdbTitleWatchProvidersResponse(
             results = mapOf(
                 "SA" to TmdbRegionProvidersDto(
+                    link = REGION_LINK,
                     flatrate = listOf(TmdbProviderDto(providerId = 8, providerName = "Apple TV")),
                 ),
             ),
@@ -119,9 +151,9 @@ class DetailsRepositoryImplTest {
 
         val result = repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
 
-        // Watchmode reports "AppleTV+"; the normalized match must still attach its direct link.
+        // The chip must open the regional JustWatch offers page, never the title's own homepage.
         val appleTv = result?.providers?.firstOrNull { it.name == "Apple TV" }
-        assertThat(appleTv?.link).isEqualTo("https://tv.apple.com/x")
+        assertThat(appleTv?.link).isEqualTo(REGION_LINK)
     }
 
     @Test
@@ -199,6 +231,7 @@ class DetailsRepositoryImplTest {
     private companion object {
         const val MEDIA_ID = 278L
         const val MEDIA_TYPE = "movie"
+        const val REGION_LINK = "https://www.themoviedb.org/movie/278/watch?locale=SA"
     }
 }
 
@@ -289,30 +322,49 @@ private class StubTmdbApi : TmdbApi {
         language: String,
         appendToResponse: String,
     ): TmdbPersonResponse = TmdbPersonResponse(id = personId, name = "Person")
+
+    override suspend fun externalIds(kind: String, id: Long): TmdbExternalIdsDto =
+        TmdbExternalIdsDto(imdbId = null)
 }
 
 private class StubImdbRatingApi : ImdbRatingApi {
 
     var response = ImdbRatingResponse(rating = 8.0, votes = 10, source = "stub")
     var error: Throwable? = null
+    var calls = 0
 
     override suspend fun rating(imdbId: String): ImdbRatingResponse {
+        calls++
         error?.let { throw it }
         return response
     }
 }
 
-private class StubWatchmodeApi : WatchmodeApi {
+private class StubImdbParentsGuideApi : ImdbParentsGuideApi {
+    var response = ImdbParentsGuideResponse(id = "tt0111161")
+    var error: Throwable? = null
 
-    var sources = listOf(
-        WatchmodeSourceDto(sourceId = 371, name = "AppleTV+", region = "SA", webUrl = "https://tv.apple.com/x"),
-        WatchmodeSourceDto(sourceId = 8, name = "Netflix", region = "US", webUrl = "https://netflix.com/x"),
-    )
+    override suspend fun guide(imdbId: String): ImdbParentsGuideResponse {
+        error?.let { throw it }
+        return response
+    }
+}
 
-    override suspend fun search(value: String, field: String): WatchmodeSearchResponse =
-        WatchmodeSearchResponse(titleResults = listOf(WatchmodeTitleDto(id = 1)))
+private class FakeApiCacheDao : ApiCacheDao {
 
-    override suspend fun sources(id: Long, region: String): List<WatchmodeSourceDto> = sources
+    private val rows = mutableMapOf<String, ApiCacheEntity>()
+
+    override suspend fun get(cacheKey: String): ApiCacheEntity? = rows[cacheKey]
+
+    override fun observe(cacheKey: String): Flow<ApiCacheEntity?> = flowOf(rows[cacheKey])
+
+    override suspend fun put(entity: ApiCacheEntity) {
+        rows[entity.cacheKey] = entity
+    }
+
+    override suspend fun purgeExpired(now: Long): Int = 0
+
+    override suspend fun clear() = rows.clear()
 }
 
 private class FakeDetailCacheDao : DetailCacheDao {
@@ -326,6 +378,8 @@ private class FakeDetailCacheDao : DetailCacheDao {
     override suspend fun put(entity: DetailCacheEntity) {
         rows[entity.cacheKey] = entity
     }
+
+    override suspend fun allDetails(): List<DetailCacheEntity> = rows.values.toList()
 
     override suspend fun delete(cacheKey: String) {
         rows.remove(cacheKey)
@@ -344,6 +398,8 @@ private class FakeUserMediaDao : UserMediaDao {
 
     override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> =
         flowOf(rows.values.filter { it.mediaType == mediaType })
+
+    override fun observeAllRows(): Flow<List<UserMediaEntity>> = flowOf(rows.values.toList())
 
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> =
         flowOf(rows.values.filter { it.mediaType == mediaType && it.isInWatchlist })

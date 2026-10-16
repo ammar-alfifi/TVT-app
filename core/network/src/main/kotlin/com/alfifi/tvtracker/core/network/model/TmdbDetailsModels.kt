@@ -33,11 +33,13 @@ data class TmdbDetailsResponse(
     @SerialName("external_ids") val externalIds: TmdbExternalIdsDto? = null,
     val credits: TmdbCreditsDto? = null,
     val recommendations: TmdbPagedResponse? = null,
-    val similar: TmdbPagedResponse? = null,
     val videos: TmdbVideosDto? = null,
     val images: TmdbImagesDto? = null,
     val networks: List<TmdbNetworkDto> = emptyList(),
     @SerialName("production_companies") val productionCompanies: List<TmdbNetworkDto> = emptyList(),
+    @SerialName("content_ratings") val contentRatings: TmdbContentRatingsDto? = null,
+    @SerialName("release_dates") val releaseDates: TmdbReleaseDatesDto? = null,
+    val adult: Boolean? = null,
 )
 
 @Serializable

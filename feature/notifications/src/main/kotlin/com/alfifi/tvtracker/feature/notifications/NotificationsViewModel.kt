@@ -5,8 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.AppNotification
 import com.alfifi.tvtracker.core.domain.model.MAX_CHECK_INTERVAL_HOURS
 import com.alfifi.tvtracker.core.domain.model.MIN_CHECK_INTERVAL_HOURS
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.NotificationAction
 import com.alfifi.tvtracker.core.domain.model.NotificationSettings
 import com.alfifi.tvtracker.core.domain.model.NotificationType
+import com.alfifi.tvtracker.core.domain.model.SNOOZE_HOURS
+import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.notifications.NotificationSchedule
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,7 +36,9 @@ import javax.inject.Inject
 @HiltViewModel
 class NotificationsViewModel @Inject constructor(
     private val repository: NotificationRepository,
+    private val details: DetailsRepository,
     private val scheduler: NotificationSchedule,
+    private val clock: java.time.Clock,
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(NotificationFilter.ALL)
@@ -89,6 +95,30 @@ class NotificationsViewModel @Inject constructor(
         viewModelScope.launch { repository.markAllRead() }
     }
 
+    /**
+     * One-tap row actions (MODIFICATIONS §7.4): "علّم كمشاهد" writes the title's watched flag and
+     * marks the row read; "ذكّرني لاحقًا" hides it for [SNOOZE_HOURS] and it returns by itself.
+     */
+    fun onAction(notification: AppNotification, action: NotificationAction) {
+        viewModelScope.launch {
+            when (action) {
+                NotificationAction.MARK_WATCHED -> {
+                    val mediaId = notification.mediaId
+                    val mediaType = notification.mediaType
+                    if (mediaId != null && mediaType != null) {
+                        details.setWatched(notification.toSummary(mediaId, mediaType), true)
+                    }
+                    repository.markRead(notification.id)
+                }
+
+                NotificationAction.REMIND_LATER -> repository.snooze(
+                    id = notification.id,
+                    until = clock.millis() + SNOOZE_HOURS * HOUR_MILLIS,
+                )
+            }
+        }
+    }
+
     fun onDelete(id: Long) {
         viewModelScope.launch { repository.delete(id) }
     }
@@ -116,5 +146,19 @@ class NotificationsViewModel @Inject constructor(
     private companion object {
         const val CHECK_RESULT_BUFFER = 4
         const val SUBSCRIPTION_TIMEOUT_MS = 5_000L
+        const val HOUR_MILLIS = 3_600_000L
     }
 }
+
+/** Detached snapshot of the notified title, so the action can write the watched flag. */
+private fun AppNotification.toSummary(mediaId: Long, mediaType: String): MediaSummary = MediaSummary(
+    mediaId = mediaId,
+    mediaType = mediaType,
+    title = title,
+    originalTitle = null,
+    posterPath = posterPath,
+    backdropPath = null,
+    overview = null,
+    voteAverage = null,
+    releaseDate = null,
+)

@@ -122,9 +122,14 @@ data class MediaDetails(
     val videos: List<VideoItem>,
     val images: List<ImageItem>,
     val recommendations: List<MediaSummary>,
-    val similar: List<MediaSummary>,
     val providers: List<ProviderOffer>,
     val networks: List<WatchProvider>,
+    /** Age classification (MODIFICATIONS §5.1); null when TMDB has no certification. */
+    val ageRating: AgeRating? = null,
+    /** TMDB adult flag — blocks the screen while the adult filter is on (MODIFICATIONS §5.3). */
+    val isAdult: Boolean = false,
+    /** TMDB title logo (the stylised title art); null when the title ships without one. */
+    val titleLogoPath: String? = null,
     val fetchedAt: Long,
 ) {
     val isSeries: Boolean get() = mediaType == "tv"

@@ -1,8 +1,11 @@
 package com.alfifi.tvtracker.core.network.di
 
+import com.alfifi.tvtracker.core.network.api.CinemetaApi
+import com.alfifi.tvtracker.core.network.api.ImdbParentsGuideApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
+import com.alfifi.tvtracker.core.network.api.ImdbShardApi
+import com.alfifi.tvtracker.core.network.api.OmdbApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
-import com.alfifi.tvtracker.core.network.api.WatchmodeApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -25,5 +28,18 @@ object ApiServiceModule {
 
     @Provides
     @Singleton
-    fun watchmodeApi(retrofit: Retrofit): WatchmodeApi = retrofit.create(WatchmodeApi::class.java)
+    fun imdbShardApi(retrofit: Retrofit): ImdbShardApi = retrofit.create(ImdbShardApi::class.java)
+
+    @Provides
+    @Singleton
+    fun omdbApi(retrofit: Retrofit): OmdbApi = retrofit.create(OmdbApi::class.java)
+
+    @Provides
+    @Singleton
+    fun cinemetaApi(retrofit: Retrofit): CinemetaApi = retrofit.create(CinemetaApi::class.java)
+
+    @Provides
+    @Singleton
+    fun imdbParentsGuideApi(retrofit: Retrofit): ImdbParentsGuideApi =
+        retrofit.create(ImdbParentsGuideApi::class.java)
 }

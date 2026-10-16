@@ -42,7 +42,7 @@ class AddToListViewModelTest {
 
         viewModel.onToggleMembership(3L)
 
-        assertThat(repository.added).containsExactly(3L to 42L)
+        assertThat(repository.added).containsExactly(3L to "movie:42")
         assertThat(repository.removed).isEmpty()
     }
 
@@ -53,7 +53,7 @@ class AddToListViewModelTest {
 
         viewModel.onToggleMembership(3L)
 
-        assertThat(repository.removed).containsExactly(3L to 42L)
+        assertThat(repository.removed).containsExactly(3L to "movie:42")
         assertThat(repository.added).isEmpty()
     }
 
@@ -65,7 +65,7 @@ class AddToListViewModelTest {
         viewModel.onCreateAndAdd()
 
         assertThat(repository.created.single()).isEqualTo(Triple("قائمة جديدة", null, null))
-        assertThat(repository.added.single()).isEqualTo(100L to 42L)
+        assertThat(repository.added.single()).isEqualTo(100L to "movie:42")
         assertThat(viewModel.uiState.value.newListName).isEmpty()
     }
 

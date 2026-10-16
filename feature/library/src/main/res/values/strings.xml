@@ -50,6 +50,23 @@
     <string name="library_remove_item">إزالة من القائمة</string>
     <string name="library_drag_handle">إعادة الترتيب</string>
     <string name="library_reorder_hint">اسحب المقبض لإعادة الترتيب</string>
+    <string name="library_item_in_work">في: %1$s</string>
+    <string name="library_item_more">خيارات</string>
+    <string name="library_item_rate">تقييمي</string>
+    <string name="library_rating_save">حفظ</string>
+    <string name="library_rating_clear">مسح</string>
+    <string name="library_add_items_title">إضافة عناصر</string>
+    <string name="library_add_items_search">ابحث عن فيلم أو مسلسل أو شخص</string>
+    <string name="library_add_items_paste">الصق مفتاحًا أو رابط TMDB</string>
+    <string name="library_add_items_paste_add">إضافة</string>
+    <string name="library_add_items_expand_title">توسيع: %1$s</string>
+    <string name="library_add_items_select_all">تحديد الكل</string>
+    <string name="library_add_items_selected">المحدد: %1$s</string>
+    <string name="library_add_items_confirm">إضافة المحدد</string>
+    <string name="library_add_items_added">مضاف</string>
+    <string name="library_add_items_error">تعذّر قراءة المفتاح أو الرابط</string>
+    <string name="library_add_items_empty">لا نتائج</string>
+    <string name="library_item_expand">توسيع</string>
     <string name="library_list_empty_title">هذه القائمة فارغة</string>
     <string name="library_list_empty_desc">أضف أعمالاً من شاشة التفاصيل عبر «أضف إلى قائمة».</string>
 
@@ -72,6 +89,11 @@
     <string name="library_editor_description_hint">وصف مختصر (اختياري)</string>
     <string name="library_editor_cover">رابط الغلاف</string>
     <string name="library_editor_cover_hint">https://… (اختياري)</string>
+    <string name="library_editor_fields">الحقول الظاهرة</string>
+    <string name="library_field_image">الصورة</string>
+    <string name="library_field_subtitle">السطر الفرعي</string>
+    <string name="library_field_work">العمل</string>
+    <string name="library_field_rating">تقييمي</string>
     <string name="library_editor_save">حفظ</string>
     <string name="library_editor_back">رجوع</string>
     <string name="library_editor_name_required">الاسم مطلوب.</string>

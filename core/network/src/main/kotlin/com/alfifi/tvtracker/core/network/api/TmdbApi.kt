@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.network.api
 
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
+import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
@@ -83,6 +84,13 @@ interface TmdbApi {
         @Query("append_to_response") appendToResponse: String = "combined_credits",
     ): TmdbPersonResponse
 
+    /** TMDB → IMDb id bridge, cached permanently client-side (`external_ids_cache`). */
+    @GET("tmdb/{kind}/{id}/external_ids")
+    suspend fun externalIds(
+        @Path("kind") kind: String,
+        @Path("id") id: Long,
+    ): TmdbExternalIdsDto
+
     /**
      * Full title payload for a movie (`kind = "movie"`) or series (`kind = "tv"`). The append list
      * mirrors the web client (`details.js`) so one round-trip yields credits, media, ratings and
@@ -130,7 +138,8 @@ interface TmdbApi {
 
     companion object {
         const val DETAILS_APPEND =
-            "external_ids,credits,recommendations,similar,videos,images,networks,production_companies"
+            "external_ids,credits,recommendations,videos,images,networks," +
+                "production_companies,content_ratings,release_dates"
         const val IMAGE_LANGUAGES = "ar,en,null"
         const val VIDEO_LANGUAGES = "ar,en,null"
     }

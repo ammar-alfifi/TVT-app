@@ -35,7 +35,7 @@ class CustomListDetailViewModelTest {
         val state = viewModel().uiState.value
 
         assertThat(state.list?.name).isEqualTo("A")
-        assertThat(state.items.map { it.mediaId }).containsExactly(1L, 2L).inOrder()
+        assertThat(state.items.map { it.itemKey }).containsExactly("movie:1", "movie:2").inOrder()
         assertThat(state.loading).isFalse()
     }
 
@@ -52,8 +52,8 @@ class CustomListDetailViewModelTest {
 
         viewModel.onMove(from = 0, to = 2)
 
-        assertThat(viewModel.uiState.value.items.map { it.mediaId })
-            .containsExactly(2L, 3L, 1L).inOrder()
+        assertThat(viewModel.uiState.value.items.map { it.itemKey })
+            .containsExactly("movie:2", "movie:3", "movie:1").inOrder()
         assertThat(repository.reordered.single().first).isEqualTo(LIST_ID)
         assertThat(repository.reordered.single().second)
             .containsExactly("movie:2", "movie:3", "movie:1").inOrder()
@@ -86,7 +86,7 @@ class CustomListDetailViewModelTest {
 
         viewModel.onRemove(libraryItem(7, position = 0))
 
-        assertThat(repository.removed).containsExactly(LIST_ID to 7L)
+        assertThat(repository.removed).containsExactly(LIST_ID to "movie:7")
     }
 
     @Test

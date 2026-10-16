@@ -22,7 +22,9 @@ import com.google.accompanist.placeholder.material3.shimmer
 fun Modifier.frostedGlass(
     shape: Shape = RoundedCornerShape(16.dp),
     borderWidth: Dp = 0.5.dp,
-): Modifier {
+): Modifier = composed {
+    // Read the global theme flag inside a composition scope so the modifier follows theme changes
+    // (reading it in a plain factory would never trigger a recomposition).
     val isDark = ThemeState.darkModeState.value
     val bgColor = if (isDark) {
         Color.White.copy(alpha = 0.10f)
@@ -31,8 +33,7 @@ fun Modifier.frostedGlass(
     }
     val borderColor = Color.White.copy(alpha = if (isDark) 0.15f else 0.4f)
 
-    return this
-        .clip(shape)
+    clip(shape)
         .background(bgColor)
         .border(borderWidth, borderColor, shape)
 }

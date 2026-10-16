@@ -93,6 +93,7 @@ fun NotificationsRoute(
             }
         },
         onDelete = viewModel::onDelete,
+        onAction = viewModel::onAction,
         onEnableChange = viewModel::onEnableChange,
         onToggleType = viewModel::onToggleType,
         onIntervalChange = viewModel::onIntervalChange,

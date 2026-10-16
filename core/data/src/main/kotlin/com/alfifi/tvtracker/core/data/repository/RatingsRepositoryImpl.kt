@@ -1,0 +1,523 @@
+package com.alfifi.tvtracker.core.data.repository
+
+import com.alfifi.tvtracker.core.data.di.ApplicationScope
+import com.alfifi.tvtracker.core.database.dao.RatingsDao
+import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
+import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
+import com.alfifi.tvtracker.core.database.entity.ImdbRatingEntity
+import com.alfifi.tvtracker.core.domain.model.LibraryEntry
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.RatingSource
+import com.alfifi.tvtracker.core.domain.model.RatingValue
+import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
+import com.alfifi.tvtracker.core.network.api.CinemetaApi
+import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
+import com.alfifi.tvtracker.core.network.api.ImdbShardApi
+import com.alfifi.tvtracker.core.network.api.OmdbApi
+import com.alfifi.tvtracker.core.network.api.TmdbApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import java.time.Clock
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * IMDb-first ratings via the published shards (MODIFICATIONS §1).
+ *
+ * There are two source chains, chosen by access pattern (`docs/IMDB_RATINGS_SOURCES.md` §10):
+ *  - bulk (browse/library): shards first — one request per shard covers thousands of ids and carries
+ *    both the score and the vote count — then Cinemeta for whatever the shards missed, then the live
+ *    proxy and finally OMDb.
+ *  - individual (details): the folder and Cinemeta probed concurrently — the folder wins on accuracy
+ *    (bit-exact against the official dataset; Cinemeta drifts and carries no votes) while Cinemeta
+ *    covers brand-new titles the folder has not published — then the live proxy, then OMDb.
+ *
+ * Everything is best-effort: a transient failure never wipes a rating we already hold, and the TMDB
+ * score stays a separately-stored last resort only consulted when every IMDb source misses.
+ */
+@Singleton
+@Suppress("TooManyFunctions") // one small helper per pipeline stage keeps the repository readable.
+class RatingsRepositoryImpl @Inject constructor(
+    private val tmdbApi: TmdbApi,
+    private val shardApi: ImdbShardApi,
+    private val cinemetaApi: CinemetaApi,
+    private val imdbRatingApi: ImdbRatingApi,
+    private val omdbApi: OmdbApi,
+    private val ratingsDao: RatingsDao,
+    private val clock: Clock,
+    private val transactionRunner: TransactionRunner,
+    @ApplicationScope private val scope: kotlinx.coroutines.CoroutineScope,
+) : RatingsRepository {
+
+    /**
+     * Shards already downloaded this session (each holds thousands of ids). Bounded LRU: the map
+     * would otherwise grow without limit, and it is written from several enrichment coroutines at
+     * once, so every access is guarded by [shardMutex].
+     */
+    private val shardMemory = object : LinkedHashMap<String, Map<String, List<Double>>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, List<Double>>>): Boolean =
+            size > MAX_SHARDS_IN_MEMORY
+    }
+    private val shardMutex = Mutex()
+
+    /** `version.json` value (the shards' generation timestamp) and when we last read it. */
+    @Volatile
+    private var cachedVersion: Long? = null
+
+    @Volatile
+    private var cachedVersionAt: Long = 0L
+
+    override suspend fun enrichBrowse(label: String, items: List<MediaSummary>) {
+        val byRef = items.associateBy { MediaRef(it.mediaType, it.mediaId) }
+        val values = runCatching { resolve(byRef.keys.toList()) }.getOrDefault(emptyMap())
+        values.forEach { (ref, value) ->
+            val item = byRef[ref] ?: return@forEach
+            when {
+                value != null -> runCatching {
+                    ratingsDao.updateBrowseRating(
+                        label = label,
+                        mediaId = ref.mediaId,
+                        mediaType = ref.mediaType,
+                        rating = value.value,
+                        source = value.source.raw,
+                    )
+                }
+
+                // Every IMDb source missed: label the row as the distinguished TMDB fallback, but
+                // never overwrite a real IMDb snapshot, and never store TMDB's value as imdbRating.
+                item.voteAverage != null && item.imdbRating == null -> runCatching {
+                    ratingsDao.updateBrowseRating(
+                        label = label,
+                        mediaId = ref.mediaId,
+                        mediaType = ref.mediaType,
+                        rating = null,
+                        source = RatingSource.TMDB.raw,
+                    )
+                }
+
+                else -> Unit
+            }
+        }
+        if (isRatingSorted(label)) runCatching { resortByRating(label) }
+    }
+
+    override suspend fun enrichLibrary(entries: List<LibraryEntry>) {
+        val refs = entries.map { MediaRef(it.mediaType, it.mediaId) }.distinct()
+        val values = runCatching { resolve(refs) }.getOrDefault(emptyMap())
+        values.forEach { (ref, value) ->
+            // Never wipe a rating we already have: a null here only means "no source answered now".
+            if (value == null) return@forEach
+            runCatching {
+                ratingsDao.updateUserMediaRating(
+                    mediaId = ref.mediaId,
+                    mediaType = ref.mediaType,
+                    rating = value.value,
+                    source = value.source.raw,
+                )
+            }
+        }
+    }
+
+    override suspend fun rememberTitle(
+        mediaType: String,
+        mediaId: Long,
+        imdbId: String?,
+        rating: RatingValue?,
+    ) {
+        val now = clock.millis()
+        ratingsDao.putExternalId(
+            ExternalIdEntity(mediaId = mediaId, mediaType = mediaType, imdbId = imdbId, fetchedAt = now),
+        )
+        if (imdbId != null && rating != null) {
+            ratingsDao.putRatings(
+                listOf(
+                    ImdbRatingEntity(
+                        imdbId = imdbId,
+                        rating = rating.value,
+                        votes = rating.votes,
+                        source = rating.source.raw,
+                        fetchedAt = now,
+                    ),
+                ),
+            )
+            runCatching {
+                ratingsDao.updateUserMediaRating(mediaId, mediaType, rating.value, rating.source.raw)
+            }
+        }
+    }
+
+    override suspend fun imdbIdFor(mediaType: String, mediaId: Long): String? =
+        ratingsDao.externalIdOf(mediaId, mediaType)?.imdbId
+
+    override suspend fun ratingFor(imdbId: String, mediaType: String?): RatingValue? {
+        if (imdbId.isBlank()) return null
+        val now = clock.millis()
+        val fresh = versionTimestamp() ?: (now - RATING_TTL_MILLIS)
+        val cached = runCatching { ratingsDao.ratingOf(imdbId) }.getOrNull()
+        return resolveOne(imdbId, mediaType, cached, fresh)
+    }
+
+    override suspend fun episodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> {
+        val fresh = versionTimestamp() ?: (clock.millis() - RATING_TTL_MILLIS)
+        val cached = ratingsDao.episodeRatings(showImdbId, season)
+        val cachedFresh = cached.isNotEmpty() && cached.all { it.fetchedAt >= fresh }
+        val fetched = if (cachedFresh) {
+            emptyList()
+        } else {
+            runCatching { fetchEpisodeRatings(showImdbId, season) }.getOrNull()
+        }
+        if (fetched != null && fetched.isNotEmpty()) ratingsDao.putEpisodeRatings(fetched)
+        // Merge so a partial refresh never drops episodes we already had.
+        return (cached + fetched.orEmpty()).toRatingMap()
+    }
+
+    /** Enrichment is fire-and-forget from the paging/library layers. */
+    override fun enrichBrowseInBackground(label: String, items: List<MediaSummary>) {
+        if (items.isEmpty()) return
+        scope.launch { enrichBrowse(label, items) }
+    }
+
+    override fun enrichLibraryInBackground(entries: List<LibraryEntry>) {
+        if (entries.isEmpty()) return
+        scope.launch { enrichLibrary(entries) }
+    }
+
+    // ── Internals ─────────────────────────────────────────────────────────────
+
+    private suspend fun resolve(refs: List<MediaRef>): Map<MediaRef, RatingValue?> {
+        val imdbIds = resolveImdbIds(refs)
+        val typeById = imdbIds.entries.mapNotNull { (ref, id) -> id?.let { it to ref.mediaType } }.toMap()
+        val fresh = versionTimestamp() ?: (clock.millis() - RATING_TTL_MILLIS)
+        val allRatings = if (typeById.isEmpty()) emptyMap() else loadRatings(typeById, fresh)
+        return refs.associateWith { ref ->
+            imdbIds[ref]?.let { imdbId -> allRatings[imdbId]?.toRatingValue() }
+        }
+    }
+
+    /**
+     * Bulk chain: shards first (batched by shard, carrying votes), Cinemeta second for the ids the
+     * shards have not published yet, then the live proxy and finally OMDb.
+     */
+    private suspend fun loadRatings(typeById: Map<String, String>, fresh: Long): Map<String, ImdbRatingEntity> {
+        val knownIds = typeById.keys.toList()
+        val cached = ratingsDao.ratingsOf(knownIds).associateBy { it.imdbId }
+        // Missing, or older than the published version.json timestamp.
+        val stale = knownIds.filter { (cached[it]?.fetchedAt ?: 0L) < fresh }
+        val fromShards = if (stale.isEmpty()) emptyList() else fetchShardRatings(stale)
+        val byShard = fromShards.associateBy { it.imdbId }
+        val afterShards = stale.filterNot { it in byShard }
+        // Cinemeta is keyless and cheap; it covers brand-new titles the shards have not published yet.
+        val fromCinemeta = afterShards.mapParallel(MAX_CINEMETA_CONCURRENCY) { id ->
+            fetchCinemetaRating(id, typeById[id])
+        }.filterNotNull()
+        val byCinemeta = fromCinemeta.associateBy { it.imdbId }
+        val afterCinemeta = afterShards.filterNot { it in byCinemeta }
+        val fromLive = afterCinemeta.mapParallel(MAX_LIVE_CONCURRENCY) { fetchLiveRating(it) }.filterNotNull()
+        val byLive = fromLive.associateBy { it.imdbId }
+        val afterLive = afterCinemeta.filterNot { it in byLive }
+        val fromOmdb = afterLive.mapParallel(MAX_LIVE_CONCURRENCY) { fetchOmdbRating(it) }.filterNotNull()
+        val fetched = fromShards + fromCinemeta + fromLive + fromOmdb
+        if (fetched.isNotEmpty()) ratingsDao.putRatings(fetched)
+        return cached + byShard + byCinemeta + byLive + fromOmdb.associateBy { it.imdbId }
+    }
+
+    /**
+     * Individual chain: the folder and Cinemeta are probed concurrently and the folder wins on
+     * accuracy — it is the authoritative daily IMDb snapshot, while Cinemeta drifts by up to ±1.1 and
+     * carries no votes. Cinemeta still covers brand-new titles the folder has not published, and only
+     * when both miss do the live proxy and OMDb get a turn. A fresh cache entry that already carries a
+     * *known* vote count is complete and short-circuits the chain; an entry with `votes == 0` (a legacy
+     * snapshot written before zero was treated as unknown) is re-resolved, which overwrites it.
+     */
+    private suspend fun resolveOne(
+        imdbId: String,
+        mediaType: String?,
+        cached: ImdbRatingEntity?,
+        fresh: Long,
+    ): RatingValue? {
+        if (cached != null && cached.votes.knownVotes() != null && cached.fetchedAt >= fresh) {
+            return cached.toRatingValue()
+        }
+        // Both probes run concurrently: the winner is decided by accuracy, not by arrival order.
+        val (shard, cinemeta) = coroutineScope {
+            val folder = async {
+                runCatching { fetchShardRatings(listOf(imdbId)) }.getOrNull()?.firstOrNull()
+            }
+            val meta = async { fetchCinemetaRating(imdbId, mediaType) }
+            folder.await() to meta.await()
+        }
+        val fetched = shard ?: cinemeta ?: fetchLiveRating(imdbId) ?: fetchOmdbRating(imdbId)
+        if (fetched != null) runCatching { ratingsDao.putRatings(listOf(fetched)) }
+        return (fetched ?: cached)?.toRatingValue()
+    }
+
+    private suspend fun resolveImdbIds(refs: List<MediaRef>): Map<MediaRef, String?> {
+        val resolved = mutableMapOf<MediaRef, String?>()
+        val missing = mutableListOf<MediaRef>()
+        val now = clock.millis()
+        refs.forEach { ref ->
+            val cached = ratingsDao.externalIdOf(ref.mediaId, ref.mediaType)
+            when {
+                cached?.imdbId != null -> resolved[ref] = cached.imdbId
+                // A miss is cached too, but only briefly: TMDB may add the imdb_id later.
+                cached != null && now - cached.fetchedAt < NEGATIVE_ID_TTL_MILLIS -> resolved[ref] = null
+                else -> missing += ref
+            }
+        }
+        val fetched = missing.mapParallel(MAX_ID_CONCURRENCY) { ref ->
+            ref to runCatching {
+                tmdbApi.externalIds(ref.mediaType, ref.mediaId).imdbId?.takeIf { it.isNotBlank() }
+            }.getOrNull()
+        }
+        fetched.forEach { (ref, imdbId) ->
+            // Cache even a negative result so we do not re-ask for titles with no IMDb entry.
+            ratingsDao.putExternalId(
+                ExternalIdEntity(ref.mediaId, ref.mediaType, imdbId, now),
+            )
+            resolved[ref] = imdbId
+        }
+        return resolved
+    }
+
+    private suspend fun fetchShardRatings(imdbIds: List<String>): List<ImdbRatingEntity> {
+        if (imdbIds.isEmpty()) return emptyList()
+        val now = clock.millis()
+        val byShard = imdbIds.filter { it.isNotBlank() }.groupBy { shardName(it) }
+        // Each shard yields its own list, then we flatten — no shared mutable state across coroutines.
+        return byShard.entries.mapParallel(MAX_SHARD_CONCURRENCY) { (shard, ids) ->
+            val data = loadShard(shard) ?: return@mapParallel emptyList()
+            ids.mapNotNull { id ->
+                val entry = data[id] ?: return@mapNotNull null
+                val rating = entry.getOrNull(0) ?: return@mapNotNull null
+                ImdbRatingEntity(
+                    imdbId = id,
+                    rating = rating,
+                    votes = entry.getOrNull(1)?.toInt().knownVotes(),
+                    source = RatingSource.IMDB.raw,
+                    fetchedAt = now,
+                )
+            }
+        }.flatten()
+    }
+
+    private suspend fun loadShard(shard: String): Map<String, List<Double>>? {
+        val cached = shardMutex.withLock { shardMemory[shard] }
+        return cached ?: downloadShard(shard)
+    }
+
+    private suspend fun downloadShard(shard: String): Map<String, List<Double>>? {
+        val data = runCatching { shardApi.shard(shard) }.getOrNull() ?: return null
+        shardMutex.withLock { shardMemory[shard] = data }
+        return data
+    }
+
+    /**
+     * Cinemeta's `meta.imdbRating` — real IMDb data for movies/series, keyless and cheap. It carries
+     * no vote count, so the shards stay the preferred bulk source.
+     */
+    private suspend fun fetchCinemetaRating(imdbId: String, mediaType: String?): ImdbRatingEntity? {
+        val rating = cinemetaKinds(mediaType).firstNotNullOfOrNull { kind ->
+            runCatching { cinemetaApi.meta(kind, imdbId).meta?.imdbRating?.toDoubleOrNull() }.getOrNull()
+        } ?: return null
+        return ImdbRatingEntity(
+            imdbId = imdbId,
+            rating = rating,
+            votes = null,
+            source = RatingSource.IMDB.raw,
+            fetchedAt = clock.millis(),
+        )
+    }
+
+    /** `movie`/`tv` → Cinemeta's `movie`/`series`; an unknown type probes both. */
+    private fun cinemetaKinds(mediaType: String?): List<String> = when (mediaType) {
+        null -> CINEMETA_KINDS
+        SERIES_MEDIA_TYPE, CINEMETA_SERIES -> listOf(CINEMETA_SERIES)
+        else -> listOf(CINEMETA_MOVIE)
+    }
+
+    /**
+     * The second IMDb source: the proxy (`/api/imdb-rating`), which scrapes IMDb and cascades to
+     * Cinemeta, OMDb then MDBList. Best-effort — a failure simply yields no rating.
+     *
+     * Every source behind the proxy is IMDb-derived data (the badge stays solely "IMDb"), and a
+     * source we do not recognise is still treated as IMDb rather than propagated, so no server label
+     * can ever break the source distinction.
+     */
+    private suspend fun fetchLiveRating(imdbId: String): ImdbRatingEntity? = runCatching {
+        imdbRatingApi.rating(imdbId)
+    }.getOrNull()?.let { response ->
+        val rating = response.rating ?: return@let null
+        ImdbRatingEntity(
+            imdbId = imdbId,
+            rating = rating,
+            votes = response.votes.knownVotes(),
+            source = RatingSource.IMDB.raw,
+            fetchedAt = clock.millis(),
+        )
+    }
+
+    /** OMDb title lookup — the last IMDb source, after the shards, Cinemeta and the live proxy. */
+    private suspend fun fetchOmdbRating(imdbId: String): ImdbRatingEntity? = runCatching {
+        omdbApi.title(imdbId)
+    }.getOrNull()?.let { response ->
+        val rating = response.imdbRating?.toDoubleOrNull() ?: return@let null
+        ImdbRatingEntity(
+            imdbId = imdbId,
+            rating = rating,
+            votes = response.imdbVotes?.filter { it.isDigit() }?.toIntOrNull().knownVotes(),
+            source = RatingSource.IMDB.raw,
+            fetchedAt = clock.millis(),
+        )
+    }
+
+    /**
+     * A vote count of `0` means "unknown", not "zero votes": Cinemeta — and the proxy whenever it
+     * falls through to it — carries no vote count at all and reports a literal `0`. Storing that as a
+     * real count would both show "0 votes" and short-circuit the "a complete rating has votes" check
+     * in [resolveOne], permanently blocking the folder from attaching the true count later.
+     */
+    private fun Int?.knownVotes(): Int? = this?.takeIf { it > 0 }
+
+    /** [versionTimestamp] is cached for [VERSION_TTL_MILLIS]; the shards themselves update daily. */
+    private suspend fun versionTimestamp(): Long? {
+        val now = clock.millis()
+        val fresh = cachedVersion?.takeIf { now - cachedVersionAt < VERSION_TTL_MILLIS }
+        return fresh ?: refreshVersion(now)
+    }
+
+    private suspend fun refreshVersion(now: Long): Long? {
+        val value = runCatching { shardApi.version().updated }.getOrNull() ?: return cachedVersion
+        cachedVersion = value
+        cachedVersionAt = now
+        return value
+    }
+
+    /**
+     * Per-episode IMDb ratings for one season.
+     *
+     * Ratings come only from IMDb sources: the shards (keyed by the episode IMDb ids OMDb enumerates)
+     * and OMDb's own `imdbRating`, then the live proxy for the remainder.
+     *
+     * Cinemeta's `videos[]` is deliberately not consulted here: its `rating` field is TheTVDB data —
+     * often the literal `"0"` for a whole season, never IMDb — and an episode's IMDb id, the only key
+     * the shards understand, can only come from OMDb. The Cinemeta DTO does not map that field at all.
+     */
+    private suspend fun fetchEpisodeRatings(
+        showImdbId: String,
+        season: Int,
+    ): List<EpisodeRatingEntity> {
+        val response = omdbApi.season(showImdbId, season)
+        val now = clock.millis()
+        val withIds = response.episodes.filter { !it.imdbId.isNullOrBlank() }
+        val shardValues = fetchShardRatings(withIds.mapNotNull { it.imdbId }).associateBy { it.imdbId }
+        val resolved = withIds.mapNotNull { dto ->
+            val imdbId = dto.imdbId ?: return@mapNotNull null
+            val value = shardValues[imdbId]?.rating ?: dto.imdbRating?.toDoubleOrNull()
+                ?: return@mapNotNull null
+            EpisodeRatingEntity(
+                showImdbId = showImdbId,
+                season = season,
+                episode = dto.episode,
+                imdbId = imdbId,
+                rating = value,
+                fetchedAt = now,
+            )
+        }
+        // Last IMDb source for episodes neither the folder nor OMDb could answer.
+        val answered = resolved.mapNotNull { it.imdbId }.toSet()
+        val unresolved = withIds.filter { it.imdbId !in answered }
+        if (unresolved.isEmpty()) return resolved
+        val live = unresolved.mapParallel(MAX_LIVE_CONCURRENCY) { fetchLiveRating(it.imdbId!!) }
+            .filterNotNull()
+            .associateBy { it.imdbId }
+        return resolved + unresolved.mapNotNull { dto ->
+            val entity = live[dto.imdbId] ?: return@mapNotNull null
+            EpisodeRatingEntity(
+                showImdbId = showImdbId,
+                season = season,
+                episode = dto.episode,
+                imdbId = entity.imdbId,
+                rating = entity.rating,
+                fetchedAt = entity.fetchedAt,
+            )
+        }
+    }
+
+    private fun List<EpisodeRatingEntity>.toRatingMap(): Map<Int, RatingValue> = mapNotNull { entity ->
+        val value = entity.rating ?: return@mapNotNull null
+        entity.episode to RatingValue(value, null, RatingSource.IMDB)
+    }.toMap()
+
+    private fun ImdbRatingEntity.toRatingValue(): RatingValue =
+        RatingValue(rating, votes, RatingSource.IMDB)
+
+    private suspend fun resortByRating(label: String) {
+        val items = ratingsDao.browseItems(label)
+        if (items.isEmpty()) return
+        val sorted = items.sortedWith(
+            compareByDescending<com.alfifi.tvtracker.core.database.entity.BrowseItemEntity> {
+                it.imdbRating ?: it.voteAverage ?: -1.0
+            }.thenBy { it.orderIndex },
+        )
+        val moved = sorted.mapIndexedNotNull { index, item ->
+            if (item.orderIndex != index) item to index else null
+        }
+        if (moved.isEmpty()) return
+        // One transaction → a single Room invalidation instead of one per moved row.
+        transactionRunner.run {
+            moved.forEach { (item, index) ->
+                ratingsDao.updateBrowseOrder(label, item.mediaId, item.mediaType, index)
+            }
+        }
+    }
+
+    private fun isRatingSorted(label: String): Boolean = label.contains(RATING_SORT_MARKER)
+
+    private data class MediaRef(val mediaType: String, val mediaId: Long)
+
+    private companion object {
+        const val MAX_ID_CONCURRENCY = 3
+        const val MAX_SHARD_CONCURRENCY = 2
+
+        /** Cinemeta publishes no rate limit, but keep the fan-out polite. */
+        const val MAX_CINEMETA_CONCURRENCY = 3
+
+        /** Live proxy calls are uncached server-side, so keep the fan-out gentle. */
+        const val MAX_LIVE_CONCURRENCY = 3
+
+        /** Keep at most three decoded shards in memory (each holds thousands of ids). */
+        const val MAX_SHARDS_IN_MEMORY = 3
+
+        /** `version.json` is re-read at most this often; the shards themselves update daily. */
+        const val VERSION_TTL_MILLIS = 6L * 60 * 60 * 1000
+
+        /** How long a failed TMDB→IMDb lookup is trusted before it is asked again. */
+        const val NEGATIVE_ID_TTL_MILLIS = 24L * 60 * 60 * 1000
+
+        const val RATING_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
+        const val RATING_SORT_MARKER = "sort=vote_average.desc"
+
+        /** TMDB uses `tv` for series; Cinemeta spells it `series`. */
+        const val SERIES_MEDIA_TYPE = "tv"
+        const val CINEMETA_MOVIE = "movie"
+        const val CINEMETA_SERIES = "series"
+        val CINEMETA_KINDS = listOf(CINEMETA_MOVIE, CINEMETA_SERIES)
+    }
+}
+
+/** `tt0111161` → `"61"` (the shard holding every id with that numeric suffix). */
+internal fun shardName(imdbId: String): String =
+    imdbId.filter { it.isDigit() }.takeLast(2).padStart(2, '0')
+
+/** Runs [transform] over the receiver with at most [limit] in flight, preserving order. */
+private suspend fun <T, R> Iterable<T>.mapParallel(limit: Int, transform: suspend (T) -> R): List<R> =
+    coroutineScope {
+        val semaphore = Semaphore(limit)
+        map { item -> async { semaphore.withPermit { transform(item) } } }.awaitAll()
+    }

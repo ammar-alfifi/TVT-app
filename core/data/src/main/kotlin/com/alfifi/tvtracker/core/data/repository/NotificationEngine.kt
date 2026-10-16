@@ -5,6 +5,8 @@ import com.alfifi.tvtracker.core.data.mapper.toDiscoverSnapshot
 import com.alfifi.tvtracker.core.data.mapper.toDomain
 import com.alfifi.tvtracker.core.data.mapper.toEntity
 import com.alfifi.tvtracker.core.data.mapper.toSnapshot
+import com.alfifi.tvtracker.core.database.dao.BadgeDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
 import com.alfifi.tvtracker.core.database.dao.NotificationStateDao
@@ -17,7 +19,6 @@ import com.alfifi.tvtracker.core.domain.model.DiscoverSnapshot
 import com.alfifi.tvtracker.core.domain.model.NotificationCandidate
 import com.alfifi.tvtracker.core.domain.model.NotificationSettings
 import com.alfifi.tvtracker.core.domain.model.NotificationType
-import com.alfifi.tvtracker.core.domain.model.PERSONAL_RATING_SCALE
 import com.alfifi.tvtracker.core.domain.model.ShowSnapshot
 import com.alfifi.tvtracker.core.domain.model.SubscriptionCheck
 import com.alfifi.tvtracker.core.domain.notification.DiscoveryNotificationBodies
@@ -28,17 +29,21 @@ import kotlinx.serialization.json.Json
 import java.time.Clock
 
 /**
- * The six check passes of `js/notifications.js`, wired to Room and the TMDB proxy.
+ * The personal notification passes (MODIFICATIONS §7): subscriptions (seasons/episodes/countdown),
+ * favourite people, the backlog reminder and badge achievements.
  *
  * Split out of the repository so the data flow (reads/writes) and the engine (fetch → rules →
  * persist) stay readable. Every decision itself lives in `NotificationRules`; this class only
- * supplies data, honours the cooldowns and writes the log.
+ * supplies data, honours the cooldowns and writes the log. Delivery discipline (quiet hours, daily
+ * cap) is applied by [NotificationRepositoryImpl] at posting time.
  */
 @Suppress("TooManyFunctions") // one pass per notification family plus its fetchers and helpers.
 internal class NotificationEngine(
     private val userMediaDao: UserMediaDao,
     private val subscriptionDao: SubscriptionDao,
     private val favoritePersonDao: FavoritePersonDao,
+    private val episodeDao: EpisodeDao,
+    private val badgeDao: BadgeDao,
     private val historyDao: NotificationHistoryDao,
     private val stateDao: NotificationStateDao,
     private val tmdbApi: TmdbApi,
@@ -53,10 +58,8 @@ internal class NotificationEngine(
         val found = buildList {
             addAll(subscriptions(settings, now))
             addAll(favoritePeople(settings, now))
-            addAll(trending(settings, now))
-            addAll(recommendations(settings, now))
-            addAll(dailyDiscovery(settings, now))
-            addAll(passiveWatched(settings, now))
+            addAll(backlogReminder(settings, now))
+            addAll(badgeLevel(settings, now))
         }
         historyDao.pruneOlderThan(now - HISTORY_MAX_AGE_DAYS * DAY_MILLIS)
         return found
@@ -117,140 +120,70 @@ internal class NotificationEngine(
         }
     }
 
-    /** The top trending title in Saudi Arabia today, per kind (the web's `checkTrendingAlerts`). */
-    private suspend fun trending(settings: NotificationSettings, now: Long): List<AppNotification> {
-        if (!settings.isEnabled(NotificationType.TRENDING)) return emptyList()
-        val dayKey = AirTimeFormatter.dayKey(now, clock.zone)
-        val subscribedTv = subscriptionDao.all().filter { it.mediaType == TV }.map { it.mediaId }.toSet()
-        val candidates = mutableListOf<NotificationCandidate>()
-
-        val show = fetchDiscover(TV)?.firstOrNull { item ->
-            item.posterPath != null &&
-                item.mediaId !in subscribedTv &&
-                item.popularity > NotificationRules.MIN_TRENDING_POPULARITY &&
-                !hasRecent(NotificationType.TRENDING, item.mediaId, TV, now)
-        }
-        show?.let { candidates += DiscoveryNotificationBodies.trendingShow(it, dayKey) }
-
-        val movie = fetchDiscover(MOVIE)?.firstOrNull { item ->
-            item.posterPath != null &&
-                item.popularity > NotificationRules.MIN_TRENDING_POPULARITY &&
-                !hasRecent(NotificationType.TRENDING, item.mediaId, MOVIE, now)
-        }
-        movie?.let { candidates += DiscoveryNotificationBodies.trendingMovie(it, dayKey) }
-
-        return persist(candidates)
-    }
-
-    /** One recommendation derived from the highest-rated titles (the web's `checkSmartRecommendations`). */
-    private suspend fun recommendations(
+    /**
+     * "You have unwatched episodes" for the series you watch — at most once a week, opt-in.
+     * Compares the show's last aired episode with the highest episode you marked watched.
+     */
+    private suspend fun backlogReminder(
         settings: NotificationSettings,
         now: Long,
     ): List<AppNotification> {
-        if (!settings.isEnabled(NotificationType.RECOMMENDATION)) return emptyList()
-        val rated = userMediaDao.observeRated().first()
-        val ratedKeys = rated.map { it.mediaId to it.mediaType }.toSet()
-        val subscribed = subscriptionDao.all().map { it.mediaId to it.mediaType }.toSet()
-        val bases = rated
-            .filter { NotificationRules.isHighRating(it.userRating ?: 0.0, PERSONAL_RATING_SCALE) }
-            .sortedByDescending { it.userRating }
-            .take(MAX_RECOMMENDATION_BASES)
-
-        val picked = bases.firstNotNullOfOrNull { base ->
-            pickRecommendation(base.mediaType, base.mediaId, ratedKeys, subscribed, now)?.let { base to it }
-        }
-        return picked?.let { (base, item) ->
-            persist(listOf(DiscoveryNotificationBodies.recommendation(base.mediaId, item)))
-        }.orEmpty()
-    }
-
-    /** The daily discovery, one per calendar day (the web's `checkDailyDiscovery`). */
-    private suspend fun dailyDiscovery(
-        settings: NotificationSettings,
-        now: Long,
-    ): List<AppNotification> {
-        if (!settings.isEnabled(NotificationType.DAILY_DISCOVERY)) return emptyList()
-        val dayKey = AirTimeFormatter.dayKey(now, clock.zone)
-        val items = if (stateValue(KEY_LAST_DISCOVERY) == dayKey) {
-            emptyList()
+        val last = stateValue(KEY_LAST_BACKLOG)?.toLongOrNull()
+        val tooSoon = last != null && now - last < BACKLOG_INTERVAL_MILLIS
+        val active = settings.isEnabled(NotificationType.BACKLOG_REMINDER) && !tooSoon
+        val watched = if (active) episodeDao.observeWatched().first() else emptyList()
+        val watchedShows = if (watched.isEmpty()) {
+            emptySet()
         } else {
-            fetchTrendingAll().orEmpty().filter { it.posterPath != null }
+            userMediaDao.observeWatched(TV).first().map { it.mediaId }.toSet()
         }
-        return if (items.isEmpty()) {
-            emptyList()
-        } else {
-            val pick = items[NotificationRules.pickDiscoveryIndex(items.size, dayKey)]
-            rememberState(KEY_LAST_DISCOVERY, dayKey, now)
-            persist(listOf(DiscoveryNotificationBodies.dailyDiscovery(pick, dayKey)))
-        }
-    }
+        if (watchedShows.isNotEmpty()) rememberState(KEY_LAST_BACKLOG, now.toString(), now)
 
-    /** Watched-but-not-subscribed series that gained a season (the web's `checkPassiveWatchedSeries`). */
-    private suspend fun passiveWatched(
-        settings: NotificationSettings,
-        now: Long,
-    ): List<AppNotification> {
-        val interval = settings.passiveCheckHours * HOUR_MILLIS
-        val last = stateValue(KEY_LAST_PASSIVE)?.toLongOrNull()
-        val due = settings.isEnabled(NotificationType.PASSIVE_WATCHED) &&
-            (last == null || now - last >= interval)
-        val shows = if (due) passiveShows() else emptyList()
-        return if (shows.isEmpty()) emptyList() else checkPassiveShows(shows, now)
-    }
-
-    private suspend fun passiveShows(): List<Long> {
-        val subscribed = subscriptionDao.all().filter { it.mediaType == TV }.map { it.mediaId }.toSet()
-        return userMediaDao.observeWatched(TV).first()
-            .map { it.mediaId }
-            .filter { it !in subscribed }
-            .take(MAX_PASSIVE_SHOWS)
-    }
-
-    private suspend fun checkPassiveShows(showIds: List<Long>, now: Long): List<AppNotification> {
-        val dayKey = AirTimeFormatter.dayKey(now, clock.zone)
-        var dailyCount = dailyCountFor(dayKey)
-        val candidates = mutableListOf<NotificationCandidate>()
-
-        for (showId in showIds) {
-            if (dailyCount >= NotificationRules.MAX_PASSIVE_PER_DAY) break
-            val show = fetchShow(showId)
-            val seasons = show?.numberOfSeasons
-            if (show != null && seasons != null) {
-                val known = stateValue(passiveSeasonKey(showId))?.toIntOrNull()
-                if (known == null) {
-                    rememberState(passiveSeasonKey(showId), seasons.toString(), now)
-                } else if (seasons > known) {
-                    candidates += DiscoveryNotificationBodies.passiveNewSeason(
-                        showId = showId,
-                        showName = show.title,
-                        seasonNumber = seasons,
-                        posterPath = show.posterPath,
-                    )
-                    dailyCount++
-                    rememberState(passiveSeasonKey(showId), seasons.toString(), now)
-                }
+        val candidates = watchedShows.mapNotNull { showId ->
+            val show = fetchShow(showId) ?: return@mapNotNull null
+            val lastAired = show.lastEpisode ?: return@mapNotNull null
+            val maxWatched = watched
+                .filter { it.showId == showId }
+                .maxWithOrNull(compareBy({ it.season }, { it.episode }))
+                ?: return@mapNotNull null
+            if (isAhead(lastAired.season, lastAired.number, maxWatched.season, maxWatched.episode)) {
+                DiscoveryNotificationBodies.backlogReminder(
+                    mediaId = showId,
+                    title = show.title,
+                    posterPath = show.posterPath,
+                    airedCode = "${lastAired.season}x${lastAired.number}",
+                )
+            } else {
+                null
             }
         }
-        rememberState(KEY_PASSIVE_DAILY, "$dayKey|$dailyCount", now)
-        rememberState(KEY_LAST_PASSIVE, now.toString(), now)
         return persist(candidates)
     }
 
-    /** The recommendation of one base title: highest vote count that passes every filter. */
-    private suspend fun pickRecommendation(
-        kind: String,
-        baseId: Long,
-        ratedKeys: Set<Pair<Long, String>>,
-        subscribed: Set<Pair<Long, String>>,
+    /** True when the show's last aired episode is beyond the highest episode marked watched. */
+    private fun isAhead(
+        lastSeason: Int,
+        lastNumber: Int,
+        watchedSeason: Int,
+        watchedEpisode: Int,
+    ): Boolean = lastSeason > watchedSeason ||
+        (lastSeason == watchedSeason && lastNumber > watchedEpisode)
+
+    /** Badges unlocked since the last run — silent (MODIFICATIONS §7.2). */
+    private suspend fun badgeLevel(
+        settings: NotificationSettings,
         now: Long,
-    ): DiscoverSnapshot? = fetchRecommendations(kind, baseId)
-        ?.filter { item ->
-            item.posterPath != null &&
-                (item.mediaId to item.mediaType) !in ratedKeys &&
-                !(item.mediaType == TV && (item.mediaId to item.mediaType) in subscribed) &&
-                !hasRecent(NotificationType.RECOMMENDATION, item.mediaId, item.mediaType, now)
+    ): List<AppNotification> {
+        val lastSeen = stateValue(KEY_LAST_BADGE_AT)?.toLongOrNull() ?: 0L
+        val fresh = if (settings.isEnabled(NotificationType.BADGE_LEVEL)) {
+            badgeDao.observeAll().first().filter { it.unlockedAt > lastSeen }
+        } else {
+            emptyList()
         }
-        ?.maxByOrNull { it.voteCount }
+        if (fresh.isEmpty()) return emptyList()
+        rememberState(KEY_LAST_BADGE_AT, fresh.maxOf { it.unlockedAt }.toString(), now)
+        return persist(fresh.map { DiscoveryNotificationBodies.badgeLevel(it.badgeId, it.tier) })
+    }
 
     /**
      * Writes the candidates and returns the ones that made it in. The unique `dedupKey` index plus
@@ -269,21 +202,6 @@ internal class NotificationEngine(
         return saved
     }
 
-    private suspend fun hasRecent(
-        type: NotificationType,
-        mediaId: Long,
-        mediaType: String?,
-        now: Long,
-    ): Boolean {
-        val hours = when (type) {
-            NotificationType.TRENDING -> NotificationRules.TRENDING_COOLDOWN_HOURS
-            NotificationType.RECOMMENDATION -> NotificationRules.RECOMMENDATION_COOLDOWN_HOURS
-            else -> DEFAULT_COOLDOWN_HOURS
-        }
-        val since = now - hours * HOUR_MILLIS
-        return historyDao.countRecentForMedia(type.raw, mediaId, mediaType, since) > 0
-    }
-
     private fun withinPersonWindow(item: DiscoverSnapshot, now: Long): Boolean {
         val release = AirTimeFormatter.parseAirdate(item.releaseDate, clock.zone) ?: return false
         return NotificationRules.isWithinPersonWindow((release - now).toDouble() / DAY_MILLIS)
@@ -299,28 +217,6 @@ internal class NotificationEngine(
             .map { it.toDiscoverSnapshot(TV) }
     }.getOrNull()
 
-    private suspend fun fetchDiscover(kind: String): List<DiscoverSnapshot>? = runCatching {
-        tmdbApi.discover(
-            kind = kind,
-            sortBy = POPULARITY_DESC,
-            watchRegion = SA_REGION,
-            monetization = FLATRATE_OR_FREE,
-        ).results.map { it.toDiscoverSnapshot(kind) }
-    }.getOrNull()
-
-    private suspend fun fetchRecommendations(kind: String, id: Long): List<DiscoverSnapshot>? =
-        runCatching { tmdbApi.recommendations(kind, id).results.map { it.toDiscoverSnapshot(kind) } }
-            .getOrNull()
-
-    private suspend fun fetchTrendingAll(): List<DiscoverSnapshot>? = runCatching {
-        tmdbApi.trendingAll().results.map { it.toDiscoverSnapshot(MOVIE) }
-    }.getOrNull()
-
-    private suspend fun dailyCountFor(dayKey: String): Int {
-        val raw = stateValue(KEY_PASSIVE_DAILY).orEmpty()
-        return if (raw.startsWith("$dayKey|")) raw.substringAfter('|').toIntOrNull() ?: 0 else 0
-    }
-
     private suspend fun stateValue(key: String): String? = stateDao.get(key)
 
     private suspend fun rememberState(key: String, value: String, now: Long) {
@@ -334,23 +230,14 @@ internal class NotificationEngine(
 
     private fun statusKey(showId: Long) = "last_status_$showId"
 
-    private fun passiveSeasonKey(showId: Long) = "passive_last_season_$showId"
-
     private companion object {
         const val TV = "tv"
-        const val MOVIE = "movie"
-        const val SA_REGION = "SA"
-        const val FLATRATE_OR_FREE = "flatrate|free"
-        const val POPULARITY_DESC = "popularity.desc"
         const val HOUR_MILLIS = 3_600_000L
         const val DAY_MILLIS = 24 * HOUR_MILLIS
+        const val BACKLOG_INTERVAL_MILLIS = 7 * DAY_MILLIS
         const val HISTORY_MAX_AGE_DAYS = 30
-        const val DEFAULT_COOLDOWN_HOURS = 24L
-        const val MAX_RECOMMENDATION_BASES = 5
-        const val MAX_PASSIVE_SHOWS = 10
         const val INSERT_CONFLICT = -1L
-        const val KEY_LAST_DISCOVERY = "last_daily_discovery_date"
-        const val KEY_LAST_PASSIVE = "notification_passive_last_check"
-        const val KEY_PASSIVE_DAILY = "notification_passive_daily_count"
+        const val KEY_LAST_BACKLOG = "notification_backlog_last_check"
+        const val KEY_LAST_BADGE_AT = "notification_last_badge_at"
     }
 }

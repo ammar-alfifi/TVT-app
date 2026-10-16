@@ -1,0 +1,560 @@
+package com.alfifi.tvtracker.core.data.repository
+
+import com.alfifi.tvtracker.core.database.dao.RatingsDao
+import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
+import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
+import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
+import com.alfifi.tvtracker.core.database.entity.ImdbRatingEntity
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.RatingSource
+import com.alfifi.tvtracker.core.network.api.CinemetaApi
+import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
+import com.alfifi.tvtracker.core.network.api.ImdbShardApi
+import com.alfifi.tvtracker.core.network.api.OmdbApi
+import com.alfifi.tvtracker.core.network.api.TmdbApi
+import com.alfifi.tvtracker.core.network.model.CinemetaMeta
+import com.alfifi.tvtracker.core.network.model.CinemetaResponse
+import com.alfifi.tvtracker.core.network.model.CinemetaVideoDto
+import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
+import com.alfifi.tvtracker.core.network.model.OmdbEpisodeDto
+import com.alfifi.tvtracker.core.network.model.OmdbSeasonResponse
+import com.alfifi.tvtracker.core.network.model.OmdbTitleResponse
+import com.alfifi.tvtracker.core.network.model.RatingsVersionResponse
+import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
+import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
+import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
+import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
+import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
+import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
+import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.descriptors.elementNames
+import kotlinx.serialization.serializer
+import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+/**
+ * Locks in the IMDb-first source chains (`docs/IMDB_RATINGS_SOURCES.md` §10): bulk probes the shards
+ * first, the individual path probes the folder and Cinemeta concurrently with the folder winning on
+ * accuracy, TMDB is stored only when every IMDb source
+ * misses, and a transient failure never wipes a rating we already hold.
+ */
+class RatingsRepositoryImplTest {
+
+    private val tmdbApi = StubTmdbApi()
+    private val shardApi = StubShardApi()
+    private val cinemetaApi = StubCinemetaApi()
+    private val imdbRatingApi = StubImdbRatingApi()
+    private val omdbApi = StubOmdbApi()
+    private val ratingsDao = FakeRatingsDao()
+
+    private fun repository(
+        clock: Clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC),
+    ) = RatingsRepositoryImpl(
+        tmdbApi = tmdbApi,
+        shardApi = shardApi,
+        cinemetaApi = cinemetaApi,
+        imdbRatingApi = imdbRatingApi,
+        omdbApi = omdbApi,
+        ratingsDao = ratingsDao,
+        clock = clock,
+        transactionRunner = TransactionRunner { block -> block() },
+        scope = CoroutineScope(Dispatchers.Unconfined),
+    )
+
+    // ── Bulk (browse/library) ─────────────────────────────────────────────────
+
+    @Test
+    fun `the ratings folder is the first source and neither Cinemeta nor the live proxy is called`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        shardApi.shards["61"] = mapOf(IMDB_ID to listOf(9.3, 100.0))
+
+        repository().enrichBrowse(LABEL, listOf(summary()))
+
+        val update = ratingsDao.browseUpdates.single()
+        assertThat(update.rating).isEqualTo(9.3)
+        assertThat(update.source).isEqualTo(RatingSource.IMDB.raw)
+        assertThat(cinemetaApi.calls).isEqualTo(0)
+        assertThat(imdbRatingApi.calls).isEqualTo(0)
+    }
+
+    @Test
+    fun `a folder miss is filled by Cinemeta before the live proxy`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        shardApi.shards["61"] = emptyMap() // shard present but no entry for this id
+        cinemetaApi.imdbRating = "9.1"
+
+        repository().enrichBrowse(LABEL, listOf(summary()))
+
+        assertThat(ratingsDao.browseUpdates.single().rating).isEqualTo(9.1)
+        assertThat(ratingsDao.browseUpdates.single().source).isEqualTo(RatingSource.IMDB.raw)
+        assertThat(imdbRatingApi.calls).isEqualTo(0)
+    }
+
+    @Test
+    fun `a folder and Cinemeta miss falls back to the live proxy and persists the rating`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        shardApi.shards["61"] = emptyMap()
+        imdbRatingApi.ratings[IMDB_ID] = ImdbRatingResponse(rating = 8.7, votes = 42, source = "omdb")
+
+        repository().enrichBrowse(LABEL, listOf(summary()))
+
+        assertThat(ratingsDao.browseUpdates.single().rating).isEqualTo(8.7)
+        assertThat(imdbRatingApi.calls).isEqualTo(1)
+    }
+
+    @Test
+    fun `every imdb source missing records the TMDB fallback without storing a TMDB score as IMDb`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        shardApi.shards["61"] = emptyMap()
+        imdbRatingApi.ratings[IMDB_ID] = ImdbRatingResponse(error = "not found")
+
+        repository().enrichBrowse(LABEL, listOf(summary()))
+
+        val update = ratingsDao.browseUpdates.single()
+        assertThat(update.rating).isNull()
+        assertThat(update.source).isEqualTo(RatingSource.TMDB.raw)
+    }
+
+    @Test
+    fun `a transient total failure never wipes an existing imdb rating`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        shardApi.shards["61"] = emptyMap()
+        imdbRatingApi.ratings[IMDB_ID] = ImdbRatingResponse(error = "not found")
+
+        repository().enrichBrowse(LABEL, listOf(summary(imdbRating = 9.0)))
+
+        assertThat(ratingsDao.browseUpdates).isEmpty()
+    }
+
+    // ── Individual (details) ──────────────────────────────────────────────────
+
+    @Test
+    fun `ratingFor returns the folder value when Cinemeta misses`() = runTest {
+        shardApi.shards["61"] = mapOf(IMDB_ID to listOf(7.5, 10.0))
+
+        val value = repository().ratingFor(IMDB_ID, MOVIE)
+
+        assertThat(value?.value).isEqualTo(7.5)
+        assertThat(value?.votes).isEqualTo(10)
+        assertThat(value?.source).isEqualTo(RatingSource.IMDB)
+        assertThat(imdbRatingApi.calls).isEqualTo(0)
+    }
+
+    @Test
+    fun `ratingFor prefers the folder value over Cinemeta because the folder is authoritative`() = runTest {
+        cinemetaApi.imdbRating = "9.1"
+        shardApi.shards["61"] = mapOf(IMDB_ID to listOf(9.3, 500.0))
+
+        val value = repository().ratingFor(IMDB_ID, MOVIE)
+
+        assertThat(value?.value).isEqualTo(9.3)
+        assertThat(value?.votes).isEqualTo(500)
+    }
+
+    @Test
+    fun `ratingFor uses Cinemeta when the folder has no entry`() = runTest {
+        cinemetaApi.imdbRating = "9.1"
+        shardApi.shards["61"] = emptyMap()
+
+        val value = repository().ratingFor(IMDB_ID, MOVIE)
+
+        assertThat(value?.value).isEqualTo(9.1)
+        assertThat(value?.source).isEqualTo(RatingSource.IMDB)
+        assertThat(imdbRatingApi.calls).isEqualTo(0)
+    }
+
+    @Test
+    fun `ratingFor falls back to the folder when Cinemeta fails`() = runTest {
+        cinemetaApi.error = true
+        shardApi.shards["61"] = mapOf(IMDB_ID to listOf(7.5, 10.0))
+
+        val value = repository().ratingFor(IMDB_ID, MOVIE)
+
+        assertThat(value?.value).isEqualTo(7.5)
+        assertThat(value?.votes).isEqualTo(10)
+    }
+
+    @Test
+    fun `ratingFor is null only when every imdb source misses`() = runTest {
+        shardApi.shards["61"] = emptyMap()
+
+        assertThat(repository().ratingFor(IMDB_ID, MOVIE)).isNull()
+    }
+
+    // ── Votes contract ────────────────────────────────────────────────────────
+
+    @Test
+    fun `shard name is the last two digits of the numeric imdb id`() {
+        assertThat(shardName("tt1058323")).isEqualTo("23")
+        assertThat(shardName("tt0903747")).isEqualTo("47")
+        assertThat(shardName("tt0111161")).isEqualTo("61")
+    }
+
+    @Test
+    fun `a zero vote count from the live proxy is stored as unknown, not zero`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        shardApi.shards["61"] = emptyMap()
+        // Cinemeta (through the proxy) reports "no votes" as a literal 0.
+        imdbRatingApi.ratings[IMDB_ID] = ImdbRatingResponse(rating = 8.7, votes = 0, source = "cinemeta")
+
+        repository().enrichBrowse(LABEL, listOf(summary()))
+
+        val cached = ratingsDao.ratingOf(IMDB_ID)
+        assertThat(cached?.rating).isEqualTo(8.7)
+        assertThat(cached?.votes).isNull()
+        assertThat(cached?.source).isEqualTo(RatingSource.IMDB.raw)
+    }
+
+    @Test
+    fun `a zero vote count from OMDb is stored as unknown, not zero`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        shardApi.shards["61"] = emptyMap()
+        omdbApi.titleResponse = OmdbTitleResponse(imdbRating = "8.7", imdbVotes = "0")
+
+        repository().enrichBrowse(LABEL, listOf(summary()))
+
+        assertThat(ratingsDao.ratingOf(IMDB_ID)?.votes).isNull()
+    }
+
+    @Test
+    fun `a cached zero-vote proxy rating does not block the folder from attaching the real count`() = runTest {
+        imdbRatingApi.ratings[IMDB_ID] = ImdbRatingResponse(rating = 8.7, votes = 0, source = "cinemeta")
+        shardApi.shards["61"] = emptyMap()
+
+        val first = repository().ratingFor(IMDB_ID, MOVIE)
+        assertThat(first?.votes).isNull()
+        assertThat(ratingsDao.ratingOf(IMDB_ID)?.votes).isNull()
+
+        // A later session: the folder now publishes the title, so its vote count must be attached
+        // even though the cached proxy snapshot (votes unknown) is still fresh.
+        shardApi.shards["61"] = mapOf(IMDB_ID to listOf(8.7, 12345.0))
+        val second = repository().ratingFor(IMDB_ID, MOVIE)
+        assertThat(second?.votes).isEqualTo(12345)
+    }
+
+    @Test
+    fun `an unrecognised proxy source label is still treated as imdb`() = runTest {
+        tmdbApi.imdbId = IMDB_ID
+        shardApi.shards["61"] = emptyMap()
+        imdbRatingApi.ratings[IMDB_ID] = ImdbRatingResponse(rating = 8.7, votes = 0, source = "some_future_mirror")
+
+        repository().enrichBrowse(LABEL, listOf(summary()))
+
+        assertThat(ratingsDao.ratingOf(IMDB_ID)?.source).isEqualTo(RatingSource.IMDB.raw)
+    }
+
+    @Test
+    fun `a legacy cached zero-vote snapshot is re-resolved and healed from the folder`() = runTest {
+        // A row written before zero was treated as unknown must not short-circuit the chain.
+        ratingsDao.seed(ImdbRatingEntity(IMDB_ID, rating = 8.7, votes = 0, source = "IMDB", fetchedAt = NOW))
+        shardApi.shards["61"] = mapOf(IMDB_ID to listOf(8.7, 12345.0))
+
+        val value = repository().ratingFor(IMDB_ID, MOVIE)
+
+        assertThat(value?.votes).isEqualTo(12345)
+        assertThat(ratingsDao.ratingOf(IMDB_ID)?.votes).isEqualTo(12345)
+    }
+
+    // ── Episodes ──────────────────────────────────────────────────────────────
+
+    @Test
+    fun `episode ratings come from the folder and OMDb and never from Cinemeta videos`() = runTest {
+        // A Cinemeta answer with misleading (TheTVDB) video scores must never be consulted here.
+        cinemetaApi.error = true
+        cinemetaApi.videos = listOf(CinemetaVideoDto(season = 1, episode = 1, name = "Pilot"))
+        shardApi.shards["11"] = mapOf("tt0000011" to listOf(9.4, 100.0))
+        omdbApi.seasonResponse = OmdbSeasonResponse(
+            episodes = listOf(
+                OmdbEpisodeDto(episode = 1, imdbId = "tt0000011", imdbRating = "9.0"),
+                OmdbEpisodeDto(episode = 2, imdbId = "tt0000012", imdbRating = null),
+            ),
+        )
+
+        val ratings = repository().episodeRatings(SHOW_ID, 1)
+
+        assertThat(ratings[1]?.value).isEqualTo(9.4)
+        assertThat(ratings).doesNotContainKey(2)
+        assertThat(cinemetaApi.calls).isEqualTo(0)
+    }
+
+    @Test
+    fun `the Cinemeta video DTO never maps the TheTVDB rating field`() {
+        val names = cinemetaVideoElementNames()
+        assertThat(names).containsAtLeast("season", "episode", "tvdb_id")
+        assertThat(names).doesNotContain("rating")
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun cinemetaVideoElementNames(): List<String> =
+        CinemetaVideoDto.serializer().descriptor.elementNames.toList()
+
+    // ── Versioning + negative cache ───────────────────────────────────────────
+
+    @Test
+    fun `the shard version is re-read only after six hours`() = runTest {
+        val clock = MutableClock(NOW)
+        val repository = repository(clock)
+        shardApi.shards["61"] = mapOf(IMDB_ID to listOf(9.3, 100.0))
+
+        repository.ratingFor(IMDB_ID, MOVIE)
+        assertThat(shardApi.versionCalls).isEqualTo(1)
+
+        clock.millis += 3L * 60 * 60 * 1000
+        repository.ratingFor(IMDB_ID, MOVIE)
+        assertThat(shardApi.versionCalls).isEqualTo(1)
+
+        clock.millis += 4L * 60 * 60 * 1000
+        repository.ratingFor(IMDB_ID, MOVIE)
+        assertThat(shardApi.versionCalls).isEqualTo(2)
+    }
+
+    @Test
+    fun `a negative imdb id lookup is retried only after the negative ttl`() = runTest {
+        val clock = MutableClock(NOW)
+        val repository = repository(clock)
+        tmdbApi.imdbId = null
+        shardApi.shards["61"] = emptyMap()
+
+        repository.enrichBrowse(LABEL, listOf(summary()))
+        assertThat(tmdbApi.externalIdsCalls).isEqualTo(1)
+
+        repository.enrichBrowse(LABEL, listOf(summary()))
+        assertThat(tmdbApi.externalIdsCalls).isEqualTo(1)
+
+        clock.millis += 25L * 60 * 60 * 1000
+        repository.enrichBrowse(LABEL, listOf(summary()))
+        assertThat(tmdbApi.externalIdsCalls).isEqualTo(2)
+    }
+
+    private fun summary(imdbRating: Double? = null) = MediaSummary(
+        mediaId = 1L,
+        mediaType = MOVIE,
+        title = "The Shawshank Redemption",
+        originalTitle = null,
+        posterPath = null,
+        backdropPath = null,
+        overview = null,
+        voteAverage = 8.7,
+        releaseDate = "1994-09-23",
+        imdbRating = imdbRating,
+    )
+
+    private data class BrowseUpdate(val rating: Double?, val source: String?)
+
+    private class FakeRatingsDao : RatingsDao {
+
+        val browseUpdates = mutableListOf<BrowseUpdate>()
+        private val ratings = mutableMapOf<String, ImdbRatingEntity>()
+        private val externalIds = mutableMapOf<String, ExternalIdEntity>()
+
+        /** Pre-populates the cache, as an earlier app version or the folder would have. */
+        fun seed(entity: ImdbRatingEntity) {
+            ratings[entity.imdbId] = entity
+        }
+
+        override suspend fun ratingOf(imdbId: String): ImdbRatingEntity? = ratings[imdbId]
+
+        override suspend fun ratingsOf(imdbIds: List<String>): List<ImdbRatingEntity> =
+            imdbIds.mapNotNull { ratings[it] }
+
+        override suspend fun putRatings(entities: List<ImdbRatingEntity>) {
+            entities.forEach { ratings[it.imdbId] = it }
+        }
+
+        override suspend fun externalIdOf(mediaId: Long, mediaType: String): ExternalIdEntity? =
+            externalIds["$mediaType-$mediaId"]
+
+        override suspend fun putExternalId(entity: ExternalIdEntity) {
+            externalIds["${entity.mediaType}-${entity.mediaId}"] = entity
+        }
+
+        override suspend fun episodeRatings(showImdbId: String, season: Int): List<EpisodeRatingEntity> =
+            emptyList()
+
+        override suspend fun putEpisodeRatings(entities: List<EpisodeRatingEntity>) = Unit
+
+        override suspend fun updateBrowseRating(
+            label: String,
+            mediaId: Long,
+            mediaType: String,
+            rating: Double?,
+            source: String?,
+        ) {
+            browseUpdates += BrowseUpdate(rating, source)
+        }
+
+        override suspend fun browseItems(label: String): List<BrowseItemEntity> = emptyList()
+
+        override suspend fun updateBrowseOrder(
+            label: String,
+            mediaId: Long,
+            mediaType: String,
+            orderIndex: Int,
+        ) = Unit
+
+        override suspend fun updateUserMediaRating(
+            mediaId: Long,
+            mediaType: String,
+            rating: Double?,
+            source: String?,
+        ) = Unit
+    }
+
+    private class StubShardApi : ImdbShardApi {
+        val shards = mutableMapOf<String, Map<String, List<Double>>>()
+        var version = RatingsVersionResponse(updated = VERSION)
+        var versionCalls = 0
+
+        override suspend fun shard(shard: String): Map<String, List<Double>> =
+            shards[shard] ?: error("shard $shard not stubbed")
+
+        override suspend fun version(): RatingsVersionResponse {
+            versionCalls++
+            return version
+        }
+    }
+
+    private class StubCinemetaApi : CinemetaApi {
+        var imdbRating: String? = null
+        var videos: List<CinemetaVideoDto> = emptyList()
+        var calls = 0
+        var error = false
+
+        override suspend fun meta(type: String, imdbId: String): CinemetaResponse {
+            calls++
+            if (error) error("cinemeta down")
+            return CinemetaResponse(meta = CinemetaMeta(imdbRating = imdbRating, videos = videos))
+        }
+    }
+
+    private class StubImdbRatingApi : ImdbRatingApi {
+        val ratings = mutableMapOf<String, ImdbRatingResponse>()
+        var calls = 0
+
+        override suspend fun rating(imdbId: String): ImdbRatingResponse {
+            calls++
+            return ratings[imdbId] ?: error("rating for $imdbId not stubbed")
+        }
+    }
+
+    private class StubOmdbApi : OmdbApi {
+        var seasonResponse = OmdbSeasonResponse()
+        var titleResponse = OmdbTitleResponse()
+
+        override suspend fun season(imdbId: String, season: Int): OmdbSeasonResponse = seasonResponse
+
+        override suspend fun title(imdbId: String): OmdbTitleResponse = titleResponse
+    }
+
+    /** A [Clock] whose time the test can advance to exercise TTLs. */
+    private class MutableClock(var millis: Long) : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId): Clock = this
+        override fun instant(): Instant = Instant.ofEpochMilli(millis)
+    }
+
+    private class StubTmdbApi : TmdbApi {
+        var imdbId: String? = null
+        var externalIdsCalls = 0
+
+        override suspend fun externalIds(kind: String, id: Long): TmdbExternalIdsDto {
+            externalIdsCalls++
+            return TmdbExternalIdsDto(imdbId = imdbId)
+        }
+
+        override suspend fun details(
+            kind: String,
+            id: Long,
+            language: String,
+            appendToResponse: String,
+            includeImageLanguage: String,
+            includeVideoLanguage: String,
+        ): TmdbDetailsResponse = error("details not stubbed")
+
+        override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse =
+            error("season not stubbed")
+
+        override suspend fun titleWatchProviders(
+            kind: String,
+            id: Long,
+        ): TmdbTitleWatchProvidersResponse = error("providers not stubbed")
+
+        override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
+            error("not stubbed")
+
+        override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
+            error("not stubbed")
+
+        override suspend fun trendingAll(language: String, page: Int): TmdbPagedResponse =
+            error("not stubbed")
+
+        override suspend fun show(
+            id: Long,
+            language: String,
+            appendToResponse: String,
+        ): TmdbShowResponse = error("not stubbed")
+
+        override suspend fun recommendations(
+            kind: String,
+            id: Long,
+            language: String,
+            page: Int,
+        ): TmdbPagedResponse = error("not stubbed")
+
+        override suspend fun discover(
+            kind: String,
+            language: String,
+            page: Int,
+            sortBy: String,
+            withGenres: String?,
+            withoutGenres: String?,
+            minVotes: Int?,
+            providers: String?,
+            watchRegion: String?,
+            monetization: String?,
+            releaseYear: Int?,
+            airYear: Int?,
+        ): TmdbPagedResponse = error("not stubbed")
+
+        override suspend fun genres(kind: String, language: String): TmdbGenreListResponse =
+            error("not stubbed")
+
+        override suspend fun watchProviders(
+            kind: String,
+            language: String,
+            watchRegion: String,
+        ): TmdbWatchProvidersResponse = error("not stubbed")
+
+        override suspend fun searchMulti(
+            query: String,
+            language: String,
+            page: Int,
+            includeAdult: Boolean,
+        ): TmdbPagedResponse = error("not stubbed")
+
+        override suspend fun person(
+            personId: Long,
+            language: String,
+            appendToResponse: String,
+        ): TmdbPersonResponse = error("not stubbed")
+    }
+
+    private companion object {
+        const val IMDB_ID = "tt0111161"
+        const val SHOW_ID = "tt0903747"
+        const val LABEL = "trending|movie"
+        const val MOVIE = "movie"
+        const val NOW = 10_000_000L
+        const val VERSION = 1_000L
+    }
+}

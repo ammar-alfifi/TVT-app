@@ -1,10 +1,14 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.database.dao.BadgeDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
 import com.alfifi.tvtracker.core.database.dao.NotificationStateDao
 import com.alfifi.tvtracker.core.database.dao.SubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
+import com.alfifi.tvtracker.core.database.entity.BadgeEntity
+import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationHistoryEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationStateEntity
@@ -15,6 +19,7 @@ import com.alfifi.tvtracker.core.domain.model.NotificationType
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbCombinedCredits
 import com.alfifi.tvtracker.core.network.model.TmdbEpisodeToAirDto
+import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
@@ -39,6 +44,8 @@ class NotificationEngineTest {
     private val userMediaDao = EngineUserMediaDao()
     private val subscriptionDao = EngineSubscriptionDao()
     private val favoritePersonDao = EngineFavoritePersonDao()
+    private val episodeDao = EngineEpisodeDao()
+    private val badgeDao = EngineBadgeDao()
     private val historyDao = EngineHistoryDao()
     private val stateDao = EngineStateDao()
     private val tmdbApi = EngineTmdbApi()
@@ -46,6 +53,8 @@ class NotificationEngineTest {
         userMediaDao = userMediaDao,
         subscriptionDao = subscriptionDao,
         favoritePersonDao = favoritePersonDao,
+        episodeDao = episodeDao,
+        badgeDao = badgeDao,
         historyDao = historyDao,
         stateDao = stateDao,
         tmdbApi = tmdbApi,
@@ -86,64 +95,6 @@ class NotificationEngineTest {
     }
 
     @Test
-    fun `trending logs the top title and honours its cooldown`() = runTest {
-        tmdbApi.discoverTv = listOf(media(id = 500, type = "tv", name = "Hot Show", popularity = 90.0))
-        tmdbApi.discoverMovie = emptyList()
-
-        val first = engine.run(NotificationSettings())
-        val second = engine.run(NotificationSettings())
-
-        assertThat(first.map { it.dedupKey }).contains("trending_tv_sa_500_2026-10-14")
-        assertThat(second.map { it.dedupKey }).doesNotContain("trending_tv_sa_500_2026-10-14")
-    }
-
-    @Test
-    fun `trending ignores titles below the popularity floor`() = runTest {
-        tmdbApi.discoverTv = listOf(media(id = 501, type = "tv", name = "Meh", popularity = 3.0))
-        tmdbApi.discoverMovie = emptyList()
-
-        assertThat(engine.run(NotificationSettings()).map { it.type })
-            .doesNotContain(NotificationType.TRENDING)
-    }
-
-    @Test
-    fun `trending skips subscribed shows`() = runTest {
-        subscriptionDao.rows += subscriptionEntity(
-            lastKnownSeason = 2,
-            lastKnownEpisode = "S2E10",
-            mediaId = 500,
-        )
-        tmdbApi.discoverTv = listOf(media(id = 500, type = "tv", name = "Hot Show", popularity = 90.0))
-        tmdbApi.discoverMovie = emptyList()
-
-        assertThat(engine.run(NotificationSettings()).map { it.type })
-            .doesNotContain(NotificationType.TRENDING)
-    }
-
-    @Test
-    fun `daily discovery is logged once per day`() = runTest {
-        tmdbApi.trending = listOf(media(id = 900, type = "movie", name = "Discovery", popularity = 50.0))
-
-        val first = engine.run(NotificationSettings())
-        val second = engine.run(NotificationSettings())
-
-        assertThat(first.map { it.dedupKey }).contains("discovery_2026-10-14")
-        assertThat(second).isEmpty()
-    }
-
-    @Test
-    fun `recommendations pick the highest vote count of a rated title`() = runTest {
-        userMediaDao.ratedRows += userMedia(mediaId = 7, rating = 5.0)
-        tmdbApi.recommendationItems = listOf(
-            media(id = 11, type = "movie", name = "Low", voteCount = 10),
-            media(id = 12, type = "movie", name = "High", voteCount = 900),
-        )
-
-        assertThat(engine.run(NotificationSettings()).map { it.dedupKey })
-            .contains("smart_recommend_7_12")
-    }
-
-    @Test
     fun `favourite people log only unseen in-window works`() = runTest {
         favoritePersonDao.rows += FavoritePersonEntity(
             personId = 31,
@@ -168,24 +119,13 @@ class NotificationEngineTest {
     }
 
     @Test
-    fun `passive watched logs a new season of a watched show`() = runTest {
+    fun `backlog reminder fires for a watched show with unwatched episodes`() = runTest {
         userMediaDao.watchedRows += userMedia(mediaId = 777, rating = null, watched = true, type = "tv")
-        stateDao.values["passive_last_season_777"] = "1"
+        episodeDao.rows += episodeEntity(showId = 777, season = 1, episode = 5)
 
         val posted = engine.run(NotificationSettings())
 
-        assertThat(posted.map { it.dedupKey }).contains("passive_new_season_777_2")
-        assertThat(posted.single().priority.raw).isEqualTo("low")
-    }
-
-    @Test
-    fun `passive watched records a baseline the first time`() = runTest {
-        userMediaDao.watchedRows += userMedia(mediaId = 777, rating = null, watched = true, type = "tv")
-
-        val posted = engine.run(NotificationSettings())
-
-        assertThat(posted).isEmpty()
-        assertThat(stateDao.values["passive_last_season_777"]).isEqualTo("2")
+        assertThat(posted.map { it.type }).contains(NotificationType.BACKLOG_REMINDER)
     }
 
     // ── Fixtures ─────────────────────────────────────────────────────────
@@ -225,6 +165,19 @@ class NotificationEngineTest {
         releaseDate = null,
         createdAt = 0L,
         updatedAt = 0L,
+    )
+
+    private fun episodeEntity(showId: Long, season: Int, episode: Int) = EpisodeEntity(
+        episodeId = showId * 1000 + season * 100 + episode,
+        showId = showId,
+        mediaType = "tv",
+        season = season,
+        episode = episode,
+        title = "Episode",
+        isWatched = true,
+        watchedAt = 0L,
+        userRating = null,
+        seasonTotal = null,
     )
 
     private fun media(
@@ -288,13 +241,20 @@ private class EngineHistoryDao : NotificationHistoryDao {
 
     override fun observeAll(): Flow<List<NotificationHistoryEntity>> = MutableStateFlow(rows.toList())
 
-    override fun observeUnreadCount(): Flow<Int> = MutableStateFlow(rows.count { !it.isRead })
+    override fun observeUnreadCount(now: Long): Flow<Int> = MutableStateFlow(
+        rows.count { row ->
+            val snooze = row.snoozedUntil
+            !row.isRead && (snooze == null || snooze <= now)
+        },
+    )
 
     override fun observeCount(): Flow<Int> = MutableStateFlow(rows.size)
 
     override suspend fun countByDedupKey(dedupKey: String): Int = rows.count { it.dedupKey == dedupKey }
 
     override suspend fun allDedupKeys(): List<String> = rows.map { it.dedupKey }
+
+    override suspend fun countSince(since: Long): Int = rows.count { it.receivedAt >= since }
 
     override suspend fun countRecentForMedia(
         type: String,
@@ -316,6 +276,14 @@ private class EngineHistoryDao : NotificationHistoryDao {
 
     override suspend fun markRead(id: Long) {
         rows.replaceAll { if (it.id == id) it.copy(isRead = true) else it }
+    }
+
+    override suspend fun snooze(id: Long, until: Long) {
+        rows.replaceAll { if (it.id == id) it.copy(snoozedUntil = until) else it }
+    }
+
+    override suspend fun clearSnooze(id: Long) {
+        rows.replaceAll { if (it.id == id) it.copy(snoozedUntil = null) else it }
     }
 
     override suspend fun markAllRead() {
@@ -360,6 +328,8 @@ private class EngineUserMediaDao : UserMediaDao {
     val watchedRows = mutableListOf<UserMediaEntity>()
 
     override fun observeRated(): Flow<List<UserMediaEntity>> = MutableStateFlow(ratedRows.toList())
+
+    override fun observeAllRows(): Flow<List<UserMediaEntity>> = MutableStateFlow(ratedRows.toList())
 
     override fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>> =
         MutableStateFlow(watchedRows.filter { it.mediaType == mediaType })
@@ -423,6 +393,9 @@ private class EngineTmdbApi : TmdbApi {
         name = "Actor",
         combinedCredits = TmdbCombinedCredits(cast = creditItems),
     )
+
+    override suspend fun externalIds(kind: String, id: Long): TmdbExternalIdsDto =
+        TmdbExternalIdsDto(imdbId = null)
 
     override suspend fun discover(
         kind: String,
@@ -491,3 +464,54 @@ private class EngineTmdbApi : TmdbApi {
 }
 
 private fun unusedEngine(): Nothing = error("not used by NotificationEngineTest")
+
+private class EngineEpisodeDao : EpisodeDao {
+
+    val rows = mutableListOf<EpisodeEntity>()
+
+    override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> =
+        MutableStateFlow(rows.filter { it.showId == showId })
+
+    override fun observeWatched(): Flow<List<EpisodeEntity>> =
+        MutableStateFlow(rows.filter { it.isWatched })
+
+    override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
+        rows.firstOrNull { it.showId == showId && it.season == season && it.episode == episode }
+
+    override suspend fun upsertAll(shown: List<EpisodeEntity>) {
+        rows += shown
+    }
+
+    override suspend fun countWatched(showId: Long): Int =
+        rows.count { it.showId == showId && it.isWatched }
+
+    override fun observeWatchedCount(): Flow<Int> = MutableStateFlow(rows.count { it.isWatched })
+
+    override fun observeCompletedSeasonsCount(): Flow<Int> = MutableStateFlow(0)
+
+    override suspend fun deleteForShow(showId: Long, mediaType: String) {
+        rows.removeAll { it.showId == showId && it.mediaType == mediaType }
+    }
+}
+
+private class EngineBadgeDao : BadgeDao {
+
+    val rows = mutableListOf<BadgeEntity>()
+
+    override fun observeAll(): Flow<List<BadgeEntity>> = MutableStateFlow(rows.toList())
+
+    override fun observeCount(): Flow<Int> = MutableStateFlow(rows.size)
+
+    override fun observeIds(): Flow<List<String>> = MutableStateFlow(rows.map { it.badgeId })
+
+    override suspend fun upsert(entity: BadgeEntity) {
+        rows.removeAll { it.badgeId == entity.badgeId }
+        rows += entity
+    }
+
+    override suspend fun get(badgeId: String): BadgeEntity? = rows.firstOrNull { it.badgeId == badgeId }
+
+    override suspend fun insertAll(badges: List<BadgeEntity>) {
+        rows += badges
+    }
+}

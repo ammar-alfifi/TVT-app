@@ -28,6 +28,7 @@ internal fun NotificationHistoryEntity.toAppNotification(): AppNotification = Ap
     priority = priorityOf(priority),
     receivedAt = receivedAt,
     isRead = isRead,
+    snoozedUntil = snoozedUntil,
 )
 
 internal fun NotificationCandidate.toEntity(receivedAt: Long): NotificationHistoryEntity =

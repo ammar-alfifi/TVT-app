@@ -27,6 +27,7 @@ fun ProfileRoute(
     onMediaClick: (MediaSummary) -> Unit,
     onListClick: (Long) -> Unit,
     onBadges: () -> Unit,
+    onOpenLibrary: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
@@ -55,6 +56,7 @@ fun ProfileRoute(
         onEdit = { editOpen = true },
         onBadges = onBadges,
         onShare = { shareOpen = true },
+        onOpenLibrary = onOpenLibrary,
         modifier = modifier,
     )
 

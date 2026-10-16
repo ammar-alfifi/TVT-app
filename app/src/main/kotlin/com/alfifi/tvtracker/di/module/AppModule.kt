@@ -47,7 +47,9 @@ class AppModule {
         allowWrites {
             ChuckerCollector(
                 context = appContext,
-                showNotification = true,
+                // No "Recording HTTP activity" notification — it spams the shade on every request.
+                // The inspector UI stays reachable (Chucker's launcher activity / getLaunchIntent).
+                showNotification = false,
                 retentionPeriod = RetentionManager.Period.ONE_HOUR
             )
         }

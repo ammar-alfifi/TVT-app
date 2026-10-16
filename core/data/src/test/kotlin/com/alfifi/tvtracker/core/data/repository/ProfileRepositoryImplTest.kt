@@ -1,7 +1,9 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.SubscriptionDao
@@ -10,16 +12,22 @@ import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
+import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.SubscriptionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.UserProfile
+import com.alfifi.tvtracker.core.network.model.TmdbCastDto
+import com.alfifi.tvtracker.core.network.model.TmdbCreditsDto
+import com.alfifi.tvtracker.core.network.model.TmdbCrewDto
+import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.Test
 
 class ProfileRepositoryImplTest {
@@ -30,6 +38,7 @@ class ProfileRepositoryImplTest {
     private val favoritePersonDao = ProfileFavoritePersonDao()
     private val subscriptionDao = ProfileSubscriptionDao()
     private val badgeDao = ProfileBadgeDao()
+    private val detailCacheDao = ProfileDetailCacheDao()
     private val headerStore = ProfileHeaderStoreStub()
 
     private val repository = ProfileRepositoryImpl(
@@ -39,7 +48,9 @@ class ProfileRepositoryImplTest {
         favoritePersonDao = favoritePersonDao,
         subscriptionDao = subscriptionDao,
         badgeDao = badgeDao,
+        detailCacheDao = detailCacheDao,
         profileStore = headerStore,
+        json = Json { ignoreUnknownKeys = true },
     )
 
     @Test
@@ -171,6 +182,60 @@ class ProfileRepositoryImplTest {
         assertThat(profile.imageUrl).isEqualTo("https://i")
         assertThat(profile.hasName).isTrue()
     }
+
+    @Test
+    fun `dashboard aggregates top people only from tracked titles`() = runTest {
+        userMediaDao.allRows.value = listOf(trackedRow(mediaId = 1L))
+        detailCacheDao.details = listOf(
+            cacheRow(mediaId = 1L, director = "Christopher Nolan", actor = "Leonardo DiCaprio"),
+            // Not in user_media: its payload must be skipped without being decoded.
+            cacheRow(mediaId = 99L, director = "Untracked Director", actor = "Ghost Actor"),
+        )
+
+        val dashboard = repository.observeDashboard().first()
+
+        assertThat(dashboard.topDirectors.map { it.name }).containsExactly("Christopher Nolan")
+        assertThat(dashboard.topActors.map { it.name }).containsExactly("Leonardo DiCaprio")
+    }
+
+    private fun trackedRow(mediaId: Long): UserMediaEntity = UserMediaEntity(
+        mediaId = mediaId,
+        mediaType = "movie",
+        title = "Title $mediaId",
+        posterPath = null,
+        backdropPath = null,
+        userRating = null,
+        review = null,
+        isLiked = false,
+        isInWatchlist = false,
+        isWatched = true,
+        watchedAt = 1L,
+        createdAt = 0L,
+        updatedAt = 0L,
+    )
+
+    private fun cacheRow(mediaId: Long, director: String, actor: String): DetailCacheEntity {
+        val details = TmdbDetailsResponse(
+            id = mediaId,
+            credits = TmdbCreditsDto(
+                cast = listOf(TmdbCastDto(id = mediaId * 10, name = actor, order = 0)),
+                crew = listOf(
+                    TmdbCrewDto(
+                        id = mediaId * 100,
+                        name = director,
+                        job = "Director",
+                        department = "Directing",
+                    ),
+                ),
+            ),
+        )
+        val payload = CachedDetailsPayload(details = details, fetchedAt = 0L)
+        return DetailCacheEntity(
+            cacheKey = "details|movie|$mediaId|ar",
+            payload = Json.encodeToString(CachedDetailsPayload.serializer(), payload),
+            fetchedAt = 0L,
+        )
+    }
 }
 
 private class ProfileHeaderStoreStub : ProfileHeaderStore {
@@ -197,6 +262,8 @@ private class ProfileUserMediaDao : UserMediaDao {
     val classicMovies = MutableStateFlow(0)
     val lowRatings = MutableStateFlow(0)
 
+    val allRows = MutableStateFlow<List<UserMediaEntity>>(emptyList())
+
     override fun observeWatchedMovieCount(): Flow<Int> = moviesWatched
     override fun observeWatchedSeriesCount(): Flow<Int> = seriesWatched
     override fun observeRatedCount(): Flow<Int> = rated
@@ -212,6 +279,7 @@ private class ProfileUserMediaDao : UserMediaDao {
     override fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatchedAll(): Flow<List<UserMediaEntity>> = unused()
     override fun observeRated(): Flow<List<UserMediaEntity>> = unused()
+    override fun observeAllRows(): Flow<List<UserMediaEntity>> = allRows
     override fun observeWatchedCount(): Flow<Int> = unused()
     override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? = unused()
     override fun observe(mediaId: Long, mediaType: String): Flow<UserMediaEntity?> = unused()
@@ -223,11 +291,12 @@ private class ProfileUserMediaDao : UserMediaDao {
 private class ProfileEpisodeDao : EpisodeDao {
 
     val watchedEpisodes = MutableStateFlow(0)
+    val watchedRows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
 
     override fun observeWatchedCount(): Flow<Int> = watchedEpisodes
 
     override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = unused()
-    override fun observeWatched(): Flow<List<EpisodeEntity>> = unused()
+    override fun observeWatched(): Flow<List<EpisodeEntity>> = watchedRows
     override fun observeCompletedSeasonsCount(): Flow<Int> = unused()
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? = unused()
     override suspend fun upsertAll(shown: List<EpisodeEntity>) = unused()
@@ -248,10 +317,10 @@ private class ProfileCustomListDao : CustomListDao {
     override fun observeItems(listId: Long): Flow<List<CustomListItemEntity>> = unused()
     override suspend fun itemsOf(listId: Long): List<CustomListItemEntity> = unused()
     override suspend fun get(id: Long): CustomListEntity? = unused()
-    override fun observeListIdsFor(mediaId: Long, mediaType: String): Flow<List<Long>> = unused()
+    override fun observeListIdsFor(itemKey: String): Flow<List<Long>> = unused()
+    override suspend fun itemKeysOf(listId: Long): List<String> = unused()
     override suspend fun maxPosition(listId: Long): Int = unused()
-    override suspend fun item(listId: Long, mediaId: Long, mediaType: String): CustomListItemEntity? =
-        unused()
+    override suspend fun item(listId: Long, itemKey: String): CustomListItemEntity? = unused()
     override suspend fun maxSortOrder(): Int = unused()
     override suspend fun upsertList(entity: CustomListEntity): Long = unused()
     override suspend fun updateListFields(
@@ -260,17 +329,15 @@ private class ProfileCustomListDao : CustomListDao {
         description: String?,
         coverUrl: String?,
     ) = unused()
+    override suspend fun updateFieldsConfig(id: Long, config: String?) = unused()
     override suspend fun insertItems(items: List<CustomListItemEntity>) = unused()
     override suspend fun upsertItem(entity: CustomListItemEntity) = unused()
-    override suspend fun updatePosition(
-        listId: Long,
-        mediaId: Long,
-        mediaType: String,
-        position: Int,
-    ) = unused()
+    override suspend fun updatePosition(listId: Long, itemKey: String, position: Int) = unused()
+    override suspend fun updateItemRating(listId: Long, itemKey: String, rating: Double?) = unused()
+    override suspend fun updateItemImage(listId: Long, itemKey: String, path: String?) = unused()
     override suspend fun deleteList(id: Long) = unused()
     override suspend fun deleteItemsOfList(listId: Long) = unused()
-    override suspend fun deleteItem(listId: Long, mediaId: Long, mediaType: String) = unused()
+    override suspend fun deleteItem(listId: Long, itemKey: String) = unused()
 }
 
 private class ProfileFavoritePersonDao : FavoritePersonDao {
@@ -324,3 +391,20 @@ private class ProfileBadgeDao : BadgeDao {
 }
 
 private fun unused(): Nothing = error("not used by ProfileRepositoryImpl")
+
+private class ProfileDetailCacheDao : DetailCacheDao {
+
+    var details: List<DetailCacheEntity> = emptyList()
+
+    override suspend fun get(cacheKey: String): DetailCacheEntity? = null
+
+    override fun observe(cacheKey: String): Flow<DetailCacheEntity?> = MutableStateFlow(null)
+
+    override suspend fun put(entity: DetailCacheEntity) = Unit
+
+    override suspend fun allDetails(): List<DetailCacheEntity> = details
+
+    override suspend fun delete(cacheKey: String) = Unit
+
+    override suspend fun clear() = Unit
+}

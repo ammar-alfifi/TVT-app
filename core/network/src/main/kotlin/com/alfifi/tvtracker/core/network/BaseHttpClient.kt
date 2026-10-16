@@ -5,13 +5,19 @@ import com.alfifi.tvtracker.core.network.BuildConfig.DEBUG
 import com.chuckerteam.chucker.api.ChuckerCollector
 import com.chuckerteam.chucker.api.ChuckerInterceptor
 import dagger.hilt.android.qualifiers.ApplicationContext
+import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
+import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TIMEOUT = 30L
+
+/** On-disk HTTP cache: serves the published rating shards, `version.json` and Cinemeta. */
+private const val HTTP_CACHE_SIZE_BYTES = 25L * 1024 * 1024
+private const val HTTP_CACHE_DIR = "http_cache"
 
 @Singleton
 class BaseHttpClient @Inject constructor(
@@ -29,11 +35,14 @@ class BaseHttpClient @Inject constructor(
         .newBuilder()
         .addInterceptor(
             HttpLoggingInterceptor().apply {
+                // Chucker already captures full bodies in debug, so the interceptor only needs the
+                // cheap BASIC level — BODY re-serialises every payload and slows scrolling.
                 level =
-                    if (DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
+                    if (DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
             }
         )
         .addInterceptor(chuckerInterceptor)
+        .cache(Cache(File(appContext.cacheDir, HTTP_CACHE_DIR), HTTP_CACHE_SIZE_BYTES))
         .connectTimeout(TIMEOUT, TimeUnit.SECONDS)
         .readTimeout(TIMEOUT, TimeUnit.SECONDS)
         .writeTimeout(TIMEOUT, TimeUnit.SECONDS)

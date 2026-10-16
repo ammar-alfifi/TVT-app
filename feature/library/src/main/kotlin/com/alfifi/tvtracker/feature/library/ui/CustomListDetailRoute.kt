@@ -4,13 +4,19 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.parseListItemKey
+import com.alfifi.tvtracker.feature.library.AddItemsViewModel
 import com.alfifi.tvtracker.feature.library.CustomListDetailViewModel
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.launch
@@ -21,6 +27,7 @@ fun CustomListDetailRoute(
     listId: Long,
     onBack: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
+    onPersonClick: (Long) -> Unit,
     onEdit: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: CustomListDetailViewModel = hiltViewModel(),
@@ -32,17 +39,46 @@ fun CustomListDetailRoute(
     val scope = rememberCoroutineScope()
     val copiedMessage = stringResource(R.string.library_export_copied)
 
+    val addItemsViewModel: AddItemsViewModel = hiltViewModel()
+    var addItemsOpen by rememberSaveable { mutableStateOf(false) }
+
     CustomListDetailContent(
         state = state,
         snackbarHostState = snackbarHostState,
         onBack = onBack,
         onMove = viewModel::onMove,
         onRemove = viewModel::onRemove,
-        onItemClick = { item -> onMediaClick(item.toSummary()) },
+        onItemClick = { item ->
+            val summary = item.toSummary()
+            if (summary != null) {
+                onMediaClick(summary)
+            } else {
+                val ref = parseListItemKey(item.itemKey)
+                when (ref) {
+                    is ListItemRef.Person -> onPersonClick(ref.personId)
+                    is ListItemRef.Character -> onPersonClick(ref.personId)
+                    else -> Unit
+                }
+            }
+        },
+        onSetItemRating = viewModel::onSetItemRating,
+        onExpand = { item ->
+            addItemsViewModel.onExpand(item)
+            addItemsOpen = true
+        },
+        onAddItems = { addItemsOpen = true },
         onExport = viewModel::onExport,
         onEdit = { onEdit(listId) },
         onExportDismiss = viewModel::onExportDismiss,
         onCopySuccess = { scope.launch { snackbarHostState.showSnackbar(copiedMessage) } },
         modifier = modifier,
     )
+
+    if (addItemsOpen) {
+        AddItemsSheet(
+            listId = listId,
+            onDismiss = { addItemsOpen = false },
+            viewModel = addItemsViewModel,
+        )
+    }
 }

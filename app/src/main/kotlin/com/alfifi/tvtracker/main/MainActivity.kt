@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,7 +39,8 @@ class MainActivity : AppCompatActivity() {
                 )
 
             val darkMode = isDarkForMode(themeMode)
-            ThemeState.darkModeState.value = darkMode
+            // Writing global state during composition is not allowed; do it as a side effect.
+            SideEffect { ThemeState.darkModeState.value = darkMode }
 
             MyApp(
                 darkMode = darkMode,

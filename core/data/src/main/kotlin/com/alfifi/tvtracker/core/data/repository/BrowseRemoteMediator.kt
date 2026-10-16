@@ -5,6 +5,7 @@ import androidx.paging.LoadType
 import androidx.paging.PagingState
 import androidx.paging.RemoteMediator
 import com.alfifi.tvtracker.core.data.mapper.toBrowseItem
+import com.alfifi.tvtracker.core.data.mapper.toSummary
 import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
@@ -13,6 +14,7 @@ import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.SortOption
+import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import retrofit2.HttpException
@@ -36,6 +38,7 @@ internal class BrowseRemoteMediator(
     private val browseDao: BrowseDao,
     private val remoteKeyDao: RemoteKeyDao,
     private val transactionRunner: TransactionRunner,
+    private val ratingsRepository: RatingsRepository,
 ) : RemoteMediator<Int, BrowseItemEntity>() {
 
     override suspend fun initialize(): InitializeAction =
@@ -71,7 +74,8 @@ internal class BrowseRemoteMediator(
         val response = fetch(page)
         val baseIndex = (page - BrowsePaging.FIRST_PAGE) * BrowsePaging.PAGE_SIZE
         val now = System.currentTimeMillis()
-        val items = response.results.mapIndexed { index, dto ->
+        // Deep-defence filter: never store an adult-flagged title, whatever the server returns.
+        val items = response.results.filterNot { it.adult == true }.mapIndexed { index, dto ->
             dto.toBrowseItem(
                 label = filters.label,
                 orderIndex = baseIndex + index,
@@ -96,6 +100,11 @@ internal class BrowseRemoteMediator(
                 ),
             )
         }
+        // IMDb enrichment runs in the background; Room invalidation refreshes the visible cards.
+        ratingsRepository.enrichBrowseInBackground(
+            filters.label,
+            items.filterNot { it.isAdult }.map { it.toSummary() },
+        )
         MediatorResult.Success(endOfPaginationReached = endOfPagination)
     } catch (e: IOException) {
         MediatorResult.Error(e)

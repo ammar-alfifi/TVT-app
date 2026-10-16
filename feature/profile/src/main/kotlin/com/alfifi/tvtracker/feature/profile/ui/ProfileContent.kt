@@ -1,7 +1,8 @@
-@file:Suppress("TooManyFunctions") // one cohesive screen: header, stats, tabs and their grids.
+@file:Suppress("TooManyFunctions", "UnusedPrivateMember") // cohesive screen; tab helpers kept for reuse.
 
 package com.alfifi.tvtracker.feature.profile.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,11 +10,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -46,6 +49,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,13 +62,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.model.CustomList
+import com.alfifi.tvtracker.core.domain.model.GenreTaste
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
-import com.alfifi.tvtracker.core.domain.model.LibraryItem
+import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.PersonTaste
+import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileLevel
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.ui.component.TvLibraryCard
+import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvStatCard
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
@@ -72,6 +80,7 @@ import com.alfifi.tvtracker.feature.profile.ProfileSort
 import com.alfifi.tvtracker.feature.profile.ProfileTab
 import com.alfifi.tvtracker.feature.profile.ProfileUiState
 import com.alfifi.tvtracker.feature.profile.R
+import java.util.Locale
 
 /** The account screen: hero header, live counters, the web's tab set and their grids. */
 @Suppress("LongParameterList")
@@ -87,8 +96,14 @@ internal fun ProfileContent(
     onEdit: () -> Unit,
     onBadges: () -> Unit,
     onShare: () -> Unit,
+    onOpenLibrary: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // These getters map/allocate over the badge list; compute them once per badge change.
+    val unlockedIds = remember(state.badges) { state.unlockedIds }
+    val points = remember(state.badges) { state.points }
+    val level = remember(state.badges) { state.level }
+
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -125,24 +140,287 @@ internal fun ProfileContent(
         ) {
             ProfileHeader(
                 profile = state.profile,
-                level = state.level,
-                points = state.points,
-                badgesUnlocked = state.unlockedIds.size,
+                level = level,
+                points = points,
+                badgesUnlocked = unlockedIds.size,
                 onEdit = onEdit,
             )
             ProfileStatsRow(stats = state.stats)
-            ProfileTabRow(
-                tabs = state.tabs,
-                selected = state.selectedTab,
-                onTabSelect = onTabSelect,
-            )
-            ProfileTabContent(
+            ProfileDashboardBody(
                 state = state,
-                onSortSelect = onSortSelect,
+                unlockedCount = unlockedIds.size,
                 onMediaClick = onMediaClick,
-                onListClick = onListClick,
+                onOpenLibrary = onOpenLibrary,
+                onBadges = onBadges,
             )
         }
+    }
+}
+
+/** Identity-first body: taste, depth, achievements, highlights and quick links (MODIFICATIONS §6). */
+@Composable
+private fun ProfileDashboardBody(
+    state: ProfileUiState,
+    unlockedCount: Int,
+    onMediaClick: (MediaSummary) -> Unit,
+    onOpenLibrary: () -> Unit,
+    onBadges: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { TasteCard(dashboard = state.dashboard) }
+        item { DepthCard(dashboard = state.dashboard) }
+        item { AchievementsCard(unlockedCount = unlockedCount, onBadges = onBadges) }
+        if (state.dashboard.topRated.isNotEmpty()) {
+            item {
+                HighlightRow(
+                    titleRes = R.string.profile_highlights_top_rated,
+                    media = state.dashboard.topRated,
+                    onMediaClick = onMediaClick,
+                )
+            }
+        }
+        if (state.dashboard.recentlyWatched.isNotEmpty()) {
+            item {
+                HighlightRow(
+                    titleRes = R.string.profile_highlights_recent,
+                    media = state.dashboard.recentlyWatched,
+                    onMediaClick = onMediaClick,
+                )
+            }
+        }
+        item { QuickLinksCard(onOpenLibrary = onOpenLibrary) }
+    }
+}
+
+@Composable
+private fun ProfileCard(
+    titleRes: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(titleRes),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun TasteCard(dashboard: ProfileDashboard, modifier: Modifier = Modifier) {
+    ProfileCard(titleRes = R.string.profile_taste_title, modifier = modifier) {
+        val dominant = dashboard.dominantGenre
+        if (dominant == null) {
+            Text(
+                text = stringResource(R.string.profile_dashboard_empty),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.profile_taste_dominant, dominant.name),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            val max = dashboard.genres.maxOf { it.count }.coerceAtLeast(1)
+            dashboard.genres.forEach { genre -> GenreBar(genre = genre, max = max) }
+        }
+    }
+}
+
+@Composable
+private fun GenreBar(genre: GenreTaste, max: Int, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(text = genre.name, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            Text(text = genre.count.toString(), style = MaterialTheme.typography.labelSmall)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surface),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(genre.count.toFloat() / max)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DepthCard(dashboard: ProfileDashboard, modifier: Modifier = Modifier) {
+    ProfileCard(titleRes = R.string.profile_depth_title, modifier = modifier) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Metric(value = String.format(Locale.US, "%.1f", dashboard.watchHours), labelRes = R.string.profile_hours)
+            Metric(value = dashboard.currentStreak.toString(), labelRes = R.string.profile_streak)
+            Metric(value = dashboard.longestStreak.toString(), labelRes = R.string.profile_longest_streak)
+        }
+        Text(
+            text = stringResource(
+                R.string.profile_month_summary,
+                dashboard.monthWatched.toString(),
+                dashboard.monthRated.toString(),
+            ),
+            style = MaterialTheme.typography.labelMedium,
+        )
+        Text(
+            text = stringResource(
+                R.string.profile_year_summary,
+                dashboard.yearWatched.toString(),
+                dashboard.yearRated.toString(),
+            ),
+            style = MaterialTheme.typography.labelMedium,
+        )
+        if (dashboard.topDirectors.isNotEmpty()) {
+            PeopleLine(titleRes = R.string.profile_top_directors, people = dashboard.topDirectors)
+        }
+        if (dashboard.topActors.isNotEmpty()) {
+            PeopleLine(titleRes = R.string.profile_top_actors, people = dashboard.topActors)
+        }
+    }
+}
+
+@Composable
+private fun Metric(value: String, @StringRes labelRes: Int, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun PeopleLine(titleRes: Int, people: List<PersonTaste>, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(titleRes),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = people.joinToString(" · ") { "${it.name} (${it.count})" },
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun AchievementsCard(
+    unlockedCount: Int,
+    onBadges: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ProfileCard(titleRes = R.string.profile_achievements_title, modifier = modifier) {
+        Text(
+            text = stringResource(
+                R.string.profile_badges_progress,
+                unlockedCount.toString(),
+                BadgesCatalog.all.size.toString(),
+            ),
+            style = MaterialTheme.typography.labelMedium,
+        )
+        Surface(
+            onClick = onBadges,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shape = RoundedCornerShape(50),
+        ) {
+            Text(
+                text = stringResource(R.string.profile_achievements_open),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HighlightRow(
+    @StringRes titleRes: Int,
+    media: List<MediaSummary>,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(titleRes),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(media, key = { "${it.mediaType}-${it.mediaId}" }) { item ->
+                TvMediaPosterCard(
+                    media = item,
+                    onClick = { onMediaClick(item) },
+                    modifier = Modifier.width(HIGHLIGHT_WIDTH),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickLinksCard(onOpenLibrary: () -> Unit, modifier: Modifier = Modifier) {
+    ProfileCard(titleRes = R.string.profile_quick_links, modifier = modifier) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickLink(labelRes = R.string.profile_quick_rated, onClick = onOpenLibrary, modifier = Modifier.weight(1f))
+            QuickLink(labelRes = R.string.profile_quick_watchlist, onClick = onOpenLibrary, modifier = Modifier.weight(1f))
+            QuickLink(labelRes = R.string.profile_quick_lists, onClick = onOpenLibrary, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun QuickLink(@StringRes labelRes: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+        )
     }
 }
 
@@ -225,8 +503,8 @@ private fun ProfileIdentity(
         Text(
             text = stringResource(
                 R.string.profile_badges_progress,
-                badgesUnlocked,
-                BadgesCatalog.all.size,
+                badgesUnlocked.toString(),
+                BadgesCatalog.all.size.toString(),
             ),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -521,20 +799,23 @@ private fun ProfileListRow(list: CustomList, onClick: () -> Unit, modifier: Modi
 }
 
 /** A custom-list item has no personal state, so it renders through the same card as a plain entry. */
-private fun LibraryItem.toEntry(): LibraryEntry = LibraryEntry(
-    mediaId = mediaId,
-    mediaType = mediaType,
-    title = title,
-    posterPath = posterPath,
-    backdropPath = null,
-    userRating = null,
-    review = null,
-    isLiked = false,
-    isInWatchlist = false,
-    isWatched = false,
-    watchedAt = null,
-    updatedAt = 0L,
-)
+private fun ListItem.toEntry(): LibraryEntry {
+    val summary = toSummary()
+    return LibraryEntry(
+        mediaId = summary?.mediaId ?: 0L,
+        mediaType = summary?.mediaType ?: itemType.raw,
+        title = title,
+        posterPath = effectiveImagePath,
+        backdropPath = null,
+        userRating = personalRating,
+        review = null,
+        isLiked = false,
+        isInWatchlist = false,
+        isWatched = false,
+        watchedAt = null,
+        updatedAt = 0L,
+    )
+}
 
 private fun columnsFor(width: Dp): Int = when {
     width < MEDIUM_WIDTH -> COLUMNS_COMPACT
@@ -543,6 +824,7 @@ private fun columnsFor(width: Dp): Int = when {
 }
 
 private val HEADER_HEIGHT = 132.dp
+private val HIGHLIGHT_WIDTH = 116.dp
 private val AVATAR_SIZE = 72.dp
 private val AVATAR_ICON = 36.dp
 private const val COVER_FADE = 0.55f

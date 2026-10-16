@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
+import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
@@ -42,6 +43,7 @@ class BrowseRemoteMediatorTest {
         browseDao = browseDao,
         remoteKeyDao = remoteKeyDao,
         transactionRunner = TransactionRunner { block -> block() },
+        ratingsRepository = FakeRatingsRepository(),
     )
 
     @Test
@@ -250,6 +252,9 @@ private class FakeTmdbApi : TmdbApi {
         language: String,
         appendToResponse: String,
     ): TmdbPersonResponse = TmdbPersonResponse(id = personId, name = "Person")
+
+    override suspend fun externalIds(kind: String, id: Long): TmdbExternalIdsDto =
+        TmdbExternalIdsDto(imdbId = null)
 
     override suspend fun details(
         kind: String,

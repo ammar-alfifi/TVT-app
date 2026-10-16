@@ -54,6 +54,9 @@ interface NotificationRepository {
 
     suspend fun markRead(id: Long)
 
+    /** Hides the row until [until] ("ذكّرني لاحقًا", MODIFICATIONS §7.4). */
+    suspend fun snooze(id: Long, until: Long)
+
     suspend fun markAllRead()
 
     suspend fun delete(id: Long)

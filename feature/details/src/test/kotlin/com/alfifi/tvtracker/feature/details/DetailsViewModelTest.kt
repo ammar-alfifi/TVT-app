@@ -4,21 +4,29 @@ import app.cash.turbine.test
 import com.alfifi.tvtracker.core.domain.model.AppNotification
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
+import com.alfifi.tvtracker.core.domain.model.ExternalIds
+import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.NotificationSettings
 import com.alfifi.tvtracker.core.domain.model.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
+import com.alfifi.tvtracker.core.domain.model.RatingSource
+import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
+import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
+import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -35,8 +43,10 @@ class DetailsViewModelTest {
 
     private val repository = FakeDetailsRepository()
     private val notifications = FakeNotificationRepository()
+    private val ratings = FakeRatingsRepository()
+    private val contentFilter = FakeContentFilterSettings()
 
-    private fun viewModel() = DetailsViewModel(repository, notifications)
+    private fun viewModel() = DetailsViewModel(repository, notifications, ratings, contentFilter)
 
     @Test
     fun `loads the cached details and clears loading`() = runTest(testDispatcher) {
@@ -135,6 +145,24 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun `the ratings matrix fills in every season in the background`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails().copy(
+            externalIds = ExternalIds(imdbId = "tt0903747"),
+        )
+        ratings.episodeRatingsBySeason = mapOf(
+            1 to mapOf(1 to RatingValue(value = 8.6, source = RatingSource.IMDB)),
+            2 to mapOf(1 to RatingValue(value = 9.2, source = RatingSource.IMDB)),
+        )
+
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        assertThat(ratings.requestedSeasons).containsAtLeast(1, 2)
+        assertThat(viewModel.uiState.value.episodeRatings).containsKey(1)
+        assertThat(viewModel.uiState.value.episodeRatings).containsKey(2)
+    }
+
+    @Test
     fun `episode progress is exposed for the header stats`() = runTest(testDispatcher) {
         repository.refreshResult = seriesDetails()
         repository.episodeStates.value = listOf(
@@ -206,7 +234,6 @@ class DetailsViewModelTest {
         videos = emptyList(),
         images = emptyList(),
         recommendations = emptyList(),
-        similar = emptyList(),
         providers = emptyList(),
         networks = emptyList(),
         fetchedAt = 1L,
@@ -355,6 +382,8 @@ private class FakeDetailsRepository : DetailsRepository {
     override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> = flowOf(false)
 
     override suspend fun setFavoritePerson(person: PersonSummary, favorite: Boolean) = Unit
+
+    override suspend fun parentsGuide(imdbId: String): ParentsGuide? = null
 }
 
 /** Minimal [NotificationRepository]: only the subscription surface the details screen reads. */
@@ -383,6 +412,7 @@ private class FakeNotificationRepository : NotificationRepository {
     override suspend fun updateSettings(settings: NotificationSettings) = unusedNotifications()
     override suspend fun checkNow(force: Boolean): List<AppNotification> = unusedNotifications()
     override suspend fun markRead(id: Long) = unusedNotifications()
+    override suspend fun snooze(id: Long, until: Long) = unusedNotifications()
     override suspend fun markAllRead() = unusedNotifications()
     override suspend fun delete(id: Long) = unusedNotifications()
     override suspend fun clearHistory() = unusedNotifications()
@@ -390,3 +420,35 @@ private class FakeNotificationRepository : NotificationRepository {
 }
 
 private fun unusedNotifications(): Nothing = error("not used by DetailsViewModelTest")
+
+private class FakeContentFilterSettings : ContentFilterSettings {
+    private val state = MutableStateFlow(true)
+    override val hideAdult: StateFlow<Boolean> = state
+    override suspend fun setHideAdult(value: Boolean) {
+        state.value = value
+    }
+}
+
+private class FakeRatingsRepository : RatingsRepository {
+
+    val requestedSeasons = mutableListOf<Int>()
+    var episodeRatingsBySeason: Map<Int, Map<Int, RatingValue>> = emptyMap()
+
+    override suspend fun enrichBrowse(label: String, items: List<MediaSummary>) = Unit
+    override suspend fun enrichLibrary(entries: List<LibraryEntry>) = Unit
+    override fun enrichBrowseInBackground(label: String, items: List<MediaSummary>) = Unit
+    override fun enrichLibraryInBackground(entries: List<LibraryEntry>) = Unit
+    override suspend fun rememberTitle(
+        mediaType: String,
+        mediaId: Long,
+        imdbId: String?,
+        rating: RatingValue?,
+    ) = Unit
+
+    override suspend fun imdbIdFor(mediaType: String, mediaId: Long): String? = null
+    override suspend fun ratingFor(imdbId: String, mediaType: String?): RatingValue? = null
+    override suspend fun episodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> {
+        requestedSeasons += season
+        return episodeRatingsBySeason[season].orEmpty()
+    }
+}

@@ -20,7 +20,7 @@ import org.junit.Test
 class DetailsMappersTest {
 
     @Test
-    fun `aggregates the rating, provider categories and watchmode links`() {
+    fun `aggregates the rating, provider categories and region justwatch link`() {
         val payload = CachedDetailsPayload(
             details = TmdbDetailsResponse(
                 id = 278,
@@ -33,13 +33,12 @@ class DetailsMappersTest {
             providers = TmdbTitleWatchProvidersResponse(
                 results = mapOf(
                     REGION_SA to TmdbRegionProvidersDto(
-                        link = "https://www.themoviedb.org/movie/278/watch?locale=SA",
+                        link = REGION_LINK,
                         flatrate = listOf(TmdbProviderDto(providerId = 8, providerName = "Netflix")),
                         rent = listOf(TmdbProviderDto(providerId = 2, providerName = "Apple TV")),
                     ),
                 ),
             ),
-            watchmodeLinks = mapOf("Netflix" to "https://www.netflix.com/title/278"),
             fetchedAt = 42L,
         )
 
@@ -53,9 +52,8 @@ class DetailsMappersTest {
         assertThat(details.imdbRating?.source).isEqualTo("mdblist")
         assertThat(details.providers.map { it.name to it.category })
             .containsExactly("Netflix" to "flatrate", "Apple TV" to "rent")
-        assertThat(details.providers.first { it.name == "Netflix" }.link)
-            .isEqualTo("https://www.netflix.com/title/278")
-        assertThat(details.providers.first { it.name == "Apple TV" }.link).isNull()
+        // Every offer shares the region's JustWatch page — never the title's own homepage.
+        assertThat(details.providers.map { it.link }).containsExactly(REGION_LINK, REGION_LINK)
         assertThat(details.fetchedAt).isEqualTo(42L)
     }
 
@@ -137,5 +135,6 @@ class DetailsMappersTest {
 
     private companion object {
         const val REGION_SA = "SA"
+        const val REGION_LINK = "https://www.themoviedb.org/movie/278/watch?locale=SA"
     }
 }

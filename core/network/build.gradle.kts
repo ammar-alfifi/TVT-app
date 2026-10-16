@@ -39,4 +39,6 @@ dependencies {
     releaseImplementation(libs.chucker.no.op)
 
     implementation(libs.timber)
+
+    testImplementation(project(":core:testing"))
 }
