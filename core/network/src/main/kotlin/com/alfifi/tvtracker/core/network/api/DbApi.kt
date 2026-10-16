@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.network.api
 
+import com.alfifi.tvtracker.core.network.model.DbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.DbTitleItem
 import com.alfifi.tvtracker.core.network.model.DbTitlesResponse
 import retrofit2.http.GET
@@ -10,10 +11,10 @@ import retrofit2.http.Query
  * The aggregated IMDb statistics store (`/api/db/v1`) on the unified proxy.
  *
  * It is the app's first rating source: a batched titles lookup (at most fifty ids per request) serves
- * browse/library enrichment, while the single-title lookup serves the details screen. Both carry the
- * score, the vote count, a confidence tier and `ttl` — the seconds after which the client must ask
- * again. A title the store has not scored yet returns `stats.imdb == null` with a `reason`, and a
- * value it could not refresh is flagged `stale`.
+ * browse/library enrichment, while the single-title lookup serves the details screen, and the season
+ * lookup serves per-episode ratings. All three carry the score, the vote count, a confidence tier and
+ * `ttl` — the seconds after which the client must ask again. A title the store has not scored yet
+ * returns `stats.imdb == null` with a `reason`, and a value it could not refresh is flagged `stale`.
  */
 interface DbApi {
 
@@ -26,4 +27,10 @@ interface DbApi {
         @Query("kind") kind: String?,
         @Query("aired") aired: String?,
     ): DbTitleItem
+
+    @GET("db/v1/season/{series}/{season}")
+    suspend fun season(
+        @Path("series") series: String,
+        @Path("season") season: Int,
+    ): DbSeasonResponse
 }

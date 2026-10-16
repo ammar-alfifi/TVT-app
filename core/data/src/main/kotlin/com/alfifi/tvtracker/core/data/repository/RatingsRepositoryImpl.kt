@@ -29,10 +29,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * IMDb-first ratings. The aggregated statistics store (`/api/db/v1`) is the first source for both
- * access patterns; the published shards and the rest of the chain below are its fallback.
+ * IMDb-first ratings. The aggregated statistics store (`/api/db/v1`) is the first source for every
+ * access pattern; the published shards and the rest of the chain below are its fallback.
  *
- * There are two source chains, chosen by access pattern (`docs/IMDB_RATINGS_SOURCES.md` §10):
+ * There are three source chains, chosen by access pattern (`docs/IMDB_RATINGS_SOURCES.md` §10):
  *  - bulk (browse/library): the stats store (batched, ≤50 ids) first, then shards — one request per
  *    shard covers thousands of ids and carries both the score and the vote count — then Cinemeta for
  *    whatever the shards missed, then the live proxy and finally OMDb.
@@ -40,6 +40,8 @@ import javax.inject.Singleton
  *    the folder wins on accuracy (bit-exact against the official dataset; Cinemeta drifts and carries
  *    no votes) while Cinemeta covers brand-new titles the folder has not published — then the live
  *    proxy, then OMDb.
+ *  - episodes (one season): the stats store's season endpoint first — it answers the whole season in
+ *    one request, already carrying IMDb scores and votes — then the legacy OMDb + shards + live chain.
  *
  * Everything is best-effort: a transient failure never wipes a rating we already hold, a failed or
  * missing stats-store answer simply hands the id to the chain above, and the TMDB score stays a
@@ -517,14 +519,61 @@ class RatingsRepositoryImpl @Inject constructor(
     /**
      * Per-episode IMDb ratings for one season.
      *
-     * Ratings come only from IMDb sources: the shards (keyed by the episode IMDb ids OMDb enumerates)
-     * and OMDb's own `imdbRating`, then the live proxy for the remainder.
+     * The stats store's season endpoint (`/api/db/v1/season`) is tried first: it answers the whole
+     * season in one request, already carrying IMDb scores and votes. Every episode the store scored
+     * becomes a cached row, and the published `ttl` — per episode, else the season-wide value — is
+     * honoured exactly like the batched titles path. An episode with `stats.imdb == null` is left
+     * unwritten (the store has not scored it yet). Any exception, an invalid answer or a season with
+     * no episodes drops through to [fetchLegacyEpisodeRatings] unchanged.
+     *
+     * The legacy chain: the shards (keyed by the episode IMDb ids OMDb enumerates) and OMDb's own
+     * `imdbRating`, then the live proxy for the remainder.
      *
      * Cinemeta's `videos[]` is deliberately not consulted here: its `rating` field is TheTVDB data —
      * often the literal `"0"` for a whole season, never IMDb — and an episode's IMDb id, the only key
      * the shards understand, can only come from OMDb. The Cinemeta DTO does not map that field at all.
      */
     private suspend fun fetchEpisodeRatings(
+        showImdbId: String,
+        season: Int,
+    ): List<EpisodeRatingEntity> =
+        fetchDbEpisodeRatings(showImdbId, season) ?: fetchLegacyEpisodeRatings(showImdbId, season)
+
+    /**
+     * The season endpoint of the stats store. A scored episode is written with the published `ttl`
+     * honoured via [dbFetchedAt] (per episode, else the season-wide value, else the app ceiling); an
+     * episode the store has not scored yet is skipped. `null` means the store could not answer — a
+     * failed or malformed request, an invalid series id, or a season with no episodes — and the caller
+     * runs the legacy chain.
+     */
+    private suspend fun fetchDbEpisodeRatings(
+        showImdbId: String,
+        season: Int,
+    ): List<EpisodeRatingEntity>? {
+        val response = if (TITLE_ID.matches(showImdbId)) {
+            runCatching { dbApi.season(showImdbId, season) }.getOrNull()
+        } else {
+            null
+        }
+        if (response == null || response.episodes.isEmpty()) return null
+        val now = clock.millis()
+        return response.episodes.mapNotNull { episode ->
+            val number = episode.episode ?: return@mapNotNull null
+            val imdb = episode.stats?.imdb ?: return@mapNotNull null
+            val rating = imdb.rating ?: return@mapNotNull null
+            EpisodeRatingEntity(
+                showImdbId = showImdbId,
+                season = season,
+                episode = number,
+                imdbId = episode.id,
+                rating = rating,
+                fetchedAt = dbFetchedAt(episode.ttl ?: response.ttl, now),
+            )
+        }
+    }
+
+    /** The legacy OMDb + shards + live-proxy chain, kept verbatim as the season store's fallback. */
+    private suspend fun fetchLegacyEpisodeRatings(
         showImdbId: String,
         season: Int,
     ): List<EpisodeRatingEntity> {

@@ -35,6 +35,39 @@ data class DbTitleItem(
     val provisional: Boolean? = null,
 )
 
+/**
+ * `/api/db/v1/season/{series}/{season}` — one whole season's episode ratings from the aggregated IMDb
+ * statistics store, in a single request. Every field is nullable/tolerant because the store evolves
+ * independently of the app and the converter runs with `ignoreUnknownKeys = true`. [ttl] is the
+ * season-wide fallback; each [DbEpisodeItem] may carry its own. The response is always served with
+ * `cache-control: no-store` (the store itself is the cache), so the client honours the published
+ * `ttl` instead of a long HTTP cache.
+ */
+@Serializable
+data class DbSeasonResponse(
+    val series: String? = null,
+    val season: Int? = null,
+    val count: Int? = null,
+    val live: Boolean? = null,
+    val ttl: Long? = null,
+    val episodes: List<DbEpisodeItem> = emptyList(),
+)
+
+/**
+ * One episode within a [DbSeasonResponse]. [episode] may be `0` for a special IMDb lists as such and
+ * is treated like any other number. `stats.imdb == null` means the store holds no score yet, so the
+ * episode must not be cached; [provisional] flags a value the store holds from a weaker source.
+ */
+@Serializable
+data class DbEpisodeItem(
+    val episode: Int? = null,
+    val id: String? = null,
+    val kind: String? = null,
+    val series: DbSeriesRef? = null,
+    val stats: DbStats? = null,
+    val ttl: Long? = null,
+)
+
 /** An episode's parent series + coordinates (`tt0903747:5:14` → series `tt0903747`, S5E14). */
 @Serializable
 data class DbSeriesRef(

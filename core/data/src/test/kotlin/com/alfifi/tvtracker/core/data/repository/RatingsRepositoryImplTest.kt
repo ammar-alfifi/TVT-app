@@ -16,7 +16,9 @@ import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.CinemetaMeta
 import com.alfifi.tvtracker.core.network.model.CinemetaResponse
 import com.alfifi.tvtracker.core.network.model.CinemetaVideoDto
+import com.alfifi.tvtracker.core.network.model.DbEpisodeItem
 import com.alfifi.tvtracker.core.network.model.DbImdbStats
+import com.alfifi.tvtracker.core.network.model.DbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.DbStats
 import com.alfifi.tvtracker.core.network.model.DbTitleItem
 import com.alfifi.tvtracker.core.network.model.DbTitlesResponse
@@ -386,6 +388,107 @@ class RatingsRepositoryImplTest {
     }
 
     @Test
+    fun `the season store is written to Room and outranks OMDb and the folder`() = runTest {
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/1"] = dbSeason(
+            episodes = listOf(
+                dbEpisode(episode = 1, id = "tt0000011", rating = 9.7, votes = 500),
+                dbEpisode(episode = 2, id = "tt0000012", rating = 8.4, votes = 100),
+            ),
+        )
+        // Both legacy sources disagree; the season store must win and neither may be consulted.
+        shardApi.shards["11"] = mapOf("tt0000011" to listOf(1.0, 1.0))
+        omdbApi.seasonResponse = OmdbSeasonResponse(
+            episodes = listOf(OmdbEpisodeDto(episode = 1, imdbId = "tt0000011", imdbRating = "2.0")),
+        )
+
+        val ratings = repository().episodeRatings(SHOW_ID, 1)
+
+        assertThat(ratings[1]?.value).isEqualTo(9.7)
+        assertThat(ratings[2]?.value).isEqualTo(8.4)
+        assertThat(ratingsDao.episodeRatings(SHOW_ID, 1).map { it.rating }).containsExactly(9.7, 8.4)
+        assertThat(dbApi.seasonCalls).isEqualTo(1)
+        assertThat(omdbApi.seasonCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun `a season store failure falls back to OMDb and the folder`() = runTest {
+        dbApi.fail = true
+        shardApi.shards["11"] = mapOf("tt0000011" to listOf(9.4, 100.0))
+        omdbApi.seasonResponse = OmdbSeasonResponse(
+            episodes = listOf(
+                OmdbEpisodeDto(episode = 1, imdbId = "tt0000011", imdbRating = "9.0"),
+                OmdbEpisodeDto(episode = 2, imdbId = "tt0000012", imdbRating = "8.0"),
+            ),
+        )
+
+        val ratings = repository().episodeRatings(SHOW_ID, 1)
+
+        assertThat(ratings[1]?.value).isEqualTo(9.4)
+        assertThat(ratings[2]?.value).isEqualTo(8.0)
+        assertThat(dbApi.seasonCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `an unscored season episode is never written and never falls back`() = runTest {
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/1"] = dbSeason(
+            episodes = listOf(
+                dbEpisode(episode = 1, id = "tt0000011", rating = 9.7),
+                dbEpisode(episode = 2, id = "tt0000012", rating = null),
+            ),
+        )
+        // If the store were bypassed for the unscored episode, OMDb would supply 8.0.
+        omdbApi.seasonResponse = OmdbSeasonResponse(
+            episodes = listOf(OmdbEpisodeDto(episode = 2, imdbId = "tt0000012", imdbRating = "8.0")),
+        )
+
+        val ratings = repository().episodeRatings(SHOW_ID, 1)
+
+        assertThat(ratings[1]?.value).isEqualTo(9.7)
+        assertThat(ratings).doesNotContainKey(2)
+        assertThat(ratingsDao.episodeRatings(SHOW_ID, 1).map { it.episode }).containsExactly(1)
+        assertThat(omdbApi.seasonCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun `a provisional season episode honours its short ttl`() = runTest {
+        val clock = MutableClock(NOW)
+        shardApi.versionError = true // fall back to "now − RATING_TTL" as the freshness threshold
+        val repository = repository(clock)
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/1"] = dbSeason(
+            episodes = listOf(dbEpisode(episode = 1, id = "tt0000011", rating = 7.0, ttl = 1800L)),
+        )
+
+        assertThat(repository.episodeRatings(SHOW_ID, 1)[1]?.value).isEqualTo(7.0)
+        assertThat(ratingsDao.episodeRatings(SHOW_ID, 1).single().fetchedAt)
+            .isEqualTo(NOW - RATING_TTL_MILLIS + 1_800_000L)
+        assertThat(dbApi.seasonCalls).isEqualTo(1)
+
+        clock.millis += 29L * 60 * 1000
+        assertThat(repository.episodeRatings(SHOW_ID, 1)[1]?.value).isEqualTo(7.0)
+        assertThat(dbApi.seasonCalls).isEqualTo(1) // still inside the ttl: served from the cache
+
+        clock.millis += 2L * 60 * 1000
+        repository.episodeRatings(SHOW_ID, 1)
+        assertThat(dbApi.seasonCalls).isEqualTo(2) // ttl elapsed: the store is asked again
+    }
+
+    @Test
+    fun `an episode numbered zero is treated like any other`() = runTest {
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/1"] = dbSeason(
+            episodes = listOf(dbEpisode(episode = 0, id = "tt0000010", rating = 6.5, votes = 10)),
+        )
+
+        val ratings = repository().episodeRatings(SHOW_ID, 1)
+
+        assertThat(ratings[0]?.value).isEqualTo(6.5)
+        assertThat(ratingsDao.episodeRatings(SHOW_ID, 1).single().episode).isEqualTo(0)
+    }
+
+    @Test
     fun `the Cinemeta video DTO never maps the TheTVDB rating field`() {
         val names = cinemetaVideoElementNames()
         assertThat(names).containsAtLeast("season", "episode", "tvdb_id")
@@ -461,6 +564,27 @@ class RatingsRepositoryImplTest {
         provisional = provisional,
     )
 
+    /** A stats-store season as `/api/db/v1/season/{series}/{season}` returns it. */
+    private fun dbSeason(
+        season: Int = 1,
+        ttl: Long? = null,
+        episodes: List<DbEpisodeItem>,
+    ) = DbSeasonResponse(series = SHOW_ID, season = season, ttl = ttl, episodes = episodes)
+
+    /** A season episode; `rating == null` reproduces the store's `stats.imdb == null`. */
+    private fun dbEpisode(
+        episode: Int,
+        id: String? = null,
+        rating: Double? = null,
+        votes: Int? = null,
+        ttl: Long? = null,
+    ) = DbEpisodeItem(
+        episode = episode,
+        id = id,
+        stats = DbStats(imdb = rating?.let { DbImdbStats(rating = it, votes = votes) }),
+        ttl = ttl,
+    )
+
     private data class BrowseUpdate(val rating: Double?, val source: String?)
 
     private class FakeRatingsDao : RatingsDao {
@@ -468,6 +592,7 @@ class RatingsRepositoryImplTest {
         val browseUpdates = mutableListOf<BrowseUpdate>()
         private val ratings = mutableMapOf<String, ImdbRatingEntity>()
         private val externalIds = mutableMapOf<String, ExternalIdEntity>()
+        private val episodeCache = mutableMapOf<Triple<String, Int, Int>, EpisodeRatingEntity>()
 
         /** Pre-populates the cache, as an earlier app version or the folder would have. */
         fun seed(entity: ImdbRatingEntity) {
@@ -491,9 +616,11 @@ class RatingsRepositoryImplTest {
         }
 
         override suspend fun episodeRatings(showImdbId: String, season: Int): List<EpisodeRatingEntity> =
-            emptyList()
+            episodeCache.values.filter { it.showImdbId == showImdbId && it.season == season }
 
-        override suspend fun putEpisodeRatings(entities: List<EpisodeRatingEntity>) = Unit
+        override suspend fun putEpisodeRatings(entities: List<EpisodeRatingEntity>) {
+            entities.forEach { episodeCache[Triple(it.showImdbId, it.season, it.episode)] = it }
+        }
 
         override suspend fun updateBrowseRating(
             label: String,
@@ -564,8 +691,12 @@ class RatingsRepositoryImplTest {
     private class StubOmdbApi : OmdbApi {
         var seasonResponse = OmdbSeasonResponse()
         var titleResponse = OmdbTitleResponse()
+        var seasonCalls = 0
 
-        override suspend fun season(imdbId: String, season: Int): OmdbSeasonResponse = seasonResponse
+        override suspend fun season(imdbId: String, season: Int): OmdbSeasonResponse {
+            seasonCalls++
+            return seasonResponse
+        }
 
         override suspend fun title(imdbId: String): OmdbTitleResponse = titleResponse
     }
@@ -577,9 +708,11 @@ class RatingsRepositoryImplTest {
     private class StubDbApi : DbApi {
         var fail = true
         val ratings = mutableMapOf<String, DbTitleItem>()
+        val seasons = mutableMapOf<String, DbSeasonResponse>()
         val batches = mutableListOf<List<String>>()
         var titlesCalls = 0
         var titleCalls = 0
+        var seasonCalls = 0
 
         override suspend fun titles(ids: String): DbTitlesResponse {
             titlesCalls++
@@ -595,6 +728,13 @@ class RatingsRepositoryImplTest {
             if (fail) error("stats store down")
             return ratings[id]
                 ?: DbTitleItem(id = id, stats = DbStats(imdb = null), reason = "unavailable")
+        }
+
+        override suspend fun season(series: String, season: Int): DbSeasonResponse {
+            seasonCalls++
+            if (fail) error("stats store down")
+            return seasons["$series/$season"]
+                ?: DbSeasonResponse(series = series, season = season, episodes = emptyList())
         }
     }
 
