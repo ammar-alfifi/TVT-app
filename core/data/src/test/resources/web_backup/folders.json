@@ -1,0 +1,8 @@
+{
+  "customTabs": "[{\"id\":\"root\",\"type\":\"folder\",\"tabName\":\"الجذر\",\"createdAt\":1758100000000},{\"id\":\"child\",\"type\":\"folder\",\"tabName\":\"داخل الجذر\",\"parentId\":\"root\",\"createdAt\":1758100100000},{\"id\":\"anime\",\"type\":\"list\",\"tabName\":\"أنمي\",\"parentId\":\"child\",\"viewType\":\"grid\",\"contentType\":\"tv\",\"details\":{\"title\":true,\"poster\":true,\"still\":true,\"adult\":true},\"createdAt\":1758100200000},{\"id\":\"empty-list\",\"type\":\"list\",\"tabName\":\"\",\"viewType\":\"cards\",\"createdAt\":1758100300000}]",
+  "customTabItems_anime": "[\"tv:1429\",\"tv:95479\",\"tv:1429:s1\",\"tv:1429:s1:e1\"]",
+  "customTabItems_empty-list": "[]",
+  "personalRating_anime_tv:1429": "{\"rating\":9.5,\"reviewed\":false,\"liked\":true,\"review\":\"\",\"watchedDate\":1758100400000}",
+  "listPoster_anime_tv:1429": "https://image.tmdb.org/t/p/w500/aot.jpg",
+  "personalRatingScale": "10"
+}

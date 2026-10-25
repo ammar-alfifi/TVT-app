@@ -47,8 +47,8 @@
 | 4 | الفهرس | مستند `index.json` بعنوان `CLOUD_INDEX`، مثبّت، خريطة `username → "الأحدث,السابق"` مع حذف الأقدم عند التدوير | `271-305` |
 | 5 | الدخول | يتطلب `syncCode`؛ التحقق عبر `forwardMessage`؛ مقارنة `_profile.passwordHash`؛ ثم استعادة كاملة | `526-579` |
 | 6 | استرداد الكود | `checkUsername` + `recoverSyncCode` عند `notFound` | `194-241`, `336-346` |
-| 7 | حمولة النسخة | كل مفاتيح `localStorage` ناقص قائمة الاستبعاد + `_profile{username,passwordHash,profileImage,updatedAt}` | `626-681` |
-| 8 | الاستبعاد | `*_details_`, `series_summary_`, `omdb*`, `cached_`, `search_results_`, `telegram_sync_code`, `cloud_*`, `profile_last_*`, `badges_last_check`, `find_imdb_`, `google_*`, `gd_*` | `626-648` |
+| 7 | حمولة النسخة | كل مفاتيح `localStorage` ناقص قائمة الاستبعاد — بما فيها `cloud_*` — ثم `_profile{username,passwordHash,profileImage,updatedAt}` | `626-681` |
+| 8 | الاستبعاد | `*_details_`, `series_summary_`, `omdb*`, `cached_`, `search_results_`, `telegram_sync_code`, `profile_data_changed`, `profile_last_*`, `find_imdb_`, `google_*`, `gd_*`, `badges_last_check`؛ المطابقة `startsWith` **أو** `includes` | `626-648` |
 | 9 | بوابات الحفظ | رفض الحمولة < 50 حرفًا، ورفض الحمولة بلا مفاتيح غير إعدادات، و`isBackupInProgress` | `609-621`, `660-690` |
 | 10 | الاستعادة | `forwardMessage` → `getFile` → تنزيل `telegram-file/` → تطبيق كل المفاتيح عدا `_profile` و`telegram_sync_code` → حذف الرسالة المؤقتة | `740-796` |
 | 11 | debounce | **5 ثوانٍ** من الهدوء، مع إعادة جدولة إن كان حفظ جارٍ، وحجب كامل أثناء `restoreLockUntil` | `90-113` |
@@ -60,31 +60,6 @@
 ---
 
 ## 3) المراحل
-
-### M0 — خط الأساس (قبل أي ميزة)
-
-**الهدف:** نقطة استرجاع وقياس حقيقي، كي لا تُبنى المزامنة فوق شجرة غير محفوظة.
-
-- التزام كل العمل الحالي (279 مدخلًا) بعد نجاح البناء، بما فيه حذف `BUILD_PLAN.md` والوثائق القديمة.
-- تشغيل: `detekt` · `testDebugUnitTest` · `assembleDebug` وتثبيت النتائج (عدد الاختبارات، حجم APK) في رسالة الالتزام.
-- تصحيح مراجع README إلى هذه الوثيقة، وحذف الإحالات إلى ملفات غير موجودة.
-
-**القبول:** CI أخضر على الالتزام · `git status` نظيف · رقم حجم APK وعدد الاختبارات مسجّلان في `git log`.
-
----
-
-### M1 — عقد الحمولة: fixtures ثم كودك
-
-**الهدف:** تثبيت الصيغة قبل كتابة أي نقل، فلا تُكتشف الأخطاء بعد استعادة مستخدم حقيقية.
-
-- `core/testing/fixtures/web_backup/`: نسخة ويب حقيقية (`full.json`) + `register_init.json` + `legacy_lists.json` (قوائم بلا UUID) + `empty.json` + `folders.json` + `settings_only.json`.
-- ترقية `core/data/.../webimport/` إلى `WebKeyCodec` ثنائي الاتجاه يغطي **كل** مفاتيح الملحق: القوائم والمجلدات والعناصر · `personalRating_*` · المفاتيح المسطّحة · الحلقات وتقييماتها · `favorite_people` · `notification_subscriptions` · `notification_history` · الشارات · مفاتيح الإعدادات · `_profile`.
-- اختبارات: round-trip لكل fixture · idempotence (كتابة→قراءة→كتابة تعطي نفس الحمولة) · مطابقة قائمة الاستبعاد مع `database.js:626-648` كثابت موثّق بالسطر.
-- قاعدة التقييم: تُكتب `personalRatingScale` كما هي في الجلسة، لا تُثبَّت `"10"` بلا قرار (§4-3).
-
-**القبول:** `./gradlew :core:data:testDebugUnitTest` أخضر · حمولة أنتجها الكود تُستعاد في الويب يدويًا (دليل في رسالة الالتزام).
-
----
 
 ### M2 — النقل: `core/sync`
 

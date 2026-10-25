@@ -1,25 +1,16 @@
 package com.alfifi.tvtracker.core.data.webimport
 
 import com.alfifi.tvtracker.core.data.mapper.ListFieldsCodec
-import java.time.Instant
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.time.Instant
 
 /**
- * Writes the app's lists back into the web's own storage shape — the reverse of [WebBackupReader].
+ * A list as the app stores it, on its way back to the web.
  *
- * The output is a `backup.json`-shaped object: a flat map of `localStorage` key → string value, so
- * the web's restore path accepts it without any conversion. Three details make the trip lossless:
- *
- * - **Identity.** A list/folder keeps its `sourceId` when it came from the web, so restoring this
- *   payload updates the same rows instead of duplicating them.
- * - **Scale.** `personalRatingScale` is always written as `"10"`, the app's single scale.
- * - **Posters.** Only a poster that originally came from the web (`customImageSource`) is written
- *   back; a picture picked inside the app has no web value to restore, and inventing one would
- *   corrupt the web's storage.
+ * [sourceId] is preserved so a restore updates the same list instead of duplicating it.
  */
 internal data class WebListRow(
     val id: Long,
@@ -86,22 +77,29 @@ internal data class WebSubscriptionRow(
     val createdAt: Long,
 )
 
+/**
+ * Writes the app's lists back into the web's own storage shape — the reverse of [WebBackupReader].
+ *
+ * The output is a `backup.json`-shaped object: a flat map of `localStorage` key → string value, so
+ * the web's restore path accepts it without any conversion. Three details make the trip lossless:
+ *
+ * - **Identity.** A list/folder keeps its `sourceId` when it came from the web, so restoring this
+ *   payload updates the same rows instead of duplicating them.
+ * - **Scale.** `personalRatingScale` is written from the caller — the app stores 10, but a payload
+ *   being relayed keeps the scale it arrived with.
+ * - **Posters.** Only a poster that originally came from the web (`customImageSource`) is written
+ *   back; a picture picked inside the app has no web value to restore, and inventing one would
+ *   corrupt the web's storage.
+ */
 internal object WebBackupWriter {
 
-    private val json = Json { isLenient = true }
-
-    private const val KEY_TABS = "customTabs"
-    private const val KEY_ITEMS_PREFIX = "customTabItems_"
-    private const val KEY_PERSONAL_PREFIX = "personalRating_"
-    private const val KEY_RATING_SCALE = "personalRatingScale"
-    private const val KEY_LIST_POSTER = "listPoster_"
-    private const val KEY_LIST_SECONDARY = "listSecondaryPoster_"
-    private const val KEY_FAVORITE_PEOPLE = "favorite_people"
-    private const val KEY_SUBSCRIPTIONS = "notification_subscriptions"
+    /** The declared default of the app's single rating scale (`docs/PLAN.md` §4-3 defers the UI). */
+    const val DEFAULT_RATING_SCALE: Int = 10
 
     /**
      * @param items the items of [lists] only; anything else is ignored.
      * @param titles the personal library, written as the flat keys the details pages own.
+     * @param raw keys the caller decoded but does not model; written back untouched.
      */
     fun write(
         folders: List<WebFolderRow>,
@@ -110,69 +108,87 @@ internal object WebBackupWriter {
         titles: List<WebTitleRow> = emptyList(),
         favoritePeople: List<WebFavoritePersonRow> = emptyList(),
         subscriptions: List<WebSubscriptionRow> = emptyList(),
+        ratingScale: Int = DEFAULT_RATING_SCALE,
+        raw: Map<String, JsonElement> = emptyMap(),
     ): String {
         val folderIds = folders.associate { folder -> folder.id to webId(folder.sourceId, folder.id) }
         val listIds = lists.associate { list -> list.id to webId(list.sourceId, list.id) }
 
         val tabs = buildList {
             folders.sortedBy { it.sortOrder }.forEach { folder ->
-                add(
-                    buildJsonObject {
-                        put("id", folderIds.getValue(folder.id))
-                        put("type", "folder")
-                        put("tabName", folder.name)
-                        folder.parentId?.let { parent -> folderIds[parent]?.let { put("parentId", it) } }
-                        put("createdAt", folder.createdAt)
-                    },
-                )
+                add(folderTab(folder, folderIds.getValue(folder.id), folderIds))
             }
             lists.sortedBy { it.sortOrder }.forEach { list ->
-                add(
-                    buildJsonObject {
-                        put("id", listIds.getValue(list.id))
-                        put("type", "list")
-                        put("tabName", list.name)
-                        list.folderId?.let { parent -> folderIds[parent]?.let { put("parentId", it) } }
-                        put("viewType", list.viewMode)
-                        list.contentType?.let { put("contentType", it) }
-                        put("details", webDetails(list.fieldsConfig))
-                        put("createdAt", list.createdAt)
-                    },
-                )
+                add(listTab(list, listIds.getValue(list.id), folderIds))
             }
         }
 
         val payload = buildMap {
-            put(KEY_TABS, tabs.toString())
-            put(KEY_RATING_SCALE, "10")
-            lists.forEach { list ->
-                val id = listIds.getValue(list.id)
-                val listItems = items.filter { it.listId == list.id }.sortedBy { it.position }
-                put(KEY_ITEMS_PREFIX + id, listItems.map { it.itemKey }.toJsonArray())
-                listItems.forEach { item ->
-                    personalObject(item)?.let { personal ->
-                        put("$KEY_PERSONAL_PREFIX${id}_${item.itemKey}", personal.toString())
-                    }
-                    item.customImageSource?.let { source ->
-                        put("$KEY_LIST_POSTER${id}_${item.itemKey}", source)
-                    }
-                    item.secondaryImageSource?.let { source ->
-                        put("$KEY_LIST_SECONDARY${id}_${item.itemKey}", source)
-                    }
-                }
-            }
+            put(WebPayloadRules.KEY_TABS, tabs.toString())
+            put(WebPayloadRules.KEY_INDEX_SCALE, ratingScale.toString())
+            lists.forEach { list -> writeListEntries(list, listIds.getValue(list.id), items, this) }
             titles.forEach { title -> writeTitle(title, this) }
             if (favoritePeople.isNotEmpty()) {
-                put(KEY_FAVORITE_PEOPLE, favoritePeopleJson(favoritePeople).toString())
+                put(WebPayloadRules.KEY_FAVORITE_PEOPLE, WebWire.favoritePeopleJson(favoritePeople).toString())
             }
             if (subscriptions.isNotEmpty()) {
-                put(KEY_SUBSCRIPTIONS, subscriptionsJson(subscriptions).toString())
+                put(WebPayloadRules.KEY_SUBSCRIPTIONS, subscriptionsJson(subscriptions).toString())
             }
         }
 
         return buildJsonObject {
+            raw.forEach { (key, value) -> if (!WebPayloadRules.isModelled(key)) put(key, value) }
             payload.forEach { (key, value) -> put(key, value) }
         }.toString()
+    }
+
+    private fun folderTab(
+        folder: WebFolderRow,
+        id: String,
+        folderIds: Map<Long, String>,
+    ): JsonObject = buildJsonObject {
+        put("id", id)
+        put("type", "folder")
+        put("tabName", folder.name)
+        folder.parentId?.let { parent -> folderIds[parent]?.let { put("parentId", it) } }
+        put("createdAt", folder.createdAt)
+    }
+
+    private fun listTab(
+        list: WebListRow,
+        id: String,
+        folderIds: Map<Long, String>,
+    ): JsonObject = buildJsonObject {
+        put("id", id)
+        put("type", "list")
+        put("tabName", list.name)
+        list.folderId?.let { parent -> folderIds[parent]?.let { put("parentId", it) } }
+        put("viewType", list.viewMode)
+        list.contentType?.let { put("contentType", it) }
+        put("details", webDetails(list.fieldsConfig))
+        put("createdAt", list.createdAt)
+    }
+
+    /** `customTabItems_<id>`, the per-item personal state and the two web poster keys. */
+    private fun writeListEntries(
+        list: WebListRow,
+        id: String,
+        items: List<WebItemRow>,
+        target: MutableMap<String, String>,
+    ) {
+        val listItems = items.filter { it.listId == list.id }.sortedBy { it.position }
+        target[WebPayloadRules.KEY_ITEMS_PREFIX + id] = WebWire.arrayOfStrings(listItems.map { it.itemKey })
+        listItems.forEach { item ->
+            personalObject(item)?.let { personal ->
+                target["${WebPayloadRules.KEY_PERSONAL_PREFIX}${id}_${item.itemKey}"] = personal.toString()
+            }
+            item.customImageSource?.let { source ->
+                target["listPoster_${id}_${item.itemKey}"] = source
+            }
+            item.secondaryImageSource?.let { source ->
+                target["listSecondaryPoster_${id}_${item.itemKey}"] = source
+            }
+        }
     }
 
     /**
@@ -184,7 +200,7 @@ internal object WebBackupWriter {
         val series = title.mediaType == "tv"
         fun flat(base: String) = if (series) "${base}_tv_${title.mediaId}" else "${base}_${title.mediaId}"
 
-        title.userRating?.takeIf { it > 0.0 }?.let { target[flat("rating")] = formatRating(it) }
+        title.userRating?.takeIf { it > 0.0 }?.let { target[flat("rating")] = WebWire.formatRating(it) }
         if (title.isLiked) target[flat("like")] = "true"
         title.review?.takeIf { it.isNotBlank() }?.let { target[flat("review")] = it }
         if (title.isWatched) {
@@ -197,41 +213,23 @@ internal object WebBackupWriter {
         }
     }
 
-    /** `9.0` → `"9"`, `8.5` → `"8.5"`: the web's own input holds plain numbers, not `9.0`. */
-    private fun formatRating(value: Double): String =
-        if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
-
-    private fun favoritePeopleJson(people: List<WebFavoritePersonRow>): JsonArray = JsonArray(
-        people.map { person ->
-            buildJsonObject {
-                put("id", person.personId)
-                put("name", person.name)
-                person.profilePath?.let { put("profile_path", it) }
-                put("last_checked_work_ids", parseWorkIds(person.lastCheckedWorkIds))
-            }
-        },
-    )
-
-    private fun parseWorkIds(raw: String): JsonArray =
-        runCatching { json.parseToJsonElement(raw) as? JsonArray }.getOrNull() ?: JsonArray(emptyList())
-
     private fun subscriptionsJson(subscriptions: List<WebSubscriptionRow>): JsonObject =
         buildJsonObject {
             subscriptions.forEach { subscription ->
                 put(
                     "${subscription.mediaType}_${subscription.mediaId}",
-                    buildJsonObject {
-                        put("id", subscription.mediaId.toString())
-                        put("name", subscription.title)
-                        put("type", subscription.mediaType)
-                        subscription.posterPath?.let { put("poster_path", it) }
-                        subscription.lastKnownSeason?.let { put("last_known_season", it) }
-                        subscription.lastKnownEpisode?.let { put("last_known_episode", it) }
-                        subscription.lastAnnouncedSeason?.let { put("last_announced_season", it) }
-                        put("subscribed_at", Instant.ofEpochMilli(subscription.createdAt).toString())
-                        put("notify_new_season", subscription.notifyNewSeason)
-                        put("notify_new_episodes", subscription.notifyNewEpisodes)
-                    },
+                    WebWire.subscriptionJson(
+                        mediaId = subscription.mediaId,
+                        mediaType = subscription.mediaType,
+                        title = subscription.title,
+                        posterPath = subscription.posterPath,
+                        lastKnownSeason = subscription.lastKnownSeason,
+                        lastKnownEpisode = subscription.lastKnownEpisode,
+                        lastAnnouncedSeason = subscription.lastAnnouncedSeason,
+                        subscribedAt = Instant.ofEpochMilli(subscription.createdAt).toString(),
+                        notifyNewSeason = subscription.notifyNewSeason,
+                        notifyNewEpisodes = subscription.notifyNewEpisodes,
+                    ),
                 )
             }
         }
@@ -249,23 +247,14 @@ internal object WebBackupWriter {
         val hasState = item.personalRating != null || item.isLiked || item.review != null ||
             item.watchedDate != null || item.reviewed
         if (!hasState) return null
-        return buildJsonObject {
-            put("rating", item.personalRating ?: 0.0)
-            put("reviewed", item.reviewed)
-            put("liked", item.isLiked)
-            put("review", item.review.orEmpty())
-            if (item.watchedDate == null) {
-                put("watchedDate", kotlinx.serialization.json.JsonNull)
-            } else {
-                put("watchedDate", item.watchedDate)
-            }
-        }
+        return WebWire.personalJson(
+            rating = item.personalRating,
+            reviewed = item.reviewed,
+            liked = item.isLiked,
+            review = item.review,
+            watchedDate = item.watchedDate,
+        )
     }
-
-    private fun List<String>.toJsonArray(): String =
-        joinToString(prefix = "[", postfix = "]") { key ->
-            "\"" + key.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-        }
 
     /** A web id when the row has one, otherwise a stable app-scoped id the web can hold. */
     private fun webId(sourceId: String?, id: Long): String = sourceId ?: "app-$id"

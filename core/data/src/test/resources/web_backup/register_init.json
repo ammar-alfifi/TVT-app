@@ -1,0 +1,9 @@
+{
+  "_init": true,
+  "_profile": {
+    "username": "newuser",
+    "passwordHash": "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+    "createdAt": "2026-10-25T10:00:00.000Z"
+  },
+  "timestamp": "2026-10-25T10:00:00.000Z"
+}

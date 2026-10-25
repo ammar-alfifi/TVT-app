@@ -1,0 +1,8 @@
+{
+  "customTabs": "[{\"tabName\":\"قديمة\",\"viewType\":\"cards\",\"contentType\":\"movie\"},{\"tabName\":\"أقدم\",\"viewType\":\"list\"}]",
+  "customTabItems_0": "[\"movie:603\",\"movie:27205\"]",
+  "customTabItems_1": "[\"tv:1396\"]",
+  "personalRating_0_movie:603": "{\"rating\":7,\"reviewed\":false,\"liked\":false,\"review\":\"\",\"watchedDate\":null}",
+  "personalRatingScale": "5",
+  "theme": "light"
+}

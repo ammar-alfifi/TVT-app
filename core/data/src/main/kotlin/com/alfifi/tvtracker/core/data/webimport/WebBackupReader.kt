@@ -4,6 +4,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -117,7 +118,14 @@ internal data class WebBackup(
     val favoritePeople: List<WebFavoritePerson>,
     val subscriptions: List<WebSubscription>,
     val ratingScale: Int,
-    val warnings: List<String>,
+    /**
+     * Every payload key the codec does not model — settings, badges, notification history,
+     * `_profile`, and keys a future web version adds — kept as the exact JSON element that arrived.
+     * Writing them back untouched is what makes a restore→backup cycle lossless without teaching
+     * this app the meaning of each key.
+     */
+    val raw: Map<String, JsonElement> = emptyMap(),
+    val warnings: List<String> = emptyList(),
 ) {
     val itemCount: Int get() = lists.sumOf { it.itemKeys.size }
 
@@ -246,6 +254,11 @@ internal object WebBackupReader {
 
         val lists = mutableListOf<WebListRecord>()
         val folders = mutableListOf<WebFolderRecord>()
+        // A list written before the web introduced UUIDs is addressed by its position, in the tab
+        // array *and* in its personal keys (`js/list.js:1419-1424`), so both spellings must resolve.
+        val legacyIndexes = tabs.mapIndexedNotNull { index, tab ->
+            if (tab.id == null) index.toString() else null
+        }.toSet()
         tabs.forEachIndexed { index, tab ->
             // The web's own migration: an entry without a UUID is addressed by its position.
             val sourceId = tab.id ?: "legacy-$index"
@@ -271,7 +284,7 @@ internal object WebBackupReader {
             )
         }
 
-        val personal = parsePersonalKeys(values, warnings)
+        val personal = parsePersonalKeys(values, warnings, legacyIndexes)
         return WebBackup(
             lists = lists,
             folders = folders,
@@ -282,6 +295,7 @@ internal object WebBackupReader {
             favoritePeople = parseFavoritePeople(values[KEY_FAVORITE_PEOPLE]),
             subscriptions = parseSubscriptions(values[KEY_SUBSCRIPTIONS]),
             ratingScale = values[KEY_RATING_SCALE]?.toIntOrNull() ?: 5,
+            raw = root.filterKeys { key -> !WebPayloadRules.isModelled(key) },
             warnings = warnings,
         )
     }
@@ -373,6 +387,7 @@ internal object WebBackupReader {
     private fun parsePersonalKeys(
         values: Map<String, String>,
         warnings: MutableList<String>,
+        legacyIndexes: Set<String> = emptySet(),
     ): Pair<Map<String, WebPersonalRecord>, Map<String, WebPersonalRecord>> {
         val scoped = mutableMapOf<String, WebPersonalRecord>()
         val global = mutableMapOf<String, WebPersonalRecord>()
@@ -391,7 +406,12 @@ internal object WebBackupReader {
                 candidateList != "shared" &&
                 parseListItemKey(candidateKey) != null
             if (isScoped) {
-                scoped["$candidateList|$candidateKey"] = record
+                val listId = if (candidateList != null && candidateList in legacyIndexes) {
+                    "legacy-$candidateList"
+                } else {
+                    candidateList.orEmpty()
+                }
+                scoped["$listId|$candidateKey"] = record
             } else if (parseListItemKey(remainder) != null) {
                 global[remainder] = record
             }
