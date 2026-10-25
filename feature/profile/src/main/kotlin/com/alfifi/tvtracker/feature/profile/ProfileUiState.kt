@@ -20,6 +20,8 @@ data class ProfileUiState(
     val dashboard: ProfileDashboard = ProfileDashboard(),
     /** True once the dashboard flow has emitted — keeps "no taste yet" from flashing on cold start. */
     val dashboardLoaded: Boolean = false,
+    /** The linked Telegram account, or null when the user keeps everything on the device. */
+    val cloudUsername: String? = null,
 ) {
 
     val points: Int get() = BadgesCatalog.pointsOf(badges.map { it.badgeId })

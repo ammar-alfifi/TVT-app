@@ -112,4 +112,7 @@
     <string name="shared_invalid">الرابط غير صالح أو تالف.</string>
     <string name="shared_badges_title">الشارات المفتوحة</string>
     <string name="shared_no_badges">لا شارات بعد.</string>
+    <string name="profile_cloud_title">الحساب السحابي</string>
+    <string name="profile_cloud_linked">مرتبط باسم %1$s</string>
+    <string name="profile_cloud_unlinked">غير مرتبط — احفظ نسخة على تيليغرام</string>
 </resources>

@@ -19,11 +19,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
@@ -36,6 +40,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -98,12 +103,23 @@ internal fun ProfileScreen(
     onBadges: () -> Unit,
     onShare: () -> Unit,
     onOpenLibrary: (ProfileLibrarySection) -> Unit,
+    onOpenCloud: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val level = remember(state.badges) { state.level }
     val points = remember(state.badges) { state.points }
     val unlockedCount = remember(state.badges) { state.unlockedCount }
     val badgeTotal = remember(state.badges) { state.badgeTotal }
+    val actions = remember(onMediaClick, onEdit, onBadges, onShare, onOpenLibrary, onOpenCloud) {
+        ProfileActions(
+            onMediaClick = onMediaClick,
+            onEdit = onEdit,
+            onBadges = onBadges,
+            onShare = onShare,
+            onOpenLibrary = onOpenLibrary,
+            onOpenCloud = onOpenCloud,
+        )
+    }
 
     Scaffold(
         modifier = modifier,
@@ -116,68 +132,160 @@ internal fun ProfileScreen(
             contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(26.dp),
         ) {
-            item(key = "identity") {
-                ProfileTopBar(
-                    profile = state.profile,
-                    level = level,
-                    points = points,
-                    onEdit = onEdit,
-                    onShare = onShare,
+            identityItems(
+                state = state,
+                sections = sections,
+                level = level,
+                points = points,
+                actions = actions,
+            )
+            collectionItems(
+                state = state,
+                sections = sections,
+                unlockedCount = unlockedCount,
+                badgeTotal = badgeTotal,
+                actions = actions,
+            )
+        }
+    }
+}
+
+/** The callbacks the profile sections share; bundling them keeps every helper short. */
+private class ProfileActions(
+    val onMediaClick: (MediaSummary) -> Unit,
+    val onEdit: () -> Unit,
+    val onBadges: () -> Unit,
+    val onShare: () -> Unit,
+    val onOpenLibrary: (ProfileLibrarySection) -> Unit,
+    val onOpenCloud: () -> Unit,
+)
+
+private fun LazyListScope.identityItems(
+    state: ProfileUiState,
+    sections: ProfileSections,
+    level: ProfileLevel,
+    points: Int,
+    actions: ProfileActions,
+) {
+    item(key = "identity") {
+        ProfileTopBar(
+            profile = state.profile,
+            level = level,
+            points = points,
+            onEdit = actions.onEdit,
+            onShare = actions.onShare,
+        )
+    }
+    item(key = "stats") {
+        ProfileStatsCard(state = state, modifier = Modifier.padding(horizontal = 20.dp))
+    }
+    item(key = "cloud") {
+        CloudAccountCard(
+            username = state.cloudUsername,
+            onClick = actions.onOpenCloud,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+    }
+    item(key = "favorites") {
+        FavoritesSection(
+            sections = sections,
+            onMediaClick = actions.onMediaClick,
+            onOpenLibrary = { actions.onOpenLibrary(ProfileLibrarySection.WATCHED) },
+        )
+    }
+    item(key = "screen-time") {
+        ScreenTimeSection(state = state)
+    }
+}
+
+private fun LazyListScope.collectionItems(
+    state: ProfileUiState,
+    sections: ProfileSections,
+    unlockedCount: Int,
+    badgeTotal: Int,
+    actions: ProfileActions,
+) {
+    item(key = "history") {
+        HistorySection(
+            sections = sections,
+            onMediaClick = actions.onMediaClick,
+            onOpenLibrary = { actions.onOpenLibrary(ProfileLibrarySection.LOG) },
+        )
+    }
+    item(key = "activity") {
+        ActivitySection(
+            sections = sections,
+            onMediaClick = actions.onMediaClick,
+            onOpenLibrary = { actions.onOpenLibrary(ProfileLibrarySection.RATED) },
+        )
+    }
+    item(key = "progress") {
+        ProgressSection(
+            sections = sections,
+            onMediaClick = actions.onMediaClick,
+            onOpenLibrary = { actions.onOpenLibrary(ProfileLibrarySection.WATCHED) },
+        )
+    }
+    item(key = "library") {
+        LibrarySection(
+            state = state,
+            sections = sections,
+            onMediaClick = actions.onMediaClick,
+            onOpenLibrary = { actions.onOpenLibrary(ProfileLibrarySection.WATCHLIST) },
+        )
+    }
+    item(key = "achievements") {
+        AchievementsSection(
+            state = state,
+            unlockedCount = unlockedCount,
+            badgeTotal = badgeTotal,
+            onBadges = actions.onBadges,
+        )
+    }
+}
+
+/**
+ * The single entry point to the cloud account. It states whether an account is linked, because a
+ * user who never opened the screen otherwise has no way to know their lists only live on the phone.
+ */
+@Composable
+private fun CloudAccountCard(
+    username: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = if (username == null) Icons.Filled.CloudOff else Icons.Filled.CloudDone,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.profile_cloud_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = username?.let { name -> stringResource(R.string.profile_cloud_linked, name) }
+                        ?: stringResource(R.string.profile_cloud_unlinked),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            item(key = "stats") {
-                ProfileStatsCard(
-                    state = state,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
-            }
-            item(key = "favorites") {
-                FavoritesSection(
-                    sections = sections,
-                    onMediaClick = onMediaClick,
-                    onOpenLibrary = { onOpenLibrary(ProfileLibrarySection.WATCHED) },
-                )
-            }
-            item(key = "screen-time") {
-                ScreenTimeSection(state = state)
-            }
-            item(key = "history") {
-                HistorySection(
-                    sections = sections,
-                    onMediaClick = onMediaClick,
-                    onOpenLibrary = { onOpenLibrary(ProfileLibrarySection.LOG) },
-                )
-            }
-            item(key = "activity") {
-                ActivitySection(
-                    sections = sections,
-                    onMediaClick = onMediaClick,
-                    onOpenLibrary = { onOpenLibrary(ProfileLibrarySection.RATED) },
-                )
-            }
-            item(key = "progress") {
-                ProgressSection(
-                    sections = sections,
-                    onMediaClick = onMediaClick,
-                    onOpenLibrary = { onOpenLibrary(ProfileLibrarySection.WATCHED) },
-                )
-            }
-            item(key = "library") {
-                LibrarySection(
-                    state = state,
-                    sections = sections,
-                    onMediaClick = onMediaClick,
-                    onOpenLibrary = { onOpenLibrary(ProfileLibrarySection.WATCHLIST) },
-                )
-            }
-            item(key = "achievements") {
-                AchievementsSection(
-                    state = state,
-                    unlockedCount = unlockedCount,
-                    badgeTotal = badgeTotal,
-                    onBadges = onBadges,
-                )
-            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -112,4 +112,7 @@
     <string name="shared_invalid">This link is invalid or corrupted.</string>
     <string name="shared_badges_title">Unlocked badges</string>
     <string name="shared_no_badges">No badges yet.</string>
+    <string name="profile_cloud_title">Cloud account</string>
+    <string name="profile_cloud_linked">Linked as %1$s</string>
+    <string name="profile_cloud_unlinked">Not linked — back up to Telegram</string>
 </resources>

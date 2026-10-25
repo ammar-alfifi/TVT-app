@@ -64,6 +64,10 @@ data class CustomListEditor(val listId: Long?) : TvKey
 @Serializable
 data class SmartListEditor(val listId: Long?) : TvKey
 
+/** The cloud account: sign in, register, backup and restore. */
+@Serializable
+data object CloudAccount : TvKey
+
 /** The achievements screen. */
 @Serializable
 data object Badges : TvKey

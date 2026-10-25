@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,7 @@ import javax.inject.Inject
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val profiles: ProfileRepository,
+    private val accounts: CloudAccountRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState())
@@ -32,6 +34,11 @@ class ProfileViewModel @Inject constructor(
         }
         viewModelScope.launch {
             profiles.observeBadges().collect { value -> _uiState.update { it.copy(badges = value) } }
+        }
+        viewModelScope.launch {
+            accounts.session.collect { session ->
+                _uiState.update { it.copy(cloudUsername = session?.username) }
+            }
         }
         viewModelScope.launch {
             profiles.observeDashboard().collect { value ->

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_title">الحساب السحابي</string>
+    <string name="cloud_subtitle">نسخة واحدة تعمل على التطبيق والويب عبر مستودع تيليغرام.</string>
+    <string name="cloud_mode_sign_in">دخول</string>
+    <string name="cloud_mode_register">حساب جديد</string>
+    <string name="cloud_username">اسم المستخدم</string>
+    <string name="cloud_password">كلمة المرور</string>
+    <string name="cloud_password_hint">6 أحرف على الأقل، ورقم واحد</string>
+    <string name="cloud_sync_code">رمز المزامنة (اختياري)</string>
+    <string name="cloud_sync_code_hint">يُسترد تلقائيًا من الفهرس إن تركته فارغًا</string>
+    <string name="cloud_action_sign_in">دخول واستعادة</string>
+    <string name="cloud_action_register">إنشاء الحساب</string>
+    <string name="cloud_action_backup">حفظ الآن</string>
+    <string name="cloud_action_restore">استعادة</string>
+    <string name="cloud_action_logout">خروج</string>
+    <string name="cloud_signed_in_as">مرتبط باسم %1$s</string>
+    <string name="cloud_last_backup">آخر نسخة: %1$s</string>
+    <string name="cloud_never_backed_up">لم تُحفظ نسخة بعد</string>
+    <string name="cloud_backup_done">تم الحفظ.</string>
+    <string name="cloud_restore_done">تمت الاستعادة: %1$d قائمة، %2$d عنصر.</string>
+    <string name="cloud_register_done">أُنشئ الحساب وحُفظت أول نسخة.</string>
+    <string name="cloud_sign_in_done">تم الدخول واستعادة بياناتك.</string>
+    <string name="cloud_signed_out">تم الخروج. بياناتك المحلية كما هي.</string>
+    <string name="cloud_error_password">كلمة المرور يجب أن تكون 6 أحرف على الأقل.</string>
+    <string name="cloud_error_digit">أضف رقمًا واحدًا على الأقل إلى كلمة المرور.</string>
+    <string name="cloud_error_username">اكتب اسم المستخدم.</string>
+    <string name="cloud_error_not_authenticated">لا يوجد حساب مرتبط.</string>
+    <string name="cloud_error_invalid_credentials">كلمة المرور غير صحيحة.</string>
+    <string name="cloud_error_username_taken">هذا الاسم محجوز — اختر اسمًا آخر أو سجّل الدخول.</string>
+    <string name="cloud_error_not_found">لا توجد نسخة لهذا الحساب.</string>
+    <string name="cloud_error_rate_limited">تيليغرام يطلب الانتظار قليلًا. أعد المحاولة.</string>
+    <string name="cloud_error_network">تعذّر الوصول إلى الشبكة.</string>
+    <string name="cloud_error_server">خدمة السحابة لا تستجيب. أعد المحاولة.</string>
+    <string name="cloud_error_empty">لا توجد بيانات كافية للحفظ.</string>
+    <string name="cloud_error_corrupt">النسخة تالفة أو غير مفهومة.</string>
+    <string name="cloud_error_busy">الاستعادة جارية — انتظر انتهاءها.</string>
+</resources>

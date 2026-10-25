@@ -1,0 +1,371 @@
+package com.alfifi.tvtracker.feature.auth
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.model.CloudFailure
+import com.alfifi.tvtracker.core.domain.model.CloudSession
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** Entry point: binds the state holder to the screen. */
+@Composable
+fun CloudAccountRoute(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: CloudAccountViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    CloudAccountScreen(
+        state = state,
+        onBack = onBack,
+        onModeChange = viewModel::onModeChange,
+        onUsernameChange = viewModel::onUsernameChange,
+        onPasswordChange = viewModel::onPasswordChange,
+        onSyncCodeChange = viewModel::onSyncCodeChange,
+        onSubmit = viewModel::submit,
+        onBackup = viewModel::backupNow,
+        onRestore = viewModel::restore,
+        onLogout = viewModel::logout,
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CloudAccountScreen(
+    state: CloudAccountUiState,
+    onBack: () -> Unit,
+    onModeChange: (CloudFormMode) -> Unit,
+    onUsernameChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onSyncCodeChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onBackup: () -> Unit,
+    onRestore: () -> Unit,
+    onLogout: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.cloud_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = null,
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.cloud_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (state.signedIn) {
+                SignedInCard(
+                    session = state.session,
+                    lastBackupAt = state.lastBackupAt,
+                    busy = state.busy,
+                    onBackup = onBackup,
+                    onRestore = onRestore,
+                    onLogout = onLogout,
+                )
+            } else {
+                SignInForm(
+                    state = state,
+                    onModeChange = onModeChange,
+                    onUsernameChange = onUsernameChange,
+                    onPasswordChange = onPasswordChange,
+                    onSyncCodeChange = onSyncCodeChange,
+                    onSubmit = onSubmit,
+                )
+            }
+            Feedback(state = state)
+        }
+    }
+}
+
+@Composable
+private fun SignedInCard(
+    session: CloudSession?,
+    lastBackupAt: Long?,
+    busy: Boolean,
+    onBackup: () -> Unit,
+    onRestore: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.CloudDone,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(R.string.cloud_signed_in_as, session?.username.orEmpty()),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = lastBackupAt?.let { stamp ->
+                    stringResource(R.string.cloud_last_backup, formatStamp(stamp))
+                } ?: stringResource(R.string.cloud_never_backed_up),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = onBackup,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.cloud_action_backup))
+            }
+            OutlinedButton(
+                onClick = onRestore,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.cloud_action_restore))
+            }
+            OutlinedButton(
+                onClick = onLogout,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.cloud_action_logout))
+            }
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SignInForm(
+    state: CloudAccountUiState,
+    onModeChange: (CloudFormMode) -> Unit,
+    onUsernameChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onSyncCodeChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ModeSelector(mode = state.mode, onModeChange = onModeChange)
+            CredentialsFields(
+                username = state.username,
+                password = state.password,
+                onUsernameChange = onUsernameChange,
+                onPasswordChange = onPasswordChange,
+            )
+            if (state.mode == CloudFormMode.SIGN_IN) {
+                SyncCodeField(value = state.syncCode, onValueChange = onSyncCodeChange)
+            }
+            Button(
+                onClick = onSubmit,
+                enabled = state.canSubmit,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    stringResource(
+                        if (state.mode == CloudFormMode.REGISTER) {
+                            R.string.cloud_action_register
+                        } else {
+                            R.string.cloud_action_sign_in
+                        },
+                    ),
+                )
+            }
+            if (state.busy) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeSelector(
+    mode: CloudFormMode,
+    onModeChange: (CloudFormMode) -> Unit,
+) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        CloudFormMode.entries.forEachIndexed { index, entry ->
+            SegmentedButton(
+                selected = mode == entry,
+                onClick = { onModeChange(entry) },
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = CloudFormMode.entries.size,
+                ),
+            ) {
+                Text(
+                    stringResource(
+                        if (entry == CloudFormMode.REGISTER) {
+                            R.string.cloud_mode_register
+                        } else {
+                            R.string.cloud_mode_sign_in
+                        },
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CredentialsFields(
+    username: String,
+    password: String,
+    onUsernameChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = username,
+            onValueChange = onUsernameChange,
+            label = { Text(stringResource(R.string.cloud_username)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = password,
+            onValueChange = onPasswordChange,
+            label = { Text(stringResource(R.string.cloud_password)) },
+            supportingText = { Text(stringResource(R.string.cloud_password_hint)) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun SyncCodeField(
+    value: String,
+    onValueChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(stringResource(R.string.cloud_sync_code)) },
+        supportingText = { Text(stringResource(R.string.cloud_sync_code_hint)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Number,
+            imeAction = ImeAction.Done,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** One line of feedback: a validation hint, a failure, or what the last action achieved. */
+@Composable
+private fun Feedback(state: CloudAccountUiState) {
+    feedbackText(state)?.let { message ->
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+@Composable
+private fun feedbackText(state: CloudAccountUiState): String? = when {
+    state.validation == CloudValidation.USERNAME_REQUIRED -> stringResource(R.string.cloud_error_username)
+    state.validation == CloudValidation.PASSWORD_TOO_SHORT -> stringResource(R.string.cloud_error_password)
+    state.validation == CloudValidation.PASSWORD_NEEDS_DIGIT -> stringResource(R.string.cloud_error_digit)
+    state.error != null -> stringResource(errorText(state.error))
+    state.notice == CloudNotice.Registered -> stringResource(R.string.cloud_register_done)
+    state.notice == CloudNotice.SignedIn -> stringResource(R.string.cloud_sign_in_done)
+    state.notice == CloudNotice.BackedUp -> stringResource(R.string.cloud_backup_done)
+    state.notice == CloudNotice.SignedOut -> stringResource(R.string.cloud_signed_out)
+    state.notice is CloudNotice.Restored -> {
+        val restored = state.notice as CloudNotice.Restored
+        stringResource(R.string.cloud_restore_done, restored.lists, restored.items)
+    }
+
+    else -> null
+}
+
+private fun errorText(failure: CloudFailure): Int = when (failure) {
+    CloudFailure.NOT_AUTHENTICATED -> R.string.cloud_error_not_authenticated
+    CloudFailure.INVALID_PASSWORD -> R.string.cloud_error_password
+    CloudFailure.USERNAME_TAKEN -> R.string.cloud_error_username_taken
+    CloudFailure.INVALID_CREDENTIALS -> R.string.cloud_error_invalid_credentials
+    CloudFailure.NOT_FOUND -> R.string.cloud_error_not_found
+    CloudFailure.RATE_LIMITED -> R.string.cloud_error_rate_limited
+    CloudFailure.NETWORK -> R.string.cloud_error_network
+    CloudFailure.SERVER -> R.string.cloud_error_server
+    CloudFailure.EMPTY_PAYLOAD -> R.string.cloud_error_empty
+    CloudFailure.CORRUPT_PAYLOAD -> R.string.cloud_error_corrupt
+    CloudFailure.RESTORE_IN_PROGRESS -> R.string.cloud_error_busy
+}
+
+private fun formatStamp(millis: Long): String = STAMP_FORMAT.format(
+    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()),
+)
+
+private val STAMP_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")

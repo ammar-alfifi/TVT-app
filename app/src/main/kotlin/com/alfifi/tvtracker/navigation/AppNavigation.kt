@@ -32,17 +32,18 @@ import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.title
+import com.alfifi.tvtracker.feature.auth.CloudAccountRoute
 import com.alfifi.tvtracker.feature.browse.ui.BrowseRoute
 import com.alfifi.tvtracker.feature.browse.ui.person.PersonRoute
 import com.alfifi.tvtracker.feature.details.ui.DetailsRoute
 import com.alfifi.tvtracker.feature.explore.ui.ExploreRoute
+import com.alfifi.tvtracker.feature.library.LibraryTab
 import com.alfifi.tvtracker.feature.library.ui.AddToListSheet
 import com.alfifi.tvtracker.feature.library.ui.CustomListDetailRoute
-import com.alfifi.tvtracker.feature.library.LibraryTab
 import com.alfifi.tvtracker.feature.library.ui.LibraryRoute
 import com.alfifi.tvtracker.feature.library.ui.ListEditorRoute
-import com.alfifi.tvtracker.feature.library.ui.SmartListEditorRoute
 import com.alfifi.tvtracker.feature.library.ui.SharedListRoute
+import com.alfifi.tvtracker.feature.library.ui.SmartListEditorRoute
 import com.alfifi.tvtracker.feature.notifications.ui.NotificationsRoute
 import com.alfifi.tvtracker.feature.profile.BadgeWatcherViewModel
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
@@ -141,6 +142,7 @@ private class NavActions(
     val openListEditor: (Long?) -> Unit,
     val openSmartListEditor: (Long?) -> Unit,
     val openBadges: () -> Unit,
+    val openCloud: () -> Unit,
     val openLibrary: (ProfileLibrarySection) -> Unit,
     val openGrid: (ExploreSectionType?, MediaKind, Boolean) -> Unit,
     val onBack: () -> Unit,
@@ -156,6 +158,7 @@ private fun rememberNavActions(backStack: NavBackStack<NavKey>): NavActions = re
         openListEditor = { listId -> backStack.add(CustomListEditor(listId)) },
         openSmartListEditor = { listId -> backStack.add(SmartListEditor(listId)) },
         openBadges = { backStack.add(Badges) },
+        openCloud = { backStack.add(CloudAccount) },
         openLibrary = { section ->
             backStack.switchToRoot(Library(tab = section.toLibraryTab().name))
         },
@@ -227,6 +230,7 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
             onMediaClick = actions.openMedia,
             onBadges = actions.openBadges,
             onOpenLibrary = actions.openLibrary,
+            onOpenCloud = actions.openCloud,
         )
     }
     entry<Notifications> {
@@ -242,6 +246,9 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
 ) {
     entry<Badges> {
         BadgesRoute(onBack = actions.onBack)
+    }
+    entry<CloudAccount> {
+        CloudAccountRoute(onBack = actions.onBack)
     }
     entry<BrowseGrid> { key ->
         BrowseRoute(

@@ -20,8 +20,9 @@ class ProfileViewModelTest {
     val dispatcherRule = TestDispatcherRule(testDispatcher)
 
     private val profiles = FakeProfileRepository()
+    private val accounts = FakeCloudAccountRepository()
 
-    private fun viewModel() = ProfileViewModel(profiles = profiles)
+    private fun viewModel() = ProfileViewModel(profiles = profiles, accounts = accounts)
 
     @Test
     fun `loads the header, counters, badges and dashboard`() = runTest(testDispatcher) {
