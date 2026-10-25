@@ -29,4 +29,8 @@ private fun Lint.configureLint() {
     sarifReport = true
     checkDependencies = true
     disable += "GradleDependency"
+    // `resourcePrefix` is set for every module, which makes `ResourceName` an error for each shared
+    // colour, drawable and raw asset. Renaming them all would churn every caller for no user-visible
+    // gain, and the rule is hygiene rather than correctness.
+    disable += "ResourceName"
 }

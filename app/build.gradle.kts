@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.app.android.application)
     alias(libs.plugins.app.android.application.compose)
@@ -7,13 +9,56 @@ plugins {
     id("org.jetbrains.kotlin.plugin.parcelize")
 }
 
+/**
+ * Versioning policy: `MAJOR.MINOR.PATCH` → `MAJOR * 10_000 + MINOR * 100 + PATCH`, so a Play
+ * upload only needs the name bumped and the code always moves forward. 1.0.0 → 10000.
+ */
+val appVersionName = "1.0.0"
+val appVersionCode = appVersionName.split('.').let { parts ->
+    parts[0].toInt() * 10_000 + parts[1].toInt() * 100 + parts[2].toInt()
+}
+
+/**
+ * Release signing never lives in the repository: the keystore sits outside it and is referenced
+ * through `keystore.properties` (git-ignored) or `TVT_*` environment variables for CI.
+ */
+val signingProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use(::load)
+}
+
+fun signingValue(property: String, environment: String): String? =
+    signingProperties.getProperty(property) ?: System.getenv(environment)
+
+val releaseStorePath = signingValue("storeFile", "TVT_KEYSTORE")
+val releaseStorePassword = signingValue("storePassword", "TVT_KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "TVT_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "TVT_KEY_PASSWORD")
+val hasReleaseSigning = listOf(
+    releaseStorePath,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.alfifi.tvtracker"
 
     defaultConfig {
         applicationId = "com.alfifi.tvtracker"
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -26,6 +71,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -103,4 +149,23 @@ dependencies {
     testImplementation(project(":core:testing"))
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.espresso.core)
+}
+
+/**
+ * `assembleRelease` / `bundleRelease` must fail loudly instead of producing an unsigned artifact
+ * that only Play would reject.
+ */
+val ensureReleaseSigning = tasks.register("ensureReleaseSigning") {
+    // Plain values only: capturing the build script here breaks the configuration cache.
+    val configured = hasReleaseSigning
+    val message = "Release signing is not configured. Add keystore.properties (storeFile, " +
+        "storePassword, keyAlias, keyPassword) or set TVT_KEYSTORE / TVT_KEYSTORE_PASSWORD / " +
+        "TVT_KEY_ALIAS / TVT_KEY_PASSWORD."
+    doFirst {
+        check(configured) { message }
+    }
+}
+
+tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }.configureEach {
+    dependsOn(ensureReleaseSigning)
 }

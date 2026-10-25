@@ -41,6 +41,28 @@ feature/
 
 > Requires JDK 17+ (`org.gradle.java.home` في `local.properties`) · Android SDK (`sdk.dir`).
 
+### بناء الإصدار الموقّع
+
+التوقيع لا يعيش في المستودع. أنشئ `keystore.properties` في الجذر (مستبعد من git):
+
+```properties
+storeFile=/absolute/path/to/release.jks
+storePassword=…
+keyAlias=…
+keyPassword=…
+```
+
+أو استخدم متغيرات `TVT_KEYSTORE` · `TVT_KEYSTORE_PASSWORD` · `TVT_KEY_ALIAS` · `TVT_KEY_PASSWORD`
+في CI. غيابها يُفشل `bundleRelease` صريحًا بدل إنتاج حزمة غير موقّعة.
+
+```bash
+./gradlew :app:bundleRelease   # app/build/outputs/bundle/release/app-release.aab
+```
+
+`versionCode` يُشتق من `versionName` بقاعدة `MAJOR*10000 + MINOR*100 + PATCH`، و`mapping.txt`
+يُنشر مع كل إصدار من `app/build/outputs/mapping/release/`. نصوص المتجر وبيانات السلامة
+في `docs/play/`.
+
 ---
 
 ## سياسة التوثيق

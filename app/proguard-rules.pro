@@ -17,3 +17,21 @@
 
 # Hide the original source file name (mapped back via the R8 retrace mapping).
 -renamesourcefileattribute SourceFile
+
+# Retrofit reads annotations reflectively, and suspend methods compile to Continuation subclasses
+# that R8 would otherwise rename or remove.
+-keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
+-keep,allowobfuscation,allowshrinking interface retrofit2.Call
+-keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
+-keep,allowobfuscation,allowshrinking class retrofit2.Response
+
+# kotlinx.serialization: keep the generated serializers and the companions that expose them.
+-keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
+-keepclasseswithmembers class kotlinx.serialization.json.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.alfifi.tvtracker.**$$serializer { *; }
+-keepclassmembers class com.alfifi.tvtracker.** { *** Companion; }
+-keepclasseswithmembers class com.alfifi.tvtracker.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}

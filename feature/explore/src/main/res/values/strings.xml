@@ -23,4 +23,8 @@
 
     <!-- States -->
     <string name="explore_error">تعذّر تحميل الاستكشاف. تحقّق من اتصالك.</string>
+    <string name="explore_section_trending">رائج الآن</string>
+    <string name="explore_section_new_releases">إصدارات جديدة</string>
+    <string name="explore_section_anticipated">الأكثر انتظارًا</string>
+    <string name="explore_section_popular">الأكثر شيوعًا</string>
 </resources>
