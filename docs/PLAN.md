@@ -61,24 +61,6 @@
 
 ## 3) المراحل
 
-### M2 — النقل: `core/sync`
-
-**الهدف:** حساب مرتبط بمستودع تيليغرام، بنفس بروتوكول الويب بالضبط.
-
-- `core/network`: `TelegramApi` (`sendDocument` multipart · `forwardMessage` · `deleteMessage` · `pinChatMessage` · `getChat` · `getFile`) و`TelegramFileApi` (تنزيل تدفقي).
-- `core/sync`:
-  - `TelegramAccountRepository`: `register` · `login` (مع استرداد الكود) · `logout` · `sessionFlow`. التجزئة SHA-256-hex، وقواعد كلمة المرور مطابقة.
-  - `BackupIndexCodec`: ترميز/فك `"الأحدث,السابق"` + اختبار تدوير.
-  - `BackupRepository`: `backupNow` (البوابات الثلاث) · `restore` (تطبيق الحمولة + قفل + تنظيف الرسالة المؤقتة).
-  - `BackupScheduler`: مراقب كتابة على جداول المستخدم → debounce 5s → `BackupWorker` (OneTime، فريد، `REPLACE`).
-  - `SessionStore`: مفاتيح الويب الأربعة في DataStore.
-- معالجة الأخطاء: 429 → backoff واحترام `retry_after` · 400/404 في `forwardMessage` → `notFound` → مسار الاسترداد.
-- مدخلات النقل: نقل `WebKeyCodec` إلى `core/sync` أو الاعتماد عليه من `core/data` — قرار واحد، لا نسختان.
-
-**القبول:** اختبارات بـ`FakeTelegramApi`: تسجيل→نسخة→فهرس؛ دورتان متتاليتان بلا فقد؛ الاستعادة تمنع الحفظ؛ الحمولة الفارغة مرفوضة؛ إعادة المحاولة عند 429.
-
----
-
 ### M3 — الحساب: `feature/auth`
 
 **الهدف:** المستخدم يربط حسابه من داخل التطبيق، ويستعيد نسخته على أول تشغيل.
