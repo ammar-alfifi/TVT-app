@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">الإعدادات</string>
+
+    <!-- Appearance -->
+    <string name="settings_appearance">المظهر</string>
+    <string name="settings_theme">الوضع</string>
+    <string name="settings_theme_system">النظام</string>
+    <string name="settings_theme_light">فاتح</string>
+    <string name="settings_theme_dark">داكن</string>
+    <string name="settings_dynamic_color">ألوان النظام</string>
+    <string name="settings_dynamic_color_hint">استخدم لوحة ألوان خلفية الجهاز (أندرويد 12+).</string>
+    <string name="settings_reduce_motion">تقليل الحركات</string>
+    <string name="settings_reduce_motion_hint">إلغاء انتقالات الشاشات والحركات الزائدة.</string>
+    <string name="settings_rating_scale">مقياس التقييم</string>
+    <string name="settings_rating_scale_hint">يُخزَّن التقييم دائمًا على 10 وتتغيّر طريقة العرض فقط.</string>
+    <string name="settings_rating_scale_ten">من 10</string>
+    <string name="settings_rating_scale_five">من 5</string>
+
+    <!-- Language -->
+    <string name="settings_language">اللغة</string>
+    <string name="settings_app_language">لغة التطبيق</string>
+    <string name="settings_language_system">النظام</string>
+    <string name="settings_arabic">العربية</string>
+    <string name="settings_english">English</string>
+    <string name="settings_title_language">لغة العناوين والأوصاف</string>
+    <string name="settings_poster_language">لغة البوسترات</string>
+
+    <!-- Notifications -->
+    <string name="settings_notifications">الإشعارات</string>
+    <string name="settings_notifications_hint">الجدول، الهدوء، الأنواع، والاختبار.</string>
+
+    <!-- Cloud -->
+    <string name="settings_cloud">الحساب السحابي</string>
+    <string name="settings_cloud_linked">مرتبط باسم %1$s</string>
+    <string name="settings_cloud_unlinked">غير مرتبط</string>
+    <string name="settings_cloud_last_backup">آخر نسخة: %1$s</string>
+    <string name="settings_cloud_never">لم تُحفظ نسخة بعد</string>
+    <string name="settings_backup_now">حفظ الآن</string>
+    <string name="settings_restore">استعادة</string>
+    <string name="settings_sign_out">خروج من الحساب</string>
+
+    <!-- Data -->
+    <string name="settings_data">البيانات</string>
+    <string name="settings_export">تصدير نسخة JSON</string>
+    <string name="settings_export_hint">تُنسخ إلى الحافظة بصيغة الويب نفسها.</string>
+    <string name="settings_clear_cache">مسح كاش الصور</string>
+    <string name="settings_wipe">مسح كل البيانات</string>
+    <string name="settings_wipe_hint">القوائم والتقييمات والجلسة — لا يمكن التراجع.</string>
+    <string name="settings_wipe_confirm_title">تأكيد المسح</string>
+    <string name="settings_wipe_confirm_body">ستُحذف القوائم والتقييمات والسجل والحساب المرتبط من هذا الجهاز نهائيًا. النسخة السحابية تبقى كما هي في تيليغرام.</string>
+    <string name="settings_wipe_confirm_action">امسح نهائيًا</string>
+    <string name="settings_cancel">إلغاء</string>
+
+    <!-- About -->
+    <string name="settings_about">حول</string>
+    <string name="settings_version">الإصدار %1$s</string>
+    <string name="settings_privacy">سياسة الخصوصية</string>
+    <string name="settings_privacy_body">لا يجمع التطبيق أي تحليلات ولا يرسل بياناتك إلى خدمة إحصاء. ما تحفظه يخصّك: قوائمك وتقييماتك تبقى على الجهاز، ونسختك السحابية تُحفظ في قناتك على تيليغرام عبر وسيط الخدمة. لا تُخزَّن كلمة المرور — يُخزَّن تجزئتها فقط.</string>
+
+    <!-- Feedback -->
+    <string name="settings_exported">نُسخت النسخة إلى الحافظة.</string>
+    <string name="settings_export_empty">لا توجد بيانات لتصديرها.</string>
+    <string name="settings_backed_up">تم الحفظ سحابيًا.</string>
+    <string name="settings_restored">تمت الاستعادة: %1$d قائمة، %2$d عنصر.</string>
+    <string name="settings_cache_cleared">مُسح كاش الصور.</string>
+    <string name="settings_wiped">مُسحت كل البيانات المحلية.</string>
+    <string name="settings_failed">تعذّر تنفيذ العملية. أعد المحاولة.</string>
+    <string name="settings_busy">جارٍ التنفيذ…</string>
+</resources>

@@ -37,6 +37,7 @@ import javax.inject.Singleton
 @Suppress("ReturnCount") // every failure is a typed answer, so guard clauses read better than nesting.
 class CloudBackupRepositoryImpl @Inject constructor(
     private val sessions: SessionStorage,
+    private val settings: SyncSettingsSource,
     private val gateway: TelegramGateway,
     private val index: CloudIndex,
     private val documents: CloudDocuments,
@@ -162,6 +163,15 @@ class CloudBackupRepositoryImpl @Inject constructor(
         extra["cloud_username"] = JsonPrimitive(session.username)
         extra["cloud_password_hash"] = JsonPrimitive(session.passwordHash)
         extra["cloud_profile_image"] = JsonPrimitive(session.profileImage.orEmpty())
+        // The settings screen writes these keys, and the web reads them from the same backup, so a
+        // change made here has to travel in the document — not stay in this app's DataStore.
+        val current = settings.snapshot()
+        extra["theme"] = JsonPrimitive(current.theme)
+        extra["animationsEnabled"] = JsonPrimitive((!current.reduceMotion).toString())
+        extra["language_settings_changed"] = JsonPrimitive("true")
+        extra["titleLanguage"] = JsonPrimitive(current.titleLanguage)
+        extra["posterLanguage"] = JsonPrimitive(current.posterLanguage)
+        extra["personalRatingScale"] = JsonPrimitive(current.ratingScale.toString())
         return extra
     }
 

@@ -57,6 +57,7 @@ dependencies {
     implementation(projects.core.ui)
     implementation(projects.feature.auth)
     implementation(projects.feature.browse)
+    implementation(projects.feature.settings)
     implementation(projects.feature.explore)
     implementation(projects.feature.details)
     implementation(projects.feature.library)

@@ -2,6 +2,12 @@ package com.alfifi.tvtracker.navigation
 
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,11 +56,13 @@ import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ui.BadgesRoute
 import com.alfifi.tvtracker.feature.profile.ui.ProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.SharedProfileRoute
+import com.alfifi.tvtracker.feature.settings.SettingsRoute
 import com.alfifi.tvtracker.feature.profile.R as ProfileR
 
 @Composable
 fun AppNavigation(
     modifier: Modifier = Modifier,
+    reduceMotion: Boolean = false,
     deepLinkUri: String? = null,
 ) {
     val backStack = rememberNavBackStack(*startKeys(deepLinkUri))
@@ -100,6 +108,7 @@ fun AppNavigation(
                 backStack = backStack,
                 onBack = actions.onBack,
                 provider = provider,
+                reduceMotion = reduceMotion,
                 // `padding` already reserves the status bar, so the insets it covers are consumed
                 // here: otherwise every screen's own TopAppBar adds the status-bar inset a second
                 // time and wastes ~68dp of height above its title.
@@ -143,6 +152,8 @@ private class NavActions(
     val openSmartListEditor: (Long?) -> Unit,
     val openBadges: () -> Unit,
     val openCloud: () -> Unit,
+    val openSettings: () -> Unit,
+    val openNotifications: () -> Unit,
     val openLibrary: (ProfileLibrarySection) -> Unit,
     val openGrid: (ExploreSectionType?, MediaKind, Boolean) -> Unit,
     val onBack: () -> Unit,
@@ -159,6 +170,8 @@ private fun rememberNavActions(backStack: NavBackStack<NavKey>): NavActions = re
         openSmartListEditor = { listId -> backStack.add(SmartListEditor(listId)) },
         openBadges = { backStack.add(Badges) },
         openCloud = { backStack.add(CloudAccount) },
+        openSettings = { backStack.add(Settings) },
+        openNotifications = { backStack.switchToRoot(Notifications) },
         openLibrary = { section ->
             backStack.switchToRoot(Library(tab = section.toLibraryTab().name))
         },
@@ -175,6 +188,7 @@ private fun TvNavGraph(
     backStack: List<NavKey>,
     onBack: () -> Unit,
     provider: (NavKey) -> NavEntry<NavKey>,
+    reduceMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
     NavDisplay(
@@ -182,6 +196,14 @@ private fun TvNavGraph(
         entryDecorators = navEntryDecorators(),
         entryProvider = provider,
         onBack = onBack,
+        // “Reduce motion” must remove the page transition itself, not just shorten it.
+        transitionSpec = {
+            if (reduceMotion) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                fadeIn(tween(PAGE_FADE_MILLIS)) togetherWith fadeOut(tween(PAGE_FADE_MILLIS))
+            }
+        },
         modifier = modifier,
     )
 }
@@ -231,6 +253,7 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
             onBadges = actions.openBadges,
             onOpenLibrary = actions.openLibrary,
             onOpenCloud = actions.openCloud,
+            onOpenSettings = actions.openSettings,
         )
     }
     entry<Notifications> {
@@ -246,9 +269,6 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
 ) {
     entry<Badges> {
         BadgesRoute(onBack = actions.onBack)
-    }
-    entry<CloudAccount> {
-        CloudAccountRoute(onBack = actions.onBack)
     }
     entry<BrowseGrid> { key ->
         BrowseRoute(
@@ -297,6 +317,20 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
             onAddToList = onAddToList,
         )
     }
+    accountEntries(actions)
+}
+
+/** The account and settings destinations, kept together because they are one journey. */
+private fun EntryProviderScope<NavKey>.accountEntries(actions: NavActions) {
+    entry<CloudAccount> {
+        CloudAccountRoute(onBack = actions.onBack)
+    }
+    entry<Settings> {
+        SettingsRoute(
+            onBack = actions.onBack,
+            onOpenNotifications = actions.openNotifications,
+        )
+    }
 }
 
 /** The two list editors: a plain list's name/cover, a smart list's rules. */
@@ -338,3 +372,6 @@ private fun startKeys(deepLinkUri: String?): Array<NavKey> {
     val target = deepLinkTarget(deepLinkUri) ?: return arrayOf(Home)
     return arrayOf(Home, target)
 }
+
+/** The default page cross-fade; removed by the “reduce motion” preference. */
+private const val PAGE_FADE_MILLIS = 180

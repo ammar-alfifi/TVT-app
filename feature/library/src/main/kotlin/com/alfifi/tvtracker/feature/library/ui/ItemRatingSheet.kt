@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.RatingScale
+import com.alfifi.tvtracker.core.ui.component.LocalRatingScale
 import com.alfifi.tvtracker.core.ui.component.RatingStars
 import com.alfifi.tvtracker.feature.library.R
 import java.util.Locale
@@ -61,6 +62,7 @@ internal fun ItemRatingSheet(
     var liked by remember(item.key) { mutableStateOf(item.isLiked) }
     var review by remember(item.key) { mutableStateOf(item.review.orEmpty()) }
     var confirmClear by remember { mutableStateOf(false) }
+    val scale = LocalRatingScale.current
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -84,8 +86,8 @@ internal fun ItemRatingSheet(
             Text(
                 text = stringResource(
                     R.string.library_rating_value,
-                    String.format(Locale.US, "%.1f", rating),
-                    RatingScale.MAX.toInt().toString(),
+                    String.format(Locale.US, "%.1f", RatingScale.display(rating.toDouble(), scale)),
+                    scale.toString(),
                 ),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
@@ -196,10 +198,12 @@ private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
  */
 @Composable
 private fun RatingControl(rating: Float, onRatingChange: (Float) -> Unit) {
+    val scale = LocalRatingScale.current
+    val step = RatingScale.stepFor(scale).toFloat()
     val valueDescription = stringResource(
         R.string.library_rating_value_desc,
-        String.format(Locale.US, "%.1f", rating),
-        RatingScale.MAX.toInt().toString(),
+        String.format(Locale.US, "%.1f", RatingScale.display(rating.toDouble(), scale)),
+        scale.toString(),
     )
     val increase = stringResource(R.string.library_rating_increase)
     val decrease = stringResource(R.string.library_rating_decrease)
@@ -212,13 +216,11 @@ private fun RatingControl(rating: Float, onRatingChange: (Float) -> Unit) {
         modifier = Modifier.semantics {
             customActions = listOf(
                 CustomAccessibilityAction(increase) {
-                    onRatingChange(
-                        (rating + RatingScale.STEP.toFloat()).coerceAtMost(RatingScale.MAX.toFloat()),
-                    )
+                    onRatingChange((rating + step).coerceAtMost(RatingScale.MAX.toFloat()))
                     true
                 },
                 CustomAccessibilityAction(decrease) {
-                    onRatingChange((rating - RatingScale.STEP.toFloat()).coerceAtLeast(0f))
+                    onRatingChange((rating - step).coerceAtLeast(0f))
                     true
                 },
             )

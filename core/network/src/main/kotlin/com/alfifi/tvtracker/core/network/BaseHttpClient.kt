@@ -42,6 +42,7 @@ class BaseHttpClient @Inject constructor(
             }
         )
         .addInterceptor(chuckerInterceptor)
+        .addInterceptor(TmdbLanguageInterceptor())
         .cache(Cache(File(appContext.cacheDir, HTTP_CACHE_DIR), HTTP_CACHE_SIZE_BYTES))
         .connectTimeout(TIMEOUT, TimeUnit.SECONDS)
         .readTimeout(TIMEOUT, TimeUnit.SECONDS)

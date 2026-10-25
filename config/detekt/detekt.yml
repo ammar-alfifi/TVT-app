@@ -533,6 +533,8 @@ Compose:
   active: true
   CompositionLocalAllowlist:
     active: true
+    # The user's rating scale must reach every star control without threading it through cards.
+    allowedCompositionLocals: [LocalRatingScale]
   CompositionLocalNaming:
     active: true
   ContentEmitterReturningValues:

@@ -2,10 +2,12 @@ package com.alfifi.tvtracker.core.sync.di
 
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
+import com.alfifi.tvtracker.core.sync.AppSyncSettingsSource
 import com.alfifi.tvtracker.core.sync.CloudAccountRepositoryImpl
 import com.alfifi.tvtracker.core.sync.CloudBackupRepositoryImpl
 import com.alfifi.tvtracker.core.sync.SessionStorage
 import com.alfifi.tvtracker.core.sync.SessionStore
+import com.alfifi.tvtracker.core.sync.SyncSettingsSource
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -27,4 +29,8 @@ abstract class SyncModule {
     @Binds
     @Singleton
     abstract fun bindSessionStorage(impl: SessionStore): SessionStorage
+
+    @Binds
+    @Singleton
+    abstract fun bindSyncSettingsSource(impl: AppSyncSettingsSource): SyncSettingsSource
 }

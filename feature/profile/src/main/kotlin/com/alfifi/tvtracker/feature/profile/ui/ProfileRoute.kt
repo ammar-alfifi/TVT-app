@@ -30,6 +30,7 @@ fun ProfileRoute(
     onBadges: () -> Unit,
     onOpenLibrary: (ProfileLibrarySection) -> Unit,
     onOpenCloud: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ProfileViewModel = hiltViewModel(),
     sectionsViewModel: ProfileSectionsViewModel = hiltViewModel(),
@@ -60,6 +61,7 @@ fun ProfileRoute(
         onShare = { shareOpen = true },
         onOpenLibrary = onOpenLibrary,
         onOpenCloud = onOpenCloud,
+        onOpenSettings = onOpenSettings,
         modifier = modifier,
     )
 

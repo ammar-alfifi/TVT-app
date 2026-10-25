@@ -4,10 +4,15 @@ import android.app.Application
 import android.os.StrictMode
 import android.os.StrictMode.ThreadPolicy
 import android.os.StrictMode.VmPolicy
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.alfifi.tvtracker.BuildConfig
+import com.alfifi.tvtracker.core.common.preference.AppPreferences
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
+import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.notifications.NotificationChannels
 import com.alfifi.tvtracker.core.notifications.NotificationSchedule
 import com.alfifi.tvtracker.core.sync.CloudBackupScheduler
@@ -18,7 +23,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -42,6 +49,9 @@ class TvTrackerApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var cloudBackupScheduler: Lazy<CloudBackupScheduler>
+
+    @Inject
+    lateinit var appPreferences: AppPreferencesStore
 
     /** App-scoped work (the notification schedule follows the settings for the process lifetime). */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -69,12 +79,14 @@ class TvTrackerApplication : Application(), Configuration.Provider {
         }
         super.onCreate()
         Timber.plant(Timber.DebugTree())
+        applyStoredLanguage()
         // Everything below is deferred off the main thread: the first frame must not wait for
         // notification channels, the DI graph or the WorkManager bookkeeping.
         applicationScope.launch {
             warmUpDependencyGraph()
             NotificationChannels.ensure(this@TvTrackerApplication)
             cloudBackupScheduler.get().start()
+            followLanguageSettings()
             followNotificationSettings()
         }
     }
@@ -86,6 +98,29 @@ class TvTrackerApplication : Application(), Configuration.Provider {
     private fun warmUpDependencyGraph() {
         notificationRepository.get()
         notificationScheduler.get()
+    }
+
+    /**
+     * Re-applies the chosen app language before the first screen exists.
+     *
+     * AppCompat persists the locale it was last given, but a fresh install has none, and the stored
+     * preference is the source of truth this app writes — so the two are reconciled once per process.
+     */
+    private fun applyStoredLanguage() {
+        val stored = runCatching {
+            runBlocking { appPreferences.preferences.first().languageTag }
+        }.getOrNull() ?: return
+        if (stored == AppPreferences.SYSTEM_LANGUAGE) return
+        if (AppCompatDelegate.getApplicationLocales().toLanguageTags() != stored) {
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(stored))
+        }
+    }
+
+    /** TMDB's language defaults are compile-time, so the interceptor's values follow the store. */
+    private suspend fun followLanguageSettings() {
+        appPreferences.preferences.collect { preferences ->
+            TmdbLanguage.update(preferences.titleLanguage, preferences.posterLanguage)
+        }
     }
 
     /**

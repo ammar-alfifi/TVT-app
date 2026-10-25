@@ -47,6 +47,19 @@ class CloudSyncTest {
     }
 
     @Test
+    fun `the uploaded payload carries the settings the web reads`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+
+        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(backup).contains("\"theme\"")
+        assertThat(backup).contains("\"titleLanguage\":\"ar\"")
+        assertThat(backup).contains("\"posterLanguage\":\"en\"")
+        assertThat(backup).contains("\"personalRatingScale\":\"10\"")
+        assertThat(backup).contains("\"animationsEnabled\":\"true\"")
+    }
+
+    @Test
     fun `the index keeps two backups and the third is deleted`() = runTest {
         val fixture = Fixture()
         fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 0))
@@ -196,6 +209,7 @@ class CloudSyncTest {
         val storage: FakeSessionStorage = FakeSessionStorage(),
         val export: FakeWebExport = FakeWebExport(PAYLOAD),
         val import: FakeWebImport = FakeWebImport(),
+        val settings: SyncSettingsSource = FakeSyncSettings(),
     ) {
         val gateway = TelegramGateway(api, api)
         val index = CloudIndex(gateway)
@@ -207,6 +221,7 @@ class CloudSyncTest {
             documents = documents,
             exportRepository = export,
             importRepository = import,
+            settings = settings,
         )
         val accounts = CloudAccountRepositoryImpl(
             sessions = storage,
@@ -217,6 +232,16 @@ class CloudSyncTest {
         )
 
         val restoreCompleted: Boolean get() = import.imported.isNotEmpty()
+    }
+
+    private class FakeSyncSettings : SyncSettingsSource {
+        override suspend fun snapshot(): SyncSettings = SyncSettings(
+            theme = "dark",
+            reduceMotion = false,
+            titleLanguage = "ar",
+            posterLanguage = "en",
+            ratingScale = 10,
+        )
     }
 
     private companion object {

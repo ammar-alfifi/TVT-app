@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.core.data.webimport
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -35,7 +36,15 @@ object WebPayloadSupport {
     fun merge(payload: String, extra: Map<String, JsonElement>): String? {
         val backup = WebBackupReader.readBackupObject(payload) ?: return null
         val unmodelled = extra.filterKeys { key -> !WebPayloadRules.isModelled(key) }
-        return WebBackupEncoder.encode(backup.copy(raw = backup.raw + unmodelled))
+        // The scale is modelled, so a caller's value must replace it rather than travel as a raw
+        // key the encoder would overwrite from `backup.ratingScale`.
+        val scale = (extra[WebPayloadRules.KEY_INDEX_SCALE] as? JsonPrimitive)
+            ?.content
+            ?.toIntOrNull()
+            ?: backup.ratingScale
+        return WebBackupEncoder.encode(
+            backup.copy(raw = backup.raw + unmodelled, ratingScale = scale),
+        )
     }
 
     /**

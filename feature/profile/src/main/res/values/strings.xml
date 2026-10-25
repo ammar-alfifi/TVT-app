@@ -115,4 +115,5 @@
     <string name="profile_cloud_title">الحساب السحابي</string>
     <string name="profile_cloud_linked">مرتبط باسم %1$s</string>
     <string name="profile_cloud_unlinked">غير مرتبط — احفظ نسخة على تيليغرام</string>
+    <string name="profile_settings">الإعدادات</string>
 </resources>

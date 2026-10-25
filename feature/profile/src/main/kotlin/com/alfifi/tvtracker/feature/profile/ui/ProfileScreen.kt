@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
@@ -104,13 +105,22 @@ internal fun ProfileScreen(
     onShare: () -> Unit,
     onOpenLibrary: (ProfileLibrarySection) -> Unit,
     onOpenCloud: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val level = remember(state.badges) { state.level }
     val points = remember(state.badges) { state.points }
     val unlockedCount = remember(state.badges) { state.unlockedCount }
     val badgeTotal = remember(state.badges) { state.badgeTotal }
-    val actions = remember(onMediaClick, onEdit, onBadges, onShare, onOpenLibrary, onOpenCloud) {
+    val actions = remember(
+        onMediaClick,
+        onEdit,
+        onBadges,
+        onShare,
+        onOpenLibrary,
+        onOpenCloud,
+        onOpenSettings,
+    ) {
         ProfileActions(
             onMediaClick = onMediaClick,
             onEdit = onEdit,
@@ -118,6 +128,7 @@ internal fun ProfileScreen(
             onShare = onShare,
             onOpenLibrary = onOpenLibrary,
             onOpenCloud = onOpenCloud,
+            onOpenSettings = onOpenSettings,
         )
     }
 
@@ -158,6 +169,7 @@ private class ProfileActions(
     val onShare: () -> Unit,
     val onOpenLibrary: (ProfileLibrarySection) -> Unit,
     val onOpenCloud: () -> Unit,
+    val onOpenSettings: () -> Unit,
 )
 
 private fun LazyListScope.identityItems(
@@ -174,6 +186,7 @@ private fun LazyListScope.identityItems(
             points = points,
             onEdit = actions.onEdit,
             onShare = actions.onShare,
+            onSettings = actions.onOpenSettings,
         )
     }
     item(key = "stats") {
@@ -297,6 +310,7 @@ private fun ProfileTopBar(
     points: Int,
     onEdit: () -> Unit,
     onShare: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -321,6 +335,12 @@ private fun ProfileTopBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onSettings) {
+            Icon(
+                imageVector = Icons.Filled.Settings,
+                contentDescription = stringResource(R.string.profile_settings),
             )
         }
         IconButton(onClick = onShare) {

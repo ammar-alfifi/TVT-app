@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+
+    <!-- Appearance -->
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">System colours</string>
+    <string name="settings_dynamic_color_hint">Use the device wallpaper palette (Android 12+).</string>
+    <string name="settings_reduce_motion">Reduce motion</string>
+    <string name="settings_reduce_motion_hint">Drops screen transitions and extra animation.</string>
+    <string name="settings_rating_scale">Rating scale</string>
+    <string name="settings_rating_scale_hint">Ratings are always stored out of 10; only the display changes.</string>
+    <string name="settings_rating_scale_ten">out of 10</string>
+    <string name="settings_rating_scale_five">out of 5</string>
+
+    <!-- Language -->
+    <string name="settings_language">Language</string>
+    <string name="settings_app_language">App language</string>
+    <string name="settings_language_system">System</string>
+    <string name="settings_arabic">العربية</string>
+    <string name="settings_english">English</string>
+    <string name="settings_title_language">Title and synopsis language</string>
+    <string name="settings_poster_language">Poster language</string>
+
+    <!-- Notifications -->
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_hint">Schedule, quiet hours, kinds and test.</string>
+
+    <!-- Cloud -->
+    <string name="settings_cloud">Cloud account</string>
+    <string name="settings_cloud_linked">Linked as %1$s</string>
+    <string name="settings_cloud_unlinked">Not linked</string>
+    <string name="settings_cloud_last_backup">Last backup: %1$s</string>
+    <string name="settings_cloud_never">No backup yet</string>
+    <string name="settings_backup_now">Back up now</string>
+    <string name="settings_restore">Restore</string>
+    <string name="settings_sign_out">Sign out</string>
+
+    <!-- Data -->
+    <string name="settings_data">Data</string>
+    <string name="settings_export">Export a JSON backup</string>
+    <string name="settings_export_hint">Copied to the clipboard in the web format.</string>
+    <string name="settings_clear_cache">Clear the image cache</string>
+    <string name="settings_wipe">Clear all data</string>
+    <string name="settings_wipe_hint">Lists, ratings and the session — cannot be undone.</string>
+    <string name="settings_wipe_confirm_title">Confirm deletion</string>
+    <string name="settings_wipe_confirm_body">Lists, ratings, history and the linked account will be removed from this device. The cloud copy stays in Telegram.</string>
+    <string name="settings_wipe_confirm_action">Delete permanently</string>
+    <string name="settings_cancel">Cancel</string>
+
+    <!-- About -->
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_privacy">Privacy policy</string>
+    <string name="settings_privacy_body">The app collects no analytics and sends nothing to any statistics service. What you save stays yours: lists and ratings live on the device, and the cloud copy is stored in your own Telegram channel through the service proxy. The password itself is never stored — only its hash.</string>
+
+    <!-- Feedback -->
+    <string name="settings_exported">Backup copied to the clipboard.</string>
+    <string name="settings_export_empty">Nothing to export yet.</string>
+    <string name="settings_backed_up">Saved to the cloud.</string>
+    <string name="settings_restored">Restored %1$d lists and %2$d items.</string>
+    <string name="settings_cache_cleared">Image cache cleared.</string>
+    <string name="settings_wiped">All local data was cleared.</string>
+    <string name="settings_failed">The operation failed. Try again.</string>
+    <string name="settings_busy">Working…</string>
+</resources>

@@ -1,0 +1,195 @@
+package com.alfifi.tvtracker.feature.settings
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import coil.Coil
+import com.alfifi.tvtracker.core.common.datastore.DataStoreManager
+import com.alfifi.tvtracker.core.common.preference.AppPreferences
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
+import com.alfifi.tvtracker.core.database.TvDatabase
+import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
+import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
+import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+/**
+ * The settings screen's state holder.
+ *
+ * Every appearance or language choice is written to disk immediately; the cloud and data actions
+ * reuse the same repositories the rest of the app uses, so a button here cannot behave differently
+ * from the same button elsewhere.
+ */
+@HiltViewModel
+@Suppress("TooManyFunctions") // one screen, one verb per control.
+class SettingsViewModel @Inject constructor(
+    private val preferences: AppPreferencesStore,
+    private val theme: DataStoreManager,
+    private val accounts: CloudAccountRepository,
+    private val backups: CloudBackupRepository,
+    private val exporter: WebExportRepository,
+    private val database: TvDatabase,
+    @ApplicationContext private val context: Context,
+) : ViewModel() {
+
+    private val local = MutableStateFlow(LocalState(appVersion = installedVersion()))
+
+    val uiState: StateFlow<SettingsUiState> = combine(
+        preferences.preferences,
+        theme.themeMode,
+        accounts.session,
+        backups.lastBackupAt,
+        local,
+    ) { appPreferences, themeMode, session, lastBackupAt, state ->
+        SettingsUiState(
+            preferences = appPreferences,
+            themeMode = themeMode,
+            session = session,
+            lastBackupAt = lastBackupAt,
+            appVersion = state.appVersion,
+            busy = state.busy,
+            message = state.message,
+            confirmingWipe = state.confirmingWipe,
+            privacyOpen = state.privacyOpen,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = SettingsUiState(appVersion = installedVersion()),
+    )
+
+    fun setThemeMode(mode: Int) = launch { theme.setThemeMode(mode) }
+
+    fun setDynamicColor(enabled: Boolean) = launch { preferences.setDynamicColor(enabled) }
+
+    fun setReduceMotion(enabled: Boolean) = launch { preferences.setReduceMotion(enabled) }
+
+    fun setRatingScale(scale: Int) = launch { preferences.setRatingScale(scale) }
+
+    fun setTitleLanguage(tag: String) = launch { preferences.setTitleLanguage(tag) }
+
+    fun setPosterLanguage(tag: String) = launch { preferences.setPosterLanguage(tag) }
+
+    /**
+     * Stores the choice and applies it at once. AppCompat keeps the value for the next launch
+     * (`autoStoreLocales`), so the two never disagree.
+     */
+    fun setAppLanguage(tag: String) = launch {
+        preferences.setLanguageTag(tag)
+        val locales = if (tag == AppPreferences.SYSTEM_LANGUAGE) {
+            LocaleListCompat.getEmptyLocaleList()
+        } else {
+            LocaleListCompat.forLanguageTags(tag)
+        }
+        AppCompatDelegate.setApplicationLocales(locales)
+    }
+
+    fun backupNow() = perform {
+        when (val result = backups.backupNow()) {
+            is CloudResult.Success -> finish(SettingsMessage.BackedUp)
+            is CloudResult.Failure -> finish(SettingsMessage.Failed)
+        }
+    }
+
+    fun restore() = perform {
+        when (val result = backups.restore()) {
+            is CloudResult.Success -> finish(
+                SettingsMessage.Restored(result.value.lists, result.value.items),
+            )
+
+            is CloudResult.Failure -> finish(SettingsMessage.Failed)
+        }
+    }
+
+    fun signOut() = launch {
+        accounts.logout()
+        finish(null)
+    }
+
+    fun exportJson() = perform {
+        val payload = exporter.exportBackup()
+        if (payload == null) {
+            finish(SettingsMessage.ExportEmpty)
+            return@perform
+        }
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, payload))
+        finish(SettingsMessage.Exported)
+    }
+
+    fun clearImageCache() = launch {
+        Coil.imageLoader(context).apply {
+            memoryCache?.clear()
+            diskCache?.clear()
+        }
+        finish(SettingsMessage.CacheCleared)
+    }
+
+    fun requestWipe() = local.update { it.copy(confirmingWipe = true) }
+
+    fun cancelWipe() = local.update { it.copy(confirmingWipe = false) }
+
+    fun confirmWipe() = launch {
+        withContext(Dispatchers.IO) { database.clearAllTables() }
+        accounts.logout()
+        theme.setThemeMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
+        preferences.reset()
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
+        local.update { it.copy(confirmingWipe = false) }
+        finish(SettingsMessage.Wiped)
+    }
+
+    fun openPrivacy() = local.update { it.copy(privacyOpen = true) }
+
+    fun closePrivacy() = local.update { it.copy(privacyOpen = false) }
+
+    fun dismissMessage() = local.update { it.copy(message = null) }
+
+    /** Marks work in flight, runs [block], and leaves the result as the visible message. */
+    private fun perform(block: suspend () -> Unit) {
+        if (local.value.busy) return
+        local.update { it.copy(busy = true, message = null) }
+        viewModelScope.launch { block() }
+    }
+
+    private fun launch(block: suspend () -> Unit) {
+        viewModelScope.launch { block() }
+    }
+
+    private fun finish(message: SettingsMessage?) {
+        local.update { it.copy(busy = false, message = message) }
+    }
+
+    private fun installedVersion(): String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    }.getOrDefault("")
+
+    private data class LocalState(
+        val appVersion: String,
+        val busy: Boolean = false,
+        val message: SettingsMessage? = null,
+        val confirmingWipe: Boolean = false,
+        val privacyOpen: Boolean = false,
+    )
+
+    private companion object {
+        const val STOP_TIMEOUT_MILLIS = 5_000L
+        const val CLIP_LABEL = "TVTracker backup"
+    }
+}

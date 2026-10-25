@@ -15,8 +15,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.alfifi.tvtracker.core.common.datastore.DataStoreManager
+import com.alfifi.tvtracker.core.common.preference.AppPreferences
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.ui.component.LocalPosterOverrides
+import com.alfifi.tvtracker.core.ui.component.LocalRatingScale
 import com.alfifi.tvtracker.core.ui.theme.ThemeState
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -39,6 +42,9 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var customPosters: CustomPosterRepository
 
+    @Inject
+    lateinit var appPreferences: AppPreferencesStore
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -56,9 +62,17 @@ class MainActivity : AppCompatActivity() {
             val posterOverrides by customPosters.overrides
                 .collectAsStateWithLifecycle(initialValue = emptyMap())
 
-            CompositionLocalProvider(LocalPosterOverrides provides posterOverrides) {
+            val preferences by appPreferences.preferences
+                .collectAsStateWithLifecycle(initialValue = AppPreferences())
+
+            CompositionLocalProvider(
+                LocalPosterOverrides provides posterOverrides,
+                LocalRatingScale provides preferences.ratingScale,
+            ) {
                 MyApp(
                     darkMode = darkMode,
+                    dynamicColor = preferences.dynamicColor,
+                    reduceMotion = preferences.reduceMotion,
                     deepLinkUri = intent.data?.toString(),
                 )
             }

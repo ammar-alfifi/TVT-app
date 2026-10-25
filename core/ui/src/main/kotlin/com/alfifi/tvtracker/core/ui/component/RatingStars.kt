@@ -57,7 +57,8 @@ fun RatingStars(
     contentDescription: String? = null,
     clearContentDescription: String? = null,
 ) {
-    val current by rememberUpdatedState(RatingScale.normalize(rating))
+    val scale = LocalRatingScale.current
+    val current by rememberUpdatedState(RatingScale.normalizeTo(rating, scale))
     val select by rememberUpdatedState(onSelect)
     var rowWidth by remember { mutableIntStateOf(0) }
 
@@ -68,8 +69,9 @@ fun RatingStars(
             current ?: 0.0
         } else {
             val fromStart = (rowWidth - x) / rowWidth
-            RatingScale.normalize(
+            RatingScale.normalizeTo(
                 fromStart.coerceIn(0f, 1f).toDouble() * RatingScale.MAX,
+                scale,
             ) ?: 0.0
         }
     }

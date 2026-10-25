@@ -269,4 +269,26 @@ object RatingScale {
     /** Whether [value] sits on the half-star grid (the UI offers full and half stars only). */
     fun isHalfStep(value: Double): Boolean =
         kotlin.math.abs(value * 2 - kotlin.math.round(value * 2)) < 1e-6
+
+    /**
+     * The input step of [scale], expressed on the stored 0–10 grid.
+     *
+     * A five-point scale offers half stars (0.5 / 5 = 1.0 stored); the ten-point scale offers
+     * halves of its own (0.5 stored). Storage never changes — only what the control allows.
+     */
+    fun stepFor(scale: Int): Double = if (scale == LEGACY_WEB_SCALE) 1.0 else STEP
+
+    /** [value] snapped to the grid of [scale]. */
+    fun normalizeTo(value: Double?, scale: Int): Double? = value?.let {
+        val step = stepFor(scale)
+        val steps = kotlin.math.round(it.coerceIn(0.0, MAX) / step)
+        (steps * step).coerceIn(0.0, MAX)
+    }
+
+    /** The stored value as it reads on [scale]: 8.0 stored shows 4.0 on a five-point scale. */
+    fun display(value: Double, scale: Int): Double = value / MAX * scale
+
+    /** A value entered on [scale], back on the stored grid. */
+    fun fromDisplay(displayed: Double, scale: Int): Double =
+        normalizeTo(displayed / scale * MAX, scale) ?: 0.0
 }
