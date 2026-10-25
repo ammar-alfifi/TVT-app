@@ -237,10 +237,8 @@ class CloudSyncTest {
     private class FakeSyncSettings : SyncSettingsSource {
         override suspend fun snapshot(): SyncSettings = SyncSettings(
             theme = "dark",
-            reduceMotion = false,
             titleLanguage = "ar",
             posterLanguage = "en",
-            ratingScale = 10,
         )
     }
 

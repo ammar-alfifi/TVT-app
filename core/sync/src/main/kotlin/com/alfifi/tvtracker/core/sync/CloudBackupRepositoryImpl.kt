@@ -167,11 +167,13 @@ class CloudBackupRepositoryImpl @Inject constructor(
         // change made here has to travel in the document — not stay in this app's DataStore.
         val current = settings.snapshot()
         extra["theme"] = JsonPrimitive(current.theme)
-        extra["animationsEnabled"] = JsonPrimitive((!current.reduceMotion).toString())
+        // The web has its own motion switch; the app shows animations, so the flag it reads back
+        // from the same document must say so.
+        extra["animationsEnabled"] = JsonPrimitive("true")
         extra["language_settings_changed"] = JsonPrimitive("true")
         extra["titleLanguage"] = JsonPrimitive(current.titleLanguage)
         extra["posterLanguage"] = JsonPrimitive(current.posterLanguage)
-        extra["personalRatingScale"] = JsonPrimitive(current.ratingScale.toString())
+        extra["personalRatingScale"] = JsonPrimitive(WEB_RATING_SCALE.toString())
         return extra
     }
 
@@ -187,5 +189,8 @@ class CloudBackupRepositoryImpl @Inject constructor(
 
     private companion object {
         const val PROFILE_KEY = "_profile"
+
+        /** The web's 0-10 scale; the app only ever stores ratings out of ten. */
+        const val WEB_RATING_SCALE = 10
     }
 }

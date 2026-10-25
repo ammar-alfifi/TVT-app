@@ -460,13 +460,12 @@ private class FakeDetailsRepository : DetailsRepository {
     val episodeSeasonTotals = mutableListOf<Int?>()
     val seasonRequests = mutableListOf<Int>()
 
-    override fun observeDetails(mediaType: String, mediaId: Long, language: String): Flow<MediaDetails?> =
+    override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> =
         detailsFlow
 
     override suspend fun refreshDetails(
         mediaType: String,
         mediaId: Long,
-        language: String,
         force: Boolean,
     ): MediaDetails? {
         refreshResult?.let { detailsFlow.value = it }
@@ -476,7 +475,6 @@ private class FakeDetailsRepository : DetailsRepository {
     override suspend fun season(
         mediaId: Long,
         seasonNumber: Int,
-        language: String,
         force: Boolean,
     ): SeasonDetails {
         seasonRequests += seasonNumber

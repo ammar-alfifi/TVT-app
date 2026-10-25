@@ -30,7 +30,6 @@ data class SettingsUiState(
     val busy: Boolean = false,
     val message: SettingsMessage? = null,
     val confirmingWipe: Boolean = false,
-    val privacyOpen: Boolean = false,
 ) {
     val linked: Boolean get() = session != null
 }

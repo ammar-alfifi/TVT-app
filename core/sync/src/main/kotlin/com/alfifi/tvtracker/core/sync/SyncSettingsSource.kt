@@ -10,10 +10,8 @@ import javax.inject.Singleton
 /** The settings that also exist as keys in the web payload. */
 data class SyncSettings(
     val theme: String,
-    val reduceMotion: Boolean,
     val titleLanguage: String,
     val posterLanguage: String,
-    val ratingScale: Int,
 )
 
 /** Where the sync layer reads the user's settings from, without depending on Compose or Context. */
@@ -43,10 +41,8 @@ class AppSyncSettingsSource @Inject constructor(
                 AppCompatDelegate.MODE_NIGHT_NO -> "light"
                 else -> "system"
             },
-            reduceMotion = current.reduceMotion,
             titleLanguage = current.titleLanguage,
             posterLanguage = current.posterLanguage,
-            ratingScale = current.ratingScale,
         )
     }
 }

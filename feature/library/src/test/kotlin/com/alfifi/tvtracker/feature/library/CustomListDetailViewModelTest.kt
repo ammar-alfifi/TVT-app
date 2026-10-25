@@ -459,20 +459,18 @@ private class FakeDetailsRepository : DetailsRepository {
 
     val details = MutableStateFlow<MediaDetails?>(null)
 
-    override fun observeDetails(mediaType: String, mediaId: Long, language: String): Flow<MediaDetails?> =
+    override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> =
         details
 
     override suspend fun refreshDetails(
         mediaType: String,
         mediaId: Long,
-        language: String,
         force: Boolean,
     ): MediaDetails? = details.value
 
     override suspend fun season(
         mediaId: Long,
         seasonNumber: Int,
-        language: String,
         force: Boolean,
     ): SeasonDetails = error("unused in these tests")
 

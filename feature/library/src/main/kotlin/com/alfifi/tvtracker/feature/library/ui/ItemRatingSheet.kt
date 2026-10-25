@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.RatingScale
-import com.alfifi.tvtracker.core.ui.component.LocalRatingScale
 import com.alfifi.tvtracker.core.ui.component.RatingStars
 import com.alfifi.tvtracker.feature.library.R
 import java.util.Locale
@@ -62,7 +61,7 @@ internal fun ItemRatingSheet(
     var liked by remember(item.key) { mutableStateOf(item.isLiked) }
     var review by remember(item.key) { mutableStateOf(item.review.orEmpty()) }
     var confirmClear by remember { mutableStateOf(false) }
-    val scale = LocalRatingScale.current
+    val scale = RatingScale.WEB_SCALE
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -198,7 +197,7 @@ private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
  */
 @Composable
 private fun RatingControl(rating: Float, onRatingChange: (Float) -> Unit) {
-    val scale = LocalRatingScale.current
+    val scale = RatingScale.WEB_SCALE
     val step = RatingScale.stepFor(scale).toFloat()
     val valueDescription = stringResource(
         R.string.library_rating_value_desc,

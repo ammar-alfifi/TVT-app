@@ -189,20 +189,17 @@ class CharacterCastRepositoryImplTest {
         override suspend fun refreshDetails(
             mediaType: String,
             mediaId: Long,
-            language: String,
             force: Boolean,
         ): MediaDetails? = work
 
         override fun observeDetails(
             mediaType: String,
             mediaId: Long,
-            language: String,
         ): Flow<MediaDetails?> = flowOf(work)
 
         override suspend fun season(
             mediaId: Long,
             seasonNumber: Int,
-            language: String,
             force: Boolean,
         ): SeasonDetails = error("unused")
 

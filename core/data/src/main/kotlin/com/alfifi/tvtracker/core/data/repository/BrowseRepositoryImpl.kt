@@ -23,6 +23,7 @@ import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.domain.repository.RankRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
+import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
@@ -55,6 +56,9 @@ class BrowseRepositoryImpl @Inject constructor(
 
     @OptIn(ExperimentalPagingApi::class)
     override fun browsePaging(filters: BrowseFilters): Flow<PagingData<MediaSummary>> {
+        // The language is part of the cache label, so switching it starts a fresh feed instead of
+        // mixing English titles into the Arabic pages already on disk.
+        val filters = filters.copy(language = TmdbLanguage.title)
         val mediator = BrowseRemoteMediator(
             filters = filters,
             tmdbApi = tmdbApi,
@@ -89,13 +93,15 @@ class BrowseRepositoryImpl @Inject constructor(
     }
 
     override suspend fun refresh(filters: BrowseFilters) {
+        val filters = filters.copy(language = TmdbLanguage.title)
         transactionRunner.run {
             browseDao.clear(filters.label)
             remoteKeyDao.clear(filters.label)
         }
     }
 
-    override suspend fun genres(kind: MediaKind, language: String): List<Genre> {
+    override suspend fun genres(kind: MediaKind): List<Genre> {
+        val language = TmdbLanguage.title
         val key = "meta:genres:${kind.raw}:$language"
         val cached = apiCache.getFresh(key)?.let { entity ->
             runCatching {
@@ -109,11 +115,8 @@ class BrowseRepositoryImpl @Inject constructor(
         return response.genres.map { it.toDomain() }
     }
 
-    override suspend fun watchProviders(
-        kind: MediaKind,
-        region: String,
-        language: String,
-    ): List<WatchProvider> {
+    override suspend fun watchProviders(kind: MediaKind, region: String): List<WatchProvider> {
+        val language = TmdbLanguage.title
         val key = "meta:providers:${kind.raw}:$region:$language"
         val cached = apiCache.getFresh(key)?.let { entity ->
             runCatching {
@@ -132,8 +135,8 @@ class BrowseRepositoryImpl @Inject constructor(
         return response.results.sortedBy { it.displayPriority ?: Int.MAX_VALUE }.map { it.toDomain() }
     }
 
-    override suspend fun search(query: String, language: String): List<SearchResult> {
-        val response = tmdbApi.searchMulti(query = query, language = language)
+    override suspend fun search(query: String): List<SearchResult> {
+        val response = tmdbApi.searchMulti(query = query, language = TmdbLanguage.title)
         // Adult-flagged hits are always dropped (MODIFICATIONS §5.3).
         return response.results.filterNot { it.adult == true }.map { dto ->
             if (dto.mediaType == PERSON_MEDIA_TYPE) {
@@ -144,8 +147,8 @@ class BrowseRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun personDetail(personId: Long, language: String): PersonDetail {
-        val response = tmdbApi.person(personId = personId, language = language)
+    override suspend fun personDetail(personId: Long): PersonDetail {
+        val response = tmdbApi.person(personId = personId, language = TmdbLanguage.title)
         val summaries = (response.combinedCredits?.cast.orEmpty() + response.combinedCredits?.crew.orEmpty())
             .filter { it.id != personId }
             .filterNot { it.adult == true }

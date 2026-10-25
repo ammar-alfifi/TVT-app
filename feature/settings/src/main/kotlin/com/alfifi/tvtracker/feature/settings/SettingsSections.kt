@@ -43,34 +43,11 @@ internal fun AppearanceSection(state: SettingsUiState, actions: SettingsActions)
             selected = state.themeMode,
             onSelect = actions.onThemeMode,
         )
-        Text(
-            text = stringResource(R.string.settings_rating_scale),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        ChoiceRow(
-            options = listOf(
-                stringResource(R.string.settings_rating_scale_ten) to 10,
-                stringResource(R.string.settings_rating_scale_five) to 5,
-            ),
-            selected = state.preferences.ratingScale,
-            onSelect = actions.onRatingScale,
-        )
-        Text(
-            text = stringResource(R.string.settings_rating_scale_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         ToggleRow(
             title = stringResource(R.string.settings_dynamic_color),
             subtitle = stringResource(R.string.settings_dynamic_color_hint),
             checked = state.preferences.dynamicColor,
             onCheckedChange = actions.onDynamicColor,
-        )
-        ToggleRow(
-            title = stringResource(R.string.settings_reduce_motion),
-            subtitle = stringResource(R.string.settings_reduce_motion_hint),
-            checked = state.preferences.reduceMotion,
-            onCheckedChange = actions.onReduceMotion,
         )
     }
 }
@@ -118,12 +95,12 @@ internal fun LanguageSection(preferences: AppPreferences, actions: SettingsActio
 @Composable
 internal fun CloudSection(state: SettingsUiState, actions: SettingsActions) {
     SettingsCard(title = stringResource(R.string.settings_cloud)) {
-        Text(
-            text = state.session?.let { session ->
+        NavigationRow(
+            title = stringResource(R.string.settings_cloud_open),
+            subtitle = state.session?.let { session ->
                 stringResource(R.string.settings_cloud_linked, session.username)
             } ?: stringResource(R.string.settings_cloud_unlinked),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            onClick = actions.onOpenCloudAccount,
         )
         Text(
             text = state.lastBackupAt?.let { stamp ->
@@ -170,16 +147,11 @@ internal fun DataSection(actions: SettingsActions) {
 }
 
 @Composable
-internal fun AboutSection(version: String, onOpenPrivacy: () -> Unit) {
+internal fun AboutSection(version: String) {
     SettingsCard(title = stringResource(R.string.settings_about)) {
         Text(
             text = stringResource(R.string.settings_version, version),
             style = MaterialTheme.typography.bodyMedium,
-        )
-        NavigationRow(
-            title = stringResource(R.string.settings_privacy),
-            subtitle = null,
-            onClick = onOpenPrivacy,
         )
     }
 }

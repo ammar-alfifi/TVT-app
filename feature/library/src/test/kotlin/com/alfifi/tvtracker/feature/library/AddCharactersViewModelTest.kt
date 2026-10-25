@@ -220,17 +220,16 @@ class AddCharactersViewModelTest {
 
         override suspend fun refresh(filters: BrowseFilters) = Unit
 
-        override suspend fun genres(kind: MediaKind, language: String): List<Genre> = emptyList()
+        override suspend fun genres(kind: MediaKind): List<Genre> = emptyList()
 
         override suspend fun watchProviders(
             kind: MediaKind,
             region: String,
-            language: String,
         ): List<WatchProvider> = emptyList()
 
-        override suspend fun search(query: String, language: String): List<SearchResult> = results
+        override suspend fun search(query: String): List<SearchResult> = results
 
-        override suspend fun personDetail(personId: Long, language: String): PersonDetail =
+        override suspend fun personDetail(personId: Long): PersonDetail =
             PersonDetail(
                 person = PersonSummary(personId, "Person", null, null),
                 biography = null,

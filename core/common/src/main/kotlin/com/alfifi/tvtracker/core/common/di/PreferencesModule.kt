@@ -1,0 +1,17 @@
+package com.alfifi.tvtracker.core.common.di
+
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
+/** Read-only preference observers get the one store instance the writers use. */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class PreferencesModule {
+
+    @Binds
+    abstract fun bindAppPreferencesSource(store: AppPreferencesStore): AppPreferencesSource
+}

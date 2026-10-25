@@ -6,9 +6,9 @@ import okhttp3.Response
 /**
  * The title/image languages the current requests should ask TMDB for.
  *
- * The Retrofit methods declare `language = "ar"` as a compile-time default, so a runtime choice
- * cannot reach them through parameters. Rewriting the query here — for the requests that already
- * carry the parameter — is one place to keep in step instead of touching every repository call.
+ * The repositories read [title] and pass it explicitly, so the cache label and the request can
+ * never disagree. [images] is different: `include_image_language` is declared on the Retrofit
+ * methods, so the interceptor rewrites it once instead of threading it through every call.
  */
 object TmdbLanguage {
 
@@ -19,16 +19,21 @@ object TmdbLanguage {
     @Volatile
     var title: String = DEFAULT_TITLE
 
+    /** The language whose poster the details screen should prefer; blank means no preference. */
+    @Volatile
+    var poster: String = ""
+
     @Volatile
     var images: String = DEFAULT_IMAGES
 
     fun update(titleLanguage: String, posterLanguage: String) {
         title = titleLanguage
+        poster = posterLanguage
         images = if (posterLanguage.isBlank()) "null" else "$posterLanguage,en,null"
     }
 }
 
-/** Applies [TmdbLanguage] to every proxied TMDB request that already asks for a language. */
+/** Applies the poster-language filter to every proxied TMDB request that carries one. */
 class TmdbLanguageInterceptor : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -38,9 +43,6 @@ class TmdbLanguageInterceptor : Interceptor {
             return chain.proceed(request)
         }
         val builder = url.newBuilder()
-        if (url.queryParameter(LANGUAGE) != null) {
-            builder.setQueryParameter(LANGUAGE, TmdbLanguage.title)
-        }
         if (url.queryParameter(IMAGE_LANGUAGE) != null) {
             builder.setQueryParameter(IMAGE_LANGUAGE, TmdbLanguage.images)
         }
@@ -49,7 +51,6 @@ class TmdbLanguageInterceptor : Interceptor {
 
     private companion object {
         const val TMDB_PATH = "/tmdb/"
-        const val LANGUAGE = "language"
         const val IMAGE_LANGUAGE = "include_image_language"
     }
 }

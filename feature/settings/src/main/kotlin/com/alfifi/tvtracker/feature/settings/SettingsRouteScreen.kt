@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 fun SettingsRoute(
     onBack: () -> Unit,
     onOpenNotifications: () -> Unit,
+    onOpenCloudAccount: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -40,10 +41,9 @@ fun SettingsRoute(
         SettingsActions(
             onBack = onBack,
             onOpenNotifications = onOpenNotifications,
+            onOpenCloudAccount = onOpenCloudAccount,
             onThemeMode = viewModel::setThemeMode,
             onDynamicColor = viewModel::setDynamicColor,
-            onReduceMotion = viewModel::setReduceMotion,
-            onRatingScale = viewModel::setRatingScale,
             onAppLanguage = viewModel::setAppLanguage,
             onTitleLanguage = viewModel::setTitleLanguage,
             onPosterLanguage = viewModel::setPosterLanguage,
@@ -55,8 +55,6 @@ fun SettingsRoute(
             onRequestWipe = viewModel::requestWipe,
             onCancelWipe = viewModel::cancelWipe,
             onConfirmWipe = viewModel::confirmWipe,
-            onOpenPrivacy = viewModel::openPrivacy,
-            onClosePrivacy = viewModel::closePrivacy,
             onDismissMessage = viewModel::dismissMessage,
         )
     }
@@ -68,10 +66,9 @@ fun SettingsRoute(
 class SettingsActions(
     val onBack: () -> Unit,
     val onOpenNotifications: () -> Unit,
+    val onOpenCloudAccount: () -> Unit,
     val onThemeMode: (Int) -> Unit,
     val onDynamicColor: (Boolean) -> Unit,
-    val onReduceMotion: (Boolean) -> Unit,
-    val onRatingScale: (Int) -> Unit,
     val onAppLanguage: (String) -> Unit,
     val onTitleLanguage: (String) -> Unit,
     val onPosterLanguage: (String) -> Unit,
@@ -83,8 +80,6 @@ class SettingsActions(
     val onRequestWipe: () -> Unit,
     val onCancelWipe: () -> Unit,
     val onConfirmWipe: () -> Unit,
-    val onOpenPrivacy: () -> Unit,
-    val onClosePrivacy: () -> Unit,
     val onDismissMessage: () -> Unit,
 )
 
@@ -136,17 +131,12 @@ internal fun SettingsScreen(
             }
             item(key = "cloud") { CloudSection(state = state, actions = actions) }
             item(key = "data") { DataSection(actions = actions) }
-            item(key = "about") {
-                AboutSection(version = state.appVersion, onOpenPrivacy = actions.onOpenPrivacy)
-            }
+            item(key = "about") { AboutSection(version = state.appVersion) }
         }
     }
 
     if (state.confirmingWipe) {
         WipeDialog(onCancel = actions.onCancelWipe, onConfirm = actions.onConfirmWipe)
-    }
-    if (state.privacyOpen) {
-        PrivacyDialog(onClose = actions.onClosePrivacy)
     }
 }
 
@@ -166,18 +156,6 @@ private fun WipeDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
         },
         dismissButton = {
             TextButton(onClick = onCancel) { Text(stringResource(R.string.settings_cancel)) }
-        },
-    )
-}
-
-@Composable
-private fun PrivacyDialog(onClose: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.settings_privacy)) },
-        text = { Text(stringResource(R.string.settings_privacy_body)) },
-        confirmButton = {
-            TextButton(onClick = onClose) { Text(stringResource(R.string.settings_cancel)) }
         },
     )
 }

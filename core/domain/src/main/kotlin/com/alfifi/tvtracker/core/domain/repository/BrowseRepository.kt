@@ -22,19 +22,15 @@ interface BrowseRepository {
     /** Clears the cached feed for [filters] so the next paging load refetches page one. */
     suspend fun refresh(filters: BrowseFilters)
 
-    /** Localized genres for the filter sheet. */
-    suspend fun genres(kind: MediaKind, language: String = "ar"): List<Genre>
+    /** Localized genres for the filter sheet, in the user's title language. */
+    suspend fun genres(kind: MediaKind): List<Genre>
 
     /** Watch providers available in [region], for the provider filter. */
-    suspend fun watchProviders(
-        kind: MediaKind,
-        region: String = "SA",
-        language: String = "ar",
-    ): List<WatchProvider>
+    suspend fun watchProviders(kind: MediaKind, region: String = "SA"): List<WatchProvider>
 
-    /** Multi-search across movies, series and people. */
-    suspend fun search(query: String, language: String = "ar"): List<SearchResult>
+    /** Multi-search across movies, series and people, in the user's title language. */
+    suspend fun search(query: String): List<SearchResult>
 
     /** Person details with a bounded list of known-for credits. */
-    suspend fun personDetail(personId: Long, language: String = "ar"): PersonDetail
+    suspend fun personDetail(personId: Long): PersonDetail
 }

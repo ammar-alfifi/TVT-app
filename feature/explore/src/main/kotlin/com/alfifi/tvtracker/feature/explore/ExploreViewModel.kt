@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.explore
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
@@ -12,6 +13,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -25,6 +29,7 @@ import javax.inject.Inject
 @HiltViewModel
 class ExploreViewModel @Inject constructor(
     private val repository: ExploreRepository,
+    appPreferences: AppPreferencesSource,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ExploreUiState())
@@ -32,6 +37,15 @@ class ExploreViewModel @Inject constructor(
 
     init {
         load(MediaKind.MOVIE)
+        // The feed is fetched in the title language; a change has to drop the rows already on
+        // screen instead of waiting for the cache TTL to expire.
+        viewModelScope.launch {
+            appPreferences.preferences
+                .map { it.titleLanguage }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { load(_uiState.value.kind) }
+        }
     }
 
     /** Switches the whole feed between movies and series. */

@@ -11,13 +11,11 @@ fun MyApp(
     darkMode: Boolean,
     modifier: Modifier = Modifier,
     dynamicColor: Boolean = true,
-    reduceMotion: Boolean = false,
     deepLinkUri: String? = null,
 ) {
     BaseTheme(darkTheme = darkMode, dynamicColor = dynamicColor) {
         AppNavigation(
             modifier = modifier,
-            reduceMotion = reduceMotion,
             deepLinkUri = deepLinkUri,
         )
     }

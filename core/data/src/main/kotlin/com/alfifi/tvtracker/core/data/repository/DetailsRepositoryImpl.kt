@@ -23,6 +23,7 @@ import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
+import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.network.api.ImdbParentsGuideApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
@@ -58,27 +59,23 @@ class DetailsRepositoryImpl @Inject constructor(
     private val json: Json,
 ) : DetailsRepository {
 
-    override fun observeDetails(
-        mediaType: String,
-        mediaId: Long,
-        language: String,
-    ): Flow<MediaDetails?> = detailCacheDao.observe(detailsCacheKey(mediaType, mediaId, language))
-        .map { entity -> entity?.decodeDetails(mediaType) }
-        // Decoding the cached aggregate is CPU work; never run it on the collector's (Main) thread.
-        .flowOn(Dispatchers.Default)
+    override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> =
+        detailCacheDao.observe(detailsCacheKey(mediaType, mediaId))
+            .map { entity -> entity?.decodeDetails(mediaType) }
+            // Decoding the cached aggregate is CPU work; never run it on the collector (Main).
+            .flowOn(Dispatchers.Default)
 
     override suspend fun refreshDetails(
         mediaType: String,
         mediaId: Long,
-        language: String,
         force: Boolean,
     ): MediaDetails? {
-        val key = detailsCacheKey(mediaType, mediaId, language)
+        val key = detailsCacheKey(mediaType, mediaId)
         val cached = detailCacheDao.get(key)?.decodePayload()
         if (!force && cached != null && isFresh(cached.fetchedAt)) {
             return cached.toDomain(mediaType)
         }
-        return runCatching { fetchDetails(mediaType, mediaId, language) }
+        return runCatching { fetchDetails(mediaType, mediaId) }
             .map { payload ->
                 detailCacheDao.put(
                     DetailCacheEntity(
@@ -95,16 +92,19 @@ class DetailsRepositoryImpl @Inject constructor(
     override suspend fun season(
         mediaId: Long,
         seasonNumber: Int,
-        language: String,
         force: Boolean,
     ): SeasonDetails {
-        val key = seasonCacheKey(mediaId, seasonNumber, language)
+        val key = seasonCacheKey(mediaId, seasonNumber)
         val cached = detailCacheDao.get(key)?.decodeSeason()
         if (!force && cached != null && isFresh(cached.fetchedAt)) {
             return cached.response.toDomain()
         }
         return runCatching {
-            val response = tmdbApi.season(id = mediaId, season = seasonNumber, language = language)
+            val response = tmdbApi.season(
+                id = mediaId,
+                season = seasonNumber,
+                language = TmdbLanguage.title,
+            )
             detailCacheDao.put(
                 DetailCacheEntity(
                     cacheKey = key,
@@ -233,9 +233,12 @@ class DetailsRepositoryImpl @Inject constructor(
     private suspend fun fetchDetails(
         mediaType: String,
         mediaId: Long,
-        language: String,
     ): CachedDetailsPayload = coroutineScope {
-        val details = tmdbApi.details(kind = mediaType, id = mediaId, language = language)
+        val details = tmdbApi.details(
+            kind = mediaType,
+            id = mediaId,
+            language = TmdbLanguage.title,
+        )
         val imdbId = details.externalIds?.imdbId
         val ratingDeferred = async {
             imdbId?.let { resolveRating(it, mediaType) }

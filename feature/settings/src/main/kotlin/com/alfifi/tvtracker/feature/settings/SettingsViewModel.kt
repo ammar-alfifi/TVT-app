@@ -16,6 +16,7 @@ import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
+import com.alfifi.tvtracker.core.network.TmdbLanguage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -66,7 +68,6 @@ class SettingsViewModel @Inject constructor(
             busy = state.busy,
             message = state.message,
             confirmingWipe = state.confirmingWipe,
-            privacyOpen = state.privacyOpen,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -78,13 +79,15 @@ class SettingsViewModel @Inject constructor(
 
     fun setDynamicColor(enabled: Boolean) = launch { preferences.setDynamicColor(enabled) }
 
-    fun setReduceMotion(enabled: Boolean) = launch { preferences.setReduceMotion(enabled) }
+    fun setTitleLanguage(tag: String) = launch {
+        preferences.setTitleLanguage(tag)
+        applyTmdbLanguages()
+    }
 
-    fun setRatingScale(scale: Int) = launch { preferences.setRatingScale(scale) }
-
-    fun setTitleLanguage(tag: String) = launch { preferences.setTitleLanguage(tag) }
-
-    fun setPosterLanguage(tag: String) = launch { preferences.setPosterLanguage(tag) }
+    fun setPosterLanguage(tag: String) = launch {
+        preferences.setPosterLanguage(tag)
+        applyTmdbLanguages()
+    }
 
     /**
      * Stores the choice and applies it at once. AppCompat keeps the value for the next launch
@@ -155,11 +158,17 @@ class SettingsViewModel @Inject constructor(
         finish(SettingsMessage.Wiped)
     }
 
-    fun openPrivacy() = local.update { it.copy(privacyOpen = true) }
-
-    fun closePrivacy() = local.update { it.copy(privacyOpen = false) }
-
     fun dismissMessage() = local.update { it.copy(message = null) }
+
+    /**
+     * Pushes the stored languages into the request layer before the next fetch, rather than waiting
+     * for the preference stream the application collects — the screen is already leaving this
+     * frame, and a browse page must not be fetched under the old language.
+     */
+    private suspend fun applyTmdbLanguages() {
+        val current = preferences.preferences.first()
+        TmdbLanguage.update(current.titleLanguage, current.posterLanguage)
+    }
 
     /** Marks work in flight, runs [block], and leaves the result as the visible message. */
     private fun perform(block: suspend () -> Unit) {
@@ -185,7 +194,6 @@ class SettingsViewModel @Inject constructor(
         val busy: Boolean = false,
         val message: SettingsMessage? = null,
         val confirmingWipe: Boolean = false,
-        val privacyOpen: Boolean = false,
     )
 
     private companion object {

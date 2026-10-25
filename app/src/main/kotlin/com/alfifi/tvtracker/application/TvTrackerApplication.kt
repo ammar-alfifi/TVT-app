@@ -79,7 +79,7 @@ class TvTrackerApplication : Application(), Configuration.Provider {
         }
         super.onCreate()
         Timber.plant(Timber.DebugTree())
-        applyStoredLanguage()
+        applyStoredPreferences()
         // Everything below is deferred off the main thread: the first frame must not wait for
         // notification channels, the DI graph or the WorkManager bookkeeping.
         applicationScope.launch {
@@ -101,18 +101,24 @@ class TvTrackerApplication : Application(), Configuration.Provider {
     }
 
     /**
-     * Re-applies the chosen app language before the first screen exists.
+     * Re-applies the stored language choices before the first request leaves the app.
      *
      * AppCompat persists the locale it was last given, but a fresh install has none, and the stored
      * preference is the source of truth this app writes — so the two are reconciled once per process.
+     * The TMDB languages are read here too: the first screen starts fetching while the preference
+     * stream is still warming up, and a request that went out with the previous language would be
+     * cached under the new language's key.
      */
-    private fun applyStoredLanguage() {
+    private fun applyStoredPreferences() {
         val stored = runCatching {
-            runBlocking { appPreferences.preferences.first().languageTag }
+            runBlocking { appPreferences.preferences.first() }
         }.getOrNull() ?: return
-        if (stored == AppPreferences.SYSTEM_LANGUAGE) return
-        if (AppCompatDelegate.getApplicationLocales().toLanguageTags() != stored) {
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(stored))
+        TmdbLanguage.update(stored.titleLanguage, stored.posterLanguage)
+        if (stored.languageTag == AppPreferences.SYSTEM_LANGUAGE) return
+        if (AppCompatDelegate.getApplicationLocales().toLanguageTags() != stored.languageTag) {
+            AppCompatDelegate.setApplicationLocales(
+                LocaleListCompat.forLanguageTags(stored.languageTag),
+            )
         }
     }
 

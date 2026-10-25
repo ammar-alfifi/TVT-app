@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.domain.model.RankBy
 import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
 import com.alfifi.tvtracker.core.domain.repository.RankRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
+import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import kotlinx.coroutines.sync.Mutex
@@ -61,16 +62,13 @@ class ExploreRepositoryImpl @Inject constructor(
         val items: List<MediaSummary>,
     )
 
-    private val cache = ConcurrentHashMap<MediaKind, CacheEntry>()
+    private val cache = ConcurrentHashMap<String, CacheEntry>()
 
     /** Serialises the feed loads: the four sections ask for the same feed at the same time. */
     private val loadMutex = Mutex()
 
-    override suspend fun section(
-        type: ExploreSectionType,
-        kind: MediaKind,
-        language: String,
-    ): List<MediaSummary> = feed(kind, language).firstOrNull { it.type == type }?.items.orEmpty()
+    override suspend fun section(type: ExploreSectionType, kind: MediaKind): List<MediaSummary> =
+        feed(kind).firstOrNull { it.type == type }?.items.orEmpty()
 
     /**
      * The whole feed of one kind, served from the cache when it is still fresh.
@@ -78,12 +76,13 @@ class ExploreRepositoryImpl @Inject constructor(
      * The four sections are requested at the same time, so the load runs once behind [loadMutex]
      * and the other three callers find the result in the cache.
      */
-    private suspend fun feed(kind: MediaKind, language: String): List<ExploreSection> {
-        cache[kind]?.takeIf { !isStale(it) }?.let { return it.sections }
+    private suspend fun feed(kind: MediaKind): List<ExploreSection> {
+        val key = exploreCacheKey(kind)
+        cache[key]?.takeIf { !isStale(it) }?.let { return it.sections }
         return loadMutex.withLock {
-            cache[kind]?.takeIf { !isStale(it) }?.let { return@withLock it.sections }
-            val sections = loadSections(kind, language)
-            cache[kind] = CacheEntry(sections = sections, fetchedAtMillis = clock.millis())
+            cache[key]?.takeIf { !isStale(it) }?.let { return@withLock it.sections }
+            val sections = loadSections(kind)
+            cache[key] = CacheEntry(sections = sections, fetchedAtMillis = clock.millis())
             sections
         }
     }
@@ -91,19 +90,20 @@ class ExploreRepositoryImpl @Inject constructor(
     private fun isStale(entry: CacheEntry): Boolean =
         clock.millis() - entry.fetchedAtMillis > CACHE_TTL_MILLIS
 
-    private suspend fun loadSections(kind: MediaKind, language: String): List<ExploreSection> {
+    private suspend fun loadSections(kind: MediaKind): List<ExploreSection> {
         val today = LocalDate.now(clock)
         return listOf(
-            ExploreSection(ExploreSectionType.TRENDING, trendingRows(kind, language)),
-            ExploreSection(ExploreSectionType.NEW_RELEASES, newReleaseRows(kind, language)),
-            ExploreSection(ExploreSectionType.ANTICIPATED, anticipatedRows(kind, language, today)),
+            ExploreSection(ExploreSectionType.TRENDING, trendingRows(kind)),
+            ExploreSection(ExploreSectionType.NEW_RELEASES, newReleaseRows(kind)),
+            ExploreSection(ExploreSectionType.ANTICIPATED, anticipatedRows(kind, today)),
             ExploreSection(ExploreSectionType.TOP_VOTED, rankedRows(RankBy.VOTES, kind)),
             ExploreSection(ExploreSectionType.TOP_RATED, rankedRows(RankBy.RATING, kind)),
         )
     }
 
     /** «رائج الآن» — the weekly activity trend. */
-    private suspend fun trendingRows(kind: MediaKind, language: String): List<MediaSummary> {
+    private suspend fun trendingRows(kind: MediaKind): List<MediaSummary> {
+        val language = TmdbLanguage.title
         val response = when (kind) {
             MediaKind.MOVIE -> tmdbApi.trendingMovies(language = language)
             MediaKind.SERIES -> tmdbApi.trendingSeries(language = language)
@@ -115,7 +115,8 @@ class ExploreRepositoryImpl @Inject constructor(
      * «أحدث الإصدارات» — what just came out: the films in cinemas now, the series with an episode
      * airing today.
      */
-    private suspend fun newReleaseRows(kind: MediaKind, language: String): List<MediaSummary> {
+    private suspend fun newReleaseRows(kind: MediaKind): List<MediaSummary> {
+        val language = TmdbLanguage.title
         val response = when (kind) {
             MediaKind.MOVIE -> tmdbApi.nowPlayingMovies(language = language)
             MediaKind.SERIES -> tmdbApi.airingTodaySeries(language = language)
@@ -127,40 +128,39 @@ class ExploreRepositoryImpl @Inject constructor(
      * «الأكثر انتظاراً» — what is still ahead: the films about to open, and the series that have
      * not started yet (TMDB has no "upcoming series" list, so the premiere window is used).
      */
-    private suspend fun anticipatedRows(
-        kind: MediaKind,
-        language: String,
-        today: LocalDate,
-    ): List<MediaSummary> = when (kind) {
-        MediaKind.MOVIE -> {
-            val upcoming = tmdbApi.upcomingMovies(language = language).results.toSummaries(kind)
-            // TMDB's "upcoming" list still carries films that already opened; keep the future ones.
-            val imminent = upcoming.filter { it.releasesOnOrAfter(today) }
-            if (imminent.size >= MIN_ROWS_PER_SECTION) {
-                imminent
-            } else {
-                // The "upcoming" list is short and goes stale quickly, so the row falls back to
-                // the popularity-ordered future titles — the same signal the section name promises.
-                val future = tmdbApi.discover(
+    private suspend fun anticipatedRows(kind: MediaKind, today: LocalDate): List<MediaSummary> {
+        val language = TmdbLanguage.title
+        return when (kind) {
+            MediaKind.MOVIE -> {
+                val upcoming = tmdbApi.upcomingMovies(language = language).results.toSummaries(kind)
+                // TMDB's "upcoming" list still carries films that already opened; keep the future.
+                val imminent = upcoming.filter { it.releasesOnOrAfter(today) }
+                if (imminent.size >= MIN_ROWS_PER_SECTION) {
+                    imminent
+                } else {
+                    // The "upcoming" list is short and goes stale quickly, so the row falls back
+                    // to popularity-ordered future titles — the signal the section promises.
+                    val future = tmdbApi.discover(
+                        kind = kind.raw,
+                        language = language,
+                        sortBy = POPULARITY_SORT,
+                        withoutGenres = ANIMATION_GENRE_ID.toString(),
+                        releaseDateGte = today.toString(),
+                    ).results.toSummaries(kind)
+                    future.filter { it.releasesOnOrAfter(today) }.ifEmpty { future }
+                }
+            }
+
+            MediaKind.SERIES -> {
+                val rows = tmdbApi.discover(
                     kind = kind.raw,
                     language = language,
                     sortBy = POPULARITY_SORT,
                     withoutGenres = ANIMATION_GENRE_ID.toString(),
-                    releaseDateGte = today.toString(),
+                    firstAirDateGte = today.toString(),
                 ).results.toSummaries(kind)
-                future.filter { it.releasesOnOrAfter(today) }.ifEmpty { future }
+                rows.filter { it.releasesOnOrAfter(today) }.ifEmpty { rows }
             }
-        }
-
-        MediaKind.SERIES -> {
-            val rows = tmdbApi.discover(
-                kind = kind.raw,
-                language = language,
-                sortBy = POPULARITY_SORT,
-                withoutGenres = ANIMATION_GENRE_ID.toString(),
-                firstAirDateGte = today.toString(),
-            ).results.toSummaries(kind)
-            rows.filter { it.releasesOnOrAfter(today) }.ifEmpty { rows }
         }
     }
 
@@ -259,3 +259,9 @@ class ExploreRepositoryImpl @Inject constructor(
         const val CACHE_TTL_MILLIS = 10L * 60 * 1000
     }
 }
+
+/**
+ * One feed per kind *and* language: switching the title language must not serve the previous
+ * language's rows from the in-memory cache for the rest of the TTL.
+ */
+private fun exploreCacheKey(kind: MediaKind): String = "${kind.raw}|${TmdbLanguage.title}"

@@ -19,6 +19,7 @@ import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.VideoItem
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.network.model.ImdbParentsGuideResponse
 import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
 import com.alfifi.tvtracker.core.network.model.TmdbCastDto
@@ -40,13 +41,18 @@ import com.alfifi.tvtracker.core.network.model.TmdbSeasonSummaryDto
 import com.alfifi.tvtracker.core.network.model.TmdbVideoDto
 import com.alfifi.tvtracker.core.network.model.TmdbVideosDto
 
-/** Cache identity for a title aggregate — stable across languages and app versions. */
-fun detailsCacheKey(mediaType: String, mediaId: Long, language: String): String =
-    "details|$mediaType|$mediaId|$language"
+/**
+ * Cache identity for a title aggregate.
+ *
+ * Both languages are part of the key: a payload fetched while English titles were selected is not
+ * reusable when Arabic is, and the poster gallery inside it is filtered by the poster language.
+ */
+fun detailsCacheKey(mediaType: String, mediaId: Long): String =
+    "details|$mediaType|$mediaId|${TmdbLanguage.title}|${TmdbLanguage.poster}"
 
-/** Cache identity for one season payload. */
-fun seasonCacheKey(mediaId: Long, seasonNumber: Int, language: String): String =
-    "season|$mediaId|$seasonNumber|$language"
+/** Cache identity for one season payload (titles only — posters do not change per season). */
+fun seasonCacheKey(mediaId: Long, seasonNumber: Int): String =
+    "season|$mediaId|$seasonNumber|${TmdbLanguage.title}"
 
 internal val TmdbDetailsResponse.displayTitle: String
     get() = title ?: name ?: originalTitle ?: originalName ?: "—"
@@ -58,7 +64,7 @@ fun CachedDetailsPayload.toDomain(mediaType: String): MediaDetails = MediaDetail
     originalTitle = details.originalTitle ?: details.originalName,
     tagline = details.tagline?.takeIf { it.isNotBlank() },
     overview = details.overview?.takeIf { it.isNotBlank() },
-    posterPath = details.posterPath,
+    posterPath = details.localizedPosterPath(),
     backdropPath = details.backdropPath,
     releaseDate = (details.releaseDate ?: details.firstAirDate)?.takeIf { it.isNotBlank() },
     lastAirDate = details.lastAirDate?.takeIf { it.isNotBlank() },
@@ -224,6 +230,24 @@ private fun TmdbImagesDto.titleLogoPath(): String? = logos.asSequence()
     )
     .firstOrNull()
     ?.filePath
+
+/**
+ * The poster the user asked to see: TMDB's `poster_path` is language-neutral, so the localized
+ * choice can only come from the `images` block, which the request already filters by the poster
+ * language. Falls back to `poster_path` when TMDB has no poster in that language.
+ */
+private fun TmdbDetailsResponse.localizedPosterPath(): String? {
+    val preferred = TmdbLanguage.poster
+    return images?.posters
+        ?.filter { it.filePath.isNotBlank() }
+        ?.sortedWith(
+            compareBy<TmdbImageDto> { if (it.language == preferred) 0 else 1 }
+                .thenByDescending { it.voteAverage ?: 0.0 },
+        )
+        ?.firstOrNull()
+        ?.filePath
+        ?: posterPath
+}
 
 private fun String?.logoLanguageRank(): Int = when (this) {
     "ar" -> 0

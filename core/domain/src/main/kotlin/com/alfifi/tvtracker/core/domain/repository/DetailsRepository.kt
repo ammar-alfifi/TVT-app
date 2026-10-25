@@ -13,12 +13,15 @@ import kotlinx.coroutines.flow.Flow
  * Details + personal-tracking surface. Details are offline-first: the cached aggregate is emitted
  * immediately (even with no network) and [refreshDetails] only refetches when it is missing or
  * stale, so "visited once" is enough to browse a title forever.
+ *
+ * Titles come back in the language the user picked in settings; the repositories read it from
+ * `TmdbLanguage`, so no caller can pass a language that disagrees with the preference.
  */
 @Suppress("TooManyFunctions") // cohesive details + personal-tracking contract.
 interface DetailsRepository {
 
     /** Cached aggregate for the title, or `null` until the first successful fetch. */
-    fun observeDetails(mediaType: String, mediaId: Long, language: String = "ar"): Flow<MediaDetails?>
+    fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?>
 
     /**
      * Refetches and caches the aggregate. No-op (returns the cached value) while the cache is
@@ -27,7 +30,6 @@ interface DetailsRepository {
     suspend fun refreshDetails(
         mediaType: String,
         mediaId: Long,
-        language: String = "ar",
         force: Boolean = false,
     ): MediaDetails?
 
@@ -35,7 +37,6 @@ interface DetailsRepository {
     suspend fun season(
         mediaId: Long,
         seasonNumber: Int,
-        language: String = "ar",
         force: Boolean = false,
     ): SeasonDetails
 

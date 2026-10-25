@@ -13,10 +13,10 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.RatingValue
+import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.network.api.ImdbParentsGuideApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
-import com.alfifi.tvtracker.core.network.model.TmdbReviewsDto
 import com.alfifi.tvtracker.core.network.model.ImdbParentsGuideResponse
 import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
@@ -26,6 +26,7 @@ import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbProviderDto
 import com.alfifi.tvtracker.core.network.model.TmdbRegionProvidersDto
+import com.alfifi.tvtracker.core.network.model.TmdbReviewsDto
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
@@ -74,8 +75,24 @@ class DetailsRepositoryImplTest {
         assertThat(result).isNotNull()
         assertThat(result?.imdbRating?.rating).isEqualTo(9.3)
         assertThat(tmdbApi.detailsCalls).isEqualTo(1)
-        assertThat(detailCacheDao.rows).containsKey("details|movie|278|ar")
+        assertThat(detailCacheDao.rows.keys).hasSize(1)
         assertThat(repository.observeDetails(MEDIA_TYPE, MEDIA_ID).first()).isNotNull()
+    }
+
+    @Test
+    fun `switching the title language refetches instead of reusing the old payload`() = runTest {
+        tmdbApi.details = details(imdbId = null)
+
+        repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
+        TmdbLanguage.update(titleLanguage = "en", posterLanguage = "en")
+        try {
+            repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
+        } finally {
+            TmdbLanguage.update(titleLanguage = "ar", posterLanguage = "en")
+        }
+
+        assertThat(tmdbApi.detailsCalls).isEqualTo(2)
+        assertThat(detailCacheDao.rows.keys).hasSize(2)
     }
 
     @Test

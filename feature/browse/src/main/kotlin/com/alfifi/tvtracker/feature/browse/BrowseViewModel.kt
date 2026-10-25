@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
@@ -22,8 +23,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -43,6 +46,7 @@ class BrowseViewModel @Inject constructor(
     private val repository: BrowseRepository,
     private val preferences: BrowsePreferences,
     private val rankRepository: RankRepository,
+    appPreferences: AppPreferencesSource,
 ) : ViewModel() {
 
     private val tab = MutableStateFlow(BrowseTab.MOVIES)
@@ -80,8 +84,14 @@ class BrowseViewModel @Inject constructor(
         initialValue = BrowseUiState(),
     )
 
+    /** The stored title language; it is part of the paging cache label, so a change re-fetches. */
+    private val titleLanguage = appPreferences.preferences
+        .map { it.titleLanguage }
+        .distinctUntilChanged()
+
     val pagingData: Flow<PagingData<MediaSummary>> = filters
         .combine(refreshToken) { current, _ -> current }
+        .combine(titleLanguage) { current, language -> current.copy(language = language) }
         .flatMapLatest { current -> repository.browsePaging(current) }
         .cachedIn(viewModelScope)
 

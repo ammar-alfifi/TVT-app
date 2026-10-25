@@ -16,13 +16,11 @@ interface ExploreRepository {
     /**
      * The titles of one explore section for one content kind.
      *
+     * Titles come back in the language chosen in settings (the implementation reads it from
+     * `TmdbLanguage`), so a section is cached per language and refetched when the choice changes.
+     *
      * @param type the section to load (trending, new releases, anticipated, popular).
      * @param kind movies or series.
-     * @param language the TMDB language tag used for the localized titles.
      */
-    suspend fun section(
-        type: ExploreSectionType,
-        kind: MediaKind,
-        language: String = "ar",
-    ): List<MediaSummary>
+    suspend fun section(type: ExploreSectionType, kind: MediaKind): List<MediaSummary>
 }

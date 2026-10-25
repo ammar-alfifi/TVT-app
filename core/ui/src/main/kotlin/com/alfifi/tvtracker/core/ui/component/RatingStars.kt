@@ -57,7 +57,7 @@ fun RatingStars(
     contentDescription: String? = null,
     clearContentDescription: String? = null,
 ) {
-    val scale = LocalRatingScale.current
+    val scale = RatingScale.WEB_SCALE
     val current by rememberUpdatedState(RatingScale.normalizeTo(rating, scale))
     val select by rememberUpdatedState(onSelect)
     var rowWidth by remember { mutableIntStateOf(0) }

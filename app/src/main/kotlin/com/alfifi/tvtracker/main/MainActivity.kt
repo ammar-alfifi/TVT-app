@@ -10,6 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.os.ConfigurationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -19,7 +22,6 @@ import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.ui.component.LocalPosterOverrides
-import com.alfifi.tvtracker.core.ui.component.LocalRatingScale
 import com.alfifi.tvtracker.core.ui.theme.ThemeState
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -65,14 +67,25 @@ class MainActivity : AppCompatActivity() {
             val preferences by appPreferences.preferences
                 .collectAsStateWithLifecycle(initialValue = AppPreferences())
 
+            // The direction is derived from the language the user is actually reading, not from
+            // the framework's resolved configuration: with “follow the system” the two can
+            // disagree (Arabic strings laid out left-to-right), and every screen inherits this.
+            val uiLanguage = if (preferences.followsSystemLanguage) {
+                ConfigurationCompat.getLocales(resources.configuration)[0]?.language
+            } else {
+                preferences.languageTag
+            }
             CompositionLocalProvider(
                 LocalPosterOverrides provides posterOverrides,
-                LocalRatingScale provides preferences.ratingScale,
+                LocalLayoutDirection provides if (uiLanguage == ARABIC) {
+                    LayoutDirection.Rtl
+                } else {
+                    LayoutDirection.Ltr
+                },
             ) {
                 MyApp(
                     darkMode = darkMode,
                     dynamicColor = preferences.dynamicColor,
-                    reduceMotion = preferences.reduceMotion,
                     deepLinkUri = intent.data?.toString(),
                 )
             }
@@ -110,3 +123,5 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
+
+private const val ARABIC = "ar"

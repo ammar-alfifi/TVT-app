@@ -2,6 +2,8 @@ package com.alfifi.tvtracker.feature.browse
 
 import androidx.paging.PagingData
 import app.cash.turbine.test
+import com.alfifi.tvtracker.core.common.preference.AppPreferences
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.Genre
@@ -41,8 +43,9 @@ class BrowseViewModelTest {
     private val repository = FakeBrowseRepository()
     private val preferences = FakeBrowsePreferences()
     private val ranks = FakeRankRepository()
+    private val appPreferences = FakeAppPreferencesSource()
 
-    private fun viewModel() = BrowseViewModel(repository, preferences, ranks)
+    private fun viewModel() = BrowseViewModel(repository, preferences, ranks, appPreferences)
 
     @Test
     fun `restores the saved query and maps it to a tab`() = runTest(testDispatcher) {
@@ -213,7 +216,7 @@ private class FakeBrowseRepository : BrowseRepository {
         refreshed += filters
     }
 
-    override suspend fun genres(kind: MediaKind, language: String): List<Genre> {
+    override suspend fun genres(kind: MediaKind): List<Genre> {
         requestedGenres += kind
         return listOf(Genre(id = 28, name = "Action"))
     }
@@ -221,12 +224,11 @@ private class FakeBrowseRepository : BrowseRepository {
     override suspend fun watchProviders(
         kind: MediaKind,
         region: String,
-        language: String,
     ): List<WatchProvider> = listOf(WatchProvider(id = 8, name = "Netflix", logoPath = null))
 
-    override suspend fun search(query: String, language: String): List<SearchResult> = emptyList()
+    override suspend fun search(query: String): List<SearchResult> = emptyList()
 
-    override suspend fun personDetail(personId: Long, language: String): PersonDetail =
+    override suspend fun personDetail(personId: Long): PersonDetail =
         PersonDetail(
             person = PersonSummary(id = personId, name = "Person", profilePath = null, knownForDepartment = null),
             biography = null,
@@ -234,4 +236,9 @@ private class FakeBrowseRepository : BrowseRepository {
             placeOfBirth = null,
             credits = emptyList(),
         )
+}
+
+/** The stored preferences; only the title language matters on this screen. */
+private class FakeAppPreferencesSource : AppPreferencesSource {
+    override val preferences: Flow<AppPreferences> = MutableStateFlow(AppPreferences())
 }

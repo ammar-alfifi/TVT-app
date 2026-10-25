@@ -1,8 +1,11 @@
 package com.alfifi.tvtracker.core.data.mapper
 
+import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.network.model.TmdbCountryDto
 import com.alfifi.tvtracker.core.network.model.TmdbCreatorDto
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
+import com.alfifi.tvtracker.core.network.model.TmdbImageDto
+import com.alfifi.tvtracker.core.network.model.TmdbImagesDto
 import com.alfifi.tvtracker.core.network.model.TmdbLanguageDto
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import com.alfifi.tvtracker.core.network.model.TmdbNetworkDto
@@ -15,6 +18,45 @@ import org.junit.Test
 
 /** Trakt-parity fields must survive the TMDB → domain mapping (and unknown fields must not). */
 class DetailsMapperParityTest {
+
+    @Test
+    fun `the poster follows the poster-language preference, with a fallback`() {
+        val details = TmdbDetailsResponse(
+            id = 278,
+            posterPath = "/neutral.jpg",
+            images = TmdbImagesDto(
+                posters = listOf(
+                    TmdbImageDto(filePath = "/en.jpg", language = "en", voteAverage = 9.0),
+                    TmdbImageDto(filePath = "/ar.jpg", language = "ar", voteAverage = 5.0),
+                ),
+            ),
+        )
+        val payload = CachedDetailsPayload(details = details, fetchedAt = 0L)
+
+        TmdbLanguage.update(titleLanguage = "ar", posterLanguage = "ar")
+        try {
+            assertThat(payload.toDomain("movie").posterPath).isEqualTo("/ar.jpg")
+            TmdbLanguage.update(titleLanguage = "ar", posterLanguage = "en")
+            assertThat(payload.toDomain("movie").posterPath).isEqualTo("/en.jpg")
+            TmdbLanguage.update(titleLanguage = "ar", posterLanguage = "fr")
+            assertThat(payload.toDomain("movie").posterPath).isEqualTo("/en.jpg")
+        } finally {
+            TmdbLanguage.update(titleLanguage = "ar", posterLanguage = "en")
+        }
+    }
+
+    @Test
+    fun `a title with no gallery keeps TMDB's own poster`() {
+        val details = TmdbDetailsResponse(id = 278, posterPath = "/neutral.jpg")
+
+        TmdbLanguage.update(titleLanguage = "ar", posterLanguage = "ar")
+        try {
+            assertThat(CachedDetailsPayload(details = details, fetchedAt = 0L).toDomain("movie").posterPath)
+                .isEqualTo("/neutral.jpg")
+        } finally {
+            TmdbLanguage.update(titleLanguage = "ar", posterLanguage = "en")
+        }
+    }
 
     @Test
     fun `maps reviews with author fallbacks and newest first`() {

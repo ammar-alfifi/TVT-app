@@ -10,12 +10,6 @@
     <string name="settings_theme_dark">داكن</string>
     <string name="settings_dynamic_color">ألوان النظام</string>
     <string name="settings_dynamic_color_hint">استخدم لوحة ألوان خلفية الجهاز (أندرويد 12+).</string>
-    <string name="settings_reduce_motion">تقليل الحركات</string>
-    <string name="settings_reduce_motion_hint">إلغاء انتقالات الشاشات والحركات الزائدة.</string>
-    <string name="settings_rating_scale">مقياس التقييم</string>
-    <string name="settings_rating_scale_hint">يُخزَّن التقييم دائمًا على 10 وتتغيّر طريقة العرض فقط.</string>
-    <string name="settings_rating_scale_ten">من 10</string>
-    <string name="settings_rating_scale_five">من 5</string>
 
     <!-- Language -->
     <string name="settings_language">اللغة</string>
@@ -36,6 +30,7 @@
     <string name="settings_cloud_unlinked">غير مرتبط</string>
     <string name="settings_cloud_last_backup">آخر نسخة: %1$s</string>
     <string name="settings_cloud_never">لم تُحفظ نسخة بعد</string>
+    <string name="settings_cloud_open">فتح الحساب</string>
     <string name="settings_backup_now">حفظ الآن</string>
     <string name="settings_restore">استعادة</string>
     <string name="settings_sign_out">خروج من الحساب</string>
@@ -55,8 +50,6 @@
     <!-- About -->
     <string name="settings_about">حول</string>
     <string name="settings_version">الإصدار %1$s</string>
-    <string name="settings_privacy">سياسة الخصوصية</string>
-    <string name="settings_privacy_body">لا يجمع التطبيق أي تحليلات ولا يرسل بياناتك إلى خدمة إحصاء. ما تحفظه يخصّك: قوائمك وتقييماتك تبقى على الجهاز، ونسختك السحابية تُحفظ في قناتك على تيليغرام عبر وسيط الخدمة. لا تُخزَّن كلمة المرور — يُخزَّن تجزئتها فقط.</string>
 
     <!-- Feedback -->
     <string name="settings_exported">نُسخت النسخة إلى الحافظة.</string>

@@ -64,7 +64,7 @@ class DetailsViewModel @Inject constructor(
     private var posterChoicesJob: Job? = null
 
     /** Idempotent: re-entering the same title keeps the existing collectors. */
-    fun load(mediaType: String, mediaId: Long, language: String = "ar") {
+    fun load(mediaType: String, mediaId: Long) {
         val current = _uiState.value
         if (loadJob != null && current.mediaType == mediaType && current.mediaId == mediaId) return
         loadJob?.cancel()
@@ -73,7 +73,7 @@ class DetailsViewModel @Inject constructor(
         posterChoicesKey = null
         _uiState.value = DetailsUiState(mediaType = mediaType, mediaId = mediaId, loading = true)
         loadJob = viewModelScope.launch {
-            launch { observeDetails(mediaType, mediaId, language) }
+            launch { observeDetails(mediaType, mediaId) }
             launch { observeUserState(mediaId, mediaType) }
             launch { observeEpisodeStates(mediaId) }
             launch { observeSubscription(mediaId, mediaType) }
@@ -458,8 +458,8 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun observeDetails(mediaType: String, mediaId: Long, language: String) {
-        repository.observeDetails(mediaType, mediaId, language).collect { details ->
+    private suspend fun observeDetails(mediaType: String, mediaId: Long) {
+        repository.observeDetails(mediaType, mediaId).collect { details ->
             _uiState.update { state ->
                 state.copy(
                     details = details,

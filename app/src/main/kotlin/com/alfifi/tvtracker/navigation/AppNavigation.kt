@@ -2,8 +2,6 @@ package com.alfifi.tvtracker.navigation
 
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -62,7 +60,6 @@ import com.alfifi.tvtracker.feature.profile.R as ProfileR
 @Composable
 fun AppNavigation(
     modifier: Modifier = Modifier,
-    reduceMotion: Boolean = false,
     deepLinkUri: String? = null,
 ) {
     val backStack = rememberNavBackStack(*startKeys(deepLinkUri))
@@ -108,7 +105,6 @@ fun AppNavigation(
                 backStack = backStack,
                 onBack = actions.onBack,
                 provider = provider,
-                reduceMotion = reduceMotion,
                 // `padding` already reserves the status bar, so the insets it covers are consumed
                 // here: otherwise every screen's own TopAppBar adds the status-bar inset a second
                 // time and wastes ~68dp of height above its title.
@@ -188,7 +184,6 @@ private fun TvNavGraph(
     backStack: List<NavKey>,
     onBack: () -> Unit,
     provider: (NavKey) -> NavEntry<NavKey>,
-    reduceMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
     NavDisplay(
@@ -196,13 +191,8 @@ private fun TvNavGraph(
         entryDecorators = navEntryDecorators(),
         entryProvider = provider,
         onBack = onBack,
-        // “Reduce motion” must remove the page transition itself, not just shorten it.
         transitionSpec = {
-            if (reduceMotion) {
-                EnterTransition.None togetherWith ExitTransition.None
-            } else {
-                fadeIn(tween(PAGE_FADE_MILLIS)) togetherWith fadeOut(tween(PAGE_FADE_MILLIS))
-            }
+            fadeIn(tween(PAGE_FADE_MILLIS)) togetherWith fadeOut(tween(PAGE_FADE_MILLIS))
         },
         modifier = modifier,
     )
@@ -329,6 +319,7 @@ private fun EntryProviderScope<NavKey>.accountEntries(actions: NavActions) {
         SettingsRoute(
             onBack = actions.onBack,
             onOpenNotifications = actions.openNotifications,
+            onOpenCloudAccount = actions.openCloud,
         )
     }
 }
