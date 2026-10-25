@@ -66,3 +66,9 @@ val ExploreSectionType.browseQuery: ExploreSectionQuery
             sort = SortOption.RATING,
         )
     }
+
+/** One row of the explore feed: a section label and the titles under it. */
+data class ExploreSection(
+    val type: ExploreSectionType,
+    val items: List<MediaSummary>,
+)

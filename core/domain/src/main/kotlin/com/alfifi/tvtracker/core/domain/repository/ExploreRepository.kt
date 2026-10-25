@@ -1,8 +1,8 @@
 package com.alfifi.tvtracker.core.domain.repository
 
-import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
+import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.MediaKind
-import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import kotlinx.coroutines.flow.Flow
 
 /**
  * The explore feed: the same shape Trakt calls «Discover» — a handful of independent sections
@@ -14,13 +14,11 @@ import com.alfifi.tvtracker.core.domain.model.MediaSummary
 interface ExploreRepository {
 
     /**
-     * The titles of one explore section for one content kind.
+     * The whole feed of [kind], emitted in the order it becomes ready.
      *
-     * Titles come back in the language chosen in settings (the implementation reads it from
-     * `TmdbLanguage`), so a section is cached per language and refetched when the choice changes.
-     *
-     * @param type the section to load (trending, new releases, anticipated, popular).
-     * @param kind movies or series.
+     * The first emission is what the provider published — cached rows first, so the screen fills
+     * immediately. When the poster language differs from the title language, a second emission
+     * follows with the same rows and the posters rewritten in the chosen language.
      */
-    suspend fun section(type: ExploreSectionType, kind: MediaKind): List<MediaSummary>
+    fun feed(kind: MediaKind): Flow<List<ExploreSection>>
 }

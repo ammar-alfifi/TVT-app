@@ -2,11 +2,16 @@ package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.data.mapper.displayTitle
 import com.alfifi.tvtracker.core.data.mapper.preferredPosterPath
+import com.alfifi.tvtracker.core.domain.model.ExploreSection
+import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.GlobalRankEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.network.api.TmdbApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -16,15 +21,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Gives a ranked row its title and poster in the language the user picked.
+ * Gives a card its title, and its poster, in the language the user picked.
  *
- * The ranking itself is language-free (IMDb votes) and its bundled seed carries one captured
- * snapshot per title, so without this the rows of «أشهر الأعمال» and «الأعلى تقييماً» would stay in
- * whichever language the seed was built with. Each title is asked for once per language pair and
- * remembered; a failed request falls back to the seed values.
+ * Two callers need it: the ranked rows of «أشهر الأعمال»/«الأعلى تقييماً», whose bundled seed
+ * carries one captured snapshot per title, and the explore rows, whose list endpoints return the
+ * poster of the *title* language — so a user who reads Arabic with English posters would still see
+ * Arabic artwork. Each title is asked for once per language pair and remembered; a failed request
+ * leaves the card with the values it already had.
  */
 @Singleton
-class RankedRowLocalizer @Inject constructor(
+class TitleArtLocalizer @Inject constructor(
     private val tmdbApi: TmdbApi,
 ) {
 
@@ -51,6 +57,39 @@ class RankedRowLocalizer @Inject constructor(
             imdbRating = entry.rating,
             imdbVotes = entry.votes,
         )
+    }
+
+    /** The poster in the chosen poster language, or null when TMDB has none for this title. */
+    suspend fun posterFor(kind: MediaKind, mediaId: Long): String? =
+        artworkOf(kind, mediaId)?.posterPath
+
+    /** True when the rows were fetched in another language than the one their posters should be. */
+    fun posterLanguageDiffersFromTitle(): Boolean {
+        val poster = TmdbLanguage.poster
+        return poster.isNotBlank() && poster != TmdbLanguage.title
+    }
+
+    /**
+     * The same rows, with each card's poster fetched in the poster language.
+     *
+     * List endpoints return one `poster_path` per title and TMDB picks it for the *title*
+     * language, so this is the only way a user who reads Arabic with English posters gets English
+     * artwork. Rows whose posters already come from here (the IMDb ranks) are left as they are.
+     */
+    suspend fun repostered(
+        sections: List<ExploreSection>,
+        kind: MediaKind,
+    ): List<ExploreSection> = coroutineScope {
+        sections.map { section ->
+            if (!section.type.usesTitlePosters()) return@map section
+            val localized = section.items.map { item ->
+                async {
+                    val poster = posterFor(kind, item.mediaId)
+                    if (poster.isNullOrBlank()) item else item.copy(posterPath = poster)
+                }
+            }.awaitAll()
+            section.copy(items = localized)
+        }
     }
 
     private suspend fun artworkOf(kind: MediaKind, tmdbId: Long): Artwork? {
@@ -82,3 +121,9 @@ class RankedRowLocalizer @Inject constructor(
         const val UNKNOWN_TITLE = "—"
     }
 }
+
+/** The sections whose posters come from the title-language list response. */
+private fun ExploreSectionType.usesTitlePosters(): Boolean =
+    this == ExploreSectionType.TRENDING ||
+        this == ExploreSectionType.NEW_RELEASES ||
+        this == ExploreSectionType.ANTICIPATED

@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.data.mapper.toSummary
+import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaRef
@@ -12,6 +13,8 @@ import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Clock
@@ -47,7 +50,7 @@ class ExploreRepositoryImpl @Inject constructor(
     private val tmdbApi: TmdbApi,
     private val rankRepository: RankRepository,
     private val ratingsRepository: RatingsRepository,
-    private val rankedRowLocalizer: RankedRowLocalizer,
+    private val titleArt: TitleArtLocalizer,
     private val clock: Clock,
 ) : ExploreRepository {
 
@@ -57,27 +60,32 @@ class ExploreRepositoryImpl @Inject constructor(
         val fetchedAtMillis: Long,
     )
 
-    /** One cached section of the feed. */
-    data class ExploreSection(
-        val type: ExploreSectionType,
-        val items: List<MediaSummary>,
-    )
-
     private val cache = ConcurrentHashMap<String, CacheEntry>()
 
     /** Serialises the feed loads: the four sections ask for the same feed at the same time. */
     private val loadMutex = Mutex()
 
-    override suspend fun section(type: ExploreSectionType, kind: MediaKind): List<MediaSummary> =
-        feed(kind).firstOrNull { it.type == type }?.items.orEmpty()
+    /**
+     * The feed is emitted in the state it can be shown in: the rows as published (cache first),
+     * then — only when the poster language differs from the title language — the same rows with
+     * their posters fetched in the poster language.
+     */
+    override fun feed(kind: MediaKind): Flow<List<ExploreSection>> = flow {
+        val published = feedRows(kind)
+        emit(published)
+        if (titleArt.posterLanguageDiffersFromTitle()) {
+            val reposted = titleArt.repostered(published, kind)
+            if (reposted != published) emit(reposted)
+        }
+    }
 
     /**
      * The whole feed of one kind, served from the cache when it is still fresh.
      *
-     * The four sections are requested at the same time, so the load runs once behind [loadMutex]
-     * and the other three callers find the result in the cache.
+     * The sections are requested concurrently, so the load runs once behind [loadMutex] and a
+     * second collector finds the result in the cache.
      */
-    private suspend fun feed(kind: MediaKind): List<ExploreSection> {
+    private suspend fun feedRows(kind: MediaKind): List<ExploreSection> {
         val key = exploreCacheKey(kind)
         cache[key]?.takeIf { !isStale(it) }?.let { return it.sections }
         return loadMutex.withLock {
@@ -175,7 +183,7 @@ class ExploreRepositoryImpl @Inject constructor(
      */
     private suspend fun rankedRows(by: RankBy, kind: MediaKind): List<MediaSummary> =
         rankRepository.works(by = by, kind = kind, limit = MAX_ITEMS_PER_SECTION)
-            .mapNotNull { entry -> rankedRowLocalizer.localize(entry, kind) }
+            .mapNotNull { entry -> titleArt.localize(entry, kind) }
 
     /** One discover query, mapped to the domain summaries. */
     private suspend fun discoverRows(
