@@ -1,17 +1,26 @@
 package com.alfifi.tvtracker.feature.notifications
 
 import app.cash.turbine.test
-import com.alfifi.tvtracker.core.domain.model.AppNotification
+import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
+import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.domain.model.NotificationAction
-import com.alfifi.tvtracker.core.domain.model.NotificationPriority
-import com.alfifi.tvtracker.core.domain.model.NotificationSettings
-import com.alfifi.tvtracker.core.domain.model.NotificationSubscription
-import com.alfifi.tvtracker.core.domain.model.NotificationType
-import com.alfifi.tvtracker.core.domain.model.SNOOZE_HOURS
-import com.alfifi.tvtracker.core.domain.model.availableActions
+import com.alfifi.tvtracker.core.domain.model.ParentsGuide
+import com.alfifi.tvtracker.core.domain.model.PersonSummary
+import com.alfifi.tvtracker.core.domain.model.SeasonDetails
+import com.alfifi.tvtracker.core.domain.model.UserMediaState
+import com.alfifi.tvtracker.core.domain.notification.EpisodeRef
+import com.alfifi.tvtracker.core.domain.notification.InboxNotification
+import com.alfifi.tvtracker.core.domain.notification.NotificationAction
+import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
+import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
+import com.alfifi.tvtracker.core.domain.notification.NotificationPriority
+import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.TestNotificationResult
+import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.notifications.NotificationSchedule
+import com.alfifi.tvtracker.core.notifications.NotificationTestSender
+import com.alfifi.tvtracker.core.notifications.NotificationTray
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,6 +33,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import com.alfifi.tvtracker.core.domain.notification.NotificationKind as Kind
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NotificationsViewModelTest {
@@ -34,78 +44,62 @@ class NotificationsViewModelTest {
     val dispatcherRule = TestDispatcherRule(testDispatcher)
 
     private val repository = FakeNotificationRepository()
-    private val schedule = FakeNotificationSchedule()
+    private val schedule = FakeSchedule()
+    private val tester = FakeTestSender()
+    private val tray = FakeTray()
     private val details = FakeDetailsRepository()
 
     private fun viewModel() = NotificationsViewModel(
         repository = repository,
         details = details,
         scheduler = schedule,
-        clock = FIXED_CLOCK,
+        tester = tester,
+        tray = tray,
     )
 
     @Test
-    fun `exposes the log with its unread count`() = runTest(testDispatcher) {
-        repository.history.value = listOf(
-            notification(id = 1, type = NotificationType.NEW_EPISODES, isRead = false),
-            notification(id = 2, type = NotificationType.BACKLOG_REMINDER, isRead = true),
+    fun `exposes the inbox and its unread count`() = runTest(testDispatcher) {
+        repository.inbox.value = listOf(
+            item(1, Kind.NEW_EPISODE, read = false),
+            item(2, Kind.BACKLOG, read = true),
         )
         val viewModel = viewModel()
-        observeState(viewModel)
+        observe(viewModel)
 
-        val state = viewModel.uiState.value
-
-        assertThat(state.history).hasSize(2)
-        assertThat(state.unreadCount).isEqualTo(1)
-        assertThat(state.isEmpty).isFalse()
+        assertThat(viewModel.uiState.value.items).hasSize(2)
+        assertThat(viewModel.uiState.value.unreadCount).isEqualTo(1)
     }
 
     @Test
-    fun `filtering narrows the log to a channel`() = runTest(testDispatcher) {
-        repository.history.value = listOf(
-            notification(id = 1, type = NotificationType.NEW_EPISODES),
-            notification(id = 2, type = NotificationType.BACKLOG_REMINDER),
-            notification(id = 3, type = NotificationType.NEW_SEASON),
+    fun `filtering narrows the inbox by category and unread`() = runTest(testDispatcher) {
+        repository.inbox.value = listOf(
+            item(1, Kind.NEW_EPISODE, read = false),
+            item(2, Kind.FAVORITE_WORK, read = false),
+            item(3, Kind.BACKLOG, read = true),
         )
         val viewModel = viewModel()
-        observeState(viewModel)
+        observe(viewModel)
 
-        viewModel.onFilterSelect(NotificationFilter.QUIET)
+        viewModel.onFilterSelect(NotificationFilter.EPISODES)
+        assertThat(viewModel.uiState.value.visible.map { it.id }).containsExactly(1L)
 
-        assertThat(viewModel.uiState.value.visible.map { it.id }).containsExactly(2L)
+        viewModel.onFilterSelect(NotificationFilter.UNREAD)
+        assertThat(viewModel.uiState.value.visible.map { it.id }).containsExactly(1L, 2L)
+
+        viewModel.onFilterSelect(NotificationFilter.REMINDERS)
+        assertThat(viewModel.uiState.value.visible.map { it.id }).containsExactly(3L)
     }
 
     @Test
-    fun `per-tab unread counts are derived from the log`() = runTest(testDispatcher) {
-        repository.history.value = listOf(
-            notification(id = 1, type = NotificationType.NEW_EPISODES, isRead = false),
-            notification(id = 2, type = NotificationType.NEW_SEASON, isRead = false),
-            notification(id = 3, type = NotificationType.BACKLOG_REMINDER, isRead = true),
-        )
+    fun `check now emits the result and clears the busy flag`() = runTest(testDispatcher) {
+        schedule.result = NotificationCheckResult.Success(posted = 2, discovered = 3)
         val viewModel = viewModel()
-        observeState(viewModel)
 
-        val state = viewModel.uiState.value
-
-        assertThat(state.unreadOf(NotificationFilter.ALL)).isEqualTo(2)
-        assertThat(state.unreadOf(NotificationFilter.EPISODES)).isEqualTo(2)
-        assertThat(state.unreadOf(NotificationFilter.QUIET)).isEqualTo(0)
-    }
-
-    /** The UI state is `WhileSubscribed`, so a test must subscribe before reading `.value`. */
-    private fun TestScope.observeState(viewModel: NotificationsViewModel) {
-        backgroundScope.launch(testDispatcher) { viewModel.uiState.collect { } }
-    }
-
-    @Test
-    fun `check now reports the posted count`() = runTest(testDispatcher) {
-        schedule.result = 3
-        val viewModel = viewModel()
-        observeState(viewModel)
-
-        viewModel.checkResults.test {
+        viewModel.events.test {
             viewModel.onCheckNow()
-            assertThat(awaitItem()).isEqualTo(3)
+            assertThat(awaitItem()).isEqualTo(
+                NotificationsEvent.CheckFinished(NotificationCheckResult.Success(2, 3)),
+            )
             cancelAndIgnoreRemainingEvents()
         }
 
@@ -114,272 +108,250 @@ class NotificationsViewModelTest {
     }
 
     @Test
-    fun `check now surfaces a failed run`() = runTest(testDispatcher) {
-        schedule.result = NotificationSchedule.CHECK_FAILED
+    fun `sending a test emits its result`() = runTest(testDispatcher) {
+        tester.result = TestNotificationResult.Posted
         val viewModel = viewModel()
 
-        viewModel.checkResults.test {
-            viewModel.onCheckNow()
-            assertThat(awaitItem()).isEqualTo(NotificationSchedule.CHECK_FAILED)
+        viewModel.events.test {
+            viewModel.onSendTest()
+            assertThat(awaitItem()).isEqualTo(
+                NotificationsEvent.TestFinished(TestNotificationResult.Posted),
+            )
             cancelAndIgnoreRemainingEvents()
         }
+
+        assertThat(tester.runs).isEqualTo(1)
+        assertThat(viewModel.uiState.value.sendingTest).isFalse()
     }
 
     @Test
-    fun `opening a notification marks it read`() = runTest(testDispatcher) {
-        val unread = notification(id = 5, type = NotificationType.NEW_EPISODES, isRead = false)
+    fun `opening an unread row marks it read`() = runTest(testDispatcher) {
         val viewModel = viewModel()
 
-        viewModel.onOpen(unread)
+        viewModel.onOpen(item(7, Kind.NEW_EPISODE, read = false))
 
-        assertThat(repository.readIds).containsExactly(5L)
+        assertThat(repository.readIds).containsExactly(7L)
+        assertThat(tray.cancelled).containsExactly(7L)
     }
 
     @Test
-    fun `opening an already read notification writes nothing`() = runTest(testDispatcher) {
-        val read = notification(id = 6, type = NotificationType.NEW_EPISODES, isRead = true)
+    fun `opening a read row writes nothing`() = runTest(testDispatcher) {
         val viewModel = viewModel()
 
-        viewModel.onOpen(read)
+        viewModel.onOpen(item(8, Kind.NEW_EPISODE, read = true))
 
         assertThat(repository.readIds).isEmpty()
     }
 
     @Test
-    fun `marking all, deleting and clearing delegate to the repository`() = runTest(testDispatcher) {
+    fun `mark watched writes the episode and marks the row read`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        val row = item(4, Kind.NEW_EPISODE, read = false)
+
+        viewModel.onAction(row, NotificationAction.MARK_WATCHED)
+
+        val watched = details.episodes.single()
+        assertThat(watched.showId).isEqualTo(11L)
+        assertThat(watched.season).isEqualTo(2)
+        assertThat(watched.episode).isEqualTo(5)
+        assertThat(repository.readIds).containsExactly(4L)
+    }
+
+    @Test
+    fun `snooze hides the row for a day`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.onSnooze(item(5, Kind.BACKLOG, read = false))
+
+        assertThat(repository.snoozed.single().first).isEqualTo(5L)
+        assertThat(repository.snoozed.single().second).isEqualTo(24 * 60 * 60 * 1000L)
+    }
+
+    @Test
+    fun `settings changes are written through`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.onEnabledChange(false)
+        viewModel.onToggleKind(Kind.BACKLOG, false)
+        viewModel.onDailyLimitChange(3)
+        viewModel.onScanIntervalChange(99)
+        viewModel.onQuietStartHour(21)
+        viewModel.onQuietEndHour(7)
+
+        val saved = repository.saved.last()
+        assertThat(saved.enabled).isFalse()
+        assertThat(saved.kinds[Kind.BACKLOG]).isFalse()
+        assertThat(saved.dailyLimit).isEqualTo(3)
+        assertThat(saved.scanIntervalHours).isEqualTo(24)
+        assertThat(saved.quietHours.startMinute).isEqualTo(21 * 60)
+        assertThat(saved.quietHours.endMinute).isEqualTo(7 * 60)
+    }
+
+    @Test
+    fun `clear and delete delegate to the repository`() = runTest(testDispatcher) {
         val viewModel = viewModel()
 
         viewModel.onClearUnread()
         viewModel.onDelete(9)
-        viewModel.onClearHistory()
+        viewModel.onClearInbox()
 
         assertThat(repository.markedAll).isTrue()
         assertThat(repository.deletedIds).containsExactly(9L)
         assertThat(repository.cleared).isTrue()
+        assertThat(tray.cancelledAll).isTrue()
     }
 
-    @Test
-    fun `toggling a type writes the settings`() = runTest(testDispatcher) {
-        val viewModel = viewModel()
-
-        viewModel.onToggleType(NotificationType.BACKLOG_REMINDER, enabled = false)
-
-        assertThat(repository.saved.single().types[NotificationType.BACKLOG_REMINDER]).isFalse()
-        assertThat(repository.saved.single().types[NotificationType.NEW_EPISODES]).isTrue()
+    private fun TestScope.observe(viewModel: NotificationsViewModel) {
+        backgroundScope.launch(testDispatcher) { viewModel.uiState.collect { } }
     }
 
-    @Test
-    fun `the master switch is written through`() = runTest(testDispatcher) {
-        val viewModel = viewModel()
-
-        viewModel.onEnableChange(false)
-
-        assertThat(repository.saved.single().enabled).isFalse()
-    }
-
-    @Test
-    fun `the interval is clamped to the allowed range`() = runTest(testDispatcher) {
-        val viewModel = viewModel()
-
-        viewModel.onIntervalChange(99)
-
-        assertThat(repository.saved.single().checkIntervalHours).isEqualTo(24)
-    }
-
-    @Test
-    fun `settings list excludes the catch-all type`() {
-        assertThat(SETTINGS_TYPES).doesNotContain(NotificationType.UNKNOWN)
-        assertThat(SETTINGS_TYPES).hasSize(NotificationType.entries.size - 1)
-    }
-
-    @Test
-    fun `mark watched writes the flag and marks the row read`() = runTest(testDispatcher) {
-        val viewModel = viewModel()
-        val item = notification(id = 3, type = NotificationType.NEW_EPISODES, isRead = false)
-
-        viewModel.onAction(item, NotificationAction.MARK_WATCHED)
-
-        assertThat(details.watched.map { it.first.mediaId }).containsExactly(3L)
-        assertThat(details.watched.single().second).isTrue()
-        assertThat(repository.readIds).containsExactly(3L)
-    }
-
-    @Test
-    fun `remind later snoozes the row instead of writing state`() = runTest(testDispatcher) {
-        val viewModel = viewModel()
-        val item = notification(id = 4, type = NotificationType.BACKLOG_REMINDER, isRead = false)
-
-        viewModel.onAction(item, NotificationAction.REMIND_LATER)
-
-        assertThat(repository.snoozed.single().first).isEqualTo(4L)
-        assertThat(repository.snoozed.single().second)
-            .isEqualTo(SNOOZE_HOURS * 3_600_000L)
-        assertThat(details.watched).isEmpty()
-    }
-
-    @Test
-    fun `a row with no media offers no actions`() {
-        val item = notification(id = 7, type = NotificationType.BADGE_LEVEL)
-
-        assertThat(item.availableActions()).isEmpty()
-    }
-
-    @Test
-    fun `episode rows offer watched and remind actions`() {
-        val item = notification(id = 8, type = NotificationType.NEW_EPISODES)
-
-        assertThat(item.availableActions())
-            .containsExactly(NotificationAction.MARK_WATCHED, NotificationAction.REMIND_LATER)
-            .inOrder()
-    }
+    private fun item(
+        id: Long,
+        kind: Kind,
+        read: Boolean,
+    ): InboxNotification = InboxNotification(
+        id = id,
+        eventKey = "event_$id",
+        kind = kind,
+        title = "title",
+        body = "body",
+        mediaId = 11,
+        mediaType = "tv",
+        posterPath = null,
+        priority = NotificationPriority.NORMAL,
+        createdAt = 0,
+        readAt = if (read) 1L else null,
+        snoozedUntil = null,
+        deliveredAt = null,
+        episode = EpisodeRef(id = 300, title = "ep", season = 2, number = 5, seasonTotal = 8),
+    )
 }
 
-private class FakeNotificationSchedule : NotificationSchedule {
-
-    var result = 0
+private class FakeSchedule : NotificationSchedule {
+    var result: NotificationCheckResult = NotificationCheckResult.Success(0, 0)
     var runs = 0
 
-    override fun schedulePeriodic(intervalHours: Int) = Unit
+    override fun sync(
+        preferences: NotificationPreferences,
+        subscriptions: List<NotificationSubscription>,
+    ) = Unit
 
-    override fun cancelPeriodic() = Unit
+    override fun cancel() = Unit
 
-    override suspend fun runCheckNow(): Int {
+    override suspend fun runCheckNow(): NotificationCheckResult {
         runs += 1
         return result
     }
 }
 
+private class FakeTestSender : NotificationTestSender {
+    var result: TestNotificationResult = TestNotificationResult.Posted
+    var runs = 0
+
+    override suspend fun send(): TestNotificationResult {
+        runs += 1
+        return result
+    }
+}
+
+private class FakeTray : NotificationTray {
+    val cancelled = mutableListOf<Long>()
+    var cancelledAll = false
+
+    override fun cancel(id: Long) {
+        cancelled += id
+    }
+
+    override fun cancelAll() {
+        cancelledAll = true
+    }
+}
+
 private class FakeNotificationRepository : NotificationRepository {
-
-    val history = MutableStateFlow<List<AppNotification>>(emptyList())
-    val settings = MutableStateFlow(NotificationSettings())
-
+    val inbox = MutableStateFlow<List<InboxNotification>>(emptyList())
+    val preferences = MutableStateFlow(NotificationPreferences())
+    val subscriptions = MutableStateFlow<List<NotificationSubscription>>(emptyList())
     val readIds = mutableListOf<Long>()
     val deletedIds = mutableListOf<Long>()
     val snoozed = mutableListOf<Pair<Long, Long>>()
-    val saved = mutableListOf<NotificationSettings>()
+    val saved = mutableListOf<NotificationPreferences>()
     var markedAll = false
     var cleared = false
 
-    override fun observeHistory(limit: Int): Flow<List<AppNotification>> = history
-
-    /** Derived from the log, exactly like the Room count query it stands in for. */
-    override fun observeUnreadCount(): Flow<Int> = history.map { rows -> rows.count { !it.isRead } }
-
-    override fun observeSettings(): Flow<NotificationSettings> = settings
-
-    override fun observeSubscriptions(): Flow<List<NotificationSubscription>> = unusedNotifications()
-
-    override fun observeSubscription(mediaId: Long, mediaType: String): Flow<NotificationSubscription?> =
-        unusedNotifications()
-
-    override suspend fun setSubscribed(
-        media: MediaSummary,
-        subscribed: Boolean,
-        seasonCount: Int?,
-    ): Boolean = unusedNotifications()
-
-    override suspend fun toggleSubscription(media: MediaSummary, seasonCount: Int?): Boolean =
-        unusedNotifications()
-
-    override suspend fun updateSettings(settings: NotificationSettings) {
-        this.settings.value = settings
-        saved += settings
+    override fun observeInbox(limit: Int): Flow<List<InboxNotification>> = inbox
+    override fun observeUnreadCount(): Flow<Int> = inbox.map { rows -> rows.count { !it.isRead } }
+    override fun observePreferences(): Flow<NotificationPreferences> = preferences
+    override fun observeSubscriptions(): Flow<List<NotificationSubscription>> = subscriptions
+    override fun observeSubscription(mediaId: Long, mediaType: String) = unused()
+    override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean) = unused()
+    override suspend fun toggleSubscription(media: MediaSummary) = unused()
+    override suspend fun updatePreferences(preferences: NotificationPreferences) {
+        this.preferences.value = preferences.sanitized()
+        saved += this.preferences.value
     }
 
-    override suspend fun checkNow(force: Boolean): List<AppNotification> = unusedNotifications()
-
+    override suspend fun scan(force: Boolean) = unused()
+    override suspend fun pendingForDelivery(since: Long) = unused()
+    override suspend fun deliveredSince(since: Long) = unused()
+    override suspend fun markDelivered(ids: List<Long>, at: Long) = unused()
+    override suspend fun get(id: Long) = unused()
     override suspend fun markRead(id: Long) {
         readIds += id
-    }
-
-    override suspend fun snooze(id: Long, until: Long) {
-        snoozed += id to until
     }
 
     override suspend fun markAllRead() {
         markedAll = true
     }
 
+    override suspend fun snooze(id: Long, until: Long) {
+        snoozed += id to until
+    }
+
     override suspend fun delete(id: Long) {
         deletedIds += id
     }
 
-    override suspend fun clearHistory() {
+    override suspend fun clearInbox() {
         cleared = true
     }
 
-    override suspend fun pruneOlderThan(maxAgeDays: Int) = Unit
+    override suspend fun createTestNotification() = unused()
+    override suspend fun prune() = Unit
+    override fun nowMillis(): Long = 0
 }
 
-private fun notification(
-    id: Long,
-    type: NotificationType,
-    isRead: Boolean = false,
-) = AppNotification(
-    id = id,
-    dedupKey = "key-$id",
-    type = type,
-    title = "Title $id",
-    body = "Body $id",
-    mediaId = id,
-    mediaType = "movie",
-    posterPath = null,
-    priority = NotificationPriority.NORMAL,
-    receivedAt = 0L,
-    isRead = isRead,
-)
+private class FakeDetailsRepository : DetailsRepository {
+    data class WatchedEpisode(
+        val showId: Long,
+        val season: Int,
+        val episode: Int,
+    )
 
-private fun unusedNotifications(): Nothing = error("not used by NotificationsViewModelTest")
+    val episodes = mutableListOf<WatchedEpisode>()
 
-private val FIXED_CLOCK: java.time.Clock =
-    java.time.Clock.fixed(java.time.Instant.ofEpochMilli(0L), java.time.ZoneOffset.UTC)
-
-/** Only [setWatched] is exercised by the row actions; everything else is unreachable here. */
-private class FakeDetailsRepository : com.alfifi.tvtracker.core.domain.repository.DetailsRepository {
-
-    val watched = mutableListOf<Pair<MediaSummary, Boolean>>()
-
-    override suspend fun setWatched(media: MediaSummary, watched: Boolean) {
-        this.watched += media to watched
-    }
-
-    override fun observeDetails(
-        mediaType: String,
-        mediaId: Long,
-        language: String,
-    ): Flow<com.alfifi.tvtracker.core.domain.model.MediaDetails?> = unusedDetails()
+    override fun observeDetails(mediaType: String, mediaId: Long, language: String): Flow<MediaDetails?> =
+        unused()
 
     override suspend fun refreshDetails(
         mediaType: String,
         mediaId: Long,
         language: String,
         force: Boolean,
-    ): com.alfifi.tvtracker.core.domain.model.MediaDetails? = unusedDetails()
+    ): MediaDetails? = unused()
 
     override suspend fun season(
         mediaId: Long,
         seasonNumber: Int,
         language: String,
         force: Boolean,
-    ): com.alfifi.tvtracker.core.domain.model.SeasonDetails = unusedDetails()
-
-    override fun observeUserState(
-        mediaId: Long,
-        mediaType: String,
-    ): Flow<com.alfifi.tvtracker.core.domain.model.UserMediaState?> = unusedDetails()
-
-    override suspend fun setInWatchlist(media: MediaSummary, inWatchlist: Boolean) = unusedDetails()
-
-    override suspend fun setLiked(media: MediaSummary, liked: Boolean) = unusedDetails()
-
-    override suspend fun setRating(media: MediaSummary, rating: Double?) = unusedDetails()
-
-    override suspend fun setReview(media: MediaSummary, review: String?) = unusedDetails()
-
-    override fun observeEpisodeStates(
-        showId: Long,
-    ): Flow<List<com.alfifi.tvtracker.core.domain.model.EpisodeWatchState>> = unusedDetails()
+    ): SeasonDetails = unused()
+    override fun observeUserState(mediaId: Long, mediaType: String): Flow<UserMediaState?> = unused()
+    override suspend fun setInWatchlist(media: MediaSummary, inWatchlist: Boolean) = unused()
+    override suspend fun setLiked(media: MediaSummary, liked: Boolean) = unused()
+    override suspend fun setWatched(media: MediaSummary, watched: Boolean, watchedAt: Long?) = unused()
+    override suspend fun setRating(media: MediaSummary, rating: Double?) = unused()
+    override suspend fun rememberTitle(media: MediaSummary) = unused()
+    override fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>> = unused()
 
     override suspend fun setEpisodeWatched(
         showId: Long,
@@ -390,7 +362,10 @@ private class FakeDetailsRepository : com.alfifi.tvtracker.core.domain.repositor
         title: String?,
         watched: Boolean,
         seasonTotal: Int?,
-    ) = unusedDetails()
+        watchedAt: Long?,
+    ) {
+        episodes += WatchedEpisode(showId, seasonNumber, episodeNumber)
+    }
 
     override suspend fun setEpisodeRating(
         showId: Long,
@@ -400,18 +375,11 @@ private class FakeDetailsRepository : com.alfifi.tvtracker.core.domain.repositor
         episodeId: Long,
         title: String?,
         rating: Double?,
-    ) = unusedDetails()
+    ) = unused()
 
-    override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> = unusedDetails()
-
-    override suspend fun setFavoritePerson(
-        person: com.alfifi.tvtracker.core.domain.model.PersonSummary,
-        favorite: Boolean,
-    ) = unusedDetails()
-
-    override suspend fun parentsGuide(
-        imdbId: String,
-    ): com.alfifi.tvtracker.core.domain.model.ParentsGuide? = unusedDetails()
+    override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> = unused()
+    override suspend fun setFavoritePerson(person: PersonSummary, favorite: Boolean) = unused()
+    override suspend fun parentsGuide(imdbId: String): ParentsGuide? = unused()
 }
 
-private fun unusedDetails(): Nothing = error("not used by NotificationsViewModelTest")
+private fun unused(): Nothing = error("not used by NotificationsViewModelTest")

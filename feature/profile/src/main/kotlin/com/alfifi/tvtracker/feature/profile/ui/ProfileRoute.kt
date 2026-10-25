@@ -14,24 +14,27 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
+import com.alfifi.tvtracker.feature.profile.ProfileSectionsViewModel
 import com.alfifi.tvtracker.feature.profile.ProfileViewModel
 import com.alfifi.tvtracker.feature.profile.R
 import kotlinx.coroutines.launch
 
 /**
- * Public entry point of the profile feature: the account header, its tab grids and the
- * edit/share dialogs. Media taps go to the details screen, list taps to the list screen.
+ * Public entry point of the account tab: the identity screen plus the edit and share dialogs.
+ * Media taps go to the details screen; library shortcuts switch to the library.
  */
 @Composable
 fun ProfileRoute(
     onMediaClick: (MediaSummary) -> Unit,
-    onListClick: (Long) -> Unit,
     onBadges: () -> Unit,
-    onOpenLibrary: () -> Unit,
+    onOpenLibrary: (ProfileLibrarySection) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ProfileViewModel = hiltViewModel(),
+    sectionsViewModel: ProfileSectionsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val sections by sectionsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -46,13 +49,11 @@ fun ProfileRoute(
         if (shareOpen) shareLink = viewModel.shareLink()
     }
 
-    ProfileContent(
+    ProfileScreen(
         state = state,
+        sections = sections,
         snackbarHostState = snackbarHostState,
-        onTabSelect = viewModel::onTabSelect,
-        onSortSelect = viewModel::onSortSelect,
         onMediaClick = onMediaClick,
-        onListClick = onListClick,
         onEdit = { editOpen = true },
         onBadges = onBadges,
         onShare = { shareOpen = true },

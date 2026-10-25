@@ -166,6 +166,9 @@ private class FakeRankRepository : RankRepository {
         refreshes += by to minImdbVotes
         return emptyList()
     }
+
+    override suspend fun works(by: RankBy, kind: MediaKind, limit: Int): List<GlobalRankEntry> =
+        emptyList()
 }
 
 private class FakeBrowsePreferences : BrowsePreferences {

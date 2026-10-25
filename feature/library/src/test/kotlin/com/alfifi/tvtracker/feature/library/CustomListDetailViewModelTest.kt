@@ -1,9 +1,28 @@
 package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
+import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
+import com.alfifi.tvtracker.core.domain.model.ListCoverMode
+import com.alfifi.tvtracker.core.domain.model.ListImageKind
+import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemType
+import com.alfifi.tvtracker.core.domain.model.ListMeta
+import com.alfifi.tvtracker.core.domain.model.ListSortMode
+import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.ParentsGuide
+import com.alfifi.tvtracker.core.domain.model.PersonSummary
+import com.alfifi.tvtracker.core.domain.model.SmartListRules
+import com.alfifi.tvtracker.core.domain.model.SeasonDetails
+import com.alfifi.tvtracker.core.domain.model.UserMediaState
+import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -18,9 +37,12 @@ class CustomListDetailViewModelTest {
     val dispatcherRule = TestDispatcherRule(testDispatcher)
 
     private val repository = FakeLibraryRepository()
+    private val enrichment = FakeListEnrichmentRepository()
+
+    private val details = FakeDetailsRepository()
 
     private fun viewModel(): CustomListDetailViewModel {
-        val viewModel = CustomListDetailViewModel(repository)
+        val viewModel = CustomListDetailViewModel(repository, enrichment, FakeWebExportRepository(), details)
         viewModel.load(LIST_ID)
         return viewModel
     }
@@ -38,6 +60,99 @@ class CustomListDetailViewModelTest {
         assertThat(state.items.map { it.itemKey }).containsExactly("movie:1", "movie:2").inOrder()
         assertThat(state.loading).isFalse()
     }
+
+    @Test
+    fun `hiding a work names the list and the work, and unhide restores it`() =
+        runTest(testDispatcher) {
+            repository.lists.value = listOf(
+                customList(id = LIST_ID, name = "ذكية").copy(rules = SmartListRules.ALL),
+            )
+            repository.smartItems.value = listOf(libraryItem(941, position = 0))
+            repository.hiddenCount.value = 2
+            val model = viewModel()
+
+            val state = model.uiState.value
+            assertThat(state.isSmart).isTrue()
+            assertThat(state.hiddenCount).isEqualTo(2)
+
+            model.onHideItem(state.items.single())
+            model.onUnhideAll()
+
+            assertThat(repository.hidden).containsExactly(Triple(LIST_ID, "movie", 941L))
+            assertThat(repository.restoreHiddenCalls).isEqualTo(1)
+        }
+
+    @Test
+    fun `a plain list has nothing to hide`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(customList(id = LIST_ID, name = "A"))
+        repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+        val model = viewModel()
+
+        model.onHideItem(model.uiState.value.items.single())
+        model.onUnhideAll()
+
+        assertThat(repository.hidden).isEmpty()
+        assertThat(repository.restoreHiddenCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun `a season row paints the series backdrop from the cached show`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(customList(id = LIST_ID, name = "A", itemCount = 1))
+        repository.listItems.value = mapOf(
+            LIST_ID to listOf(seasonItem(showId = SHOW_ID, meta = ListMeta(rating = 9.5, year = 2008))),
+        )
+        details.details.value = showDetails(backdropPath = "/show-backdrop.jpg")
+
+        val item = viewModel().uiState.value.items.single()
+
+        assertThat(item.itemKey).isEqualTo("tv:$SHOW_ID:s1")
+        assertThat(item.meta?.stillPath).isEqualTo("/show-backdrop.jpg")
+        assertThat(item.meta?.rating).isEqualTo(9.5)
+        assertThat(item.meta?.year).isEqualTo(2008)
+    }
+
+    private fun seasonItem(showId: Long, meta: ListMeta?) = ListItem(
+        itemKey = "tv:$showId:s1",
+        itemType = ListItemType.SEASON,
+        title = "الموسم 1",
+        subtitle = null,
+        workTitle = "Breaking Bad",
+        imagePath = "/season.jpg",
+        imageKind = ListImageKind.POSTER,
+        personalRating = null,
+        customImagePath = null,
+        position = 0,
+        meta = meta,
+    )
+
+    private fun showDetails(backdropPath: String?) = MediaDetails(
+        mediaId = SHOW_ID,
+        mediaType = "tv",
+        title = "Breaking Bad",
+        originalTitle = null,
+        tagline = null,
+        overview = null,
+        posterPath = null,
+        backdropPath = backdropPath,
+        releaseDate = "2008-01-20",
+        runtime = 45,
+        status = "Ended",
+        homepage = null,
+        genres = emptyList(),
+        externalIds = null,
+        imdbRating = null,
+        numberOfSeasons = 5,
+        numberOfEpisodes = 62,
+        seasons = emptyList(),
+        cast = emptyList(),
+        crew = emptyList(),
+        videos = emptyList(),
+        images = emptyList(),
+        recommendations = emptyList(),
+        providers = emptyList(),
+        networks = emptyList(),
+        fetchedAt = 0L,
+    )
 
     @Test
     fun `moving an item reorders optimistically and persists the new order`() = runTest(testDispatcher) {
@@ -104,7 +219,303 @@ class CustomListDetailViewModelTest {
         assertThat(viewModel.uiState.value.export).isNull()
     }
 
+    @Test
+    fun `picking an item enters the selection mode and counts it`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(
+            LIST_ID to listOf(libraryItem(1, position = 0), libraryItem(2, position = 1)),
+        )
+        val viewModel = viewModel()
+
+        viewModel.onToggleSelection(libraryItem(1, position = 0))
+
+        val state = viewModel.uiState.value
+        assertThat(state.selectionMode).isTrue()
+        assertThat(state.selectedKeys).containsExactly("movie:1")
+        assertThat(state.selectedCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `picking the same item twice unpicks it`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+        val viewModel = viewModel()
+
+        viewModel.onToggleSelection(libraryItem(1, position = 0))
+        viewModel.onToggleSelection(libraryItem(1, position = 0))
+
+        assertThat(viewModel.uiState.value.selectedKeys).isEmpty()
+    }
+
+    @Test
+    fun `select all picks every visible item`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(
+            LIST_ID to listOf(libraryItem(1, position = 0), libraryItem(2, position = 1)),
+        )
+        val viewModel = viewModel()
+
+        viewModel.onSelectAll()
+
+        assertThat(viewModel.uiState.value.selectedKeys)
+            .containsExactly("movie:1", "movie:2")
+    }
+
+    @Test
+    fun `deleting the selection removes the rows at once and offers the undo`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(
+            LIST_ID to listOf(
+                libraryItem(1, position = 0),
+                libraryItem(2, position = 1),
+                libraryItem(3, position = 2),
+            ),
+        )
+        val viewModel = viewModel()
+        viewModel.onSelectAll()
+        viewModel.onToggleSelection(libraryItem(3, position = 2))
+
+        viewModel.onDeleteSelected()
+
+        val state = viewModel.uiState.value
+        assertThat(state.items.map { it.itemKey }).containsExactly("movie:3")
+        assertThat(state.selectionMode).isFalse()
+        assertThat(state.pendingUndo?.count).isEqualTo(2)
+    }
+
+    @Test
+    fun `the undo puts the removed items back`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(
+            LIST_ID to listOf(libraryItem(1, position = 0), libraryItem(2, position = 1)),
+        )
+        val viewModel = viewModel()
+
+        viewModel.onRemove(libraryItem(1, position = 0))
+        assertThat(viewModel.uiState.value.pendingUndo?.count).isEqualTo(1)
+
+        viewModel.onUndoRemoval()
+
+        assertThat(viewModel.uiState.value.pendingUndo).isNull()
+        assertThat(repository.listItems.value[LIST_ID]?.map { it.itemKey })
+            .containsExactly("movie:1", "movie:2").inOrder()
+    }
+
+    @Test
+    fun `dismissing the undo keeps the removal`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+        val viewModel = viewModel()
+
+        viewModel.onRemove(libraryItem(1, position = 0))
+        viewModel.onUndoDismissed()
+
+        assertThat(viewModel.uiState.value.pendingUndo).isNull()
+        assertThat(repository.listItems.value[LIST_ID]).isEmpty()
+    }
+
+    @Test
+    fun `the saved order is applied to the visible items`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "A").copy(sortMode = ListSortMode.NAME),
+        )
+        repository.listItems.value = mapOf(
+            LIST_ID to listOf(
+                libraryItem(1, position = 0, title = "سوري"),
+                libraryItem(2, position = 1, title = "أحمد"),
+                libraryItem(3, position = 2, title = "محمد"),
+            ),
+        )
+        val viewModel = viewModel()
+
+        // The Arabic alphabet orders س before م, so «سوري» comes before «محمد».
+        assertThat(viewModel.uiState.value.visibleItems.map { it.title })
+            .containsExactly("أحمد", "سوري", "محمد").inOrder()
+    }
+
+    @Test
+    fun `the saved filter keeps only the chosen kind`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "A").copy(typeFilter = ListTypeFilter.TV),
+        )
+        repository.listItems.value = mapOf(
+            LIST_ID to listOf(
+                libraryItem(1, position = 0),
+                libraryItem(2, position = 1, mediaType = "tv"),
+            ),
+        )
+        val viewModel = viewModel()
+
+        assertThat(viewModel.uiState.value.visibleItems.map { it.itemKey })
+            .containsExactly("tv:2")
+    }
+
+    @Test
+    fun `changing the order saves it on the list`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(customList(id = LIST_ID, name = "A"))
+        val viewModel = viewModel()
+
+        viewModel.onSortModeChange(ListSortMode.RATING)
+
+        assertThat(repository.viewUpdates.single())
+            .isEqualTo(Triple(LIST_ID, ListSortMode.RATING, ListTypeFilter.ALL))
+    }
+
+    @Test
+    fun `loading another list drops the undo of the previous one`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(customList(id = LIST_ID), customList(id = OTHER_ID))
+        repository.listItems.value = mapOf(
+            LIST_ID to listOf(libraryItem(1, position = 0), libraryItem(2, position = 1)),
+        )
+        val viewModel = viewModel()
+        viewModel.onRemove(repository.listItems.value.getValue(LIST_ID).first())
+        assertThat(viewModel.uiState.value.pendingUndo).isNotNull()
+
+        viewModel.load(OTHER_ID)
+        viewModel.onUndoRemoval()
+
+        assertThat(viewModel.uiState.value.pendingUndo).isNull()
+        assertThat(repository.restored).isEmpty()
+    }
+
+    @Test
+    fun `the undo keeps a move made after the removal`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(
+            LIST_ID to listOf(
+                libraryItem(1, position = 0),
+                libraryItem(2, position = 1),
+                libraryItem(3, position = 2),
+            ),
+        )
+        val viewModel = viewModel()
+        viewModel.onRemove(repository.listItems.value.getValue(LIST_ID).first())
+
+        // The user reorders what is left before deciding to undo.
+        viewModel.onMove(from = 0, to = 1)
+        viewModel.onUndoRemoval()
+
+        // The removed row goes back to its own place; the later move stays as the user left it.
+        assertThat(repository.restored.single().second)
+            .containsExactly("movie:1", "movie:3", "movie:2").inOrder()
+    }
+
+    @Test
+    fun `deleting a selection that is already gone offers no undo`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+        val viewModel = viewModel()
+        viewModel.onToggleSelection(viewModel.uiState.value.items.first())
+
+        // The row disappears behind this screen's back (another screen removed it).
+        repository.listItems.value = mapOf(LIST_ID to emptyList())
+        viewModel.onDeleteSelected()
+
+        assertThat(viewModel.uiState.value.pendingUndo).isNull()
+        assertThat(viewModel.uiState.value.selectionMode).isFalse()
+    }
+
+    @Test
+    fun `changing the order leaves the reorder mode`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(
+            LIST_ID to listOf(libraryItem(1, position = 0), libraryItem(2, position = 1)),
+        )
+        val viewModel = viewModel()
+        viewModel.onToggleReorderMode()
+
+        viewModel.onSortModeChange(ListSortMode.NAME)
+
+        assertThat(viewModel.uiState.value.reorderMode).isFalse()
+    }
+
+    @Test
+    fun `an item can become the list cover and give it back`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(customList(id = LIST_ID))
+        repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+        val viewModel = viewModel()
+        val item = viewModel.uiState.value.items.first()
+
+        viewModel.onToggleItemCover(item)
+
+        assertThat(repository.coverUpdates.single())
+            .isEqualTo(Triple(LIST_ID, ListCoverMode.ITEM, "movie:1"))
+    }
+
+    @Test
+    fun `the item that is already the cover takes it back`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID).copy(coverMode = ListCoverMode.ITEM, coverItemKey = "movie:1"),
+        )
+        repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+        val viewModel = viewModel()
+
+        viewModel.onToggleItemCover(viewModel.uiState.value.items.first())
+
+        assertThat(repository.coverUpdates.single())
+            .isEqualTo(Triple(LIST_ID, ListCoverMode.AUTO, null))
+    }
+
     private companion object {
         const val LIST_ID = 7L
+        const val OTHER_ID = 8L
+        const val SHOW_ID = 1396L
     }
+}
+
+/** Only [observeDetails] matters here: the list row needs the cached show backdrop. */
+private class FakeDetailsRepository : DetailsRepository {
+
+    val details = MutableStateFlow<MediaDetails?>(null)
+
+    override fun observeDetails(mediaType: String, mediaId: Long, language: String): Flow<MediaDetails?> =
+        details
+
+    override suspend fun refreshDetails(
+        mediaType: String,
+        mediaId: Long,
+        language: String,
+        force: Boolean,
+    ): MediaDetails? = details.value
+
+    override suspend fun season(
+        mediaId: Long,
+        seasonNumber: Int,
+        language: String,
+        force: Boolean,
+    ): SeasonDetails = error("unused in these tests")
+
+    override fun observeUserState(mediaId: Long, mediaType: String): Flow<UserMediaState?> =
+        flowOf(null)
+
+    override suspend fun setInWatchlist(media: MediaSummary, inWatchlist: Boolean) = error("unused")
+
+    override suspend fun setLiked(media: MediaSummary, liked: Boolean) = error("unused")
+
+    override suspend fun setWatched(media: MediaSummary, watched: Boolean, watchedAt: Long?) = error("unused")
+
+    override suspend fun setRating(media: MediaSummary, rating: Double?) = error("unused")
+
+    override suspend fun rememberTitle(media: MediaSummary) = Unit
+
+    override fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>> = flowOf(emptyList())
+
+    override suspend fun setEpisodeWatched(
+        showId: Long,
+        mediaType: String,
+        seasonNumber: Int,
+        episodeNumber: Int,
+        episodeId: Long,
+        title: String?,
+        watched: Boolean,
+        seasonTotal: Int?,
+        watchedAt: Long?,
+    ) = error("unused")
+
+    override suspend fun setEpisodeRating(
+        showId: Long,
+        mediaType: String,
+        seasonNumber: Int,
+        episodeNumber: Int,
+        episodeId: Long,
+        title: String?,
+        rating: Double?,
+    ) = error("unused")
+
+    override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> = flowOf(false)
+
+    override suspend fun setFavoritePerson(person: PersonSummary, favorite: Boolean) = error("unused")
+
+    override suspend fun parentsGuide(imdbId: String): ParentsGuide? = error("unused")
 }

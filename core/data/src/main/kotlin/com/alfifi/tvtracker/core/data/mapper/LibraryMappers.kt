@@ -1,17 +1,25 @@
 package com.alfifi.tvtracker.core.data.mapper
 
+import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
+import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
-import com.alfifi.tvtracker.core.domain.model.ListField
+import com.alfifi.tvtracker.core.domain.model.ListCoverMode
+import com.alfifi.tvtracker.core.domain.model.ListFolder
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemType
+import com.alfifi.tvtracker.core.domain.model.ListMeta
+import com.alfifi.tvtracker.core.domain.model.ListSortMode
+import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
+import com.alfifi.tvtracker.core.domain.model.libraryKey
 
 /** `user_media` → library card row. */
 internal fun UserMediaEntity.toLibraryEntry(): LibraryEntry = LibraryEntry(
@@ -43,6 +51,44 @@ internal fun CustomListItemEntity.toListItem(): ListItem = ListItem(
     personalRating = personalRating,
     customImagePath = customImagePath,
     position = position,
+    addedAt = addedAt,
+    isLiked = isLiked,
+    review = review,
+    watchedDate = watchedDate,
+    reviewed = reviewed,
+    secondaryImagePath = secondaryImagePath,
+    customImageSource = customImageSource,
+    secondaryImageSource = secondaryImageSource,
+    meta = ListMetaCodec.decode(metaJson),
+)
+
+/**
+ * A list row → the table again, used when an undo puts a removed item back.
+ *
+ * The personal state, both images and the captured metadata all travel with the row, so an undone
+ * deletion restores the item exactly as it was — not a stripped copy of it.
+ */
+internal fun ListItem.toListItemEntity(listId: Long): CustomListItemEntity = CustomListItemEntity(
+    listId = listId,
+    itemKey = itemKey,
+    itemType = itemType.raw,
+    position = position,
+    title = title,
+    subtitle = subtitle,
+    workTitle = workTitle,
+    imagePath = imagePath,
+    imageKind = imageKind.name,
+    personalRating = personalRating,
+    customImagePath = customImagePath,
+    addedAt = addedAt,
+    isLiked = isLiked,
+    review = review,
+    watchedDate = watchedDate,
+    reviewed = reviewed,
+    secondaryImagePath = secondaryImagePath,
+    customImageSource = customImageSource,
+    secondaryImageSource = secondaryImageSource,
+    metaJson = ListMetaCodec.encode(meta),
 )
 
 /** `custom_lists` + count → list card. */
@@ -54,7 +100,59 @@ internal fun CustomListSummary.toCustomList(): CustomList = CustomList(
     itemCount = itemCount,
     createdAt = createdAt,
     sortOrder = sortOrder,
-    fields = ListField.parse(fieldsConfig),
+    fields = ListFieldsCodec.parse(fieldsConfig),
+    folderId = folderId,
+    viewMode = ListViewMode.fromRaw(viewMode),
+    contentType = contentType,
+    coverMode = ListCoverMode.fromRaw(coverMode),
+    coverItemKey = coverItemKey,
+    sourceId = sourceId,
+    updatedAt = updatedAt,
+    coverImagePath = coverImagePath,
+    sortMode = ListSortMode.fromRaw(sortMode),
+    typeFilter = ListTypeFilter.fromRaw(typeFilter),
+    // A pinned cover only counts while the list is set to use it; the query resolves the poster
+    // either way, and the mode is what decides whether it is drawn.
+    coverItemPath = coverItemPath.takeIf { coverMode == ListCoverMode.ITEM.raw },
+    rules = SmartListRulesCodec.decode(rulesJson),
+)
+
+/**
+ * A smart list's query row → the same `ListItem` shape every list row has.
+ *
+ * Position is the query's own order, so the screen keeps one renderer; the personal state comes
+ * from the `user_media` side of the join, and the public score/year go into the row's chips
+ * exactly as an enriched item would carry them.
+ */
+internal fun SmartListItemRow.toListItem(position: Int): ListItem = ListItem(
+    itemKey = libraryKey(mediaType, mediaId),
+    itemType = ListItemType.fromRaw(mediaType) ?: ListItemType.MOVIE,
+    title = title,
+    subtitle = null,
+    workTitle = null,
+    imagePath = posterPath,
+    imageKind = ListImageKind.POSTER,
+    personalRating = userRating,
+    customImagePath = null,
+    position = position,
+    isLiked = isLiked,
+    meta = ListMeta(
+        rating = imdbRating,
+        year = releaseDate?.take(4)?.toIntOrNull(),
+        overview = null,
+        isAdult = false,
+    ),
+)
+
+/** `list_folders` → hub node data. */
+internal fun ListFolderEntity.toListFolder(): ListFolder = ListFolder(
+    id = id,
+    name = name,
+    parentId = parentId,
+    sortOrder = sortOrder,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    sourceId = sourceId,
 )
 
 /** `episodes` → history log row. */

@@ -6,10 +6,12 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
+import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.domain.model.browseQuery
 import com.alfifi.tvtracker.core.domain.model.rankBy
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.domain.repository.RankRepository
@@ -52,6 +54,12 @@ class BrowseViewModel @Inject constructor(
     /** Bumped on pull-to-refresh to rebuild the Pager after the cached feed is cleared. */
     private val refreshToken = MutableStateFlow(0L)
 
+    /** The explore section this screen drills into, applied once the saved query is restored. */
+    private var pendingSection: Pair<ExploreSectionType, MediaKind>? = null
+
+    /** True once the persisted query has been restored. */
+    private var restored = false
+
     val uiState: StateFlow<BrowseUiState> = combine(
         tab,
         filters,
@@ -84,6 +92,9 @@ class BrowseViewModel @Inject constructor(
             tab.value = BrowseTab.fromFilters(saved)
             loadMetadata(saved.kind)
             refreshRanking(saved)
+            restored = true
+            // A drill-down overrides the restored query: the section *is* the query here.
+            pendingSection?.let { (section, kind) -> applySection(section, kind) }
         }
     }
 
@@ -95,6 +106,28 @@ class BrowseViewModel @Inject constructor(
             BrowseTab.TRENDING -> filters.value.copy(mode = BrowseMode.TRENDING)
         }
         applyFilters(updated, persist = false)
+    }
+
+    /**
+     * Applies the query of an explore section: the grid then shows exactly the feed of that
+     * section (trending, new releases, anticipated or popular) instead of the saved browse query.
+     */
+    fun onSectionSelected(section: ExploreSectionType, kind: MediaKind) {
+        pendingSection = section to kind
+        if (restored) {
+            applySection(section, kind)
+        }
+    }
+
+    private fun applySection(section: ExploreSectionType, kind: MediaKind) {
+        val query = section.browseQuery
+        val updated = filters.value.copy(
+            kind = kind,
+            mode = query.mode,
+            sort = query.sort,
+        )
+        applyFilters(updated, persist = false)
+        tab.value = BrowseTab.fromFilters(updated)
     }
 
     /** Kind switch inside the trending tab. */

@@ -1,0 +1,50 @@
+package com.alfifi.tvtracker.feature.explore.ui
+
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
+import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.feature.explore.ExploreViewModel
+
+/**
+ * Public entry point of the explore feature.
+ *
+ * The screen is the Trakt-style «Discover» feed rebuilt with Material 3: a scrollable stack of
+ * poster sections (trending, new releases, anticipated, popular) over a hero backdrop.
+ * A media tap opens the details screen, a long press opens the quick "add to list" sheet.
+ *
+ * The section header is the drill-down: «عرض الكل» opens the full grid behind that section
+ * ([onSeeAllSection]), and the search action opens the grid with the search overlay
+ * ([onSearchClick]).
+ */
+@Composable
+fun ExploreRoute(
+    onMediaClick: (MediaSummary) -> Unit,
+    onAddToList: (MediaSummary) -> Unit,
+    onSeeAllSection: (ExploreSectionType, MediaKind) -> Unit,
+    onSearchClick: (MediaKind) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ExploreViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    ExploreContent(
+        state = state,
+        snackbarHostState = snackbarHostState,
+        onKindSelect = viewModel::onKindSelected,
+        onToggleSection = viewModel::onToggleSection,
+        onSeeAllSection = { section -> onSeeAllSection(section, state.kind) },
+        onSearchClick = { onSearchClick(state.kind) },
+        onRefresh = viewModel::refresh,
+        onMediaClick = onMediaClick,
+        onMediaLongClick = onAddToList,
+        modifier = modifier,
+    )
+}

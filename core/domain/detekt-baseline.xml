@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>Filename:ImageChoices.kt:com.alfifi.tvtracker.core.domain.model.ImageChoices.kt</ID>
+    <ID>MatchingDeclarationName:ImageChoices.kt:ImageChoice</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:LibraryModels.kt:ListField.PERSONAL_RATING$/** The user's own rating — the app's `RatingChip`. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:LibraryModels.kt:ListField.RATING$/** The public rating (IMDb/TMDB). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:LibraryModels.kt:ListField.SUBTITLE$/** * App-only: show the descriptive line under the title. Only a person still has one (the * department TMDB reports); a title's year, season and episode numbers are chips, because that * is where the web puts them. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:LibraryModels.kt:ListField.WORK_TITLE$/** App-only: show «في: &lt;العمل>» for seasons, episodes and characters. */</ID>
+  </CurrentIssues>
+</SmellBaseline>

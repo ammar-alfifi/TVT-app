@@ -17,7 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation3.runtime.NavKey
 import com.alfifi.tvtracker.R
 
-/** Bottom navigation for the four top-level tabs, with the unread badge on the third. */
+/** Bottom navigation for the top-level tabs, with the unread badge on the alerts tab. */
 @Composable
 internal fun TvBottomBar(
     current: NavKey?,
@@ -34,7 +34,7 @@ internal fun TvBottomBar(
         )
         NavigationBarItem(
             selected = current is Library,
-            onClick = { onSelect(Library) },
+            onClick = { onSelect(Library(tab = (current as? Library)?.tab)) },
             icon = { Icon(imageVector = Icons.Filled.Bookmarks, contentDescription = null) },
             label = { Text(text = stringResource(R.string.nav_library)) },
         )

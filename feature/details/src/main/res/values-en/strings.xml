@@ -8,9 +8,7 @@
     <string name="details_show_less">Show less</string>
 
     <!-- Stats -->
-    <string name="details_imdb">IMDb</string>
-    <string name="details_imdb_chip">IMDb %1$s</string>
-    <string name="details_imdb_chip_votes">IMDb %1$s · %2$s votes</string>
+    <string name="details_rating_votes">%1$s votes</string>
     <string name="details_runtime_minutes">%1$s min</string>
     <string name="details_seasons_count">%1$s seasons</string>
     <string name="details_episodes_count">%1$s episodes</string>
@@ -23,18 +21,44 @@
     <string name="details_watchlist_remove">In watchlist</string>
     <string name="details_watched_add">Watched</string>
     <string name="details_watched_remove">Watched</string>
+    <string name="details_series_finish">Finish series</string>
+    <string name="details_series_done">Completed</string>
+    <string name="details_series_complete_title">Finish the series</string>
+    <string name="details_series_complete_desc">Every season and episode will be marked watched. Pick the completion date, or an earlier date to log a series you watched before.</string>
+    <string name="details_series_complete_confirm">Mark all</string>
+    <string name="details_series_uncomplete_title">Clear series completion?</string>
+    <string name="details_series_uncomplete_desc">The series and all its episodes will no longer be marked watched; your ratings stay.</string>
+    <string name="details_series_uncomplete_confirm">Clear completion</string>
+    <string name="details_series_cancel">Cancel</string>
+    <string name="details_series_completed_message">The series is marked complete.</string>
+    <string name="details_series_uncompleted_message">Series completion cleared.</string>
+    <string name="details_series_bulk_failed">Could not complete the series. Check your connection and try again.</string>
+    <string name="details_series_bulk_progress">Marking the series… season %1$d/%2$d</string>
+    <string name="details_series_bulk_starting">Loading the seasons…</string>
+    <string name="details_series_bulk_uncomplete_progress">Clearing completion… %1$d/%2$d episodes</string>
+    <string name="details_season_mark_all">Mark whole season</string>
+    <string name="details_season_unmark_all">Clear whole season</string>
+    <string name="details_season_date_title">Season watch date</string>
+    <string name="details_season_date_desc">Pick the date you watched this season — also useful for seasons you watched before.</string>
+    <string name="details_season_date_confirm">Mark season</string>
     <string name="details_add_to_list">List</string>
+    <string name="details_change_poster">Change image</string>
+    <string name="details_change_poster_hint">This image will be used for the title across the app.</string>
+    <string name="details_poster_from_tmdb">TMDB posters</string>
+    <string name="details_poster_choices_failed">Could not load posters from TMDB.</string>
+    <string name="details_poster_choices_retry">Retry</string>
+    <string name="details_poster_choices_empty">No alternative posters on TMDB.</string>
+    <string name="details_change_poster_pick">Choose an image from device</string>
+    <string name="details_change_poster_reset">Restore default image</string>
+    <string name="details_change_poster_cancel">Cancel</string>
+    <string name="details_poster_saved">Title image changed.</string>
+    <string name="details_poster_failed">Could not save the image.</string>
+    <string name="details_poster_reset">Default image restored.</string>
     <string name="details_notify_add">Alerts</string>
     <string name="details_notify_remove">Stop alerts</string>
     <string name="details_like_add">Like</string>
     <string name="details_like_remove">Liked</string>
     <string name="details_rate">My rating</string>
-    <string name="details_review">Review</string>
-    <string name="details_review_title">My review</string>
-    <string name="details_review_hint">Write your thoughts…</string>
-    <string name="details_review_save">Save</string>
-    <string name="details_review_cancel">Cancel</string>
-    <string name="details_review_saved">Review saved.</string>
 
     <!-- Sections -->
     <string name="details_overview">Overview</string>
@@ -76,7 +100,7 @@
     <string name="details_open_youtube">Open in YouTube</string>
 
     <!-- Rating & age -->
-    <string name="details_rating_value">Rating: %1$s of 5</string>
+    <string name="details_rating_value">Rating: %1$s of 10</string>
     <string name="details_rating_none">No rating</string>
     <string name="details_age_rating">Age rating</string>
     <string name="details_parental_guide">Parents guide</string>
@@ -90,4 +114,114 @@
     <!-- Adult filter -->
     <string name="details_blocked_title">Blocked content</string>
     <string name="details_blocked_message">This title is flagged as adult content. You can change that in content settings.</string>
+
+    <!-- Hero / info -->
+    <string name="details_director_credit">Directed by</string>
+    <string name="details_creator_credit">Created by</string>
+    <string name="details_share">Share</string>
+    <string name="details_info">Title details</string>
+    <string name="details_more_actions">More actions</string>
+    <string name="details_view_all">View all</string>
+    <string name="details_close">Close</string>
+    <string name="details_trailer">Trailer</string>
+
+    <!-- Ratings sheet -->
+    <string name="details_rating_sheet">Ratings</string>
+    <string name="details_imdb_rating">IMDb rating</string>
+    <string name="details_my_rating">My rating</string>
+    <string name="details_fmt_compact_votes">%1$s votes</string>
+    <string name="details_episode_distribution">Episode rating distribution (IMDb)</string>
+    <string name="details_episodes_rated">%1$s episodes rated</string>
+    <string name="details_all_seasons">All seasons</string>
+    <string name="details_season_with_average">%1$s (avg %2$s)</string>
+    <string name="details_no_season_ratings">No episode ratings for this season yet.</string>
+    <string name="details_quality_over_time">Quality over time</string>
+    <string name="details_quality_peak">Peak %1$s (%2$s)</string>
+    <string name="details_quality_low">Low %1$s (%2$s)</string>
+    <string name="details_season_average">Season %1$s · %2$s</string>
+    <string name="details_open_ratings">See all ratings</string>
+
+    <!-- Details info sheet -->
+    <string name="details_info_director">Director</string>
+    <string name="details_info_premiered">Premiered</string>
+    <string name="details_info_runtime">Runtime</string>
+    <string name="details_info_runtime_episode">Episode runtime</string>
+    <string name="details_info_episodes">Episodes</string>
+    <string name="details_info_network">Network</string>
+    <string name="details_info_creator">Creator</string>
+    <string name="details_info_country">Country</string>
+    <string name="details_info_language">Language</string>
+    <string name="details_info_studio">Studio</string>
+    <string name="details_info_genres">Genres</string>
+    <string name="details_info_links">Official links</string>
+    <string name="details_info_other_links">Other links</string>
+    <string name="details_info_homepage">Official site</string>
+    <string name="details_info_facebook">Facebook</string>
+    <string name="details_info_instagram">Instagram</string>
+    <string name="details_info_twitter">X</string>
+    <string name="details_info_imdb">IMDb</string>
+    <string name="details_info_tmdb">TMDB</string>
+    <string name="details_minutes">%1$s min</string>
+    <string name="details_episode_count_short">%1$s eps.</string>
+    <string name="details_status_released">Released</string>
+    <string name="details_status_ended">Ended</string>
+    <string name="details_status_returning">Returning</string>
+    <string name="details_status_canceled">Canceled</string>
+    <string name="details_status_in_production">In production</string>
+    <string name="details_status_planned">Planned</string>
+    <string name="details_status_rumored">Rumored</string>
+    <string name="details_status_pilot">Pilot</string>
+    <string name="details_status_upcoming">Upcoming</string>
+    <string name="details_status_post_production">Post production</string>
+
+    <!-- People -->
+    <string name="details_people">People</string>
+    <string name="details_cast_main">Main cast</string>
+    <string name="details_cast_supporting">Supporting</string>
+    <string name="details_crew">Crew</string>
+    <string name="details_search_people">Search name, character, or job…</string>
+    <string name="details_people_empty">No matching people.</string>
+
+    <!-- Season work -->
+    <string name="details_season_tab_episodes">Episodes</string>
+    <string name="details_season_tab_ratings">Ratings</string>
+    <string name="details_season_tab_info">Info</string>
+    <string name="details_season_progress">Season %1$s progress</string>
+    <string name="details_season_progress_count">%1$s of %2$s episodes</string>
+    <string name="details_season_progress_left">%1$s left</string>
+    <string name="details_season_not_started">Not started</string>
+    <string name="details_season_complete">Complete</string>
+    <string name="details_season_overview">Overview</string>
+    <string name="details_season_air_date">Aired: %1$s</string>
+    <string name="details_season_episodes_count">%1$s eps.</string>
+    <string name="details_season_avg_rating">Average episode rating: %1$s</string>
+    <string name="details_duration_hours">%1$sh %2$sm</string>
+    <string name="details_duration_minutes">%1$sm</string>
+    <string name="details_episode_actions">Episode actions</string>
+    <string name="details_watch_until_here">Watched until here</string>
+
+    <!-- Media filters -->
+    <string name="details_media_all">All</string>
+    <string name="details_media_trailers">Trailers</string>
+    <string name="details_media_teasers">Teasers</string>
+    <string name="details_media_clips">Clips</string>
+    <string name="details_media_featurettes">Featurettes</string>
+    <string name="details_media_images">Images</string>
+
+    <!-- Share -->
+    <string name="details_share_title">Share title</string>
+    <string name="details_share_link">Link</string>
+    <string name="details_share_image">Image</string>
+    <string name="details_share_copy">Copy link</string>
+    <string name="details_share_copied">Link copied</string>
+    <string name="details_share_failed">Couldn\'t share</string>
+    <string name="details_share_note">Share the episode ratings chart.</string>
+    <string name="details_share_note_plain">Share a poster card with your rating and review.</string>
+    <string name="details_share_card_footer">TVTracker</string>
+    <string name="details_share_type_movie">Movie</string>
+    <string name="details_share_type_series">Series</string>
+    <string name="details_share_watched_badge">Watched</string>
+    <string name="details_share_chart_rated">%1$s rated</string>
+    <string name="details_share_imdb_label">IMDb</string>
+    <string name="details_share_imdb_score">IMDb %1$s</string>
 </resources>

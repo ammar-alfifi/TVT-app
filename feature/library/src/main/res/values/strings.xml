@@ -5,7 +5,30 @@
     <string name="library_tab_watchlist">المشاهدة لاحقاً</string>
     <string name="library_tab_watched">تمت مشاهدته</string>
     <string name="library_tab_rated">تقييماتي</string>
+    <string name="library_tab_log">سجل المشاهدة</string>
     <string name="library_tab_lists">قوائمي</string>
+    <!-- The one-word name the section cell has room for; the full name stays in the description -->
+    <string name="library_tab_short_watchlist">لاحقاً</string>
+    <string name="library_tab_short_watched">مُشاهد</string>
+    <string name="library_tab_short_rated">تقييماتي</string>
+    <string name="library_tab_short_log">السجل</string>
+    <string name="library_tab_short_lists">قوائمي</string>
+    <string name="library_tab_count_desc">%1$s، %2$d</string>
+
+    <!-- Screen-level actions -->
+    <string name="library_library_options">خيارات المكتبة</string>
+    <string name="library_action_import_lists">استيراد قوائم</string>
+    <string name="library_action_export_all">تصدير كل القوائم</string>
+    <string name="library_action_export_all_web">تصدير كل القوائم للويب</string>
+    <string name="library_export_all_empty">لا توجد قوائم لتصديرها.</string>
+    <string name="library_export_all_failed">تعذّر تجهيز نسخة القوائم.</string>
+
+    <!-- Loading / error / retry (shared by every library surface) -->
+    <string name="library_loading">جارٍ تحميل مكتبتك…</string>
+    <string name="library_load_failed_title">تعذّر تحميل المكتبة</string>
+    <string name="library_load_failed_desc">حدث خطأ أثناء قراءة بياناتك. حاول مرة أخرى.</string>
+    <string name="library_retry">إعادة المحاولة</string>
+    <string name="library_saved_offline_hint">يُحفظ كل شيء على جهازك.</string>
 
     <!-- Kind / filters -->
     <string name="library_kind_all">الكل</string>
@@ -15,14 +38,15 @@
     <string name="library_sort_recent">الأحدث</string>
     <string name="library_sort_highest">الأعلى تقييماً</string>
     <string name="library_sort_lowest">الأقل تقييماً</string>
+    <string name="library_sort_title">الاسم</string>
+    <string name="library_sort_rating">تقييمي</string>
+    <string name="library_sort_menu">ترتيب المكتبة</string>
+    <string name="library_sort_active">الترتيب الحالي</string>
 
     <!-- Stats -->
-    <string name="library_stat_watched">تمت مشاهدته</string>
-    <string name="library_stat_watchlist">المشاهدة لاحقاً</string>
-    <string name="library_stat_liked">أعجبني</string>
-    <string name="library_stat_rated">تقييماتي</string>
-    <string name="library_stat_episodes">حلقات مشهودة</string>
-    <string name="library_stat_seasons">مواسم مكتملة</string>
+    <!-- One-line summary under the screen title: only the non-zero counters are joined -->
+    <string name="library_stats_separator"> · </string>
+    <string name="library_stats_empty">مكتبتك الشخصية</string>
 
     <!-- Empty states -->
     <string name="library_empty_watchlist_title">قائمة المشاهدة فارغة</string>
@@ -31,55 +55,240 @@
     <string name="library_empty_watched_desc">علّم الأعمال التي شاهدتها لتظهر هنا.</string>
     <string name="library_empty_rated_title">لا تقييمات بعد</string>
     <string name="library_empty_rated_desc">قيّم الأعمال بالنجوم لتظهر هنا.</string>
-    <string name="library_empty_lists_title">لا قوائم مخصّصة</string>
-    <string name="library_empty_lists_desc">أنشئ قائمتك الأولى لتنظيم ما تحب.</string>
+    <string name="library_empty_filtered_title">لا نتائج بهذا المرشّح</string>
+    <string name="library_empty_filtered_desc">غيّر النوع أو ارجع إلى «الكل» لعرض ما لديك.</string>
+    <string name="library_empty_filtered_action">عرض الكل</string>
+
+    <!-- Watch log -->
+    <string name="library_log_empty_title">سجل المشاهدة فارغ</string>
+    <string name="library_log_empty_desc">علّم فيلماً أو مسلسلاً أو حلقة كمشاهدة ليظهر هنا.</string>
+    <string name="library_log_filter_empty_title">لا مشاهدة في هذا التصنيف</string>
+    <string name="library_log_filter_empty_desc">غيّر التصنيف أو اعرض كل السجل.</string>
+    <string name="library_log_show_all">عرض الكل</string>
+    <string name="library_log_filter_all">الكل</string>
+    <string name="library_log_filter_movies">أفلام</string>
+    <string name="library_log_filter_series">مسلسلات</string>
+    <string name="library_log_filter_episodes">حلقات</string>
+    <string name="library_log_movie">فيلم</string>
+    <string name="library_log_series">مسلسل</string>
+    <string name="library_log_episode">حلقة</string>
+    <string name="library_log_episode_position">الموسم %1$d · الحلقة %2$d</string>
+    <string name="library_log_today">اليوم</string>
+    <string name="library_log_yesterday">أمس</string>
+    <string name="library_log_entry_options">خيارات سجل المشاهدة</string>
+    <string name="library_log_change_date">تعديل تاريخ المشاهدة</string>
+    <string name="library_log_remove">إزالة من السجل</string>
+    <string name="library_log_remove_title">إزالة من سجل المشاهدة؟</string>
+    <string name="library_log_remove_title_desc">سيُلغى تعليم هذا العمل كمشاهد، وسيختفي من «تمت مشاهدته» أيضاً.</string>
+    <string name="library_log_remove_episode_desc">سيُلغى تعليم هذه الحلقة كمشاهدة.</string>
+    <string name="library_log_remove_series_desc">سيُلغى تعليم المسلسل وكل حلقاته، مع الحفاظ على تقييماتك.</string>
+    <string name="library_log_remove_confirm">إزالة</string>
+    <string name="library_log_save">حفظ</string>
+    <string name="library_continue_title">متابعة المشاهدة</string>
+    <string name="library_continue_collapse">طيّ متابعة المشاهدة</string>
+    <string name="library_continue_expand">عرض متابعة المشاهدة</string>
+    <string name="library_continue_dismiss">إخفاء «%1$s» من متابعة المشاهدة</string>
+    <string name="library_continue_dismissed">أُخفي المسلسل من متابعة المشاهدة</string>
+    <string name="library_continue_undo">تراجع</string>
+    <string name="library_continue_untitled">مسلسل</string>
+    <string name="library_continue_last">آخر حلقة: م%1$d ح%2$d</string>
+    <plurals name="library_continue_episodes">
+        <item quantity="zero">لا حلقات</item>
+        <item quantity="one">حلقة واحدة</item>
+        <item quantity="two">حلقتان</item>
+        <item quantity="few">%1$d حلقات</item>
+        <item quantity="many">%1$d حلقة</item>
+        <item quantity="other">%1$d حلقة</item>
+    </plurals>
+
+    <!-- Counts -->
+    <plurals name="library_items_count">
+        <item quantity="zero">لا عناصر</item>
+        <item quantity="one">عنصر واحد</item>
+        <item quantity="two">عنصران</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصراً</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
+    <plurals name="library_lists_count">
+        <item quantity="zero">لا قوائم</item>
+        <item quantity="one">قائمة واحدة</item>
+        <item quantity="two">قائمتان</item>
+        <item quantity="few">%1$d قوائم</item>
+        <item quantity="many">%1$d قائمة</item>
+        <item quantity="other">%1$d قائمة</item>
+    </plurals>
+    <plurals name="library_likes_count">
+        <item quantity="one">إعجاب واحد</item>
+        <item quantity="two">إعجابان</item>
+        <item quantity="few">%1$d إعجابات</item>
+        <item quantity="many">%1$d إعجاباً</item>
+        <item quantity="other">%1$d إعجاب</item>
+    </plurals>
+    <plurals name="library_folders_count">
+        <item quantity="zero">لا مجلدات</item>
+        <item quantity="one">مجلد واحد</item>
+        <item quantity="two">مجلدان</item>
+        <item quantity="few">%1$d مجلدات</item>
+        <item quantity="many">%1$d مجلداً</item>
+        <item quantity="other">%1$d مجلد</item>
+    </plurals>
+    <plurals name="library_episodes_count">
+        <item quantity="zero">لا حلقات</item>
+        <item quantity="one">حلقة واحدة</item>
+        <item quantity="two">حلقتان</item>
+        <item quantity="few">%1$d حلقات</item>
+        <item quantity="many">%1$d حلقة</item>
+        <item quantity="other">%1$d حلقة</item>
+    </plurals>
+    <plurals name="library_seasons_count">
+        <item quantity="zero">لا مواسم</item>
+        <item quantity="one">موسم واحد</item>
+        <item quantity="two">موسمان</item>
+        <item quantity="few">%1$d مواسم</item>
+        <item quantity="many">%1$d موسماً</item>
+        <item quantity="other">%1$d موسم</item>
+    </plurals>
+    <string name="library_folder_summary">%1$s · %2$s</string>
 
     <!-- Custom lists -->
     <string name="library_new_list">قائمة جديدة</string>
-    <string name="library_list_items">%1$d عنصر</string>
-    <string name="library_list_open">فتح القائمة</string>
-    <string name="library_list_rename">إعادة تسمية</string>
-    <string name="library_list_duplicate">نسخ</string>
+    <string name="library_list_rename">تعديل القائمة</string>
     <string name="library_list_delete">حذف</string>
     <string name="library_list_delete_title">حذف القائمة؟</string>
-    <string name="library_list_delete_text">ستُحذف القائمة وعناصرها نهائياً.</string>
+    <string name="library_list_delete_text">ستُحذف «%1$s» وعناصرها نهائياً.</string>
     <string name="library_delete">حذف</string>
     <string name="library_cancel">إلغاء</string>
     <string name="library_list_deleted">حُذفت القائمة.</string>
-    <string name="library_list_duplicated">نُسخت القائمة.</string>
-    <string name="library_list_actions">خيارات القائمة</string>
+    <string name="library_list_actions">خيارات %1$s</string>
+    <string name="library_undo">تراجع</string>
+    <string name="library_move_to_folder">نقل إلى مجلد</string>
+    <string name="library_move_to_root">المستوى الأعلى</string>
+    <string name="library_move_search_hint">ابحث عن مجلد</string>
+    <string name="library_move_current">الموقع الحالي</string>
+    <string name="library_move_empty">لا مجلدات بعد.</string>
+    <string name="library_folder_new">مجلد جديد</string>
+    <string name="library_folder_child">مجلد فرعي</string>
+    <string name="library_folder_rename">إعادة تسمية المجلد</string>
+    <string name="library_folder_delete">حذف المجلد</string>
+    <string name="library_folder_delete_title">حذف المجلد؟</string>
+    <string name="library_folder_delete_text">لن تُحذف أي قائمة: ستنتقل محتويات «%1$s» إلى المستوى الأعلى.</string>
+    <string name="library_folder_name_hint">اسم المجلد</string>
+    <string name="library_folder_name_duplicate">يوجد مجلد بالاسم نفسه هنا.</string>
+    <string name="library_folder_actions">خيارات المجلد %1$s</string>
+    <string name="library_folder_badge">مجلد</string>
+    <string name="library_folder_deleted">حُذف المجلد ونُقل محتواه.</string>
+    <string name="library_folder_created">أُنشئ المجلد.</string>
+
+    <!-- Hub navigation -->
+    <string name="library_hub_back">رجوع</string>
+    <string name="library_hub_breadcrumb_root">القوائم</string>
+    <string name="library_hub_breadcrumb_desc">انتقل إلى %1$s</string>
+
+    <!-- Web import -->
+    <string name="library_import_title">استيراد من الويب</string>
+    <string name="library_shared_list_title">قائمة مشتركة</string>
+    <string name="library_import_intro">اختر ملف النسخة الاحتياطية (backup.json) الذي نزّلته من الويب، أو الصق رابط مشاركة قائمة.</string>
+    <string name="library_import_pick_file">اختيار ملف النسخة</string>
+    <string name="library_import_pick_file_desc">فتح تطبيق الملفات لاختيار backup.json</string>
+    <string name="library_import_paste_label">أو الصق محتوى النسخة أو رابط المشاركة</string>
+    <string name="library_import_check">معاينة</string>
+    <string name="library_import_confirm">استيراد</string>
+    <string name="library_import_done">تم الاستيراد</string>
+    <string name="library_import_close">إغلاق</string>
+    <string name="library_import_step_source">المصدر</string>
+    <string name="library_import_step_preview">المراجعة</string>
+    <string name="library_import_step_report">النتيجة</string>
+    <string name="library_import_step_of">الخطوة %1$d من %2$d</string>
+    <string name="library_import_summary">%1$d قائمة · %2$d مجلد · %3$d عنصر</string>
+    <string name="library_import_ratings">%1$d تقييم · %2$d عنصر بصور</string>
+    <string name="library_import_titles">مكتبتك الشخصية: %1$d عنواناً · %2$d مفضّلاً · %3$d اشتراكاً</string>
+    <string name="library_import_already">%1$d قائمة مستوردة سابقاً — سيُحدَّث محتواها دون تكرار</string>
+    <string name="library_import_names">القوائم: %1$s</string>
+    <string name="library_import_mode_skip">تخطّي الموجود</string>
+    <string name="library_import_mode_replace">استبدال الموجود</string>
+    <string name="library_import_replace_warning">سيُستبدل محتوى القوائم المستوردة سابقاً.</string>
+    <string name="library_import_replace_confirm_title">استبدال القوائم الموجودة؟</string>
+    <string name="library_import_replace_confirm_text">سيُستبدل محتوى %1$d قائمة مستوردة بالمحتوى الجديد.</string>
+    <string name="library_import_report">%1$d قائمة جديدة · %2$d مدمجة · %3$d عنصر · %4$d تقييم · %5$d صورة</string>
+    <string name="library_import_report_titles">المكتبة الشخصية: %1$d عنواناً (%2$d ببيانات كاملة)</string>
+    <string name="library_import_report_unresolved">%1$d عنواناً بلا بيانات بعد — تُكتمل عند فتح صفحته</string>
+    <string name="library_import_report_extras">المفضّلون: %1$d · الاشتراكات: %2$d</string>
+    <string name="library_import_pending">%1$d عنصر بانتظار تحميل التفاصيل</string>
+    <string name="library_import_images_failed">%1$d صورة تعذّر تنزيلها وستُترك كرابط</string>
+    <string name="library_import_warnings">%1$d تنبيه أثناء القراءة</string>
+    <string name="library_import_warnings_show">عرض التنبيهات</string>
+    <string name="library_import_warnings_hide">إخفاء التنبيهات</string>
+    <string name="library_import_invalid">هذا المحتوى ليس نسخة احتياطية من الويب.</string>
+    <string name="library_import_read_error">تعذّرت قراءة الملف.</string>
+    <string name="library_import_file_too_large">الملف أكبر من الحد المسموح (32 م.ب)؛ لم يُقرأ كاملاً.</string>
+    <string name="library_import_busy_check">جارٍ فحص النسخة…</string>
+    <string name="library_import_busy_import">جارٍ الاستيراد…</string>
+    <string name="library_import_preview_empty">لا يوجد ما يمكن استيراده في هذه النسخة.</string>
+    <string name="library_import_retry">إعادة المحاولة</string>
+
+    <string name="library_enrich_pending">جارٍ تحميل تفاصيل %1$d عنصر…</string>
+    <string name="library_enrich_more">متابعة</string>
+    <string name="library_rating_liked">أعجبني</string>
+    <string name="library_rating_like_toggle">الإعجاب بهذا العنصر</string>
+    <string name="library_rating_review_hint">مراجعتك (اختياري)</string>
+    <string name="library_rating_review_counter">%1$d/%2$d</string>
+    <string name="library_rating_value">%1$s من %2$s</string>
+    <string name="library_rating_value_desc">تقييمك: %1$s من %2$s</string>
+    <string name="library_rating_increase">زيادة نصف نقطة</string>
+    <string name="library_rating_decrease">إنقاص نصف نقطة</string>
+    <string name="library_rating_clear_confirm_title">مسح التقييم؟</string>
+    <string name="library_rating_clear_confirm_text">سيُمسح التقييم والمراجعة، ويبقى الإعجاب.</string>
+    <string name="library_rating_clear_action">مسح التقييم</string>
     <string name="library_remove_item">إزالة من القائمة</string>
     <string name="library_drag_handle">إعادة الترتيب</string>
-    <string name="library_reorder_hint">اسحب المقبض لإعادة الترتيب</string>
-    <string name="library_item_in_work">في: %1$s</string>
-    <string name="library_item_more">خيارات</string>
+    <string name="library_move_up">نقل لأعلى</string>
+    <string name="library_move_down">نقل لأسفل</string>
+    <string name="library_item_more_named">خيارات %1$s</string>
+    <string name="library_item_like">إضافة إلى الإعجاب</string>
+    <string name="library_item_unlike">إزالة من الإعجاب</string>
     <string name="library_item_rate">تقييمي</string>
+    <string name="library_item_rate_edit">تعديل التقييم (%1$s)</string>
     <string name="library_rating_save">حفظ</string>
-    <string name="library_rating_clear">مسح</string>
     <string name="library_add_items_title">إضافة عناصر</string>
+    <string name="library_add_items_desc">أضف أفلاماً أو مسلسلات أو أشخاصاً إلى هذه القائمة.</string>
     <string name="library_add_items_search">ابحث عن فيلم أو مسلسل أو شخص</string>
     <string name="library_add_items_paste">الصق مفتاحًا أو رابط TMDB</string>
     <string name="library_add_items_paste_add">إضافة</string>
-    <string name="library_add_items_expand_title">توسيع: %1$s</string>
     <string name="library_add_items_select_all">تحديد الكل</string>
+    <string name="library_add_items_clear_selection">إلغاء التحديد</string>
     <string name="library_add_items_selected">المحدد: %1$s</string>
     <string name="library_add_items_confirm">إضافة المحدد</string>
     <string name="library_add_items_added">مضاف</string>
     <string name="library_add_items_error">تعذّر قراءة المفتاح أو الرابط</string>
     <string name="library_add_items_empty">لا نتائج</string>
-    <string name="library_item_expand">توسيع</string>
+    <string name="library_add_items_empty_desc">جرّب كلمات أقل أو ابحث بالاسم الأصلي.</string>
+    <string name="library_add_items_idle_title">ابحث لإضافة عناصر</string>
+    <string name="library_add_items_min_chars">اكتب حرفين على الأقل</string>
+    <string name="library_add_items_idle_desc">اكتب اسم عمل أو شخص، أو الصق مفتاحاً أو رابط TMDB.</string>
+    <string name="library_add_items_close">إغلاق</string>
     <string name="library_list_empty_title">هذه القائمة فارغة</string>
     <string name="library_list_empty_desc">أضف أعمالاً من شاشة التفاصيل عبر «أضف إلى قائمة».</string>
+    <string name="library_list_empty_action">إضافة عناصر</string>
+    <string name="library_list_search_hint">ابحث في القائمة</string>
+    <string name="library_list_empty_search_title">لا عناصر بهذا البحث</string>
+    <string name="library_list_empty_search_desc">امسح البحث لعرض كل عناصر القائمة.</string>
+    <string name="library_list_search_clear">مسح البحث</string>
+    <string name="library_list_search_open">ابحث في القائمة</string>
+    <string name="library_list_search_close">إغلاق البحث</string>
 
     <!-- Export -->
     <string name="library_export">تصدير</string>
     <string name="library_export_title">تصدير القائمة</string>
     <string name="library_export_json">JSON</string>
+    <string name="library_export_web">نسخة للويب</string>
     <string name="library_export_text">نص</string>
     <string name="library_export_share">مشاركة</string>
     <string name="library_export_copy">نسخ</string>
-    <string name="library_export_copied">نُسخ إلى الحافظة.</string>
+    <string name="library_export_copied_short">نُسخ</string>
     <string name="library_export_empty">القائمة فارغة.</string>
+    <string name="library_export_web_failed">تعذّر إنشاء نسخة الويب لهذه القائمة.</string>
+    <string name="library_export_preview_truncated">المعاينة مختصرة — النسخ والمشاركة يشملان القائمة كاملة.</string>
 
     <!-- Editor -->
     <string name="library_editor_new_title">قائمة جديدة</string>
@@ -90,21 +299,213 @@
     <string name="library_editor_description_hint">وصف مختصر (اختياري)</string>
     <string name="library_editor_cover">رابط الغلاف</string>
     <string name="library_editor_cover_hint">https://… (اختياري)</string>
-    <string name="library_editor_fields">الحقول الظاهرة</string>
-    <string name="library_field_image">الصورة</string>
-    <string name="library_field_subtitle">السطر الفرعي</string>
-    <string name="library_field_work">العمل</string>
-    <string name="library_field_rating">تقييمي</string>
+    <string name="library_editor_cover_clear">إزالة الغلاف</string>
+    <string name="library_editor_cover_invalid">أدخل رابط صورة صحيحاً يبدأ بـ https://</string>
+    <string name="library_editor_cover_preview">معاينة الغلاف</string>
+    <string name="library_editor_section_details">التفاصيل</string>
+    <string name="library_editor_save_list">حفظ القائمة</string>
+    <string name="library_editor_discard_title">تجاهل التعديلات؟</string>
+    <string name="library_editor_discard_text">ستفقد التغييرات غير المحفوظة.</string>
+    <string name="library_editor_discard_confirm">تجاهل</string>
+    <string name="library_editor_keep_editing">متابعة التعديل</string>
+    <string name="library_editor_loading">جارٍ تحميل القائمة…</string>
+
+    <!-- Card chips: the values the web fills from TMDB/OMDb at render time -->
+    <string name="library_meta_liked_desc">أعجبني</string>
+    <!-- The web's header line: «نوع العرض: cards — المحتوى: series — N عنصر» -->
     <string name="library_editor_save">حفظ</string>
     <string name="library_editor_back">رجوع</string>
     <string name="library_editor_name_required">الاسم مطلوب.</string>
 
     <!-- Add to list -->
-    <string name="library_add_to_list">أضف إلى قائمة</string>
     <string name="library_add_to_list_title">أضف «%1$s» إلى قائمة</string>
     <string name="library_add_to_list_new">قائمة جديدة…</string>
     <string name="library_add_to_list_create">إنشاء وإضافة</string>
-    <string name="library_add_to_list_added">أُضيف إلى القائمة.</string>
-    <string name="library_add_to_list_removed">أُزيل من القائمة.</string>
+    <string name="library_add_to_list_added_named">أُضيف إلى «%1$s»</string>
+    <string name="library_add_to_list_removed_named">أُزيل من «%1$s»</string>
+    <string name="library_add_to_list_loading">جارٍ تحميل قوائمك…</string>
     <string name="library_add_to_list_empty">لا قوائم بعد — أنشئ واحدة من الأسفل.</string>
+    <string name="library_add_to_list_member">مضافة</string>
+    <string name="library_add_to_list_close">إغلاق</string>
+
+    <!-- «حلقات ومواسم»: the replacement for the old per-item «توسيع» action -->
+    <plurals name="library_episodes_added">
+        <item quantity="zero">لم تُضف حلقات</item>
+        <item quantity="one">أُضيفت حلقة واحدة إلى القائمة</item>
+        <item quantity="two">أُضيفت حلقتان إلى القائمة</item>
+        <item quantity="few">أُضيفت %1$d حلقات إلى القائمة</item>
+        <item quantity="many">أُضيفت %1$d حلقة إلى القائمة</item>
+        <item quantity="other">أُضيفت %1$d حلقة إلى القائمة</item>
+    </plurals>
+    <string name="library_add_items_section_items">عناصر</string>
+    <string name="library_add_items_section_episodes">حلقات ومواسم</string>
+    <string name="library_add_items_episodes_desc">اختر مسلسلاً، ثم أضف موسماً كاملاً أو حلقات بعينها.</string>
+    <string name="library_season_default">الموسم %1$d</string>
+    <string name="library_episode_default">الحلقة %1$d</string>
+    <string name="library_episode_short">ح%1$d</string>
+    <string name="library_episodes_search_show">ابحث عن مسلسل</string>
+    <string name="library_episodes_shows_title">مسلسلات في هذه القائمة</string>
+    <string name="library_episodes_search_results">نتائج البحث</string>
+    <string name="library_episodes_idle_title">أضف حلقات أو موسماً</string>
+    <string name="library_episodes_idle_desc">ابحث باسم مسلسل لعرض مواسمه وحلقاته، أو اختر مسلسلاً من قائمتك.</string>
+    <string name="library_episodes_empty_desc">جرّب اسماً آخر أو الاسم الأصلي.</string>
+    <string name="library_episodes_back_shows">المسلسلات</string>
+    <string name="library_episodes_back_seasons">المواسم</string>
+    <string name="library_episodes_add_season">أضف الموسم</string>
+    <string name="library_episodes_added_badge">مضاف</string>
+    <string name="library_episodes_no_seasons">لا مواسم لهذا المسلسل</string>
+    <string name="library_episodes_no_seasons_desc">لم تُرجع بيانات المسلسل أي مواسم. جرّب مسلسلاً آخر.</string>
+    <string name="library_episodes_no_episodes">لا حلقات في هذا الموسم</string>
+    <string name="library_episodes_no_episodes_desc">قد تكون بيانات الموسم غير متاحة بعد.</string>
+    <string name="library_episodes_load_error">تعذّر تحميل البيانات. تحقّق من اتصالك وحاول مجدداً.</string>
+    <string name="library_episodes_retry">إعادة المحاولة</string>
+    <string name="library_episodes_select_all">تحديد كل الحلقات</string>
+    <string name="library_episodes_confirm">إضافة المحدد (%1$s)</string>
+    <string name="library_episodes_season_added">أُضيف «%1$s» إلى القائمة</string>
+    <string name="library_episodes_add_failed">تعذّرت الإضافة. حاول مجدداً.</string>
+
+    <!-- «شخصيات»: اختيار عمل ثم أدواره بصور TVMaze -->
+    <plurals name="library_characters_added">
+        <item quantity="zero">لم تُضف شخصيات</item>
+        <item quantity="one">أُضيفت شخصية واحدة إلى القائمة</item>
+        <item quantity="two">أُضيفت شخصيتان إلى القائمة</item>
+        <item quantity="few">أُضيفت %1$d شخصيات إلى القائمة</item>
+        <item quantity="many">أُضيفت %1$d شخصية إلى القائمة</item>
+        <item quantity="other">أُضيفت %1$d شخصية إلى القائمة</item>
+    </plurals>
+    <string name="library_add_items_section_characters">شخصيات</string>
+    <string name="library_add_items_characters_desc">اختر عملاً، ثم أضف شخصياته بصورها من TVmaze.</string>
+    <string name="library_characters_search_work">ابحث عن مسلسل أو فيلم</string>
+    <string name="library_characters_works_title">أعمال في هذه القائمة</string>
+    <string name="library_characters_idle_title">أضف شخصيات</string>
+    <string name="library_characters_idle_desc">ابحث عن مسلسل أو فيلم لاختيار شخصياته، أو اختر عملاً من قائمتك.</string>
+    <string name="library_characters_empty_desc">جرّب اسماً آخر أو الاسم الأصلي.</string>
+    <string name="library_characters_back_works">الأعمال</string>
+    <string name="library_characters_count">%1$s شخصية</string>
+    <string name="library_characters_empty_cast">لا شخصيات لهذا العمل</string>
+    <string name="library_characters_empty_cast_desc">لم تُرجع البيانات أي شخصيات. جرّب عملاً آخر.</string>
+    <string name="library_characters_select_all">تحديد كل الشخصيات</string>
+
+    <!-- مركز القوائم: بحث، فرز، تبويب المجلدات -->
+    <string name="library_hub_search_hint">ابحث عن قائمة أو مجلد</string>
+    <string name="library_hub_search_open">بحث</string>
+    <string name="library_hub_search_close">إغلاق البحث</string>
+    <string name="library_hub_sort_menu">ترتيب القوائم</string>
+    <string name="library_hub_sort_manual">ترتيبي</string>
+    <string name="library_hub_sort_newest">الأحدث</string>
+    <string name="library_hub_sort_name">الاسم</string>
+    <string name="library_hub_empty_title">لا قوائم ولا مجلدات بعد</string>
+    <string name="library_hub_empty_desc">أنشئ قائمة أو مجلداً من الأعلى، وستظهر هنا.</string>
+    <string name="library_hub_search_empty_title">لا نتائج</string>
+    <string name="library_hub_search_empty_desc">لا توجد قوائم أو مجلدات بهذا الاسم.</string>
+
+    <!-- شاشة القائمة: الفرز والتصفية والتحديد المتعدد -->
+    <string name="library_list_sort_menu">ترتيب القائمة</string>
+    <string name="library_list_sort_manual">ترتيبي</string>
+    <string name="library_list_sort_name">الاسم</string>
+    <string name="library_list_sort_added">تاريخ الإضافة</string>
+    <string name="library_list_sort_rating">تقييمي</string>
+    <string name="library_list_sort_year">السنة</string>
+    <string name="library_list_filter_menu">تصفية حسب النوع</string>
+    <string name="library_list_type_all">الكل</string>
+    <string name="library_list_type_movie">أفلام</string>
+    <string name="library_list_type_tv">مسلسلات</string>
+    <string name="library_list_type_season">مواسم</string>
+    <string name="library_list_type_episode">حلقات</string>
+    <string name="library_list_type_person">أشخاص</string>
+    <string name="library_list_type_character">شخصيات</string>
+    <string name="library_list_filtered_empty_title">لا عناصر بهذا النوع</string>
+    <string name="library_list_filtered_empty_desc">غيّر التصفية أو ارجع إلى «الكل».</string>
+    <string name="library_list_updated_at">آخر تحديث: %1$s</string>
+    <string name="library_list_select_start">تحديد متعدد</string>
+    <string name="library_list_select_exit">إنهاء التحديد</string>
+    <string name="library_list_select_all">تحديد الكل</string>
+    <string name="library_list_selected_count">%1$d محدد</string>
+    <string name="library_list_delete_selected">حذف المحدد (%1$d)</string>
+    <string name="library_list_item_removed">أُزيل العنصر من القائمة.</string>
+    <string name="library_list_reorder_start">وضع الترتيب</string>
+    <string name="library_list_reorder_stop">إنهاء الترتيب</string>
+    <string name="library_list_reorder_hint">اسحب مقبض الصف لتغيير ترتيبه.</string>
+    <string name="library_row_minutes">%1$s دقيقة</string>
+    <string name="library_row_rating_desc">التقييم العام %1$s</string>
+    <string name="library_list_types_badge">%1$s</string>
+    <plurals name="library_items_removed_count">
+        <item quantity="zero">لم يُحذف شيء.</item>
+        <item quantity="one">حُذف عنصر واحد.</item>
+        <item quantity="two">حُذف عنصران.</item>
+        <item quantity="few">حُذفت %1$d عناصر.</item>
+        <item quantity="many">حُذفت %1$d عنصراً.</item>
+        <item quantity="other">حُذفت %1$d عنصر.</item>
+    </plurals>
+
+    <!-- محرّر القائمة: معاينة حيّة للبطاقة -->
+
+    <!-- صور العنصر -->
+    <string name="library_item_set_cover">استخدام الصورة غلافاً للقائمة</string>
+    <string name="library_item_clear_cover">إلغاء غلاف القائمة</string>
+    <string name="library_item_images_title">صور العنصر</string>
+    <string name="library_item_images_available">صور متاحة</string>
+    <string name="library_item_images_loading">جارٍ جلب الصور…</string>
+    <string name="library_item_images_none">لا توجد صور إضافية.</string>
+    <string name="library_item_image_target_primary">الأساسية</string>
+    <string name="library_item_image_target_secondary">الثانوية</string>
+    <string name="library_item_images_desc">اختر صورتك الخاصة، أو اترك صور العنصر كما هي.</string>
+    <string name="library_item_image_primary">الصورة الأساسية</string>
+    <string name="library_item_image_secondary">الصورة الثانوية</string>
+    <string name="library_item_image_pick">اختيار صورة</string>
+    <string name="library_item_image_clear">إزالة الصورة</string>
+    <string name="library_item_image_too_large">الصورة أكبر من ١٢ م.ب — اختر صورة أصغر.</string>
+    <string name="library_item_image_saved">حُفظت الصورة.</string>
+    <string name="library_item_image_failed">تعذّر حفظ الصورة.</string>
+    <string name="library_item_images_note">الصورة الثانوية تظهر تحت الصورة الأساسية في بطاقة الحلقة.</string>
+
+    <!-- Smart lists -->
+    <string name="library_smart_choice_title">قائمة جديدة</string>
+    <string name="library_smart_choice_desc">اختر ما تريد إنشاءه</string>
+    <string name="library_smart_choice_plain">قائمة عادية</string>
+    <string name="library_smart_choice_plain_desc">تضيف عناصرها بيدك</string>
+    <string name="library_smart_choice_smart">قائمة ذكية</string>
+    <string name="library_smart_choice_smart_desc">تُملأ آليًا بالشروط التي تحددها</string>
+    <string name="library_smart_badge">ذكية</string>
+    <string name="library_smart_new_title">قائمة ذكية جديدة</string>
+    <string name="library_smart_edit_title">تعديل القائمة الذكية</string>
+    <string name="library_smart_name_label">اسم القائمة</string>
+    <string name="library_smart_name_hint">يُولَّد من الشروط، ويمكن تغييره</string>
+    <string name="library_smart_desc_label">وصف (اختياري)</string>
+    <string name="library_smart_section_type">نوع العمل</string>
+    <string name="library_smart_type_all">الكل</string>
+    <string name="library_smart_type_movie">أفلام</string>
+    <string name="library_smart_type_tv">مسلسلات</string>
+    <string name="library_smart_section_years">سنة الإصدار</string>
+    <string name="library_smart_year_from">من</string>
+    <string name="library_smart_year_to">إلى</string>
+    <string name="library_smart_year_error">أدخل سنة بين ١٩٠٠ و٢١٠٠.</string>
+    <string name="library_smart_section_ratings">التقييم (من ١٠)</string>
+    <string name="library_smart_min_imdb">أدنى تقييم IMDb</string>
+    <string name="library_smart_min_mine">أدنى تقييمي</string>
+    <string name="library_smart_rating_error">أدخل تقييمًا بين ٠ و١٠.</string>
+    <string name="library_smart_section_status">الحالة</string>
+    <string name="library_smart_status_any">كل الأعمال</string>
+    <string name="library_smart_status_unwatched">لم أشاهدها</string>
+    <string name="library_smart_status_watched">شاهدتها</string>
+    <string name="library_smart_status_watchlist">في قائمة المشاهدة</string>
+    <string name="library_smart_status_liked">مفضّلة</string>
+    <string name="library_smart_save">حفظ القائمة</string>
+    <string name="library_smart_save_failed">تعذّر حفظ القائمة الذكية.</string>
+    <string name="library_smart_empty_title">لا شيء يطابق الشروط</string>
+    <string name="library_smart_empty_desc">خفّف الشروط ليعود شيء إلى القائمة.</string>
+    <string name="library_smart_note">تتحدّث القائمة تلقائيًا كلما تغيّرت أعمالك أو شروطك.</string>
+    <string name="library_smart_delete_text">ستُحذف القائمة الذكية «%1$s» نهائيًا. لا تُحذف أي أعمال.</string>
+    <string name="library_smart_tile_subtitle">قائمة ذكية · %1$s</string>
+    <string name="library_smart_rules_line">القواعد · %1$s</string>
+    <string name="library_smart_source_line">المصدر · %1$s</string>
+    <string name="library_smart_source_wide">كل أعمال الكتالوج ومكتبتك، بلا تكرار</string>
+    <string name="library_smart_source_rules">الأعمال المطابقة لكل القواعد</string>
+    <string name="library_smart_hide_item">إخفاء من القائمة</string>
+    <string name="library_smart_restore_hidden">استعادة المخفي (%1$s)</string>
+    <string name="library_smart_rule_years_from">من %1$d</string>
+    <string name="library_smart_rule_years_to">حتى %1$d</string>
+    <string name="library_smart_rule_years_range">%1$d–%2$d</string>
+    <string name="library_smart_rule_imdb">IMDb ≥ %1$s</string>
+    <string name="library_smart_rule_mine">تقييمي ≥ %1$s</string>
 </resources>

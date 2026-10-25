@@ -1,338 +1,206 @@
 package com.alfifi.tvtracker.core.domain.notification
 
-import com.alfifi.tvtracker.core.domain.model.EpisodeSnapshot
-import com.alfifi.tvtracker.core.domain.model.NotificationSubscription
-import com.alfifi.tvtracker.core.domain.model.SeasonSnapshot
-import com.alfifi.tvtracker.core.domain.model.ShowSnapshot
-import com.alfifi.tvtracker.core.domain.model.SubscriptionCheck
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import java.time.Instant
-import java.time.ZoneId
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 class NotificationRulesTest {
 
-    // ── Small pure predicates ────────────────────────────────────────────
+    private val zone = ZoneOffset.UTC
+    private val now = Instant.parse("2026-10-24T20:00:00Z").toEpochMilli()
 
-    @Test
-    fun `countdown bucket is the smallest threshold still ahead`() {
-        assertThat(NotificationRules.countdownBucket(0.5)).isEqualTo(1)
-        assertThat(NotificationRules.countdownBucket(5.0)).isEqualTo(6)
-        assertThat(NotificationRules.countdownBucket(11.0)).isEqualTo(12)
-        assertThat(NotificationRules.countdownBucket(23.0)).isEqualTo(24)
-        assertThat(NotificationRules.countdownBucket(47.0)).isEqualTo(48)
-        assertThat(NotificationRules.countdownBucket(71.0)).isEqualTo(72)
-        assertThat(NotificationRules.countdownBucket(72.0)).isNull()
-        assertThat(NotificationRules.countdownBucket(200.0)).isNull()
-    }
-
-    @Test
-    fun `time left labels follow the web pluralisation`() {
-        assertThat(NotificationRules.timeLeftLabel(0.5)).isEqualTo("أقل من ساعة")
-        assertThat(NotificationRules.timeLeftLabel(1.0)).isEqualTo("ساعة واحدة")
-        assertThat(NotificationRules.timeLeftLabel(5.0)).isEqualTo("5 ساعات")
-        assertThat(NotificationRules.timeLeftLabel(11.0)).isEqualTo("11 ساعة")
-        assertThat(NotificationRules.timeLeftLabel(24.0)).isEqualTo("يوم واحد")
-        assertThat(NotificationRules.timeLeftLabel(30.0)).isEqualTo("يوم واحد و 6 ساعات")
-        assertThat(NotificationRules.timeLeftLabel(48.0)).isEqualTo("يومين")
-        assertThat(NotificationRules.timeLeftLabel(72.0)).isEqualTo("3 أيام")
-        assertThat(NotificationRules.timeLeftLabel(300.0)).isEqualTo("12 يوم و 12 ساعة")
-    }
-
-    @Test
-    fun `season completion needs the season's final episode`() {
-        assertThat(NotificationRules.isSeasonComplete(episodeNumber = 10, seasonEpisodeCount = 10)).isTrue()
-        assertThat(NotificationRules.isSeasonComplete(episodeNumber = 9, seasonEpisodeCount = 10)).isFalse()
-        assertThat(NotificationRules.isSeasonComplete(episodeNumber = 1, seasonEpisodeCount = null)).isFalse()
-    }
-
-    @Test
-    fun `episode code matches the web format`() {
-        assertThat(NotificationRules.episodeCode(2, 3)).isEqualTo("S2E3")
-    }
-
-    @Test
-    fun `status labels are translated, unknown ones pass through`() {
-        assertThat(NotificationRules.statusLabel("Ended")).isEqualTo("انتهى عرضه 🏁")
-        assertThat(NotificationRules.statusLabel("Returning Series")).isEqualTo("سيعود بموسم جديد 🔄")
-        assertThat(NotificationRules.statusLabel("Pilot")).isEqualTo("Pilot")
-    }
-
-    @Test
-    fun `template choice is stable per seed`() {
-        val templates = listOf("a", "b", "c")
-
-        assertThat(NotificationRules.pickTemplate(templates, "key")).isEqualTo(
-            NotificationRules.pickTemplate(templates, "key"),
-        )
-        assertThat(NotificationRules.pickTemplate(templates, "key")).isIn(templates)
-    }
-
-    @Test
-    fun `high rating threshold follows the personal scale`() {
-        assertThat(NotificationRules.isHighRating(rating = 4.0, scale = 5.0)).isTrue()
-        assertThat(NotificationRules.isHighRating(rating = 3.9, scale = 5.0)).isFalse()
-        assertThat(NotificationRules.isHighRating(rating = 8.0, scale = 10.0)).isTrue()
-        assertThat(NotificationRules.isHighRating(rating = 7.9, scale = 10.0)).isFalse()
-    }
-
-    @Test
-    fun `person work window is exclusive on both ends`() {
-        assertThat(NotificationRules.isWithinPersonWindow(-29.0)).isTrue()
-        assertThat(NotificationRules.isWithinPersonWindow(-31.0)).isFalse()
-        assertThat(NotificationRules.isWithinPersonWindow(89.0)).isTrue()
-        assertThat(NotificationRules.isWithinPersonWindow(91.0)).isFalse()
-    }
-
-    @Test
-    fun `discovery pick stays inside the first ten items`() {
-        assertThat(NotificationRules.pickDiscoveryIndex(size = 40, seed = "2026-10-14")).isLessThan(10)
-        assertThat(NotificationRules.pickDiscoveryIndex(size = 3, seed = "2026-10-14")).isLessThan(3)
-        assertThat(NotificationRules.pickDiscoveryIndex(size = 0, seed = "x")).isEqualTo(0)
-    }
-
-    // ── Subscription evaluation ──────────────────────────────────────────
-
-    @Test
-    fun `an un-primed subscription only records a baseline`() {
-        val outcome = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(subscription = subscription(lastKnownSeason = null), show = show()),
-            now = NOW,
-            zone = ZONE,
-        )
-
-        assertThat(outcome.candidates).isEmpty()
-        assertThat(outcome.subscription.lastKnownSeason).isEqualTo(2)
-        assertThat(outcome.subscription.lastKnownEpisode).isEqualTo("S2E10")
-        assertThat(outcome.subscription.isPrimed).isTrue()
-    }
-
-    @Test
-    fun `a primed subscription announces a newly released season`() {
-        val outcome = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(
-                subscription = subscription(lastKnownSeason = 1, lastKnownEpisode = "S1E10"),
-                show = show(),
-            ),
-            now = NOW,
-            zone = ZONE,
-        )
-
-        assertThat(outcome.candidates.map { it.dedupKey }).contains("new_season_1396_2")
-        assertThat(outcome.candidates.map { it.type.raw }).contains("new_season")
-        assertThat(outcome.subscription.lastKnownSeason).isEqualTo(2)
-    }
-
-    @Test
-    fun `a future season is announced rather than released`() {
-        val outcome = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(
-                subscription = subscription(lastKnownSeason = 1, lastKnownEpisode = "S1E10"),
-                show = show(seasonTwoAirDate = "2027-03-01"),
-            ),
-            now = NOW,
-            zone = ZONE,
-        )
-
-        assertThat(outcome.candidates.map { it.dedupKey })
-            .contains("new_season_announced_1396_2")
-        assertThat(outcome.subscription.lastAnnouncedSeason).isEqualTo(2)
-        // The season has not aired, so the known season stays where it was.
-        assertThat(outcome.subscription.lastKnownSeason).isEqualTo(1)
-    }
-
-    @Test
-    fun `a season is not announced twice`() {
-        val outcome = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(
-                subscription = subscription(
-                    lastKnownSeason = 1,
-                    lastAnnouncedSeason = 2,
-                    lastKnownEpisode = "S1E10",
-                ),
-                show = show(seasonTwoAirDate = "2027-03-01"),
-            ),
-            now = NOW,
-            zone = ZONE,
-        )
-
-        assertThat(outcome.candidates.map { it.dedupKey }).doesNotContain("new_season_announced_1396_2")
-    }
-
-    @Test
-    fun `a new episode is reported`() {
-        val outcome = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(
-                subscription = subscription(lastKnownSeason = 2, lastKnownEpisode = "S2E9"),
-                show = show(seasonTwoEpisodes = 12, lastEpisodeNumber = 10),
-            ),
-            now = NOW,
-            zone = ZONE,
-        )
-
-        assertThat(outcome.candidates.map { it.dedupKey }).contains("new_episodes_1396_S2E10")
-        assertThat(outcome.subscription.lastKnownEpisode).isEqualTo("S2E10")
-    }
-
-    @Test
-    fun `the final episode of a season reports completion`() {
-        val outcome = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(
-                subscription = subscription(lastKnownSeason = 2, lastKnownEpisode = "S2E9"),
-                show = show(seasonTwoEpisodes = 10),
-            ),
-            now = NOW,
-            zone = ZONE,
-        )
-
-        assertThat(outcome.candidates.map { it.dedupKey }).contains("complete_1396_S2")
-        assertThat(outcome.candidates.map { it.type.raw }).contains("season_complete")
-    }
-
-    @Test
-    fun `a known episode produces nothing`() {
-        val outcome = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(
-                subscription = subscription(lastKnownSeason = 2, lastKnownEpisode = "S2E10"),
-                show = show(),
-            ),
-            now = NOW,
-            zone = ZONE,
-        )
-
-        assertThat(outcome.candidates.map { it.dedupKey }).doesNotContain("new_episodes_1396_S2E10")
-    }
-
-    @Test
-    fun `disabled episode alerts stay silent`() {
-        val outcome = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(
-                subscription = subscription(
-                    lastKnownSeason = 2,
-                    lastKnownEpisode = "S2E9",
-                    notifyNewEpisodes = false,
-                ),
-                show = show(),
-            ),
-            now = NOW,
-            zone = ZONE,
-        )
-
-        assertThat(outcome.candidates).isEmpty()
-    }
-
-    @Test
-    fun `a released season suppresses the same-run episode alert`() {
-        val outcome = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(
-                subscription = subscription(lastKnownSeason = 1, lastKnownEpisode = "S1E10"),
-                show = show(),
-            ),
-            now = NOW,
-            zone = ZONE,
-        )
-
-        assertThat(outcome.candidates.map { it.dedupKey }).contains("new_season_1396_2")
-        assertThat(outcome.candidates.map { it.type.raw }).doesNotContain("new_episodes")
-    }
-
-    @Test
-    fun `an upcoming episode yields one countdown per bucket`() {
-        val soon = show(nextEpisodeAirDate = "2026-10-15T09:00:00Z")
-        val outcome = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(
-                subscription = subscription(lastKnownSeason = 2, lastKnownEpisode = "S2E10"),
-                show = soon,
-            ),
-            now = NOW,
-            zone = ZONE,
-        )
-
-        // ~21h away ⇒ the 24h bucket.
-        assertThat(outcome.candidates.map { it.dedupKey }).contains("countdown_1396_S2E11_24h")
-    }
-
-    @Test
-    fun `an episode far in the future yields no countdown`() {
-        val outcome = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(
-                subscription = subscription(lastKnownSeason = 2, lastKnownEpisode = "S2E10"),
-                show = show(nextEpisodeAirDate = "2027-01-01T00:00:00Z"),
-            ),
-            now = NOW,
-            zone = ZONE,
-        )
-
-        assertThat(outcome.candidates.map { it.type.raw }).doesNotContain("countdown")
-    }
-
-    @Test
-    fun `a status change is reported once`() {
-        val changed = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(
-                subscription = subscription(lastKnownSeason = 2, lastKnownEpisode = "S2E10"),
-                show = show(status = "Ended"),
-            ),
-            now = NOW,
-            zone = ZONE,
-            lastStatus = "Returning Series",
-        )
-        assertThat(changed.candidates.map { it.type.raw }).contains("new_season")
-
-        val unchanged = NotificationRules.evaluateSubscription(
-            check = SubscriptionCheck(
-                subscription = subscription(lastKnownSeason = 2, lastKnownEpisode = "S2E10"),
-                show = show(status = "Ended"),
-            ),
-            now = NOW,
-            zone = ZONE,
-            lastStatus = "Ended",
-        )
-        assertThat(unchanged.candidates.map { it.dedupKey })
-            .doesNotContain("status_change_1396_Ended")
-    }
-
-    // ── Fixtures ─────────────────────────────────────────────────────────
-
-    private fun subscription(
-        lastKnownSeason: Int?,
-        lastKnownEpisode: String? = null,
-        lastAnnouncedSeason: Int? = null,
-        notifyNewEpisodes: Boolean = true,
-    ) = NotificationSubscription(
-        mediaId = SHOW_ID,
+    private val subscription = NotificationSubscription(
+        mediaId = 42,
         mediaType = "tv",
-        title = "Breaking Bad",
+        title = "Show",
         posterPath = "/poster.jpg",
-        lastKnownSeason = lastKnownSeason,
-        lastKnownEpisode = lastKnownEpisode,
-        lastAnnouncedSeason = lastAnnouncedSeason,
-        notifyNewEpisodes = notifyNewEpisodes,
-        createdAt = 0L,
+        createdAt = now,
+        primed = true,
+        lastSeenSeason = 1,
+        lastSeenEpisode = 2,
+    )
+
+    @Test
+    fun `first scan primes the baseline without notifying`() {
+        val result = evaluate(
+            subscription = subscription.copy(primed = false, lastSeenSeason = null, lastSeenEpisode = null),
+            show = show(last = episode(1, 5)),
+        )
+
+        assertThat(result.drafts).isEmpty()
+        assertThat(result.subscription.primed).isTrue()
+        assertThat(result.subscription.lastSeenSeason).isEqualTo(1)
+        assertThat(result.subscription.lastSeenEpisode).isEqualTo(5)
+    }
+
+    @Test
+    fun `a new episode produces one draft and advances the baseline`() {
+        val result = evaluate(show = show(last = episode(1, 3)))
+
+        assertThat(result.drafts).hasSize(1)
+        val draft = result.drafts.single()
+        assertThat(draft.kind).isEqualTo(NotificationKind.NEW_EPISODE)
+        assertThat(draft.eventKey).isEqualTo("episode_42_S1E3")
+        assertThat(draft.episode?.number).isEqualTo(3)
+        assertThat(result.subscription.lastSeenEpisode).isEqualTo(3)
+    }
+
+    @Test
+    fun `the same episode is not announced again`() {
+        val result = evaluate(
+            subscription = subscription.copy(lastSeenEpisode = 3),
+            show = show(last = episode(1, 3)),
+        )
+
+        assertThat(result.drafts).isEmpty()
+    }
+
+    @Test
+    fun `the first episode of a higher season is a season premiere`() {
+        val result = evaluate(
+            show = show(
+                last = episode(2, 1),
+                seasons = listOf(
+                    SeasonSnapshot(1, "2025-01-01", 8),
+                    SeasonSnapshot(2, "2026-10-24", 8),
+                ),
+            ),
+        )
+
+        val draft = result.drafts.single()
+        assertThat(draft.kind).isEqualTo(NotificationKind.SEASON_PREMIERE)
+        assertThat(draft.priority).isEqualTo(NotificationPriority.HIGH)
+    }
+
+    @Test
+    fun `an upcoming episode inside the window is announced once`() {
+        val airAt = now + 2 * 60 * 60 * 1000L
+        val result = evaluate(
+            show = show(
+                last = episode(1, 2),
+                next = episode(1, 3, airAt),
+            ),
+        )
+
+        val draft = result.drafts.single()
+        assertThat(draft.kind).isEqualTo(NotificationKind.UPCOMING_EPISODE)
+        assertThat(draft.priority).isEqualTo(NotificationPriority.HIGH)
+        assertThat(draft.eventKey).isEqualTo("upcoming_42_S1E3")
+    }
+
+    @Test
+    fun `an episode far in the future is not announced yet`() {
+        val airAt = now + 3 * 24 * 60 * 60 * 1000L
+        val result = evaluate(
+            show = show(last = episode(1, 2), next = episode(1, 3, airAt)),
+        )
+
+        assertThat(result.drafts).isEmpty()
+        assertThat(result.subscription.nextAirAt).isEqualTo(airAt)
+    }
+
+    @Test
+    fun `an announced future season is reported when there is no next episode`() {
+        val result = evaluate(
+            show = show(
+                last = episode(1, 8),
+                seasons = listOf(
+                    SeasonSnapshot(1, "2025-01-01", 8),
+                    SeasonSnapshot(2, "2027-03-01", 8),
+                ),
+            ),
+        )
+
+        val draft = result.drafts.single { it.kind == NotificationKind.SEASON_ANNOUNCED }
+        assertThat(draft.eventKey).isEqualTo("season_announced_42_2")
+    }
+
+    @Test
+    fun `turning episode alerts off advances state without a draft`() {
+        val result = evaluate(
+            subscription = subscription.copy(notifyEpisodes = false),
+            show = show(last = episode(1, 4)),
+        )
+
+        assertThat(result.drafts).isEmpty()
+        assertThat(result.subscription.lastSeenEpisode).isEqualTo(4)
+    }
+
+    @Test
+    fun `a season premiere still arrives as an episode when premieres are off`() {
+        val result = evaluate(
+            subscription = subscription.copy(notifyPremieres = false),
+            show = show(last = episode(2, 1), seasons = listOf(SeasonSnapshot(2, "2026-10-24", 8))),
+        )
+
+        assertThat(result.drafts.single().kind).isEqualTo(NotificationKind.NEW_EPISODE)
+    }
+
+    @Test
+    fun `episode ordering compares season before episode`() {
+        assertThat(NotificationRules.isAfter(2, 1, 1, 10)).isTrue()
+        assertThat(NotificationRules.isAfter(1, 10, 2, 1)).isFalse()
+        assertThat(NotificationRules.isAfter(1, 3, 1, 3)).isFalse()
+        assertThat(NotificationRules.isAfter(1, 1, null, null)).isTrue()
+    }
+
+    @Test
+    fun `quiet hours wrap midnight`() {
+        val quiet = NotificationQuietHours(enabled = true, startMinute = 22 * 60, endMinute = 8 * 60)
+
+        assertThat(quiet.contains(23 * 60)).isTrue()
+        assertThat(quiet.contains(7 * 60)).isTrue()
+        assertThat(quiet.contains(8 * 60)).isFalse()
+        assertThat(quiet.contains(12 * 60)).isFalse()
+    }
+
+    private fun evaluate(
+        subscription: NotificationSubscription = this.subscription,
+        show: ShowSnapshot,
+    ): ShowEvaluation = NotificationRules.evaluateShow(
+        subscription = subscription,
+        show = show,
+        now = now,
+        zone = zone,
+        text = FakeText,
     )
 
     private fun show(
-        seasonTwoAirDate: String = "2026-10-01",
-        seasonTwoEpisodes: Int = 10,
-        lastEpisodeNumber: Int = seasonTwoEpisodes,
-        status: String = "Returning Series",
-        nextEpisodeAirDate: String? = null,
-    ) = ShowSnapshot(
-        title = "Breaking Bad",
+        last: EpisodeSnapshot?,
+        next: EpisodeSnapshot? = null,
+        seasons: List<SeasonSnapshot> = listOf(SeasonSnapshot(1, "2025-01-01", 8)),
+    ): ShowSnapshot = ShowSnapshot(
+        title = "Show",
         posterPath = "/poster.jpg",
-        numberOfSeasons = 2,
-        status = status,
-        seasons = listOf(
-            SeasonSnapshot(seasonNumber = 1, airDate = "2020-01-01", episodeCount = 10),
-            SeasonSnapshot(seasonNumber = 2, airDate = seasonTwoAirDate, episodeCount = seasonTwoEpisodes),
-        ),
-        lastEpisode = EpisodeSnapshot(season = 2, number = lastEpisodeNumber, airDate = "2026-10-10"),
-        nextEpisode = nextEpisodeAirDate?.let { EpisodeSnapshot(season = 2, number = 11, airDate = it) },
+        seasonCount = seasons.size,
+        seasons = seasons,
+        lastAired = last,
+        next = next,
     )
 
-    private companion object {
-        const val SHOW_ID = 1396L
-        val ZONE: ZoneId = ZoneId.of("Asia/Riyadh")
-        val NOW: Long = Instant.parse("2026-10-14T12:00:00Z").toEpochMilli()
-    }
+    private fun episode(season: Int, number: Int, airAt: Long? = null): EpisodeSnapshot =
+        EpisodeSnapshot(
+            id = season * 100L + number,
+            title = "Episode",
+            season = season,
+            number = number,
+            airDate = airAt?.let { Instant.ofEpochMilli(it).toString() }
+                ?: LocalDate.of(2026, 10, 1).toString(),
+        )
+}
+
+private object FakeText : NotificationText {
+    override fun title(kind: NotificationKind): String = kind.raw
+    override fun episode(showTitle: String, season: Int, episode: Int, seasonPremiere: Boolean) =
+        "episode"
+
+    override fun announcedSeason(showTitle: String, season: Int, airAt: Long) = "announced"
+    override fun upcomingEpisode(showTitle: String, season: Int, episode: Int, airAt: Long) = "upcoming"
+    override fun backlog(showTitle: String, season: Int, episode: Int) = "backlog"
+    override fun favoriteWork(personName: String, workTitle: String) = "work"
+    override fun achievement(badgeId: String, tier: String) = "badge"
+    override fun weeklyDigest(episodesWatched: Int, moviesWatched: Int) = "digest"
+    override fun test() = "test"
 }

@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
@@ -14,6 +15,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.alfifi.tvtracker.core.common.datastore.DataStoreManager
+import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
+import com.alfifi.tvtracker.core.ui.component.LocalPosterOverrides
 import com.alfifi.tvtracker.core.ui.theme.ThemeState
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -33,6 +36,9 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var dataStoreManager: DataStoreManager
 
+    @Inject
+    lateinit var customPosters: CustomPosterRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -47,10 +53,15 @@ class MainActivity : AppCompatActivity() {
             // Writing global state during composition is not allowed; do it as a side effect.
             SideEffect { ThemeState.darkModeState.value = darkMode }
 
-            MyApp(
-                darkMode = darkMode,
-                deepLinkUri = intent.data?.toString(),
-            )
+            val posterOverrides by customPosters.overrides
+                .collectAsStateWithLifecycle(initialValue = emptyMap())
+
+            CompositionLocalProvider(LocalPosterOverrides provides posterOverrides) {
+                MyApp(
+                    darkMode = darkMode,
+                    deepLinkUri = intent.data?.toString(),
+                )
+            }
         }
         setupUI()
     }

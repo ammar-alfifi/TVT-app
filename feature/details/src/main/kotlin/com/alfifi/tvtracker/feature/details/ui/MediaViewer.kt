@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -91,13 +92,37 @@ fun MediaSection(
     images: List<ImageItem>,
     modifier: Modifier = Modifier,
 ) {
-    val entries = remember(videos, images) {
-        videos.map(MediaEntry::Video) + images.map(MediaEntry::Image)
+    val available = remember(videos, images) { mediaFilters(videos, images) }
+    var filter by rememberSaveable { mutableStateOf(MediaFilter.All) }
+    val entries = remember(videos, images, filter) {
+        val videoEntries = videos
+            .filter { filter.matches(it) }
+            .map(MediaEntry::Video)
+        val imageEntries = if (filter.showsImages) images.map(MediaEntry::Image) else emptyList()
+        videoEntries + imageEntries
     }
     var viewerIndex by rememberSaveable { mutableStateOf<Int?>(null) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         SectionTitle(text = stringResource(R.string.details_media))
+        if (available.size > 1) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                itemsIndexed(items = available) { _, value ->
+                    FilterChip(
+                        selected = filter == value,
+                        onClick = {
+                            filter = value
+                            viewerIndex = null
+                        },
+                        label = { Text(text = stringResource(value.labelRes)) },
+                    )
+                }
+            }
+        }
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -116,6 +141,37 @@ fun MediaSection(
             onDismiss = { viewerIndex = null },
         )
     }
+}
+
+/** Extras filter: the video types present in this title plus the gallery. */
+internal enum class MediaFilter(val labelRes: Int) {
+    All(R.string.details_media_all),
+    Trailers(R.string.details_media_trailers),
+    Teasers(R.string.details_media_teasers),
+    Clips(R.string.details_media_clips),
+    Featurettes(R.string.details_media_featurettes),
+    Images(R.string.details_media_images),
+    ;
+
+    val showsImages: Boolean get() = this == All || this == Images
+
+    fun matches(video: VideoItem): Boolean = when (this) {
+        All -> true
+        Trailers -> video.type.equals("Trailer", ignoreCase = true)
+        Teasers -> video.type.equals("Teaser", ignoreCase = true)
+        Clips -> video.type.equals("Clip", ignoreCase = true)
+        Featurettes -> video.type.equals("Featurette", ignoreCase = true)
+        Images -> false
+    }
+}
+
+private fun mediaFilters(videos: List<VideoItem>, images: List<ImageItem>): List<MediaFilter> = buildList {
+    add(MediaFilter.All)
+    if (videos.any { it.type.equals("Trailer", ignoreCase = true) }) add(MediaFilter.Trailers)
+    if (videos.any { it.type.equals("Teaser", ignoreCase = true) }) add(MediaFilter.Teasers)
+    if (videos.any { it.type.equals("Clip", ignoreCase = true) }) add(MediaFilter.Clips)
+    if (videos.any { it.type.equals("Featurette", ignoreCase = true) }) add(MediaFilter.Featurettes)
+    if (images.isNotEmpty()) add(MediaFilter.Images)
 }
 
 private fun MediaEntry.key(): String = when (this) {
@@ -169,6 +225,23 @@ private fun MediaThumb(entry: MediaEntry, onClick: () -> Unit, modifier: Modifie
             )
         }
     }
+}
+
+/** Plays one known trailer in the existing in-app viewer (used by the hero's overflow). */
+@Composable
+fun VideoViewerDialog(videoKey: String, onDismiss: () -> Unit) {
+    val video = VideoItem(
+        key = videoKey,
+        name = null,
+        site = "YouTube",
+        type = "Trailer",
+        official = true,
+    )
+    MediaViewer(
+        entries = listOf(MediaEntry.Video(video)),
+        initialIndex = 0,
+        onDismiss = onDismiss,
+    )
 }
 
 /** Full-screen in-app viewer: pager over all media, pinch-zoom on images, YouTube embed for videos. */

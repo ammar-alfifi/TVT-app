@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,40 +11,61 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.feature.library.AddCharactersViewModel
+import com.alfifi.tvtracker.feature.library.AddEpisodesViewModel
 import com.alfifi.tvtracker.feature.library.AddItemOption
-import com.alfifi.tvtracker.feature.library.AddItemsMode
 import com.alfifi.tvtracker.feature.library.AddItemsUiState
 import com.alfifi.tvtracker.feature.library.AddItemsViewModel
+import com.alfifi.tvtracker.feature.library.CharacterPickerStep
+import com.alfifi.tvtracker.feature.library.EpisodePickerStep
 import com.alfifi.tvtracker.feature.library.R
 
+/** The three things the add sheet can do — a visible switch instead of a hidden menu entry. */
+private enum class AddSheetSection { ITEMS, EPISODES, CHARACTERS }
+
 /**
- * Unified "add items" sheet: free search, a paste box and the explicit expansion flow. Selected
- * items are inserted after the source item, without duplicates (MODIFICATIONS §2.4).
+ * Unified "add items" sheet: free search, a paste box, and the «حلقات ومواسم» picker.
+ *
+ * Seasons and episodes used to hide behind a per-item «توسيع» action that silently turned this
+ * search sheet into a second, back-less mode. They now sit behind a labelled switch at the top, so
+ * both tasks are discoverable before the first tap and each keeps its own back affordance.
+ *
+ * The three empty states are distinct — nothing searched yet, still searching, no matches — because
+ * "لا نتائج" shown before the first keystroke taught users their search was broken. The primary
+ * action is a filled button pinned to the bottom, and the sheet can always be dismissed explicitly.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,53 +74,180 @@ fun AddItemsSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AddItemsViewModel = hiltViewModel(),
+    episodesViewModel: AddEpisodesViewModel = hiltViewModel(),
+    charactersViewModel: AddCharactersViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val episodesState by episodesViewModel.uiState.collectAsStateWithLifecycle()
+    val charactersState by charactersViewModel.uiState.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var section by rememberSaveable { mutableStateOf(AddSheetSection.ITEMS) }
 
-    LaunchedEffect(listId) { viewModel.bind(listId) }
+    LaunchedEffect(listId) {
+        viewModel.bind(listId)
+        episodesViewModel.bind(listId)
+        charactersViewModel.bind(listId)
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = modifier) {
-        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            AddItemsHeader(state = state)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = SHEET_MAX_HEIGHT)
+                .padding(bottom = LibrarySpacing.Item),
+        ) {
+            AddItemsHeader(section = section, onDismiss = onDismiss)
+            AddSectionSwitch(section = section, onSelect = { section = it })
 
-            if (state.mode == AddItemsMode.SEARCH) {
-                AddItemsSearchFields(
-                    query = state.query,
-                    paste = state.paste,
-                    error = state.error,
-                    onQueryChange = viewModel::onQueryChange,
-                    onPasteChange = viewModel::onPasteChange,
-                    onPasteSubmit = viewModel::onPasteSubmit,
+            when (section) {
+                AddSheetSection.ITEMS -> {
+                    AddItemsSearchFields(
+                        query = state.query,
+                        paste = state.paste,
+                        error = state.error,
+                        onQueryChange = viewModel::onQueryChange,
+                        onPasteChange = viewModel::onPasteChange,
+                        onPasteSubmit = viewModel::onPasteSubmit,
+                    )
+
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        AddItemsOptionList(
+                            state = state,
+                            onSelectAll = viewModel::onSelectAll,
+                            onToggle = viewModel::onToggle,
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = LibrarySpacing.Item))
+                    AddItemsConfirmRow(
+                        selected = state.selected.size,
+                        canConfirm = state.canConfirm,
+                        onDismiss = onDismiss,
+                        onConfirm = viewModel::onConfirm,
+                    )
+                }
+
+                AddSheetSection.EPISODES -> {
+                    AddEpisodesSection(
+                        state = episodesState,
+                        onQueryChange = episodesViewModel::onQueryChange,
+                        onPickShow = episodesViewModel::onPickShow,
+                        onPickSeason = episodesViewModel::onPickSeason,
+                        onAddSeason = episodesViewModel::onAddSeason,
+                        onToggleEpisode = episodesViewModel::onToggleEpisode,
+                        onSelectAll = episodesViewModel::onSelectAll,
+                        onBack = episodesViewModel::onBack,
+                        onRetry = episodesViewModel::onRetry,
+                        onMessageShown = episodesViewModel::onMessageShown,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (episodesState.step == EpisodePickerStep.EPISODES) {
+                        PickerConfirmBar(
+                            selected = episodesState.selected.size,
+                            canConfirm = episodesState.canConfirm,
+                            onDismiss = onDismiss,
+                            onConfirm = episodesViewModel::onConfirm,
+                        )
+                    }
+                }
+
+                AddSheetSection.CHARACTERS -> {
+                    AddCharactersSection(
+                        state = charactersState,
+                        onQueryChange = charactersViewModel::onQueryChange,
+                        onPickWork = charactersViewModel::onPickWork,
+                        onToggle = charactersViewModel::onToggle,
+                        onSelectAll = charactersViewModel::onSelectAll,
+                        onBack = charactersViewModel::onBack,
+                        onRetry = charactersViewModel::onRetry,
+                        onDismissMessage = charactersViewModel::onMessageShown,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (charactersState.step == CharacterPickerStep.CAST) {
+                        PickerConfirmBar(
+                            selected = charactersState.selected.size,
+                            canConfirm = charactersState.canConfirm,
+                            onDismiss = onDismiss,
+                            onConfirm = charactersViewModel::onConfirm,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The visible switch between "add a title" and "add seasons/episodes". Two equally weighted buttons
+ * keep both tasks one tap from the sheet, and the selected state is drawn with the theme's
+ * container colours only.
+ */
+@Composable
+private fun AddSectionSwitch(section: AddSheetSection, onSelect: (AddSheetSection) -> Unit) {
+    SingleChoiceSegmentedButtonRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+    ) {
+        AddSheetSection.entries.forEachIndexed { index, entry ->
+            SegmentedButton(
+                selected = section == entry,
+                onClick = { onSelect(entry) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = AddSheetSection.entries.size),
+                icon = {},
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text(
+                    text = stringResource(
+                        when (entry) {
+                            AddSheetSection.ITEMS -> R.string.library_add_items_section_items
+                            AddSheetSection.EPISODES -> R.string.library_add_items_section_episodes
+                            AddSheetSection.CHARACTERS -> R.string.library_add_items_section_characters
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-
-            AddItemsOptionList(
-                loading = state.loading,
-                options = state.options,
-                selected = state.selected,
-                onSelectAll = viewModel::onSelectAll,
-                onToggle = viewModel::onToggle,
-            )
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            AddItemsConfirmRow(canConfirm = state.canConfirm, onConfirm = viewModel::onConfirm)
         }
     }
 }
 
 @Composable
-private fun AddItemsHeader(state: AddItemsUiState) {
-    Text(
-        text = state.expandTitle
-            ?.takeIf { state.mode == AddItemsMode.EXPAND }
-            ?.let { stringResource(R.string.library_add_items_expand_title, it) }
-            ?: stringResource(R.string.library_add_items_title),
-        style = MaterialTheme.typography.titleMedium,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    )
+private fun AddItemsHeader(section: AddSheetSection, onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = LibrarySpacing.Screen, end = LibrarySpacing.Tight),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.library_add_items_title),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(
+                    when (section) {
+                        AddSheetSection.EPISODES -> R.string.library_add_items_episodes_desc
+                        AddSheetSection.CHARACTERS -> R.string.library_add_items_characters_desc
+                        AddSheetSection.ITEMS -> R.string.library_add_items_desc
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onDismiss) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.library_add_items_close),
+            )
+        }
+    }
 }
 
 @Composable
@@ -110,42 +259,51 @@ private fun AddItemsSearchFields(
     onPasteChange: (String) -> Unit,
     onPasteSubmit: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = LibrarySpacing.Item),
+    ) {
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            placeholder = { Text(text = stringResource(R.string.library_add_items_search)) },
+            label = { Text(text = stringResource(R.string.library_add_items_search)) },
             singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                imeAction = ImeAction.Search,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
         ) {
             OutlinedTextField(
                 value = paste,
                 onValueChange = onPasteChange,
-                placeholder = { Text(text = stringResource(R.string.library_add_items_paste)) },
+                label = { Text(text = stringResource(R.string.library_add_items_paste)) },
                 isError = error,
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onPasteSubmit) {
-                Text(text = stringResource(R.string.library_add_items_paste_add))
-            }
+            TextButton(
+                onClick = onPasteSubmit,
+                enabled = paste.isNotBlank(),
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) { Text(text = stringResource(R.string.library_add_items_paste_add)) }
         }
         if (error) {
             Text(
                 text = stringResource(R.string.library_add_items_error),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(horizontal = LibrarySpacing.Screen),
             )
         }
     }
@@ -153,48 +311,79 @@ private fun AddItemsSearchFields(
 
 @Composable
 private fun AddItemsOptionList(
-    loading: Boolean,
-    options: List<AddItemOption>,
-    selected: Set<String>,
+    state: AddItemsUiState,
     onSelectAll: () -> Unit,
     onToggle: (String) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (loading) {
-            CircularProgressIndicator(modifier = Modifier.padding(16.dp))
-        } else if (options.isEmpty()) {
-            Text(
-                text = stringResource(R.string.library_add_items_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-        } else {
-            Row(
+        val query = state.query.trim()
+        val showIdle = state.options.isEmpty() && !state.loading &&
+            (query.isEmpty() || query.length < MIN_SEARCH) && state.paste.isBlank()
+        when {
+            state.loading -> Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(LibrarySpacing.Section * 2),
+                contentAlignment = Alignment.Center,
             ) {
-                TextButton(onClick = onSelectAll) {
-                    Text(text = stringResource(R.string.library_add_items_select_all))
-                }
-                Text(
-                    text = stringResource(
-                        R.string.library_add_items_selected,
-                        selected.size.toString(),
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.weight(1f),
-                )
+                CircularProgressIndicator()
             }
-            LazyColumn(modifier = Modifier.heightIn(max = OPTIONS_MAX_HEIGHT)) {
-                items(options, key = { it.ref.itemKey }) { option ->
-                    OptionRow(
-                        option = option,
-                        selected = option.ref.itemKey in selected,
-                        onToggle = { onToggle(option.ref.itemKey) },
+
+            showIdle -> SheetMessage(
+                title = stringResource(
+                    if (query.isEmpty()) {
+                        R.string.library_add_items_idle_title
+                    } else {
+                        R.string.library_add_items_min_chars
+                    },
+                ),
+                description = stringResource(R.string.library_add_items_idle_desc),
+            )
+
+            state.options.isEmpty() -> SheetMessage(
+                title = stringResource(R.string.library_add_items_empty),
+                description = stringResource(R.string.library_add_items_empty_desc),
+            )
+
+            else -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = onSelectAll,
+                        modifier = Modifier.heightIn(min = MinTouchTarget),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (state.allSelected) {
+                                    R.string.library_add_items_clear_selection
+                                } else {
+                                    R.string.library_add_items_select_all
+                                },
+                            ),
+                        )
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.library_add_items_selected,
+                            state.selected.size.toString(),
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
                     )
+                }
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = OPTIONS_MAX_HEIGHT)) {
+                    items(state.options, key = { it.ref.itemKey }) { option ->
+                        OptionRow(
+                            option = option,
+                            selected = option.ref.itemKey in state.selected,
+                            onToggle = { onToggle(option.ref.itemKey) },
+                        )
+                    }
                 }
             }
         }
@@ -202,16 +391,59 @@ private fun AddItemsOptionList(
 }
 
 @Composable
-private fun AddItemsConfirmRow(canConfirm: Boolean, onConfirm: () -> Unit) {
+private fun SheetMessage(title: String, description: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LibrarySpacing.Screen * 2, vertical = LibrarySpacing.Screen),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun AddItemsConfirmRow(
+    selected: Int,
+    canConfirm: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.End,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LibrarySpacing.Screen),
+        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(
+            onClick = onDismiss,
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+        ) { Text(text = stringResource(R.string.library_add_items_close)) }
+        Box(modifier = Modifier.weight(1f))
+        Button(
             onClick = onConfirm,
             enabled = canConfirm,
+            modifier = Modifier.heightIn(min = MinTouchTarget),
         ) {
-            Text(text = stringResource(R.string.library_add_items_confirm))
+            Text(
+                text = if (selected > 0) {
+                    stringResource(R.string.library_add_items_confirm) + " ($selected)"
+                } else {
+                    stringResource(R.string.library_add_items_confirm)
+                },
+            )
         }
     }
 }
@@ -238,13 +470,22 @@ private fun OptionRow(
             )
         },
         trailingContent = if (option.alreadyAdded) {
-            { Text(text = stringResource(R.string.library_add_items_added)) }
+            {
+                Text(
+                    text = stringResource(R.string.library_add_items_added),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
             null
         },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier.clickable(enabled = !option.alreadyAdded, onClick = onToggle),
     )
 }
 
-private val OPTIONS_MAX_HEIGHT = 320.dp
+private val SHEET_MAX_HEIGHT = 640.dp
+private val OPTIONS_MAX_HEIGHT = 360.dp
+
+/** Matches `AddItemsViewModel.MIN_QUERY`: below it the sheet explains itself instead of "no results". */
+private const val MIN_SEARCH = 2

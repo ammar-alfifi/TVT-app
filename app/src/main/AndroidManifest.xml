@@ -47,8 +47,19 @@
                 <data
                     android:host="profile"
                     android:scheme="tvt" />
+                <data
+                    android:host="list"
+                    android:scheme="tvt" />
+                <data
+                    android:host="notifications"
+                    android:scheme="tvt" />
             </intent-filter>
         </activity>
+
+        <!-- Notification one-tap actions (mark watched / snooze) without opening the app. -->
+        <receiver
+            android:name="com.alfifi.tvtracker.core.notifications.NotificationActionReceiver"
+            android:exported="false" />
 
         <!-- Rendered share cards: cache-dir images exposed read-only to the share target. -->
         <provider

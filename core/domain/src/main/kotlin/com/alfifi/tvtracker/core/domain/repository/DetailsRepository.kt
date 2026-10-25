@@ -45,12 +45,24 @@ interface DetailsRepository {
 
     suspend fun setLiked(media: MediaSummary, liked: Boolean)
 
-    /** Title-level "تمت مشاهدته" flag (the web's `watched_<id>` / `watched_tv_<id>`). */
-    suspend fun setWatched(media: MediaSummary, watched: Boolean)
+    /**
+     * Title-level "تمت مشاهدته" flag (the web's `watched_<id>` / `watched_tv_<id>`).
+     *
+     * [watchedAt] lets a bulk completion record when the title was actually finished (including a
+     * past date for a series watched long ago); null means "now".
+     */
+    suspend fun setWatched(media: MediaSummary, watched: Boolean, watchedAt: Long? = null)
 
     suspend fun setRating(media: MediaSummary, rating: Double?)
 
-    suspend fun setReview(media: MediaSummary, review: String?)
+    /**
+     * Stores the title's metadata without changing any personal flag.
+     *
+     * Used when an episode is logged watched: the episode row has no show title or poster, and the
+     * watch log would otherwise show an unnamed episode. Creating the row also lets profile stats
+     * compute the show's runtime and genres from the episodes the user watched.
+     */
+    suspend fun rememberTitle(media: MediaSummary)
 
     /** Watched/rating state of every tracked episode of [showId], keyed by season+episode. */
     fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>>
@@ -68,6 +80,7 @@ interface DetailsRepository {
         title: String?,
         watched: Boolean,
         seasonTotal: Int? = null,
+        watchedAt: Long? = null,
     )
 
     suspend fun setEpisodeRating(

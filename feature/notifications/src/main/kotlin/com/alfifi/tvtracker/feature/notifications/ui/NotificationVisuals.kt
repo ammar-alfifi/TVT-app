@@ -1,60 +1,77 @@
-@file:Suppress("TooManyFunctions") // small visual mappers, one branch per enum entry.
+@file:Suppress("TooManyFunctions") // one small visual/text mapper per enum entry.
 
 package com.alfifi.tvtracker.feature.notifications.ui
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import com.alfifi.tvtracker.core.domain.model.NotificationChannel
-import com.alfifi.tvtracker.core.domain.model.NotificationType
+import com.alfifi.tvtracker.core.domain.notification.NotificationCategory
+import com.alfifi.tvtracker.core.domain.notification.NotificationKind
+import com.alfifi.tvtracker.feature.notifications.NotificationFilter
 import com.alfifi.tvtracker.feature.notifications.R
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Icon of a delivery channel. */
-fun NotificationChannel.icon(): ImageVector = when (this) {
-    NotificationChannel.EPISODES -> Icons.Filled.Tv
-    NotificationChannel.QUIET -> Icons.Filled.NotificationsNone
+fun NotificationCategory.icon(): ImageVector = when (this) {
+    NotificationCategory.EPISODES -> Icons.Filled.Tv
+    NotificationCategory.REMINDERS -> Icons.Filled.Alarm
+    NotificationCategory.PEOPLE -> Icons.Filled.Person
+    NotificationCategory.MILESTONES -> Icons.Filled.EmojiEvents
+    NotificationCategory.SYSTEM -> Icons.Filled.Notifications
 }
 
-/** Accent colour of a delivery channel (kept inside the Material palette). */
 @Composable
-fun NotificationChannel.tint(): Color = when (this) {
-    NotificationChannel.EPISODES -> MaterialTheme.colorScheme.primary
-    NotificationChannel.QUIET -> MaterialTheme.colorScheme.secondary
+fun NotificationCategory.tint(): Color = when (this) {
+    NotificationCategory.EPISODES -> MaterialTheme.colorScheme.primary
+    NotificationCategory.REMINDERS -> MaterialTheme.colorScheme.tertiary
+    NotificationCategory.PEOPLE -> MaterialTheme.colorScheme.secondary
+    NotificationCategory.MILESTONES -> MaterialTheme.colorScheme.error
+    NotificationCategory.SYSTEM -> MaterialTheme.colorScheme.primary
 }
 
-/** Human label of an event type, used by the settings switches. */
 @Composable
-fun NotificationType.label(): String = when (this) {
-    NotificationType.NEW_SEASON -> stringResource(R.string.notification_type_new_season)
-    NotificationType.NEW_EPISODES -> stringResource(R.string.notification_type_new_episodes)
-    NotificationType.SEASON_COMPLETE -> stringResource(R.string.notification_type_season_complete)
-    NotificationType.COUNTDOWN -> stringResource(R.string.notification_type_countdown)
-    NotificationType.FAVORITE_PEOPLE -> stringResource(R.string.notification_type_favorite_people)
-    NotificationType.BACKLOG_REMINDER -> stringResource(R.string.notification_type_backlog_reminder)
-    NotificationType.BADGE_LEVEL -> stringResource(R.string.notification_type_badge_level)
-    NotificationType.WEEKLY_DIGEST -> stringResource(R.string.notification_type_weekly_digest)
-    NotificationType.UNKNOWN -> stringResource(R.string.notification_type_unknown)
+fun NotificationKind.label(): String = when (this) {
+    NotificationKind.NEW_EPISODE -> stringResource(R.string.notification_kind_new_episode)
+    NotificationKind.SEASON_PREMIERE -> stringResource(R.string.notification_kind_season_premiere)
+    NotificationKind.UPCOMING_EPISODE -> stringResource(R.string.notification_kind_upcoming)
+    NotificationKind.SEASON_ANNOUNCED -> stringResource(R.string.notification_kind_announced)
+    NotificationKind.BACKLOG -> stringResource(R.string.notification_kind_backlog)
+    NotificationKind.WEEKLY_DIGEST -> stringResource(R.string.notification_kind_digest)
+    NotificationKind.FAVORITE_WORK -> stringResource(R.string.notification_kind_favorite_work)
+    NotificationKind.ACHIEVEMENT -> stringResource(R.string.notification_kind_achievement)
+    NotificationKind.TEST -> stringResource(R.string.notification_kind_test)
+    NotificationKind.UNKNOWN -> stringResource(R.string.notification_kind_unknown)
 }
 
-/**
- * Relative age of a log row. Deliberately coarse: Arabic plural forms are simplified to a single
- * wording per unit (the web's banner shows no timestamp at all), with an absolute date past a week.
- */
+@Composable
+fun NotificationFilter.label(): String = when (this) {
+    NotificationFilter.ALL -> stringResource(R.string.notifications_filter_all)
+    NotificationFilter.UNREAD -> stringResource(R.string.notifications_filter_unread)
+    NotificationFilter.EPISODES -> stringResource(R.string.notifications_filter_episodes)
+    NotificationFilter.REMINDERS -> stringResource(R.string.notifications_filter_reminders)
+    NotificationFilter.PEOPLE -> stringResource(R.string.notifications_filter_people)
+    NotificationFilter.MILESTONES -> stringResource(R.string.notifications_filter_milestones)
+}
+
 @Composable
 fun relativeTime(epochMillis: Long, now: Long): String {
     val minutes = (now - epochMillis) / MILLIS_PER_MINUTE
     return when {
         minutes < 1 -> stringResource(R.string.notifications_time_now)
-        minutes < MINUTES_PER_HOUR -> stringResource(R.string.notifications_time_minutes, minutes.toInt())
+        minutes < MINUTES_PER_HOUR -> stringResource(
+            R.string.notifications_time_minutes,
+            minutes.toInt(),
+        )
         minutes < MINUTES_PER_DAY -> stringResource(
             R.string.notifications_time_hours,
             (minutes / MINUTES_PER_HOUR).toInt(),
@@ -69,7 +86,6 @@ fun relativeTime(epochMillis: Long, now: Long): String {
     }
 }
 
-/** Thread-safe, stateless date formatter for the absolute fallback. */
 private val ABSOLUTE_DATE_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
 
@@ -78,10 +94,8 @@ private const val MINUTES_PER_HOUR = 60L
 private const val MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR
 private const val MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY
 
-/** Coarse day buckets used to group the log (MODIFICATIONS §7.4). */
 enum class NotificationDayGroup { TODAY, YESTERDAY, THIS_WEEK, OLDER }
 
-/** Which bucket [epochMillis] falls in, relative to [now]. */
 fun notificationDayGroup(epochMillis: Long, now: Long): NotificationDayGroup {
     val days = (now - epochMillis) / (MILLIS_PER_MINUTE * MINUTES_PER_DAY)
     return when {

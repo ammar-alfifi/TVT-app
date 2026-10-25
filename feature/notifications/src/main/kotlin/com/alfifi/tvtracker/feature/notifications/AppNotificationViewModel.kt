@@ -10,11 +10,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/**
- * App-level notification concerns that outlive the notification screen: the unread badge on the
- * bottom bar and marking a tapped notification read (the `notif_id` of a system notification's
- * deep link, exactly like the web's `checkUrlForNotifId`).
- */
+/** App-level unread badge and the "tap came from notification N" mark-read effect. */
 @HiltViewModel
 class AppNotificationViewModel @Inject constructor(
     private val repository: NotificationRepository,

@@ -6,6 +6,7 @@
     <string name="browse_filters">تصفية</string>
     <string name="browse_no_filters">بلا فلاتر</string>
     <string name="browse_retry">إعادة المحاولة</string>
+    <string name="browse_back">رجوع</string>
 
     <!-- Tabs -->
     <string name="browse_tab_movies">أفلام</string>

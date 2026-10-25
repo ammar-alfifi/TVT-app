@@ -2,17 +2,18 @@ package com.alfifi.tvtracker.feature.notifications
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.alfifi.tvtracker.core.domain.model.AppNotification
-import com.alfifi.tvtracker.core.domain.model.MAX_CHECK_INTERVAL_HOURS
-import com.alfifi.tvtracker.core.domain.model.MIN_CHECK_INTERVAL_HOURS
-import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.domain.model.NotificationAction
-import com.alfifi.tvtracker.core.domain.model.NotificationSettings
-import com.alfifi.tvtracker.core.domain.model.NotificationType
-import com.alfifi.tvtracker.core.domain.model.SNOOZE_HOURS
+import com.alfifi.tvtracker.core.domain.notification.DEFAULT_SNOOZE_HOURS
+import com.alfifi.tvtracker.core.domain.notification.InboxNotification
+import com.alfifi.tvtracker.core.domain.notification.NotificationAction
+import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
+import com.alfifi.tvtracker.core.domain.notification.NotificationKind
+import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
+import com.alfifi.tvtracker.core.domain.notification.TestNotificationResult
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.notifications.NotificationSchedule
+import com.alfifi.tvtracker.core.notifications.NotificationTestSender
+import com.alfifi.tvtracker.core.notifications.NotificationTray
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -27,46 +28,53 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/**
- * Notification centre state holder: the log, its tabs, the settings and the "check now" run.
- *
- * "Check now" enqueues the same worker the schedule uses (forced past the interval) and reports its
- * state, so a manual check and a scheduled one go through exactly one code path.
- */
+sealed interface NotificationsEvent {
+    data class CheckFinished(val result: NotificationCheckResult) : NotificationsEvent
+    data class TestFinished(val result: TestNotificationResult) : NotificationsEvent
+}
+
+@Suppress("TooManyFunctions") // one action per row/settings control keeps the screen declarative.
 @HiltViewModel
 class NotificationsViewModel @Inject constructor(
     private val repository: NotificationRepository,
     private val details: DetailsRepository,
     private val scheduler: NotificationSchedule,
-    private val clock: java.time.Clock,
+    private val tester: NotificationTestSender,
+    private val tray: NotificationTray,
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(NotificationFilter.ALL)
     private val checking = MutableStateFlow(false)
+    private val sendingTest = MutableStateFlow(false)
     private var checkJob: Job? = null
+    private var testJob: Job? = null
 
-    private val _checkResults = MutableSharedFlow<Int>(extraBufferCapacity = CHECK_RESULT_BUFFER)
+    private val _events = MutableSharedFlow<NotificationsEvent>(extraBufferCapacity = EVENT_BUFFER)
+    val events: SharedFlow<NotificationsEvent> = _events.asSharedFlow()
 
-    /** One-shot results of a manual check (how many notifications were newly posted). */
-    val checkResults: SharedFlow<Int> = _checkResults.asSharedFlow()
+    private data class Controls(
+        val filter: NotificationFilter,
+        val checking: Boolean,
+        val sendingTest: Boolean,
+    )
 
     val uiState: StateFlow<NotificationsUiState> = combine(
-        filter,
-        repository.observeHistory(),
-        repository.observeUnreadCount(),
-        repository.observeSettings(),
-        checking,
-    ) { currentFilter, history, unread, settings, isChecking ->
+        combine(filter, checking, sendingTest, ::Controls),
+        repository.observeInbox(),
+        repository.observePreferences(),
+        repository.observeSubscriptions(),
+    ) { controls, inbox, preferences, subscriptions ->
         NotificationsUiState(
-            filter = currentFilter,
-            history = history,
-            unreadCount = unread,
-            settings = settings,
-            checking = isChecking,
+            filter = controls.filter,
+            items = inbox,
+            preferences = preferences,
+            subscriptions = subscriptions,
+            checking = controls.checking,
+            sendingTest = controls.sendingTest,
         )
     }.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS),
+        started = SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MILLIS),
         initialValue = NotificationsUiState(),
     )
 
@@ -74,19 +82,28 @@ class NotificationsViewModel @Inject constructor(
         filter.value = value
     }
 
-    /** Forces an immediate check and reports how many notifications it produced. */
     fun onCheckNow() {
         if (checking.value) return
         checking.value = true
         checkJob?.cancel()
         checkJob = viewModelScope.launch {
-            _checkResults.emit(scheduler.runCheckNow())
+            _events.emit(NotificationsEvent.CheckFinished(scheduler.runCheckNow()))
             checking.value = false
         }
     }
 
-    /** Opening a notification marks it read (the web does the same before navigating). */
-    fun onOpen(notification: AppNotification) {
+    fun onSendTest() {
+        if (sendingTest.value) return
+        sendingTest.value = true
+        testJob?.cancel()
+        testJob = viewModelScope.launch {
+            _events.emit(NotificationsEvent.TestFinished(tester.send()))
+            sendingTest.value = false
+        }
+    }
+
+    fun onOpen(notification: InboxNotification) {
+        tray.cancel(notification.id)
         if (notification.isRead) return
         viewModelScope.launch { repository.markRead(notification.id) }
     }
@@ -95,69 +112,83 @@ class NotificationsViewModel @Inject constructor(
         viewModelScope.launch { repository.markAllRead() }
     }
 
-    /**
-     * One-tap row actions (MODIFICATIONS §7.4): "علّم كمشاهد" writes the title's watched flag and
-     * marks the row read; "ذكّرني لاحقًا" hides it for [SNOOZE_HOURS] and it returns by itself.
-     */
-    fun onAction(notification: AppNotification, action: NotificationAction) {
-        viewModelScope.launch {
-            when (action) {
-                NotificationAction.MARK_WATCHED -> {
-                    val mediaId = notification.mediaId
-                    val mediaType = notification.mediaType
-                    if (mediaId != null && mediaType != null) {
-                        details.setWatched(notification.toSummary(mediaId, mediaType), true)
-                    }
-                    repository.markRead(notification.id)
-                }
-
-                NotificationAction.REMIND_LATER -> repository.snooze(
-                    id = notification.id,
-                    until = clock.millis() + SNOOZE_HOURS * HOUR_MILLIS,
-                )
-            }
-        }
+    fun onClearInbox() {
+        tray.cancelAll()
+        viewModelScope.launch { repository.clearInbox() }
     }
 
     fun onDelete(id: Long) {
+        tray.cancel(id)
         viewModelScope.launch { repository.delete(id) }
     }
 
-    fun onClearHistory() {
-        viewModelScope.launch { repository.clearHistory() }
-    }
-
-    fun onEnableChange(enabled: Boolean) = updateSettings { it.copy(enabled = enabled) }
-
-    fun onToggleType(type: NotificationType, enabled: Boolean) = updateSettings { settings ->
-        settings.copy(types = settings.types + (type to enabled))
-    }
-
-    fun onIntervalChange(hours: Int) = updateSettings {
-        it.copy(checkIntervalHours = hours.coerceIn(MIN_CHECK_INTERVAL_HOURS, MAX_CHECK_INTERVAL_HOURS))
-    }
-
-    private fun updateSettings(transform: (NotificationSettings) -> NotificationSettings) {
+    fun onSnooze(notification: InboxNotification) {
+        tray.cancel(notification.id)
         viewModelScope.launch {
-            repository.updateSettings(transform(repository.observeSettings().first()))
+            repository.snooze(
+                id = notification.id,
+                until = repository.nowMillis() + DEFAULT_SNOOZE_HOURS * HOUR_MILLIS,
+            )
+        }
+    }
+
+    fun onAction(notification: InboxNotification, action: NotificationAction) {
+        when (action) {
+            NotificationAction.MARK_WATCHED -> viewModelScope.launch {
+                tray.cancel(notification.id)
+                val episode = notification.episode
+                val mediaId = notification.mediaId
+                if (notification.canMarkWatched && episode != null && mediaId != null) {
+                    details.setEpisodeWatched(
+                        showId = mediaId,
+                        mediaType = TV,
+                        seasonNumber = episode.season,
+                        episodeNumber = episode.number,
+                        episodeId = episode.id,
+                        title = episode.title,
+                        watched = true,
+                        seasonTotal = episode.seasonTotal,
+                    )
+                    repository.markRead(notification.id)
+                }
+            }
+
+            NotificationAction.SNOOZE -> onSnooze(notification)
+        }
+    }
+
+    fun onEnabledChange(enabled: Boolean) = updatePreferences { it.copy(enabled = enabled) }
+
+    fun onToggleKind(kind: NotificationKind, enabled: Boolean) = updatePreferences {
+        it.copy(kinds = it.kinds + (kind to enabled))
+    }
+
+    fun onQuietToggle(enabled: Boolean) = updatePreferences {
+        it.copy(quietHours = it.quietHours.copy(enabled = enabled))
+    }
+
+    fun onQuietStartHour(hour: Int) = updatePreferences {
+        it.copy(quietHours = it.quietHours.copy(startMinute = hour.coerceIn(0, 23) * 60))
+    }
+
+    fun onQuietEndHour(hour: Int) = updatePreferences {
+        it.copy(quietHours = it.quietHours.copy(endMinute = hour.coerceIn(0, 23) * 60))
+    }
+
+    fun onDailyLimitChange(limit: Int) = updatePreferences { it.copy(dailyLimit = limit) }
+
+    fun onScanIntervalChange(hours: Int) = updatePreferences { it.copy(scanIntervalHours = hours) }
+
+    private fun updatePreferences(transform: (NotificationPreferences) -> NotificationPreferences) {
+        viewModelScope.launch {
+            repository.updatePreferences(transform(repository.observePreferences().first()))
         }
     }
 
     private companion object {
-        const val CHECK_RESULT_BUFFER = 4
-        const val SUBSCRIPTION_TIMEOUT_MS = 5_000L
-        const val HOUR_MILLIS = 3_600_000L
+        const val TV = "tv"
+        const val HOUR_MILLIS = 60 * 60 * 1000L
+        const val EVENT_BUFFER = 4
+        const val SUBSCRIPTION_TIMEOUT_MILLIS = 5_000L
     }
 }
-
-/** Detached snapshot of the notified title, so the action can write the watched flag. */
-private fun AppNotification.toSummary(mediaId: Long, mediaType: String): MediaSummary = MediaSummary(
-    mediaId = mediaId,
-    mediaType = mediaType,
-    title = title,
-    originalTitle = null,
-    posterPath = posterPath,
-    backdropPath = null,
-    overview = null,
-    releaseDate = null,
-)

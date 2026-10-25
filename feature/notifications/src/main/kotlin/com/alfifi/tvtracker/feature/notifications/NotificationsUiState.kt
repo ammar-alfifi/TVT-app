@@ -1,38 +1,41 @@
 package com.alfifi.tvtracker.feature.notifications
 
-import com.alfifi.tvtracker.core.domain.model.AppNotification
-import com.alfifi.tvtracker.core.domain.model.NotificationChannel
-import com.alfifi.tvtracker.core.domain.model.NotificationSettings
-import com.alfifi.tvtracker.core.domain.model.NotificationType
+import com.alfifi.tvtracker.core.domain.notification.InboxNotification
+import com.alfifi.tvtracker.core.domain.notification.NotificationCategory
+import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
+import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
 
-/** The channel tabs of the log: «الكل» plus one per delivery channel. */
-enum class NotificationFilter(val channel: NotificationChannel?) {
+enum class NotificationFilter(val category: NotificationCategory?) {
     ALL(null),
-    EPISODES(NotificationChannel.EPISODES),
-    QUIET(NotificationChannel.QUIET),
+    UNREAD(null),
+    EPISODES(NotificationCategory.EPISODES),
+    REMINDERS(NotificationCategory.REMINDERS),
+    PEOPLE(NotificationCategory.PEOPLE),
+    MILESTONES(NotificationCategory.MILESTONES),
 }
 
-/** Everything the notification centre renders. */
 data class NotificationsUiState(
     val filter: NotificationFilter = NotificationFilter.ALL,
-    val history: List<AppNotification> = emptyList(),
-    val unreadCount: Int = 0,
-    val settings: NotificationSettings = NotificationSettings(),
+    val items: List<InboxNotification> = emptyList(),
+    val preferences: NotificationPreferences = NotificationPreferences(),
+    val subscriptions: List<NotificationSubscription> = emptyList(),
     val checking: Boolean = false,
+    val sendingTest: Boolean = false,
 ) {
+    val visible: List<InboxNotification>
+        get() = when (filter) {
+            NotificationFilter.ALL -> items
+            NotificationFilter.UNREAD -> items.filterNot { it.isRead }
+            else -> items.filter { it.category == filter.category }
+        }
 
-    val visible: List<AppNotification>
-        get() = filter.channel?.let { channel -> history.filter { it.channel == channel } } ?: history
+    val unreadCount: Int get() = items.count { !it.isRead }
 
     val isEmpty: Boolean get() = visible.isEmpty()
 
-    /** Unread count of one tab (the total for «الكل»). */
-    fun unreadOf(filter: NotificationFilter): Int = filter.channel
-        ?.let { channel -> history.count { !it.isRead && it.channel == channel } }
-        ?: unreadCount
-}
-
-/** Types shown in the settings list, in catalog order. */
-val SETTINGS_TYPES: List<NotificationType> = NotificationType.entries.filter {
-    it != NotificationType.UNKNOWN
+    fun unreadOf(filter: NotificationFilter): Int = when (filter) {
+        NotificationFilter.ALL -> unreadCount
+        NotificationFilter.UNREAD -> unreadCount
+        else -> items.count { it.category == filter.category && !it.isRead }
+    }
 }

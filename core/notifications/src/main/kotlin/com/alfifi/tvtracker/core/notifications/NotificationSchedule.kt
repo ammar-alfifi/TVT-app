@@ -1,24 +1,25 @@
 package com.alfifi.tvtracker.core.notifications
 
+import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
+import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
+import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+
 /**
- * What the rest of the app needs from the notification schedule, so the notification screen (and
- * its tests) do not have to know about WorkManager.
+ * Scheduling and manual runs, hidden behind an interface so the screen and its tests do not know
+ * WorkManager. The implementation owns: the periodic scan, the one-time "next airing" wake-up and
+ * the forced check.
  */
 interface NotificationSchedule {
 
-    /** (Re)schedules the periodic check at [intervalHours]. Safe to call on every app start. */
-    fun schedulePeriodic(intervalHours: Int)
+    /** Reconciles all scheduled work with the current preferences and subscriptions. */
+    fun sync(
+        preferences: NotificationPreferences,
+        subscriptions: List<NotificationSubscription>,
+    )
 
-    fun cancelPeriodic()
+    /** Cancels every scheduled check (master switch off). */
+    fun cancel()
 
-    /**
-     * Enqueues a forced check and suspends until it finishes, returning how many notifications were
-     * newly posted — or [CHECK_FAILED] when the run did not succeed.
-     */
-    suspend fun runCheckNow(): Int
-
-    companion object {
-        /** Returned by [runCheckNow] when the run could not finish. */
-        const val CHECK_FAILED = -1
-    }
+    /** Enqueues a forced scan and waits for its result. */
+    suspend fun runCheckNow(): NotificationCheckResult
 }

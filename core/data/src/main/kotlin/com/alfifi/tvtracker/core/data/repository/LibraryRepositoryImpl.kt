@@ -1,32 +1,57 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.data.mapper.ListFieldsCodec
+import com.alfifi.tvtracker.core.data.mapper.ListMetaCodec
+import com.alfifi.tvtracker.core.data.mapper.SmartListRulesCodec
 import com.alfifi.tvtracker.core.data.mapper.toCustomList
 import com.alfifi.tvtracker.core.data.mapper.toLibraryEntry
 import com.alfifi.tvtracker.core.data.mapper.toListItem
+import com.alfifi.tvtracker.core.data.mapper.toListItemEntity
+import com.alfifi.tvtracker.core.data.mapper.toListFolder
 import com.alfifi.tvtracker.core.data.mapper.toWatchedEpisode
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.CustomListExclusionDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
+import com.alfifi.tvtracker.core.database.dao.ListFolderDao
+import com.alfifi.tvtracker.core.database.dao.SmartListDao
+import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
+import com.alfifi.tvtracker.core.database.dao.SmartListQueryParams
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
+import com.alfifi.tvtracker.core.database.entity.CustomListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
+import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
+import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListField
+import com.alfifi.tvtracker.core.domain.model.ListFolder
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
+import com.alfifi.tvtracker.core.domain.model.ListSortMode
+import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.ListViewMode
+import com.alfifi.tvtracker.core.domain.model.SmartListRules
+import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
+import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.onEach
 
 /**
  * Library store: thin, flow-first projections over the personal tables plus the custom-list CRUD.
@@ -39,8 +64,12 @@ class LibraryRepositoryImpl @Inject constructor(
     private val userMediaDao: UserMediaDao,
     private val episodeDao: EpisodeDao,
     private val customListDao: CustomListDao,
+    private val smartListDao: SmartListDao,
+    private val exclusionDao: CustomListExclusionDao,
+    private val listFolderDao: ListFolderDao,
     private val transactionRunner: TransactionRunner,
     private val ratingsRepository: RatingsRepository,
+    private val contentFilter: ContentFilterSettings,
 ) : LibraryRepository {
 
     override fun observeWatchlist(mediaType: String?): Flow<List<LibraryEntry>> =
@@ -58,14 +87,203 @@ class LibraryRepositoryImpl @Inject constructor(
             .map { rows -> rows.map { it.toLibraryEntry() } }
             .enrich()
 
+    override fun observeAllEntries(): Flow<List<LibraryEntry>> =
+        userMediaDao.observeAllRows()
+            .map { rows -> rows.map { it.toLibraryEntry() } }
+
     override fun observeWatchedEpisodes(): Flow<List<WatchedEpisode>> =
         episodeDao.observeWatched().map { rows -> rows.map { it.toWatchedEpisode() } }
 
+    override fun observeContinueWatching(): Flow<List<ContinueWatchingShow>> =
+        combine(userMediaDao.observeAllRows(), episodeDao.observeWatched()) { rows, episodes ->
+            val showsById = rows.associateBy { it.mediaId to it.mediaType }
+            episodes
+                .filter { it.watchedAt != null }
+                .groupBy { it.showId to it.mediaType }
+                .mapNotNull { (key, watched) ->
+                    val show = showsById[key]
+                    if (show?.isWatched == true) return@mapNotNull null
+                    val last = watched.maxWithOrNull(
+                        compareBy({ it.watchedAt ?: 0L }, { it.season }, { it.episode }),
+                    ) ?: return@mapNotNull null
+                    ContinueWatchingShow(
+                        mediaId = key.first,
+                        title = show?.title.orEmpty(),
+                        posterPath = show?.posterPath,
+                        watchedEpisodes = watched.size,
+                        lastSeason = last.season,
+                        lastEpisode = last.episode,
+                        lastWatchedAt = last.watchedAt ?: 0L,
+                    )
+                }
+                .sortedByDescending { it.lastWatchedAt }
+        }
+
+    override fun observeWatchLog(): Flow<List<WatchLogEntry>> =
+        combine(userMediaDao.observeAllRows(), episodeDao.observeWatched()) { rows, episodes ->
+            val showsById = rows.associateBy { it.mediaId to it.mediaType }
+            // A completed series is one log entry, not one entry per episode: bulk completion and
+            // backfill write the same date to every episode, and listing them all would bury the
+            // rest of the log under a single show.
+            val completedShows = rows.filter { it.isWatched && it.mediaType == "tv" }
+                .map { it.mediaId to it.mediaType }
+                .toSet()
+            buildList {
+                rows.forEach { row ->
+                    val watchedAt = row.watchedAt
+                    if (row.isWatched && watchedAt != null) {
+                        add(
+                            WatchLogEntry(
+                                mediaId = row.mediaId,
+                                mediaType = row.mediaType,
+                                title = row.title,
+                                posterPath = row.posterPath,
+                                watchedAt = watchedAt,
+                            ),
+                        )
+                    }
+                }
+                episodes.forEach { episode ->
+                    val watchedAt = episode.watchedAt ?: return@forEach
+                    if ((episode.showId to episode.mediaType) in completedShows) return@forEach
+                    val show = showsById[episode.showId to episode.mediaType]
+                    add(
+                        WatchLogEntry(
+                            mediaId = episode.showId,
+                            mediaType = episode.mediaType,
+                            // An episode can be marked before the show has a tracking row; the row
+                            // is optional, the episode itself is the source of the viewing.
+                            title = show?.title.orEmpty(),
+                            posterPath = show?.posterPath,
+                            season = episode.season,
+                            episode = episode.episode,
+                            episodeTitle = episode.title,
+                            watchedAt = watchedAt,
+                        ),
+                    )
+                }
+            }.sortedWith(
+                compareByDescending<WatchLogEntry> { it.watchedAt }.thenByDescending { it.key },
+            )
+        }
+
+    override suspend fun setWatchLogDate(entry: WatchLogEntry, watchedAt: Long) {
+        if (entry.isEpisode) setEpisodeLogDate(entry, watchedAt) else setTitleLogDate(entry, watchedAt)
+    }
+
+    private suspend fun setEpisodeLogDate(entry: WatchLogEntry, watchedAt: Long) {
+        val season = entry.season
+        val number = entry.episode
+        if (season == null || number == null) return
+        val episode = episodeDao.get(entry.mediaId, season, number) ?: return
+        episodeDao.upsertAll(listOf(episode.copy(watchedAt = watchedAt)))
+    }
+
+    private suspend fun setTitleLogDate(entry: WatchLogEntry, watchedAt: Long) {
+        val row = userMediaDao.get(entry.mediaId, entry.mediaType) ?: return
+        // The series entry is the completion date; its episodes keep the dates they were
+        // actually watched on, so clearing completion later reveals the real history again.
+        userMediaDao.upsert(row.copy(watchedAt = watchedAt, updatedAt = now()))
+    }
+
+    override suspend fun removeWatchLogEntry(entry: WatchLogEntry) {
+        if (entry.isEpisode) removeEpisodeLogEntry(entry) else removeTitleLogEntry(entry)
+    }
+
+    private suspend fun removeEpisodeLogEntry(entry: WatchLogEntry) {
+        val season = entry.season
+        val number = entry.episode
+        if (season == null || number == null) return
+        val episode = episodeDao.get(entry.mediaId, season, number) ?: return
+        episodeDao.upsertAll(listOf(episode.copy(isWatched = false, watchedAt = null)))
+    }
+
+    private suspend fun removeTitleLogEntry(entry: WatchLogEntry) {
+        val row = userMediaDao.get(entry.mediaId, entry.mediaType) ?: return
+        userMediaDao.upsert(row.copy(isWatched = false, watchedAt = null, updatedAt = now()))
+        if (entry.mediaType == "tv") {
+            episodeDao.observeForShow(entry.mediaId).first()
+                .filter { it.isWatched }
+                .forEach { episode ->
+                    episodeDao.upsertAll(
+                        listOf(episode.copy(isWatched = false, watchedAt = null)),
+                    )
+                }
+        }
+    }
+
+    /**
+     * The hub's lists, with a smart list's facts filled in.
+     *
+     * A smart list stores no rows, so `custom_list_items` cannot answer "how many" or "which
+     * poster" for it: the count and the tile cover come from the same rule query the list screen
+     * runs. The catalog revision makes that re-run when the library or the cache changes, so the
+     * number on the tile is never stale and never a placeholder.
+     */
     override fun observeLists(): Flow<List<CustomList>> =
-        customListDao.observeSummaries().map { rows -> rows.map { it.toCustomList() } }
+        combine(
+            customListDao.observeSummaries(),
+            contentFilter.hideAdult,
+            smartListDao.observeCatalogRevision(),
+        ) { summaries, hideAdult, _ ->
+            summaries.map { summary -> summary.toCustomList() } to hideAdult
+        }.map { (lists, hideAdult) ->
+            lists.map { list -> list.withSmartPreview(hideAdult, list.id) }
+        }
+
+    private suspend fun CustomList.withSmartPreview(hideAdult: Boolean, listId: Long): CustomList {
+        val preview = rules?.let { smartListDao.preview(it.toQuery(hideAdult, listId)) }
+        return preview?.let {
+            copy(
+                itemCount = it.itemCount,
+                coverImagePath = it.coverPath?.takeIf(String::isNotBlank) ?: coverImagePath,
+            )
+        } ?: this
+    }
+
+    /**
+     * The stored rules plus the app-wide filter and the list's own exclusions, in the shape
+     * [SmartListSql] binds. [listId] is what a hidden work is keyed by.
+     */
+    private fun SmartListRules.toQuery(hideAdult: Boolean, listId: Long) = SmartListQueryParams(
+        mediaType = mediaType,
+        hideAdult = hideAdult,
+        yearFrom = yearRange?.first,
+        yearTo = yearRange?.last,
+        minImdb = minImdbRating,
+        minUserRating = minUserRating,
+        status = status.code,
+        excludedListId = listId,
+    )
+
+    override fun observeFolders(): Flow<List<ListFolder>> =
+        listFolderDao.observeAll().map { rows -> rows.map { it.toListFolder() } }
 
     override fun observeListItems(listId: Long): Flow<List<ListItem>> =
         customListDao.observeItems(listId).map { rows -> rows.map { it.toListItem() } }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeSmartListItems(listId: Long, rules: SmartListRules): Flow<List<ListItem>> =
+        contentFilter.hideAdult.flatMapLatest { hideAdult ->
+            smartListDao.observeMatches(rules.toQuery(hideAdult, listId))
+        }.map { rows: List<SmartListItemRow> ->
+            rows.mapIndexed { position, row -> row.toListItem(position) }
+        }
+
+    override fun observeHiddenSmartItems(listId: Long): Flow<Int> =
+        exclusionDao.observeCount(listId)
+
+    override suspend fun hideSmartListItem(listId: Long, mediaType: String, mediaId: Long) =
+        exclusionDao.insert(
+            CustomListExclusionEntity(
+                listId = listId,
+                mediaType = mediaType,
+                mediaId = mediaId,
+                createdAt = System.currentTimeMillis(),
+            ),
+        )
+
+    override suspend fun restoreSmartListItems(listId: Long) = exclusionDao.clear(listId)
 
     override fun observeListIdsFor(itemKey: String): Flow<Set<Long>> =
         customListDao.observeListIdsFor(itemKey).map { it.toSet() }
@@ -88,47 +306,101 @@ class LibraryRepositoryImpl @Inject constructor(
             )
         }
 
-    override suspend fun createList(name: String, description: String?, coverUrl: String?): Long =
-        customListDao.upsertList(
+    override suspend fun createList(name: String, description: String?, coverUrl: String?): Long {
+        val stamp = now()
+        return customListDao.upsertList(
             CustomListEntity(
                 name = name.trim(),
                 description = description.cleaned(),
                 coverUrl = coverUrl.cleaned(),
-                createdAt = now(),
+                createdAt = stamp,
                 sortOrder = customListDao.maxSortOrder() + 1,
+                updatedAt = stamp,
             ),
         )
+    }
+
+    override suspend fun createSmartList(
+        name: String,
+        description: String?,
+        rules: SmartListRules,
+    ): Long {
+        val created = createList(name, description, null)
+        customListDao.updateRules(created, SmartListRulesCodec.encode(rules), now())
+        return created
+    }
+
+    override suspend fun updateSmartRules(id: Long, rules: SmartListRules?) =
+        customListDao.updateRules(id, SmartListRulesCodec.encode(rules), now())
 
     override suspend fun updateList(id: Long, name: String, description: String?, coverUrl: String?) =
-        customListDao.updateListFields(id, name.trim(), description.cleaned(), coverUrl.cleaned())
+        customListDao.updateListFields(id, name.trim(), description.cleaned(), coverUrl.cleaned(), now())
 
     override suspend fun updateListFields(id: Long, fields: Set<ListField>) =
-        customListDao.updateFieldsConfig(id, ListField.serialize(fields))
+        customListDao.updateFieldsConfig(id, ListFieldsCodec.encode(fields), now())
+
+    override suspend fun updatePresentation(
+        id: Long,
+        viewMode: ListViewMode,
+        contentType: String?,
+        coverMode: ListCoverMode,
+        coverItemKey: String?,
+    ) = customListDao.updatePresentation(
+        id = id,
+        viewMode = viewMode.raw,
+        contentType = contentType?.trim()?.takeIf { it.isNotEmpty() },
+        coverMode = coverMode.raw,
+        coverItemKey = coverItemKey?.takeIf { it.isNotEmpty() },
+        updatedAt = now(),
+    )
+
+    override suspend fun moveListToFolder(listId: Long, folderId: Long?) =
+        customListDao.moveToFolder(listId, folderId, now())
+
+    override suspend fun updateListView(id: Long, sortMode: ListSortMode, typeFilter: ListTypeFilter) =
+        customListDao.updateViewConfig(
+            id = id,
+            sortMode = sortMode.raw,
+            typeFilter = typeFilter.raw,
+        )
+
+    override suspend fun createFolder(name: String, parentId: Long?): Long {
+        val stamp = now()
+        return listFolderDao.upsert(
+            ListFolderEntity(
+                name = name.trim(),
+                parentId = parentId,
+                sortOrder = nextFolderSortOrder(parentId),
+                createdAt = stamp,
+                updatedAt = stamp,
+            ),
+        )
+    }
+
+    override suspend fun renameFolder(id: Long, name: String) =
+        listFolderDao.rename(id, name.trim(), now())
+
+    override suspend fun moveFolder(id: Long, parentId: Long?) {
+        // Refuse to re-parent a folder into its own subtree — that would orphan the branch.
+        if (parentId != null && isDescendant(folderId = parentId, ancestorId = id)) return
+        listFolderDao.moveTo(id, parentId, now())
+    }
+
+    override suspend fun deleteFolder(id: Long) = transactionRunner.run {
+        // The web never loses a list with its folder: children move up one level.
+        val folder = listFolderDao.get(id) ?: return@run
+        listFolderDao.all()
+            .filter { it.parentId == id }
+            .forEach { listFolderDao.moveTo(it.id, folder.parentId, now()) }
+        customListDao.allIdsInFolder(id).forEach { customListDao.moveToFolder(it, folder.parentId, now()) }
+        listFolderDao.delete(id)
+    }
 
     override suspend fun deleteList(id: Long) = transactionRunner.run {
         customListDao.deleteItemsOfList(id)
+        // The exclusions belong to the list alone: without it they are rows nobody can reach.
+        exclusionDao.clear(id)
         customListDao.deleteList(id)
-    }
-
-    override suspend fun duplicateList(id: Long): Long? {
-        val source = customListDao.get(id) ?: return null
-        val items = customListDao.itemsOf(id)
-        val created = mutableListOf<Long>()
-        transactionRunner.run {
-            val newId = customListDao.upsertList(
-                source.copy(
-                    id = 0,
-                    name = duplicateName(source.name),
-                    createdAt = now(),
-                    sortOrder = customListDao.maxSortOrder() + 1,
-                ),
-            )
-            created += newId
-            if (items.isNotEmpty()) {
-                customListDao.insertItems(items.map { it.copy(listId = newId, addedAt = now()) })
-            }
-        }
-        return created.firstOrNull()
     }
 
     override suspend fun addToList(listId: Long, ref: ListItemRef, snapshot: ListItemSnapshot) {
@@ -170,6 +442,39 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun removeFromList(listId: Long, itemKey: String) =
         customListDao.deleteItem(listId, itemKey)
 
+    override suspend fun removeItems(listId: Long, itemKeys: List<String>): List<ListItem> {
+        if (itemKeys.isEmpty()) return emptyList()
+        val removed = mutableListOf<ListItem>()
+        transactionRunner.run {
+            itemKeys.forEach { key ->
+                val row = customListDao.item(listId, key) ?: return@forEach
+                removed += row.toListItem()
+                customListDao.deleteItem(listId, key)
+            }
+            renumber(listId)
+        }
+        return removed
+    }
+
+    override suspend fun restoreItems(listId: Long, items: List<ListItem>, orderedKeys: List<String>) {
+        if (items.isEmpty()) return
+        transactionRunner.run {
+            items.forEach { item -> customListDao.upsertItem(item.toListItemEntity(listId)) }
+            // The removal renumbered the rows that stayed, so the order comes from the keys the
+            // caller kept — not from the positions the rows carry.
+            orderedKeys.forEachIndexed { index, key ->
+                customListDao.updatePosition(listId, key, index)
+            }
+        }
+    }
+
+    /** Rewrites the positions of a list so they are dense and follow the current order. */
+    private suspend fun renumber(listId: Long) {
+        customListDao.itemsOf(listId).forEachIndexed { index, row ->
+            if (row.position != index) customListDao.updatePosition(listId, row.itemKey, index)
+        }
+    }
+
     override suspend fun reorderList(listId: Long, orderedKeys: List<String>) {
         transactionRunner.run {
             orderedKeys.forEachIndexed { index, key ->
@@ -183,6 +488,40 @@ class LibraryRepositoryImpl @Inject constructor(
 
     override suspend fun setItemImage(listId: Long, itemKey: String, path: String?) =
         customListDao.updateItemImage(listId, itemKey, path)
+
+    override suspend fun setItemPersonal(
+        listId: Long,
+        itemKey: String,
+        rating: Double?,
+        isLiked: Boolean,
+        review: String?,
+        watchedDate: Long?,
+        reviewed: Boolean,
+    ) = customListDao.updateItemPersonal(
+        listId = listId,
+        itemKey = itemKey,
+        rating = com.alfifi.tvtracker.core.domain.model.RatingScale.normalize(rating),
+        isLiked = isLiked,
+        review = review?.trim()?.take(MAX_REVIEW_LENGTH)?.takeIf { it.isNotEmpty() },
+        watchedDate = watchedDate,
+        reviewed = reviewed,
+    )
+
+    override suspend fun setItemImages(
+        listId: Long,
+        itemKey: String,
+        primaryPath: String?,
+        primarySource: String?,
+        secondaryPath: String?,
+        secondarySource: String?,
+    ) = customListDao.updateItemImages(
+        listId = listId,
+        itemKey = itemKey,
+        primaryPath = primaryPath,
+        primarySource = primarySource,
+        secondaryPath = secondaryPath,
+        secondarySource = secondarySource,
+    )
 
     override suspend fun existingItemKeys(listId: Long): Set<String> =
         customListDao.itemKeysOf(listId).toSet()
@@ -216,6 +555,21 @@ class LibraryRepositoryImpl @Inject constructor(
         personalRating = existing?.personalRating,
         customImagePath = existing?.customImagePath,
         addedAt = existing?.addedAt ?: now(),
+        isLiked = existing?.isLiked ?: false,
+        review = existing?.review,
+        watchedDate = existing?.watchedDate,
+        reviewed = existing?.reviewed ?: false,
+        secondaryImagePath = existing?.secondaryImagePath,
+        customImageSource = existing?.customImageSource,
+        secondaryImageSource = existing?.secondaryImageSource,
+        // The add flow builds shallow snapshots — a title and a poster, no metadata — so an absent
+        // meta must leave the column NULL rather than mark the row resolved: NULL is exactly what
+        // tells enrichment to come back and fill the card's chips in.
+        metaJson = if (ListMetaCodec.isAbsent(snapshot.meta)) {
+            existing?.metaJson
+        } else {
+            ListMetaCodec.encode(snapshot.meta)
+        },
     )
 
     private fun watchlistSource(mediaType: String?): Flow<List<UserMediaEntity>> =
@@ -234,14 +588,46 @@ class LibraryRepositoryImpl @Inject constructor(
 
     private fun now(): Long = System.currentTimeMillis()
 
-    /** Fire-and-forget IMDb enrichment for the visible library rows. */
-    private fun Flow<List<LibraryEntry>>.enrich(): Flow<List<LibraryEntry>> = onEach { entries ->
-        ratingsRepository.enrichLibraryInBackground(entries)
+    private suspend fun nextFolderSortOrder(parentId: Long?): Int =
+        if (parentId == null) {
+            listFolderDao.maxRootSortOrder() + 1
+        } else {
+            listFolderDao.maxSortOrderIn(parentId) + 1
+        }
+
+    /** True when [folderId] is [ancestorId] itself or sits somewhere underneath it (cycle guard). */
+    private suspend fun isDescendant(folderId: Long, ancestorId: Long): Boolean {
+        if (folderId == ancestorId) return true
+        val all = listFolderDao.all().associateBy { it.id }
+        var cursor = all[folderId]
+        var hops = 0
+        while (cursor != null && hops <= all.size) {
+            if (cursor.parentId == ancestorId) return true
+            cursor = cursor.parentId?.let { all[it] }
+            hops++
+        }
+        return false
     }
+
+    private companion object {
+        /** Matches the web's `maxlength="500"` on the review box. */
+        const val MAX_REVIEW_LENGTH = 500
+    }
+
+    /**
+     * Fire-and-forget IMDb enrichment for the visible library rows.
+     *
+     * Keyed by *which rows* are visible, never by the emission. Enrichment writes the rating back
+     * onto `user_media` — the table this very flow observes — so an unguarded `onEach` feeds itself:
+     * the write invalidates the query, the query re-emits, and the next pass asks again. Measured
+     * live, that loop reached eleven thousand requests in a quarter of an hour and exhausted the
+     * heap of the debug build, whose HTTP inspector stores every response.
+     */
+    private fun Flow<List<LibraryEntry>>.enrich(): Flow<List<LibraryEntry>> =
+        distinctUntilChangedBy { entries -> entries.map { it.mediaId to it.mediaType } }
+            .onEach { entries -> ratingsRepository.enrichLibraryInBackground(entries) }
 
     private data class Counts(val rated: Int, val watched: Int, val watchlist: Int, val liked: Int)
 }
 
 private fun String?.cleaned(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
-
-private fun duplicateName(name: String): String = "$name (نسخة)"

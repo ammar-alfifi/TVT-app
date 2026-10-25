@@ -2,7 +2,6 @@
 <resources>
     <string name="notifications_title">الإشعارات</string>
     <string name="notifications_check_now">فحص الآن</string>
-    <string name="notifications_checking">جارٍ الفحص…</string>
     <string name="notifications_mark_all_read">تعليم الكل كمقروء</string>
     <string name="notifications_clear">مسح السجل</string>
     <string name="notifications_clear_title">مسح سجل الإشعارات؟</string>
@@ -10,62 +9,69 @@
     <string name="notifications_clear_confirm">مسح</string>
     <string name="notifications_cancel">إلغاء</string>
     <string name="notifications_delete">حذف</string>
-    <string name="notifications_unread_dot">غير مقروء</string>
 
-    <!-- Filters -->
     <string name="notifications_filter_all">الكل</string>
+    <string name="notifications_filter_unread">غير المقروء</string>
     <string name="notifications_filter_episodes">حلقات ومواسم</string>
-    <string name="notifications_filter_quiet">صامت</string>
+    <string name="notifications_filter_reminders">تذكيرات</string>
+    <string name="notifications_filter_people">ممثلون</string>
+    <string name="notifications_filter_milestones">إنجازات</string>
 
-    <!-- Empty states -->
     <string name="notifications_empty_all">لا إشعارات بعد</string>
-    <string name="notifications_empty_channel">لا إشعارات في هذه القناة</string>
-    <string name="notifications_empty_desc">ستظهر هنا المواسم والحلقات الجديدة والتوصيات.</string>
+    <string name="notifications_empty_filter">لا إشعارات في هذا القسم</string>
+    <string name="notifications_empty_desc">ستظهر هنا الحلقات والمواسم الجديدة والتنبيهات التي تخصّك.</string>
 
-    <!-- Permission -->
     <string name="notifications_permission_title">إشعارات النظام متوقفة</string>
-    <string name="notifications_permission_message">اسمح بالإشعارات لتصلك المواسم والحلقات الجديدة على جهازك. السجل هنا يعمل على أي حال.</string>
+    <string name="notifications_permission_message">اسمح بالإشعارات ليصلك الجديد على جهازك. السجل داخل التطبيق يعمل على أي حال.</string>
     <string name="notifications_permission_grant">السماح</string>
     <string name="notifications_permission_settings">إعدادات النظام</string>
 
-    <!-- Settings -->
     <string name="notifications_settings_title">الإعدادات</string>
-    <string name="notifications_settings_enabled">تفعيل الإشعارات</string>
     <string name="notifications_settings_enabled_desc">المفتاح الرئيسي؛ إيقافه يوقف كل الأنواع والفحص الدوري.</string>
-    <string name="notifications_settings_types">الأنواع</string>
-    <string name="notifications_settings_types_show">عرض الأنواع (%1$d من %2$d مفعّلة)</string>
-    <string name="notifications_settings_types_hide">إخفاء الأنواع</string>
-    <string name="notifications_settings_interval">فترة الفحص الدوري</string>
-    <string name="notifications_settings_interval_value">كل %1$d ساعة</string>
-    <string name="notifications_settings_interval_hint">من %1$d إلى %2$d ساعة. قد يؤجّلها النظام أثناء الخمول.</string>
+    <string name="notifications_settings_subscriptions">تتابع %1$d عنواناً.</string>
+    <string name="notifications_settings_kinds_show">الأنواع (%1$d من %2$d مفعّلة)</string>
+    <string name="notifications_settings_kinds_hide">إخفاء الأنواع</string>
+    <string name="notifications_settings_quiet">ساعات الهدوء</string>
+    <string name="notifications_settings_quiet_desc">لن تصل إشعارات نظام داخل هذه الفترة؛ تبقى في السجل.</string>
+    <string name="notifications_settings_quiet_window">من %1$s إلى %2$s</string>
+    <string name="notifications_settings_quiet_start">البداية</string>
+    <string name="notifications_settings_quiet_end">النهاية</string>
+    <string name="notifications_settings_daily_limit">الحد اليومي: %1$d إشعارات</string>
+    <string name="notifications_settings_scan_interval">الفحص الدوري: كل %1$d ساعة</string>
+    <string name="notifications_settings_scan_hint">قد يؤجّل أندرويد الفحص أثناء الخمول (Doze). زر «فحص الآن» يتحقق فوراً.</string>
+    <string name="notifications_settings_test_title">إشعار تجريبي</string>
+    <string name="notifications_settings_test_desc">أرسل إشعاراً الآن للتأكد من القناة والصلاحية.</string>
+    <string name="notifications_settings_test_action">إرسال</string>
     <string name="notifications_settings_doze_title">عن توفير الطاقة</string>
-    <string name="notifications_settings_doze_body">يؤجّل نظام أندرويد المهام الخلفية أثناء وضع الخمول (Doze) لتوفير البطارية، فقد يتأخر الفحص الدوري. استخدم «فحص الآن» للتحقق فوراً — ولا نطلب أي استثناء من تحسين البطارية.</string>
+    <string name="notifications_settings_doze_body">يؤجّل أندرويد المهام الخلفية أثناء وضع الخمول لتوفير البطارية، فقد يتأخر الفحص الدوري. لا نطلب أي استثناء من تحسين البطارية.</string>
 
-    <!-- Check results -->
     <string name="notifications_checked_none">تم الفحص: لا جديد.</string>
     <string name="notifications_checked_some">تم الفحص: %1$d إشعار جديد.</string>
     <string name="notifications_checked_failed">تعذّر إكمال الفحص. تحقق من اتصالك.</string>
+    <string name="notifications_test_posted">أُرسل الإشعار التجريبي.</string>
+    <string name="notifications_test_denied">إشعارات النظام غير مسموحة لهذا التطبيق.</string>
+    <string name="notifications_test_failed">تعذّر إرسال الإشعار التجريبي.</string>
 
-    <!-- Relative time -->
     <string name="notifications_time_now">الآن</string>
+    <string name="notifications_time_minutes">قبل %1$d دقيقة</string>
+    <string name="notifications_time_hours">قبل %1$d ساعة</string>
+    <string name="notifications_time_days">قبل %1$d يوم</string>
     <string name="notifications_group_today">اليوم</string>
     <string name="notifications_group_yesterday">أمس</string>
     <string name="notifications_group_week">هذا الأسبوع</string>
     <string name="notifications_group_older">أقدم</string>
-    <string name="notifications_action_watched">علّم كمشاهد</string>
-    <string name="notifications_action_remind">ذكّرني لاحقًا</string>
-    <string name="notifications_time_minutes">قبل %1$d دقيقة</string>
-    <string name="notifications_time_hours">قبل %1$d ساعة</string>
-    <string name="notifications_time_days">قبل %1$d يوم</string>
 
-    <!-- Types -->
-    <string name="notification_type_new_season">مواسم جديدة</string>
-    <string name="notification_type_new_episodes">حلقات جديدة</string>
-    <string name="notification_type_season_complete">اكتمال موسم</string>
-    <string name="notification_type_countdown">عدّ تنازلي للموعد</string>
-    <string name="notification_type_favorite_people">أعمال الممثلين المفضّلين</string>
-    <string name="notification_type_backlog_reminder">تذكير الحلقات المتراكمة</string>
-    <string name="notification_type_badge_level">الشارات والمستويات</string>
-    <string name="notification_type_weekly_digest">الملخص الأسبوعي (اختياري)</string>
-    <string name="notification_type_unknown">أخرى</string>
+    <string name="notifications_action_watched">تمت المشاهدة</string>
+    <string name="notifications_action_snooze">ذكّرني لاحقًا</string>
+
+    <string name="notification_kind_new_episode">حلقة جديدة</string>
+    <string name="notification_kind_season_premiere">بداية موسم</string>
+    <string name="notification_kind_upcoming">موعد حلقة</string>
+    <string name="notification_kind_announced">موسم معلن</string>
+    <string name="notification_kind_backlog">حلقات متراكمة</string>
+    <string name="notification_kind_digest">الملخص الأسبوعي</string>
+    <string name="notification_kind_favorite_work">عمل لممثل مفضّل</string>
+    <string name="notification_kind_achievement">إنجاز</string>
+    <string name="notification_kind_test">تجريبي</string>
+    <string name="notification_kind_unknown">أخرى</string>
 </resources>

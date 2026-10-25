@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Screen -->
+    <string name="explore_title">استكشف</string>
+    <string name="explore_hero_kicker">الأكثر رواجاً هذا الأسبوع</string>
+    <string name="explore_filter_title">خيارات الاستكشاف</string>
+    <string name="explore_kind_label">نوع المحتوى</string>
+    <string name="explore_movies">أفلام</string>
+    <string name="explore_series">مسلسلات</string>
+
+    <!-- Sections -->
+    <!-- moved to core/ui -->
+    <!-- moved to core/ui -->
+    <!-- moved to core/ui -->
+    <!-- moved to core/ui -->
+    <string name="explore_section_empty">لا يوجد محتوى في هذا القسم</string>
+
+    <!-- Actions -->
+    <string name="explore_see_all">عرض الكل</string>
+    <string name="explore_search">بحث</string>
+    <string name="explore_collapse_section">طيّ القسم</string>
+    <string name="explore_expand_section">توسيع القسم</string>
+
+    <!-- States -->
+    <string name="explore_error">تعذّر تحميل الاستكشاف. تحقّق من اتصالك.</string>
+</resources>

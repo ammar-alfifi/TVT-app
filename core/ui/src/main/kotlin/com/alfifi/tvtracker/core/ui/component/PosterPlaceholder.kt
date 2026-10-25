@@ -64,12 +64,23 @@ fun PosterWithFallback(
     posterPath: String?,
     backdropPath: String?,
     modifier: Modifier = Modifier,
+    mediaType: String? = null,
+    mediaId: Long? = null,
 ) {
+    val customPoster = currentCustomPosterUrl(mediaType, mediaId)
     when {
+        customPoster != null -> TvRemoteImage(
+            url = customPoster,
+            contentDescription = title,
+            modifier = modifier,
+        )
+
         !posterPath.isNullOrBlank() -> CoilAsyncPoster(
             path = posterPath,
             contentDescription = title,
             modifier = modifier,
+            mediaType = mediaType,
+            mediaId = mediaId,
         )
 
         !backdropPath.isNullOrBlank() -> Box(modifier = modifier) {

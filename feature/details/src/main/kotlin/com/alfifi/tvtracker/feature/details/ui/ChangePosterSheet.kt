@@ -1,0 +1,240 @@
+package com.alfifi.tvtracker.feature.details.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.model.ImageChoice
+import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
+import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.feature.details.R
+
+/**
+ * Replaces the title's artwork with a TMDB poster or a picture from the device. A picked file is
+ * copied into app storage by the ViewModel, so the choice survives a restart and reaches every
+ * poster surface.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+@Suppress("LongParameterList", "LongMethod") // the sheet owns the picker, the remote choices and their exits.
+fun ChangePosterSheet(
+    details: MediaDetails,
+    customPosterUrl: String?,
+    posterChoices: List<ImageChoice>,
+    choicesLoading: Boolean,
+    choicesFailed: Boolean,
+    onSelect: (String) -> Unit,
+    onRetryChoices: () -> Unit,
+    onPick: (Uri) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onPick(uri)
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.details_change_poster),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            CoilAsyncPoster(
+                path = details.posterPath,
+                contentDescription = details.title,
+                modifier = Modifier
+                    .width(PREVIEW_WIDTH)
+                    .aspectRatio(POSTER_ASPECT)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                mediaType = details.mediaType,
+                mediaId = details.mediaId,
+            )
+            Text(
+                text = stringResource(R.string.details_change_poster_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.details_poster_from_tmdb),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            PosterChoicesSection(
+                choices = posterChoices,
+                loading = choicesLoading,
+                failed = choicesFailed,
+                selectedUrl = customPosterUrl,
+                onSelect = onSelect,
+                onRetry = onRetryChoices,
+            )
+            PosterActions(
+                hasCustomPoster = customPosterUrl != null,
+                onPick = { picker.launch(IMAGE_MIME) },
+                onReset = onReset,
+                onDismiss = onDismiss,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PosterActions(
+    hasCustomPoster: Boolean,
+    onPick: () -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Button(
+            onClick = onPick,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(text = stringResource(R.string.details_change_poster_pick))
+        }
+        if (hasCustomPoster) {
+            OutlinedButton(
+                onClick = onReset,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(text = stringResource(R.string.details_change_poster_reset))
+            }
+        }
+        TextButton(onClick = onDismiss) {
+            Text(text = stringResource(R.string.details_change_poster_cancel))
+        }
+    }
+}
+
+@Composable
+private fun PosterChoicesSection(
+    choices: List<ImageChoice>,
+    loading: Boolean,
+    failed: Boolean,
+    selectedUrl: String?,
+    onSelect: (String) -> Unit,
+    onRetry: () -> Unit,
+) {
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            loading -> CircularProgressIndicator(modifier = Modifier.size(28.dp))
+            failed -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.details_poster_choices_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                TextButton(onClick = onRetry) {
+                    Text(text = stringResource(R.string.details_poster_choices_retry))
+                }
+            }
+
+            choices.isEmpty() -> Text(
+                text = stringResource(R.string.details_poster_choices_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+
+            else -> LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 2.dp),
+            ) {
+                items(items = choices, key = { it.url }) { choice ->
+                    PosterChoice(
+                        choice = choice,
+                        selected = choice.url == selectedUrl,
+                        onClick = { onSelect(choice.url) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PosterChoice(
+    choice: ImageChoice,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = MaterialTheme.shapes.small
+    TvRemoteImage(
+        url = choice.thumbUrl,
+        contentDescription = null,
+        modifier = Modifier
+            .width(CHOICE_WIDTH)
+            .aspectRatio(POSTER_ASPECT)
+            .clip(shape)
+            .then(
+                if (selected) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(onClick = onClick),
+    )
+}
+
+private val PREVIEW_WIDTH = 132.dp
+private val CHOICE_WIDTH = 82.dp
+private const val POSTER_ASPECT = 2f / 3f
+private const val IMAGE_MIME = "image/*"

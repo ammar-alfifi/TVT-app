@@ -7,7 +7,7 @@ import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
-import com.alfifi.tvtracker.core.database.dao.SubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
@@ -56,7 +56,7 @@ class ProfileRepositoryImpl @Inject constructor(
     private val episodeDao: EpisodeDao,
     private val customListDao: CustomListDao,
     private val favoritePersonDao: FavoritePersonDao,
-    private val subscriptionDao: SubscriptionDao,
+    private val subscriptionDao: NotificationSubscriptionDao,
     private val badgeDao: BadgeDao,
     private val detailCacheDao: DetailCacheDao,
     private val profileStore: ProfileHeaderStore,
@@ -92,6 +92,8 @@ class ProfileRepositoryImpl @Inject constructor(
     ) { badgeStats, watchlist, episodes, badges ->
         ProfileStats(
             watched = badgeStats.watchedTotal,
+            movies = badgeStats.moviesWatched,
+            series = badgeStats.seriesWatched,
             rated = badgeStats.totalRatings,
             watchlist = watchlist,
             liked = badgeStats.totalLikes,
@@ -159,6 +161,13 @@ class ProfileRepositoryImpl @Inject constructor(
             longestStreak = longestStreak,
             monthWatched = rows.count { it.isWatched && (it.watchedAt ?: 0) >= monthStart },
             monthRated = rated.count { (it.ratedAt ?: 0) >= monthStart },
+            monthMovies = watched.count {
+                it.mediaType == "movie" && (it.watchedAt ?: 0) >= monthStart
+            },
+            monthSeries = watched.count {
+                it.mediaType == "tv" && (it.watchedAt ?: 0) >= monthStart
+            },
+            monthEpisodes = episodes.count { (it.watchedAt ?: 0) >= monthStart },
             yearWatched = rows.count { it.isWatched && (it.watchedAt ?: 0) >= yearStart },
             yearRated = rated.count { (it.ratedAt ?: 0) >= yearStart },
             topRated = rated.sortedByDescending { it.userRating }

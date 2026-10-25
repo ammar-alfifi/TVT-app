@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.feature.details.R
@@ -45,6 +46,7 @@ internal fun ExpandableText(
             color = color,
             maxLines = if (expanded) Int.MAX_VALUE else collapsedLines,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Start,
             onTextLayout = { layout -> if (!expanded) clamped = layout.hasVisualOverflow },
         )
         if (clamped) {

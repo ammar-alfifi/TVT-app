@@ -13,11 +13,32 @@ enum class MediaKind(val raw: String) {
 
 /**
  * Browse presentation mode. `TRENDING` is the "رائج سعودي" feed: a popularity-ordered discover
- * query restricted to the titles streaming on Saudi platforms.
+ * query restricted to the titles streaming on Saudi platforms. `RECENT` and `UPCOMING` are the
+ * date-windowed feeds the explore screen drills down into ("أحدث الإصدارات" / "الأكثر انتظاراً").
  */
 enum class BrowseMode {
     DISCOVER,
     TRENDING,
+    RECENT,
+    UPCOMING,
+
+    /** «أشهر الأعمال» — the local IMDb universe ordered by vote count. */
+    IMDB_VOTED,
+
+    /** «الأعلى تقييماً» — the local IMDb universe ordered by its score. */
+    IMDB_RATED,
+    ;
+
+    /** Stable cache-key fragment: the label of the browse query. */
+    val cacheKey: String
+        get() = when (this) {
+            DISCOVER -> "discover"
+            TRENDING -> "trend"
+            RECENT -> "recent"
+            UPCOMING -> "upcoming"
+            IMDB_VOTED -> "imdb-voted"
+            IMDB_RATED -> "imdb-rated"
+        }
 }
 
 /**
@@ -59,7 +80,7 @@ data class BrowseFilters(
         get() = buildString {
             append("browse")
             append('|').append(kind.raw)
-            append('|').append(if (mode == BrowseMode.TRENDING) "trend" else "discover")
+            append('|').append(mode.cacheKey)
             append("|inc=").append(includedGenres.sorted().joinToString(","))
             append("|exc=").append(excludedGenres.sorted().joinToString(","))
             append("|year=").append(year ?: 0)

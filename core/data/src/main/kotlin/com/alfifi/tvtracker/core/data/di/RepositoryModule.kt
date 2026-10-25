@@ -1,25 +1,41 @@
 package com.alfifi.tvtracker.core.data.di
 
 import com.alfifi.tvtracker.core.data.repository.BrowseRepositoryImpl
+import com.alfifi.tvtracker.core.data.repository.CharacterCastRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ContentFilterStore
+import com.alfifi.tvtracker.core.data.repository.CustomPosterStore
 import com.alfifi.tvtracker.core.data.repository.DetailsRepositoryImpl
+import com.alfifi.tvtracker.core.data.repository.ExploreRepositoryImpl
+import com.alfifi.tvtracker.core.data.repository.ImageChoicesRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.LibraryRepositoryImpl
+import com.alfifi.tvtracker.core.data.repository.ListEnrichmentRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.NotificationRepositoryImpl
-import com.alfifi.tvtracker.core.data.repository.NotificationSettingsDataStore
-import com.alfifi.tvtracker.core.data.repository.NotificationSettingsStore
+import com.alfifi.tvtracker.core.data.repository.NotificationPreferencesDataStore
+import com.alfifi.tvtracker.core.data.repository.NotificationPreferencesStore
 import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.repository.ProfileRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ProfileStore
 import com.alfifi.tvtracker.core.data.repository.RatingsRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.RoomTransactionRunner
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
+import com.alfifi.tvtracker.core.data.resolver.TmdbListItemResolver
+import com.alfifi.tvtracker.core.data.webimport.WebExportRepositoryImpl
+import com.alfifi.tvtracker.core.data.webimport.WebImportRepositoryImpl
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
+import com.alfifi.tvtracker.core.domain.repository.CharacterCastRepository
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
+import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
+import com.alfifi.tvtracker.core.domain.repository.ImageChoicesRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
+import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
+import com.alfifi.tvtracker.core.domain.repository.ListItemResolver
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
+import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
+import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -28,6 +44,7 @@ import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
+@Suppress("TooManyFunctions") // one binding per repository
 abstract class RepositoryModule {
 
     @Binds
@@ -40,7 +57,21 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindCharacterCastRepository(
+        impl: CharacterCastRepositoryImpl,
+    ): CharacterCastRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindExploreRepository(impl: ExploreRepositoryImpl): ExploreRepository
+
+    @Binds
+    @Singleton
     abstract fun bindLibraryRepository(impl: LibraryRepositoryImpl): LibraryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindImageChoicesRepository(impl: ImageChoicesRepositoryImpl): ImageChoicesRepository
 
     @Binds
     @Singleton
@@ -56,6 +87,10 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindCustomPosterRepository(impl: CustomPosterStore): CustomPosterRepository
+
+    @Binds
+    @Singleton
     abstract fun bindProfileHeaderStore(impl: ProfileStore): ProfileHeaderStore
 
     @Binds
@@ -64,11 +99,29 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindNotificationSettingsStore(
-        impl: NotificationSettingsDataStore,
-    ): NotificationSettingsStore
+    abstract fun bindNotificationPreferencesStore(
+        impl: NotificationPreferencesDataStore,
+    ): NotificationPreferencesStore
 
     @Binds
     @Singleton
     abstract fun bindTransactionRunner(impl: RoomTransactionRunner): TransactionRunner
+
+    @Binds
+    @Singleton
+    abstract fun bindWebImportRepository(impl: WebImportRepositoryImpl): WebImportRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindWebExportRepository(impl: WebExportRepositoryImpl): WebExportRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindListItemResolver(impl: TmdbListItemResolver): ListItemResolver
+
+    @Binds
+    @Singleton
+    abstract fun bindListEnrichmentRepository(
+        impl: ListEnrichmentRepositoryImpl,
+    ): ListEnrichmentRepository
 }

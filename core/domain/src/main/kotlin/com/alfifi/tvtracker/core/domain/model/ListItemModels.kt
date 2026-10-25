@@ -68,6 +68,46 @@ sealed interface ListItemRef {
     }
 }
 
+/**
+ * The public metadata a card shows next to its poster — the same chips the web fills from TMDB and
+ * OMDb at render time.
+ *
+ * The web fetches this live for every card; the app captures it once during enrichment and stores
+ * it, so an offline list still draws the full card. Every field is optional: a resolver that only
+ * knows the title produces [EMPTY], and the card simply omits the chips it cannot fill.
+ */
+data class ListMeta(
+    /** The public rating out of 10 (IMDb through OMDb, or TMDB's vote average). */
+    val rating: Double? = null,
+    /** How many people voted — the web's «الجمهور» chip. */
+    val votes: Int? = null,
+    val year: Int? = null,
+    val runtimeMinutes: Int? = null,
+    /** The producing network, or the first production company for a film. */
+    val network: String? = null,
+    val episodeCount: Int? = null,
+    val seasonCount: Int? = null,
+    val genres: List<String> = emptyList(),
+    /** The short synopsis; the card clamps it, exactly like the web's 150-character slice. */
+    val overview: String? = null,
+    /** A landscape still for the episode/backdrop slot. */
+    val stillPath: String? = null,
+    /** TMDB's adult flag — drives the web's `+18` badge. */
+    val isAdult: Boolean = false,
+    /** The age classification when TMDB has one. */
+    val ageRating: String? = null,
+) {
+    /** True when there is nothing worth persisting. */
+    val isEmpty: Boolean
+        get() = rating == null && votes == null && year == null && runtimeMinutes == null &&
+            network == null && episodeCount == null && seasonCount == null && genres.isEmpty() &&
+            overview == null && stillPath == null && !isAdult && ageRating == null
+
+    companion object {
+        val EMPTY = ListMeta()
+    }
+}
+
 /** Display data captured at add time so the list renders offline without a fetch (MODIFICATIONS §2.2). */
 data class ListItemSnapshot(
     val title: String,
@@ -75,6 +115,8 @@ data class ListItemSnapshot(
     val workTitle: String? = null,
     val imagePath: String? = null,
     val imageKind: ListImageKind = ListImageKind.POSTER,
+    /** The public chips the card draws; null for a person, who has no rating or runtime. */
+    val meta: ListMeta? = null,
 )
 
 /** One rendered row of a custom list. */
@@ -89,6 +131,22 @@ data class ListItem(
     val personalRating: Double?,
     val customImagePath: String?,
     val position: Int,
+    /** When the item joined the list — the «تاريخ الإضافة» sort and the undo of a removal. */
+    val addedAt: Long = 0,
+    /** «أعجبني» — the web's `liked`. */
+    val isLiked: Boolean = false,
+    /** The web's free-text review. */
+    val review: String? = null,
+    /** When the user watched it, as the web recorded it. */
+    val watchedDate: Long? = null,
+    val reviewed: Boolean = false,
+    /** The web's second (stacked) poster, downloaded locally. */
+    val secondaryImagePath: String? = null,
+    /** The web's raw poster value (`data:` URI or URL), kept so the data can travel back. */
+    val customImageSource: String? = null,
+    val secondaryImageSource: String? = null,
+    /** The public chips (rating, year, genres, runtime…) captured at enrichment time. */
+    val meta: ListMeta? = null,
 ) {
     val key: String get() = itemKey
 
@@ -97,6 +155,16 @@ data class ListItem(
 
     /** The effective image: a user-picked one wins over the captured snapshot. */
     val effectiveImagePath: String? get() = customImagePath ?: imagePath
+
+    /**
+     * Only an episode card stacks a second picture; every other kind keeps one image even if an
+     * imported list still carries a `secondaryPoster` from the web.
+     */
+    val supportsSecondaryImage: Boolean get() = itemType == ListItemType.EPISODE
+
+    /** The row splits its poster stack (primary on top, secondary below) when a second image exists. */
+    val showsSecondaryPoster: Boolean
+        get() = supportsSecondaryImage && !secondaryImagePath.isNullOrBlank()
 
     /** Detached snapshot for the details screen (media kinds only). */
     fun toSummary(): MediaSummary? = when (val ref = parseListItemKey(itemKey)) {
@@ -162,3 +230,43 @@ private fun List<String>.toCharacterRef(): ListItemRef? {
 private fun seasonNumber(part: String): Int? = part.removePrefix("s").toIntOrNull()
 
 private fun episodeNumber(part: String): Int? = part.removePrefix("e").toIntOrNull()
+
+/**
+ * The one personal-rating scale of the app:
+ * 10 points in half-star steps.
+ *
+ * The web allowed 5 or 10 (`personalRatingScale`) with quarter/half steps; a 5-point value is
+ * doubled on import and every rating we export back announces `personalRatingScale = 10`, so no
+ * precision is lost in either direction.
+ */
+object RatingScale {
+
+    const val MAX = 10.0
+
+    const val STEP = 0.5
+
+    /** The scale the app writes back into a web backup. */
+    const val WEB_SCALE = 10
+
+    /** The legacy web scale whose values must be doubled. */
+    const val LEGACY_WEB_SCALE = 5
+
+    /** Snaps a value onto the 0–10 half-star grid; null stays null. */
+    fun normalize(value: Double?): Double? = value?.let {
+        val steps = kotlin.math.round(it.coerceIn(0.0, MAX) / STEP)
+        (steps * STEP).coerceIn(0.0, MAX)
+    }
+
+    /** A web personal rating on the unified scale (5-point lists are doubled). */
+    fun fromWeb(value: Double?, webScale: Int): Double? {
+        if (value == null || value <= 0.0) return null
+        return normalize(if (webScale == LEGACY_WEB_SCALE) value * 2 else value)
+    }
+
+    /** The value to write into a web backup, which announces [WEB_SCALE]. */
+    fun toWeb(value: Double?): Double? = normalize(value)
+
+    /** Whether [value] sits on the half-star grid (the UI offers full and half stars only). */
+    fun isHalfStep(value: Double): Boolean =
+        kotlin.math.abs(value * 2 - kotlin.math.round(value * 2)) < 1e-6
+}

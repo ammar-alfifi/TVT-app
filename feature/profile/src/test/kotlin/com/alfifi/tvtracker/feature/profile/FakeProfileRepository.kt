@@ -1,0 +1,59 @@
+package com.alfifi.tvtracker.feature.profile
+
+import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
+import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
+import com.alfifi.tvtracker.core.domain.model.BadgeStats
+import com.alfifi.tvtracker.core.domain.model.BadgeTier
+import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
+import com.alfifi.tvtracker.core.domain.model.ProfileShare
+import com.alfifi.tvtracker.core.domain.model.ProfileStats
+import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
+import com.alfifi.tvtracker.core.domain.model.UserProfile
+import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** In-memory [ProfileRepository] for the profile ViewModel tests. */
+internal class FakeProfileRepository : ProfileRepository {
+
+    val profile = MutableStateFlow(UserProfile())
+    val stats = MutableStateFlow(ProfileStats())
+    val badgeStats = MutableStateFlow(BadgeStats())
+    val badges = MutableStateFlow<List<UnlockedBadge>>(emptyList())
+    val dashboard = MutableStateFlow(ProfileDashboard())
+
+    val saved = mutableListOf<Triple<String, String?, String?>>()
+    val checkCount = MutableStateFlow(0)
+    var earned: List<BadgeDefinition> = emptyList()
+    var link = "tvt://profile?data=payload"
+    var decoded: ProfileShare? = null
+
+    override fun observeProfile(): Flow<UserProfile> = profile
+
+    override fun observeStats(): Flow<ProfileStats> = stats
+
+    override fun observeBadgeStats(): Flow<BadgeStats> = badgeStats
+
+    override fun observeBadges(): Flow<List<UnlockedBadge>> = badges
+
+    override fun observeDashboard(): Flow<ProfileDashboard> = dashboard
+
+    override suspend fun checkBadges(): List<BadgeDefinition> {
+        checkCount.value += 1
+        return earned
+    }
+
+    override suspend fun updateProfile(name: String, imageUrl: String?, coverUrl: String?) {
+        saved += Triple(name, imageUrl, coverUrl)
+    }
+
+    override suspend fun shareLink(): String = link
+
+    override fun decodeShareLink(data: String): ProfileShare? = decoded
+}
+
+internal fun unlockedBadge(badgeId: String, unlockedAt: Long = 1L) = UnlockedBadge(
+    badgeId = badgeId,
+    tier = BadgesCatalog.byId(badgeId)?.tier ?: BadgeTier.BRONZE,
+    unlockedAt = unlockedAt,
+)

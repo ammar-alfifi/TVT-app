@@ -13,6 +13,7 @@ import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.ImdbShardApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
+import com.alfifi.tvtracker.core.network.model.TmdbReviewsDto
 import com.alfifi.tvtracker.core.network.model.CinemetaMeta
 import com.alfifi.tvtracker.core.network.model.CinemetaResponse
 import com.alfifi.tvtracker.core.network.model.CinemetaVideoDto
@@ -48,7 +49,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
- * Locks in the IMDb-first source chains (`docs/IMDB_RATINGS_SOURCES.md` §10): bulk probes the shards
+ * Locks in the IMDb-first source chains: bulk probes the shards
  * first, the individual path probes the folder and Cinemeta concurrently with the folder winning on
  * accuracy, an un-scoreable title is left un-enriched rather than labelled with a TMDB score, and a
  * transient failure never wipes a rating we already hold.
@@ -192,6 +193,27 @@ class RatingsRepositoryImplTest {
         clock.millis += 2L * 60 * 1000
         repository.ratingFor(IMDB_ID, MOVIE)
         assertThat(dbApi.titleCalls).isEqualTo(2) // ttl elapsed: the store is asked again
+    }
+
+    @Test
+    fun `an unreachable version endpoint is asked once, not once per rating`() = runTest {
+        val clock = MutableClock(NOW)
+        shardApi.versionError = true
+        val repository = repository(clock)
+
+        repository.ratingFor(IMDB_ID, MOVIE)
+        repository.ratingFor(IMDB_ID, MOVIE)
+        repository.ratingFor(IMDB_ID, MOVIE)
+
+        // The freshness test starts from `cachedVersion`, which stays null after a failure — so
+        // without a separate attempt stamp every lookup re-asks a host that already refused. That
+        // loop reached eleven thousand requests during one list import and exhausted the heap.
+        assertThat(shardApi.versionCalls).isEqualTo(1)
+
+        clock.millis += VERSION_RETRY_MILLIS + 1
+        repository.ratingFor(IMDB_ID, MOVIE)
+
+        assertThat(shardApi.versionCalls).isEqualTo(2) // the window elapsed: one more attempt
     }
 
     @Test
@@ -790,6 +812,13 @@ class RatingsRepositoryImplTest {
     }
 
     private class StubTmdbApi : TmdbApi {
+
+    override suspend fun reviews(
+        kind: String,
+        id: Long,
+        language: String,
+        page: Int,
+    ): TmdbReviewsDto = TmdbReviewsDto()
         var imdbId: String? = null
         var imdbIdsById = mutableMapOf<Long, String?>()
         var externalIdsCalls = 0
@@ -843,9 +872,22 @@ class RatingsRepositoryImplTest {
             airYear: Int?,
             releaseDateGte: String?,
             firstAirDateGte: String?,
+        voteCountGte: Int?,
         ): TmdbPagedResponse = error("not stubbed")
 
-        override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
+            override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun airingTodaySeries(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
             error("not stubbed")
 
         override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
@@ -872,7 +914,31 @@ class RatingsRepositoryImplTest {
             language: String,
             appendToResponse: String,
         ): TmdbPersonResponse = error("not stubbed")
-    }
+        override suspend fun movieImages(id: Long, languages: String): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+    override suspend fun tvImages(id: Long, languages: String): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+    override suspend fun seasonImages(
+        id: Long,
+        season: Int,
+        languages: String,
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+    override suspend fun episodeImages(
+        id: Long,
+        season: Int,
+        episode: Int,
+        languages: String,
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+    override suspend fun personImages(id: Long): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+}
 
     private companion object {
         const val IMDB_ID = "tt0111161"
@@ -882,5 +948,8 @@ class RatingsRepositoryImplTest {
         const val NOW = 10_000_000L
         const val VERSION = 1_000L
         const val RATING_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
+
+        /** Mirrors `RatingsRepositoryImpl.VERSION_RETRY_MILLIS`. */
+        const val VERSION_RETRY_MILLIS = 15L * 60 * 1000
     }
 }

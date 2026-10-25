@@ -125,6 +125,15 @@ interface UserMediaDao {
         upsert(entity.copy(isInWatchlist = !entity.isInWatchlist))
     }
 
+    /** Weekly digest: watched movies logged since a cutoff. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM user_media
+        WHERE isWatched = 1 AND mediaType = 'movie' AND watchedAt >= :since
+        """
+    )
+    suspend fun countWatchedMoviesSince(since: Long): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReplace(entity: UserMediaEntity)
 }

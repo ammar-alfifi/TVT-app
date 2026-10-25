@@ -18,17 +18,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
+import com.alfifi.tvtracker.core.domain.notification.TestNotificationResult
 import com.alfifi.tvtracker.core.notifications.NotificationPermissions
+import com.alfifi.tvtracker.feature.notifications.NotificationsEvent
 import com.alfifi.tvtracker.feature.notifications.NotificationsViewModel
 import com.alfifi.tvtracker.feature.notifications.R
 
 /**
- * Public entry point of the notification centre.
- *
- * Handles the contextual `POST_NOTIFICATIONS` request (never at startup), refreshes the permission
- * state on every resume (so returning from system settings is reflected) and reports the result of
- * a manual check in a Snackbar.
+ * Public entry point of the notification centre. The permission is requested contextually here,
+ * never at app startup; returning from system settings refreshes the banner through ON_RESUME.
  */
+@Suppress("LongMethod") // the screen's wiring is the contract; splitting it would hide callbacks.
 @Composable
 fun NotificationsRoute(
     onMediaClick: (String, Long) -> Unit,
@@ -56,16 +57,30 @@ fun NotificationsRoute(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val noneMessage = stringResource(R.string.notifications_checked_none)
-    val failedMessage = stringResource(R.string.notifications_checked_failed)
+    val checkedNone = stringResource(R.string.notifications_checked_none)
+    val checkedFailed = stringResource(R.string.notifications_checked_failed)
+    val testPosted = stringResource(R.string.notifications_test_posted)
+    val testDenied = stringResource(R.string.notifications_test_denied)
+    val testFailed = stringResource(R.string.notifications_test_failed)
 
     LaunchedEffect(viewModel) {
-        viewModel.checkResults.collect { posted ->
-            snackbarHostState.showSnackbar(
-                checkResultMessage(posted, noneMessage, failedMessage) {
-                    context.getString(R.string.notifications_checked_some, it)
-                },
-            )
+        viewModel.events.collect { event ->
+            val message = when (event) {
+                is NotificationsEvent.CheckFinished -> when (val result = event.result) {
+                    is NotificationCheckResult.Success -> if (result.discovered == 0) {
+                        checkedNone
+                    } else {
+                        context.getString(R.string.notifications_checked_some, result.discovered)
+                    }
+                    NotificationCheckResult.Failed -> checkedFailed
+                }
+                is NotificationsEvent.TestFinished -> when (event.result) {
+                    TestNotificationResult.Posted -> testPosted
+                    TestNotificationResult.NotAllowed -> testDenied
+                    TestNotificationResult.Failed -> testFailed
+                }
+            }
+            snackbarHostState.showSnackbar(message)
         }
     }
 
@@ -84,32 +99,26 @@ fun NotificationsRoute(
         onFilterSelect = viewModel::onFilterSelect,
         onCheckNow = viewModel::onCheckNow,
         onClearUnread = viewModel::onClearUnread,
-        onClearHistory = viewModel::onClearHistory,
+        onClearInbox = viewModel::onClearInbox,
         onOpen = { notification ->
             viewModel.onOpen(notification)
-            notification.mediaId?.let { mediaId ->
+            val mediaId = notification.mediaId
+            if (mediaId != null) {
                 onMediaClick(notification.mediaType ?: MOVIE, mediaId)
             }
         },
         onDelete = viewModel::onDelete,
         onAction = viewModel::onAction,
-        onEnableChange = viewModel::onEnableChange,
-        onToggleType = viewModel::onToggleType,
-        onIntervalChange = viewModel::onIntervalChange,
+        onEnabledChange = viewModel::onEnabledChange,
+        onToggleKind = viewModel::onToggleKind,
+        onQuietToggle = viewModel::onQuietToggle,
+        onQuietStartHour = viewModel::onQuietStartHour,
+        onQuietEndHour = viewModel::onQuietEndHour,
+        onDailyLimitChange = viewModel::onDailyLimitChange,
+        onScanIntervalChange = viewModel::onScanIntervalChange,
+        onSendTest = viewModel::onSendTest,
         modifier = modifier,
     )
 }
 
 private const val MOVIE = "movie"
-
-/** Snackbar text for a manual check: `posted < 0` means the check failed. */
-private fun checkResultMessage(
-    posted: Int,
-    noneMessage: String,
-    failedMessage: String,
-    someMessage: (Int) -> String,
-): String = when {
-    posted < 0 -> failedMessage
-    posted == 0 -> noneMessage
-    else -> someMessage(posted)
-}

@@ -1,36 +1,99 @@
+@file:Suppress("TooManyFunctions")
+
 package com.alfifi.tvtracker.feature.library.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.alfifi.tvtracker.core.domain.model.ListField
+import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListItem
-import com.alfifi.tvtracker.core.ui.component.TvStateSection
+import com.alfifi.tvtracker.core.domain.model.ListItemType
+import com.alfifi.tvtracker.core.domain.model.ListSortMode
+import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.SmartListRules
+import com.alfifi.tvtracker.core.domain.model.SmartListStatus
 import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
 import com.alfifi.tvtracker.feature.library.R
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
 
-/** One custom list: its ordered items (drag to reorder), export and edit entry points. */
-@Suppress("LongParameterList")
+/**
+ * One custom list: its collapsing header, its items and the toolbar that sorts, filters, selects
+ * and reorders them.
+ *
+ * Explicit states: loading, read failure (retry), a deleted list, an empty list, a filter that
+ * matches nothing and a search with no matches are six different screens — never one generic empty
+ * message. Adding items is the primary action of the screen, so it lives in a floating button
+ * within thumb reach instead of one more glyph in the app bar.
+ */
+@Suppress("LongParameterList", "LongMethod")
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CustomListDetailContent(
     state: CustomListDetailUiState,
@@ -39,65 +102,409 @@ internal fun CustomListDetailContent(
     onMove: (Int, Int) -> Unit,
     onRemove: (ListItem) -> Unit,
     onItemClick: (ListItem) -> Unit,
-    onSetItemRating: (ListItem, Double?) -> Unit,
-    onExpand: (ListItem) -> Unit,
+    onRate: (ListItem) -> Unit,
+    onLike: (ListItem) -> Unit,
+    onEditImages: (ListItem) -> Unit,
+    onToggleCover: (ListItem) -> Unit,
+    onHideItem: (ListItem) -> Unit,
+    onUnhideAll: () -> Unit,
     onAddItems: () -> Unit,
     onExport: () -> Unit,
     onEdit: () -> Unit,
+    onSortModeChange: (ListSortMode) -> Unit,
+    onTypeFilterChange: (ListTypeFilter) -> Unit,
+    onStartSelection: () -> Unit,
+    onToggleSelection: (ListItem) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+    onDelete: () -> Unit,
+    onToggleReorderMode: () -> Unit,
+    onEnrichMore: () -> Unit,
+    onRetry: () -> Unit,
+    onSavePersonal: (ListItem, Double?, Boolean, String?) -> Unit,
+    onRatingDismiss: () -> Unit,
     onExportDismiss: () -> Unit,
-    onCopySuccess: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val modes = ListModes(
+        selectionMode = state.selectionMode,
+        selectedKeys = state.selectedKeys,
+        // Dragging only means something under the user's own order: under another sort a drop
+        // would write a position that order throws away on the next read.
+        reorderMode = state.reorderMode && state.isManualOrder,
+        reorderEnabled = state.isManualOrder,
+        coverKey = state.list
+            ?.takeIf { list -> list.coverMode == ListCoverMode.ITEM }
+            ?.coverItemKey,
+        readOnly = state.isSmart,
+    )
+    val callbacks = ItemCallbacks(
+        onItemClick = onItemClick,
+        onRate = onRate,
+        onLike = onLike,
+        onRemove = onRemove,
+        onEditImages = onEditImages,
+        onToggleSelection = onToggleSelection,
+        onLongPress = { item ->
+            onStartSelection()
+            onToggleSelection(item)
+        },
+        onToggleCover = onToggleCover,
+        onHide = onHideItem,
+    )
+    val header = listHeaderData(state)
+
+    // A mode is a place the user walked into: back leaves it before it leaves the screen.
+    BackHandler(enabled = state.selectionMode || modes.reorderMode) {
+        if (state.selectionMode) onClearSelection() else onToggleReorderMode()
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 CustomListTopBar(
                     title = state.list?.name.orEmpty(),
+                    meta = listMeta(state),
                     onBack = onBack,
-                    onAddItems = onAddItems,
-                    onExport = onExport,
+                    // A smart list stores no rows, so there is nothing to export.
+                    onExport = onExport.takeUnless { state.isSmart },
                     onEdit = onEdit,
+                    // A hidden work is a fact of this list only; the count is the whole remedy.
+                    onUnhideAll = onUnhideAll.takeIf { state.hiddenCount > 0 },
+                    hiddenCount = state.hiddenCount,
+                    scrollBehavior = scrollBehavior,
                 )
             },
+            bottomBar = {
+                if (state.selectionMode) {
+                    SelectionActionBar(
+                        selectedCount = state.selectedCount,
+                        onSelectAll = onSelectAll,
+                        onDelete = onDelete,
+                        onClearSelection = onClearSelection,
+                    )
+                }
+            },
+            floatingActionButton = {
+                // An empty list already offers «إضافة عناصر» in its empty state; a second copy
+                // floating over it is two primary actions for the same job.
+                val ready = !state.missing && !state.loadError && !state.selectionMode &&
+                    !modes.reorderMode && state.items.isNotEmpty() && !state.isSmart
+                if (!searchOpen && ready) {
+                    ExtendedFloatingActionButton(
+                        onClick = onAddItems,
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Filled.PlaylistAdd,
+                                contentDescription = null,
+                            )
+                        },
+                        text = { Text(text = stringResource(R.string.library_add_items_title)) },
+                    )
+                }
+            },
         ) { padding ->
-            ListItems(
-                items = state.items,
-                fields = state.list?.fields ?: ListField.DEFAULT,
+            ListScreenBody(
+                state = state,
+                modes = modes,
+                callbacks = callbacks,
+                header = header,
+                query = query,
+                listState = listState,
+                searchOpen = searchOpen,
+                onQueryChange = { query = it },
+                onOpenSearch = { searchOpen = true },
+                onCloseSearch = {
+                    searchOpen = false
+                    query = ""
+                },
+                onClearSearch = {
+                    query = ""
+                    searchOpen = false
+                },
+                onSortModeChange = onSortModeChange,
+                onTypeFilterChange = onTypeFilterChange,
+                onStartSelection = onStartSelection,
+                onToggleReorderMode = onToggleReorderMode,
                 onMove = onMove,
-                onRemove = onRemove,
-                onItemClick = onItemClick,
-                onSetItemRating = onSetItemRating,
-                onExpand = onExpand,
+                onAddItems = onAddItems,
+                onEnrichMore = onEnrichMore,
+                onRetry = onRetry,
+                onBack = onBack,
                 modifier = Modifier.padding(padding),
             )
         }
 
-        val export = state.export
-        if (export != null) {
-            ExportListDialog(
-                export = export,
-                onDismiss = onExportDismiss,
-                onCopySuccess = onCopySuccess,
+        ListOverlays(
+            state = state,
+            onSavePersonal = onSavePersonal,
+            onRatingDismiss = onRatingDismiss,
+            onExportDismiss = onExportDismiss,
+        )
+    }
+}
+
+/** The rating sheet and the export dialog, which float above the list. */
+@Composable
+private fun ListOverlays(
+    state: CustomListDetailUiState,
+    onSavePersonal: (ListItem, Double?, Boolean, String?) -> Unit,
+    onRatingDismiss: () -> Unit,
+    onExportDismiss: () -> Unit,
+) {
+    state.ratingTarget?.let { target ->
+        ItemRatingSheet(
+            item = target,
+            onDismiss = onRatingDismiss,
+            onSave = { rating, liked, review -> onSavePersonal(target, rating, liked, review) },
+        )
+    }
+
+    val export = state.export
+    if (export != null) {
+        ExportListDialog(
+            export = export,
+            onDismiss = onExportDismiss,
+            webPayload = state.webPayload,
+        )
+    }
+}
+
+/**
+ * The screen below the app bar: the toolbar, the enrichment banner and the list itself.
+ *
+ * The states that are not the list — loading, a failed read, a deleted list — live here too, so
+ * that the screen never mixes a half-drawn list with a message about it.
+ */
+@Suppress("LongParameterList")
+@Composable
+private fun ListScreenBody(
+    state: CustomListDetailUiState,
+    modes: ListModes,
+    callbacks: ItemCallbacks,
+    header: ListHeaderData,
+    query: String,
+    listState: LazyListState,
+    searchOpen: Boolean,
+    onQueryChange: (String) -> Unit,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onClearSearch: () -> Unit,
+    onSortModeChange: (ListSortMode) -> Unit,
+    onTypeFilterChange: (ListTypeFilter) -> Unit,
+    onStartSelection: () -> Unit,
+    onToggleReorderMode: () -> Unit,
+    onMove: (Int, Int) -> Unit,
+    onAddItems: () -> Unit,
+    onEnrichMore: () -> Unit,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        // A selection is a mode: the rows own the taps, and sort/filter/view do not apply to the
+        // picks. The bottom action bar and the count in the app bar are the whole chrome of it.
+        if (state.items.isNotEmpty() && !state.loading && !state.selectionMode) {
+            ListToolbar(
+                state = state,
+                modes = modes,
+                query = query,
+                searchOpen = searchOpen,
+                onQueryChange = onQueryChange,
+                onOpenSearch = onOpenSearch,
+                onCloseSearch = onCloseSearch,
+                onSortModeChange = onSortModeChange,
+                onTypeFilterChange = onTypeFilterChange,
+                onStartSelection = onStartSelection,
+                onToggleReorderMode = onToggleReorderMode,
+            )
+        }
+        if (state.pendingEnrichment > 0) {
+            EnrichmentBanner(pending = state.pendingEnrichment, onContinue = onEnrichMore)
+        }
+        when {
+            state.loadError -> LibraryErrorState(onRetry = onRetry)
+            state.loading -> LibraryLoadingState(label = stringResource(R.string.library_editor_loading))
+            state.missing -> LibraryEmptyState(
+                title = stringResource(R.string.library_list_delete_title),
+                description = null,
+                actionLabel = stringResource(R.string.library_hub_back),
+                onAction = onBack,
+            )
+            else -> ListContent(
+                state = state,
+                modes = modes,
+                callbacks = callbacks,
+                header = header,
+                query = query,
+                listState = listState,
+                onClearSearch = onClearSearch,
+                onMove = onMove,
+                onAddItems = onAddItems,
             )
         }
     }
+}
+
+/**
+ * The list itself, or the reason why it is not there.
+ *
+ * An empty list, a filter that matches nothing and a search that matches nothing are three
+ * different messages: the first one invites adding items, the other two invite changing the
+ * filter or the word.
+ */
+@Suppress("LongParameterList")
+@Composable
+private fun ListContent(
+    state: CustomListDetailUiState,
+    modes: ListModes,
+    callbacks: ItemCallbacks,
+    header: ListHeaderData,
+    query: String,
+    listState: LazyListState,
+    onClearSearch: () -> Unit,
+    onMove: (Int, Int) -> Unit,
+    onAddItems: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val visible = remember(state.items, state.sortMode, state.typeFilter) { state.visibleItems }
+    val filtered = remember(visible, query) { visible.filterByQuery(query) }
+    // Dragging indexes the filtered rows, but the database order is the full list: translate the
+    // visible positions back to their real positions before persisting a move.
+    val moveFiltered: (Int, Int) -> Unit = { from, to ->
+        val source = filtered.getOrNull(from)?.let { row -> state.items.indexOfFirst { it.key == row.key } }
+        val target = filtered.getOrNull(to)?.let { row -> state.items.indexOfFirst { it.key == row.key } }
+        val sourceIndex = source?.takeIf { it >= 0 }
+        val targetIndex = target?.takeIf { it >= 0 }
+        if (sourceIndex != null && targetIndex != null) onMove(sourceIndex, targetIndex)
+    }
+    Column(modifier = modifier.fillMaxSize()) {
+        when {
+            state.items.isEmpty() -> EmptyListBody {
+                ListHeader(data = header)
+                if (state.isSmart) {
+                    // Nothing to add: a smart list fills itself once its rules match something.
+                    LibraryEmptyState(
+                        title = stringResource(R.string.library_smart_empty_title),
+                        description = stringResource(R.string.library_smart_empty_desc),
+                    )
+                } else {
+                    LibraryEmptyState(
+                        title = stringResource(R.string.library_list_empty_title),
+                        description = stringResource(R.string.library_list_empty_desc),
+                        actionLabel = stringResource(R.string.library_list_empty_action),
+                        onAction = onAddItems,
+                    )
+                }
+            }
+
+            visible.isEmpty() -> EmptyListBody {
+                ListHeader(data = header)
+                LibraryEmptyState(
+                    title = stringResource(R.string.library_list_filtered_empty_title),
+                    description = stringResource(R.string.library_list_filtered_empty_desc),
+                )
+            }
+
+            filtered.isEmpty() -> EmptyListBody {
+                ListHeader(data = header)
+                LibraryEmptyState(
+                    title = stringResource(R.string.library_list_empty_search_title),
+                    description = stringResource(R.string.library_list_empty_search_desc),
+                    actionLabel = stringResource(R.string.library_list_search_clear),
+                    onAction = onClearSearch,
+                )
+            }
+
+            else -> ReorderableItemList(
+                items = filtered,
+                modes = modes,
+                callbacks = callbacks,
+                onMove = moveFiltered,
+                listState = listState,
+                header = { ListHeader(data = header) },
+            )
+        }
+    }
+}
+
+/**
+ * The body of an empty list.
+ *
+ * The header above it is tall (a cover, a name, a description and the kinds badge), so a short
+ * screen or a 130% font scale can push the message out of reach. The empty state scrolls with it
+ * instead of being clipped.
+ */
+@Composable
+private fun EmptyListBody(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        content = content,
+    )
+}
+
+/**
+ * The title line under the list's name: how many items it holds, and — for a series list — how many
+ * of them are seasons or episodes, which is the number that actually answers "how much is in here".
+ *
+ * In the selection mode the line counts the picks instead: that is the number the user is acting on.
+ */
+@Composable
+private fun listMeta(state: CustomListDetailUiState): String {
+    if (state.selectionMode) {
+        return stringResource(R.string.library_list_selected_count, state.selectedCount)
+    }
+    val seasons = state.items.count { it.itemType == ListItemType.SEASON }
+    val episodes = state.items.count { it.itemType == ListItemType.EPISODE }
+    return listOfNotNull(
+        itemsCount(state.items.size),
+        if (seasons > 0) seasonsCount(seasons) else null,
+        if (episodes > 0) episodesCount(episodes) else null,
+    ).joinToString(META_SEPARATOR)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CustomListTopBar(
     title: String,
+    meta: String,
     onBack: () -> Unit,
-    onAddItems: () -> Unit,
-    onExport: () -> Unit,
+    onExport: (() -> Unit)?,
     onEdit: () -> Unit,
+    onUnhideAll: (() -> Unit)?,
+    hiddenCount: Int,
+    scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
     TopAppBar(
         modifier = modifier,
-        title = { Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        title = {
+            Column {
+                Text(
+                    text = title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
         navigationIcon = {
             IconButton(onClick = onBack) {
                 Icon(
@@ -107,61 +514,732 @@ private fun CustomListTopBar(
             }
         },
         actions = {
-            IconButton(onClick = onAddItems) {
-                Icon(
-                    imageVector = Icons.Filled.PlaylistAdd,
-                    contentDescription = stringResource(R.string.library_add_items_title),
+            ListActionsMenu(
+                title = title,
+                menuOpen = menuOpen,
+                onOpen = { menuOpen = true },
+                onDismiss = { menuOpen = false },
+                onEdit = onEdit,
+                onExport = onExport,
+                onUnhideAll = onUnhideAll,
+                hiddenCount = hiddenCount,
+            )
+        },
+        scrollBehavior = scrollBehavior,
+    )
+}
+
+/** The list's overflow: rename always, export only where there are stored rows to export. */
+@Composable
+private fun ListActionsMenu(
+    title: String,
+    menuOpen: Boolean,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onExport: (() -> Unit)?,
+    onUnhideAll: (() -> Unit)?,
+    hiddenCount: Int,
+) {
+    Box {
+        IconButton(onClick = onOpen) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = stringResource(R.string.library_list_actions, title),
+            )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = onDismiss) {
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.library_list_rename)) },
+                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    onEdit()
+                },
+            )
+            if (onExport != null) {
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(R.string.library_export)) },
+                    leadingIcon = { Icon(Icons.Filled.IosShare, contentDescription = null) },
+                    onClick = {
+                        onDismiss()
+                        onExport()
+                    },
                 )
             }
-            IconButton(onClick = onExport) {
-                Icon(
-                    imageVector = Icons.Filled.IosShare,
-                    contentDescription = stringResource(R.string.library_export),
+            if (onUnhideAll != null) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(
+                                R.string.library_smart_restore_hidden,
+                                itemsCount(hiddenCount),
+                            ),
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Visibility, contentDescription = null)
+                    },
+                    onClick = {
+                        onDismiss()
+                        onUnhideAll()
+                    },
                 )
             }
-            IconButton(onClick = onEdit) {
-                Icon(
-                    imageVector = Icons.Filled.Edit,
-                    contentDescription = stringResource(R.string.library_list_rename),
+        }
+    }
+}
+
+/**
+ * The content toolbar: one row that holds every view control.
+ *
+ * Search, filter, sort, view and select sit in one bar; reorder is an entry in the sort menu and
+ * replaces the bar with its own instruction while it is active. Two stacked rows of icons made the
+ * eye choose between controls that all act on the same items.
+ */
+@Suppress("LongParameterList")
+@Composable
+private fun ListToolbar(
+    state: CustomListDetailUiState,
+    modes: ListModes,
+    query: String,
+    searchOpen: Boolean,
+    onQueryChange: (String) -> Unit,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onSortModeChange: (ListSortMode) -> Unit,
+    onTypeFilterChange: (ListTypeFilter) -> Unit,
+    onStartSelection: () -> Unit,
+    onToggleReorderMode: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = LibrarySpacing.Screen)
+            .padding(bottom = LibrarySpacing.Item),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+    ) {
+        if (modes.reorderMode) {
+            ReorderBar(
+                hint = stringResource(R.string.library_list_reorder_hint),
+                onDone = onToggleReorderMode,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            if (searchOpen) {
+                SearchField(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    onClose = onCloseSearch,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                IconButton(onClick = onOpenSearch) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.library_list_search_open),
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+            }
+            FilterMenuButton(
+                items = state.items,
+                typeFilter = state.typeFilter,
+                onTypeFilterChange = onTypeFilterChange,
+            )
+            // A smart list's order is the query's own: sorting would rewrite a view the rules
+            // already fix, and there is no row to select or drag.
+            if (!modes.readOnly) {
+                SortMenuButton(
+                    sortMode = state.sortMode,
+                    onSortModeChange = onSortModeChange,
+                    canReorder = modes.reorderEnabled,
+                    onToggleReorder = onToggleReorderMode,
+                )
+                IconButton(onClick = onStartSelection) {
+                    Icon(
+                        imageVector = Icons.Filled.Checklist,
+                        contentDescription = stringResource(R.string.library_list_select_start),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The mode's own bar: the instruction and the way out, and nothing else. */
+@Composable
+private fun ReorderBar(
+    hint: String,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = LibrarySpacing.Section, end = LibrarySpacing.Tight),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 2,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onDone,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text(text = stringResource(R.string.library_list_reorder_stop))
+            }
+        }
+    }
+}
+
+/**
+ * The kind filter as one menu.
+ *
+ * A strip of chips took a whole row for a choice most lists never change, and a list of one kind
+ * showed a filter that could only match everything. The menu appears when the list holds more than
+ * one kind; the icon turns primary while a filter is active.
+ */
+@Composable
+private fun FilterMenuButton(
+    items: List<ListItem>,
+    typeFilter: ListTypeFilter,
+    onTypeFilterChange: (ListTypeFilter) -> Unit,
+) {
+    val available = remember(items) { availableFilters(items) }
+    if (available.size <= 2) return
+    var menuOpen by remember { mutableStateOf(false) }
+    val active = typeFilter != ListTypeFilter.ALL
+    Box {
+        IconButton(onClick = { menuOpen = true }) {
+            Icon(
+                imageVector = Icons.Filled.FilterList,
+                contentDescription = stringResource(R.string.library_list_filter_menu),
+                tint = if (active) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    LocalContentColor.current
+                },
+            )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            available.forEach { filter ->
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(filter.labelRes())) },
+                    leadingIcon = { SortMark(active = filter == typeFilter) },
+                    onClick = {
+                        menuOpen = false
+                        onTypeFilterChange(filter)
+                    },
                 )
             }
+        }
+    }
+}
+
+/**
+ * The sort menu: the user's own order, the name, the date they added the item, their rating and
+ * the year. The active one carries a mark, so the current order is readable without opening it.
+ *
+ * Reorder lives here because it is the one action that only means something under the user's own
+ * order: the entry appears exactly when a drag would not be thrown away by the active sort.
+ */
+@Composable
+private fun SortMenuButton(
+    sortMode: ListSortMode,
+    onSortModeChange: (ListSortMode) -> Unit,
+    canReorder: Boolean,
+    onToggleReorder: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menuOpen = true }) {
+            Icon(
+                imageVector = Icons.Filled.Sort,
+                contentDescription = stringResource(R.string.library_list_sort_menu),
+            )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            ListSortMode.entries.forEach { mode ->
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(mode.labelRes())) },
+                    leadingIcon = { SortMark(active = mode == sortMode) },
+                    onClick = {
+                        menuOpen = false
+                        onSortModeChange(mode)
+                    },
+                )
+            }
+            if (canReorder) {
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(R.string.library_list_reorder_start)) },
+                    leadingIcon = {
+                        Icon(imageVector = Icons.Filled.SwapVert, contentDescription = null)
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onToggleReorder()
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** The check of the active sort; the empty space keeps the labels aligned with it. */
+@Composable
+private fun SortMark(active: Boolean) {
+    if (active) {
+        Icon(
+            imageVector = Icons.Filled.Check,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+        )
+    } else {
+        Spacer(modifier = Modifier.size(24.dp))
+    }
+}
+
+/**
+ * The action bar of the selection mode.
+ *
+ * The deletion is immediate — the snackbar is what brings the items back — so the bar carries no
+ * confirmation dialog.
+ */
+@Composable
+private fun SelectionActionBar(
+    selectedCount: Int,
+    onSelectAll: () -> Unit,
+    onDelete: () -> Unit,
+    onClearSelection: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        // The app draws edge to edge, so the bar keeps itself clear of the navigation bar.
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Item),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        ) {
+            TextButton(
+                onClick = onSelectAll,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text(text = stringResource(R.string.library_list_select_all))
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            TextButton(
+                onClick = onDelete,
+                enabled = selectedCount > 0,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text(
+                    text = stringResource(R.string.library_list_delete_selected, selectedCount),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            TextButton(
+                onClick = onClearSelection,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text(text = stringResource(R.string.library_list_select_exit))
+            }
+        }
+    }
+}
+
+/**
+ * The header's own values.
+ *
+ * The header is drawn in three places — the two views and the empty states — so the values travel
+ * as data rather than as a content slot that two branches would share.
+ */
+private data class ListHeaderData(
+    val name: String,
+    val description: String?,
+    val updatedAt: Long,
+    val cover: String?,
+    val kinds: List<String>,
+    /** A smart list's rules as one line, so the header can say why each work is here. */
+    val rules: String? = null,
+    /** Where a smart list's works come from, above the rules that narrow them. */
+    val source: String? = null,
+)
+
+/**
+ * The header's facts for [state]: the list's own cover, the kinds it holds and, for a smart list,
+ * the rules that put each work in it and where those works come from.
+ */
+@Composable
+private fun listHeaderData(state: CustomListDetailUiState): ListHeaderData {
+    val rules = state.list?.rules
+    return ListHeaderData(
+        name = state.list?.name.orEmpty(),
+        description = state.list?.description,
+        updatedAt = state.list?.updatedAt ?: 0L,
+        cover = state.list?.effectiveCoverPath,
+        kinds = kindLabels(state.items),
+        rules = rules?.let { smartRulesSummary(it) },
+        source = rules?.let {
+            stringResource(
+                if (it.isWideOpen) {
+                    R.string.library_smart_source_wide
+                } else {
+                    R.string.library_smart_source_rules
+                },
+            )
         },
     )
 }
 
+/**
+ * A smart list's rules as one line («لم أشاهدها · 2000–2016 · IMDb ≥ 8»), read from the strings
+ * rather than from the generated name: the name is the user's to edit, the rules are the facts.
+ */
 @Composable
-private fun ListItems(
-    items: List<ListItem>,
-    fields: Set<ListField>,
-    onMove: (Int, Int) -> Unit,
-    onRemove: (ListItem) -> Unit,
-    onItemClick: (ListItem) -> Unit,
-    onSetItemRating: (ListItem, Double?) -> Unit,
-    onExpand: (ListItem) -> Unit,
+private fun smartRulesSummary(rules: SmartListRules): String {
+    val parts = listOfNotNull(
+        smartStatusLabel(rules.status),
+        smartKindLabel(rules.mediaType),
+        smartYearLabel(rules),
+    ) + listOfNotNull(
+        rules.minImdbRating?.let {
+            stringResource(R.string.library_smart_rule_imdb, SmartListRules.ratingText(it))
+        },
+        rules.minUserRating?.let {
+            stringResource(R.string.library_smart_rule_mine, SmartListRules.ratingText(it))
+        },
+    )
+    return parts.ifEmpty { listOf(stringResource(R.string.library_smart_status_any)) }
+        .joinToString(SmartListRules.NAME_SEPARATOR)
+}
+
+@Composable
+private fun smartStatusLabel(status: SmartListStatus): String? = when (status) {
+    SmartListStatus.ANY -> null
+    SmartListStatus.UNWATCHED -> stringResource(R.string.library_smart_status_unwatched)
+    SmartListStatus.WATCHED -> stringResource(R.string.library_smart_status_watched)
+    SmartListStatus.WATCHLIST -> stringResource(R.string.library_smart_status_watchlist)
+    SmartListStatus.LIKED -> stringResource(R.string.library_smart_status_liked)
+}
+
+@Composable
+private fun smartKindLabel(mediaType: String?): String? = when (mediaType) {
+    SmartListRules.MEDIA_TYPE_MOVIE -> stringResource(R.string.library_smart_type_movie)
+    SmartListRules.MEDIA_TYPE_TV -> stringResource(R.string.library_smart_type_tv)
+    else -> null
+}
+
+@Composable
+private fun smartYearLabel(rules: SmartListRules): String? {
+    val years = rules.yearRange ?: return null
+    return when {
+        rules.yearFrom == null -> stringResource(R.string.library_smart_rule_years_to, years.last)
+        rules.yearTo == null -> stringResource(R.string.library_smart_rule_years_from, years.first)
+        years.first == years.last -> years.first.toString()
+        else -> stringResource(R.string.library_smart_rule_years_range, years.first, years.last)
+    }
+}
+
+/**
+ * The list's own header: the cover, the description, the last update and the kinds it holds.
+ *
+ * The name and the counts are not repeated here: the app bar owns them, and drawing them twice
+ * made the same list look like a card inside a screen that already had a title.
+ */
+@Composable
+private fun ListHeader(
+    data: ListHeaderData,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
-        if (items.isEmpty()) {
-            TvStateSection(
-                title = stringResource(R.string.library_list_empty_title),
-                description = stringResource(R.string.library_list_empty_desc),
-            )
-        } else {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = LibrarySpacing.Screen)
+            .padding(bottom = LibrarySpacing.Section),
+        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ListHeaderCover(cover = data.cover, name = data.name)
+        Column(modifier = Modifier.weight(1f)) {
+            val text = data.description?.takeIf { it.isNotBlank() }
+            if (text != null) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = DESCRIPTION_MAX_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val updated = formatDate(data.updatedAt)
+            ListHeaderRules(rules = data.rules, source = data.source)
+            if (updated != null) {
+                Text(
+                    text = stringResource(R.string.library_list_updated_at, updated),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            if (data.kinds.isNotEmpty()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.padding(top = LibrarySpacing.Tight),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.library_list_types_badge,
+                            data.kinds.joinToString(META_SEPARATOR),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A smart list's explanation, under its description: the rules that admit a work, and the source
+ * they are applied to. A plain list draws nothing here.
+ */
+@Composable
+private fun ListHeaderRules(rules: String?, source: String?) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ListHeaderRuleChip(rules = rules)
+        ListHeaderRuleSource(source = source)
+    }
+}
+
+/** The rules themselves, as one chip: the reason each work is in the list. */
+@Composable
+private fun ListHeaderRuleChip(rules: String?) {
+    if (rules != null) {
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.padding(top = LibrarySpacing.Tight),
+        ) {
             Text(
-                text = stringResource(R.string.library_reorder_hint),
+                text = stringResource(R.string.library_smart_rules_line, rules),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-            ReorderableItemList(
-                items = items,
-                fields = fields,
-                onMove = onMove,
-                onRemove = onRemove,
-                onItemClick = onItemClick,
-                onSetItemRating = onSetItemRating,
-                onExpand = onExpand,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
     }
 }
+
+/** Where the works come from, under the rule chip. */
+@Composable
+private fun ListHeaderRuleSource(source: String?) {
+    if (source != null) {
+        Text(
+            text = stringResource(R.string.library_smart_source_line, source),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+/**
+ * The list's own cover: one poster, framed like the tile it came from.
+ *
+ * A folder is the only thing that shows four covers — a list is one poster, and drawing four here
+ * made the same list look like two different things depending on where it was drawn.
+ */
+@Composable
+private fun ListHeaderCover(cover: String?, name: String) {
+    Box(
+        modifier = Modifier
+            .size(HEADER_COVER_SIZE)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        if (cover.isNullOrBlank()) {
+            Icon(
+                imageVector = Icons.Filled.PlaylistAdd,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        } else {
+            ListItemImage(
+                path = cover,
+                contentDescription = name,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        singleLine = true,
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = {
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.library_list_search_close),
+                )
+            }
+        },
+        placeholder = { Text(text = stringResource(R.string.library_list_search_hint)) },
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier.focusRequester(focusRequester),
+    )
+}
+
+/**
+ * Imported lists arrive as keys, so their snapshots are fetched in batches. The banner says how many
+ * are still waiting, shows that work is happening and never blocks the rest of the list.
+ */
+@Composable
+private fun EnrichmentBanner(pending: Int, onContinue: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LibrarySpacing.Screen)
+            .padding(bottom = LibrarySpacing.Item),
+    ) {
+        Column(modifier = Modifier.padding(LibrarySpacing.Section)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            ) {
+                Text(
+                    text = stringResource(R.string.library_enrich_pending, pending),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = onContinue,
+                    modifier = Modifier.heightIn(min = MinTouchTarget),
+                ) {
+                    Text(text = stringResource(R.string.library_enrich_more))
+                }
+            }
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Case- and diacritic-insensitive search over the fields a row actually shows. */
+private fun List<ListItem>.filterByQuery(query: String): List<ListItem> {
+    val needle = query.trim().foldForSearch()
+    if (needle.isEmpty()) return this
+    return filter { item ->
+        item.title.foldForSearch().contains(needle) ||
+            item.subtitle?.foldForSearch()?.contains(needle) == true ||
+            item.workTitle?.foldForSearch()?.contains(needle) == true
+    }
+}
+
+/** The kinds the list actually holds, plus «الكل». */
+private fun availableFilters(items: List<ListItem>): List<ListTypeFilter> {
+    val present = items.map { it.itemType.toFilter() }.toSet()
+    return ListTypeFilter.entries.filter { it == ListTypeFilter.ALL || it in present }
+}
+
+private fun ListItemType.toFilter(): ListTypeFilter = when (this) {
+    ListItemType.MOVIE -> ListTypeFilter.MOVIE
+    ListItemType.TV -> ListTypeFilter.TV
+    ListItemType.SEASON -> ListTypeFilter.SEASON
+    ListItemType.EPISODE -> ListTypeFilter.EPISODE
+    ListItemType.PERSON -> ListTypeFilter.PERSON
+    ListItemType.CHARACTER -> ListTypeFilter.CHARACTER
+}
+
+/** The kinds of the list in words, for the badge under its name. */
+@Composable
+private fun kindLabels(items: List<ListItem>): List<String> =
+    items.map { it.itemType }.distinct().map { it.kindLabel() }
+
+@Composable
+private fun ListItemType.kindLabel(): String = when (this) {
+    ListItemType.MOVIE -> stringResource(R.string.library_list_type_movie)
+    ListItemType.TV -> stringResource(R.string.library_list_type_tv)
+    ListItemType.SEASON -> stringResource(R.string.library_list_type_season)
+    ListItemType.EPISODE -> stringResource(R.string.library_list_type_episode)
+    ListItemType.PERSON -> stringResource(R.string.library_list_type_person)
+    ListItemType.CHARACTER -> stringResource(R.string.library_list_type_character)
+}
+
+private fun ListTypeFilter.labelRes(): Int = when (this) {
+    ListTypeFilter.ALL -> R.string.library_list_type_all
+    ListTypeFilter.MOVIE -> R.string.library_list_type_movie
+    ListTypeFilter.TV -> R.string.library_list_type_tv
+    ListTypeFilter.SEASON -> R.string.library_list_type_season
+    ListTypeFilter.EPISODE -> R.string.library_list_type_episode
+    ListTypeFilter.PERSON -> R.string.library_list_type_person
+    ListTypeFilter.CHARACTER -> R.string.library_list_type_character
+}
+
+private fun ListSortMode.labelRes(): Int = when (this) {
+    ListSortMode.MANUAL -> R.string.library_list_sort_manual
+    ListSortMode.NAME -> R.string.library_list_sort_name
+    ListSortMode.ADDED -> R.string.library_list_sort_added
+    ListSortMode.RATING -> R.string.library_list_sort_rating
+    ListSortMode.YEAR -> R.string.library_list_sort_year
+}
+
+/**
+ * The last update in the device's own locale.
+ *
+ * `java.text` is enough for one line: the platform's formatter already knows the user's date
+ * order, so no extra dependency is needed.
+ */
+private fun formatDate(timestamp: Long): String? {
+    if (timestamp <= 0L) return null
+    val format = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault())
+    return format.format(Date(timestamp))
+}
+
+private const val DESCRIPTION_MAX_LINES = 3
+private const val META_SEPARATOR = " · "
+private val HEADER_COVER_SIZE = 96.dp

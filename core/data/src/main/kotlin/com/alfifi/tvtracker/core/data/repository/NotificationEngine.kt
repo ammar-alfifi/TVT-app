@@ -1,243 +1,361 @@
 package com.alfifi.tvtracker.core.data.repository
 
-import com.alfifi.tvtracker.core.data.mapper.toAppNotification
-import com.alfifi.tvtracker.core.data.mapper.toDiscoverSnapshot
 import com.alfifi.tvtracker.core.data.mapper.toDomain
 import com.alfifi.tvtracker.core.data.mapper.toEntity
-import com.alfifi.tvtracker.core.data.mapper.toSnapshot
+import com.alfifi.tvtracker.core.data.mapper.toShowSnapshot
+import com.alfifi.tvtracker.core.data.notification.AndroidNotificationText
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
-import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
-import com.alfifi.tvtracker.core.database.dao.NotificationStateDao
-import com.alfifi.tvtracker.core.database.dao.SubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.NotificationCheckpointDao
+import com.alfifi.tvtracker.core.database.dao.NotificationInboxDao
+import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
-import com.alfifi.tvtracker.core.database.entity.NotificationStateEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationCheckpointEntity
 import com.alfifi.tvtracker.core.domain.format.AirTimeFormatter
-import com.alfifi.tvtracker.core.domain.model.AppNotification
-import com.alfifi.tvtracker.core.domain.model.DiscoverSnapshot
-import com.alfifi.tvtracker.core.domain.model.NotificationCandidate
-import com.alfifi.tvtracker.core.domain.model.NotificationSettings
-import com.alfifi.tvtracker.core.domain.model.NotificationType
-import com.alfifi.tvtracker.core.domain.model.ShowSnapshot
-import com.alfifi.tvtracker.core.domain.model.SubscriptionCheck
-import com.alfifi.tvtracker.core.domain.notification.DiscoveryNotificationBodies
+import com.alfifi.tvtracker.core.domain.notification.EpisodeRef
+import com.alfifi.tvtracker.core.domain.notification.NotificationDraft
+import com.alfifi.tvtracker.core.domain.notification.NotificationKind
+import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
+import com.alfifi.tvtracker.core.domain.notification.NotificationPriority
 import com.alfifi.tvtracker.core.domain.notification.NotificationRules
+import com.alfifi.tvtracker.core.domain.notification.NotificationScanSummary
+import com.alfifi.tvtracker.core.domain.notification.ShowSnapshot
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import java.time.Clock
 
 /**
- * The personal notification passes (MODIFICATIONS §7): subscriptions (seasons/episodes/countdown),
- * favourite people, the backlog reminder and badge achievements.
- *
- * Split out of the repository so the data flow (reads/writes) and the engine (fetch → rules →
- * persist) stay readable. Every decision itself lives in `NotificationRules`; this class only
- * supplies data, honours the cooldowns and writes the log. Delivery discipline (quiet hours, daily
- * cap) is applied by [NotificationRepositoryImpl] at posting time.
+ * The scan engine. It gathers source data, asks the pure rules for drafts, and writes each draft
+ * once. Nothing here decides whether a row should reach the system tray — delivery is a separate
+ * policy.
  */
-@Suppress("TooManyFunctions") // one pass per notification family plus its fetchers and helpers.
+@Suppress("TooManyFunctions") // one pass per event family, plus the fetchers and checkpoints.
 internal class NotificationEngine(
-    private val userMediaDao: UserMediaDao,
-    private val subscriptionDao: SubscriptionDao,
+    private val inboxDao: NotificationInboxDao,
+    private val subscriptionDao: NotificationSubscriptionDao,
+    private val checkpointDao: NotificationCheckpointDao,
     private val favoritePersonDao: FavoritePersonDao,
-    private val episodeDao: EpisodeDao,
     private val badgeDao: BadgeDao,
-    private val historyDao: NotificationHistoryDao,
-    private val stateDao: NotificationStateDao,
+    private val episodeDao: EpisodeDao,
+    private val userMediaDao: UserMediaDao,
     private val tmdbApi: TmdbApi,
+    private val text: AndroidNotificationText,
     private val clock: Clock,
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Runs every pass once and returns the rows that were newly logged. */
-    suspend fun run(settings: NotificationSettings): List<AppNotification> {
-        val now = clock.millis()
-        val found = buildList {
-            addAll(subscriptions(settings, now))
-            addAll(favoritePeople(settings, now))
-            addAll(backlogReminder(settings, now))
-            addAll(badgeLevel(settings, now))
+    @Suppress("ReturnCount") // disabled / discovery-only exits mirror the two phases.
+    suspend fun scan(preferences: NotificationPreferences): NotificationScanSummary {
+        if (!preferences.enabled) {
+            return NotificationScanSummary(discovered = 0, failed = 0, nextAirAt = null)
         }
-        historyDao.pruneOlderThan(now - HISTORY_MAX_AGE_DAYS * DAY_MILLIS)
-        return found
+        val now = clock.millis()
+        val shows = mutableMapOf<Long, ShowSnapshot?>()
+        var failures = 0
+        var nextAirAt: Long? = null
+
+        val drafts = buildList {
+            val showsResult = checkShows(now, shows)
+            failures += showsResult.failures
+            nextAirAt = showsResult.nextAirAt
+            addAll(showsResult.drafts)
+
+            val people = checkFavoritePeople(now, preferences)
+            failures += people.failures
+            addAll(people.drafts)
+
+            val backlog = checkBacklog(now, preferences, shows)
+            failures += backlog.failures
+            addAll(backlog.drafts)
+
+            addAll(checkBadges(preferences, now))
+            addAll(checkDigest(preferences, now))
+        }
+
+        val accepted = drafts
+            .filter { preferences.isKindEnabled(it.kind) }
+            .filter { it.kind != NotificationKind.UNKNOWN }
+        val discovered = persist(accepted, now)
+        inboxDao.deleteOlderThan(now - RETENTION_MILLIS)
+        return NotificationScanSummary(
+            discovered = discovered,
+            failed = failures,
+            nextAirAt = nextAirAt,
+        )
     }
 
-    /** Seasons, episodes, completions, status changes and countdowns of every subscribed show. */
-    private suspend fun subscriptions(
-        settings: NotificationSettings,
+    private suspend fun checkShows(
         now: Long,
-    ): List<AppNotification> {
+        cache: MutableMap<Long, ShowSnapshot?>,
+    ): SourceResult {
         val rows = subscriptionDao.all().filter { it.mediaType == TV }
-        if (rows.isEmpty()) return emptyList()
+        val drafts = mutableListOf<NotificationDraft>()
+        var failures = 0
+        var nextAirAt: Long? = null
 
-        val candidates = mutableListOf<NotificationCandidate>()
         for (row in rows) {
-            val show = fetchShow(row.mediaId) ?: continue
-            val outcome = NotificationRules.evaluateSubscription(
-                check = SubscriptionCheck(subscription = row.toDomain(), show = show),
+            val show = cache.getOrPut(row.mediaId) { fetchShow(row.mediaId) }
+            if (show == null) {
+                failures++
+                row.nextAirAt?.takeIf { it > now }?.let { nextAirAt = earliest(nextAirAt, it) }
+                continue
+            }
+            val evaluation = NotificationRules.evaluateShow(
+                subscription = row.toDomain(),
+                show = show,
                 now = now,
                 zone = clock.zone,
-                lastStatus = stateValue(statusKey(row.mediaId)),
+                text = text,
             )
-            if (outcome.subscription != row.toDomain()) {
-                subscriptionDao.upsert(outcome.subscription.toEntity(row))
+            subscriptionDao.upsert(evaluation.subscription.toEntity(row))
+            evaluation.subscription.nextAirAt?.takeIf { it > now }?.let {
+                nextAirAt = earliest(nextAirAt, it)
             }
-            outcome.status?.let { rememberState(statusKey(row.mediaId), it, now) }
-            candidates += outcome.candidates.filter { settings.isEnabled(it.type) }
+            drafts += evaluation.drafts
         }
-        return persist(candidates)
+        return SourceResult(drafts, failures, nextAirAt)
     }
 
-    /** New works of favourite people (the web's `checkFavoritePeopleWorks`). */
-    private suspend fun favoritePeople(
-        settings: NotificationSettings,
+    @Suppress("LoopWithTooManyJumpStatements") // a failed person fetch must not block the rest.
+    private suspend fun checkFavoritePeople(
         now: Long,
-    ): List<AppNotification> {
-        val people = if (settings.isEnabled(NotificationType.FAVORITE_PEOPLE)) {
-            favoritePersonDao.all()
-        } else {
-            emptyList()
+        preferences: NotificationPreferences,
+    ): SourceResult {
+        if (!preferences.isKindEnabled(NotificationKind.FAVORITE_WORK)) {
+            return SourceResult(emptyList(), 0, null)
         }
-        return if (people.isEmpty()) {
-            emptyList()
-        } else {
-            val candidates = mutableListOf<NotificationCandidate>()
-            for (person in people) {
-                val works = fetchCredits(person.personId) ?: continue
-                val seen = decodeWorkIds(person.lastCheckedWorkIds)
-                val newWorks = works.filter { it.mediaId !in seen }
-                val updated = (seen.toList() + newWorks.map { it.mediaId })
-                    .takeLast(NotificationRules.MAX_PERSON_WORK_IDS)
-                favoritePersonDao.setCheckedWorks(person.personId, encodeWorkIds(updated))
-                candidates += newWorks
-                    .filter { withinPersonWindow(it, now) }
-                    .map { DiscoveryNotificationBodies.personWork(person.personId, person.name, it) }
+        val drafts = mutableListOf<NotificationDraft>()
+        var failures = 0
+
+        for (person in favoritePersonDao.all()) {
+            val works = runCatching { fetchCredits(person.personId) }.getOrNull()
+            if (works == null) {
+                failures++
+                continue
             }
-            persist(candidates)
+            val seen = decodeIds(person.lastCheckedWorkIds)
+            val fresh = works.filter { it.first !in seen }
+            val updated = (seen + works.map { it.first }).distinct().takeLast(MAX_PERSON_WORK_IDS)
+            favoritePersonDao.setCheckedWorks(person.personId, encodeIds(updated))
+
+            // First sight of a person is a baseline, not a burst of "new work" notifications.
+            if (seen.isEmpty()) continue
+
+            fresh
+                .filter { (_, media) -> withinPersonWindow(media.releaseDate, now) }
+                .take(MAX_NEW_WORKS_PER_PERSON)
+                .forEach { (mediaId, media) ->
+                    drafts += NotificationDraft(
+                        eventKey = "person_work_${person.personId}_$mediaId",
+                        kind = NotificationKind.FAVORITE_WORK,
+                        title = text.title(NotificationKind.FAVORITE_WORK),
+                        body = text.favoriteWork(person.name, media.title),
+                        mediaId = mediaId,
+                        mediaType = media.mediaType,
+                        posterPath = media.posterPath,
+                        priority = NotificationPriority.LOW,
+                    )
+                }
         }
+        return SourceResult(drafts, failures, null)
     }
 
-    /**
-     * "You have unwatched episodes" for the series you watch — at most once a week, opt-in.
-     * Compares the show's last aired episode with the highest episode you marked watched.
-     */
-    private suspend fun backlogReminder(
-        settings: NotificationSettings,
+    @Suppress("LoopWithTooManyJumpStatements", "ReturnCount")
+    private suspend fun checkBacklog(
         now: Long,
-    ): List<AppNotification> {
-        val last = stateValue(KEY_LAST_BACKLOG)?.toLongOrNull()
-        val tooSoon = last != null && now - last < BACKLOG_INTERVAL_MILLIS
-        val active = settings.isEnabled(NotificationType.BACKLOG_REMINDER) && !tooSoon
-        val watched = if (active) episodeDao.observeWatched().first() else emptyList()
-        val watchedShows = if (watched.isEmpty()) {
-            emptySet()
-        } else {
-            userMediaDao.observeWatched(TV).first().map { it.mediaId }.toSet()
+        preferences: NotificationPreferences,
+        cache: MutableMap<Long, ShowSnapshot?>,
+    ): SourceResult {
+        if (!preferences.isKindEnabled(NotificationKind.BACKLOG)) {
+            return SourceResult(emptyList(), 0, null)
         }
-        if (watchedShows.isNotEmpty()) rememberState(KEY_LAST_BACKLOG, now.toString(), now)
+        val last = checkpoint(BACKLOG_CHECKPOINT)?.toLongOrNull()
+        if (last != null && now - last < BACKLOG_INTERVAL_MILLIS) {
+            return SourceResult(emptyList(), 0, null)
+        }
 
-        val candidates = watchedShows.mapNotNull { showId ->
-            val show = fetchShow(showId) ?: return@mapNotNull null
-            val lastAired = show.lastEpisode ?: return@mapNotNull null
-            val maxWatched = watched
-                .filter { it.showId == showId }
+        val watchedEpisodes = episodeDao.observeWatched().first()
+        val watchedShows = userMediaDao.observeWatched(TV).first()
+        val drafts = mutableListOf<NotificationDraft>()
+        var failures = 0
+
+        for (showRow in watchedShows) {
+            val latest = watchedEpisodes
+                .filter { it.showId == showRow.mediaId }
                 .maxWithOrNull(compareBy({ it.season }, { it.episode }))
-                ?: return@mapNotNull null
-            if (isAhead(lastAired.season, lastAired.number, maxWatched.season, maxWatched.episode)) {
-                DiscoveryNotificationBodies.backlogReminder(
-                    mediaId = showId,
-                    title = show.title,
-                    posterPath = show.posterPath,
-                    airedCode = "${lastAired.season}x${lastAired.number}",
-                )
-            } else {
-                null
+                ?: continue
+            val show = cache.getOrPut(showRow.mediaId) { fetchShow(showRow.mediaId) }
+            if (show == null) {
+                failures++
+                continue
             }
+            val aired = show.lastAired ?: continue
+            if (!NotificationRules.isAfter(
+                    season = aired.season,
+                    episode = aired.number,
+                    lastSeason = latest.season,
+                    lastEpisode = latest.episode,
+                )
+            ) {
+                continue
+            }
+            drafts += NotificationDraft(
+                eventKey = "backlog_${showRow.mediaId}_" +
+                    NotificationRules.episodeCode(aired.season, aired.number),
+                kind = NotificationKind.BACKLOG,
+                title = text.title(NotificationKind.BACKLOG),
+                body = text.backlog(show.title.ifBlank { showRow.title }, aired.season, aired.number),
+                mediaId = showRow.mediaId,
+                mediaType = TV,
+                posterPath = show.posterPath ?: showRow.posterPath,
+                priority = NotificationPriority.LOW,
+                episode = EpisodeRef(
+                    id = aired.id,
+                    title = aired.title,
+                    season = aired.season,
+                    number = aired.number,
+                    seasonTotal = show.seasons.firstOrNull { it.number == aired.season }?.episodeCount,
+                ),
+            )
         }
-        return persist(candidates)
+        setCheckpoint(BACKLOG_CHECKPOINT, now.toString(), now)
+        return SourceResult(drafts, failures, null)
     }
 
-    /** True when the show's last aired episode is beyond the highest episode marked watched. */
-    private fun isAhead(
-        lastSeason: Int,
-        lastNumber: Int,
-        watchedSeason: Int,
-        watchedEpisode: Int,
-    ): Boolean = lastSeason > watchedSeason ||
-        (lastSeason == watchedSeason && lastNumber > watchedEpisode)
-
-    /** Badges unlocked since the last run — silent (MODIFICATIONS §7.2). */
-    private suspend fun badgeLevel(
-        settings: NotificationSettings,
+    @Suppress("ReturnCount") // each guard is an early exit from the weekly cadence.
+    private suspend fun checkBadges(
+        preferences: NotificationPreferences,
         now: Long,
-    ): List<AppNotification> {
-        val lastSeen = stateValue(KEY_LAST_BADGE_AT)?.toLongOrNull() ?: 0L
-        val fresh = if (settings.isEnabled(NotificationType.BADGE_LEVEL)) {
-            badgeDao.observeAll().first().filter { it.unlockedAt > lastSeen }
-        } else {
-            emptyList()
+    ): List<NotificationDraft> {
+        val badges = badgeDao.observeAll().first()
+        val highest = badges.maxOfOrNull { it.unlockedAt } ?: return emptyList()
+        val last = checkpoint(BADGES_CHECKPOINT)?.toLongOrNull()
+        if (last == null) {
+            setCheckpoint(BADGES_CHECKPOINT, highest.toString(), now)
+            return emptyList()
         }
-        if (fresh.isEmpty()) return emptyList()
-        rememberState(KEY_LAST_BADGE_AT, fresh.maxOf { it.unlockedAt }.toString(), now)
-        return persist(fresh.map { DiscoveryNotificationBodies.badgeLevel(it.badgeId, it.tier) })
+        val fresh = badges.filter { it.unlockedAt > last }
+        if (fresh.isNotEmpty()) {
+            setCheckpoint(BADGES_CHECKPOINT, fresh.maxOf { it.unlockedAt }.toString(), now)
+        }
+        if (!preferences.isKindEnabled(NotificationKind.ACHIEVEMENT)) return emptyList()
+        return fresh.map { badge ->
+            NotificationDraft(
+                eventKey = "badge_${badge.badgeId}",
+                kind = NotificationKind.ACHIEVEMENT,
+                title = text.title(NotificationKind.ACHIEVEMENT),
+                body = text.achievement(badge.badgeId, badge.tier),
+                priority = NotificationPriority.LOW,
+            )
+        }
     }
 
-    /**
-     * Writes the candidates and returns the ones that made it in. The unique `dedupKey` index plus
-     * `INSERT OR IGNORE` is what makes repeated events impossible — the web's
-     * `history.some(n => n.id === id)` check, enforced by the database instead.
-     */
-    private suspend fun persist(candidates: List<NotificationCandidate>): List<AppNotification> {
-        if (candidates.isEmpty()) return emptyList()
-        val now = clock.millis()
-        val saved = mutableListOf<AppNotification>()
-        for (candidate in candidates) {
-            val row = candidate.toEntity(now)
-            val id = historyDao.insert(row)
-            if (id != INSERT_CONFLICT) saved += row.copy(id = id).toAppNotification()
+    @Suppress("ReturnCount") // cadence + empty-week guards are clearer as early exits.
+    private suspend fun checkDigest(
+        preferences: NotificationPreferences,
+        now: Long,
+    ): List<NotificationDraft> {
+        if (!preferences.isKindEnabled(NotificationKind.WEEKLY_DIGEST)) return emptyList()
+        val last = checkpoint(DIGEST_CHECKPOINT)?.toLongOrNull()
+        if (last == null) {
+            setCheckpoint(DIGEST_CHECKPOINT, now.toString(), now)
+            return emptyList()
         }
-        return saved
+        if (now - last < DIGEST_INTERVAL_MILLIS) return emptyList()
+
+        val episodes = episodeDao.countWatchedSince(last)
+        val movies = userMediaDao.countWatchedMoviesSince(last)
+        setCheckpoint(DIGEST_CHECKPOINT, now.toString(), now)
+        if (episodes + movies == 0) return emptyList()
+
+        return listOf(
+            NotificationDraft(
+                eventKey = "digest_${AirTimeFormatter.dayKey(now, clock.zone)}",
+                kind = NotificationKind.WEEKLY_DIGEST,
+                title = text.title(NotificationKind.WEEKLY_DIGEST),
+                body = text.weeklyDigest(episodes, movies),
+                priority = NotificationPriority.LOW,
+            ),
+        )
     }
 
-    private fun withinPersonWindow(item: DiscoverSnapshot, now: Long): Boolean {
-        val release = AirTimeFormatter.parseAirdate(item.releaseDate, clock.zone) ?: return false
-        return NotificationRules.isWithinPersonWindow((release - now).toDouble() / DAY_MILLIS)
+    private suspend fun persist(drafts: List<NotificationDraft>, now: Long): Int {
+        var inserted = 0
+        for (draft in drafts.distinctBy { it.eventKey }) {
+            if (inboxDao.insert(draft.toEntity(now)) != INSERT_CONFLICT) inserted++
+        }
+        return inserted
     }
 
     private suspend fun fetchShow(showId: Long): ShowSnapshot? =
-        runCatching { tmdbApi.show(showId).toSnapshot() }.getOrNull()
+        runCatching { tmdbApi.show(showId).toShowSnapshot() }.getOrNull()
 
-    private suspend fun fetchCredits(personId: Long): List<DiscoverSnapshot>? = runCatching {
-        val credits = tmdbApi.person(personId).combinedCredits
-        (credits?.cast.orEmpty() + credits?.crew.orEmpty())
+    private suspend fun fetchCredits(personId: Long): List<Pair<Long, PersonWork>>? {
+        val credits = tmdbApi.person(personId).combinedCredits ?: return emptyList()
+        return (credits.cast + credits.crew)
             .distinctBy { it.id }
-            .map { it.toDiscoverSnapshot(TV) }
-    }.getOrNull()
-
-    private suspend fun stateValue(key: String): String? = stateDao.get(key)
-
-    private suspend fun rememberState(key: String, value: String, now: Long) {
-        stateDao.put(NotificationStateEntity(key = key, value = value, updatedAt = now))
+            .mapNotNull { media ->
+                val id = media.id
+                val title = media.title ?: media.name ?: return@mapNotNull null
+                id to PersonWork(
+                    title = title,
+                    mediaType = media.mediaType?.takeIf { it == MOVIE || it == TV } ?: TV,
+                    posterPath = media.posterPath,
+                    releaseDate = media.releaseDate ?: media.firstAirDate,
+                )
+            }
     }
 
-    private fun decodeWorkIds(raw: String): Set<Long> =
+    private fun withinPersonWindow(releaseDate: String?, now: Long): Boolean {
+        val release = AirTimeFormatter.parseAirdate(releaseDate, clock.zone) ?: return false
+        val days = (release - now).toDouble() / DAY_MILLIS
+        return days > PERSON_WINDOW_MIN_DAYS && days < PERSON_WINDOW_MAX_DAYS
+    }
+
+    private suspend fun checkpoint(key: String): String? = checkpointDao.get(key)
+
+    private suspend fun setCheckpoint(key: String, value: String, now: Long) {
+        checkpointDao.put(NotificationCheckpointEntity(key = key, value = value, updatedAt = now))
+    }
+
+    private fun decodeIds(raw: String): Set<Long> =
         runCatching { json.decodeFromString<List<Long>>(raw) }.getOrDefault(emptyList()).toSet()
 
-    private fun encodeWorkIds(ids: List<Long>): String = json.encodeToString(ids)
+    private fun encodeIds(ids: List<Long>): String = json.encodeToString(ids)
 
-    private fun statusKey(showId: Long) = "last_status_$showId"
+    private fun earliest(current: Long?, candidate: Long): Long =
+        current?.let { minOf(it, candidate) } ?: candidate
+
+    private data class PersonWork(
+        val title: String,
+        val mediaType: String,
+        val posterPath: String?,
+        val releaseDate: String?,
+    )
+
+    private data class SourceResult(
+        val drafts: List<NotificationDraft>,
+        val failures: Int,
+        val nextAirAt: Long?,
+    )
 
     private companion object {
         const val TV = "tv"
-        const val HOUR_MILLIS = 3_600_000L
-        const val DAY_MILLIS = 24 * HOUR_MILLIS
-        const val BACKLOG_INTERVAL_MILLIS = 7 * DAY_MILLIS
-        const val HISTORY_MAX_AGE_DAYS = 30
+        const val MOVIE = "movie"
         const val INSERT_CONFLICT = -1L
-        const val KEY_LAST_BACKLOG = "notification_backlog_last_check"
-        const val KEY_LAST_BADGE_AT = "notification_last_badge_at"
+        const val MAX_PERSON_WORK_IDS = 200
+        const val MAX_NEW_WORKS_PER_PERSON = 3
+        const val PERSON_WINDOW_MIN_DAYS = -30.0
+        const val PERSON_WINDOW_MAX_DAYS = 90.0
+        const val DAY_MILLIS = 24 * 60 * 60 * 1000.0
+        const val BACKLOG_INTERVAL_MILLIS = 7 * 24 * 60 * 60 * 1000L
+        const val DIGEST_INTERVAL_MILLIS = 7 * 24 * 60 * 60 * 1000L
+        const val RETENTION_MILLIS = 120 * 24 * 60 * 60 * 1000L
+        const val BACKLOG_CHECKPOINT = "notification.backlog.at"
+        const val BADGES_CHECKPOINT = "notification.badges.at"
+        const val DIGEST_CHECKPOINT = "notification.digest.at"
     }
 }

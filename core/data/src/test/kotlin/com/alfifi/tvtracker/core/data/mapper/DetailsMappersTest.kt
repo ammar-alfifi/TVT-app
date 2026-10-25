@@ -99,7 +99,7 @@ class DetailsMappersTest {
 
         val details = payload.toDomain("movie")
 
-        assertThat(details.videos.map { it.key }).containsExactly("aaa")
+        assertThat(details.videos.map { it.key }).containsExactly("aaa", "ccc")
         assertThat(details.images.map { it.filePath }).containsExactly("/s1.jpg", "/b1.jpg").inOrder()
     }
 

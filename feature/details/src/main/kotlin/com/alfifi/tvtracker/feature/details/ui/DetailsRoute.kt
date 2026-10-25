@@ -2,24 +2,22 @@ package com.alfifi.tvtracker.feature.details.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +50,7 @@ import kotlinx.coroutines.launch
  * wires every personal action (watchlist/like/rating/review + episode progress) to the ViewModel.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongMethod")
 @Composable
 fun DetailsRoute(
     mediaType: String,
@@ -68,10 +67,42 @@ fun DetailsRoute(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
-    var reviewOpen by rememberSaveable { mutableStateOf(false) }
+    var posterOpen by rememberSaveable { mutableStateOf(false) }
+    var shareOpen by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val reviewSavedMessage = stringResource(R.string.details_review_saved)
+    val posterSavedMessage = stringResource(R.string.details_poster_saved)
+    val posterFailedMessage = stringResource(R.string.details_poster_failed)
+    val posterResetMessage = stringResource(R.string.details_poster_reset)
+    val shareCopiedMessage = stringResource(R.string.details_share_copied)
+    val shareFailedMessage = stringResource(R.string.details_share_failed)
+    val seriesCompletedMessage = stringResource(R.string.details_series_completed_message)
+    val seriesUncompletedMessage = stringResource(R.string.details_series_uncompleted_message)
+    val seriesBulkFailedMessage = stringResource(R.string.details_series_bulk_failed)
+
+    LaunchedEffect(viewModel) {
+        viewModel.posterEvents.collect { event ->
+            snackbarHostState.showSnackbar(
+                when (event) {
+                    DetailsViewModel.PosterEvent.Saved -> posterSavedMessage
+                    DetailsViewModel.PosterEvent.Failed -> posterFailedMessage
+                    DetailsViewModel.PosterEvent.Reset -> posterResetMessage
+                },
+            )
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.seriesEvents.collect { event ->
+            snackbarHostState.showSnackbar(
+                when (event) {
+                    DetailsViewModel.SeriesEvent.Completed -> seriesCompletedMessage
+                    DetailsViewModel.SeriesEvent.Uncompleted -> seriesUncompletedMessage
+                    DetailsViewModel.SeriesEvent.Failed -> seriesBulkFailedMessage
+                },
+            )
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         DetailsBody(
@@ -85,17 +116,26 @@ fun DetailsRoute(
             onToggleLike = viewModel::onToggleLike,
             onToggleSubscription = viewModel::onToggleSubscription,
             onSetRating = viewModel::onSetRating,
-            onOpenReview = { reviewOpen = true },
             onAddToList = { state.details?.let { onAddToList(it.toSummary()) } },
             onSelectSeason = viewModel::onSelectSeason,
             onToggleEpisodeWatch = viewModel::onToggleEpisodeWatch,
+            onWatchUntil = viewModel::onWatchUntil,
+            onMarkSeason = viewModel::onMarkSeasonWatched,
+            onUnmarkSeason = viewModel::onUnmarkSeasonWatched,
+            onCompleteSeries = viewModel::onCompleteSeries,
+            onUncompleteSeries = viewModel::onUncompleteSeries,
             onSetEpisodeRating = viewModel::onSetEpisodeRating,
+            onChangePoster = {
+                posterOpen = true
+                viewModel.loadPosterChoices()
+            },
             onRetry = viewModel::onRetry,
         )
         DetailsTopBar(
             title = state.details?.title.orEmpty(),
             collapsedFraction = scrollBehavior.state.collapsedFraction,
             onBack = onBack,
+            onShare = { shareOpen = true },
             scrollBehavior = scrollBehavior,
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -103,16 +143,46 @@ fun DetailsRoute(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
-        if (reviewOpen) {
-            ReviewDialog(
-                initial = state.userState?.review,
-                onDismiss = { reviewOpen = false },
-                onSave = { text ->
-                    reviewOpen = false
-                    viewModel.onSetReview(text)
-                    scope.launch { snackbarHostState.showSnackbar(reviewSavedMessage) }
-                },
-            )
+        if (posterOpen) {
+            state.details?.let { details ->
+                ChangePosterSheet(
+                    details = details,
+                    customPosterUrl = state.customPosterUrl,
+                    posterChoices = state.posterChoices,
+                    choicesLoading = state.posterChoicesLoading,
+                    choicesFailed = state.posterChoicesFailed,
+                    onSelect = { url ->
+                        posterOpen = false
+                        viewModel.onCustomPosterSelected(url)
+                    },
+                    onRetryChoices = viewModel::retryPosterChoices,
+                    onPick = { uri ->
+                        posterOpen = false
+                        viewModel.onCustomPosterPicked(uri)
+                    },
+                    onReset = {
+                        posterOpen = false
+                        viewModel.onClearCustomPoster()
+                    },
+                    onDismiss = { posterOpen = false },
+                )
+            }
+        }
+        if (shareOpen) {
+            state.details?.let { details ->
+                MediaShareDialog(
+                    details = details,
+                    state = state,
+                    onDismiss = { shareOpen = false },
+                    onCopySuccess = {
+                        shareOpen = false
+                        scope.launch { snackbarHostState.showSnackbar(shareCopiedMessage) }
+                    },
+                    onShareFailure = {
+                        scope.launch { snackbarHostState.showSnackbar(shareFailedMessage) }
+                    },
+                )
+            }
         }
     }
 }
@@ -131,11 +201,16 @@ private fun DetailsBody(
     onToggleLike: () -> Unit,
     onToggleSubscription: () -> Unit,
     onSetRating: (Double?) -> Unit,
-    onOpenReview: () -> Unit,
     onAddToList: () -> Unit,
     onSelectSeason: (Int) -> Unit,
     onToggleEpisodeWatch: (EpisodeItem) -> Unit,
+    onWatchUntil: (EpisodeItem) -> Unit,
+    onMarkSeason: (Int, Long) -> Unit,
+    onUnmarkSeason: (Int) -> Unit,
+    onCompleteSeries: (Long) -> Unit,
+    onUncompleteSeries: () -> Unit,
     onSetEpisodeRating: (EpisodeItem, Double?) -> Unit,
+    onChangePoster: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -151,25 +226,36 @@ private fun DetailsBody(
                 modifier = Modifier.align(Alignment.Center),
             )
 
-            else -> DetailsContent(
-                state = state,
-                onMediaClick = onMediaClick,
-                onPersonClick = onPersonClick,
-                onOpenUrl = onOpenUrl,
-                onToggleWatchlist = onToggleWatchlist,
-                onToggleWatchStatus = onToggleWatchStatus,
-                onToggleLike = onToggleLike,
-                onToggleSubscription = onToggleSubscription,
-                onSetRating = onSetRating,
-                onOpenReview = onOpenReview,
-                onAddToList = onAddToList,
-                onSelectSeason = onSelectSeason,
-                onToggleEpisodeWatch = onToggleEpisodeWatch,
-                onSetEpisodeRating = onSetEpisodeRating,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-            )
+            else -> PullToRefreshBox(
+                isRefreshing = state.refreshing,
+                onRefresh = onRetry,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                DetailsContent(
+                    state = state,
+                    onMediaClick = onMediaClick,
+                    onPersonClick = onPersonClick,
+                    onOpenUrl = onOpenUrl,
+                    onToggleWatchlist = onToggleWatchlist,
+                    onToggleWatchStatus = onToggleWatchStatus,
+                    onToggleLike = onToggleLike,
+                    onToggleSubscription = onToggleSubscription,
+                    onSetRating = onSetRating,
+                    onAddToList = onAddToList,
+                    onSelectSeason = onSelectSeason,
+                    onToggleEpisodeWatch = onToggleEpisodeWatch,
+                    onWatchUntil = onWatchUntil,
+                    onMarkSeason = onMarkSeason,
+                    onUnmarkSeason = onUnmarkSeason,
+                    onCompleteSeries = onCompleteSeries,
+                    onUncompleteSeries = onUncompleteSeries,
+                    onSetEpisodeRating = onSetEpisodeRating,
+                    onChangePoster = onChangePoster,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                )
+            }
         }
     }
 }
@@ -180,6 +266,7 @@ private fun DetailsTopBar(
     title: String,
     collapsedFraction: Float,
     onBack: () -> Unit,
+    onShare: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
 ) {
@@ -205,6 +292,14 @@ private fun DetailsTopBar(
                 )
             }
         },
+        actions = {
+            IconButton(onClick = onShare) {
+                Icon(
+                    imageVector = Icons.Filled.Share,
+                    contentDescription = stringResource(R.string.details_share),
+                )
+            }
+        },
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.largeTopAppBarColors(
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = collapsedFraction),
@@ -222,41 +317,4 @@ private fun DetailsLoading(modifier: Modifier = Modifier) {
     CircularProgressIndicator(modifier = modifier.padding(24.dp))
 }
 
-/** Simple review editor (a blank value clears the stored review). */
-@Composable
-fun ReviewDialog(
-    initial: String?,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var text by remember(initial) { mutableStateOf(initial.orEmpty()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = modifier,
-        title = { Text(text = stringResource(R.string.details_review_title)) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                placeholder = { Text(text = stringResource(R.string.details_review_hint)) },
-                minLines = MIN_REVIEW_LINES,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(text) }) {
-                Text(text = stringResource(R.string.details_review_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.details_review_cancel))
-            }
-        },
-    )
-}
-
 private const val COLLAPSE_THRESHOLD = 0.5f
-private const val MIN_REVIEW_LINES = 4

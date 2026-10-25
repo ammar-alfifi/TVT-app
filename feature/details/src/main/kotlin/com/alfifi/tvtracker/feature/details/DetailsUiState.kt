@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.details
 
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
+import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
@@ -32,6 +33,18 @@ data class DetailsUiState(
     val blocked: Boolean = false,
     /** Raw subscription flag, surfaced through [subscribed]. */
     val subscriptionSubscribed: Boolean = false,
+    /** Custom artwork for this title, or null while it uses its TMDB poster. */
+    val customPosterUrl: String? = null,
+    /** TMDB posters offered by the artwork picker. */
+    val posterChoices: List<ImageChoice> = emptyList(),
+    val posterChoicesLoading: Boolean = false,
+    val posterChoicesFailed: Boolean = false,
+    /** A bulk series completion is downloading its seasons and writing their episodes. */
+    val bulkWorking: Boolean = false,
+    val bulkDone: Int = 0,
+    val bulkTotal: Int = 0,
+    /** True while [bulkWorking] is clearing an existing completion instead of creating one. */
+    val bulkUncompleting: Boolean = false,
 ) {
 
     val isSeries: Boolean get() = details?.isSeries == true

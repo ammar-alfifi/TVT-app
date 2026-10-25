@@ -8,9 +8,7 @@
     <string name="details_show_less">عرض أقل</string>
 
     <!-- Stats -->
-    <string name="details_imdb">IMDb</string>
-    <string name="details_imdb_chip">IMDb %1$s</string>
-    <string name="details_imdb_chip_votes">IMDb %1$s · %2$s صوت</string>
+    <string name="details_rating_votes">%1$s صوت</string>
     <string name="details_runtime_minutes">%1$s د</string>
     <string name="details_seasons_count">%1$s مواسم</string>
     <string name="details_episodes_count">%1$s حلقة</string>
@@ -23,18 +21,44 @@
     <string name="details_watchlist_remove">في قائمة المشاهدة</string>
     <string name="details_watched_add">شوهد</string>
     <string name="details_watched_remove">مُشاهد</string>
+    <string name="details_series_finish">أنهِ المسلسل</string>
+    <string name="details_series_done">مكتمل</string>
+    <string name="details_series_complete_title">إنهاء المسلسل</string>
+    <string name="details_series_complete_desc">سيُعلَّم كل موسم وحلقاته كمشاهدة. اختر تاريخ الإكمال، أو تاريخاً سابقاً لتسجيل مسلسل شاهدته من قبل.</string>
+    <string name="details_series_complete_confirm">تعليم الكل</string>
+    <string name="details_series_uncomplete_title">إلغاء إكمال المسلسل؟</string>
+    <string name="details_series_uncomplete_desc">سيُلغى تعليم المسلسل وكل حلقاته، مع الحفاظ على تقييماتك.</string>
+    <string name="details_series_uncomplete_confirm">إلغاء التعليم</string>
+    <string name="details_series_cancel">إلغاء</string>
+    <string name="details_series_completed_message">تم تعليم المسلسل كاملاً.</string>
+    <string name="details_series_uncompleted_message">أُلغي تعليم المسلسل.</string>
+    <string name="details_series_bulk_failed">تعذّر إكمال المسلسل. تحقق من الاتصال وحاول مجدداً.</string>
+    <string name="details_series_bulk_progress">جارٍ تعليم المسلسل… %1$d/%2$d موسم</string>
+    <string name="details_series_bulk_starting">جارٍ تحميل المواسم…</string>
+    <string name="details_series_bulk_uncomplete_progress">جارٍ إلغاء التعليم… %1$d/%2$d حلقة</string>
+    <string name="details_season_mark_all">تعليم الموسم كاملاً</string>
+    <string name="details_season_unmark_all">إلغاء تعليم الموسم</string>
+    <string name="details_season_date_title">تاريخ مشاهدة الموسم</string>
+    <string name="details_season_date_desc">اختر تاريخ مشاهدة هذا الموسم — مفيد أيضاً لتسجيل مواسم شاهدتها من قبل.</string>
+    <string name="details_season_date_confirm">تعليم الموسم</string>
     <string name="details_add_to_list">قائمة</string>
+    <string name="details_change_poster">تغيير الصورة</string>
+    <string name="details_change_poster_hint">ستُستخدم هذه الصورة للعمل في كل التطبيق.</string>
+    <string name="details_poster_from_tmdb">بوسترات TMDB</string>
+    <string name="details_poster_choices_failed">تعذّر تحميل البوسترات من TMDB.</string>
+    <string name="details_poster_choices_retry">إعادة المحاولة</string>
+    <string name="details_poster_choices_empty">لا توجد بوسترات بديلة على TMDB.</string>
+    <string name="details_change_poster_pick">اختيار صورة من الجهاز</string>
+    <string name="details_change_poster_reset">استعادة الصورة الافتراضية</string>
+    <string name="details_change_poster_cancel">إلغاء</string>
+    <string name="details_poster_saved">تم تغيير صورة العمل.</string>
+    <string name="details_poster_failed">تعذّر حفظ الصورة.</string>
+    <string name="details_poster_reset">تمت استعادة الصورة الافتراضية.</string>
     <string name="details_notify_add">تنبيهات</string>
     <string name="details_notify_remove">إلغاء التنبيهات</string>
     <string name="details_like_add">إعجاب</string>
     <string name="details_like_remove">أُعجب</string>
     <string name="details_rate">تقييمي</string>
-    <string name="details_review">مراجعة</string>
-    <string name="details_review_title">مراجعتي</string>
-    <string name="details_review_hint">اكتب رأيك…</string>
-    <string name="details_review_save">حفظ</string>
-    <string name="details_review_cancel">إلغاء</string>
-    <string name="details_review_saved">حُفظت المراجعة.</string>
 
     <!-- Sections -->
     <string name="details_overview">القصة</string>
@@ -70,7 +94,7 @@
     <string name="details_download_denied">يُرفض التنزيل بدون إذن التخزين</string>
     <string name="details_open_youtube">فتح في يوتيوب</string>
     <string name="details_rating_clear">إزالة التقييم</string>
-    <string name="details_rating_value">التقييم: %1$s من 5</string>
+    <string name="details_rating_value">التقييم: %1$s من 10</string>
     <string name="details_rating_none">بدون تقييم</string>
     <string name="details_person_favorite_add">إضافة للمفضلة</string>
     <string name="details_person_favorite_remove">في المفضلة</string>
@@ -86,4 +110,114 @@
     <string name="details_parental_severity_severe">شديد</string>
     <string name="details_blocked_title">محتوى محجوب</string>
     <string name="details_blocked_message">هذا العمل مُعلَّم كمحتوى للبالغين. يمكنك تغيير ذلك من إعدادات المحتوى.</string>
+
+    <!-- Hero / info -->
+    <string name="details_director_credit">إخراج</string>
+    <string name="details_creator_credit">من تأليف</string>
+    <string name="details_share">مشاركة</string>
+    <string name="details_info">معلومات العمل</string>
+    <string name="details_more_actions">إجراءات أخرى</string>
+    <string name="details_view_all">عرض الكل</string>
+    <string name="details_close">إغلاق</string>
+    <string name="details_trailer">الإعلان</string>
+
+    <!-- Ratings sheet -->
+    <string name="details_rating_sheet">التقييمات</string>
+    <string name="details_imdb_rating">تقييم IMDb</string>
+    <string name="details_my_rating">تقييمي</string>
+    <string name="details_fmt_compact_votes">%1$s صوت</string>
+    <string name="details_episode_distribution">توزيع تقييمات الحلقات (IMDb)</string>
+    <string name="details_episodes_rated">%1$s حلقة مُقيَّمة</string>
+    <string name="details_all_seasons">كل المواسم</string>
+    <string name="details_season_with_average">%1$s (متوسط %2$s)</string>
+    <string name="details_no_season_ratings">لا توجد تقييمات لحلقات هذا الموسم بعد.</string>
+    <string name="details_quality_over_time">الجودة عبر المواسم</string>
+    <string name="details_quality_peak">الأعلى: %1$s (%2$s)</string>
+    <string name="details_quality_low">الأدنى: %1$s (%2$s)</string>
+    <string name="details_season_average">الموسم %1$s · %2$s</string>
+    <string name="details_open_ratings">عرض كل التقييمات</string>
+
+    <!-- Details info sheet -->
+    <string name="details_info_director">الإخراج</string>
+    <string name="details_info_premiered">تاريخ العرض</string>
+    <string name="details_info_runtime">المدة</string>
+    <string name="details_info_runtime_episode">مدة الحلقة</string>
+    <string name="details_info_episodes">عدد الحلقات</string>
+    <string name="details_info_network">الشبكة</string>
+    <string name="details_info_creator">المؤلف</string>
+    <string name="details_info_country">الدولة</string>
+    <string name="details_info_language">اللغة</string>
+    <string name="details_info_studio">الاستوديو</string>
+    <string name="details_info_genres">التصنيفات</string>
+    <string name="details_info_links">روابط رسمية</string>
+    <string name="details_info_other_links">روابط أخرى</string>
+    <string name="details_info_homepage">الموقع الرسمي</string>
+    <string name="details_info_facebook">فيسبوك</string>
+    <string name="details_info_instagram">إنستغرام</string>
+    <string name="details_info_twitter">إكس</string>
+    <string name="details_info_imdb">IMDb</string>
+    <string name="details_info_tmdb">TMDB</string>
+    <string name="details_minutes">%1$s دقيقة</string>
+    <string name="details_episode_count_short">%1$s حلقة</string>
+    <string name="details_status_released">صدر</string>
+    <string name="details_status_ended">انتهى</string>
+    <string name="details_status_returning">مستمر</string>
+    <string name="details_status_canceled">ملغى</string>
+    <string name="details_status_in_production">قيد الإنتاج</string>
+    <string name="details_status_planned">مخطَّط</string>
+    <string name="details_status_rumored">مُتداول</string>
+    <string name="details_status_pilot">حلقة تجريبية</string>
+    <string name="details_status_upcoming">قادم</string>
+    <string name="details_status_post_production">ما بعد الإنتاج</string>
+
+    <!-- People -->
+    <string name="details_people">الأشخاص</string>
+    <string name="details_cast_main">البطولة</string>
+    <string name="details_cast_supporting">مساند</string>
+    <string name="details_crew">طاقم العمل</string>
+    <string name="details_search_people">ابحث بالاسم أو الشخصية أو الوظيفة…</string>
+    <string name="details_people_empty">لا نتائج مطابقة.</string>
+
+    <!-- Season work -->
+    <string name="details_season_tab_episodes">الحلقات</string>
+    <string name="details_season_tab_ratings">التقييمات</string>
+    <string name="details_season_tab_info">معلومات</string>
+    <string name="details_season_progress">تقدّم الموسم %1$s</string>
+    <string name="details_season_progress_count">%1$s من %2$s حلقة</string>
+    <string name="details_season_progress_left">متبقٍ %1$s</string>
+    <string name="details_season_not_started">لم يبدأ</string>
+    <string name="details_season_complete">مكتمل</string>
+    <string name="details_season_overview">نظرة عامة</string>
+    <string name="details_season_air_date">تاريخ العرض: %1$s</string>
+    <string name="details_season_episodes_count">%1$s حلقة</string>
+    <string name="details_season_avg_rating">متوسط تقييم الحلقات: %1$s</string>
+    <string name="details_duration_hours">%1$s س %2$s د</string>
+    <string name="details_duration_minutes">%1$s د</string>
+    <string name="details_episode_actions">خيارات الحلقة</string>
+    <string name="details_watch_until_here">شوهدت حتى هنا</string>
+
+    <!-- Media filters -->
+    <string name="details_media_all">الكل</string>
+    <string name="details_media_trailers">إعلانات</string>
+    <string name="details_media_teasers">تشويقات</string>
+    <string name="details_media_clips">مقاطع</string>
+    <string name="details_media_featurettes">كواليس</string>
+    <string name="details_media_images">صور</string>
+
+    <!-- Share -->
+    <string name="details_share_title">مشاركة العمل</string>
+    <string name="details_share_link">رابط</string>
+    <string name="details_share_image">صورة</string>
+    <string name="details_share_copy">نسخ الرابط</string>
+    <string name="details_share_copied">تم نسخ الرابط</string>
+    <string name="details_share_failed">تعذّرت المشاركة</string>
+    <string name="details_share_note">شارك مخطط تقييمات الحلقات.</string>
+    <string name="details_share_note_plain">شارك بطاقة الغلاف مع تقييمك ومراجعتك.</string>
+    <string name="details_share_card_footer">TVTracker</string>
+    <string name="details_share_type_movie">فيلم</string>
+    <string name="details_share_type_series">مسلسل</string>
+    <string name="details_share_watched_badge">شوهد</string>
+    <string name="details_share_chart_rated">%1$s تقييم</string>
+    <string name="details_share_imdb_label">IMDb</string>
+    <string name="details_share_imdb_score">IMDb %1$s</string>
 </resources>

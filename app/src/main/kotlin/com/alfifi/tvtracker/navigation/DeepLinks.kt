@@ -21,6 +21,8 @@ internal fun deepLinkTarget(uri: String?): NavKey? {
             mediaId?.let { Details(mediaType = mediaType, mediaId = it) }
         }
         HOST_PROFILE -> params[PARAM_DATA]?.takeIf { it.isNotBlank() }?.let(::SharedProfile)
+        HOST_LIST -> params[PARAM_DATA]?.takeIf { it.isNotBlank() }?.let(::SharedList)
+        HOST_NOTIFICATIONS -> Notifications
         else -> null
     }
 }
@@ -39,6 +41,8 @@ private const val DEEP_LINK_SCHEME = "tvt"
 private const val HOST_PERSON = "person"
 private const val HOST_DETAILS = "details"
 private const val HOST_PROFILE = "profile"
+private const val HOST_LIST = "list"
+private const val HOST_NOTIFICATIONS = "notifications"
 private const val PARAM_ID = "id"
 private const val PARAM_TYPE = "type"
 private const val PARAM_DATA = "data"

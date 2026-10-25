@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.domain.model.GlobalRankEntry
+import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RankBy
 import com.alfifi.tvtracker.core.domain.repository.RankRepository
 import com.alfifi.tvtracker.core.network.api.DbApi
@@ -31,6 +32,38 @@ class RankRepositoryImpl @Inject constructor(
 
     override suspend fun ranking(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry> =
         cached(by, minImdbVotes) ?: seedRanking() ?: emptyList()
+
+    /**
+     * The app's IMDb universe for one kind, ordered by [by].
+     *
+     * The bundled seed carries the artwork (title, poster, year) *and* the IMDb score of every
+     * title the app knows, so the rows render without a single network call. The order is the IMDb
+     * one: the votes ranking is the seed's own rank order — refined by the live `/top` answer when
+     * the cache holds one — and the rating ranking sorts the same universe by its IMDb score.
+     */
+    override suspend fun works(by: RankBy, kind: MediaKind, limit: Int): List<GlobalRankEntry> {
+        val universe = seedRanking()
+            ?.filter { it.kind == kind.raw && it.tmdbId != null && it.title != null }
+            .orEmpty()
+        if (universe.isEmpty()) return emptyList()
+
+        val ordered = when (by) {
+            RankBy.VOTES -> universe.sortedBy { it.rank }
+            RankBy.RATING -> universe.sortedWith(
+                compareByDescending<GlobalRankEntry> { it.rating ?: 0.0 }
+                    .thenByDescending { it.votes ?: 0 },
+            )
+        }
+        val live = cached(RankBy.VOTES, MIN_IMDB_VOTES)
+            ?.associate { it.imdbId to it.rank }
+            .orEmpty()
+        val refined = if (by == RankBy.VOTES && live.isNotEmpty()) {
+            ordered.sortedBy { live[it.imdbId] ?: UNRANKED }
+        } else {
+            ordered
+        }
+        return refined.take(limit)
+    }
 
     override suspend fun refresh(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry>? {
         val response = runCatching {
@@ -63,6 +96,12 @@ class RankRepositoryImpl @Inject constructor(
         ApiCacheStore.keyFor("rank:top", by.apiValue, "min=$minImdbVotes")
 
     private companion object {
+        /** The IMDb-vote floor the live ranking is cached under. */
+        const val MIN_IMDB_VOTES = 50
+
+        /** Titles the live ranking does not know sort behind every ranked title. */
+        const val UNRANKED = Int.MAX_VALUE
+
         /** The `/top` contract serves at most two hundred ranked rows. */
         const val TOP_LIMIT = 200
 

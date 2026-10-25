@@ -1,16 +1,25 @@
 package com.alfifi.tvtracker.feature.library
 
+import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
+import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListField
+import com.alfifi.tvtracker.core.domain.model.ListFolder
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
+import com.alfifi.tvtracker.core.domain.model.ListSortMode
+import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.SmartListRules
+import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
+import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -22,7 +31,10 @@ internal class FakeLibraryRepository : LibraryRepository {
     val watchlist = MutableStateFlow<List<LibraryEntry>>(emptyList())
     val watched = MutableStateFlow<List<LibraryEntry>>(emptyList())
     val rated = MutableStateFlow<List<LibraryEntry>>(emptyList())
+    val entries = MutableStateFlow<List<LibraryEntry>>(emptyList())
     val episodes = MutableStateFlow<List<WatchedEpisode>>(emptyList())
+    val watchLog = MutableStateFlow<List<WatchLogEntry>>(emptyList())
+    val continueWatching = MutableStateFlow<List<ContinueWatchingShow>>(emptyList())
     val lists = MutableStateFlow<List<CustomList>>(emptyList())
     val listItems = MutableStateFlow<Map<Long, List<ListItem>>>(emptyMap())
     val memberships = MutableStateFlow<Set<Long>>(emptySet())
@@ -32,13 +44,31 @@ internal class FakeLibraryRepository : LibraryRepository {
     val created = mutableListOf<Triple<String, String?, String?>>()
     val updated = mutableListOf<Long>()
     val deleted = mutableListOf<Long>()
-    val duplicated = mutableListOf<Long>()
     val added = mutableListOf<Pair<Long, String>>()
+    val addedItems = mutableListOf<Pair<Long, Pair<ListItemRef, ListItemSnapshot>>>()
     val removed = mutableListOf<Pair<Long, String>>()
     val reordered = mutableListOf<Pair<Long, List<String>>>()
     val exported = mutableListOf<Long>()
     val itemRatings = mutableListOf<Triple<Long, String, Double?>>()
     val fieldUpdates = mutableListOf<Pair<Long, Set<ListField>>>()
+    val folders = MutableStateFlow<List<ListFolder>>(emptyList())
+    val presentations = mutableListOf<Long>()
+    val coverUpdates = mutableListOf<Triple<Long, ListCoverMode, String?>>()
+    val restored = mutableListOf<Pair<Long, List<String>>>()
+    val viewUpdates = mutableListOf<Triple<Long, ListSortMode, ListTypeFilter>>()
+    val movedToFolder = mutableListOf<Pair<Long, Long?>>()
+    val logDates = mutableListOf<Pair<WatchLogEntry, Long>>()
+    val logRemovals = mutableListOf<WatchLogEntry>()
+    val createdFolders = mutableListOf<Pair<String, Long?>>()
+    val smartRulesRequests = mutableListOf<SmartListRules>()
+    val smartItems = MutableStateFlow<List<ListItem>>(emptyList())
+    val createdSmart = mutableListOf<Triple<String, String?, SmartListRules>>()
+    val smartRuleUpdates = mutableListOf<Pair<Long, SmartListRules?>>()
+
+    /** Every hide the screen asked for, as (listId, mediaType, mediaId). */
+    val hidden = mutableListOf<Triple<Long, String, Long>>()
+    var restoreHiddenCalls = 0
+    val hiddenCount = MutableStateFlow(0)
 
     var exportResult: CustomListExport? = null
     private var nextListId = 100L
@@ -52,12 +82,41 @@ internal class FakeLibraryRepository : LibraryRepository {
 
     override fun observeRated(): Flow<List<LibraryEntry>> = rated
 
+    override fun observeAllEntries(): Flow<List<LibraryEntry>> = entries
+
     override fun observeWatchedEpisodes(): Flow<List<WatchedEpisode>> = episodes
+
+    override fun observeWatchLog(): Flow<List<WatchLogEntry>> = watchLog
+
+    override fun observeContinueWatching(): Flow<List<ContinueWatchingShow>> = continueWatching
+
+    override suspend fun setWatchLogDate(entry: WatchLogEntry, watchedAt: Long) {
+        logDates += entry to watchedAt
+    }
+
+    override suspend fun removeWatchLogEntry(entry: WatchLogEntry) {
+        logRemovals += entry
+    }
 
     override fun observeLists(): Flow<List<CustomList>> = lists
 
     override fun observeListItems(listId: Long): Flow<List<ListItem>> =
         listItems.map { items -> items[listId].orEmpty() }
+
+    override fun observeSmartListItems(listId: Long, rules: SmartListRules): Flow<List<ListItem>> {
+        smartRulesRequests += rules
+        return smartItems
+    }
+
+    override fun observeHiddenSmartItems(listId: Long): Flow<Int> = hiddenCount
+
+    override suspend fun hideSmartListItem(listId: Long, mediaType: String, mediaId: Long) {
+        hidden += Triple(listId, mediaType, mediaId)
+    }
+
+    override suspend fun restoreSmartListItems(listId: Long) {
+        restoreHiddenCalls++
+    }
 
     override fun observeListIdsFor(itemKey: String): Flow<Set<Long>> = memberships
 
@@ -75,13 +134,21 @@ internal class FakeLibraryRepository : LibraryRepository {
         updated += id
     }
 
-    override suspend fun deleteList(id: Long) {
-        deleted += id
+    override suspend fun createSmartList(
+        name: String,
+        description: String?,
+        rules: SmartListRules,
+    ): Long {
+        createdSmart += Triple(name, description, rules)
+        return nextListId++
     }
 
-    override suspend fun duplicateList(id: Long): Long? {
-        duplicated += id
-        return nextListId++
+    override suspend fun updateSmartRules(id: Long, rules: SmartListRules?) {
+        smartRuleUpdates += id to rules
+    }
+
+    override suspend fun deleteList(id: Long) {
+        deleted += id
     }
 
     override suspend fun addToList(listId: Long, ref: ListItemRef, snapshot: ListItemSnapshot) {
@@ -97,11 +164,31 @@ internal class FakeLibraryRepository : LibraryRepository {
         items: List<Pair<ListItemRef, ListItemSnapshot>>,
         afterKey: String?,
     ) {
-        items.forEach { (ref, _) -> added += listId to ref.itemKey }
+        items.forEach { (ref, snapshot) ->
+            added += listId to ref.itemKey
+            addedItems += listId to (ref to snapshot)
+        }
     }
 
     override suspend fun removeFromList(listId: Long, itemKey: String) {
         removed += listId to itemKey
+    }
+
+    override suspend fun removeItems(listId: Long, itemKeys: List<String>): List<ListItem> {
+        val current = listItems.value[listId].orEmpty()
+        val taken = current.filter { item -> item.itemKey in itemKeys }
+        listItems.value = listItems.value + (listId to current.filterNot { it.itemKey in itemKeys })
+        removed += itemKeys.map { listId to it }
+        return taken
+    }
+
+    override suspend fun restoreItems(listId: Long, items: List<ListItem>, orderedKeys: List<String>) {
+        restored += listId to orderedKeys
+        val current = listItems.value[listId].orEmpty()
+        val merged = (current + items).distinctBy { it.itemKey }
+        val ordered = orderedKeys.mapNotNull { key -> merged.firstOrNull { it.key == key } }
+        val renumbered = ordered.mapIndexed { index, item -> item.copy(position = index) }
+        listItems.value = listItems.value + (listId to renumbered)
     }
 
     override suspend fun reorderList(listId: Long, orderedKeys: List<String>) {
@@ -113,6 +200,62 @@ internal class FakeLibraryRepository : LibraryRepository {
     }
 
     override suspend fun setItemImage(listId: Long, itemKey: String, path: String?) = Unit
+
+    override suspend fun setItemPersonal(
+        listId: Long,
+        itemKey: String,
+        rating: Double?,
+        isLiked: Boolean,
+        review: String?,
+        watchedDate: Long?,
+        reviewed: Boolean,
+    ) {
+        itemRatings += Triple(listId, itemKey, rating)
+    }
+
+    override suspend fun setItemImages(
+        listId: Long,
+        itemKey: String,
+        primaryPath: String?,
+        primarySource: String?,
+        secondaryPath: String?,
+        secondarySource: String?,
+    ) = Unit
+
+    override fun observeFolders(): Flow<List<ListFolder>> = folders
+
+    override suspend fun updatePresentation(
+        id: Long,
+        viewMode: ListViewMode,
+        contentType: String?,
+        coverMode: ListCoverMode,
+        coverItemKey: String?,
+    ) {
+        presentations += id
+        coverUpdates += Triple(id, coverMode, coverItemKey)
+    }
+
+    override suspend fun updateListView(id: Long, sortMode: ListSortMode, typeFilter: ListTypeFilter) {
+        viewUpdates += Triple(id, sortMode, typeFilter)
+        lists.value = lists.value.map { list ->
+            if (list.id == id) list.copy(sortMode = sortMode, typeFilter = typeFilter) else list
+        }
+    }
+
+    override suspend fun moveListToFolder(listId: Long, folderId: Long?) {
+        movedToFolder += listId to folderId
+    }
+
+    override suspend fun createFolder(name: String, parentId: Long?): Long {
+        createdFolders += name to parentId
+        return 1L
+    }
+
+    override suspend fun renameFolder(id: Long, name: String) = Unit
+
+    override suspend fun moveFolder(id: Long, parentId: Long?) = Unit
+
+    override suspend fun deleteFolder(id: Long) = Unit
 
     override suspend fun existingItemKeys(listId: Long): Set<String> =
         listItems.value[listId].orEmpty().map { it.itemKey }.toSet()
@@ -153,6 +296,9 @@ internal fun libraryItem(
     position: Int,
     mediaType: String = "movie",
     title: String = "Title $mediaId",
+    addedAt: Long = position.toLong(),
+    personalRating: Double? = null,
+    year: Int? = null,
 ) = ListItem(
     itemKey = if (mediaType == "tv") "tv:$mediaId" else "movie:$mediaId",
     itemType = if (mediaType == "tv") {
@@ -165,9 +311,11 @@ internal fun libraryItem(
     workTitle = null,
     imagePath = "/p$mediaId.jpg",
     imageKind = com.alfifi.tvtracker.core.domain.model.ListImageKind.POSTER,
-    personalRating = null,
+    personalRating = personalRating,
     customImagePath = null,
     position = position,
+    addedAt = addedAt,
+    meta = year?.let { com.alfifi.tvtracker.core.domain.model.ListMeta(year = it) },
 )
 
 internal fun customList(
@@ -194,3 +342,31 @@ internal fun mediaSummary(mediaId: Long, mediaType: String = "movie") = MediaSum
     overview = null,
     releaseDate = "2026-01-01",
 )
+
+/** Enrichment double: no network, but the pending counter can be driven by a test. */
+internal class FakeListEnrichmentRepository : ListEnrichmentRepository {
+
+    val pending = MutableStateFlow(0)
+    val enrichedBatches = mutableListOf<Pair<Long, Int>>()
+    var resolved: ((ListItemRef) -> ListItemSnapshot?)? = null
+
+    override suspend fun resolve(ref: ListItemRef) = resolved?.invoke(ref)
+
+    override suspend fun enrichList(listId: Long, limit: Int): Int {
+        enrichedBatches += listId to limit
+        return 0
+    }
+
+    override fun observePendingCount(listId: Long): Flow<Int> = pending
+}
+
+/** Export double: the web payload can be stubbed, the app payload comes from the fake list. */
+internal class FakeWebExportRepository : com.alfifi.tvtracker.core.domain.repository.WebExportRepository {
+
+    var backup: String? = null
+    var listPayload: String? = null
+
+    override suspend fun exportBackup(): String? = backup
+
+    override suspend fun exportList(listId: Long): String? = listPayload
+}

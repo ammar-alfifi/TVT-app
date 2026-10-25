@@ -7,72 +7,171 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.alfifi.tvtracker.core.domain.model.AppNotification
-import com.alfifi.tvtracker.core.domain.model.NotificationPriority
+import com.alfifi.tvtracker.core.domain.notification.InboxNotification
+import com.alfifi.tvtracker.core.domain.notification.NotificationAction
+import com.alfifi.tvtracker.core.domain.notification.NotificationCategory
+import com.alfifi.tvtracker.core.domain.notification.NotificationPriority
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Posts the logged notifications to the system tray, one per history row.
- *
- * The tap target is the same `tvt://details?...&notif_id=` deep link the web uses
- * (`details.html?…&notif_id=`), so the app opens the title **and** marks the row read.
+ * Android delivery of inbox rows. One row = one child notification; two or more rows of the same
+ * category also get a group summary. Tap targets are the same `tvt://details?...&notif_id=` links
+ * the rest of the app understands; rows without a title open the notification centre.
  */
 @Singleton
 class NotificationPoster @Inject constructor(
     @ApplicationContext private val context: Context,
-) {
+) : NotificationTray {
 
-    /** Whether the app may post right now (runtime permission on 33+, user toggle otherwise). */
-    fun canPost(): Boolean =
-        NotificationPermissions.isGranted(context) &&
-            NotificationManagerCompat.from(context).areNotificationsEnabled()
+    fun canPost(): Boolean = NotificationPermissions.isGranted(context)
 
-    /** Posts [notification]; a no-op when posting is not allowed. */
-    @SuppressLint("MissingPermission") // guarded by canPost() above.
-    fun post(notification: AppNotification) {
-        if (!canPost()) return
-        val builder = NotificationCompat.Builder(context, notification.channel.id)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(notification.title)
-            .setContentText(notification.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(notification.body))
-            .setAutoCancel(true)
-            .setGroup(notification.channel.id)
-            .setContentIntent(contentIntent(notification))
-
-        if (notification.priority == NotificationPriority.LOW) {
-            builder.setSilent(true).setPriority(NotificationCompat.PRIORITY_LOW)
-        } else if (notification.priority == NotificationPriority.HIGH) {
-            builder.setPriority(NotificationCompat.PRIORITY_HIGH)
+    /** Posts [items] and returns the ids that were actually handed to the system. */
+    @SuppressLint("MissingPermission") // guarded by canPost().
+    fun publish(items: List<InboxNotification>): List<Long> {
+        if (items.isEmpty() || !canPost()) return emptyList()
+        val manager = NotificationManagerCompat.from(context)
+        val posted = items.filter { item ->
+            runCatching { manager.notify(item.id.toInt(), buildChild(item)) }.isSuccess
         }
-
-        NotificationManagerCompat.from(context).notify(notification.id.toInt(), builder.build())
+        postSummaries(manager, posted)
+        return posted.map { it.id }
     }
 
-    private fun contentIntent(notification: AppNotification): PendingIntent = PendingIntent.getActivity(
-        context,
-        notification.id.toInt(),
-        launchIntent(notification),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
+    override fun cancel(id: Long) {
+        NotificationManagerCompat.from(context).cancel(id.toInt())
+    }
 
-    private fun launchIntent(notification: AppNotification): Intent {
-        val mediaId = notification.mediaId
-        val deepLink = mediaId?.let {
-            val type = notification.mediaType ?: MOVIE
-            "tvt://details?type=$type&id=$it&notif_id=${notification.id}"
+    override fun cancelAll() {
+        NotificationManagerCompat.from(context).cancelAll()
+    }
+
+    @SuppressLint("MissingPermission") // publish() checks permission first.
+    private fun postSummaries(
+        manager: NotificationManagerCompat,
+        posted: List<InboxNotification>,
+    ) {
+        posted.groupBy { it.category }
+            .filterValues { it.size > 1 }
+            .forEach { (category, rows) ->
+                val style = NotificationCompat.InboxStyle()
+                    .setBigContentTitle(context.getString(R.string.notification_summary_title))
+                rows.take(SUMMARY_LINES).forEach { row ->
+                    style.addLine("${row.title} • ${row.body}")
+                }
+                if (rows.size > SUMMARY_LINES) {
+                    style.setSummaryText("+${rows.size - SUMMARY_LINES}")
+                }
+                val summary = NotificationCompat.Builder(context, NotificationChannels.forCategory(category))
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(context.getString(R.string.notification_summary_title))
+                    .setContentText(rows.first().title)
+                    .setStyle(style)
+                    .setGroup(category.raw)
+                    .setGroupSummary(true)
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                    .setContentIntent(inboxIntent())
+                    .setAutoCancel(true)
+                    .setOnlyAlertOnce(true)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .build()
+                manager.notify(summaryId(category), summary)
+            }
+    }
+
+    private fun buildChild(item: InboxNotification): android.app.Notification {
+        val builder = NotificationCompat.Builder(context, NotificationChannels.forCategory(item.category))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(item.title)
+            .setContentText(item.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(item.body))
+            .setAutoCancel(true)
+            .setGroup(item.category.raw)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setWhen(item.createdAt)
+            .setShowWhen(true)
+            .setContentIntent(contentIntent(item))
+
+        when (item.priority) {
+            NotificationPriority.HIGH -> builder.setPriority(NotificationCompat.PRIORITY_HIGH)
+            NotificationPriority.NORMAL -> builder.setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            NotificationPriority.LOW ->
+                builder.setPriority(NotificationCompat.PRIORITY_LOW).setSilent(true)
         }
-        val intent = deepLink?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)) }
-            ?: context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent(Intent.ACTION_MAIN)
-        return intent
+
+        val actions = item.actions()
+        if (NotificationAction.MARK_WATCHED in actions) {
+            builder.addAction(
+                R.drawable.ic_notification,
+                context.getString(R.string.notification_action_watched),
+                actionIntent(item, NotificationActionReceiver.ACTION_MARK_WATCHED, 1),
+            )
+        }
+        if (NotificationAction.SNOOZE in actions) {
+            builder.addAction(
+                R.drawable.ic_notification,
+                context.getString(R.string.notification_action_snooze),
+                actionIntent(item, NotificationActionReceiver.ACTION_SNOOZE, 2),
+            )
+        }
+        return builder.build()
+    }
+
+    private fun contentIntent(item: InboxNotification): PendingIntent {
+        val uri = item.mediaId?.let { mediaId ->
+            "tvt://details?type=${item.mediaType ?: MOVIE}&id=$mediaId&notif_id=${item.id}"
+        } ?: "tvt://notifications?notif_id=${item.id}"
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
             .setPackage(context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(
+            context,
+            requestCode(item.id, SLOT_OPEN),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
+
+    private fun inboxIntent(): PendingIntent {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("tvt://notifications"))
+            .setPackage(context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(
+            context,
+            SUMMARY_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun actionIntent(
+        item: InboxNotification,
+        action: String,
+        slot: Int,
+    ): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java)
+            .setAction(action)
+            .setData(Uri.parse("tvt-notif://${item.id}/$action"))
+            .putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, item.id)
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode(item.id, slot),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun summaryId(category: NotificationCategory): Int = SUMMARY_BASE + category.ordinal
+
+    private fun requestCode(id: Long, slot: Int): Int = ((id % REQUEST_MODULUS).toInt() * 4) + slot
 
     private companion object {
         const val MOVIE = "movie"
+        const val SUMMARY_LINES = 5
+        const val SUMMARY_BASE = 1_500_000
+        const val SUMMARY_REQUEST_CODE = 1_499_999
+        const val REQUEST_MODULUS = 100_000_000L
+        const val SLOT_OPEN = 0
     }
 }

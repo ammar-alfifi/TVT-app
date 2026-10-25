@@ -1,16 +1,15 @@
 package com.alfifi.tvtracker.feature.details
 
 import app.cash.turbine.test
-import com.alfifi.tvtracker.core.domain.model.AppNotification
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.ExternalIds
+import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
+import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.domain.model.NotificationSettings
-import com.alfifi.tvtracker.core.domain.model.NotificationSubscription
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.RatingSource
@@ -18,8 +17,13 @@ import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
+import com.alfifi.tvtracker.core.domain.model.customPosterKey
+import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
+import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
+import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.ImageChoicesRepository
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
@@ -46,8 +50,19 @@ class DetailsViewModelTest {
     private val notifications = FakeNotificationRepository()
     private val ratings = FakeRatingsRepository()
     private val contentFilter = FakeContentFilterSettings()
+    private val customPosters = FakeCustomPosterRepository()
+    private val posterFiles = FakePosterFileStore()
+    private val imageChoices = FakeImageChoicesRepository()
 
-    private fun viewModel() = DetailsViewModel(repository, notifications, ratings, contentFilter)
+    private fun viewModel() = DetailsViewModel(
+        repository,
+        notifications,
+        ratings,
+        contentFilter,
+        customPosters,
+        posterFiles,
+        imageChoices,
+    )
 
     @Test
     fun `loads the cached details and clears loading`() = runTest(testDispatcher) {
@@ -116,6 +131,120 @@ class DetailsViewModelTest {
 
         assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 2, true))
         assertThat(repository.episodeSeasonTotals).containsExactly(SEASON_EPISODE_COUNT)
+        assertThat(repository.rememberedTitles).containsExactly(MEDIA_ID)
+    }
+
+    @Test
+    fun `watched until here marks every earlier episode once`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        val target = EpisodeItem(
+            episodeId = 102,
+            seasonNumber = 1,
+            episodeNumber = 2,
+            name = "Episode 2",
+            overview = null,
+            stillPath = null,
+            airDate = null,
+            runtime = null,
+        )
+        viewModel.onWatchUntil(target)
+
+        assertThat(repository.episodeWatchedCalls)
+            .containsExactly(Triple(1, 1, true), Triple(1, 2, true))
+            .inOrder()
+        assertThat(repository.episodeSeasonTotals).containsExactly(2, 2)
+        assertThat(repository.rememberedTitles).containsExactly(MEDIA_ID)
+    }
+
+    @Test
+    fun `watched until here skips episodes already watched`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.episodeStates.value = listOf(
+            EpisodeWatchState(seasonNumber = 1, episodeNumber = 1, isWatched = true, userRating = null),
+        )
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        val target = EpisodeItem(
+            episodeId = 102,
+            seasonNumber = 1,
+            episodeNumber = 2,
+            name = "Episode 2",
+            overview = null,
+            stillPath = null,
+            airDate = null,
+            runtime = null,
+        )
+        viewModel.onWatchUntil(target)
+
+        assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 2, true))
+    }
+
+    @Test
+    fun `completing a series marks every episode and the title with the chosen date`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.onCompleteSeries(COMPLETION_DATE)
+
+            assertThat(repository.episodeWatchedCalls)
+                .hasSize(SEASON_EPISODE_COUNT * SERIES_SEASON_COUNT)
+            assertThat(repository.episodeWatchedCalls.all { it.third }).isTrue()
+            assertThat(repository.episodeWatchedAtCalls).containsExactly(
+                COMPLETION_DATE,
+                COMPLETION_DATE,
+                COMPLETION_DATE,
+                COMPLETION_DATE,
+            )
+            assertThat(repository.watchedCalls).containsExactly(MEDIA_ID to true)
+            assertThat(repository.watchedAtCalls).containsExactly(COMPLETION_DATE)
+        }
+
+    @Test
+    fun `marking a season writes the chosen date only to unwatched episodes`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            repository.episodeStates.value = listOf(
+                EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+            )
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.onMarkSeasonWatched(1, COMPLETION_DATE)
+
+            assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 2, true))
+            assertThat(repository.episodeWatchedAtCalls).containsExactly(COMPLETION_DATE)
+        }
+
+    @Test
+    fun `marking the final episode completes the series automatically`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails().copy(numberOfEpisodes = 4)
+        repository.episodeStates.value = listOf(
+            EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+            EpisodeWatchState(1, 2, isWatched = true, userRating = null),
+            EpisodeWatchState(2, 1, isWatched = true, userRating = null),
+        )
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+        val last = EpisodeItem(
+            episodeId = 202,
+            seasonNumber = 2,
+            episodeNumber = 2,
+            name = "Finale",
+            overview = null,
+            stillPath = null,
+            airDate = null,
+            runtime = null,
+        )
+
+        viewModel.onToggleEpisodeWatch(last)
+
+        assertThat(repository.watchedCalls).containsExactly(MEDIA_ID to true)
     }
 
     @Test
@@ -178,14 +307,14 @@ class DetailsViewModelTest {
     }
 
     @Test
-    fun `toggles the notification subscription with the season count`() = runTest(testDispatcher) {
+    fun `toggles the notification subscription`() = runTest(testDispatcher) {
         repository.refreshResult = seriesDetails()
         val viewModel = viewModel()
         viewModel.load(MEDIA_TYPE, MEDIA_ID)
 
         viewModel.onToggleSubscription()
 
-        assertThat(notifications.toggles).containsExactly(MEDIA_ID to 2)
+        assertThat(notifications.toggles).containsExactly(MEDIA_ID)
     }
 
     @Test
@@ -199,9 +328,6 @@ class DetailsViewModelTest {
             mediaType = MEDIA_TYPE,
             title = "Title",
             posterPath = null,
-            lastKnownSeason = 1,
-            lastKnownEpisode = "S1E1",
-            lastAnnouncedSeason = 1,
             createdAt = 0L,
         )
 
@@ -258,14 +384,64 @@ class DetailsViewModelTest {
         episodeCount = episodes,
     )
 
+    @Test
+    fun `clearing the custom poster restores the default and deletes the file`() = runTest(testDispatcher) {
+        repository.refreshResult = movieDetails()
+        customPosters.state.value = mapOf(
+            customPosterKey(MEDIA_TYPE, MEDIA_ID) to "file:///old.jpg",
+        )
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+        viewModel.onClearCustomPoster()
+
+        assertThat(customPosters.state.value).doesNotContainKey(customPosterKey(MEDIA_TYPE, MEDIA_ID))
+        assertThat(posterFiles.deleted).contains("file:///old.jpg")
+    }
+
+    @Test
+    fun `selecting a TMDB poster stores it and deletes the previous file`() = runTest(testDispatcher) {
+        repository.refreshResult = movieDetails()
+        customPosters.state.value = mapOf(
+            customPosterKey(MEDIA_TYPE, MEDIA_ID) to "file:///old.jpg",
+        )
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+        viewModel.onCustomPosterSelected(TMDB_POSTER_URL)
+
+        assertThat(customPosters.state.value[customPosterKey(MEDIA_TYPE, MEDIA_ID)])
+            .isEqualTo(TMDB_POSTER_URL)
+        assertThat(posterFiles.deleted).contains("file:///old.jpg")
+    }
+
+    @Test
+    fun `loading poster choices publishes the TMDB posters`() = runTest(testDispatcher) {
+        repository.refreshResult = movieDetails()
+        imageChoices.postersResult = listOf(ImageChoice(TMDB_POSTER_URL, "thumb"))
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+        viewModel.loadPosterChoices()
+
+        assertThat(viewModel.uiState.value.posterChoices).containsExactly(
+            ImageChoice(TMDB_POSTER_URL, "thumb"),
+        )
+        assertThat(viewModel.uiState.value.posterChoicesLoading).isFalse()
+        assertThat(viewModel.uiState.value.posterChoicesFailed).isFalse()
+    }
+
     private companion object {
         const val MEDIA_ID = 1396L
         const val MEDIA_TYPE = "movie"
         const val MEDIA_TYPE_TV = "tv"
+        const val TMDB_POSTER_URL = "https://image.tmdb.org/t/p/w500/poster.jpg"
     }
 }
 
 private const val SEASON_EPISODE_COUNT = 2
+private const val SERIES_SEASON_COUNT = 2
+private const val COMPLETION_DATE = 1_700_000_000_000L
 
 private class FakeDetailsRepository : DetailsRepository {
 
@@ -276,9 +452,11 @@ private class FakeDetailsRepository : DetailsRepository {
     var refreshResult: MediaDetails? = null
     val watchlistCalls = mutableListOf<Pair<Long, Boolean>>()
     val watchedCalls = mutableListOf<Pair<Long, Boolean>>()
+    val watchedAtCalls = mutableListOf<Long?>()
+    val episodeWatchedAtCalls = mutableListOf<Long?>()
     val ratingCalls = mutableListOf<Double?>()
-    val reviewCalls = mutableListOf<String?>()
     val episodeWatchedCalls = mutableListOf<Triple<Int, Int, Boolean>>()
+    val rememberedTitles = mutableListOf<Long>()
     val episodeSeasonTotals = mutableListOf<Int?>()
     val seasonRequests = mutableListOf<Int>()
 
@@ -338,16 +516,17 @@ private class FakeDetailsRepository : DetailsRepository {
 
     override suspend fun setLiked(media: MediaSummary, liked: Boolean) = Unit
 
-    override suspend fun setWatched(media: MediaSummary, watched: Boolean) {
+    override suspend fun setWatched(media: MediaSummary, watched: Boolean, watchedAt: Long?) {
         watchedCalls += media.mediaId to watched
+        watchedAtCalls += watchedAt
     }
 
     override suspend fun setRating(media: MediaSummary, rating: Double?) {
         ratingCalls += rating
     }
 
-    override suspend fun setReview(media: MediaSummary, review: String?) {
-        reviewCalls += review
+    override suspend fun rememberTitle(media: MediaSummary) {
+        rememberedTitles += media.mediaId
     }
 
     override fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>> = episodeStates
@@ -361,9 +540,11 @@ private class FakeDetailsRepository : DetailsRepository {
         title: String?,
         watched: Boolean,
         seasonTotal: Int?,
+        watchedAt: Long?,
     ) {
         episodeWatchedCalls += Triple(seasonNumber, episodeNumber, watched)
         episodeSeasonTotals += seasonTotal
+        episodeWatchedAtCalls += watchedAt
     }
 
     override suspend fun setEpisodeRating(
@@ -387,33 +568,37 @@ private class FakeDetailsRepository : DetailsRepository {
 private class FakeNotificationRepository : NotificationRepository {
 
     val subscription = MutableStateFlow<NotificationSubscription?>(null)
-    val toggles = mutableListOf<Pair<Long, Int?>>()
+    val toggles = mutableListOf<Long>()
 
     override fun observeSubscription(mediaId: Long, mediaType: String): Flow<NotificationSubscription?> =
         subscription
 
-    override suspend fun toggleSubscription(media: MediaSummary, seasonCount: Int?): Boolean {
-        toggles += media.mediaId to seasonCount
+    override suspend fun toggleSubscription(media: MediaSummary): Boolean {
+        toggles += media.mediaId
         return true
     }
 
-    override fun observeHistory(limit: Int): Flow<List<AppNotification>> = unusedNotifications()
-    override fun observeUnreadCount(): Flow<Int> = unusedNotifications()
-    override fun observeSettings(): Flow<NotificationSettings> = unusedNotifications()
-    override fun observeSubscriptions(): Flow<List<NotificationSubscription>> = unusedNotifications()
-    override suspend fun setSubscribed(
-        media: MediaSummary,
-        subscribed: Boolean,
-        seasonCount: Int?,
-    ): Boolean = unusedNotifications()
-    override suspend fun updateSettings(settings: NotificationSettings) = unusedNotifications()
-    override suspend fun checkNow(force: Boolean): List<AppNotification> = unusedNotifications()
+    override fun observeInbox(limit: Int) = unusedNotifications()
+    override fun observeUnreadCount() = unusedNotifications()
+    override fun observePreferences() = unusedNotifications()
+    override fun observeSubscriptions() = unusedNotifications()
+    override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean) =
+        unusedNotifications()
+    override suspend fun updatePreferences(preferences: NotificationPreferences) =
+        unusedNotifications()
+    override suspend fun scan(force: Boolean) = unusedNotifications()
+    override suspend fun pendingForDelivery(since: Long) = unusedNotifications()
+    override suspend fun deliveredSince(since: Long) = unusedNotifications()
+    override suspend fun markDelivered(ids: List<Long>, at: Long) = unusedNotifications()
+    override suspend fun get(id: Long) = unusedNotifications()
     override suspend fun markRead(id: Long) = unusedNotifications()
-    override suspend fun snooze(id: Long, until: Long) = unusedNotifications()
     override suspend fun markAllRead() = unusedNotifications()
+    override suspend fun snooze(id: Long, until: Long) = unusedNotifications()
     override suspend fun delete(id: Long) = unusedNotifications()
-    override suspend fun clearHistory() = unusedNotifications()
-    override suspend fun pruneOlderThan(maxAgeDays: Int) = unusedNotifications()
+    override suspend fun clearInbox() = unusedNotifications()
+    override suspend fun createTestNotification() = unusedNotifications()
+    override suspend fun prune() = unusedNotifications()
+    override fun nowMillis(): Long = unusedNotifications()
 }
 
 private fun unusedNotifications(): Nothing = error("not used by DetailsViewModelTest")
@@ -450,4 +635,50 @@ private class FakeRatingsRepository : RatingsRepository {
         requestedSeasons += season
         return episodeRatingsBySeason[season].orEmpty()
     }
+}
+
+private class FakeCustomPosterRepository : CustomPosterRepository {
+
+    val state = MutableStateFlow<Map<String, String>>(emptyMap())
+    val cleared = mutableListOf<String>()
+
+    override val overrides: Flow<Map<String, String>> = state
+
+    override suspend fun setPoster(mediaType: String, mediaId: Long, url: String): String? {
+        val key = customPosterKey(mediaType, mediaId)
+        val previous = state.value[key]
+        state.value = state.value + (key to url)
+        return previous
+    }
+
+    override suspend fun clearPoster(mediaType: String, mediaId: Long): String? {
+        val key = customPosterKey(mediaType, mediaId)
+        val previous = state.value[key]
+        state.value = state.value - key
+        cleared += key
+        return previous
+    }
+}
+
+private class FakePosterFileStore : PosterFileStore {
+
+    var nextStored: String? = "file:///custom.jpg"
+    val deleted = mutableListOf<String?>()
+
+    override suspend fun store(mediaType: String, mediaId: Long, uri: android.net.Uri): String? =
+        nextStored
+
+    override fun delete(url: String?) {
+        deleted += url
+    }
+}
+
+private class FakeImageChoicesRepository : ImageChoicesRepository {
+
+    var postersResult: List<ImageChoice> = emptyList()
+
+    override suspend fun choices(item: ListItem): List<ImageChoice> = emptyList()
+
+    override suspend fun posters(mediaType: String, mediaId: Long): List<ImageChoice> =
+        postersResult
 }

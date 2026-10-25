@@ -56,6 +56,7 @@ dependencies {
     implementation(projects.core.network)
     implementation(projects.core.ui)
     implementation(projects.feature.browse)
+    implementation(projects.feature.explore)
     implementation(projects.feature.details)
     implementation(projects.feature.library)
     implementation(projects.feature.profile)

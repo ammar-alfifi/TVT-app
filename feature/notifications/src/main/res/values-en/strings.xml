@@ -2,7 +2,6 @@
 <resources>
     <string name="notifications_title">Notifications</string>
     <string name="notifications_check_now">Check now</string>
-    <string name="notifications_checking">Checking…</string>
     <string name="notifications_mark_all_read">Mark all as read</string>
     <string name="notifications_clear">Clear history</string>
     <string name="notifications_clear_title">Clear notification history?</string>
@@ -10,49 +9,69 @@
     <string name="notifications_clear_confirm">Clear</string>
     <string name="notifications_cancel">Cancel</string>
     <string name="notifications_delete">Delete</string>
-    <string name="notifications_unread_dot">Unread</string>
 
     <string name="notifications_filter_all">All</string>
+    <string name="notifications_filter_unread">Unread</string>
     <string name="notifications_filter_episodes">Episodes</string>
-    <string name="notifications_filter_recommendations">Suggestions</string>
+    <string name="notifications_filter_reminders">Reminders</string>
+    <string name="notifications_filter_people">People</string>
+    <string name="notifications_filter_milestones">Milestones</string>
 
     <string name="notifications_empty_all">No notifications yet</string>
-    <string name="notifications_empty_channel">Nothing in this channel</string>
-    <string name="notifications_empty_desc">New seasons, episodes and suggestions will show up here.</string>
+    <string name="notifications_empty_filter">Nothing in this section</string>
+    <string name="notifications_empty_desc">New episodes, seasons and alerts about your shows will show up here.</string>
 
     <string name="notifications_permission_title">System notifications are off</string>
-    <string name="notifications_permission_message">Allow notifications to get new seasons and episodes on your device. This log keeps working either way.</string>
+    <string name="notifications_permission_message">Allow notifications to get updates on your device. The in-app log keeps working either way.</string>
     <string name="notifications_permission_grant">Allow</string>
     <string name="notifications_permission_settings">System settings</string>
 
     <string name="notifications_settings_title">Settings</string>
-    <string name="notifications_settings_enabled">Enable notifications</string>
-    <string name="notifications_settings_enabled_desc">The master switch; turning it off stops every type and the periodic check.</string>
-    <string name="notifications_settings_types">Types</string>
-    <string name="notifications_settings_types_show">Show types (%1$d of %2$d enabled)</string>
-    <string name="notifications_settings_types_hide">Hide types</string>
-    <string name="notifications_settings_interval">Periodic check interval</string>
-    <string name="notifications_settings_interval_value">Every %1$d hours</string>
-    <string name="notifications_settings_interval_hint">Between %1$d and %2$d hours. The system may delay it while idle.</string>
+    <string name="notifications_settings_enabled_desc">The master switch; turning it off stops every type and the periodic scan.</string>
+    <string name="notifications_settings_subscriptions">Following %1$d titles.</string>
+    <string name="notifications_settings_kinds_show">Types (%1$d of %2$d enabled)</string>
+    <string name="notifications_settings_kinds_hide">Hide types</string>
+    <string name="notifications_settings_quiet">Quiet hours</string>
+    <string name="notifications_settings_quiet_desc">No system notifications during this window; the log still records them.</string>
+    <string name="notifications_settings_quiet_window">From %1$s to %2$s</string>
+    <string name="notifications_settings_quiet_start">Start</string>
+    <string name="notifications_settings_quiet_end">End</string>
+    <string name="notifications_settings_daily_limit">Daily limit: %1$d notifications</string>
+    <string name="notifications_settings_scan_interval">Periodic scan: every %1$d hours</string>
+    <string name="notifications_settings_scan_hint">Android may delay the scan in Doze. “Check now” runs immediately.</string>
+    <string name="notifications_settings_test_title">Test notification</string>
+    <string name="notifications_settings_test_desc">Send one now to verify the channel and permission.</string>
+    <string name="notifications_settings_test_action">Send</string>
     <string name="notifications_settings_doze_title">About battery saving</string>
-    <string name="notifications_settings_doze_body">Android defers background work during Doze to save battery, so the periodic check may be late. Use “Check now” for an immediate run — we never ask for a battery-optimisation exemption.</string>
+    <string name="notifications_settings_doze_body">Android defers background work in Doze to save battery, so a periodic scan can be late. We never ask for a battery-optimisation exemption.</string>
 
     <string name="notifications_checked_none">Checked: nothing new.</string>
     <string name="notifications_checked_some">Checked: %1$d new notification(s).</string>
     <string name="notifications_checked_failed">The check could not finish. Check your connection.</string>
+    <string name="notifications_test_posted">Test notification sent.</string>
+    <string name="notifications_test_denied">System notifications are not allowed for this app.</string>
+    <string name="notifications_test_failed">The test notification could not be sent.</string>
 
     <string name="notifications_time_now">now</string>
     <string name="notifications_time_minutes">%1$d min ago</string>
     <string name="notifications_time_hours">%1$d h ago</string>
     <string name="notifications_time_days">%1$d d ago</string>
+    <string name="notifications_group_today">Today</string>
+    <string name="notifications_group_yesterday">Yesterday</string>
+    <string name="notifications_group_week">This week</string>
+    <string name="notifications_group_older">Older</string>
 
-    <string name="notification_type_new_season">New seasons</string>
-    <string name="notification_type_new_episodes">New episodes</string>
-    <string name="notification_type_season_complete">Season completed</string>
-    <string name="notification_type_countdown">Air-time countdown</string>
-    <string name="notification_type_passive_watched">Shows you watched</string>
-    <string name="notification_type_favorite_people">Favourite people works</string>
-    <string name="notification_type_recommendation">Personalised suggestions</string>
-    <string name="notification_type_daily_discovery">Daily discovery</string>
-    <string name="notification_type_unknown">Other</string>
+    <string name="notifications_action_watched">Watched</string>
+    <string name="notifications_action_snooze">Remind me later</string>
+
+    <string name="notification_kind_new_episode">New episode</string>
+    <string name="notification_kind_season_premiere">Season premiere</string>
+    <string name="notification_kind_upcoming">Upcoming episode</string>
+    <string name="notification_kind_announced">Season announced</string>
+    <string name="notification_kind_backlog">Backlog</string>
+    <string name="notification_kind_digest">Weekly recap</string>
+    <string name="notification_kind_favorite_work">Favourite person</string>
+    <string name="notification_kind_achievement">Achievement</string>
+    <string name="notification_kind_test">Test</string>
+    <string name="notification_kind_unknown">Other</string>
 </resources>

@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbReviewsDto
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
@@ -51,6 +52,35 @@ interface TmdbApi {
         @Query("first_air_date_year") airYear: Int? = null,
         @Query("primary_release_date.gte") releaseDateGte: String? = null,
         @Query("first_air_date.gte") firstAirDateGte: String? = null,
+        @Query("vote_count.gte") voteCountGte: Int? = null,
+    ): TmdbPagedResponse
+
+    /** The films in cinemas right now — the honest «أحدث الإصدارات» signal for movies. */
+    @GET("tmdb/movie/now_playing")
+    suspend fun nowPlayingMovies(
+        @Query("language") language: String = "ar",
+        @Query("page") page: Int = 1,
+    ): TmdbPagedResponse
+
+    /** The films about to open — the honest «الأكثر انتظاراً» signal for movies. */
+    @GET("tmdb/movie/upcoming")
+    suspend fun upcomingMovies(
+        @Query("language") language: String = "ar",
+        @Query("page") page: Int = 1,
+    ): TmdbPagedResponse
+
+    /** The series with an episode airing today — «أحدث الإصدارات» for series. */
+    @GET("tmdb/tv/airing_today")
+    suspend fun airingTodaySeries(
+        @Query("language") language: String = "ar",
+        @Query("page") page: Int = 1,
+    ): TmdbPagedResponse
+
+    /** The series currently airing new episodes. */
+    @GET("tmdb/tv/on_the_air")
+    suspend fun onTheAirSeries(
+        @Query("language") language: String = "ar",
+        @Query("page") page: Int = 1,
     ): TmdbPagedResponse
 
     @GET("tmdb/genre/{kind}/list")
@@ -80,6 +110,39 @@ interface TmdbApi {
         @Query("language") language: String = "ar",
         @Query("append_to_response") appendToResponse: String = "combined_credits",
     ): TmdbPersonResponse
+
+    /** A movie's picture pool, used by the list's image picker. */
+    @GET("tmdb/movie/{id}/images")
+    suspend fun movieImages(
+        @Path("id") id: Long,
+        @Query("include_image_language") languages: String = "ar,en,null",
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto
+
+    @GET("tmdb/tv/{id}/images")
+    suspend fun tvImages(
+        @Path("id") id: Long,
+        @Query("include_image_language") languages: String = "ar,en,null",
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto
+
+    @GET("tmdb/tv/{id}/season/{season}/images")
+    suspend fun seasonImages(
+        @Path("id") id: Long,
+        @Path("season") season: Int,
+        @Query("include_image_language") languages: String = "ar,en,null",
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto
+
+    @GET("tmdb/tv/{id}/season/{season}/episode/{episode}/images")
+    suspend fun episodeImages(
+        @Path("id") id: Long,
+        @Path("season") season: Int,
+        @Path("episode") episode: Int,
+        @Query("include_image_language") languages: String = "ar,en,null",
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto
+
+    @GET("tmdb/person/{id}/images")
+    suspend fun personImages(
+        @Path("id") id: Long,
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto
 
     /** TMDB → IMDb id bridge, cached permanently client-side (`external_ids_cache`). */
     @GET("tmdb/{kind}/{id}/external_ids")
@@ -127,6 +190,18 @@ interface TmdbApi {
         @Query("page") page: Int = 1,
     ): TmdbPagedResponse
 
+    /**
+     * Community reviews, requested in English on purpose: TMDB filters reviews by `language`, so
+     * asking in Arabic returns an empty list for almost every title.
+     */
+    @GET("tmdb/{kind}/{id}/reviews")
+    suspend fun reviews(
+        @Path("kind") kind: String,
+        @Path("id") id: Long,
+        @Query("language") language: String = "en",
+        @Query("page") page: Int = 1,
+    ): TmdbReviewsDto
+
     @GET("tmdb/{kind}/{id}/watch/providers")
     suspend fun titleWatchProviders(
         @Path("kind") kind: String,
@@ -135,8 +210,8 @@ interface TmdbApi {
 
     companion object {
         const val DETAILS_APPEND =
-            "external_ids,credits,recommendations,videos,images,networks," +
-                "production_companies,content_ratings,release_dates"
+            "external_ids,credits,recommendations,similar,reviews,videos,images,networks," +
+                "production_companies,production_countries,spoken_languages,content_ratings,release_dates"
         const val IMAGE_LANGUAGES = "ar,en,null"
         const val VIDEO_LANGUAGES = "ar,en,null"
     }

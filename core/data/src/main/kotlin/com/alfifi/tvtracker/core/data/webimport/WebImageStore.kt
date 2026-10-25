@@ -1,0 +1,105 @@
+package com.alfifi.tvtracker.core.data.webimport
+
+import android.content.Context
+import android.net.Uri
+import com.alfifi.tvtracker.core.data.webimport.WebImageStore.StoreResult
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import timber.log.Timber
+
+/**
+ * Keeps the web's posters as real local files, and keeps the web's original value next to them.
+ *
+ * This is the user's own decision (transition plan §10, decision 1): the picture is downloaded so
+ * the app works offline, while the raw `data:` URI / URL stays in the database so the data can
+ * travel back to the web with the user's cloud backup.
+ *
+ * The file name is the SHA-256 of the source, so re-importing the same payload reuses the same file
+ * instead of piling up copies.
+ */
+@Singleton
+class WebImageStore @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+
+    /** The local copy (a `file://` URI the image loader understands) plus what it came from. */
+    data class StoreResult(val localUri: String?, val source: String)
+
+    private val directory: File
+        get() = File(context.filesDir, DIRECTORY).apply { if (!exists()) mkdirs() }
+
+    /** Stores [source]; returns `null` when the bytes could not be obtained. */
+    suspend fun store(source: String): StoreResult? = withContext(Dispatchers.IO) {
+        val trimmed = source.trim()
+        if (trimmed.isEmpty()) return@withContext null
+        runCatching {
+            val bytes = when {
+                trimmed.startsWith(DATA_PREFIX) -> decodeDataUri(trimmed)
+                trimmed.startsWith("http://") || trimmed.startsWith("https://") -> download(trimmed)
+                else -> null
+            } ?: return@withContext null
+            if (bytes.isEmpty() || bytes.size > MAX_BYTES) return@withContext null
+            val file = File(directory, fileName(trimmed, bytes))
+            if (!file.exists()) file.writeBytes(bytes)
+            StoreResult(Uri.fromFile(file).toString(), trimmed)
+        }.onFailure { Timber.w(it, "تعذّر تخزين صورة الويب") }
+            .getOrNull()
+    }
+
+    /** `data:[<mime>][;base64],<payload>` → bytes (the web writes both base64 and URL-encoded). */
+    private fun decodeDataUri(uri: String): ByteArray? {
+        val comma = uri.indexOf(',')
+        if (comma < 0) return null
+        val meta = uri.substring(0, comma)
+        val payload = uri.substring(comma + 1)
+        return if (meta.contains(BASE64_FLAG)) {
+            runCatching { android.util.Base64.decode(payload, android.util.Base64.DEFAULT) }.getOrNull()
+        } else {
+            runCatching { Uri.decode(payload).toByteArray(Charsets.ISO_8859_1) }.getOrNull()
+        }
+    }
+
+    private fun download(url: String): ByteArray? {
+        var connection: HttpURLConnection? = null
+        return runCatching {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+                instanceFollowRedirects = true
+                requestMethod = "GET"
+            }
+            if (connection!!.responseCode !in 200..299) return null
+            connection!!.inputStream.use { stream -> stream.readBytes() }
+        }.onFailure { Timber.w(it, "تعذّر تنزيل صورة") }
+            .getOrNull()
+            .also { connection?.disconnect() }
+    }
+
+    private fun fileName(source: String, bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(source.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val extension = when {
+            bytes.size > 8 && bytes[0] == 0x89.toByte() -> "png"
+            bytes.size > 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> "jpg"
+            bytes.size > 12 && String(bytes, 0, 4) == "RIFF" -> "webp"
+            else -> "jpg"
+        }
+        return "$digest.$extension"
+    }
+
+    private companion object {
+        const val DIRECTORY = "list_images"
+        const val DATA_PREFIX = "data:"
+        const val BASE64_FLAG = ";base64"
+        const val TIMEOUT_MS = 15_000
+        const val MAX_BYTES = 2 * 1024 * 1024
+    }
+}

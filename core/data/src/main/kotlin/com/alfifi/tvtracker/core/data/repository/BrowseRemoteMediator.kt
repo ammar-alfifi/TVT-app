@@ -13,6 +13,8 @@ import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.RankBy
+import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatingValue
@@ -28,12 +30,16 @@ import kotlinx.coroutines.withTimeout
 import retrofit2.HttpException
 import java.io.IOException
 import java.time.Clock
+import java.time.LocalDate
 
 /** Shared paging constants (TMDB serves 20 items per page). */
 internal object BrowsePaging {
     const val PAGE_SIZE = 20
     const val FIRST_PAGE = 1
     const val MONETIZATION_FLATRATE = "flatrate"
+
+    /** The "أحدث الإصدارات" window: titles released inside the last 45 days. */
+    const val RECENT_WINDOW_DAYS = 45L
 
     /** Ceiling for the pre-insert rating resolution; a slower page degrades to the provider order. */
     const val RATING_RESOLVE_TIMEOUT_MILLIS = 15_000L
@@ -76,6 +82,60 @@ internal class BrowseRemoteMediator(
         LoadType.APPEND -> append()
     }
 
+    /**
+     * Writes one page of the local IMDb universe into Room.
+     *
+     * The rows carry the IMDb score and the vote count, so the grid shows the very same numbers
+     * the ranking is built on — and the order is the IMDb one by construction.
+     */
+    private suspend fun loadRankingPage(page: Int, loadType: LoadType): MediatorResult {
+        val universe = rankRepository.works(
+            by = filters.mode.rankByForImdb(),
+            kind = filters.kind,
+            limit = RANKING_LIMIT,
+        )
+        val baseIndex = (page - BrowsePaging.FIRST_PAGE) * BrowsePaging.PAGE_SIZE
+        val items = universe
+            .drop(baseIndex)
+            .take(BrowsePaging.PAGE_SIZE)
+            .mapIndexed { index, entry ->
+                BrowseItemEntity(
+                    label = filters.label,
+                    orderIndex = baseIndex + index,
+                    mediaId = entry.tmdbId ?: 0L,
+                    mediaType = filters.kind.raw,
+                    title = entry.title.orEmpty(),
+                    posterPath = entry.posterPath,
+                    backdropPath = null,
+                    overview = null,
+                    releaseDate = entry.year?.toString(),
+                    imdbRating = entry.rating,
+                    imdbVotes = entry.votes,
+                    ratingSource = RatingSource.IMDB.raw,
+                    isAdult = false,
+                    fetchedAt = clock.millis(),
+                )
+            }
+        val endOfPagination = baseIndex + items.size >= universe.size
+
+        transactionRunner.run {
+            if (loadType == LoadType.REFRESH) {
+                browseDao.clear(filters.label)
+                remoteKeyDao.clear(filters.label)
+            }
+            browseDao.insertAll(items)
+            remoteKeyDao.put(
+                RemoteKeyEntity(
+                    label = filters.label,
+                    nextPage = if (endOfPagination) null else page + 1,
+                    reachedEnd = endOfPagination,
+                    createdAt = clock.millis(),
+                ),
+            )
+        }
+        return MediatorResult.Success(endOfPaginationReached = endOfPagination)
+    }
+
     private suspend fun append(): MediatorResult {
         val key = remoteKeyDao.get(filters.label)
         val next = key?.nextPage
@@ -89,6 +149,12 @@ internal class BrowseRemoteMediator(
 
     @Suppress("TooGenericExceptionCaught") // retrofit + okio surface IOException/HttpException here
     private suspend fun loadPage(page: Int, loadType: LoadType): MediatorResult = try {
+        // The two IMDb rows of the explore feed are the local ranking itself: they are served
+        // from the bundled seed (and the refreshed `/top` answer), never from TMDB — so the
+        // expanded grid lists exactly the titles the row shows, in the IMDb order.
+        if (filters.mode.isImdbRanking()) {
+            return loadRankingPage(page = page, loadType = loadType)
+        }
         val response = fetch(page)
         val baseIndex = (page - BrowsePaging.FIRST_PAGE) * BrowsePaging.PAGE_SIZE
         val now = clock.millis()
@@ -189,6 +255,24 @@ internal class BrowseRemoteMediator(
             MediaKind.SERIES -> tmdbApi.trendingSeries(language = filters.language, page = page)
         }
 
+        // The two windowed feeds of the explore screen: "أحدث الإصدارات" and "الأكثر انتظاراً".
+        // They keep the user's genre/provider filters but drop the flatrate/region restriction —
+        // a title that is still ahead of us is rarely streamable *today*.
+        BrowseMode.RECENT -> windowed(
+            page = page,
+            sortBy = filters.sort.apiValueFor(filters.kind),
+            floor = today().minusDays(BrowsePaging.RECENT_WINDOW_DAYS),
+        )
+
+        BrowseMode.UPCOMING -> windowed(
+            page = page,
+            sortBy = filters.sort.apiValueFor(filters.kind),
+            floor = today(),
+        )
+
+        // The IMDb modes never reach TMDB — they are served from the local universe.
+        BrowseMode.IMDB_VOTED, BrowseMode.IMDB_RATED -> TmdbPagedResponse()
+
         BrowseMode.DISCOVER -> tmdbApi.discover(
             kind = filters.kind.raw,
             language = filters.language,
@@ -203,7 +287,37 @@ internal class BrowseRemoteMediator(
             airYear = filters.year.takeIf { filters.kind == MediaKind.SERIES },
         )
     }
+
+    /** One discover query floored to a date: the recent window or the upcoming one. */
+    private suspend fun windowed(page: Int, sortBy: String, floor: LocalDate): TmdbPagedResponse =
+        tmdbApi.discover(
+            kind = filters.kind.raw,
+            language = filters.language,
+            page = page,
+            sortBy = sortBy,
+            withGenres = filters.includedGenres.joinedOrNull(),
+            withoutGenres = filters.excludedGenres.joinedOrNull(),
+            providers = filters.providerIds.joinedOrNull(),
+            releaseDateGte = floor.toString().takeIf { filters.kind == MediaKind.MOVIE },
+            firstAirDateGte = floor.toString().takeIf { filters.kind == MediaKind.SERIES },
+        )
+
+    /** The current date in the injected clock's zone. */
+    private fun today(): LocalDate = LocalDate.now(clock)
 }
+
+/** The two modes that read the local IMDb universe instead of querying TMDB. */
+private fun BrowseMode.isImdbRanking(): Boolean =
+    this == BrowseMode.IMDB_VOTED || this == BrowseMode.IMDB_RATED
+
+/** The ranking that backs an IMDb mode. */
+private fun BrowseMode.rankByForImdb(): RankBy = when (this) {
+    BrowseMode.IMDB_RATED -> RankBy.RATING
+    else -> RankBy.VOTES
+}
+
+/** How many titles of the local universe the grid may page through. */
+private const val RANKING_LIMIT = 200
 
 private fun Set<Int>.joinedOrNull(): String? =
     takeIf { it.isNotEmpty() }?.sorted()?.joinToString(",")

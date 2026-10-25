@@ -16,6 +16,7 @@ import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.network.api.ImdbParentsGuideApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
+import com.alfifi.tvtracker.core.network.model.TmdbReviewsDto
 import com.alfifi.tvtracker.core.network.model.ImdbParentsGuideResponse
 import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
@@ -182,6 +183,20 @@ class DetailsRepositoryImplTest {
     }
 
     @Test
+    fun `rememberTitle stores metadata without any tracking flag`() = runTest {
+        repository.rememberTitle(
+            summary().copy(mediaType = "tv", title = "Show", posterPath = "/show.jpg"),
+        )
+
+        val stored = userMediaDao.get(MEDIA_ID, "tv")
+        assertThat(stored?.title).isEqualTo("Show")
+        assertThat(stored?.posterPath).isEqualTo("/show.jpg")
+        assertThat(stored?.isWatched).isFalse()
+        assertThat(stored?.isInWatchlist).isFalse()
+        assertThat(stored?.userRating).isNull()
+    }
+
+    @Test
     fun `episode watched toggles are persisted`() = runTest {
         repository.setEpisodeWatched(
             showId = MEDIA_ID,
@@ -192,6 +207,7 @@ class DetailsRepositoryImplTest {
             title = "Episode 3",
             watched = true,
             seasonTotal = 6,
+            watchedAt = null,
         )
 
         val stored = episodeDao.get(MEDIA_ID, 1, 3)
@@ -235,6 +251,13 @@ class DetailsRepositoryImplTest {
 }
 
 private class StubTmdbApi : TmdbApi {
+
+    override suspend fun reviews(
+        kind: String,
+        id: Long,
+        language: String,
+        page: Int,
+    ): TmdbReviewsDto = TmdbReviewsDto()
 
     var details: TmdbDetailsResponse? = null
     var detailsError: Throwable? = null
@@ -290,9 +313,22 @@ private class StubTmdbApi : TmdbApi {
         airYear: Int?,
         releaseDateGte: String?,
         firstAirDateGte: String?,
+    voteCountGte: Int?,
     ): TmdbPagedResponse = TmdbPagedResponse()
 
-    override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
+        override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun airingTodaySeries(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
     override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
@@ -322,6 +358,30 @@ private class StubTmdbApi : TmdbApi {
 
     override suspend fun externalIds(kind: String, id: Long): TmdbExternalIdsDto =
         TmdbExternalIdsDto(imdbId = null)
+    override suspend fun movieImages(id: Long, languages: String): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+    override suspend fun tvImages(id: Long, languages: String): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+    override suspend fun seasonImages(
+        id: Long,
+        season: Int,
+        languages: String,
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+    override suspend fun episodeImages(
+        id: Long,
+        season: Int,
+        episode: Int,
+        languages: String,
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+    override suspend fun personImages(id: Long): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
 }
 
 private class StubImdbRatingApi : ImdbRatingApi {
@@ -458,6 +518,8 @@ private class FakeUserMediaDao : UserMediaDao {
         },
     )
 
+    override suspend fun countWatchedMoviesSince(since: Long): Int = 0
+
     override suspend fun insertReplace(entity: UserMediaEntity) = upsert(entity)
 }
 
@@ -484,6 +546,8 @@ private class FakeEpisodeDao : EpisodeDao {
 
     override suspend fun countWatched(showId: Long): Int =
         rows.values.count { it.showId == showId && it.isWatched }
+
+    override suspend fun countWatchedSince(since: Long): Int = 0
 
     override fun observeWatchedCount(mediaType: String?): Flow<Int> =
         flowOf(rows.values.count { it.isWatched && it.matches(mediaType) })

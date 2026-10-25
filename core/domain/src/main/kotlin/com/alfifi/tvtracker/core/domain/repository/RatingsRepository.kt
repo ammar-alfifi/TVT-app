@@ -12,7 +12,7 @@ import com.alfifi.tvtracker.core.domain.model.RatingValue
  * forever, ratings are read from the published shards, and every result is written back into the
  * snapshot rows (`browse_items`, `user_media`) so the paging/library flows pick it up reactively.
  *
- * Source priority is always IMDb-first (`docs/IMDB_RATINGS_SOURCES.md`): the stats store
+ * Source priority is always IMDb-first: the stats store
  * (`/api/db/v1`), the published `ratings/` folder, Cinemeta, then the live `/api/imdb-rating` proxy.
  * The TMDB score is only ever the distinguished last resort.
  */

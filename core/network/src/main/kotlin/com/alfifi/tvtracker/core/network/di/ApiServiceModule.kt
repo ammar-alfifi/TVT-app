@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.network.api.ImdbParentsGuideApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.ImdbShardApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
+import com.alfifi.tvtracker.core.network.api.TvMazeApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -42,4 +43,8 @@ object ApiServiceModule {
     @Singleton
     fun imdbParentsGuideApi(retrofit: Retrofit): ImdbParentsGuideApi =
         retrofit.create(ImdbParentsGuideApi::class.java)
+
+    @Provides
+    @Singleton
+    fun tvMazeApi(retrofit: Retrofit): TvMazeApi = retrofit.create(TvMazeApi::class.java)
 }

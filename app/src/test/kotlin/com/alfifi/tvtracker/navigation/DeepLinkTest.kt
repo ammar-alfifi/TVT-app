@@ -23,6 +23,18 @@ class DeepLinkTest {
     }
 
     @Test
+    fun `parses a shared web list link`() {
+        assertThat(deepLinkTarget("tvt://list?data=eyJpZCI6ImFiYyJ9"))
+            .isEqualTo(SharedList("eyJpZCI6ImFiYyJ9"))
+    }
+
+    @Test
+    fun `a list link without a payload is ignored`() {
+        assertThat(deepLinkTarget("tvt://list")).isNull()
+        assertThat(deepLinkTarget("tvt://list?data=")).isNull()
+    }
+
+    @Test
     fun `rejects unknown schemes and hosts`() {
         assertThat(deepLinkTarget("https://example.com/details?id=1")).isNull()
         assertThat(deepLinkTarget("tvt://unknown?id=1")).isNull()

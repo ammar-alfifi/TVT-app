@@ -3,6 +3,8 @@ package com.alfifi.tvtracker.feature.library
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
 import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListSortMode
+import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 
 /** State of one custom list screen: its metadata, its ordered items and the pending export. */
 data class CustomListDetailUiState(
@@ -11,4 +13,51 @@ data class CustomListDetailUiState(
     val list: CustomList? = null,
     val items: List<ListItem> = emptyList(),
     val export: CustomListExport? = null,
-)
+    /** The same list in the web's backup shape, for a user who still keeps a web copy. */
+    val webPayload: String? = null,
+    /** Items whose snapshot is still being fetched (imported keys); drives the banner. */
+    val pendingEnrichment: Int = 0,
+    /** The rating sheet's target, or null when closed. */
+    val ratingTarget: ListItem? = null,
+    /** The list row or its items could not be read; offer a retry rather than an empty screen. */
+    val loadError: Boolean = false,
+    /** The items the user picked in the selection mode. */
+    val selectedKeys: Set<String> = emptySet(),
+    /** True while the screen is in the multi-select mode. */
+    val selectionMode: Boolean = false,
+    /** True while the rows are in the explicit reorder mode (drag handles shown). */
+    val reorderMode: Boolean = false,
+    /** A removal the user can still undo; null when there is nothing to undo. */
+    val pendingUndo: PendingUndo? = null,
+    /** Works the user hid from this smart list; 0 for a plain list, which hides nothing. */
+    val hiddenCount: Int = 0,
+) {
+    /** The list row is missing after loading finished — it was deleted elsewhere. */
+    val missing: Boolean get() = !loading && list == null && !loadError
+
+    /** How the list's items are ordered. */
+    val sortMode: ListSortMode get() = list?.sortMode ?: ListSortMode.MANUAL
+
+    /** True when the list computes its items from rules, so the rows cannot be edited by hand. */
+    val isSmart: Boolean get() = list?.isSmart == true
+
+    /** Which kind of item the list shows. */
+    val typeFilter: ListTypeFilter get() = list?.typeFilter ?: ListTypeFilter.ALL
+
+    /** How many items are picked. */
+    val selectedCount: Int get() = selectedKeys.size
+
+    /** True when the list is not in the user's own order, so dragging would be meaningless. */
+    val isManualOrder: Boolean get() = sortMode == ListSortMode.MANUAL
+
+    /** The items the screen shows: the list's own filter and order applied to its rows. */
+    val visibleItems: List<ListItem> get() = items.applyListView(sortMode, typeFilter)
+}
+
+/**
+ * A removal the user can still undo.
+ *
+ * The id changes with every removal, so the screen can tell two removals apart and show one
+ * snackbar per removal instead of stacking them.
+ */
+data class PendingUndo(val id: Long, val count: Int)

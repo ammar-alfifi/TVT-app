@@ -1,0 +1,543 @@
+package com.alfifi.tvtracker.core.data.webimport
+
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.parseListItemKey
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+/**
+ * A list as the web stored it (`customTabs[]` + `customTabItems_<id>`).
+ *
+ * [sourceId] is the web UUID — the identity that makes a re-import idempotent. An entry written
+ * before the web introduced UUIDs keeps its position instead (`legacy-<index>`), matching the same
+ * migration the web performs on itself.
+ */
+internal data class WebListRecord(
+    val sourceId: String,
+    val name: String,
+    val viewType: String,
+    val contentType: String?,
+    val details: JsonObject?,
+    val itemKeys: List<String>,
+    val parentSourceId: String?,
+    val createdAt: Long,
+)
+
+/** A web folder (`customTabs[]` entry with `type = 'folder'`). */
+internal data class WebFolderRecord(
+    val sourceId: String,
+    val name: String,
+    val parentSourceId: String?,
+    val createdAt: Long,
+)
+
+/** The web's `personalRating_*` object: `{ rating, reviewed, liked, review, watchedDate }`. */
+internal data class WebPersonalRecord(
+    val rating: Double?,
+    val liked: Boolean,
+    val review: String?,
+    val reviewed: Boolean,
+    val watchedDate: Long?,
+)
+
+/**
+ * The web's **flat** per-title personal state — `rating_tv_1396`, `like_1396`, `review_tv_1396`,
+ * `watched_tv_1396`, `watched_date_tv_1396`, `watch_date_1396`.
+ *
+ * This is a second store, not a duplicate of [WebPersonalRecord]: the lists view writes
+ * `personalRating_*` (`js/list.js` `savePersonalData`), while the details pages write these flat
+ * keys. A title the user rated from its details page therefore has no `personalRating_*` at all,
+ * which is why reading only one of the two stores silently drops most of a real library.
+ */
+internal data class WebTitlePersonal(
+    val rating: Double? = null,
+    val liked: Boolean = false,
+    val review: String? = null,
+    val watched: Boolean = false,
+    /** The web's `'yyyy-MM-dd'` text; [WebDates] turns it into millis on the way out. */
+    val watchedDate: String? = null,
+) {
+    /**
+     * True when the row records a decision. The web also writes `rating=0, liked=false,
+     * watched=false` for titles that were merely opened, and importing those would fill the
+     * library with empty rows that no screen asked for.
+     */
+    val hasSignal: Boolean
+        get() = rating != null || liked || review != null || watched || watchedDate != null
+}
+
+/** One entry of the web's `favorite_people` array. */
+internal data class WebFavoritePerson(
+    val personId: Long,
+    val name: String,
+    val profilePath: String?,
+    /** The web's `last_checked_work_ids`, kept verbatim as the JSON array it already is. */
+    val lastCheckedWorkIds: String,
+)
+
+/** One entry of the web's `notification_subscriptions` map (`tv_76479` → its state). */
+internal data class WebSubscription(
+    val mediaId: Long,
+    val mediaType: String,
+    val title: String,
+    val posterPath: String?,
+    val lastKnownSeason: Int?,
+    /** An episode **code** (`S5E8`), exactly as the web stores it — not a count. */
+    val lastKnownEpisode: String?,
+    val lastAnnouncedSeason: Int?,
+    val notifyNewSeason: Boolean,
+    val notifyNewEpisodes: Boolean,
+    /** The web's `subscribed_at`, an ISO timestamp; null when it never carried one. */
+    val subscribedAt: String?,
+)
+
+/** Everything one payload carries, before any of it is written. */
+internal data class WebBackup(
+    val lists: List<WebListRecord>,
+    val folders: List<WebFolderRecord>,
+    /** `<listSourceId>|<itemKey>` → the list-scoped personal state. */
+    val listPersonal: Map<String, WebPersonalRecord>,
+    /** `<itemKey>` → the web's global fallback personal state. */
+    val globalPersonal: Map<String, WebPersonalRecord>,
+    /** Poster values keyed exactly as the web stored them. */
+    val images: Map<String, String>,
+    /** `<itemKey>` → the state the details pages wrote for that title. */
+    val titlePersonal: Map<String, WebTitlePersonal>,
+    val favoritePeople: List<WebFavoritePerson>,
+    val subscriptions: List<WebSubscription>,
+    val ratingScale: Int,
+    val warnings: List<String>,
+) {
+    val itemCount: Int get() = lists.sumOf { it.itemKeys.size }
+
+    fun personalFor(listSourceId: String, itemKey: String): WebPersonalRecord? =
+        listPersonal["$listSourceId|$itemKey"] ?: globalPersonal[itemKey]
+
+    fun primaryImage(listSourceId: String, itemKey: String): String? =
+        WebImageKeys.primary(images, listSourceId, itemKey)
+
+    fun secondaryImage(listSourceId: String, itemKey: String): String? =
+        WebImageKeys.secondary(images, listSourceId, itemKey)
+}
+
+/**
+ * The web's poster-key precedence, copied from `lists-manager.js` (`getCustomPosterForId` /
+ * the secondary-poster branch): a list-scoped poster wins, then the shared-link key, then the
+ * per-kind key. Missing keys simply return `null` — an item without a poster is normal.
+ */
+internal object WebImageKeys {
+
+    private const val LIST_POSTER = "listPoster_"
+    private const val LIST_POSTER_SHARED = "listPoster_shared_"
+    private const val LIST_SECONDARY = "listSecondaryPoster_"
+    private const val LIST_SECONDARY_SHARED = "listSecondaryPoster_shared_"
+    private const val CUSTOM_SECONDARY = "customSecondaryPoster_"
+    private const val CHARACTER_POSTER = "characterPoster_"
+
+    fun primary(images: Map<String, String>, listSourceId: String, itemKey: String): String? {
+        images["$LIST_POSTER${listSourceId}_$itemKey"]?.let { return it }
+        images["$LIST_POSTER_SHARED$itemKey"]?.let { return it }
+        val ref = parseListItemKey(itemKey)
+        val id = ref?.let(::mediaIdOf)
+        return when (ref) {
+            is ListItemRef.Character -> {
+                images["$CHARACTER_POSTER$itemKey"]
+                    ?: id?.let { images["$CHARACTER_POSTER$it"] }
+                    ?: id?.let { images["moviePoster_$it"] }
+            }
+
+            is ListItemRef.Movie -> id?.let { images["moviePoster_$it"] ?: images["seriesPoster_$it"] }
+
+            is ListItemRef.Person -> {
+                images["$CHARACTER_POSTER$itemKey"]
+                    ?: id?.let { images["$CHARACTER_POSTER$it"] }
+                    ?: id?.let { images["moviePoster_$it"] }
+            }
+
+            is ListItemRef.Episode -> id?.let {
+                images["seriesPoster_${it}_s${ref.seasonNumber}_e${ref.episodeNumber}"]
+                    ?: images["seriesPoster_${it}_s${ref.seasonNumber}"]
+                    ?: images["seriesPoster_$it"]
+            }
+
+            is ListItemRef.Season -> id?.let {
+                images["seriesPoster_${it}_s${ref.seasonNumber}"] ?: images["seriesPoster_$it"]
+            }
+
+            is ListItemRef.Series -> id?.let { images["seriesPoster_$it"] }
+
+            null -> null
+        }
+    }
+
+    fun secondary(images: Map<String, String>, listSourceId: String, itemKey: String): String? =
+        images["$LIST_SECONDARY${listSourceId}_$itemKey"]
+            ?: images["$LIST_SECONDARY_SHARED$itemKey"]
+            ?: images["$CUSTOM_SECONDARY$itemKey"]
+
+    private fun mediaIdOf(ref: ListItemRef): Long = when (ref) {
+        is ListItemRef.Movie -> ref.mediaId
+        is ListItemRef.Series -> ref.mediaId
+        is ListItemRef.Season -> ref.showId
+        is ListItemRef.Episode -> ref.showId
+        is ListItemRef.Person -> ref.personId
+        is ListItemRef.Character -> ref.personId
+    }
+}
+
+/**
+ * Reads both payload shapes the web can produce into one [WebBackup]:
+ *
+ * 1. **The backup file** — a JSON object mapping every `localStorage` key to its string value
+ *    (`js/database.js` `backup()`), with `_profile` added alongside.
+ * 2. **A share link** — the `?data=` base64 payload built by `list.js` (`toBase64Unicode`), which
+ *    carries one list plus an `extraData` map of the personal state and posters.
+ *
+ * Parsing never throws on user data: unreadable parts are skipped and recorded in
+ * [WebBackup.warnings], because a partial import that says what it dropped beats a crash.
+ */
+internal object WebBackupReader {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    private const val KEY_TABS = "customTabs"
+    private const val KEY_ITEMS_PREFIX = "customTabItems_"
+    private const val KEY_PERSONAL_PREFIX = "personalRating_"
+    private const val KEY_RATING_SCALE = "personalRatingScale"
+    private const val KEY_FAVORITE_PEOPLE = "favorite_people"
+    private const val KEY_SUBSCRIPTIONS = "notification_subscriptions"
+    private const val KEY_DATA_PREFIX = "data="
+
+    /** Entry point: accepts a backup file body, a share link, or a bare base64 payload. */
+    fun read(payload: String): WebBackup? {
+        val trimmed = payload.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.startsWith("{")) {
+            return readBackupObject(trimmed)
+        }
+        return readShareLink(trimmed)
+    }
+
+    /** The `backup.json` body: a flat `key → stringValue` map. */
+    fun readBackupObject(body: String): WebBackup? {
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        // A backup stores every value as the string localStorage held; anything else is ignored.
+        val values = root.mapNotNull { (key, element) -> element.stringValue()?.let { key to it } }.toMap()
+        val warnings = mutableListOf<String>()
+
+        val tabs = parseTabs(values[KEY_TABS], warnings)
+        val itemsByTab = values
+            .filterKeys { it.startsWith(KEY_ITEMS_PREFIX) }
+            .mapKeys { (key, _) -> key.removePrefix(KEY_ITEMS_PREFIX) }
+
+        val lists = mutableListOf<WebListRecord>()
+        val folders = mutableListOf<WebFolderRecord>()
+        tabs.forEachIndexed { index, tab ->
+            // The web's own migration: an entry without a UUID is addressed by its position.
+            val sourceId = tab.id ?: "legacy-$index"
+            if (tab.isFolder) {
+                folders += WebFolderRecord(
+                    sourceId = sourceId,
+                    name = tab.name,
+                    parentSourceId = tab.parentId,
+                    createdAt = tab.createdAt,
+                )
+                return@forEachIndexed
+            }
+            val rawItems = itemsByTab[sourceId] ?: itemsByTab[index.toString()]
+            lists += WebListRecord(
+                sourceId = sourceId,
+                name = tab.name.ifBlank { "قائمة" },
+                viewType = tab.viewType,
+                contentType = tab.contentType,
+                details = tab.details,
+                itemKeys = parseItemKeys(rawItems, warnings),
+                parentSourceId = tab.parentId?.takeIf { it.isNotBlank() },
+                createdAt = tab.createdAt,
+            )
+        }
+
+        val personal = parsePersonalKeys(values, warnings)
+        return WebBackup(
+            lists = lists,
+            folders = folders,
+            listPersonal = personal.first,
+            globalPersonal = personal.second,
+            images = parseImages(values),
+            titlePersonal = parseTitlePersonal(values),
+            favoritePeople = parseFavoritePeople(values[KEY_FAVORITE_PEOPLE]),
+            subscriptions = parseSubscriptions(values[KEY_SUBSCRIPTIONS]),
+            ratingScale = values[KEY_RATING_SCALE]?.toIntOrNull() ?: 5,
+            warnings = warnings,
+        )
+    }
+
+    /** A `?data=` link (or the bare payload): base64(UTF-8 JSON) of one list. */
+    @OptIn(ExperimentalEncodingApi::class)
+    fun readShareLink(payload: String): WebBackup? {
+        val encoded = payload.substringAfter(KEY_DATA_PREFIX, payload)
+            .substringBefore('&')
+            .trim()
+        val decoded = runCatching {
+            Base64.decode(encoded).decodeToString()
+        }.getOrNull() ?: return null
+        val root = runCatching { json.parseToJsonElement(decoded).jsonObject }.getOrNull() ?: return null
+        val warnings = mutableListOf<String>()
+
+        val sourceId = root["id"].stringValue()?.takeIf { it.isNotBlank() } ?: "shared"
+        val details = (root["details"] as? JsonObject)
+        val itemKeys = (root["items"] as? JsonArray)
+            .orEmpty()
+            .mapNotNull { it.stringValue() }
+            .filter { it.isNotBlank() }
+
+        val list = WebListRecord(
+            sourceId = sourceId,
+            name = root["name"].stringValue()?.ifBlank { null } ?: "قائمة مشتركة",
+            viewType = root["viewType"].stringValue() ?: "cards",
+            contentType = root["type"].stringValue(),
+            details = details,
+            itemKeys = itemKeys,
+            parentSourceId = null,
+            createdAt = 0L,
+        )
+
+        // The share payload carries the personal state and posters inside `extraData`.
+        val extra = (root["extraData"] as? JsonObject)
+            ?.mapNotNull { (key, element) -> element.stringValue()?.let { key to it } }
+            ?.toMap() ?: emptyMap()
+        val personal = parsePersonalKeys(extra, warnings)
+        return WebBackup(
+            lists = listOf(list),
+            folders = emptyList(),
+            listPersonal = personal.first,
+            globalPersonal = personal.second,
+            images = parseImages(extra),
+            // A share link carries one list and its `extraData`; the other two stores are not in it.
+            titlePersonal = emptyMap(),
+            favoritePeople = emptyList(),
+            subscriptions = emptyList(),
+            ratingScale = 10,
+            warnings = warnings,
+        )
+    }
+
+    private fun parseTabs(raw: String?, warnings: MutableList<String>): List<TabRecord> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val array = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull()
+        if (array == null) {
+            warnings += "تعذّر قراءة قائمة التبويبات (customTabs)."
+            return emptyList()
+        }
+        return array.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val type = obj["type"].stringValue()
+            TabRecord(
+                id = obj["id"].stringValue()?.takeIf { it.isNotBlank() },
+                name = obj["tabName"].stringValue().orEmpty(),
+                isFolder = type.equals("folder", ignoreCase = true),
+                parentId = obj["parentId"].stringValue()?.takeIf { it.isNotBlank() && it != "null" },
+                viewType = obj["viewType"].stringValue() ?: "cards",
+                contentType = obj["contentType"].stringValue(),
+                details = obj["details"] as? JsonObject,
+                createdAt = obj["createdAt"]?.jsonPrimitive?.longOrNull ?: 0L,
+            )
+        }
+    }
+
+    private fun parseItemKeys(raw: String?, warnings: MutableList<String>): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val array = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull()
+        if (array == null) {
+            warnings += "تعذّر قراءة عناصر إحدى القوائم."
+            return emptyList()
+        }
+        return array.mapNotNull { it.stringValue()?.takeIf { key -> key.isNotBlank() } }
+    }
+
+    /** Splits `personalRating_*` keys into the list-scoped map and the global fallback map. */
+    private fun parsePersonalKeys(
+        values: Map<String, String>,
+        warnings: MutableList<String>,
+    ): Pair<Map<String, WebPersonalRecord>, Map<String, WebPersonalRecord>> {
+        val scoped = mutableMapOf<String, WebPersonalRecord>()
+        val global = mutableMapOf<String, WebPersonalRecord>()
+        values.forEach { (key, value) ->
+            if (!key.startsWith(KEY_PERSONAL_PREFIX)) return@forEach
+            val record = parsePersonal(value)
+            if (record == null) {
+                warnings += "تقييم غير مقروء: $key"
+                return@forEach
+            }
+            val remainder = key.removePrefix(KEY_PERSONAL_PREFIX)
+            val separator = remainder.indexOf('_')
+            val candidateList = if (separator > 0) remainder.substring(0, separator) else null
+            val candidateKey = if (separator > 0) remainder.substring(separator + 1) else remainder
+            val isScoped = candidateList != null &&
+                candidateList != "shared" &&
+                parseListItemKey(candidateKey) != null
+            if (isScoped) {
+                scoped["$candidateList|$candidateKey"] = record
+            } else if (parseListItemKey(remainder) != null) {
+                global[remainder] = record
+            }
+        }
+        return scoped to global
+    }
+
+    private fun parsePersonal(raw: String): WebPersonalRecord? {
+        val obj = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
+        val rating = obj["rating"]?.jsonPrimitive?.doubleOrNull
+        return WebPersonalRecord(
+            rating = rating?.takeIf { it > 0.0 && it.isFinite() },
+            liked = obj["liked"]?.jsonPrimitive?.booleanOrNull ?: false,
+            review = obj["review"].stringValue()?.takeIf { it.isNotBlank() },
+            reviewed = obj["reviewed"]?.jsonPrimitive?.booleanOrNull ?: false,
+            watchedDate = obj["watchedDate"]?.jsonPrimitive?.longOrNull,
+        )
+    }
+
+    /** Which field of [WebTitlePersonal] a flat key carries. */
+    private enum class FlatField { RATING, LIKE, REVIEW, WATCHED, WATCHED_DATE }
+
+    private enum class FlatKind { SERIES, MOVIE }
+
+    private data class FlatPrefix(val prefix: String, val field: FlatField, val kind: FlatKind)
+
+    /**
+     * Order is load-bearing: `watched_date_tv_` must be matched before `watched_tv_`, and both
+     * before `watched_`, or a date would be read as a boolean and a series id as a movie id.
+     */
+    private val FLAT_PREFIXES = listOf(
+        FlatPrefix("rating_tv_", FlatField.RATING, FlatKind.SERIES),
+        FlatPrefix("rating_", FlatField.RATING, FlatKind.MOVIE),
+        FlatPrefix("like_tv_", FlatField.LIKE, FlatKind.SERIES),
+        FlatPrefix("like_", FlatField.LIKE, FlatKind.MOVIE),
+        FlatPrefix("review_tv_", FlatField.REVIEW, FlatKind.SERIES),
+        FlatPrefix("review_", FlatField.REVIEW, FlatKind.MOVIE),
+        FlatPrefix("watched_date_tv_", FlatField.WATCHED_DATE, FlatKind.SERIES),
+        FlatPrefix("watched_tv_", FlatField.WATCHED, FlatKind.SERIES),
+        FlatPrefix("watched_", FlatField.WATCHED, FlatKind.MOVIE),
+        FlatPrefix("watch_date_", FlatField.WATCHED_DATE, FlatKind.MOVIE),
+    )
+
+    /**
+     * Reads the details pages' flat keys into one record per title.
+     *
+     * The id is validated through [parseListItemKey], so an unrelated key that happens to share a
+     * prefix (`watched_episodes`, say) cannot become a phantom title.
+     */
+    private fun parseTitlePersonal(values: Map<String, String>): Map<String, WebTitlePersonal> {
+        val out = mutableMapOf<String, WebTitlePersonal>()
+        values.forEach { (key, value) ->
+            val match = FLAT_PREFIXES.firstOrNull { key.startsWith(it.prefix) } ?: return@forEach
+            val rest = key.removePrefix(match.prefix)
+            val itemKey = when (match.kind) {
+                FlatKind.SERIES -> "tv:$rest"
+                FlatKind.MOVIE -> "movie:$rest"
+            }
+            if (parseListItemKey(itemKey) == null) return@forEach
+            val current = out[itemKey] ?: WebTitlePersonal()
+            out[itemKey] = when (match.field) {
+                FlatField.RATING -> current.copy(
+                    rating = value.toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() },
+                )
+
+                FlatField.LIKE -> current.copy(liked = value == "true")
+                FlatField.REVIEW -> current.copy(review = value.takeIf { it.isNotBlank() })
+                FlatField.WATCHED -> current.copy(watched = value == "true")
+                FlatField.WATCHED_DATE -> current.copy(watchedDate = value.takeIf { it.isNotBlank() })
+            }
+        }
+        return out.filterValues { it.hasSignal }
+    }
+
+    /** The web's `favorite_people` array; an entry without an id or a name is skipped. */
+    private fun parseFavoritePeople(raw: String?): List<WebFavoritePerson> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val array = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull() ?: return emptyList()
+        return array.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val id = obj["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+            val name = obj["name"].stringValue()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            WebFavoritePerson(
+                personId = id,
+                name = name,
+                profilePath = obj["profile_path"].stringValue()?.takeIf { it.isNotBlank() },
+                lastCheckedWorkIds = (obj["last_checked_work_ids"] as? JsonArray)?.toString() ?: "[]",
+            )
+        }
+    }
+
+    /** The web's `notification_subscriptions` map, keyed by `tv_<id>` / `movie_<id>`. */
+    private fun parseSubscriptions(raw: String?): List<WebSubscription> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val root = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return emptyList()
+        return root.mapNotNull { (_, element) ->
+            val entry = element as? JsonObject ?: return@mapNotNull null
+            val id = entry["id"].stringValue()?.toLongOrNull() ?: return@mapNotNull null
+            val type = entry["type"].stringValue()?.takeIf { it == "tv" || it == "movie" }
+                ?: return@mapNotNull null
+            val name = entry["name"].stringValue()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            WebSubscription(
+                mediaId = id,
+                mediaType = type,
+                title = name,
+                posterPath = entry["poster_path"].stringValue()?.takeIf { it.isNotBlank() },
+                lastKnownSeason = entry["last_known_season"]?.jsonPrimitive?.intOrNull,
+                lastKnownEpisode = entry["last_known_episode"].stringValue()?.takeIf { it.isNotBlank() },
+                lastAnnouncedSeason = entry["last_announced_season"]?.jsonPrimitive?.intOrNull,
+                notifyNewSeason = entry["notify_new_season"]?.jsonPrimitive?.booleanOrNull ?: true,
+                notifyNewEpisodes = entry["notify_new_episodes"]?.jsonPrimitive?.booleanOrNull ?: true,
+                subscribedAt = entry["subscribed_at"].stringValue()?.takeIf { it.isNotBlank() },
+            )
+        }
+    }
+
+    /** Every non-personal, non-tab key that looks like a poster value. */
+    private fun parseImages(values: Map<String, String>): Map<String, String> = values
+        .filterKeys { key ->
+            POSTER_PREFIXES.any { key.startsWith(it) }
+        }
+        .filterValues { it.isNotBlank() }
+
+    private val POSTER_PREFIXES = listOf(
+        "listPoster_",
+        "listSecondaryPoster_",
+        "customSecondaryPoster_",
+        "moviePoster_",
+        "seriesPoster_",
+        "characterPoster_",
+    )
+
+    private fun kotlinx.serialization.json.JsonElement?.stringValue(): String? = when (this) {
+        null -> null
+        is JsonPrimitive -> if (isString) content else content.takeIf { it != "null" }
+        else -> null
+    }
+
+    private data class TabRecord(
+        val id: String?,
+        val name: String,
+        val isFolder: Boolean,
+        val parentId: String?,
+        val viewType: String,
+        val contentType: String?,
+        val details: JsonObject?,
+        val createdAt: Long,
+    )
+}

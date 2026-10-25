@@ -1,32 +1,41 @@
 package com.alfifi.tvtracker.feature.library.ui
 
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.feature.library.AddItemsViewModel
+import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
 import com.alfifi.tvtracker.feature.library.CustomListDetailViewModel
+import com.alfifi.tvtracker.feature.library.ItemImageViewModel
+import com.alfifi.tvtracker.feature.library.PendingUndo
 import com.alfifi.tvtracker.feature.library.R
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Public entry point of the custom-list screen (drag reorder, remove, export, rename).
  *
  * [addItemsViewModel] is acquired here as a composable default parameter (the rule-compliant way)
- * and forwarded to [AddItemsSheet] on purpose: the route must call `onExpand` on that same instance
- * before the sheet is composed, so both composables share the screen's ViewModel.
+ * and forwarded to [AddItemsSheet] on purpose, so the sheet and this route share one instance.
+ *
+ * The undo window lives here rather than in the content: it is a timed side effect of a removal,
+ * and only this layer knows how long the platform's snackbar may stay on screen.
  */
 @Suppress("ViewModelForwarding")
 @Composable
@@ -36,48 +45,38 @@ fun CustomListDetailRoute(
     onMediaClick: (MediaSummary) -> Unit,
     onPersonClick: (Long) -> Unit,
     onEdit: (Long) -> Unit,
+    onEditSmart: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: CustomListDetailViewModel = hiltViewModel(),
     addItemsViewModel: AddItemsViewModel = hiltViewModel(),
+    itemImageViewModel: ItemImageViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(listId) { viewModel.load(listId) }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val copiedMessage = stringResource(R.string.library_export_copied)
 
     var addItemsOpen by rememberSaveable { mutableStateOf(false) }
+    var imageTarget by remember { mutableStateOf<ListItem?>(null) }
 
-    CustomListDetailContent(
+    UndoSnackbar(
+        pending = state.pendingUndo,
+        snackbarHostState = snackbarHostState,
+        onUndo = viewModel::onUndoRemoval,
+        onDismiss = viewModel::onUndoDismissed,
+    )
+
+    ListDetailScreen(
         state = state,
         snackbarHostState = snackbarHostState,
+        viewModel = viewModel,
         onBack = onBack,
-        onMove = viewModel::onMove,
-        onRemove = viewModel::onRemove,
-        onItemClick = { item ->
-            val summary = item.toSummary()
-            if (summary != null) {
-                onMediaClick(summary)
-            } else {
-                val ref = parseListItemKey(item.itemKey)
-                when (ref) {
-                    is ListItemRef.Person -> onPersonClick(ref.personId)
-                    is ListItemRef.Character -> onPersonClick(ref.personId)
-                    else -> Unit
-                }
-            }
-        },
-        onSetItemRating = viewModel::onSetItemRating,
-        onExpand = { item ->
-            addItemsViewModel.onExpand(item)
-            addItemsOpen = true
-        },
+        onMediaClick = onMediaClick,
+        onPersonClick = onPersonClick,
+        // A smart list's rules are its content, so editing it opens the rule editor.
+        onEdit = { if (state.isSmart) onEditSmart(listId) else onEdit(listId) },
+        onEditImages = { imageTarget = it },
         onAddItems = { addItemsOpen = true },
-        onExport = viewModel::onExport,
-        onEdit = { onEdit(listId) },
-        onExportDismiss = viewModel::onExportDismiss,
-        onCopySuccess = { scope.launch { snackbarHostState.showSnackbar(copiedMessage) } },
         modifier = modifier,
     )
 
@@ -88,4 +87,142 @@ fun CustomListDetailRoute(
             viewModel = addItemsViewModel,
         )
     }
+
+    imageTarget?.let { target ->
+        ItemImageSheet(
+            item = target,
+            viewModel = itemImageViewModel,
+            onDismiss = { imageTarget = null },
+            onSave = { primary, primarySource, secondary, secondarySource ->
+                viewModel.onSetItemImages(
+                    item = target,
+                    primaryPath = primary,
+                    primarySource = primarySource,
+                    secondaryPath = secondary,
+                    secondarySource = secondarySource,
+                )
+                imageTarget = null
+            },
+        )
+    }
 }
+
+/**
+ * The undo of a removal.
+ *
+ * The removal is already done; the snackbar is the only way back, so its window is exactly five
+ * seconds and a timeout means the removal stands.
+ */
+@Composable
+private fun UndoSnackbar(
+    pending: PendingUndo?,
+    snackbarHostState: SnackbarHostState,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val message = pending?.let {
+        if (it.count == 1) {
+            stringResource(R.string.library_list_item_removed)
+        } else {
+            pluralStringResource(R.plurals.library_items_removed_count, it.count, it.count)
+        }
+    }
+    val actionLabel = stringResource(R.string.library_undo)
+    // The callbacks are read inside a restarting effect, so they travel as current values.
+    val undo = rememberUpdatedState(onUndo)
+    val dismiss = rememberUpdatedState(onDismiss)
+
+    LaunchedEffect(pending?.id) {
+        val text = message ?: return@LaunchedEffect
+        val result = withTimeoutOrNull(UNDO_WINDOW_MS) {
+            snackbarHostState.showSnackbar(
+                message = text,
+                actionLabel = actionLabel,
+                duration = SnackbarDuration.Indefinite,
+            )
+        }
+        if (result == SnackbarResult.ActionPerformed) {
+            undo.value()
+        } else {
+            dismiss.value()
+        }
+    }
+}
+
+/** The screen itself, wired to the view model. */
+@Suppress("ViewModelForwarding")
+@Composable
+private fun ListDetailScreen(
+    state: CustomListDetailUiState,
+    snackbarHostState: SnackbarHostState,
+    viewModel: CustomListDetailViewModel,
+    onBack: () -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    onPersonClick: (Long) -> Unit,
+    onEdit: () -> Unit,
+    onEditImages: (ListItem) -> Unit,
+    onAddItems: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CustomListDetailContent(
+        state = state,
+        snackbarHostState = snackbarHostState,
+        onBack = onBack,
+        onMove = viewModel::onMove,
+        onRemove = viewModel::onRemove,
+        onItemClick = { item -> openItem(item, onMediaClick, onPersonClick) },
+        onRate = viewModel::onRatingOpen,
+        onLike = viewModel::onToggleLike,
+        onEditImages = onEditImages,
+        onToggleCover = viewModel::onToggleItemCover,
+        onHideItem = viewModel::onHideItem,
+        onUnhideAll = viewModel::onUnhideAll,
+        onAddItems = onAddItems,
+        onExport = viewModel::onExport,
+        onEdit = onEdit,
+        onSortModeChange = viewModel::onSortModeChange,
+        onTypeFilterChange = viewModel::onTypeFilterChange,
+        onStartSelection = viewModel::onStartSelection,
+        onToggleSelection = viewModel::onToggleSelection,
+        onSelectAll = viewModel::onSelectAll,
+        onClearSelection = viewModel::onClearSelection,
+        onDelete = viewModel::onDeleteSelected,
+        onToggleReorderMode = viewModel::onToggleReorderMode,
+        onEnrichMore = viewModel::onEnrichMore,
+        onRetry = viewModel::refresh,
+        onSavePersonal = { item, rating, liked, review ->
+            viewModel.onSavePersonal(
+                item = item,
+                rating = rating,
+                isLiked = liked,
+                review = review,
+                watchedDate = item.watchedDate,
+            )
+        },
+        onRatingDismiss = viewModel::onRatingDismiss,
+        onExportDismiss = viewModel::onExportDismiss,
+        modifier = modifier,
+    )
+}
+
+/** A tap on an item opens what it points at: a work, or the person behind a character. */
+private fun openItem(
+    item: ListItem,
+    onMediaClick: (MediaSummary) -> Unit,
+    onPersonClick: (Long) -> Unit,
+) {
+    val summary = item.toSummary()
+    if (summary != null) {
+        onMediaClick(summary)
+        return
+    }
+    val ref = parseListItemKey(item.itemKey)
+    when (ref) {
+        is ListItemRef.Person -> onPersonClick(ref.personId)
+        is ListItemRef.Character -> onPersonClick(ref.personId)
+        else -> Unit
+    }
+}
+
+/** How long the removal can still be undone. */
+private const val UNDO_WINDOW_MS = 5_000L

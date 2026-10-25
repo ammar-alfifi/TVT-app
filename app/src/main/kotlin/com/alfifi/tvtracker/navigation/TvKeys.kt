@@ -1,19 +1,40 @@
 package com.alfifi.tvtracker.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
+import com.alfifi.tvtracker.core.domain.model.MediaKind
 import kotlinx.serialization.Serializable
 
-/** Root destinations of the app graph (expanded feature by feature per BUILD_PLAN). */
+/** Root destinations of the app graph (expanded feature by feature). */
 @Serializable
 sealed interface TvKey : NavKey
 
-/** Browse is the first top-level tab. */
+/** The explore feed is the first top-level tab (the Trakt-style «Discover» stack of sections). */
 @Serializable
 data object Home : TvKey
 
-/** Library is the second top-level tab (watchlist / watched / ratings / custom lists). */
+/**
+ * The full grid behind an explore section — the drill-down of «عرض الكل».
+ *
+ * [section] is the explore section whose query the grid runs; a null section opens the plain
+ * browse grid. [openSearch] starts the screen with the search overlay open.
+ */
 @Serializable
-data object Library : TvKey
+data class BrowseGrid(
+    val section: ExploreSectionType? = null,
+    val kind: MediaKind = MediaKind.MOVIE,
+    val openSearch: Boolean = false,
+) : TvKey
+
+/**
+ * Library is the second top-level tab (watchlist / watched / ratings / history / lists).
+ *
+ * [tab] carries the initial section when another screen deep-links into the library. It is the
+ * enum's stable name rather than the enum itself so the navigation key stays serializable without
+ * making the library module depend on the serialization plugin.
+ */
+@Serializable
+data class Library(val tab: String? = null) : TvKey
 
 /** Profile is the fourth top-level tab (account header, stats, badges, share). */
 @Serializable
@@ -39,9 +60,17 @@ data class CustomListDetail(val listId: Long) : TvKey
 @Serializable
 data class CustomListEditor(val listId: Long?) : TvKey
 
+/** Create/edit a smart list's rules; a null [listId] means "create". */
+@Serializable
+data class SmartListEditor(val listId: Long?) : TvKey
+
 /** The achievements screen. */
 @Serializable
 data object Badges : TvKey
+
+/** A web list arriving through `tvt://list?data=…`: preview, then import. */
+@Serializable
+data class SharedList(val data: String) : TvKey
 
 /** A read-only profile decoded from `tvt://profile?data=…`. */
 @Serializable

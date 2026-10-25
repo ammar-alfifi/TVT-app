@@ -71,6 +71,11 @@ internal object RankSeedParser {
                     rank = rank,
                     rating = item.rating,
                     votes = item.votes,
+                    tmdbId = item.tmdbId,
+                    kind = item.kind,
+                    title = item.title,
+                    posterPath = item.posterPath,
+                    year = item.year,
                 )
             }
             // Restored to rank order even though the file lists rows in recipe order.

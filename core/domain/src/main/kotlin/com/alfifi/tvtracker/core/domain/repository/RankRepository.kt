@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.domain.repository
 
 import com.alfifi.tvtracker.core.domain.model.GlobalRankEntry
+import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RankBy
 
 /**
@@ -28,4 +29,14 @@ interface RankRepository {
      * the store could not answer — the caller keeps whatever [ranking] returned. Never throws.
      */
     suspend fun refresh(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry>?
+
+    /**
+     * The app's IMDb universe for one kind, ordered by [by] and carrying the artwork the bundled
+     * seed holds (title, poster, year).
+     *
+     * This is the source of the «أشهر الأعمال» and «الأعلى تقييماً» rows: the ordering is the IMDb
+     * one by construction — the seed is generated from the IMDb vote counts, and the live `/top`
+     * answer refreshes it — while the artwork comes from the seed, so the rows render offline.
+     */
+    suspend fun works(by: RankBy, kind: MediaKind, limit: Int): List<GlobalRankEntry>
 }

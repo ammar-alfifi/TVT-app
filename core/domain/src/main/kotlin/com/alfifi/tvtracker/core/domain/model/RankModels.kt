@@ -20,6 +20,16 @@ data class GlobalRankEntry(
     val rank: Int,
     val rating: Double? = null,
     val votes: Int? = null,
+    /** The TMDB id of the same title — the bridge key and the details-screen id. */
+    val tmdbId: Long? = null,
+    /** `movie` or `tv` — the ranking covers both kinds. */
+    val kind: String? = null,
+    /** The localized title, as the bundled seed carries it. */
+    val title: String? = null,
+    /** The TMDB poster path (`/xyz.jpg`) of the title. */
+    val posterPath: String? = null,
+    /** The release year. */
+    val year: Int? = null,
 )
 
 /**

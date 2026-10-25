@@ -105,6 +105,8 @@ data class MediaDetails(
     val posterPath: String?,
     val backdropPath: String?,
     val releaseDate: String?,
+    /** Final air date from TMDB (`last_air_date`) for series; null for movies/unknown. */
+    val lastAirDate: String? = null,
     val runtime: Int?,
     val status: String?,
     val homepage: String?,
@@ -119,8 +121,15 @@ data class MediaDetails(
     val videos: List<VideoItem>,
     val images: List<ImageItem>,
     val recommendations: List<MediaSummary>,
+    val similar: List<MediaSummary> = emptyList(),
+    val reviews: List<Review> = emptyList(),
     val providers: List<ProviderOffer>,
     val networks: List<WatchProvider>,
+    val studios: List<WatchProvider> = emptyList(),
+    val countries: List<String> = emptyList(),
+    val languages: List<String> = emptyList(),
+    /** Series creators (`created_by`); movies leave this empty and use the directing crew. */
+    val creators: List<CrewMember> = emptyList(),
     /** Age classification (MODIFICATIONS §5.1); null when TMDB has no certification. */
     val ageRating: AgeRating? = null,
     /** TMDB adult flag — blocks the screen while the adult filter is on (MODIFICATIONS §5.3). */

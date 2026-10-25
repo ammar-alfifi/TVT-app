@@ -1,7 +1,7 @@
 package com.alfifi.tvtracker.feature.library.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,39 +9,48 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.feature.library.AddToListFeedback
 import com.alfifi.tvtracker.feature.library.AddToListViewModel
 import com.alfifi.tvtracker.feature.library.R
+import kotlinx.coroutines.delay
 
 /**
  * Quick "add to list" sheet, hosted by the app graph and opened from the browse grid (long press)
- * and the details screen. Tapping a list toggles membership; a new list can be created inline.
+ * and the details screen.
+ *
+ * A title's membership is a checkbox in meaning, not just in looks: each row is a `toggleable` with
+ * the right role, every change is confirmed inline, and the create action is disabled until the
+ * name is usable instead of failing silently on tap.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,30 +63,75 @@ fun AddToListSheet(
     LaunchedEffect(media.mediaId, media.mediaType) { viewModel.load(media) }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+
+    val feedback = state.feedback
+    LaunchedEffect(feedback) {
+        if (feedback == null) return@LaunchedEffect
+        delay(FEEDBACK_DURATION_MS)
+        viewModel.onFeedbackShown()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         modifier = modifier,
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            Text(
-                text = stringResource(R.string.library_add_to_list_title, media.title),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            if (state.lists.isEmpty()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = LibrarySpacing.Screen)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = LibrarySpacing.Screen, end = LibrarySpacing.Tight),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
+                    text = stringResource(R.string.library_add_to_list_title, media.title),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.library_add_to_list_close),
+                    )
+                }
+            }
+
+            when {
+                state.loading -> Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(LibrarySpacing.Section * 2),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        androidx.compose.material3.CircularProgressIndicator()
+                        Text(
+                            text = stringResource(R.string.library_add_to_list_loading),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = LibrarySpacing.Item),
+                        )
+                    }
+                }
+
+                state.lists.isEmpty() -> Text(
                     text = stringResource(R.string.library_add_to_list_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(
+                        horizontal = LibrarySpacing.Screen,
+                        vertical = LibrarySpacing.Item,
+                    ),
                 )
-            } else {
-                LazyColumn(modifier = Modifier.heightIn(max = LISTS_MAX_HEIGHT)) {
+
+                else -> LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = LISTS_MAX_HEIGHT),
+                ) {
                     items(state.lists, key = { list -> list.id }) { list ->
                         ListToggleRow(
                             list = list,
@@ -87,24 +141,43 @@ fun AddToListSheet(
                     }
                 }
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            feedback?.let { message ->
+                Text(
+                    text = when (message) {
+                        is AddToListFeedback.Added ->
+                            stringResource(R.string.library_add_to_list_added_named, message.listName)
+                        is AddToListFeedback.Removed ->
+                            stringResource(R.string.library_add_to_list_removed_named, message.listName)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+                )
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = LibrarySpacing.Item))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = LibrarySpacing.Screen),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
             ) {
                 OutlinedTextField(
                     value = state.newListName,
                     onValueChange = viewModel::onNewListNameChange,
-                    placeholder = { Text(text = stringResource(R.string.library_add_to_list_new)) },
+                    label = { Text(text = stringResource(R.string.library_add_to_list_new)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = viewModel::onCreateAndAdd) {
-                    Text(text = stringResource(R.string.library_add_to_list_create))
-                }
+                Button(
+                    onClick = viewModel::onCreateAndAdd,
+                    enabled = state.canCreate,
+                    modifier = Modifier.heightIn(min = MinTouchTarget),
+                ) { Text(text = stringResource(R.string.library_add_to_list_create)) }
             }
         }
     }
@@ -122,18 +195,26 @@ private fun ListToggleRow(
             Text(text = list.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         supportingContent = {
-            Text(text = stringResource(R.string.library_list_items, list.itemCount))
+            Text(text = itemsCount(list.itemCount))
         },
         leadingContent = {
             Icon(imageVector = Icons.Filled.PlaylistAdd, contentDescription = null)
         },
         trailingContent = if (isMember) {
             {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(R.string.library_add_to_list_member),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
             }
         } else {
             null
@@ -145,10 +226,15 @@ private fun ListToggleRow(
                 leadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
             )
         } else {
-            ListItemDefaults.colors(containerColor = Color.Transparent)
+            ListItemDefaults.colors()
         },
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.toggleable(
+            value = isMember,
+            role = Role.Checkbox,
+            onValueChange = { onClick() },
+        ),
     )
 }
 
-private val LISTS_MAX_HEIGHT = 280.dp
+private val LISTS_MAX_HEIGHT = 360.dp
+private const val FEEDBACK_DURATION_MS = 2_500L

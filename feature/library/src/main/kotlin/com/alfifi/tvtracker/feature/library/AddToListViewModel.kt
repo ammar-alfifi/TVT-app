@@ -31,13 +31,19 @@ class AddToListViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            repository.observeLists().collect { lists -> _uiState.update { it.copy(lists = lists) } }
+            repository.observeLists().collect { lists ->
+                // A smart list fills itself: offering it as a destination would accept a tap that
+                // silently writes nothing.
+                _uiState.update {
+                    it.copy(lists = lists.filterNot { list -> list.isSmart }, loading = false)
+                }
+            }
         }
     }
 
     /** Binds the sheet to a title (called every time it opens). */
     fun load(media: MediaSummary) {
-        _uiState.update { it.copy(target = media, newListName = "") }
+        _uiState.update { it.copy(target = media, newListName = "", feedback = null) }
         membershipJob?.cancel()
         val key = media.toListItemRef().itemKey
         membershipJob = viewModelScope.launch {
@@ -47,16 +53,30 @@ class AddToListViewModel @Inject constructor(
     }
 
     fun onToggleMembership(listId: Long) {
-        val media = _uiState.value.target ?: return
-        val isMember = listId in _uiState.value.memberListIds
+        val state = _uiState.value
+        val media = state.target ?: return
+        val isMember = listId in state.memberListIds
+        val listName = state.lists.firstOrNull { it.id == listId }?.name.orEmpty()
         viewModelScope.launch {
             if (isMember) {
                 repository.removeFromList(listId, media.toListItemRef().itemKey)
             } else {
                 repository.addToList(listId, media.toListItemRef(), media.toListItemSnapshot())
             }
+            _uiState.update {
+                it.copy(
+                    feedback = if (isMember) {
+                        AddToListFeedback.Removed(listName)
+                    } else {
+                        AddToListFeedback.Added(listName)
+                    },
+                )
+            }
         }
     }
+
+    /** Lets the sheet hide its inline confirmation once the user has seen it. */
+    fun onFeedbackShown() = _uiState.update { it.copy(feedback = null) }
 
     fun onNewListNameChange(value: String) = _uiState.update { it.copy(newListName = value) }
 
@@ -67,7 +87,9 @@ class AddToListViewModel @Inject constructor(
         viewModelScope.launch {
             val listId = repository.createList(name, null, null)
             repository.addToList(listId, media.toListItemRef(), media.toListItemSnapshot())
-            _uiState.update { it.copy(newListName = "") }
+            _uiState.update {
+                it.copy(newListName = "", feedback = AddToListFeedback.Added(name))
+            }
         }
     }
 }

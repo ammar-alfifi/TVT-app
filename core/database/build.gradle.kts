@@ -9,11 +9,17 @@ plugins {
 android {
     namespace = "com.alfifi.tvtracker.core.database"
 
-    defaultConfig {
-        javaCompileOptions.annotationProcessorOptions.arguments += mapOf(
-            "room.schemaLocation" to "$projectDir/schemas"
-        )
+    sourceSets {
+        // MigrationTestHelper reads the exported schemas from the test assets.
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
     }
+}
+
+// Room reads the schema location from KSP arguments (the old annotationProcessorArguments block
+// never applied because this module uses KSP). Exported JSON is committed so migrations can be
+// validated and diffed (spec in Git history).
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -32,4 +38,10 @@ dependencies {
     implementation(libs.timber)
 
     testImplementation(project(":core:testing"))
+
+    androidTestImplementation(libs.test.ext.junit)
+    androidTestImplementation(libs.test.core)
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.androidx.room.testing)
 }

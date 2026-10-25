@@ -3,15 +3,14 @@ package com.alfifi.tvtracker.feature.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
-import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
-import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
+import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,16 +20,18 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Backs the unified "add items" sheet: free search across movies/series/people, a paste box for
- * keys/links, and the explicit "expand" flow (seasons / episodes / cast / person works) that inserts
- * after the source item without duplicates (MODIFICATIONS §2.4).
+ * Backs the "add items" sheet: free search across movies/series/people plus a paste box for raw
+ * keys and TMDB links (MODIFICATIONS §2.4).
+ *
+ * Seasons and episodes used to be reachable through a hidden per-item "expand" action that hijacked
+ * this same sheet; they now have their own visible flow in [AddEpisodesViewModel], so this sheet
+ * only ever answers one question: what do you want to add?
  */
 @HiltViewModel
-@Suppress("TooManyFunctions") // one entry point per sheet interaction.
 class AddItemsViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val browse: BrowseRepository,
-    private val details: DetailsRepository,
+    private val enrichment: ListEnrichmentRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AddItemsUiState())
@@ -47,7 +48,7 @@ class AddItemsViewModel @Inject constructor(
     }
 
     fun onQueryChange(query: String) {
-        _uiState.update { it.copy(query = query, mode = AddItemsMode.SEARCH, error = false) }
+        _uiState.update { it.copy(query = query, error = false) }
         if (query.trim().length < MIN_QUERY) {
             _uiState.update { it.copy(options = emptyList(), selected = emptySet()) }
             return
@@ -57,7 +58,7 @@ class AddItemsViewModel @Inject constructor(
 
     fun onPasteChange(value: String) = _uiState.update { it.copy(paste = value, error = false) }
 
-    /** Parses the pasted text (item key or TMDB link) and adds it straight away. */
+    /** Parses the pasted text (item key or TMDB link) and adds it with its real name and poster. */
     fun onPasteSubmit() {
         val ref = parsePastedRef(_uiState.value.paste)
         if (ref == null) {
@@ -65,29 +66,21 @@ class AddItemsViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
+            _uiState.update { it.copy(loading = true) }
+            // The key alone is not a title: resolve it through the same resolver the importer uses,
+            // so a pasted «tv:1396:s2» shows «الموسم 2» instead of the raw key.
+            val snapshot = runCatching { enrichment.resolve(ref) }.getOrNull()
             library.addToList(
                 listId = _uiState.value.listId,
                 ref = ref,
-                snapshot = ListItemSnapshot(title = ref.itemKey, imageKind = ListImageKind.POSTER),
+                snapshot = snapshot ?: ListItemSnapshot(
+                    title = ref.itemKey,
+                    imageKind = ListImageKind.POSTER,
+                ),
             )
             existingKeys = existingKeys + ref.itemKey
-            _uiState.update { it.copy(paste = "", error = false) }
+            _uiState.update { it.copy(paste = "", error = false, loading = false) }
         }
-    }
-
-    fun onExpand(item: ListItem) {
-        _uiState.update {
-            it.copy(
-                mode = AddItemsMode.EXPAND,
-                loading = true,
-                options = emptyList(),
-                selected = emptySet(),
-                expandTitle = item.title,
-                afterKey = item.itemKey,
-                query = "",
-            )
-        }
-        viewModelScope.launch { loadExpansion(item) }
     }
 
     fun onToggle(key: String) = _uiState.update { state ->
@@ -108,7 +101,6 @@ class AddItemsViewModel @Inject constructor(
             library.addItems(
                 listId = state.listId,
                 items = chosen.map { it.ref to it.snapshot },
-                afterKey = state.afterKey,
             )
             existingKeys = existingKeys + chosen.map { it.ref.itemKey }
             _uiState.value = AddItemsUiState(listId = state.listId)
@@ -133,91 +125,6 @@ class AddItemsViewModel @Inject constructor(
             }
         }
         _uiState.update { it.copy(loading = false, options = options, selected = emptySet()) }
-    }
-
-    private suspend fun loadExpansion(item: ListItem) {
-        val ref = parseListItemKey(item.itemKey)
-        val options = when (ref) {
-            is ListItemRef.Series -> seriesOptions(ref)
-            is ListItemRef.Movie -> movieOptions(ref)
-            is ListItemRef.Season -> seasonOptions(ref, item.workTitle ?: item.title)
-            is ListItemRef.Person -> personOptions(ref)
-            else -> emptyList()
-        }.map { it.copy(alreadyAdded = it.ref.itemKey in existingKeys) }
-        _uiState.update { it.copy(loading = false, options = options) }
-    }
-
-    private suspend fun seriesOptions(ref: ListItemRef.Series): List<AddItemOption> {
-        val details = runCatching { details.refreshDetails("tv", ref.mediaId) }.getOrNull()
-            ?: return emptyList()
-        val seasons = details.seasons.map { season ->
-            AddItemOption(
-                ref = ListItemRef.Season(ref.mediaId, season.seasonNumber),
-                snapshot = ListItemSnapshot(
-                    title = season.name?.takeIf { it.isNotBlank() }
-                        ?: "الموسم ${season.seasonNumber}",
-                    subtitle = season.episodeCount.toString(),
-                    workTitle = details.title,
-                    imagePath = season.posterPath ?: details.posterPath,
-                    imageKind = ListImageKind.POSTER,
-                ),
-            )
-        }
-        val cast = details.cast.map { member ->
-            AddItemOption(
-                ref = ListItemRef.Person(member.personId),
-                snapshot = ListItemSnapshot(
-                    title = member.name,
-                    subtitle = member.character,
-                    imagePath = member.profilePath,
-                    imageKind = ListImageKind.PROFILE,
-                ),
-            )
-        }
-        return seasons + cast
-    }
-
-    private suspend fun movieOptions(ref: ListItemRef.Movie): List<AddItemOption> {
-        val details = runCatching { details.refreshDetails("movie", ref.mediaId) }.getOrNull()
-            ?: return emptyList()
-        return details.cast.map { member ->
-            AddItemOption(
-                ref = ListItemRef.Person(member.personId),
-                snapshot = ListItemSnapshot(
-                    title = member.name,
-                    subtitle = member.character,
-                    imagePath = member.profilePath,
-                    imageKind = ListImageKind.PROFILE,
-                ),
-            )
-        }
-    }
-
-    private suspend fun seasonOptions(
-        ref: ListItemRef.Season,
-        workTitle: String,
-    ): List<AddItemOption> {
-        val season = runCatching { details.season(ref.showId, ref.seasonNumber) }.getOrNull()
-            ?: return emptyList()
-        return season.episodes.map { episode ->
-            AddItemOption(
-                ref = ListItemRef.Episode(ref.showId, episode.seasonNumber, episode.episodeNumber),
-                snapshot = ListItemSnapshot(
-                    title = episode.name?.takeIf { it.isNotBlank() }
-                        ?: "حلقة ${episode.episodeNumber}",
-                    subtitle = episode.airDate,
-                    workTitle = workTitle,
-                    imagePath = episode.stillPath,
-                    imageKind = ListImageKind.STILL,
-                ),
-            )
-        }
-    }
-
-    private suspend fun personOptions(ref: ListItemRef.Person): List<AddItemOption> {
-        val person = runCatching { browse.personDetail(ref.personId) }.getOrNull()
-            ?: return emptyList()
-        return person.credits.map { credit -> credit.toOption() }
     }
 
     private fun MediaSummary.toOption(): AddItemOption {

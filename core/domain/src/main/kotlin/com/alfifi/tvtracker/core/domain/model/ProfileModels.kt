@@ -114,6 +114,9 @@ data class UserProfile(
 /** The header stat cards of the profile screen. */
 data class ProfileStats(
     val watched: Int = 0,
+    /** Watched titles split by kind, so the account header can mirror Trakt's three chips. */
+    val movies: Int = 0,
+    val series: Int = 0,
     val rated: Int = 0,
     val watchlist: Int = 0,
     val liked: Int = 0,
@@ -147,6 +150,10 @@ data class ProfileDashboard(
     val longestStreak: Int = 0,
     val monthWatched: Int = 0,
     val monthRated: Int = 0,
+    /** This month's titles and episodes, split the way the account header presents them. */
+    val monthMovies: Int = 0,
+    val monthSeries: Int = 0,
+    val monthEpisodes: Int = 0,
     val yearWatched: Int = 0,
     val yearRated: Int = 0,
     val topRated: List<MediaSummary> = emptyList(),

@@ -1,0 +1,88 @@
+package com.alfifi.tvtracker.feature.details.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.feature.details.R
+
+/**
+ * Overflow for the personal actions that do not need a permanent slot in the hero: add-to-list,
+ * trailer and changing the title's artwork. The share entry moved out of this sheet; the top bar
+ * keeps its own share action.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DetailsActionsSheet(
+    hasTrailer: Boolean,
+    onDismiss: () -> Unit,
+    onAddToList: () -> Unit,
+    onPlayTrailer: () -> Unit,
+    onChangePoster: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.details_more_actions),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        ActionItem(
+            icon = Icons.Filled.PlaylistAdd,
+            label = stringResource(R.string.details_add_to_list),
+            onClick = onAddToList,
+        )
+        if (hasTrailer) {
+            ActionItem(
+                icon = Icons.Filled.PlayArrow,
+                label = stringResource(R.string.details_trailer),
+                onClick = onPlayTrailer,
+            )
+        }
+        ActionItem(
+            icon = Icons.Filled.Image,
+            label = stringResource(R.string.details_change_poster),
+            supporting = stringResource(R.string.details_change_poster_hint),
+            onClick = onChangePoster,
+        )
+    }
+}
+
+@Composable
+private fun ActionItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    supporting: String? = null,
+) {
+    ListItem(
+        headlineContent = { Text(text = label) },
+        supportingContent = supporting?.let { text -> { Text(text = text) } },
+        leadingContent = {
+            Icon(imageVector = icon, contentDescription = null)
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+    )
+}

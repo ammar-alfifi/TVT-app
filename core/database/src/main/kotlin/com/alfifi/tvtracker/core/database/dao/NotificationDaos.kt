@@ -5,109 +5,125 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
-import com.alfifi.tvtracker.core.database.entity.NotificationHistoryEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationStateEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationCheckpointEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationInboxEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
 import kotlinx.coroutines.flow.Flow
 
-/**
- * Notification log. The web keeps the same rows in `notification_history` and dedups by the
- * string id it generates per event; here that id is [NotificationHistoryEntity.dedupKey] with a
- * unique index, so a repeated event can never be logged twice even across processes.
- */
-@Suppress("TooManyFunctions") // one accessor per log operation is the Room idiom.
+/** The inbox: one row per real-world event, deduplicated by [NotificationInboxEntity.eventKey]. */
+@Suppress("TooManyFunctions") // one accessor per inbox operation is the Room idiom.
 @Dao
-interface NotificationHistoryDao {
-
-    @Query("SELECT * FROM notification_history ORDER BY receivedAt DESC LIMIT :limit")
-    fun observeRecent(limit: Int = DEFAULT_LIMIT): Flow<List<NotificationHistoryEntity>>
-
-    @Query("SELECT * FROM notification_history ORDER BY receivedAt DESC")
-    fun observeAll(): Flow<List<NotificationHistoryEntity>>
+interface NotificationInboxDao {
 
     @Query(
-        "SELECT COUNT(*) FROM notification_history WHERE isRead = 0 " +
-            "AND (snoozedUntil IS NULL OR snoozedUntil <= :now)"
+        """
+        SELECT * FROM notification_inbox
+        WHERE snoozedUntil IS NULL OR snoozedUntil <= :now
+        ORDER BY createdAt DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeInbox(now: Long, limit: Int): Flow<List<NotificationInboxEntity>>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM notification_inbox
+        WHERE readAt IS NULL AND (snoozedUntil IS NULL OR snoozedUntil <= :now)
+        """,
     )
     fun observeUnreadCount(now: Long): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM notification_history")
-    fun observeCount(): Flow<Int>
-
-    @Query("SELECT COUNT(*) FROM notification_history WHERE dedupKey = :dedupKey")
-    suspend fun countByDedupKey(dedupKey: String): Int
-
-    /** Ids already logged, used to skip whole event families in one round-trip. */
-    @Query("SELECT dedupKey FROM notification_history")
-    suspend fun allDedupKeys(): List<String>
-
-    /** The web's `hasRecentNotificationForMedia` cooldown probe. */
     @Query(
         """
-        SELECT COUNT(*) FROM notification_history
-        WHERE type = :type AND mediaId = :mediaId
-        AND (:mediaType IS NULL OR mediaType = :mediaType)
-        AND receivedAt >= :since
-        """
+        SELECT * FROM notification_inbox
+        WHERE deliveredAt IS NULL AND createdAt >= :since
+        AND (snoozedUntil IS NULL OR snoozedUntil <= :now)
+        ORDER BY createdAt ASC
+        """,
     )
-    suspend fun countRecentForMedia(
-        type: String,
-        mediaId: Long,
-        mediaType: String?,
-        since: Long,
-    ): Int
+    suspend fun pendingForDelivery(since: Long, now: Long): List<NotificationInboxEntity>
 
-    /** Returns the new row id so a posted system notification can deep-link back to it. */
+    @Query("SELECT COUNT(*) FROM notification_inbox WHERE deliveredAt IS NOT NULL AND deliveredAt >= :since")
+    suspend fun deliveredSince(since: Long): Int
+
+    @Query("SELECT * FROM notification_inbox WHERE id = :id LIMIT 1")
+    suspend fun get(id: Long): NotificationInboxEntity?
+
+    @Query("SELECT * FROM notification_inbox WHERE eventKey = :eventKey LIMIT 1")
+    suspend fun findByEventKey(eventKey: String): NotificationInboxEntity?
+
+    /** `-1` means the eventKey already exists; the caller simply skips it. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insert(entity: NotificationHistoryEntity): Long
+    suspend fun insert(entity: NotificationInboxEntity): Long
 
-    @Query("SELECT COUNT(*) FROM notification_history WHERE receivedAt >= :since")
-    suspend fun countSince(since: Long): Int
+    @Query("UPDATE notification_inbox SET readAt = :at WHERE id = :id AND readAt IS NULL")
+    suspend fun markRead(id: Long, at: Long)
 
-    @Query("UPDATE notification_history SET isRead = 1 WHERE id = :id")
-    suspend fun markRead(id: Long)
+    @Query("UPDATE notification_inbox SET readAt = :at WHERE readAt IS NULL")
+    suspend fun markAllRead(at: Long)
 
-    @Query("UPDATE notification_history SET snoozedUntil = :until WHERE id = :id")
+    @Query("UPDATE notification_inbox SET snoozedUntil = :until, readAt = NULL WHERE id = :id")
     suspend fun snooze(id: Long, until: Long)
 
-    @Query("UPDATE notification_history SET snoozedUntil = NULL WHERE id = :id")
-    suspend fun clearSnooze(id: Long)
+    @Query("UPDATE notification_inbox SET deliveredAt = :at WHERE id IN (:ids)")
+    suspend fun markDelivered(ids: List<Long>, at: Long)
 
-    @Query("UPDATE notification_history SET isRead = 1")
-    suspend fun markAllRead()
-
-    @Query("DELETE FROM notification_history WHERE id = :id")
+    @Query("DELETE FROM notification_inbox WHERE id = :id")
     suspend fun delete(id: Long)
 
-    @Query("DELETE FROM notification_history")
+    @Query("DELETE FROM notification_inbox")
     suspend fun deleteAll()
 
-    @Query("DELETE FROM notification_history WHERE receivedAt < :cutoff")
-    suspend fun pruneOlderThan(cutoff: Long)
-
-    @Query("SELECT * FROM notification_history WHERE id = :id LIMIT 1")
-    suspend fun get(id: Long): NotificationHistoryEntity?
-
-    companion object {
-        const val DEFAULT_LIMIT = 200
-    }
+    @Query("DELETE FROM notification_inbox WHERE createdAt < :cutoff")
+    suspend fun deleteOlderThan(cutoff: Long)
 }
 
-/**
- * Key/value bookkeeping for the checker (the web's ad-hoc `localStorage` keys such as
- * `passive_last_season_123`, `last_status_123` and `last_daily_discovery_date`).
- */
+/** The subscription ledger; the details-screen bell writes here. */
 @Dao
-interface NotificationStateDao {
+interface NotificationSubscriptionDao {
 
-    @Query("SELECT value FROM notification_state WHERE key = :key LIMIT 1")
+    @Query("SELECT * FROM notification_subscriptions ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<NotificationSubscriptionEntity>>
+
+    @Query("SELECT * FROM notification_subscriptions ORDER BY createdAt DESC")
+    suspend fun all(): List<NotificationSubscriptionEntity>
+
+    @Query(
+        """
+        SELECT * FROM notification_subscriptions
+        WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1
+        """,
+    )
+    suspend fun get(mediaId: Long, mediaType: String): NotificationSubscriptionEntity?
+
+    @Query(
+        """
+        SELECT * FROM notification_subscriptions
+        WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1
+        """,
+    )
+    fun observeForMedia(mediaId: Long, mediaType: String): Flow<NotificationSubscriptionEntity?>
+
+    @Query("SELECT COUNT(*) FROM notification_subscriptions")
+    fun observeCount(): Flow<Int>
+
+    @Upsert
+    suspend fun upsert(entity: NotificationSubscriptionEntity)
+
+    @Query("DELETE FROM notification_subscriptions WHERE mediaId = :mediaId AND mediaType = :mediaType")
+    suspend fun remove(mediaId: Long, mediaType: String)
+}
+
+/** Small key/value store for the scanner's cursors (badges, digest, backlog, last scan). */
+@Dao
+interface NotificationCheckpointDao {
+
+    @Query("SELECT value FROM notification_checkpoints WHERE `key` = :key LIMIT 1")
     suspend fun get(key: String): String?
 
     @Upsert
-    suspend fun put(entity: NotificationStateEntity)
+    suspend fun put(entity: NotificationCheckpointEntity)
 
-    @Query("DELETE FROM notification_state WHERE key = :key")
+    @Query("DELETE FROM notification_checkpoints WHERE `key` = :key")
     suspend fun delete(key: String)
-
-    @Query("SELECT * FROM notification_state")
-    suspend fun all(): List<NotificationStateEntity>
 }

@@ -7,17 +7,28 @@ import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.CustomListExclusionDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
-import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
-import com.alfifi.tvtracker.core.database.dao.NotificationStateDao
+import com.alfifi.tvtracker.core.database.dao.ListFolderDao
+import com.alfifi.tvtracker.core.database.dao.NotificationCheckpointDao
+import com.alfifi.tvtracker.core.database.dao.NotificationInboxDao
+import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
-import com.alfifi.tvtracker.core.database.dao.SubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_10_11
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_11_12
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_12_13
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_13_14
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_14_15
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_15_16
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_16_17
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_17_18
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_18_19
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -38,7 +49,18 @@ object DatabaseModule {
         context,
         TvDatabase::class.java,
         DB_NAME,
-    ).addMigrations(MIGRATION_10_11).fallbackToDestructiveMigration().build()
+    // No destructive fallback: a missing migration must fail loudly instead of wiping user lists.
+    ).addMigrations(
+        MIGRATION_10_11,
+        MIGRATION_11_12,
+        MIGRATION_12_13,
+        MIGRATION_13_14,
+        MIGRATION_14_15,
+        MIGRATION_15_16,
+        MIGRATION_16_17,
+        MIGRATION_17_18,
+        MIGRATION_18_19,
+    ).build()
 
     @Provides
     @Singleton
@@ -70,19 +92,34 @@ object DatabaseModule {
 
     @Provides
     @Singleton
+    fun smartListDao(db: TvDatabase): SmartListDao = db.smartListDao()
+
+    @Provides
+    @Singleton
+    fun customListExclusionDao(db: TvDatabase): CustomListExclusionDao =
+        db.customListExclusionDao()
+
+    @Provides
+    @Singleton
+    fun listFolderDao(db: TvDatabase): ListFolderDao = db.listFolderDao()
+
+    @Provides
+    @Singleton
     fun favoritePersonDao(db: TvDatabase): FavoritePersonDao = db.favoritePersonDao()
 
     @Provides
     @Singleton
-    fun subscriptionDao(db: TvDatabase): SubscriptionDao = db.subscriptionDao()
+    fun notificationInboxDao(db: TvDatabase): NotificationInboxDao = db.notificationInboxDao()
 
     @Provides
     @Singleton
-    fun notificationHistoryDao(db: TvDatabase): NotificationHistoryDao = db.notificationHistoryDao()
+    fun notificationSubscriptionDao(db: TvDatabase): NotificationSubscriptionDao =
+        db.notificationSubscriptionDao()
 
     @Provides
     @Singleton
-    fun notificationStateDao(db: TvDatabase): NotificationStateDao = db.notificationStateDao()
+    fun notificationCheckpointDao(db: TvDatabase): NotificationCheckpointDao =
+        db.notificationCheckpointDao()
 
     @Provides
     @Singleton

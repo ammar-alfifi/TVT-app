@@ -1,0 +1,355 @@
+package com.alfifi.tvtracker.feature.details.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.feature.details.DetailsInsights
+import com.alfifi.tvtracker.feature.details.DetailsUiState
+import com.alfifi.tvtracker.feature.details.R
+import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
+import java.util.Locale
+
+/**
+ * Trakt-style ratings sheet: the headline score, the user's own rating, the IMDb episode score
+ * distribution and — for series — the season quality curve. Every number is derived from data the
+ * app already fetched; there is no placeholder or synthetic value.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongMethod")
+@Composable
+fun DetailsRatingsSheet(
+    details: MediaDetails,
+    state: DetailsUiState,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val histogram = DetailsInsights.ratingHistogram(state.episodeRatings)
+    val ratedEpisodes = histogram.sum()
+    val seasonPoints = DetailsInsights.seasonRatingAverages(details.seasons, state.episodeRatings)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = modifier,
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                bottom = 32.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                Text(
+                    text = stringResource(R.string.details_rating_sheet),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            item {
+                HeadlineRatingCard(details = details, userRating = state.userRating)
+            }
+            if (details.isSeries && ratedEpisodes > 0) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionHeading(text = stringResource(R.string.details_episode_distribution))
+                        Text(
+                            text = stringResource(
+                                R.string.details_episodes_rated,
+                                ratedEpisodes.toString(),
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        RatingHistogram(histogram = histogram)
+                    }
+                }
+            }
+            if (details.isSeries && seasonPoints.size >= 2) {
+                item {
+                    QualityOverTime(points = seasonPoints)
+                }
+            }
+        }
+    }
+}
+
+@Suppress("LongMethod")
+@Composable
+private fun HeadlineRatingCard(details: MediaDetails, userRating: Double?, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.details_imdb_rating),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    details.imdbRating?.let { rating ->
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = String.format(Locale.US, "%.1f", rating.rating),
+                                style = MaterialTheme.typography.displaySmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            // An unknown count (Cinemeta reports none) is not "0 صوت"; hide the line.
+                            rating.votes?.takeIf { it > 0 }?.let { votes ->
+                                Text(
+                                    text = stringResource(
+                                        R.string.details_rating_votes,
+                                        DetailsInsights.formatCompactCount(votes),
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                )
+                            }
+                        }
+                    } ?: Text(
+                        text = stringResource(R.string.details_rating_none),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.details_my_rating),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                if (userRating != null) {
+                    Text(
+                        text = String.format(Locale.US, "%.1f", userRating),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.StarOutline,
+                        contentDescription = stringResource(R.string.details_rating_none),
+                        tint = MaterialTheme.colorScheme.outline,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RatingHistogram(histogram: List<Int>, modifier: Modifier = Modifier) {
+    val max = histogram.maxOrNull()?.coerceAtLeast(1) ?: 1
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        histogram.forEachIndexed { index, count ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = (index + 1).toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(18.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(12.dp)
+                        .background(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                        ),
+                ) {
+                    if (count > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(count.toFloat() / max)
+                                .height(12.dp)
+                                .background(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shape = RoundedCornerShape(50),
+                                ),
+                        )
+                    }
+                }
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(32.dp),
+                )
+            }
+        }
+    }
+}
+
+@Suppress("LongMethod")
+@Composable
+private fun QualityOverTime(
+    points: List<SeasonRatingPoint>,
+    modifier: Modifier = Modifier,
+) {
+    val peak = points.maxByOrNull { it.average }
+    val low = points.minByOrNull { it.average }
+    val lineColor = MaterialTheme.colorScheme.primary
+    val fillColor = lineColor.copy(alpha = 0.22f)
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val pointCoreColor = MaterialTheme.colorScheme.surface
+    val minValue = (points.minOf { it.average } - 0.6).coerceAtLeast(0.0)
+    val maxValue = (points.maxOf { it.average } + 0.6).coerceAtMost(10.0)
+    val span = (maxValue - minValue).takeIf { it > 0.01 } ?: 1.0
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeading(text = stringResource(R.string.details_quality_over_time))
+        if (peak != null && low != null) {
+            Text(
+                text = stringResource(
+                    R.string.details_quality_peak,
+                    stringResource(R.string.details_season_label, peak.seasonNumber.toString()),
+                    DetailsInsights.formatSeasonAverage(peak.average),
+                ) + " · " + stringResource(
+                    R.string.details_quality_low,
+                    stringResource(R.string.details_season_label, low.seasonNumber.toString()),
+                    DetailsInsights.formatSeasonAverage(low.average),
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // Seasons read left-to-right like a timeline, independent of the Arabic UI direction.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp),
+                ) {
+                    val stepX = size.width / (points.size - 1).coerceAtLeast(1)
+
+                    fun y(value: Double): Float =
+                        (size.height - ((value - minValue) / span * size.height)).toFloat()
+
+                    val line = Path()
+                    val area = Path()
+                    points.forEachIndexed { index, point ->
+                        val x = stepX * index
+                        val pointY = y(point.average)
+                        if (index == 0) {
+                            line.moveTo(x, pointY)
+                            area.moveTo(x, size.height)
+                            area.lineTo(x, pointY)
+                        } else {
+                            line.lineTo(x, pointY)
+                            area.lineTo(x, pointY)
+                        }
+                    }
+                    area.lineTo(size.width, size.height)
+                    area.close()
+
+                    drawPath(path = area, color = fillColor)
+                    drawPath(path = line, color = lineColor, style = Stroke(width = 3.dp.toPx()))
+                    points.forEachIndexed { index, point ->
+                        val center = Offset(stepX * index, y(point.average))
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(center.x, size.height),
+                            end = Offset(center.x, size.height - 6.dp.toPx()),
+                            strokeWidth = 2.dp.toPx(),
+                        )
+                        drawCircle(color = lineColor, radius = 4.dp.toPx(), center = center)
+                        drawCircle(color = pointCoreColor, radius = 2.dp.toPx(), center = center)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    points.forEach { point ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "S${point.seasonNumber}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = DetailsInsights.formatSeasonAverage(point.average),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeading(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier,
+    )
+}

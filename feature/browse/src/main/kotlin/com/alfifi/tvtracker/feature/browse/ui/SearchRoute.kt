@@ -49,6 +49,7 @@ import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
+import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.browse.R
 import com.alfifi.tvtracker.feature.browse.search.SearchUiState
@@ -212,7 +213,12 @@ private fun SearchMediaRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TvRemoteImage(
-            url = TmdbImages.poster(summary.posterPath, size = TmdbImages.LOGO_SIZE),
+            url = rememberPosterUrl(
+                mediaType = summary.mediaType,
+                mediaId = summary.mediaId,
+                posterPath = summary.posterPath,
+                size = TmdbImages.LOGO_SIZE,
+            ),
             contentDescription = summary.title,
             modifier = Modifier
                 .size(width = POSTER_WIDTH, height = POSTER_HEIGHT)

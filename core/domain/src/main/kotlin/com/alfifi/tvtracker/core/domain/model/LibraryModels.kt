@@ -43,6 +43,85 @@ data class LibraryEntry(
     )
 }
 
+/** How the list renders its items — the web's `viewType`. */
+enum class ListViewMode(val raw: String) {
+    CARDS("cards"),
+    LIST("list"),
+    ;
+
+    companion object {
+        fun fromRaw(raw: String?): ListViewMode =
+            entries.firstOrNull { it.raw.equals(raw, ignoreCase = true) } ?: CARDS
+    }
+}
+
+/** How the hub draws a list's cover — app-only (`auto` mosaic, a custom image, or one item's art). */
+enum class ListCoverMode(val raw: String) {
+    AUTO("auto"),
+    CUSTOM("custom"),
+    ITEM("item"),
+    ;
+
+    companion object {
+        fun fromRaw(raw: String?): ListCoverMode =
+            entries.firstOrNull { it.raw.equals(raw, ignoreCase = true) } ?: AUTO
+    }
+}
+
+/**
+ * How a list's items are ordered, saved per list.
+ *
+ * [MANUAL] is the user's own order — the one the drag handle writes. Every other mode is a read-only
+ * view over the same rows, so switching back to [MANUAL] always restores the order the user built
+ * (docs/LISTS_REFERENCE_PROJECTS.md §4 — the ordering knob of the reference apps).
+ */
+enum class ListSortMode(val raw: String) {
+    MANUAL("manual"),
+    NAME("name"),
+    ADDED("added"),
+    RATING("rating"),
+    YEAR("year"),
+    ;
+
+    companion object {
+        fun fromRaw(raw: String?): ListSortMode =
+            entries.firstOrNull { it.raw.equals(raw, ignoreCase = true) } ?: MANUAL
+    }
+}
+
+/**
+ * Which kind of item a list shows, saved per list.
+ *
+ * The filter is applied to what the list actually holds, so a chip that matches nothing simply
+ * leaves the list empty rather than reaching for the network.
+ */
+enum class ListTypeFilter(val raw: String) {
+    ALL("all"),
+    MOVIE("movie"),
+    TV("tv"),
+    SEASON("season"),
+    EPISODE("episode"),
+    PERSON("person"),
+    CHARACTER("character"),
+    ;
+
+    /** True when this filter keeps [itemType]. */
+    fun matches(itemType: ListItemType): Boolean = when (this) {
+        ALL -> true
+        MOVIE -> itemType == ListItemType.MOVIE
+        TV -> itemType == ListItemType.TV
+        SEASON -> itemType == ListItemType.SEASON
+        EPISODE -> itemType == ListItemType.EPISODE
+        PERSON -> itemType == ListItemType.PERSON
+        CHARACTER -> itemType == ListItemType.CHARACTER
+    }
+
+    companion object {
+        fun fromRaw(raw: String?): ListTypeFilter =
+            entries.firstOrNull { it.raw.equals(raw, ignoreCase = true) } ?: ALL
+    }
+}
+
 /** A user-built list with its cheap item count, as shown in the lists grid. */
 data class CustomList(
     val id: Long,
@@ -52,33 +131,198 @@ data class CustomList(
     val itemCount: Int,
     val createdAt: Long,
     val sortOrder: Int,
-    /** Which row fields the list shows (MODIFICATIONS §2.3). Defaults to all of them. */
+    /** Which row fields the list shows. Defaults to the four layout toggles. */
     val fields: Set<ListField> = ListField.DEFAULT,
-)
+    /** Parent folder id, or null at the library root. */
+    val folderId: Long? = null,
+    val viewMode: ListViewMode = ListViewMode.CARDS,
+    /** The web's `contentType`, kept verbatim so the list round-trips. */
+    val contentType: String? = null,
+    val coverMode: ListCoverMode = ListCoverMode.AUTO,
+    val coverItemKey: String? = null,
+    /** The web UUID this list came from, when it was imported. */
+    val sourceId: String? = null,
+    val updatedAt: Long = 0,
+    /** The poster a hub tile draws when no custom cover is set — the web's `updateCardPoster`. */
+    val coverImagePath: String? = null,
+    /** How the list's items are ordered (saved per list). */
+    val sortMode: ListSortMode = ListSortMode.MANUAL,
+    /** Which kind of item the list shows (saved per list). */
+    val typeFilter: ListTypeFilter = ListTypeFilter.ALL,
+    /**
+     * The poster of [coverItemKey], resolved when the list's cover is one of its own items
+     * (`coverMode = item`). Null when the list keeps its automatic cover.
+     */
+    val coverItemPath: String? = null,
+    /** Non-null only for a smart list: the saved rules its items are computed from. */
+    val rules: SmartListRules? = null,
+) {
+    /** True when the list is a saved rule set, so its items cannot be edited by hand. */
+    val isSmart: Boolean get() = rules != null
 
-/** A display field a custom list can show on each row (MODIFICATIONS §2.3). */
-enum class ListField(val raw: String) {
-    IMAGE("image"),
-    SUBTITLE("subtitle"),
-    WORK_TITLE("workTitle"),
-    RATING("rating"),
+    val isFolderChild: Boolean get() = folderId != null
+
+    /**
+     * The image the hub tile paints: the custom cover first, then the item the user pinned as the
+     * cover, then a list item's own poster.
+     */
+    val effectiveCoverPath: String?
+        get() = coverUrl?.takeIf { it.isNotBlank() }
+            ?: coverItemPath?.takeIf { it.isNotBlank() }
+            ?: coverImagePath
+}
+
+/**
+ * A display field a custom list can show.
+ *
+ * The first three entries are app-only layout toggles. The rest carry the web's `details` flag
+ * names verbatim, so an imported web list keeps every switch it
+ * had — including the two flags the web's own editor does not expose (`still`, `adult`).
+ *
+ * Note the two rating flags, which the web keeps apart: [RATING] is the public score
+ * (IMDb/TMDB, «التقييم العام»), while [PERSONAL_RATING] is the user's own chip («تقييمي») — the one
+ * the app's rows have always shown.
+ */
+enum class ListField(val raw: String, val webFlag: Boolean) {
+    /** App-only: show the item's image column. */
+    IMAGE("image", false),
+    /**
+     * App-only: show the descriptive line under the title. Only a person still has one (the
+     * department TMDB reports); a title's year, season and episode numbers are chips, because that
+     * is where the web puts them.
+     */
+    SUBTITLE("subtitle", false),
+    /** App-only: show «في: <العمل>» for seasons, episodes and characters. */
+    WORK_TITLE("workTitle", false),
+    TITLE("title", true),
+    CHARACTER_NAME("characterName", true),
+    CHARACTER_WORK_NAME("characterWorkName", true),
+    ACTOR_NAME("actorName", true),
+    SUMMARY("summary", true),
+    /** The public rating (IMDb/TMDB). */
+    RATING("rating", true),
+    DURATION("duration", true),
+    /** The user's own rating — the app's `RatingChip`. */
+    PERSONAL_RATING("personalRating", true),
+    DATE("date", true),
+    GENRES("genres", true),
+    AUDIENCE("audience", true),
+    NETWORK("network", true),
+    SEASON_NUMBER("seasonNumber", true),
+    EPISODE_NUMBER("episodeNumber", true),
+    SHOW_SERIES_NAME("showSeriesName", true),
+    EPISODE_COUNT("episodeCount", true),
+    SEASON_COUNT("seasonCount", true),
+    ORDER("order", true),
+    STILL("still", true),
+    ADULT("adult", true),
     ;
 
     companion object {
-        val DEFAULT: Set<ListField> = entries.toSet()
+        /**
+         * What a list created in the app shows, matching the web's own defaults
+         * (`js/list.js` → the `Object.assign` block: title, rating, duration, personalRating,
+         * date, showSeriesName, network, characterName, actorName, characterWorkName on;
+         * summary, genres, order, still and the counters off).
+         *
+         * [IMAGE] joins them because the web always drew the poster column and had no flag for it.
+         */
+        val DEFAULT: Set<ListField> = setOf(
+            IMAGE,
+            TITLE,
+            CHARACTER_NAME,
+            ACTOR_NAME,
+            RATING,
+            DURATION,
+            PERSONAL_RATING,
+            DATE,
+            SHOW_SERIES_NAME,
+            NETWORK,
+        )
+
+        /** The web keys that count as on when the stored object omits them. */
+        val WEB_IMPLICIT_ON: Set<ListField> = setOf(TITLE)
+
+        /** The app's pre-v12 comma list; `rating` meant the personal chip back then. */
+        private val LEGACY_TOKENS: Map<String, ListField> = mapOf(
+            IMAGE.raw to IMAGE,
+            SUBTITLE.raw to SUBTITLE,
+            WORK_TITLE.raw to WORK_TITLE,
+            "rating" to PERSONAL_RATING,
+        )
 
         fun fromRaw(raw: String): ListField? = entries.firstOrNull { it.raw == raw }
 
-        /** Parses the stored comma list; blank/unknown values fall back to [DEFAULT]. */
-        fun parse(config: String?): Set<ListField> {
+        /** Reads the legacy comma list (the app's own pre-12 format). */
+        fun parseLegacy(config: String?): Set<ListField> {
             if (config.isNullOrBlank()) return DEFAULT
-            val parsed = config.split(',').mapNotNull { fromRaw(it.trim()) }.toSet()
+            val parsed = config.split(',')
+                .mapNotNull { LEGACY_TOKENS[it.trim()] ?: fromRaw(it.trim()) }
+                .toSet()
             return parsed.ifEmpty { DEFAULT }
         }
-
-        fun serialize(fields: Set<ListField>): String =
-            entries.filter { it in fields }.joinToString(",") { it.raw }
     }
+}
+
+/**
+ * One folder of the lists hub. The web stores folders as `customTabs` rows with
+ * `type = 'folder'`, so [parentId] nestles them to any depth.
+ */
+data class ListFolder(
+    val id: Long,
+    val name: String,
+    val parentId: Long?,
+    val sortOrder: Int,
+    val createdAt: Long,
+    val updatedAt: Long = 0,
+    val sourceId: String? = null,
+)
+
+/** One hub level: the folder (null for the root) plus the folders and lists it contains. */
+data class ListsHubNode(
+    val folder: ListFolder?,
+    val childFolders: List<ListsHubNode> = emptyList(),
+    val lists: List<CustomList> = emptyList(),
+) {
+    val isEmpty: Boolean get() = childFolders.isEmpty() && lists.isEmpty()
+}
+
+/**
+ * Builds the hub hierarchy from flat rows. Parents are matched by id; a row whose parent is missing
+ * (or forms a cycle with its ancestors) is promoted to the root rather than dropped, so a corrupt
+ * web export can never hide a user's list.
+ */
+fun buildListsHub(folders: List<ListFolder>, lists: List<CustomList>): ListsHubNode {
+    val byParent = folders.groupBy { it.parentId }
+    val listsByFolder = lists.groupBy { it.folderId }
+    val known = folders.mapTo(HashSet()) { it.id }
+    val visited = HashSet<Long>()
+
+    fun node(folder: ListFolder): ListsHubNode {
+        visited += folder.id
+        val children = byParent[folder.id].orEmpty()
+            .sortedBy { it.sortOrder }
+            .filter { it.id !in visited }
+            .map { node(it) }
+        return ListsHubNode(
+            folder = folder,
+            childFolders = children,
+            lists = listsByFolder[folder.id].orEmpty().sortedBy { it.sortOrder },
+        )
+    }
+
+    val rootNodes = byParent[null].orEmpty().sortedBy { it.sortOrder }.map { node(it) }
+    // A folder whose parent vanished, or that sits in a parent cycle, is promoted to the root:
+    // a corrupt web export must never make a list unreachable.
+    val orphanNodes = folders.sortedBy { it.sortOrder }
+        .filter { it.id !in visited }
+        .map { node(it) }
+
+    return ListsHubNode(
+        folder = null,
+        childFolders = rootNodes + orphanNodes,
+        lists = lists.filter { it.folderId == null || it.folderId !in known }.sortedBy { it.sortOrder },
+    )
 }
 
 /** A watched/rated episode, projected from an `episodes` row for the history log. */
@@ -92,6 +336,80 @@ data class WatchedEpisode(
     val watchedAt: Long?,
     val userRating: Double?,
 )
+
+/**
+ * One dated viewing in the watch log.
+ *
+ * A title-level entry (movie or whole series) has no [season]/[episode]; an episode entry carries
+ * them plus the episode name, while [title] and [posterPath] belong to the show. The log is derived
+ * from the watched flags, so a single source of truth records it: marking a title or episode
+ * watched adds a dated entry, changing its date moves it, and clearing the flag removes it.
+ */
+data class WatchLogEntry(
+    val mediaId: Long,
+    val mediaType: String,
+    val title: String,
+    val posterPath: String?,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val episodeTitle: String? = null,
+    val watchedAt: Long,
+) {
+
+    val isEpisode: Boolean get() = season != null && episode != null
+
+    val isMovie: Boolean get() = !isEpisode && mediaType == "movie"
+
+    val isSeries: Boolean get() = !isEpisode && mediaType == "tv"
+
+    /** Stable LazyList key: one viewing target can appear only once in this derived log. */
+    val key: String
+        get() = if (isEpisode) {
+            "episode:$mediaType:$mediaId:$season:$episode"
+        } else {
+            "title:$mediaType:$mediaId"
+        }
+
+    /** Opens the title behind the entry (the show for an episode). */
+    fun toSummary(): MediaSummary = MediaSummary(
+        mediaId = mediaId,
+        mediaType = mediaType,
+        title = title.ifBlank { episodeTitle.orEmpty() },
+        originalTitle = null,
+        posterPath = posterPath,
+        backdropPath = null,
+        overview = null,
+        releaseDate = null,
+    )
+}
+
+/**
+ * A series with watched episodes but no completed flag: the "continue watching" rail.
+ *
+ * [watchedEpisodes] counts every watched episode; [lastSeason]/[lastEpisode] are the most recently
+ * watched pair, which is the point the user should resume from. A completed series never appears
+ * here (it lives in the watched grid and the log as one entry).
+ */
+data class ContinueWatchingShow(
+    val mediaId: Long,
+    val title: String,
+    val posterPath: String?,
+    val watchedEpisodes: Int,
+    val lastSeason: Int,
+    val lastEpisode: Int,
+    val lastWatchedAt: Long,
+) {
+    fun toSummary(): MediaSummary = MediaSummary(
+        mediaId = mediaId,
+        mediaType = "tv",
+        title = title,
+        originalTitle = null,
+        posterPath = posterPath,
+        backdropPath = null,
+        overview = null,
+        releaseDate = null,
+    )
+}
 
 /** Live counters for the library header, recomputed from Room on every write. */
 data class LibraryStats(

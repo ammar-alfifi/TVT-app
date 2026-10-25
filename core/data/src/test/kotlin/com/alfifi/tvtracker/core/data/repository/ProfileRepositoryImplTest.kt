@@ -6,7 +6,7 @@ import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
-import com.alfifi.tvtracker.core.database.dao.SubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
@@ -15,7 +15,7 @@ import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
-import com.alfifi.tvtracker.core.database.entity.SubscriptionEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.network.model.TmdbCastDto
@@ -66,6 +66,8 @@ class ProfileRepositoryImplTest {
         val stats = repository.observeStats().first()
 
         assertThat(stats.watched).isEqualTo(5)
+        assertThat(stats.movies).isEqualTo(3)
+        assertThat(stats.series).isEqualTo(2)
         assertThat(stats.rated).isEqualTo(4)
         assertThat(stats.watchlist).isEqualTo(5)
         assertThat(stats.liked).isEqualTo(1)
@@ -184,6 +186,34 @@ class ProfileRepositoryImplTest {
     }
 
     @Test
+    fun `dashboard splits the current month into movies series and episodes`() = runTest {
+        val now = System.currentTimeMillis()
+        userMediaDao.allRows.value = listOf(
+            trackedRow(mediaId = 1L, mediaType = "movie", watchedAt = now),
+            trackedRow(mediaId = 2L, mediaType = "tv", watchedAt = now),
+        )
+        episodeDao.watchedRows.value = listOf(
+            EpisodeEntity(
+                episodeId = 10L,
+                showId = 2L,
+                mediaType = "tv",
+                season = 1,
+                episode = 1,
+                title = "Pilot",
+                isWatched = true,
+                watchedAt = now,
+                userRating = null,
+            ),
+        )
+
+        val dashboard = repository.observeDashboard().first()
+
+        assertThat(dashboard.monthMovies).isEqualTo(1)
+        assertThat(dashboard.monthSeries).isEqualTo(1)
+        assertThat(dashboard.monthEpisodes).isEqualTo(1)
+    }
+
+    @Test
     fun `dashboard aggregates top people only from tracked titles`() = runTest {
         userMediaDao.allRows.value = listOf(trackedRow(mediaId = 1L))
         detailCacheDao.details = listOf(
@@ -198,9 +228,13 @@ class ProfileRepositoryImplTest {
         assertThat(dashboard.topActors.map { it.name }).containsExactly("Leonardo DiCaprio")
     }
 
-    private fun trackedRow(mediaId: Long): UserMediaEntity = UserMediaEntity(
+    private fun trackedRow(
+        mediaId: Long,
+        mediaType: String = "movie",
+        watchedAt: Long = 1L,
+    ): UserMediaEntity = UserMediaEntity(
         mediaId = mediaId,
-        mediaType = "movie",
+        mediaType = mediaType,
         title = "Title $mediaId",
         posterPath = null,
         backdropPath = null,
@@ -209,7 +243,7 @@ class ProfileRepositoryImplTest {
         isLiked = false,
         isInWatchlist = false,
         isWatched = true,
-        watchedAt = 1L,
+        watchedAt = watchedAt,
         createdAt = 0L,
         updatedAt = 0L,
     )
@@ -273,6 +307,8 @@ private class ProfileUserMediaDao : UserMediaDao {
     override fun observeClassicMovieCount(before: String): Flow<Int> = classicMovies
     override fun observeLowRatingCount(): Flow<Int> = lowRatings
 
+    override suspend fun countWatchedMoviesSince(since: Long): Int = 0
+
     override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatchlistAll(): Flow<List<UserMediaEntity>> = unused()
@@ -301,6 +337,8 @@ private class ProfileEpisodeDao : EpisodeDao {
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? = unused()
     override suspend fun upsertAll(shown: List<EpisodeEntity>) = unused()
     override suspend fun countWatched(showId: Long): Int = unused()
+
+    override suspend fun countWatchedSince(since: Long): Int = 0
     override suspend fun deleteForShow(showId: Long, mediaType: String) = unused()
 }
 
@@ -328,8 +366,10 @@ private class ProfileCustomListDao : CustomListDao {
         name: String,
         description: String?,
         coverUrl: String?,
+        updatedAt: Long,
     ) = unused()
-    override suspend fun updateFieldsConfig(id: Long, config: String?) = unused()
+    override suspend fun updateFieldsConfig(id: Long, config: String?, updatedAt: Long) = unused()
+    override suspend fun updateRules(id: Long, rulesJson: String?, updatedAt: Long) = unused()
     override suspend fun insertItems(items: List<CustomListItemEntity>) = unused()
     override suspend fun upsertItem(entity: CustomListItemEntity) = unused()
     override suspend fun updatePosition(listId: Long, itemKey: String, position: Int) = unused()
@@ -338,6 +378,60 @@ private class ProfileCustomListDao : CustomListDao {
     override suspend fun deleteList(id: Long) = unused()
     override suspend fun deleteItemsOfList(listId: Long) = unused()
     override suspend fun deleteItem(listId: Long, itemKey: String) = unused()
+    override suspend fun maxSortOrderInFolder(folderId: Long): Int = unused()
+    override suspend fun updateSortOrder(id: Long, sortOrder: Int) = unused()
+    override suspend fun bySourceId(sourceId: String): CustomListEntity? = unused()
+    override suspend fun rename(id: Long, name: String, updatedAt: Long) = unused()
+    override suspend fun updatePresentation(
+        id: Long,
+        viewMode: String,
+        contentType: String?,
+        coverMode: String,
+        coverItemKey: String?,
+        updatedAt: Long,
+    ) = unused()
+
+    override suspend fun moveToFolder(id: Long, folderId: Long?, updatedAt: Long) = unused()
+    override suspend fun updateViewConfig(
+        id: Long,
+        sortMode: String,
+        typeFilter: String,
+    ) = unused()
+    override suspend fun allIdsInFolder(folderId: Long): List<Long> = unused()
+    override suspend fun insertItemsIgnoring(items: List<CustomListItemEntity>): List<Long> = unused()
+    override suspend fun updateItemPersonal(
+        listId: Long,
+        itemKey: String,
+        rating: Double?,
+        isLiked: Boolean,
+        review: String?,
+        watchedDate: Long?,
+        reviewed: Boolean,
+    ) = unused()
+
+    override suspend fun updateItemImages(
+        listId: Long,
+        itemKey: String,
+        primaryPath: String?,
+        primarySource: String?,
+        secondaryPath: String?,
+        secondarySource: String?,
+    ) = unused()
+
+    override suspend fun updateItemSnapshot(
+        listId: Long,
+        itemKey: String,
+        title: String,
+        subtitle: String?,
+        workTitle: String?,
+        imagePath: String?,
+        imageKind: String,
+        metaJson: String?,
+    ) = unused()
+
+    override suspend fun unenrichedItems(listId: Long, limit: Int): List<CustomListItemEntity> = unused()
+
+    override fun observeUnenrichedCount(listId: Long): Flow<Int> = unused()
 }
 
 private class ProfileFavoritePersonDao : FavoritePersonDao {
@@ -354,17 +448,23 @@ private class ProfileFavoritePersonDao : FavoritePersonDao {
     override suspend fun remove(personId: Long) = unused()
 }
 
-private class ProfileSubscriptionDao : SubscriptionDao {
+private class ProfileSubscriptionDao : NotificationSubscriptionDao {
 
     val count = MutableStateFlow(0)
 
     override fun observeCount(): Flow<Int> = count
 
-    override fun observeAll(): Flow<List<SubscriptionEntity>> = unused()
-    override suspend fun all(): List<SubscriptionEntity> = unused()
-    override suspend fun get(mediaId: Long, mediaType: String): SubscriptionEntity? = unused()
-    override fun observeForMedia(mediaId: Long, mediaType: String): Flow<SubscriptionEntity?> = unused()
-    override suspend fun upsert(entity: SubscriptionEntity) = unused()
+    override fun observeAll(): Flow<List<NotificationSubscriptionEntity>> = unused()
+    override suspend fun all(): List<NotificationSubscriptionEntity> = unused()
+    override suspend fun get(
+        mediaId: Long,
+        mediaType: String,
+    ): NotificationSubscriptionEntity? = unused()
+    override fun observeForMedia(
+        mediaId: Long,
+        mediaType: String,
+    ): Flow<NotificationSubscriptionEntity?> = unused()
+    override suspend fun upsert(entity: NotificationSubscriptionEntity) = unused()
     override suspend fun remove(mediaId: Long, mediaType: String) = unused()
 }
 

@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * `https://v3-cinemeta.strem.io/meta/{movie|series}/{tt…}.json` — Stremio's keyless Cinemeta meta.
- * Used as an IMDb rating source for single titles (see `docs/IMDB_RATINGS_SOURCES.md` §10–11).
+ * Used as an IMDb rating source for single titles.
  *
  * Only [CinemetaMeta.imdbRating] (real IMDb data for movies/series) is ever read as a rating. The
  * per-episode `videos[].rating` field is TheTVDB data — frequently the literal `"0"` for a whole

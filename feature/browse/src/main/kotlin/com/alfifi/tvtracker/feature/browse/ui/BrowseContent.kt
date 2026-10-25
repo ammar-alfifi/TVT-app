@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -29,9 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
@@ -51,11 +49,13 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
+import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
+import com.alfifi.tvtracker.core.ui.component.TvKindSwitch
 import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.feature.browse.BrowseTab
@@ -75,34 +75,23 @@ internal fun BrowseContent(
     onOpenFilters: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
+    drillDown: Boolean,
+    title: String?,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text(text = stringResource(R.string.browse_title)) },
-                    actions = {
-                        IconButton(onClick = onOpenSearch) {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = stringResource(R.string.browse_search),
-                            )
-                        }
-                    },
-                )
-                PrimaryTabRow(selectedTabIndex = state.tab.ordinal) {
-                    BrowseTab.entries.forEach { tab ->
-                        Tab(
-                            selected = state.tab == tab,
-                            onClick = { onTabSelect(tab) },
-                            text = { Text(text = stringResource(tab.labelRes())) },
-                        )
-                    }
-                }
-            }
+            BrowseTopBar(
+                state = state,
+                drillDown = drillDown,
+                title = title,
+                onBack = onBack,
+                onTabSelect = onTabSelect,
+                onOpenSearch = onOpenSearch,
+            )
         },
     ) { padding ->
         Column(
@@ -110,8 +99,15 @@ internal fun BrowseContent(
                 .padding(padding)
                 .fillMaxSize(),
         ) {
-            if (state.tab == BrowseTab.TRENDING) {
-                TrendingKindRow(kind = state.filters.kind, onKindSelect = onTrendingKindSelect)
+            if (drillDown) {
+                TvKindSwitch(kind = state.filters.kind, onKindSelect = onTrendingKindSelect)
+                // The two IMDb rows carry a fixed order — a "sort by" would contradict the
+                // meaning of the section, so the filters stay out of their expansion.
+                if (!state.filters.mode.isImdbRanking()) {
+                    ActiveFiltersRow(filters = state.filters, onOpenFilters = onOpenFilters)
+                }
+            } else if (state.tab == BrowseTab.TRENDING) {
+                TvKindSwitch(kind = state.filters.kind, onKindSelect = onTrendingKindSelect)
             } else {
                 ActiveFiltersRow(filters = state.filters, onOpenFilters = onOpenFilters)
             }
@@ -126,6 +122,61 @@ internal fun BrowseContent(
     }
 }
 
+/**
+ * The app bar of the browse grid: the title (the explore section in a drill-down), the search
+ * action, an optional back arrow, and — outside a drill-down — the movies/series/trending tabs.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BrowseTopBar(
+    state: BrowseUiState,
+    drillDown: Boolean,
+    title: String?,
+    onBack: (() -> Unit)?,
+    onTabSelect: (BrowseTab) -> Unit,
+    onOpenSearch: () -> Unit,
+) {
+    Column {
+        TopAppBar(
+            title = { Text(text = title ?: stringResource(R.string.browse_title)) },
+            navigationIcon = {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.browse_back),
+                        )
+                    }
+                }
+            },
+            actions = {
+                IconButton(onClick = onOpenSearch) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.browse_search),
+                    )
+                }
+            },
+        )
+        // The drill-down has no tabs: the explore section already defines the query.
+        if (!drillDown) {
+            PrimaryTabRow(selectedTabIndex = state.tab.ordinal) {
+                BrowseTab.entries.forEach { tab ->
+                    Tab(
+                        selected = state.tab == tab,
+                        onClick = { onTabSelect(tab) },
+                        text = { Text(text = stringResource(tab.labelRes())) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The two modes that list the IMDb universe — their order is fixed by the ranking. */
+private fun BrowseMode.isImdbRanking(): Boolean =
+    this == BrowseMode.IMDB_VOTED || this == BrowseMode.IMDB_RATED
+
 @Composable
 internal fun BrowseTab.labelRes(): Int = when (this) {
     BrowseTab.MOVIES -> R.string.browse_tab_movies
@@ -139,33 +190,6 @@ internal fun SortOption.labelRes(): Int = when (this) {
     SortOption.RATING -> R.string.sort_rating
     SortOption.NEWEST -> R.string.sort_newest
     SortOption.OLDEST -> R.string.sort_oldest
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TrendingKindRow(
-    kind: MediaKind,
-    onKindSelect: (MediaKind) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SingleChoiceSegmentedButtonRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        SegmentedButton(
-            selected = kind == MediaKind.MOVIE,
-            onClick = { onKindSelect(MediaKind.MOVIE) },
-            shape = SegmentedButtonDefaults.itemShape(index = 0, count = KIND_COUNT),
-            label = { Text(text = stringResource(R.string.browse_tab_movies)) },
-        )
-        SegmentedButton(
-            selected = kind == MediaKind.SERIES,
-            onClick = { onKindSelect(MediaKind.SERIES) },
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = KIND_COUNT),
-            label = { Text(text = stringResource(R.string.browse_tab_series)) },
-        )
-    }
 }
 
 @Composable
@@ -284,6 +308,8 @@ private fun BrowsePosterGrid(
                         media = media,
                         onClick = { onMediaClick(media) },
                         onLongClick = { onMediaLongClick(media) },
+                        // The explore flow shows titles, not scores.
+                        showRating = false,
                     )
                 } else {
                     PosterPlaceholder()
@@ -387,7 +413,6 @@ private val EXPANDED_WIDTH = 840.dp
 private const val COLUMNS_COMPACT = 3
 private const val COLUMNS_MEDIUM = 5
 private const val COLUMNS_EXPANDED = 7
-private const val KIND_COUNT = 2
 private const val DEFAULT_MIN_VOTES = 50
 private const val POSTER_ASPECT_RATIO = 2f / 3f
 private const val SKELETON_CARD_COUNT = 12

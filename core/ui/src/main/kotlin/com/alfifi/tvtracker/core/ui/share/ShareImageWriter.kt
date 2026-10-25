@@ -1,0 +1,63 @@
+package com.alfifi.tvtracker.core.ui.share
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * Writes a rendered share card into the app cache and exposes it through the app's FileProvider,
+ * which is what lets `ACTION_SEND` hand a real PNG to any other app.
+ */
+object ShareImageWriter {
+
+    /** Persists [bitmap] and returns a readable content URI, or `null` when the write fails. */
+    fun write(
+        context: Context,
+        bitmap: Bitmap,
+        fileName: String = DEFAULT_FILE_NAME,
+    ): Uri? = runCatching {
+        val directory = File(context.cacheDir, SHARE_DIRECTORY).apply { mkdirs() }
+        val file = File(directory, fileName)
+        FileOutputStream(file).use { output ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output)
+        }
+        FileProvider.getUriForFile(context, "${context.packageName}$AUTHORITY_SUFFIX", file)
+    }.getOrNull()
+
+    private const val SHARE_DIRECTORY = "share"
+    private const val DEFAULT_FILE_NAME = "profile-card.png"
+    private const val AUTHORITY_SUFFIX = ".fileprovider"
+    private const val PNG_QUALITY = 100
+}
+
+/** Shares the generated card image, optionally carrying [text] as the message body. */
+fun shareImage(context: Context, uri: Uri, text: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "image/png"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        if (text.isNotBlank()) putExtra(Intent.EXTRA_TEXT, text)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, null))
+}
+
+/** Shares a plain-text payload (a link). */
+fun shareText(context: Context, text: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(intent, null))
+}
+
+/** Copies [text] to the system clipboard. */
+fun copyToClipboard(context: Context, label: String, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+}

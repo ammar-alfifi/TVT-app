@@ -1,0 +1,200 @@
+package com.alfifi.tvtracker.core.ui.component
+
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.model.RatingScale
+
+/**
+ * Five stars for the app's 0–10 personal rating, at the scale's 0.5-step precision.
+ *
+ * The run reads **right-to-left** like the rest of the Arabic screen: the first star sits at the
+ * right and the rating grows leftwards. A partially filled star fills from the **reading-edge
+ * start** — the right side — so its filled part stays adjacent to the stars before it and the
+ * empty part sits on the outer edge. The glyph itself is never mirrored.
+ *
+ * [onSelect] receives the value on the app's 0.5 grid (or `null` when the active value is tapped
+ * again). [contentDescription] and [clearContentDescription] come from the caller so each screen
+ * keeps its own wording and scale label.
+ */
+@Composable
+@Suppress("LongParameterList") // one control: rating, callback, sizing and the caller's wording.
+fun RatingStars(
+    rating: Double?,
+    onSelect: (Double?) -> Unit,
+    modifier: Modifier = Modifier,
+    starSize: Dp = STAR_BUTTON_SIZE,
+    enabled: Boolean = true,
+    showClear: Boolean = true,
+    contentDescription: String? = null,
+    clearContentDescription: String? = null,
+) {
+    val current by rememberUpdatedState(RatingScale.normalize(rating))
+    val select by rememberUpdatedState(onSelect)
+    var rowWidth by remember { mutableIntStateOf(0) }
+
+    // The star run is pinned to RTL, so the first star is the rightmost one; the pointer maths
+    // therefore reads the distance from the right edge whatever the surrounding locale is.
+    val valueAt: (Float) -> Double = { x ->
+        if (rowWidth <= 0) {
+            current ?: 0.0
+        } else {
+            val fromStart = (rowWidth - x) / rowWidth
+            RatingScale.normalize(
+                fromStart.coerceIn(0f, 1f).toDouble() * RatingScale.MAX,
+            ) ?: 0.0
+        }
+    }
+
+    Row(
+        modifier = modifier.then(
+            if (contentDescription != null) {
+                Modifier.semantics { this.contentDescription = contentDescription }
+            } else {
+                Modifier
+            },
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(STAR_GAP),
+    ) {
+        StarGlyphs(
+            rating = current ?: 0.0,
+            starSize = starSize,
+            modifier = Modifier
+                .onSizeChanged { rowWidth = it.width }
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    detectTapGestures { offset ->
+                        val value = valueAt(offset.x)
+                        select(if (value == current) null else value)
+                    }
+                }
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        select(valueAt(change.position.x))
+                    }
+                },
+        )
+        if (showClear && current != null) {
+            IconButton(onClick = { select(null) }, modifier = Modifier.size(starSize)) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = clearContentDescription,
+                    tint = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.size(starSize * ICON_RATIO),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Read-only five-star run for rows and cards: the same glyphs as [RatingStars], without gestures
+ * or a clear action. The caller owns the semantics (a row describes the rating in its own words).
+ */
+@Composable
+fun StarRatingDisplay(
+    rating: Double?,
+    starSize: Dp,
+    modifier: Modifier = Modifier,
+) {
+    StarGlyphs(rating = RatingScale.normalize(rating) ?: 0.0, starSize = starSize, modifier = modifier)
+}
+
+/** The five glyphs of [rating] (0–10), laid out as one right-to-left run. */
+@Composable
+private fun StarGlyphs(rating: Double, starSize: Dp, modifier: Modifier = Modifier) {
+    val stars = rating.coerceIn(0.0, RatingScale.MAX) / RatingScale.MAX * STAR_COUNT
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(STAR_GAP),
+        ) {
+            for (index in 1..STAR_COUNT) {
+                val fraction = (stars - (index - 1)).coerceIn(0.0, 1.0).toFloat()
+                StarGlyph(fraction = fraction, size = starSize)
+            }
+        }
+    }
+}
+
+/** One star drawn as an empty glyph with the filled glyph clipped to [fraction] at the start edge. */
+@Composable
+private fun StarGlyph(fraction: Float, size: Dp) {
+    Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
+        Icon(
+            imageVector = Icons.Filled.Star,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.size(size * ICON_RATIO),
+        )
+        if (fraction > 0f) {
+            Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .size(size * ICON_RATIO)
+                    .drawWithContent {
+                        val filled = this.size.width * starFillWidth(fraction)
+                        clipRect(left = this.size.width - filled, right = this.size.width) {
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+            )
+        }
+    }
+}
+
+/**
+ * Optical width of a partial star.
+ *
+ * A five-point star's tips are thin, so the left quarter of its **width** holds much less than a
+ * quarter of the visible body; the right quarter is likewise almost all point. Pulling the fill
+ * toward the middle by [FILL_COMPRESSION] lets the quarter and three-quarter steps read as the
+ * amounts they represent instead of as a sliver and an almost-full star. Empty, half and full
+ * stars are untouched.
+ */
+internal fun starFillWidth(fraction: Float): Float = when {
+    fraction <= 0f -> 0f
+    fraction >= 1f -> 1f
+    else -> HALF + (fraction - HALF) * FILL_COMPRESSION
+}
+
+private const val STAR_COUNT = 5
+private const val HALF = 0.5f
+private const val ICON_RATIO = 0.82f
+private const val FILL_COMPRESSION = 0.6f
+private val STAR_BUTTON_SIZE = 38.dp
+private val STAR_GAP = 2.dp

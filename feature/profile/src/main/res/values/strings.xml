@@ -1,61 +1,76 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Header -->
-    <string name="profile_title">حسابي</string>
-    <string name="profile_taste_title">ذوقك</string>
-    <string name="profile_taste_dominant">الأكثر مشاهدة: %1$s</string>
-    <string name="profile_depth_title">إحصاءاتك</string>
-    <string name="profile_hours">ساعة</string>
-    <string name="profile_streak">سلسلة حالية</string>
-    <string name="profile_longest_streak">أطول سلسلة</string>
-    <string name="profile_month_summary">هذا الشهر: %1$s مشاهدة · %2$s تقييم</string>
-    <string name="profile_year_summary">هذه السنة: %1$s مشاهدة · %2$s تقييم</string>
-    <string name="profile_top_directors">أكثر المخرجين</string>
-    <string name="profile_top_actors">أكثر النجوم</string>
-    <string name="profile_highlights_top_rated">أعلى ما قيّمته</string>
-    <string name="profile_highlights_recent">آخر ما شاهدت</string>
-    <string name="profile_quick_links">الانتقال السريع</string>
-    <string name="profile_quick_rated">تقييماتي</string>
-    <string name="profile_quick_watchlist">لاحقًا</string>
-    <string name="profile_quick_lists">قوائمي</string>
-    <string name="profile_achievements_title">الإنجازات</string>
-    <string name="profile_achievements_open">عرض كل الشارات</string>
-    <string name="profile_dashboard_empty">لا توجد بيانات كافية بعد — قيّم أو شاهد أعمالًا ليظهر ذوقك هنا.</string>
+    <!-- Account tab -->
+    <string name="profile_share">مشاركة الملف</string>
     <string name="profile_edit">تعديل الملف</string>
-    <string name="profile_badges">الشارات</string>
-    <string name="profile_share">مشاركة</string>
     <string name="profile_avatar">صورة الحساب</string>
     <string name="profile_level_points">%1$s · %2$d نقطة</string>
-    <string name="profile_badges_progress">%1$s/%2$s شارة</string>
+    <string name="profile_badges_progress">%1$d/%2$d شارة</string>
+    <string name="profile_badge_points">%1$d نقطة</string>
 
-    <!-- Stats -->
-    <string name="profile_stat_watched">تمت مشاهدته</string>
+    <!-- Section chrome -->
+    <string name="profile_expand">توسيع</string>
+    <string name="profile_collapse">طي</string>
+    <string name="profile_see_all">الكل</string>
+    <string name="profile_open_library">مكتبتي</string>
+
+    <!-- Stats card -->
+    <string name="profile_stats_this_month">هذا الشهر</string>
+    <string name="profile_stats_all_time">كل الوقت</string>
+    <string name="profile_stats_since_start">منذ البداية</string>
+    <string name="profile_stats_summary">%1$d مشاهدة · %2$d تقييم</string>
+    <string name="profile_unit_episodes">حلقة</string>
+    <string name="profile_unit_series">مسلسل</string>
+    <string name="profile_unit_movies">فيلم</string>
+
+    <!-- Favourites -->
+    <string name="profile_favorites_title">المفضلة</string>
+    <string name="profile_empty_favorites">لا مفضلة بعد — العمل الذي يعجبك سيظهر هنا.</string>
+
+    <!-- Screen time -->
+    <string name="profile_screen_time_title">وقت المشاهدة</string>
+    <string name="profile_screen_time_subtitle">من سجل مشاهدتك</string>
+    <string name="profile_screen_time_hours">ساعة مشاهدة</string>
+    <string name="profile_screen_time_streak">سلسلة حالية</string>
+    <string name="profile_screen_time_longest">أطول سلسلة</string>
+    <string name="profile_screen_time_month">مشاهدة هذا الشهر</string>
+
+    <!-- History -->
+    <string name="profile_history_title">السجل</string>
+    <string name="profile_empty_history">لا سجل مشاهدة بعد.</string>
+    <string name="profile_episode_code">S%1$d E%2$d</string>
+
+    <!-- Activity -->
+    <string name="profile_activity_title">النشاط</string>
+    <string name="profile_activity_ratings">تقييماتي</string>
+    <string name="profile_activity_reviews">مراجعاتي</string>
+    <string name="profile_empty_ratings">لا تقييمات بعد.</string>
+    <string name="profile_empty_reviews">لا مراجعات بعد.</string>
+
+    <!-- Progress -->
+    <string name="profile_progress_title">قيد المشاهدة</string>
+    <string name="profile_progress_count">%1$d حلقة</string>
+    <string name="profile_empty_progress">لا مسلسلات قيد المشاهدة.</string>
+
+    <!-- Library -->
+    <string name="profile_library_title">مكتبتي</string>
+    <string name="profile_library_subtitle">%1$d في القائمة · %2$d مشاهدة</string>
+    <string name="profile_empty_watchlist">قائمة المشاهدة فارغة.</string>
+    <string name="profile_caption_watchlist">لاحقًا</string>
+    <string name="profile_type_movie">فيلم</string>
+    <string name="profile_type_series">مسلسل</string>
+
+    <!-- Quick summary -->
+    <string name="profile_stat_watched">مشاهدة</string>
     <string name="profile_stat_rated">تقييماتي</string>
-    <string name="profile_stat_watchlist">المشاهدة لاحقاً</string>
+    <string name="profile_stat_watchlist">لاحقًا</string>
     <string name="profile_stat_liked">أعجبني</string>
-    <string name="profile_stat_lists">قوائمي</string>
-    <string name="profile_stat_episodes">حلقات مشهودة</string>
     <string name="profile_stat_badges">شارات</string>
 
-    <!-- Tabs -->
-    <string name="profile_tab_rated">تم تقييمها</string>
-    <string name="profile_tab_watchlist">المشاهدة لاحقاً</string>
-    <string name="profile_tab_lists">القوائم</string>
-
-    <!-- Sorting -->
-    <string name="profile_sort_date">الأحدث</string>
-    <string name="profile_sort_rating">التقييم</string>
-    <string name="profile_sort_title">الاسم</string>
-
-    <!-- Empty states -->
-    <string name="profile_empty_rated_title">لا تقييمات بعد</string>
-    <string name="profile_empty_rated_desc">قيّم الأعمال بالنجوم لتظهر هنا.</string>
-    <string name="profile_empty_watchlist_title">قائمة المشاهدة فارغة</string>
-    <string name="profile_empty_watchlist_desc">أضف أعمالاً من شاشة التفاصيل لتظهر هنا.</string>
-    <string name="profile_empty_lists_title">لا قوائم مخصّصة</string>
-    <string name="profile_empty_lists_desc">أنشئ قوائمك من مكتبتي لتنظيم ما تحب.</string>
-    <string name="profile_empty_list_title">هذه القائمة فارغة</string>
-    <string name="profile_empty_list_desc">أضف أعمالاً من شاشة التفاصيل عبر «أضف إلى قائمة».</string>
+    <!-- Achievements -->
+    <string name="profile_achievements_title">إنجازاتي</string>
+    <string name="profile_achievements_open">كل الشارات</string>
+    <string name="profile_no_badges">لم تفتح أي شارة بعد — شاهد أو قيّم لتبدأ.</string>
 
     <!-- Editor -->
     <string name="profile_edit_title">تعديل الملف الشخصي</string>

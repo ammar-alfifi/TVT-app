@@ -1,38 +1,78 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="profile_title">My profile</string>
+    <!-- Account tab -->
+    <string name="profile_share">Share profile</string>
     <string name="profile_edit">Edit profile</string>
-    <string name="profile_badges">Badges</string>
-    <string name="profile_share">Share</string>
     <string name="profile_avatar">Profile picture</string>
     <string name="profile_level_points">%1$s · %2$d points</string>
-    <string name="profile_badges_progress">%1$s/%2$s badges</string>
+    <string name="profile_badges_progress">%1$d/%2$d badges</string>
+    <string name="profile_badge_points">%1$d points</string>
 
+    <!-- Section chrome -->
+    <string name="profile_expand">Expand</string>
+    <string name="profile_collapse">Collapse</string>
+    <string name="profile_see_all">See all</string>
+    <string name="profile_open_library">My library</string>
+
+    <!-- Stats card -->
+    <string name="profile_stats_this_month">This month</string>
+    <string name="profile_stats_all_time">All time</string>
+    <string name="profile_stats_since_start">Since the start</string>
+    <string name="profile_stats_summary">%1$d watched · %2$d rated</string>
+    <string name="profile_unit_episodes">episodes</string>
+    <string name="profile_unit_series">shows</string>
+    <string name="profile_unit_movies">movies</string>
+
+    <!-- Favourites -->
+    <string name="profile_favorites_title">Favourites</string>
+    <string name="profile_empty_favorites">No favourites yet — titles you like will appear here.</string>
+
+    <!-- Screen time -->
+    <string name="profile_screen_time_title">Screen time</string>
+    <string name="profile_screen_time_subtitle">From your watch history</string>
+    <string name="profile_screen_time_hours">hours watched</string>
+    <string name="profile_screen_time_streak">Current streak</string>
+    <string name="profile_screen_time_longest">Longest streak</string>
+    <string name="profile_screen_time_month">Watched this month</string>
+
+    <!-- History -->
+    <string name="profile_history_title">History</string>
+    <string name="profile_empty_history">No watch history yet.</string>
+    <string name="profile_episode_code">S%1$d E%2$d</string>
+
+    <!-- Activity -->
+    <string name="profile_activity_title">Activity</string>
+    <string name="profile_activity_ratings">My ratings</string>
+    <string name="profile_activity_reviews">My reviews</string>
+    <string name="profile_empty_ratings">No ratings yet.</string>
+    <string name="profile_empty_reviews">No reviews yet.</string>
+
+    <!-- Progress -->
+    <string name="profile_progress_title">In progress</string>
+    <string name="profile_progress_count">%1$d episodes</string>
+    <string name="profile_empty_progress">No shows in progress.</string>
+
+    <!-- Library -->
+    <string name="profile_library_title">My library</string>
+    <string name="profile_library_subtitle">%1$d in the list · %2$d watched</string>
+    <string name="profile_empty_watchlist">Your watch later list is empty.</string>
+    <string name="profile_caption_watchlist">Watch later</string>
+    <string name="profile_type_movie">Movie</string>
+    <string name="profile_type_series">Series</string>
+
+    <!-- Quick summary -->
     <string name="profile_stat_watched">Watched</string>
     <string name="profile_stat_rated">My ratings</string>
     <string name="profile_stat_watchlist">Watch later</string>
     <string name="profile_stat_liked">Liked</string>
-    <string name="profile_stat_lists">My lists</string>
-    <string name="profile_stat_episodes">Episodes watched</string>
     <string name="profile_stat_badges">Badges</string>
 
-    <string name="profile_tab_rated">Rated</string>
-    <string name="profile_tab_watchlist">Watch later</string>
-    <string name="profile_tab_lists">Lists</string>
+    <!-- Achievements -->
+    <string name="profile_achievements_title">Achievements</string>
+    <string name="profile_achievements_open">All badges</string>
+    <string name="profile_no_badges">No badges yet — watch or rate something to begin.</string>
 
-    <string name="profile_sort_date">Recent</string>
-    <string name="profile_sort_rating">Rating</string>
-    <string name="profile_sort_title">Title</string>
-
-    <string name="profile_empty_rated_title">No ratings yet</string>
-    <string name="profile_empty_rated_desc">Rate titles with stars to see them here.</string>
-    <string name="profile_empty_watchlist_title">Your watchlist is empty</string>
-    <string name="profile_empty_watchlist_desc">Add titles from the details screen to see them here.</string>
-    <string name="profile_empty_lists_title">No custom lists</string>
-    <string name="profile_empty_lists_desc">Create lists in My library to organise what you love.</string>
-    <string name="profile_empty_list_title">This list is empty</string>
-    <string name="profile_empty_list_desc">Add titles from the details screen via “Add to list”.</string>
-
+    <!-- Editor -->
     <string name="profile_edit_title">Edit profile</string>
     <string name="profile_edit_name">Name</string>
     <string name="profile_edit_name_hint">Your display name</string>
@@ -43,6 +83,7 @@
     <string name="profile_edit_save">Save</string>
     <string name="profile_edit_cancel">Cancel</string>
 
+    <!-- Badges -->
     <string name="badges_title">Badges</string>
     <string name="badges_back">Back</string>
     <string name="badges_points_label">points</string>
@@ -56,6 +97,7 @@
     <string name="badges_category_special">Special</string>
     <string name="badges_unlocked_message">New badge unlocked: %1$s</string>
 
+    <!-- Share -->
     <string name="share_title">Share profile</string>
     <string name="share_image">Share image</string>
     <string name="share_link">Share link</string>
@@ -65,6 +107,7 @@
     <string name="share_note">The link works inside the app offline. The web-compatible cloud link arrives with sync.</string>
     <string name="share_stats_line">%1$d watched · %2$d rated · %3$d badges</string>
 
+    <!-- Shared profile -->
     <string name="shared_title">Shared profile</string>
     <string name="shared_invalid">This link is invalid or corrupted.</string>
     <string name="shared_badges_title">Unlocked badges</string>

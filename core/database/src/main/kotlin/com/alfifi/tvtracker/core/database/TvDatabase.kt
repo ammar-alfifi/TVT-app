@@ -6,32 +6,37 @@ import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.CustomListExclusionDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
-import com.alfifi.tvtracker.core.database.dao.NotificationHistoryDao
-import com.alfifi.tvtracker.core.database.dao.NotificationStateDao
+import com.alfifi.tvtracker.core.database.dao.ListFolderDao
+import com.alfifi.tvtracker.core.database.dao.NotificationCheckpointDao
+import com.alfifi.tvtracker.core.database.dao.NotificationInboxDao
+import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
-import com.alfifi.tvtracker.core.database.dao.SubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.ApiCacheEntity
 import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
+import com.alfifi.tvtracker.core.database.entity.CustomListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
 import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ImdbRatingEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationHistoryEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationStateEntity
+import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationCheckpointEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationInboxEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
 import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.database.entity.SearchHistoryEntity
-import com.alfifi.tvtracker.core.database.entity.SubscriptionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 
 @Suppress("TooManyFunctions") // Room databases legitimately expose one accessor per DAO.
@@ -44,18 +49,20 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         EpisodeEntity::class,
         CustomListEntity::class,
         CustomListItemEntity::class,
+        CustomListExclusionEntity::class,
+        ListFolderEntity::class,
         DetailCacheEntity::class,
         FavoritePersonEntity::class,
-        SubscriptionEntity::class,
-        NotificationHistoryEntity::class,
-        NotificationStateEntity::class,
+        NotificationInboxEntity::class,
+        NotificationSubscriptionEntity::class,
+        NotificationCheckpointEntity::class,
         BadgeEntity::class,
         SearchHistoryEntity::class,
         ImdbRatingEntity::class,
         ExternalIdEntity::class,
         EpisodeRatingEntity::class,
     ],
-    version = 11,
+    version = 19,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {
@@ -66,10 +73,13 @@ abstract class TvDatabase : RoomDatabase() {
     abstract fun userMediaDao(): UserMediaDao
     abstract fun episodeDao(): EpisodeDao
     abstract fun customListDao(): CustomListDao
+    abstract fun smartListDao(): SmartListDao
+    abstract fun customListExclusionDao(): CustomListExclusionDao
+    abstract fun listFolderDao(): ListFolderDao
     abstract fun favoritePersonDao(): FavoritePersonDao
-    abstract fun subscriptionDao(): SubscriptionDao
-    abstract fun notificationHistoryDao(): NotificationHistoryDao
-    abstract fun notificationStateDao(): NotificationStateDao
+    abstract fun notificationInboxDao(): NotificationInboxDao
+    abstract fun notificationSubscriptionDao(): NotificationSubscriptionDao
+    abstract fun notificationCheckpointDao(): NotificationCheckpointDao
     abstract fun badgeDao(): BadgeDao
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun ratingsDao(): RatingsDao

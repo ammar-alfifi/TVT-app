@@ -22,8 +22,9 @@ class RatingBucketTest {
         assertThat(bucketFor(4.9, buckets)?.label).isEqualTo("<5")
         assertThat(bucketFor(5.0, buckets)?.label).isEqualTo("5–6")
         assertThat(bucketFor(7.4, buckets)?.label).isEqualTo("7–8")
-        assertThat(bucketFor(9.2, buckets)?.label).isEqualTo("9–9.5")
-        assertThat(bucketFor(9.9, buckets)?.label).isEqualTo("9.5+")
+        assertThat(bucketFor(9.2, buckets)?.label).isEqualTo("9–9.7")
+        assertThat(bucketFor(9.7, buckets)?.label).isEqualTo("9.7+")
+        assertThat(bucketFor(9.9, buckets)?.label).isEqualTo("9.7+")
     }
 
     @Test
@@ -31,7 +32,8 @@ class RatingBucketTest {
         assertThat(bucketFor(6.0, buckets)?.label).isEqualTo("6–7")
         assertThat(bucketFor(6.999, buckets)?.label).isEqualTo("6–7")
         assertThat(bucketFor(7.0, buckets)?.label).isEqualTo("7–8")
-        assertThat(bucketFor(9.5, buckets)?.label).isEqualTo("9.5+")
+        assertThat(bucketFor(9.699, buckets)?.label).isEqualTo("9–9.7")
+        assertThat(bucketFor(9.7, buckets)?.label).isEqualTo("9.7+")
     }
 
     @Test

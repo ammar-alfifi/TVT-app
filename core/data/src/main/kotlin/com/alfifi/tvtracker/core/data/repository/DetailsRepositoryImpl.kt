@@ -127,8 +127,12 @@ class DetailsRepositoryImpl @Inject constructor(
     override suspend fun setLiked(media: MediaSummary, liked: Boolean) =
         updateUserMedia(media) { it.copy(isLiked = liked) }
 
-    override suspend fun setWatched(media: MediaSummary, watched: Boolean) = updateUserMedia(media) {
-        it.copy(isWatched = watched, watchedAt = if (watched) now() else null)
+    override suspend fun setWatched(
+        media: MediaSummary,
+        watched: Boolean,
+        watchedAt: Long?,
+    ) = updateUserMedia(media) {
+        it.copy(isWatched = watched, watchedAt = if (watched) watchedAt ?: now() else null)
     }
 
     override suspend fun setRating(media: MediaSummary, rating: Double?) =
@@ -136,8 +140,7 @@ class DetailsRepositoryImpl @Inject constructor(
             it.copy(userRating = rating, ratedAt = if (rating != null) now() else null)
         }
 
-    override suspend fun setReview(media: MediaSummary, review: String?) =
-        updateUserMedia(media) { it.copy(review = review?.takeIf { text -> text.isNotBlank() }) }
+    override suspend fun rememberTitle(media: MediaSummary) = updateUserMedia(media) { it }
 
     override fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>> =
         episodeDao.observeForShow(showId).map { episodes ->
@@ -153,8 +156,25 @@ class DetailsRepositoryImpl @Inject constructor(
         title: String?,
         watched: Boolean,
         seasonTotal: Int?,
-    ) = updateEpisode(showId, mediaType, seasonNumber, episodeNumber, episodeId, title, seasonTotal) {
-        it.copy(isWatched = watched, watchedAt = if (watched) now() else null)
+        watchedAt: Long?,
+    ) {
+        updateEpisode(showId, mediaType, seasonNumber, episodeNumber, episodeId, title, seasonTotal) {
+            it.copy(isWatched = watched, watchedAt = if (watched) watchedAt ?: now() else null)
+        }
+        reopenCompletedSeries(showId, mediaType)
+    }
+
+    /**
+     * Touching an episode invalidates a whole-series completion: unchecking one means the series is
+     * not complete, and checking a new one (a new season, or a premature completion) means it is
+     * being followed again. Clearing the title also removes the single aggregated series entry from
+     * the watch log, so its episodes can be shown individually. Bulk completion sets the title after
+     * its episodes, so the finish action still ends with a completed series.
+     */
+    private suspend fun reopenCompletedSeries(showId: Long, mediaType: String) {
+        val row = userMediaDao.get(showId, mediaType) ?: return
+        if (!row.isWatched) return
+        userMediaDao.upsert(row.copy(isWatched = false, watchedAt = null, updatedAt = now()))
     }
 
     override suspend fun setEpisodeRating(
@@ -223,6 +243,11 @@ class DetailsRepositoryImpl @Inject constructor(
         val providersDeferred = async {
             runCatching { tmdbApi.titleWatchProviders(mediaType, mediaId) }.getOrNull()
         }
+        // Reviews are fetched in English: the detail language filter would hide them (TMDB
+        // filters reviews by language, not just the title metadata).
+        val reviewsDeferred = async {
+            runCatching { tmdbApi.reviews(mediaType, mediaId) }.getOrNull()
+        }
         val rating = ratingDeferred.await()
         // Persist the IMDb id/rating so browse/library snapshots can be enriched without re-asking.
         runCatching {
@@ -233,8 +258,13 @@ class DetailsRepositoryImpl @Inject constructor(
                 rating = rating?.rating?.let { RatingValue(it, rating.votes, RatingSource.IMDB) },
             )
         }
+        val reviews = reviewsDeferred.await()
         CachedDetailsPayload(
-            details = details,
+            details = if (reviews != null && reviews.results.isNotEmpty()) {
+                details.copy(reviews = reviews)
+            } else {
+                details
+            },
             imdbRating = rating,
             providers = providersDeferred.await(),
             fetchedAt = now(),

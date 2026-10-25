@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.data.di.ApplicationScope
+import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
 import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
@@ -17,13 +18,10 @@ import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.ImdbShardApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,7 +30,7 @@ import javax.inject.Singleton
  * IMDb-first ratings. The aggregated statistics store (`/api/db/v1`) is the first source for every
  * access pattern; the published shards and the rest of the chain below are its fallback.
  *
- * There are three source chains, chosen by access pattern (`docs/IMDB_RATINGS_SOURCES.md` §10):
+ * There are three source chains, chosen by access pattern:
  *  - bulk (browse/library): the stats store (batched, ≤50 ids) first, then shards — one request per
  *    shard covers thousands of ids and carries both the score and the vote count — then Cinemeta for
  *    whatever the shards missed, then the live proxy.
@@ -79,6 +77,17 @@ class RatingsRepositoryImpl @Inject constructor(
 
     @Volatile
     private var cachedVersionAt: Long = 0L
+
+    /**
+     * When `version.json` was last *attempted*, success or failure.
+     *
+     * [cachedVersionAt] alone cannot throttle a failure: the freshness test starts from
+     * `cachedVersion`, which stays null when the host never answered, so every rating lookup would
+     * ask again. A single unreachable host then turns one list import into thousands of requests —
+     * measured at over eleven thousand before the app ran out of memory.
+     */
+    @Volatile
+    private var versionAttemptedAt: Long = 0L
 
     override suspend fun enrichBrowse(label: String, items: List<MediaSummary>) {
         if (items.isEmpty()) return
@@ -494,10 +503,15 @@ class RatingsRepositoryImpl @Inject constructor(
     private suspend fun versionTimestamp(): Long? {
         val now = clock.millis()
         val fresh = cachedVersion?.takeIf { now - cachedVersionAt < VERSION_TTL_MILLIS }
-        return fresh ?: refreshVersion(now)
+        if (fresh != null) return fresh
+        // A failure is cached too, for a shorter window: the answer is only used to date the shards,
+        // so re-asking a host that just refused is pure load.
+        if (now - versionAttemptedAt < VERSION_RETRY_MILLIS) return cachedVersion
+        return refreshVersion(now)
     }
 
     private suspend fun refreshVersion(now: Long): Long? {
+        versionAttemptedAt = now
         val value = runCatching { shardApi.version().updated }.getOrNull() ?: return cachedVersion
         cachedVersion = value
         cachedVersionAt = now
@@ -623,6 +637,13 @@ class RatingsRepositoryImpl @Inject constructor(
         /** `version.json` is re-read at most this often; the shards themselves update daily. */
         const val VERSION_TTL_MILLIS = 6L * 60 * 60 * 1000
 
+        /**
+         * How long a *failed* `version.json` lookup is trusted. Long enough that an unreachable
+         * host costs one request per window instead of one per rating, short enough that ratings
+         * come back on their own once it answers again.
+         */
+        const val VERSION_RETRY_MILLIS = 15L * 60 * 1000
+
         /** How long a failed TMDB→IMDb lookup is trusted before it is asked again. */
         const val NEGATIVE_ID_TTL_MILLIS = 24L * 60 * 60 * 1000
 
@@ -645,10 +666,3 @@ class RatingsRepositoryImpl @Inject constructor(
 /** `tt0111161` → `"61"` (the shard holding every id with that numeric suffix). */
 internal fun shardName(imdbId: String): String =
     imdbId.filter { it.isDigit() }.takeLast(2).padStart(2, '0')
-
-/** Runs [transform] over the receiver with at most [limit] in flight, preserving order. */
-private suspend fun <T, R> Iterable<T>.mapParallel(limit: Int, transform: suspend (T) -> R): List<R> =
-    coroutineScope {
-        val semaphore = Semaphore(limit)
-        map { item -> async { semaphore.withPermit { transform(item) } } }.awaitAll()
-    }

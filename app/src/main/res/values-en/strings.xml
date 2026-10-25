@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">TVTracker</string>
 
-    <string name="nav_browse">Browse</string>
+    <string name="nav_browse">Explore</string>
     <string name="nav_library">My library</string>
     <string name="nav_notifications">Alerts</string>
     <string name="nav_profile">My profile</string>

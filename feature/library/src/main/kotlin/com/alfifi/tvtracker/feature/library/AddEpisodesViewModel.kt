@@ -1,0 +1,344 @@
+package com.alfifi.tvtracker.feature.library
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.domain.model.ListImageKind
+import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
+import com.alfifi.tvtracker.core.domain.model.ListItemType
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.SearchResult
+import com.alfifi.tvtracker.core.domain.model.parseListItemKey
+import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
+import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Backs the "الحلقات والمواسم" section of the add sheet.
+ *
+ * Replaces the removed per-item «توسيع» action: instead of hijacking a menu item on a card, the
+ * user picks a series (search or one already in the list), sees its seasons with episode counts, and
+ * can either add a whole season in one tap or open it and multi-select single episodes. Every step
+ * has an explicit back target, a loading state and a retryable error, and already-added items are
+ * shown as such instead of disappearing.
+ */
+@HiltViewModel
+class AddEpisodesViewModel @Inject constructor(
+    private val library: LibraryRepository,
+    private val browse: BrowseRepository,
+    private val details: DetailsRepository,
+    @ApplicationContext private val context: Context,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(AddEpisodesUiState())
+    val uiState: StateFlow<AddEpisodesUiState> = _uiState.asStateFlow()
+
+    private var existingKeys: Set<String> = emptySet()
+    private var boundListId: Long? = null
+    private var listJob: Job? = null
+    private var searchJob: Job? = null
+    private var loadJob: Job? = null
+
+    /**
+     * Called every time the sheet opens for [listId]. The state is reset so a reopened sheet starts
+     * on the first step instead of resuming a stale season, while the list subscription is reused.
+     */
+    fun bind(listId: Long) {
+        searchJob?.cancel()
+        loadJob?.cancel()
+        _uiState.value = AddEpisodesUiState(listId = listId)
+        viewModelScope.launch {
+            existingKeys = runCatching { library.existingItemKeys(listId) }.getOrDefault(emptySet())
+        }
+        if (boundListId == listId && listJob?.isActive == true) return
+        boundListId = listId
+        listJob?.cancel()
+        listJob = viewModelScope.launch {
+            library.observeListItems(listId)
+                .catch { emit(emptyList()) }
+                .collect { items ->
+                    val shows = items.mapNotNull { it.toShowOption() }
+                    _uiState.update { it.copy(inListShows = shows) }
+                }
+        }
+    }
+
+    fun onQueryChange(query: String) {
+        _uiState.update { it.copy(query = query, message = null) }
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length < MIN_QUERY) {
+            _uiState.update { it.copy(results = emptyList(), searching = false) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            _uiState.update { it.copy(searching = true) }
+            val results = runCatching { browse.search(trimmed) }.getOrDefault(emptyList())
+            val shows = results
+                .filterIsInstance<SearchResult.Media>()
+                .filter { it.summary.mediaType == "tv" }
+                .map { it.summary.toShowOption() }
+            _uiState.update { it.copy(searching = false, results = shows) }
+        }
+    }
+
+    /** Opens a series and loads its seasons. */
+    fun onPickShow(show: EpisodeShowOption) {
+        loadJob?.cancel()
+        _uiState.update {
+            it.copy(
+                step = EpisodePickerStep.SEASONS,
+                show = show,
+                seasons = emptyList(),
+                season = null,
+                episodes = emptyList(),
+                selected = emptySet(),
+                loading = true,
+                error = false,
+                message = null,
+            )
+        }
+        loadJob = viewModelScope.launch { loadSeasons(show) }
+    }
+
+    /** Opens one season and lists its episodes. */
+    fun onPickSeason(season: EpisodeSeasonOption) {
+        val show = _uiState.value.show ?: return
+        loadJob?.cancel()
+        _uiState.update {
+            it.copy(
+                step = EpisodePickerStep.EPISODES,
+                season = season,
+                episodes = emptyList(),
+                selected = emptySet(),
+                loading = true,
+                error = false,
+                message = null,
+            )
+        }
+        loadJob = viewModelScope.launch { loadEpisodes(show, season) }
+    }
+
+    /** One tap adds the whole season as a single list item. */
+    fun onAddSeason(number: Int) {
+        val state = _uiState.value
+        val show = state.show ?: return
+        val season = state.seasons.firstOrNull { it.number == number } ?: return
+        if (season.added) return
+        viewModelScope.launch {
+            val ref = ListItemRef.Season(show.mediaId, number)
+            val snapshot = ListItemSnapshot(
+                title = season.title,
+                subtitle = context.resources.getQuantityString(
+                    R.plurals.library_episodes_count,
+                    season.episodeCount,
+                    season.episodeCount,
+                ),
+                workTitle = show.title,
+                imagePath = season.posterPath,
+                imageKind = ListImageKind.POSTER,
+            )
+            val added = runCatching { library.addToList(state.listId, ref, snapshot) }.isSuccess
+            if (added) {
+                existingKeys = existingKeys + ref.itemKey
+                _uiState.update { current ->
+                    current.copy(
+                        seasons = current.seasons.map { option ->
+                            if (option.number == number) option.copy(added = true) else option
+                        },
+                        message = context.getString(R.string.library_episodes_season_added, season.title),
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(message = context.getString(R.string.library_episodes_add_failed))
+                }
+            }
+        }
+    }
+
+    fun onToggleEpisode(number: Int) = _uiState.update { state ->
+        val episode = state.episodes.firstOrNull { it.number == number }
+        if (episode == null || episode.added) {
+            state
+        } else {
+            val selected = if (number in state.selected) state.selected - number else state.selected + number
+            state.copy(selected = selected, message = null)
+        }
+    }
+
+    fun onSelectAll() = _uiState.update { state ->
+        state.copy(
+            selected = if (state.allSelected) emptySet() else state.selectable.map { it.number }.toSet(),
+        )
+    }
+
+    /** Adds the selected episodes in one batch and keeps the sheet open on the same season. */
+    fun onConfirm() {
+        val state = _uiState.value
+        val show = state.show ?: return
+        val season = state.season ?: return
+        val chosen = state.episodes.filter { it.number in state.selected && !it.added }
+        if (chosen.isEmpty()) return
+        viewModelScope.launch {
+            val items = chosen.map { episode ->
+                ListItemRef.Episode(show.mediaId, season.number, episode.number) to ListItemSnapshot(
+                    title = episode.title,
+                    subtitle = episode.airDate,
+                    workTitle = show.title,
+                    imagePath = episode.stillPath,
+                    imageKind = ListImageKind.STILL,
+                )
+            }
+            val added = runCatching { library.addItems(state.listId, items) }.isSuccess
+            if (added) {
+                existingKeys = existingKeys + items.map { it.first.itemKey }
+                _uiState.update { current ->
+                    current.copy(
+                        selected = emptySet(),
+                        episodes = current.episodes.map { episode ->
+                            if (episode.number in state.selected) episode.copy(added = true) else episode
+                        },
+                        message = context.resources.getQuantityString(
+                            R.plurals.library_episodes_added,
+                            chosen.size,
+                            chosen.size,
+                        ),
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(message = context.getString(R.string.library_episodes_add_failed))
+                }
+            }
+        }
+    }
+
+    /** Steps back one level; the caller dismisses the sheet when already on the first step. */
+    fun onBack() {
+        loadJob?.cancel()
+        when (_uiState.value.step) {
+            EpisodePickerStep.EPISODES -> _uiState.update {
+                it.copy(
+                    step = EpisodePickerStep.SEASONS,
+                    season = null,
+                    episodes = emptyList(),
+                    selected = emptySet(),
+                    loading = false,
+                    error = false,
+                    message = null,
+                )
+            }
+
+            EpisodePickerStep.SEASONS -> _uiState.update {
+                it.copy(
+                    step = EpisodePickerStep.SHOWS,
+                    show = null,
+                    seasons = emptyList(),
+                    loading = false,
+                    error = false,
+                    message = null,
+                )
+            }
+
+            EpisodePickerStep.SHOWS -> Unit
+        }
+    }
+
+    fun onRetry() {
+        val state = _uiState.value
+        when (state.step) {
+            EpisodePickerStep.SEASONS -> state.show?.let(::onPickShow)
+            EpisodePickerStep.EPISODES -> state.season?.let(::onPickSeason)
+            EpisodePickerStep.SHOWS -> Unit
+        }
+    }
+
+    fun onMessageShown() = _uiState.update { it.copy(message = null) }
+
+    private suspend fun loadSeasons(show: EpisodeShowOption) {
+        val aggregate = runCatching { details.refreshDetails("tv", show.mediaId) }.getOrNull()
+        if (aggregate == null) {
+            _uiState.update { it.copy(loading = false, error = true) }
+            return
+        }
+        val seasons = aggregate.seasons
+            .sortedBy { it.seasonNumber }
+            .map { season ->
+                EpisodeSeasonOption(
+                    number = season.seasonNumber,
+                    title = season.name?.takeIf { it.isNotBlank() }
+                        ?: context.getString(R.string.library_season_default, season.seasonNumber),
+                    episodeCount = season.episodeCount,
+                    posterPath = season.posterPath ?: show.posterPath,
+                    added = seasonKey(show.mediaId, season.seasonNumber) in existingKeys,
+                )
+            }
+        _uiState.update { it.copy(loading = false, error = false, seasons = seasons) }
+    }
+
+    private suspend fun loadEpisodes(show: EpisodeShowOption, season: EpisodeSeasonOption) {
+        val detailsSeason = runCatching { details.season(show.mediaId, season.number) }.getOrNull()
+        if (detailsSeason == null) {
+            _uiState.update { it.copy(loading = false, error = true) }
+            return
+        }
+        val episodes = detailsSeason.episodes
+            .sortedBy { it.episodeNumber }
+            .map { episode ->
+                EpisodeOption(
+                    number = episode.episodeNumber,
+                    title = episode.name?.takeIf { it.isNotBlank() }
+                        ?: context.getString(R.string.library_episode_default, episode.episodeNumber),
+                    airDate = episode.airDate,
+                    stillPath = episode.stillPath,
+                    added = episodeKey(show.mediaId, season.number, episode.episodeNumber) in existingKeys,
+                )
+            }
+        _uiState.update { it.copy(loading = false, error = false, episodes = episodes) }
+    }
+
+    private fun ListItem.toShowOption(): EpisodeShowOption? {
+        if (itemType != ListItemType.TV) return null
+        val ref = parseListItemKey(itemKey) as? ListItemRef.Series ?: return null
+        return EpisodeShowOption(
+            mediaId = ref.mediaId,
+            title = title,
+            year = subtitle,
+            posterPath = imagePath,
+            inList = true,
+        )
+    }
+
+    private fun MediaSummary.toShowOption() = EpisodeShowOption(
+        mediaId = mediaId,
+        title = title,
+        year = releaseDate?.take(4),
+        posterPath = posterPath,
+    )
+
+    private companion object {
+        const val MIN_QUERY = 2
+        const val SEARCH_DEBOUNCE_MS = 300L
+
+        fun seasonKey(showId: Long, season: Int) =
+            ListItemRef.Season(showId, season).itemKey
+
+        fun episodeKey(showId: Long, season: Int, episode: Int) =
+            ListItemRef.Episode(showId, season, episode).itemKey
+    }
+}

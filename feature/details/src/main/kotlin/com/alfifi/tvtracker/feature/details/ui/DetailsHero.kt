@@ -1,0 +1,663 @@
+@file:Suppress("TooManyFunctions")
+
+package com.alfifi.tvtracker.feature.details.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.alfifi.tvtracker.core.domain.model.AgeRating
+import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.ui.component.PosterWithFallback
+import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.feature.details.DetailsInsights
+import com.alfifi.tvtracker.feature.details.DetailsUiState
+import com.alfifi.tvtracker.feature.details.R
+import java.util.Locale
+
+/**
+ * Trakt-style hero: softened backdrop, large centred poster, title art, creator line, one metadata
+ * line (with the details sheet entry), status tag, ratings strip and the four primary actions.
+ * Secondary actions live in [DetailsActionsSheet]; the star rating stays visible below.
+ */
+@Suppress("LongParameterList", "LongMethod")
+@Composable
+fun DetailsHero(
+    details: MediaDetails,
+    state: DetailsUiState,
+    tint: Color?,
+    onOpenInfo: () -> Unit,
+    onOpenRatings: () -> Unit,
+    onOpenActions: () -> Unit,
+    onToggleWatchlist: () -> Unit,
+    onToggleWatchStatus: () -> Unit,
+    onToggleLike: () -> Unit,
+    onToggleSubscription: () -> Unit,
+    onSetRating: (Double?) -> Unit,
+    onPersonClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface),
+    ) {
+        HeroBackdrop(details = details, tint = tint)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(modifier = Modifier.height(TOP_INSET))
+            PosterWithFallback(
+                title = details.title,
+                posterPath = details.posterPath,
+                backdropPath = details.backdropPath,
+                modifier = Modifier
+                    .width(POSTER_WIDTH)
+                    .aspectRatio(POSTER_ASPECT)
+                    .clip(POSTER_SHAPE)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                mediaType = details.mediaType,
+                mediaId = details.mediaId,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            TitleArt(details = details, modifier = Modifier.padding(horizontal = 24.dp))
+            details.originalTitle
+                ?.takeIf { it.isNotBlank() && it != details.title }
+                ?.let { original ->
+                    Text(
+                        text = original,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                }
+            val headlinePeople = DetailsInsights.headlinePeople(details)
+            if (headlinePeople.isNotEmpty()) {
+                HeadlinePeople(
+                    people = headlinePeople,
+                    labelRes = if (details.isSeries) {
+                        R.string.details_creator_credit
+                    } else {
+                        R.string.details_director_credit
+                    },
+                    onPersonClick = onPersonClick,
+                    modifier = Modifier.padding(top = 4.dp, start = 16.dp, end = 16.dp),
+                )
+            }
+            details.tagline?.takeIf { it.isNotBlank() }?.let { tagline ->
+                Text(
+                    text = tagline,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp),
+                )
+            }
+            MetadataLine(
+                details = details,
+                watchedEpisodes = state.watchedEpisodes,
+                onOpenInfo = onOpenInfo,
+            )
+            StatusTag(status = details.status)
+            RatingsStrip(
+                state = state,
+                onOpenRatings = onOpenRatings,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            ActionsRow(
+                state = state,
+                onToggleWatchlist = onToggleWatchlist,
+                onToggleWatchStatus = onToggleWatchStatus,
+                onToggleLike = onToggleLike,
+                onToggleSubscription = onToggleSubscription,
+                onOpenActions = onOpenActions,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(top = 10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.details_rate),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                RatingControl(rating = state.userRating, onSelect = onSetRating, starSize = 28.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.HeroBackdrop(details: MediaDetails, tint: Color?) {
+    val image = TmdbImages.backdrop(details.backdropPath)
+        ?: TmdbImages.poster(details.posterPath, TmdbImages.BACKDROP_SIZE)
+    Box(modifier = Modifier.matchParentSize()) {
+        TvRemoteImage(
+            url = image,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(BACKDROP_ALPHA),
+        )
+        if (tint != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(tint.copy(alpha = TINT_ALPHA)),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to MaterialTheme.colorScheme.scrim.copy(alpha = TOP_SCRIM_ALPHA),
+                        0.35f to Color.Transparent,
+                        0.86f to MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                        1f to MaterialTheme.colorScheme.surface,
+                    ),
+                ),
+        )
+    }
+}
+
+/** Title art (TMDB logo) with the plain title as a guaranteed fallback. */
+@Composable
+private fun TitleArt(details: MediaDetails, modifier: Modifier = Modifier) {
+    // The poster usually carries the same wordmark already; stacking the logo under it reads as a
+    // duplicate. Keep title art for titles that ship without a poster (Trakt shows plain text
+    // beside a poster, so this matches the reference behaviour).
+    val logoUrl = details.titleLogoPath
+        ?.takeIf { details.posterPath == null }
+        ?.let(TmdbImages::titleLogo)
+    var logoFailed by remember(logoUrl) { mutableStateOf(false) }
+    if (logoUrl != null && !logoFailed) {
+        val needsPlate = MaterialTheme.colorScheme.surface.luminance() > LUMINANCE_THRESHOLD
+        Box(
+            modifier = modifier
+                .widthIn(max = LOGO_MAX_WIDTH)
+                .clip(RoundedCornerShape(LOGO_PLATE_RADIUS))
+                .background(if (needsPlate) LOGO_PLATE_COLOR else Color.Transparent)
+                .padding(LOGO_PLATE_PADDING),
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(logoUrl)
+                    .listener(onError = { _, _ -> logoFailed = true })
+                    .crossfade(true)
+                    .build(),
+                contentDescription = details.title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = LOGO_MAX_HEIGHT),
+            )
+        }
+    } else {
+        Text(
+            text = details.title,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun HeadlinePeople(
+    people: List<com.alfifi.tvtracker.core.domain.model.CrewMember>,
+    labelRes: Int,
+    onPersonClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        people.forEachIndexed { index, person ->
+            if (index > 0) {
+                Text(
+                    text = "،",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = person.name,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable { onPersonClick(person.personId) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Suppress("LongMethod")
+@Composable
+private fun MetadataLine(
+    details: MediaDetails,
+    watchedEpisodes: Int,
+    onOpenInfo: () -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val items = buildList {
+            details.releaseDate?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() }?.let(::add)
+            details.runtime?.takeIf { it > 0 }?.let { add(formatRuntime(it)) }
+            if (details.isSeries) {
+                details.numberOfSeasons?.takeIf { it > 0 }?.let {
+                    add(stringResource(R.string.details_seasons_count, it.toString()))
+                }
+                details.numberOfEpisodes?.takeIf { it > 0 }?.let {
+                    add(stringResource(R.string.details_episode_count_short, it.toString()))
+                }
+                if (watchedEpisodes > 0) {
+                    add(
+                        stringResource(
+                            R.string.details_watched_progress,
+                            watchedEpisodes.toString(),
+                            (details.numberOfEpisodes ?: watchedEpisodes).toString(),
+                        ),
+                    )
+                }
+            }
+            details.genres.takeIf { it.isNotEmpty() }?.let {
+                add(it.joinToString("، ") { genre -> genre.name })
+            }
+        }
+        items.forEachIndexed { index, text ->
+            if (index > 0) {
+                Text(
+                    text = SEPARATOR,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        details.ageRating?.let { rating ->
+            Text(
+                text = SEPARATOR,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            AgeRatingText(rating = rating)
+        }
+        IconButton(onClick = onOpenInfo, modifier = Modifier.size(INFO_BUTTON_SIZE)) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = stringResource(R.string.details_info),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(INFO_ICON_SIZE),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AgeRatingText(rating: AgeRating) {
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = if (rating.isMature) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        contentColor = if (rating.isMature) {
+            MaterialTheme.colorScheme.onErrorContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+    ) {
+        Text(
+            text = rating.display,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun StatusTag(status: String?) {
+    val label = statusLabel(status) ?: return
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.padding(top = 2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun statusLabel(status: String?): String? = when (status?.lowercase(Locale.US)) {
+    null -> null
+    "released" -> stringResource(R.string.details_status_released)
+    "ended" -> stringResource(R.string.details_status_ended)
+    "returning series" -> stringResource(R.string.details_status_returning)
+    "canceled", "cancelled" -> stringResource(R.string.details_status_canceled)
+    "in production" -> stringResource(R.string.details_status_in_production)
+    "planned" -> stringResource(R.string.details_status_planned)
+    "rumored" -> stringResource(R.string.details_status_rumored)
+    "pilot" -> stringResource(R.string.details_status_pilot)
+    "upcoming" -> stringResource(R.string.details_status_upcoming)
+    "post production" -> stringResource(R.string.details_status_post_production)
+    else -> status
+}
+
+@Suppress("LongMethod")
+@Composable
+private fun RatingsStrip(
+    state: DetailsUiState,
+    onOpenRatings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val imdb = state.details?.imdbRating
+    if (imdb == null && state.userRating == null) return
+    Surface(
+        onClick = onOpenRatings,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (imdb != null) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = String.format(Locale.US, "%.1f", imdb.rating),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "IMDb",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                imdb.votes?.takeIf { it > 0 }?.let { votes ->
+                    Text(
+                        text = stringResource(
+                            R.string.details_fmt_compact_votes,
+                            DetailsInsights.formatCompactCount(votes),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            state.userRating?.let { rating ->
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.details_my_rating),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = String.format(Locale.US, "%.1f", rating),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = stringResource(R.string.details_open_ratings),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionsRow(
+    state: DetailsUiState,
+    onToggleWatchlist: () -> Unit,
+    onToggleWatchStatus: () -> Unit,
+    onToggleLike: () -> Unit,
+    onToggleSubscription: () -> Unit,
+    onOpenActions: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        HeroAction(
+            icon = if (state.watched) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+            label = stringResource(
+                when {
+                    state.isSeries && state.watched -> R.string.details_series_done
+                    state.isSeries -> R.string.details_series_finish
+                    state.watched -> R.string.details_watched_remove
+                    else -> R.string.details_watched_add
+                },
+            ),
+            active = state.watched,
+            onClick = onToggleWatchStatus,
+        )
+        HeroAction(
+            icon = if (state.watchlist) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+            label = stringResource(
+                if (state.watchlist) R.string.details_watchlist_remove else R.string.details_watchlist_add,
+            ),
+            active = state.watchlist,
+            onClick = onToggleWatchlist,
+        )
+        HeroAction(
+            icon = if (state.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            label = stringResource(
+                if (state.liked) R.string.details_like_remove else R.string.details_like_add,
+            ),
+            active = state.liked,
+            onClick = onToggleLike,
+        )
+        if (state.isSeries) {
+            HeroAction(
+                icon = if (state.subscribed) {
+                    Icons.Filled.Notifications
+                } else {
+                    Icons.Filled.NotificationsNone
+                },
+                label = stringResource(
+                    if (state.subscribed) R.string.details_notify_remove else R.string.details_notify_add,
+                ),
+                active = state.subscribed,
+                onClick = onToggleSubscription,
+            )
+        }
+        HeroAction(
+            icon = Icons.Filled.MoreHoriz,
+            label = stringResource(R.string.details_more_actions),
+            active = false,
+            onClick = onOpenActions,
+        )
+    }
+}
+
+@Composable
+private fun HeroAction(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.width(ACTION_WIDTH),
+    ) {
+        FilledTonalIconButton(
+            onClick = onClick,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = if (active) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                contentColor = if (active) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            ),
+        ) {
+            Icon(imageVector = icon, contentDescription = label)
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (active) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun formatRuntime(minutes: Int): String {
+    val hours = minutes / MINUTES_PER_HOUR
+    val rest = minutes % MINUTES_PER_HOUR
+    return if (hours > 0) {
+        stringResource(R.string.details_duration_hours, hours.toString(), rest.toString())
+    } else {
+        stringResource(R.string.details_duration_minutes, rest.toString())
+    }
+}
+
+private val TOP_INSET = 96.dp
+private val POSTER_WIDTH = 168.dp
+private const val POSTER_ASPECT = 2f / 3f
+private val POSTER_SHAPE = RoundedCornerShape(20.dp)
+
+private const val BACKDROP_ALPHA = 0.55f
+private const val TINT_ALPHA = 0.22f
+private const val TOP_SCRIM_ALPHA = 0.55f
+private const val LUMINANCE_THRESHOLD = 0.5
+private val LOGO_PLATE_RADIUS = 12.dp
+private val LOGO_PLATE_PADDING = 10.dp
+private val LOGO_MAX_HEIGHT = 80.dp
+private val LOGO_MAX_WIDTH = 240.dp
+private val LOGO_PLATE_COLOR = Color.Black.copy(alpha = 0.55f)
+private const val YEAR_LENGTH = 4
+private const val SEPARATOR = " • "
+private val INFO_BUTTON_SIZE = 28.dp
+private val INFO_ICON_SIZE = 18.dp
+private val ACTION_WIDTH = 56.dp
+private const val MINUTES_PER_HOUR = 60

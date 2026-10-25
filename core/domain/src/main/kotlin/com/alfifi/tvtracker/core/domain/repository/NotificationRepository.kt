@@ -1,73 +1,71 @@
 package com.alfifi.tvtracker.core.domain.repository
 
-import com.alfifi.tvtracker.core.domain.model.AppNotification
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.domain.model.NotificationSettings
-import com.alfifi.tvtracker.core.domain.model.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.InboxNotification
+import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
+import com.alfifi.tvtracker.core.domain.notification.NotificationScanSummary
+import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
 import kotlinx.coroutines.flow.Flow
 
 /**
- * The notification centre: the log, the subscription ledger, the per-type settings and the
- * one-shot engine run.
+ * The notification centre surface: inbox, subscription ledger, preferences and the two commands
+ * that generate and deliver notifications.
  *
- * The web splits these across `localStorage` keys (`notification_history`,
- * `notification_subscriptions`, `notification_settings`); here they are Room/DataStore flows so a
- * write anywhere in the app (subscribing, favouriting a person, rating a title) is visible to the
- * next check immediately.
+ * Delivery is deliberately split from generation: [scan] persists everything it discovers, and
+ * [pendingForDelivery]/[markDelivered] let the worker apply quiet hours and the daily cap without
+ * losing a row that had to wait.
  */
-@Suppress("TooManyFunctions") // the notification centre surface: log, subscriptions, settings, engine.
+@Suppress("TooManyFunctions") // one cohesive read/write surface for the centre.
 interface NotificationRepository {
 
-    /** The log, newest first. */
-    fun observeHistory(limit: Int = HISTORY_LIMIT): Flow<List<AppNotification>>
+    /** Newest first; snoozed rows are hidden until their snooze expires. */
+    fun observeInbox(limit: Int = DEFAULT_INBOX_LIMIT): Flow<List<InboxNotification>>
 
     fun observeUnreadCount(): Flow<Int>
 
-    fun observeSettings(): Flow<NotificationSettings>
+    fun observePreferences(): Flow<NotificationPreferences>
 
     fun observeSubscriptions(): Flow<List<NotificationSubscription>>
 
-    /** Subscription state of one title (drives the details-screen bell). */
     fun observeSubscription(mediaId: Long, mediaType: String): Flow<NotificationSubscription?>
 
-    /** Subscribes or unsubscribes [media]; returns the resulting state. */
-    suspend fun setSubscribed(
-        media: MediaSummary,
-        subscribed: Boolean,
-        seasonCount: Int? = null,
-    ): Boolean
+    suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean): Boolean
 
-    /** Flips the subscription of [media]; returns the resulting state. */
-    suspend fun toggleSubscription(media: MediaSummary, seasonCount: Int? = null): Boolean
+    suspend fun toggleSubscription(media: MediaSummary): Boolean
 
-    suspend fun updateSettings(settings: NotificationSettings)
+    suspend fun updatePreferences(preferences: NotificationPreferences)
 
-    /**
-     * Runs the whole engine once (subscriptions, favourite people, trending, recommendations,
-     * daily discovery, passive-watched) and returns the notifications it newly logged, so the
-     * caller can post them to the system.
-     *
-     * Honours the configured interval unless [force] is set ("check now" forces; a scheduled run
-     * does not, so a too-early wake-up is a no-op).
-     */
-    suspend fun checkNow(force: Boolean = false): List<AppNotification>
+    /** Runs every source once, stores the new rows and returns what was found. */
+    suspend fun scan(force: Boolean = false): NotificationScanSummary
+
+    /** Undelivered rows from the recent past, including rows held back by quiet hours/cap. */
+    suspend fun pendingForDelivery(since: Long = nowMillis() - PENDING_WINDOW_MILLIS): List<InboxNotification>
+
+    suspend fun deliveredSince(since: Long): Int
+
+    suspend fun markDelivered(ids: List<Long>, at: Long = nowMillis())
+
+    suspend fun get(id: Long): InboxNotification?
 
     suspend fun markRead(id: Long)
 
-    /** Hides the row until [until] ("ذكّرني لاحقًا", MODIFICATIONS §7.4). */
-    suspend fun snooze(id: Long, until: Long)
-
     suspend fun markAllRead()
+
+    suspend fun snooze(id: Long, until: Long)
 
     suspend fun delete(id: Long)
 
-    suspend fun clearHistory()
+    suspend fun clearInbox()
 
-    /** Drops log entries older than [maxAgeDays] (the web prunes at 30 days). */
-    suspend fun pruneOlderThan(maxAgeDays: Int = HISTORY_MAX_AGE_DAYS)
+    /** Creates a test row and returns it, so the settings screen can post one real notification. */
+    suspend fun createTestNotification(): InboxNotification
+
+    suspend fun prune()
+
+    fun nowMillis(): Long
 
     companion object {
-        const val HISTORY_LIMIT = 200
-        const val HISTORY_MAX_AGE_DAYS = 30
+        const val DEFAULT_INBOX_LIMIT = 300
+        const val PENDING_WINDOW_MILLIS = 48 * 60 * 60 * 1000L
     }
 }

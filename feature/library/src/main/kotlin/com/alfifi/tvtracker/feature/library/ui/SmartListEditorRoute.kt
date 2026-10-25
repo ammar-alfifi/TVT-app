@@ -1,0 +1,38 @@
+package com.alfifi.tvtracker.feature.library.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.feature.library.SmartListEditorViewModel
+
+/** Public entry point of the smart-list rule editor; [listId] null means "create". */
+@Composable
+fun SmartListEditorRoute(
+    listId: Long?,
+    onBack: () -> Unit,
+    onSaveSuccess: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SmartListEditorViewModel = hiltViewModel(),
+) {
+    LaunchedEffect(listId) { viewModel.load(listId) }
+
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentOnSaved by rememberUpdatedState(onSaveSuccess)
+    LaunchedEffect(state.saved) { if (state.saved) currentOnSaved() }
+
+    SmartListEditorContent(
+        state = state,
+        onBack = onBack,
+        onNameChange = viewModel::onNameChange,
+        onDescriptionChange = viewModel::onDescriptionChange,
+        onMediaTypeSelect = viewModel::onMediaTypeSelect,
+        onNumberChange = viewModel::onNumberChange,
+        onStatusSelect = viewModel::onStatusSelect,
+        onSave = viewModel::onSave,
+        modifier = modifier,
+    )
+}

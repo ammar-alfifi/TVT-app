@@ -1,0 +1,157 @@
+package com.alfifi.tvtracker.core.data.webimport
+
+import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
+import com.alfifi.tvtracker.core.database.dao.ListFolderDao
+import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.UserMediaDao
+import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
+import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
+import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
+import com.alfifi.tvtracker.core.database.entity.CustomListSummary
+import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
+import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.first
+
+/**
+ * Builds the web-shaped payload from the app's own rows.
+ *
+ * Everything is read through the same projections the screen uses (`observeSummaries` + the folder
+ * table), so the export cannot disagree with what the user sees, and no extra DAO surface is added
+ * for a one-way path.
+ *
+ * The personal library is written back too: the web keeps it in a *second* store (the flat
+ * `rating_tv_*` / `like_*` keys and `notification_subscriptions`), so a lists-only export would
+ * hand the web a backup that silently forgets every rating made outside a list.
+ */
+@Singleton
+class WebExportRepositoryImpl @Inject constructor(
+    private val customListDao: CustomListDao,
+    private val listFolderDao: ListFolderDao,
+    private val userMediaDao: UserMediaDao,
+    private val favoritePersonDao: FavoritePersonDao,
+    private val notificationSubscriptionDao: NotificationSubscriptionDao,
+) : WebExportRepository {
+
+    override suspend fun exportBackup(): String? {
+        val summaries = customListDao.observeSummaries().first()
+        // Metadata-only rows exist for shows whose episodes were logged; they carry no decision
+        // and must not turn an otherwise empty backup into a non-empty one.
+        val titles = userMediaDao.observeAllRows().first().filter { it.hasPersonalData() }
+        val people = favoritePersonDao.all()
+        val subscriptions = notificationSubscriptionDao.all()
+        if (listOf(summaries, titles, people, subscriptions).all { it.isEmpty() }) return null
+        return write(
+            folders = listFolderDao.all(),
+            lists = summaries,
+            items = summaries.flatMap { summary -> itemsOf(summary.id) },
+            titles = titles.map { it.toRow() },
+            favoritePeople = people.map { it.toRow() },
+            subscriptions = subscriptions.map { it.toRow() },
+        )
+    }
+
+    override suspend fun exportList(listId: Long): String? {
+        val summary = customListDao.observeSummaries().first().firstOrNull { it.id == listId }
+            ?: return null
+        val folder = summary.folderId?.let { listFolderDao.get(it) }
+        // A single-list payload is a share link in spirit: only this list travels, so the personal
+        // library is deliberately left out rather than pasted onto one list's payload.
+        return write(
+            folders = listOfNotNull(folder),
+            lists = listOf(summary),
+            items = itemsOf(listId),
+        )
+    }
+
+    private suspend fun itemsOf(listId: Long): List<WebItemRow> =
+        customListDao.itemsOf(listId).map { it.toRow() }
+
+    private fun write(
+        folders: List<ListFolderEntity>,
+        lists: List<CustomListSummary>,
+        items: List<WebItemRow>,
+        titles: List<WebTitleRow> = emptyList(),
+        favoritePeople: List<WebFavoritePersonRow> = emptyList(),
+        subscriptions: List<WebSubscriptionRow> = emptyList(),
+    ): String = WebBackupWriter.write(
+        folders = folders.map { it.toRow() },
+        lists = lists.map { it.toRow() },
+        items = items,
+        titles = titles,
+        favoritePeople = favoritePeople,
+        subscriptions = subscriptions,
+    )
+
+    private fun ListFolderEntity.toRow() = WebFolderRow(
+        id = id,
+        sourceId = sourceId,
+        name = name,
+        parentId = parentId,
+        sortOrder = sortOrder,
+        createdAt = createdAt,
+    )
+
+    private fun CustomListSummary.toRow() = WebListRow(
+        id = id,
+        sourceId = sourceId,
+        name = name,
+        folderId = folderId,
+        viewMode = viewMode,
+        contentType = contentType,
+        fieldsConfig = fieldsConfig,
+        sortOrder = sortOrder,
+        createdAt = createdAt,
+    )
+
+    private fun CustomListItemEntity.toRow() = WebItemRow(
+        listId = listId,
+        itemKey = itemKey,
+        position = position,
+        personalRating = personalRating,
+        isLiked = isLiked,
+        review = review,
+        watchedDate = watchedDate,
+        reviewed = reviewed,
+        customImageSource = customImageSource,
+        secondaryImageSource = secondaryImageSource,
+    )
+
+    private fun UserMediaEntity.toRow() = WebTitleRow(
+        mediaId = mediaId,
+        mediaType = mediaType,
+        userRating = userRating,
+        isLiked = isLiked,
+        review = review,
+        isWatched = isWatched,
+        watchedAt = watchedAt,
+    )
+
+    private fun FavoritePersonEntity.toRow() = WebFavoritePersonRow(
+        personId = personId,
+        name = name,
+        profilePath = profilePath,
+        lastCheckedWorkIds = lastCheckedWorkIds,
+    )
+
+    private fun NotificationSubscriptionEntity.toRow() = WebSubscriptionRow(
+        mediaId = mediaId,
+        mediaType = mediaType,
+        title = title,
+        posterPath = posterPath,
+        lastKnownSeason = lastSeenSeason,
+        lastKnownEpisode = lastSeenSeason
+            ?.let { season -> lastSeenEpisode?.let { episode -> "S${season}E$episode" } },
+        lastAnnouncedSeason = lastSeenSeason,
+        notifyNewSeason = notifyPremieres,
+        notifyNewEpisodes = notifyEpisodes,
+        createdAt = createdAt,
+    )
+}
+
+/** True when the row carries a user decision that the web backup understands. */
+private fun UserMediaEntity.hasPersonalData(): Boolean =
+    isWatched || isInWatchlist || isLiked || userRating != null || !review.isNullOrBlank()

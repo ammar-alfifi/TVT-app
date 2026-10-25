@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.domain.model.ParentalGuideEntry
 import com.alfifi.tvtracker.core.domain.model.ParentalSeverity
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.ProviderOffer
+import com.alfifi.tvtracker.core.domain.model.Review
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.VideoItem
@@ -21,6 +22,7 @@ import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.network.model.ImdbParentsGuideResponse
 import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
 import com.alfifi.tvtracker.core.network.model.TmdbCastDto
+import com.alfifi.tvtracker.core.network.model.TmdbCreatorDto
 import com.alfifi.tvtracker.core.network.model.TmdbCreditsDto
 import com.alfifi.tvtracker.core.network.model.TmdbCrewDto
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
@@ -31,6 +33,8 @@ import com.alfifi.tvtracker.core.network.model.TmdbImagesDto
 import com.alfifi.tvtracker.core.network.model.TmdbNetworkDto
 import com.alfifi.tvtracker.core.network.model.TmdbProviderDto
 import com.alfifi.tvtracker.core.network.model.TmdbRegionProvidersDto
+import com.alfifi.tvtracker.core.network.model.TmdbReviewDto
+import com.alfifi.tvtracker.core.network.model.TmdbReviewsDto
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonSummaryDto
 import com.alfifi.tvtracker.core.network.model.TmdbVideoDto
@@ -57,6 +61,7 @@ fun CachedDetailsPayload.toDomain(mediaType: String): MediaDetails = MediaDetail
     posterPath = details.posterPath,
     backdropPath = details.backdropPath,
     releaseDate = (details.releaseDate ?: details.firstAirDate)?.takeIf { it.isNotBlank() },
+    lastAirDate = details.lastAirDate?.takeIf { it.isNotBlank() },
     runtime = details.runtime ?: details.episodeRunTime.firstOrNull(),
     status = details.status,
     homepage = details.homepage,
@@ -78,8 +83,18 @@ fun CachedDetailsPayload.toDomain(mediaType: String): MediaDetails = MediaDetail
     images = details.images?.gallery().orEmpty(),
     recommendations = details.recommendations?.results.orEmpty()
         .map { it.toSummary(fallbackMediaType = mediaType) },
+    similar = details.similar?.results.orEmpty()
+        .filter { it.id != details.id }
+        .distinctBy { it.id }
+        .take(MAX_SIMILAR)
+        .map { it.toSummary(fallbackMediaType = mediaType) },
+    reviews = details.reviews.toDomain(),
     providers = providers?.results?.get(REGION).toOffers(),
     networks = details.networks.map { it.toDomain() },
+    studios = details.productionCompanies.map { it.toDomain() },
+    countries = details.productionCountries.mapNotNull { it.name.takeIf(String::isNotBlank) }.distinct(),
+    languages = details.spokenLanguages.mapNotNull { it.name.takeIf(String::isNotBlank) }.distinct(),
+    creators = details.createdBy.map { it.toDomain() },
     ageRating = details.ageRating(),
     isAdult = details.adult == true,
     titleLogoPath = details.images?.titleLogoPath(),
@@ -132,6 +147,34 @@ private fun TmdbCrewDto.toDomain(): CrewMember = CrewMember(
     job = job,
     department = department,
     profilePath = profilePath,
+)
+
+/** `created_by` carries only the person identity; the screen labels the job itself. */
+private fun TmdbCreatorDto.toDomain(): CrewMember = CrewMember(
+    personId = id,
+    name = name,
+    job = "Creator",
+    department = "Writing",
+    profilePath = profilePath,
+)
+
+private fun TmdbReviewsDto?.toDomain(): List<Review> = this?.results.orEmpty()
+    .asSequence()
+    .filter { it.content.isNotBlank() }
+    .distinctBy { it.id }
+    .sortedByDescending { it.createdAt.orEmpty() }
+    .take(MAX_REVIEWS)
+    .map { it.toDomain() }
+    .toList()
+
+private fun TmdbReviewDto.toDomain(): Review = Review(
+    id = id,
+    author = authorDetails?.name?.takeIf { it.isNotBlank() } ?: author,
+    avatarPath = authorDetails?.avatarPath?.trimStart('/'),
+    rating = authorDetails?.rating,
+    content = content,
+    createdAt = createdAt,
+    url = url,
 )
 
 private fun TmdbCreditsDto.keyCrew(): List<CrewMember> = crew.asSequence()
@@ -247,13 +290,22 @@ private const val MAX_CAST = 30
 private const val MAX_CREW = 12
 private const val MAX_VIDEOS = 12
 private const val MAX_GALLERY = 30
+private const val MAX_SIMILAR = 20
+private const val MAX_REVIEWS = 20
 private const val CATEGORY_FLATRATE = "flatrate"
 private const val CATEGORY_FREE = "free"
 private const val CATEGORY_ADS = "ads"
 private const val CATEGORY_RENT = "rent"
 private const val CATEGORY_BUY = "buy"
 private val KEY_DEPARTMENTS = setOf("Directing", "Writing", "Production")
-private val USABLE_VIDEO_TYPES = setOf("Trailer", "Teaser", "Clip", "Featurette")
+private val USABLE_VIDEO_TYPES = setOf(
+    "Trailer",
+    "Teaser",
+    "Clip",
+    "Featurette",
+    "Behind the Scenes",
+    "Bloopers",
+)
 private val PREFERRED_LANGUAGES = setOf("ar", "en")
 
 /** US certification is the best-populated in TMDB; fall back to whatever country has one. */

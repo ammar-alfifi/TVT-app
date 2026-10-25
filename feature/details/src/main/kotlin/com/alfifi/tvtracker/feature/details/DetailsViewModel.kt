@@ -1,18 +1,28 @@
 package com.alfifi.tvtracker.feature.details
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.SeasonDetails
+import com.alfifi.tvtracker.core.domain.model.customPosterKey
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
+import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.ImageChoicesRepository
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -28,24 +38,46 @@ class DetailsViewModel @Inject constructor(
     private val notifications: NotificationRepository,
     private val ratings: RatingsRepository,
     private val contentFilter: ContentFilterSettings,
+    private val customPosters: CustomPosterRepository,
+    private val posterFiles: PosterFileStore,
+    private val imageChoices: ImageChoicesRepository,
 ) : ViewModel() {
+
+    /** Outcome of the artwork picker, consumed once by the screen's snackbar. */
+    enum class PosterEvent { Saved, Failed, Reset }
+
+    /** Outcome of a whole-series completion/undo, consumed once by the screen's snackbar. */
+    enum class SeriesEvent { Completed, Uncompleted, Failed }
 
     private val _uiState = MutableStateFlow(DetailsUiState())
     val uiState: StateFlow<DetailsUiState> = _uiState.asStateFlow()
 
+    private val _posterEvents = MutableSharedFlow<PosterEvent>(extraBufferCapacity = 1)
+    val posterEvents: SharedFlow<PosterEvent> = _posterEvents.asSharedFlow()
+
+    private val _seriesEvents = MutableSharedFlow<SeriesEvent>(extraBufferCapacity = 1)
+    val seriesEvents: SharedFlow<SeriesEvent> = _seriesEvents.asSharedFlow()
+
     private var loadJob: Job? = null
+    private var bulkJob: Job? = null
+    private var posterChoicesKey: String? = null
+    private var posterChoicesJob: Job? = null
 
     /** Idempotent: re-entering the same title keeps the existing collectors. */
     fun load(mediaType: String, mediaId: Long, language: String = "ar") {
         val current = _uiState.value
         if (loadJob != null && current.mediaType == mediaType && current.mediaId == mediaId) return
         loadJob?.cancel()
+        bulkJob?.cancel()
+        posterChoicesJob?.cancel()
+        posterChoicesKey = null
         _uiState.value = DetailsUiState(mediaType = mediaType, mediaId = mediaId, loading = true)
         loadJob = viewModelScope.launch {
             launch { observeDetails(mediaType, mediaId, language) }
             launch { observeUserState(mediaId, mediaType) }
             launch { observeEpisodeStates(mediaId) }
             launch { observeSubscription(mediaId, mediaType) }
+            launch { observeCustomPoster(mediaType, mediaId) }
             refresh(force = false)
         }
     }
@@ -78,14 +110,189 @@ class DetailsViewModel @Inject constructor(
         viewModelScope.launch { repository.setWatched(details.toSummary(), next) }
     }
 
+    /**
+     * Completes a series in one action: downloads every regular season, marks every episode with
+     * [watchedAt], then marks the title. Used both for finishing a series and for recording a show
+     * watched years ago — the same date flows into every episode and the single log entry.
+     */
+    fun onCompleteSeries(watchedAt: Long) {
+        val details = _uiState.value.details ?: return
+        if (!details.isSeries || _uiState.value.bulkWorking) return
+        val seasons = details.seasons.filter { it.seasonNumber > 0 }.sortedBy { it.seasonNumber }
+        bulkJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    bulkWorking = true,
+                    bulkDone = 0,
+                    bulkTotal = seasons.size,
+                    bulkUncompleting = false,
+                )
+            }
+            try {
+                repository.rememberTitle(details.toSummary())
+                seasons.forEachIndexed { index, summary ->
+                    val season = _uiState.value.seasons[summary.seasonNumber]
+                        ?: repository.season(details.mediaId, summary.seasonNumber)
+                    val seasonTotal = season.episodes.size
+                    val states = _uiState.value.episodeStates[summary.seasonNumber].orEmpty()
+                    // Episodes watched earlier keep their own date; only the gaps take the
+                    // completion date. Finishing a series must not rewrite its history.
+                    season.episodes
+                        .filter { states[it.episodeNumber]?.isWatched != true }
+                        .forEach { episode ->
+                            repository.setEpisodeWatched(
+                                showId = details.mediaId,
+                                mediaType = details.mediaType,
+                                seasonNumber = episode.seasonNumber,
+                                episodeNumber = episode.episodeNumber,
+                                episodeId = episode.episodeId,
+                                title = episode.name,
+                                watched = true,
+                                seasonTotal = seasonTotal,
+                                watchedAt = watchedAt,
+                            )
+                        }
+                    _uiState.update { it.copy(bulkDone = index + 1) }
+                }
+                repository.setWatched(details.toSummary(), watched = true, watchedAt = watchedAt)
+                _seriesEvents.emit(SeriesEvent.Completed)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _seriesEvents.emit(SeriesEvent.Failed)
+            } finally {
+                _uiState.update { it.copy(bulkWorking = false) }
+            }
+        }
+    }
+
+    /** Clears the title and every watched episode, preserving episode ratings. */
+    fun onUncompleteSeries() {
+        val details = _uiState.value.details ?: return
+        if (!details.isSeries || _uiState.value.bulkWorking) return
+        bulkJob = viewModelScope.launch {
+            val watched = repository.observeEpisodeStates(details.mediaId)
+                .first()
+                .filter { it.isWatched }
+            _uiState.update {
+                it.copy(
+                    bulkWorking = true,
+                    bulkDone = 0,
+                    bulkTotal = watched.size,
+                    bulkUncompleting = true,
+                )
+            }
+            try {
+                watched.forEach { episode ->
+                    repository.setEpisodeWatched(
+                        showId = details.mediaId,
+                        mediaType = details.mediaType,
+                        seasonNumber = episode.seasonNumber,
+                        episodeNumber = episode.episodeNumber,
+                        episodeId = 0L,
+                        title = null,
+                        watched = false,
+                    )
+                    _uiState.update { it.copy(bulkDone = it.bulkDone + 1) }
+                }
+                repository.setWatched(details.toSummary(), watched = false)
+                _seriesEvents.emit(SeriesEvent.Uncompleted)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _seriesEvents.emit(SeriesEvent.Failed)
+            } finally {
+                _uiState.update { it.copy(bulkWorking = false) }
+            }
+        }
+    }
+
+    /** Marks the season's still-unwatched episodes with [watchedAt] (today or a past date). */
+    fun onMarkSeasonWatched(seasonNumber: Int, watchedAt: Long) {
+        val details = _uiState.value.details ?: return
+        val season = _uiState.value.seasons[seasonNumber] ?: return
+        markSeason(details, season, seasonNumber, watchedAt)
+    }
+
+    /** Clears every watched episode of the season; ratings are preserved. */
+    fun onUnmarkSeasonWatched(seasonNumber: Int) {
+        val details = _uiState.value.details ?: return
+        val season = _uiState.value.seasons[seasonNumber] ?: return
+        unmarkSeason(details, season, seasonNumber)
+    }
+
+    private fun markSeason(
+        details: MediaDetails,
+        season: SeasonDetails,
+        seasonNumber: Int,
+        watchedAt: Long,
+    ) {
+        val states = _uiState.value.episodeStates[seasonNumber].orEmpty()
+        val targets = season.episodes.filter { states[it.episodeNumber]?.isWatched != true }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            repository.rememberTitle(details.toSummary())
+            targets.forEach { episode ->
+                repository.setEpisodeWatched(
+                    showId = details.mediaId,
+                    mediaType = details.mediaType,
+                    seasonNumber = episode.seasonNumber,
+                    episodeNumber = episode.episodeNumber,
+                    episodeId = episode.episodeId,
+                    title = episode.name,
+                    watched = true,
+                    seasonTotal = season.episodes.size,
+                    watchedAt = watchedAt,
+                )
+            }
+            completeIfAllWatched(details, added = targets.size)
+        }
+    }
+
+    private fun unmarkSeason(
+        details: MediaDetails,
+        season: SeasonDetails,
+        seasonNumber: Int,
+    ) {
+        val states = _uiState.value.episodeStates[seasonNumber].orEmpty()
+        val targets = season.episodes.filter { states[it.episodeNumber]?.isWatched == true }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            targets.forEach { episode ->
+                repository.setEpisodeWatched(
+                    showId = details.mediaId,
+                    mediaType = details.mediaType,
+                    seasonNumber = episode.seasonNumber,
+                    episodeNumber = episode.episodeNumber,
+                    episodeId = episode.episodeId,
+                    title = episode.name,
+                    watched = false,
+                    seasonTotal = season.episodes.size,
+                )
+            }
+        }
+    }
+
+    /**
+     * Marking the final unwatched episode completes the series without a second action. The
+     * completion date is today; the explicit "finish series" action remains the way to choose a
+     * different date. A series already completed is left untouched.
+     */
+    private suspend fun completeIfAllWatched(details: MediaDetails, added: Int) {
+        val total = details.numberOfEpisodes?.takeIf { it > 0 }
+        val reached = total != null &&
+            !_uiState.value.watched &&
+            _uiState.value.watchedEpisodes + added >= total
+        if (reached) repository.setWatched(details.toSummary(), watched = true)
+    }
+
     /** Subscribes/unsubscribes this title for season and episode notifications. */
     fun onToggleSubscription() {
         val details = _uiState.value.details ?: return
+        // The scanner understands series seasons/episodes; a movie bell would be a silent no-op.
+        if (!details.isSeries) return
         viewModelScope.launch {
-            notifications.toggleSubscription(
-                media = details.toSummary(),
-                seasonCount = details.numberOfSeasons,
-            )
+            notifications.toggleSubscription(media = details.toSummary())
         }
     }
 
@@ -94,9 +301,93 @@ class DetailsViewModel @Inject constructor(
         viewModelScope.launch { repository.setRating(details.toSummary(), rating) }
     }
 
-    fun onSetReview(review: String?) {
+    /** Copies the picked image locally, then makes it this title's poster everywhere. */
+    fun onCustomPosterPicked(uri: Uri) {
         val details = _uiState.value.details ?: return
-        viewModelScope.launch { repository.setReview(details.toSummary(), review) }
+        viewModelScope.launch {
+            val stored = posterFiles.store(details.mediaType, details.mediaId, uri)
+            if (stored == null) {
+                _posterEvents.emit(PosterEvent.Failed)
+            } else {
+                storeCustomPoster(stored, localCopy = true)
+            }
+        }
+    }
+
+    /** Applies one of the title's TMDB posters; it is already a full remote URL. */
+    fun onCustomPosterSelected(url: String) {
+        if (url.isBlank()) return
+        storeCustomPoster(url, localCopy = false)
+    }
+
+    /** Drops the custom image and restores the TMDB poster. */
+    fun onClearCustomPoster() {
+        val details = _uiState.value.details ?: return
+        viewModelScope.launch {
+            runCatching {
+                customPosters.clearPoster(details.mediaType, details.mediaId)
+            }.onSuccess { previous ->
+                posterFiles.delete(previous)
+                _posterEvents.emit(PosterEvent.Reset)
+            }.onFailure {
+                _posterEvents.emit(PosterEvent.Failed)
+            }
+        }
+    }
+
+    /** Loads the title's TMDB posters the first time the picker opens (retries after a failure). */
+    fun loadPosterChoices() {
+        val details = _uiState.value.details ?: return
+        val key = customPosterKey(details.mediaType, details.mediaId)
+        if (posterChoicesKey == key && !_uiState.value.posterChoicesFailed) return
+        posterChoicesKey = key
+        posterChoicesJob?.cancel()
+        _uiState.update { it.copy(posterChoicesLoading = true, posterChoicesFailed = false) }
+        posterChoicesJob = viewModelScope.launch {
+            runCatching { imageChoices.posters(details.mediaType, details.mediaId) }
+                .onSuccess { choices ->
+                    _uiState.update {
+                        it.copy(
+                            posterChoicesLoading = false,
+                            posterChoices = choices,
+                            posterChoicesFailed = false,
+                        )
+                    }
+                }
+                .onFailure {
+                    _uiState.update {
+                        it.copy(posterChoicesLoading = false, posterChoicesFailed = true)
+                    }
+                }
+        }
+    }
+
+    fun retryPosterChoices() {
+        posterChoicesKey = null
+        loadPosterChoices()
+    }
+
+    private fun storeCustomPoster(url: String, localCopy: Boolean) {
+        val details = _uiState.value.details ?: return
+        viewModelScope.launch {
+            runCatching {
+                customPosters.setPoster(details.mediaType, details.mediaId, url)
+            }.onSuccess { previous ->
+                posterFiles.delete(previous)
+                _posterEvents.emit(PosterEvent.Saved)
+            }.onFailure {
+                if (localCopy) posterFiles.delete(url)
+                _posterEvents.emit(PosterEvent.Failed)
+            }
+        }
+    }
+
+    private suspend fun observeCustomPoster(mediaType: String, mediaId: Long) {
+        customPosters.overrides.collect { overrides ->
+            _uiState.update {
+                it.copy(customPosterUrl = overrides[customPosterKey(mediaType, mediaId)])
+            }
+        }
     }
 
     fun onToggleEpisodeWatch(episode: EpisodeItem) {
@@ -105,6 +396,7 @@ class DetailsViewModel @Inject constructor(
             ?.get(episode.episodeNumber)?.isWatched ?: false
         val seasonTotal = _uiState.value.seasons[episode.seasonNumber]?.episodes?.size
         viewModelScope.launch {
+            if (!watched) repository.rememberTitle(details.toSummary())
             repository.setEpisodeWatched(
                 showId = details.mediaId,
                 mediaType = details.mediaType,
@@ -115,6 +407,7 @@ class DetailsViewModel @Inject constructor(
                 watched = !watched,
                 seasonTotal = seasonTotal,
             )
+            if (!watched) completeIfAllWatched(details, added = 1)
         }
     }
 
@@ -130,6 +423,38 @@ class DetailsViewModel @Inject constructor(
                 title = episode.name,
                 rating = rating,
             )
+        }
+    }
+
+    /**
+     * Marks every episode up to and including [episode] as watched (Trakt's "Watched until here").
+     * The loop is sequential on purpose: each write must observe the previous one so a failure
+     * leaves the earlier episodes marked instead of losing the whole batch.
+     */
+    fun onWatchUntil(episode: EpisodeItem) {
+        val state = _uiState.value
+        val details = state.details ?: return
+        val season = state.seasons[episode.seasonNumber] ?: return
+        val alreadyWatched = state.episodeStates[episode.seasonNumber].orEmpty()
+        val seasonTotal = season.episodes.size
+        viewModelScope.launch {
+            val targets = season.episodes
+                .filter { it.episodeNumber <= episode.episodeNumber }
+                .filter { alreadyWatched[it.episodeNumber]?.isWatched != true }
+            if (targets.isEmpty()) return@launch
+            repository.rememberTitle(details.toSummary())
+            targets.forEach { target ->
+                repository.setEpisodeWatched(
+                    showId = details.mediaId,
+                    mediaType = details.mediaType,
+                    seasonNumber = target.seasonNumber,
+                    episodeNumber = target.episodeNumber,
+                    episodeId = target.episodeId,
+                    title = target.name,
+                    watched = true,
+                    seasonTotal = seasonTotal,
+                )
+            }
         }
     }
 

@@ -2,14 +2,28 @@ package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.ListField
 
+/**
+ * What a new list shows in its rows: every web default plus the genre.
+ *
+ * The row itself is fixed — art, title, genre, age/length/year, the public score, the user's stars
+ * and their review — and these switches only turn the optional parts of it off. The web flags the
+ * editor does not show stay in the set and travel back untouched.
+ */
+internal val EDITOR_DEFAULT_FIELDS: Set<ListField> = ListField.DEFAULT + ListField.GENRES
+
 /** Form state of the custom-list editor (`listId == null` means "create"). */
 data class ListEditorUiState(
     val listId: Long? = null,
     val name: String = "",
     val description: String = "",
     val coverUrl: String = "",
-    val fields: Set<ListField> = ListField.DEFAULT,
+    /** The row fields; a new list starts with every optional part on. */
+    val fields: Set<ListField> = EDITOR_DEFAULT_FIELDS,
     val loaded: Boolean = false,
     val nameError: Boolean = false,
+    /** The cover field holds something that is not a usable image link. */
+    val coverError: Boolean = false,
+    /** True once the user changed anything since the last load/save — gates the discard prompt. */
+    val dirty: Boolean = false,
     val saved: Boolean = false,
 )

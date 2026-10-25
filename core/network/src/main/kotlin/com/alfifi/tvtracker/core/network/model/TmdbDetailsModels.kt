@@ -20,6 +20,7 @@ data class TmdbDetailsResponse(
     @SerialName("backdrop_path") val backdropPath: String? = null,
     @SerialName("release_date") val releaseDate: String? = null,
     @SerialName("first_air_date") val firstAirDate: String? = null,
+    @SerialName("last_air_date") val lastAirDate: String? = null,
     val runtime: Int? = null,
     @SerialName("episode_run_time") val episodeRunTime: List<Int> = emptyList(),
     val status: String? = null,
@@ -31,6 +32,11 @@ data class TmdbDetailsResponse(
     @SerialName("external_ids") val externalIds: TmdbExternalIdsDto? = null,
     val credits: TmdbCreditsDto? = null,
     val recommendations: TmdbPagedResponse? = null,
+    val similar: TmdbPagedResponse? = null,
+    @SerialName("created_by") val createdBy: List<TmdbCreatorDto> = emptyList(),
+    val reviews: TmdbReviewsDto? = null,
+    @SerialName("production_countries") val productionCountries: List<TmdbCountryDto> = emptyList(),
+    @SerialName("spoken_languages") val spokenLanguages: List<TmdbLanguageDto> = emptyList(),
     val videos: TmdbVideosDto? = null,
     val images: TmdbImagesDto? = null,
     val networks: List<TmdbNetworkDto> = emptyList(),
@@ -107,6 +113,7 @@ data class TmdbImagesDto(
     val posters: List<TmdbImageDto> = emptyList(),
     val logos: List<TmdbImageDto> = emptyList(),
     val stills: List<TmdbImageDto> = emptyList(),
+    val profiles: List<TmdbImageDto> = emptyList(),
 )
 
 @Serializable
@@ -165,4 +172,54 @@ data class TmdbEpisodeDto(
     @SerialName("season_number") val seasonNumber: Int = 0,
     @SerialName("air_date") val airDate: String? = null,
     val runtime: Int? = null,
+)
+
+/** `created_by` (series only) — the show's creators, with the same shape as a crew credit. */
+@Serializable
+data class TmdbCreatorDto(
+    val id: Long,
+    val name: String,
+    @SerialName("profile_path") val profilePath: String? = null,
+)
+
+/** `production_countries` — ISO 3166-1 country codes plus display names. */
+@Serializable
+data class TmdbCountryDto(
+    @SerialName("iso_3166_1") val code: String? = null,
+    val name: String,
+)
+
+/** `spoken_languages` — ISO 639-1 codes plus English display names. */
+@Serializable
+data class TmdbLanguageDto(
+    @SerialName("iso_639_1") val code: String? = null,
+    val name: String,
+)
+
+/** `/reviews` (appended) — one page of community reviews. */
+@Serializable
+data class TmdbReviewsDto(
+    val page: Int = 1,
+    val results: List<TmdbReviewDto> = emptyList(),
+    @SerialName("total_pages") val totalPages: Int? = null,
+    @SerialName("total_results") val totalResults: Int? = null,
+)
+
+@Serializable
+data class TmdbReviewDto(
+    val id: String,
+    val author: String,
+    @SerialName("author_details") val authorDetails: TmdbReviewAuthorDto? = null,
+    val content: String = "",
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    val url: String? = null,
+)
+
+@Serializable
+data class TmdbReviewAuthorDto(
+    val name: String? = null,
+    val username: String? = null,
+    @SerialName("avatar_path") val avatarPath: String? = null,
+    val rating: Double? = null,
 )

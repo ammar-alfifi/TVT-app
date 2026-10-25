@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.navigation
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -27,16 +28,24 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
+import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.ui.component.title
 import com.alfifi.tvtracker.feature.browse.ui.BrowseRoute
 import com.alfifi.tvtracker.feature.browse.ui.person.PersonRoute
 import com.alfifi.tvtracker.feature.details.ui.DetailsRoute
+import com.alfifi.tvtracker.feature.explore.ui.ExploreRoute
 import com.alfifi.tvtracker.feature.library.ui.AddToListSheet
 import com.alfifi.tvtracker.feature.library.ui.CustomListDetailRoute
+import com.alfifi.tvtracker.feature.library.LibraryTab
 import com.alfifi.tvtracker.feature.library.ui.LibraryRoute
 import com.alfifi.tvtracker.feature.library.ui.ListEditorRoute
+import com.alfifi.tvtracker.feature.library.ui.SmartListEditorRoute
+import com.alfifi.tvtracker.feature.library.ui.SharedListRoute
 import com.alfifi.tvtracker.feature.notifications.ui.NotificationsRoute
 import com.alfifi.tvtracker.feature.profile.BadgeWatcherViewModel
+import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ui.BadgesRoute
 import com.alfifi.tvtracker.feature.profile.ui.ProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.SharedProfileRoute
@@ -56,7 +65,7 @@ fun AppNavigation(
     val openUrl: (String) -> Unit = remember(context) {
         { url ->
             if (url.isNotBlank()) {
-                // External links open in a Custom Tab, never in the app's own task (BUILD_PLAN §6.4).
+                // External links open in a Custom Tab, never in the app's own task.
                 runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url)) }
             }
         }
@@ -90,7 +99,12 @@ fun AppNavigation(
                 backStack = backStack,
                 onBack = actions.onBack,
                 provider = provider,
-                modifier = Modifier.padding(padding),
+                // `padding` already reserves the status bar, so the insets it covers are consumed
+                // here: otherwise every screen's own TopAppBar adds the status-bar inset a second
+                // time and wastes ~68dp of height above its title.
+                modifier = Modifier
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
             )
         }
 
@@ -125,8 +139,10 @@ private class NavActions(
     val openPerson: (Long) -> Unit,
     val openList: (Long) -> Unit,
     val openListEditor: (Long?) -> Unit,
+    val openSmartListEditor: (Long?) -> Unit,
     val openBadges: () -> Unit,
-    val openLibrary: () -> Unit,
+    val openLibrary: (ProfileLibrarySection) -> Unit,
+    val openGrid: (ExploreSectionType?, MediaKind, Boolean) -> Unit,
     val onBack: () -> Unit,
 )
 
@@ -138,8 +154,14 @@ private fun rememberNavActions(backStack: NavBackStack<NavKey>): NavActions = re
         openPerson = { personId -> backStack.add(PersonDetails(personId)) },
         openList = { listId -> backStack.add(CustomListDetail(listId)) },
         openListEditor = { listId -> backStack.add(CustomListEditor(listId)) },
+        openSmartListEditor = { listId -> backStack.add(SmartListEditor(listId)) },
         openBadges = { backStack.add(Badges) },
-        openLibrary = { backStack.switchToRoot(Library) },
+        openLibrary = { section ->
+            backStack.switchToRoot(Library(tab = section.toLibraryTab().name))
+        },
+        openGrid = { section, kind, openSearch ->
+            backStack.add(BrowseGrid(section = section, kind = kind, openSearch = openSearch))
+        },
         onBack = { backStack.removeLastOrNull() },
     )
 }
@@ -182,24 +204,27 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
     onAddToList: (MediaSummary) -> Unit,
 ) {
     entry<Home> {
-        BrowseRoute(
-            onPersonClick = actions.openPerson,
+        ExploreRoute(
             onMediaClick = actions.openMedia,
             onAddToList = onAddToList,
+            onSeeAllSection = { section, kind -> actions.openGrid(section, kind, false) },
+            onSearchClick = { kind -> actions.openGrid(null, kind, true) },
         )
     }
-    entry<Library> {
+    entry<Library> { key ->
         LibraryRoute(
+            initialTab = key.tab?.toLibraryTab(),
             onMediaClick = actions.openMedia,
             onListClick = actions.openList,
             onCreateList = { actions.openListEditor(null) },
+            onCreateSmartList = { actions.openSmartListEditor(null) },
             onEditList = actions.openListEditor,
+            onEditSmartList = actions.openSmartListEditor,
         )
     }
     entry<Profile> {
         ProfileRoute(
             onMediaClick = actions.openMedia,
-            onListClick = actions.openList,
             onBadges = actions.openBadges,
             onOpenLibrary = actions.openLibrary,
         )
@@ -218,9 +243,25 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
     entry<Badges> {
         BadgesRoute(onBack = actions.onBack)
     }
+    entry<BrowseGrid> { key ->
+        BrowseRoute(
+            onPersonClick = actions.openPerson,
+            onMediaClick = actions.openMedia,
+            onAddToList = onAddToList,
+            section = key.section,
+            kind = key.kind,
+            title = key.section?.title(),
+            openSearch = key.openSearch,
+            onBack = actions.onBack,
+        )
+    }
     entry<SharedProfile> { key ->
         SharedProfileRoute(payload = key.data, onBack = actions.onBack)
     }
+    entry<SharedList> { key ->
+        SharedListRoute(payload = key.data, onBack = actions.onBack)
+    }
+    editorEntries(actions)
     entry<CustomListDetail> { key ->
         CustomListDetailRoute(
             listId = key.listId,
@@ -228,13 +269,7 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
             onMediaClick = actions.openMedia,
             onPersonClick = actions.openPerson,
             onEdit = actions.openListEditor,
-        )
-    }
-    entry<CustomListEditor> { key ->
-        ListEditorRoute(
-            listId = key.listId,
-            onBack = actions.onBack,
-            onSaveSuccess = actions.onBack,
+            onEditSmart = actions.openSmartListEditor,
         )
     }
     entry<PersonDetails> { key ->
@@ -257,11 +292,40 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
     }
 }
 
+/** The two list editors: a plain list's name/cover, a smart list's rules. */
+private fun EntryProviderScope<NavKey>.editorEntries(actions: NavActions) {
+    entry<CustomListEditor> { key ->
+        ListEditorRoute(
+            listId = key.listId,
+            onBack = actions.onBack,
+            onSaveSuccess = actions.onBack,
+        )
+    }
+    entry<SmartListEditor> { key ->
+        SmartListEditorRoute(
+            listId = key.listId,
+            onBack = actions.onBack,
+            onSaveSuccess = actions.onBack,
+        )
+    }
+}
+
 /** Pops every pushed destination, then switches the root to [key] when it is not already there. */
 private fun MutableList<NavKey>.switchToRoot(key: NavKey) {
+    if (lastOrNull() == key) return
     while (size > 1) removeLastOrNull()
     if (lastOrNull() != key) add(key)
 }
+
+private fun ProfileLibrarySection.toLibraryTab(): LibraryTab = when (this) {
+    ProfileLibrarySection.WATCHLIST -> LibraryTab.WATCHLIST
+    ProfileLibrarySection.WATCHED -> LibraryTab.WATCHED
+    ProfileLibrarySection.RATED -> LibraryTab.RATED
+    ProfileLibrarySection.LOG -> LibraryTab.LOG
+}
+
+private fun String.toLibraryTab(): LibraryTab? =
+    LibraryTab.entries.firstOrNull { it.name == this }
 
 private fun startKeys(deepLinkUri: String?): Array<NavKey> {
     val target = deepLinkTarget(deepLinkUri) ?: return arrayOf(Home)

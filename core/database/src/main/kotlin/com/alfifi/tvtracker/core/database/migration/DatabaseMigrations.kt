@@ -29,3 +29,453 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
         )
     }
 }
+
+/**
+ * Room 11 → 12: the "lists world" (spec in Git history).
+ *
+ * Adds, without touching a single user row:
+ * - `custom_lists`: `folderId`, `viewMode`, `contentType`, `coverMode`, `coverItemKey`, `sourceId`,
+ *   `updatedAt` — the web's `parentId`/`viewType`/`contentType` and the import identity.
+ * - `custom_list_items`: `isLiked`, `review`, `watchedDate`, `reviewed`, `secondaryImagePath`,
+ *   `customImageSource`, `secondaryImageSource` — the web personal object + both image copies.
+ * - the `list_folders` table — the web's `type = 'folder'` rows, nestable to any depth.
+ *
+ * Both existing tables are rebuilt (create → copy → drop → rename) instead of
+ * `ALTER TABLE ADD COLUMN`, so the new NOT NULL columns carry no SQL default and the reopened
+ * database validates against Room's generated schema byte for byte. `createdAt` seeds the new
+ * `updatedAt`, and `viewMode`/`coverMode` seed to the only values that existed before.
+ *
+ * Existing `fieldsConfig` values stay untouched: they are the legacy 4-field CSV, which the domain
+ * parser still reads and upgrades to the web's 20-flag JSON on the first write.
+ */
+@Suppress("LongMethod") // one migration = one atomic script; splitting it would obscure the order.
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        createFolders(db)
+        rebuildLists(db)
+        rebuildItems(db)
+    }
+
+    private fun createFolders(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `list_folders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, `parentId` INTEGER, `sortOrder` INTEGER NOT NULL, `sourceId` TEXT, " +
+                "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_list_folders_sortOrder` ON `list_folders` (`sortOrder`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_list_folders_parentId` ON `list_folders` (`parentId`)",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_list_folders_sourceId` ON `list_folders` (`sourceId`)",
+        )
+    }
+
+    private fun rebuildLists(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `custom_lists_new` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, `description` TEXT, `coverUrl` TEXT, `createdAt` INTEGER NOT NULL, " +
+                "`sortOrder` INTEGER NOT NULL, `fieldsConfig` TEXT, `folderId` INTEGER, " +
+                "`viewMode` TEXT NOT NULL, `contentType` TEXT, `coverMode` TEXT NOT NULL, " +
+                "`coverItemKey` TEXT, `sourceId` TEXT, `updatedAt` INTEGER NOT NULL)",
+        )
+        db.execSQL(
+            "INSERT INTO `custom_lists_new` (`id`, `name`, `description`, `coverUrl`, `createdAt`, " +
+                "`sortOrder`, `fieldsConfig`, `folderId`, `viewMode`, `contentType`, `coverMode`, " +
+                "`coverItemKey`, `sourceId`, `updatedAt`) " +
+                "SELECT `id`, `name`, `description`, `coverUrl`, `createdAt`, `sortOrder`, " +
+                "`fieldsConfig`, NULL, 'cards', NULL, 'auto', NULL, NULL, `createdAt` FROM `custom_lists`",
+        )
+        db.execSQL("DROP TABLE `custom_lists`")
+        db.execSQL("ALTER TABLE `custom_lists_new` RENAME TO `custom_lists`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_custom_lists_sortOrder` ON `custom_lists` (`sortOrder`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_custom_lists_folderId` ON `custom_lists` (`folderId`)",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_custom_lists_sourceId` ON `custom_lists` (`sourceId`)",
+        )
+    }
+
+    private fun rebuildItems(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `custom_list_items_new` (`listId` INTEGER NOT NULL, " +
+                "`itemKey` TEXT NOT NULL, `itemType` TEXT NOT NULL, `position` INTEGER NOT NULL, " +
+                "`title` TEXT NOT NULL, `subtitle` TEXT, `workTitle` TEXT, `imagePath` TEXT, " +
+                "`imageKind` TEXT NOT NULL, `personalRating` REAL, `customImagePath` TEXT, " +
+                "`addedAt` INTEGER NOT NULL, `isLiked` INTEGER NOT NULL, `review` TEXT, " +
+                "`watchedDate` INTEGER, `reviewed` INTEGER NOT NULL, `secondaryImagePath` TEXT, " +
+                "`customImageSource` TEXT, `secondaryImageSource` TEXT, " +
+                "PRIMARY KEY(`listId`, `itemKey`))",
+        )
+        db.execSQL(
+            "INSERT INTO `custom_list_items_new` (`listId`, `itemKey`, `itemType`, `position`, `title`, " +
+                "`subtitle`, `workTitle`, `imagePath`, `imageKind`, `personalRating`, `customImagePath`, " +
+                "`addedAt`, `isLiked`, `review`, `watchedDate`, `reviewed`, `secondaryImagePath`, " +
+                "`customImageSource`, `secondaryImageSource`) " +
+                "SELECT `listId`, `itemKey`, `itemType`, `position`, `title`, `subtitle`, `workTitle`, " +
+                "`imagePath`, `imageKind`, `personalRating`, `customImagePath`, `addedAt`, " +
+                "0, NULL, NULL, 0, NULL, NULL, NULL FROM `custom_list_items`",
+        )
+        db.execSQL("DROP TABLE `custom_list_items`")
+        db.execSQL("ALTER TABLE `custom_list_items_new` RENAME TO `custom_list_items`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_custom_list_items_listId` " +
+                "ON `custom_list_items` (`listId`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_custom_list_items_listId_position` " +
+                "ON `custom_list_items` (`listId`, `position`)",
+        )
+    }
+}
+
+/**
+ * Room 12 → 13: makes any version-12 database land on the final lists schema.
+ *
+ * A build that was never released shipped a version 12 with a **narrower** lists schema (no
+ * `contentType`/`sourceId` on a list, no `watchedDate`/`reviewed`/`customImageSource`/
+ * `secondaryImageSource` on an item, and SQL `DEFAULT` clauses Room does not expect). Room treats a
+ * same-version database as "already current" and refuses to open it — the app dies on launch with
+ * `Room cannot verify the data integrity`.
+ *
+ * This migration rebuilds the three lists tables into the final shape, copying whichever columns the
+ * database actually has and seeding the rest, so a phone that ran that build keeps every list,
+ * folder, item, rating and poster. It is equally safe for the version 12 this repo produces: the
+ * rebuild is by column name, and the data is copied verbatim.
+ */
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.rebuildTable(
+            table = "custom_lists",
+            finalColumns = LIST_COLUMNS,
+            createSql = "CREATE TABLE IF NOT EXISTS `custom_lists_new` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                "`description` TEXT, `coverUrl` TEXT, `createdAt` INTEGER NOT NULL, " +
+                "`sortOrder` INTEGER NOT NULL, `fieldsConfig` TEXT, `folderId` INTEGER, " +
+                "`viewMode` TEXT NOT NULL, `contentType` TEXT, `coverMode` TEXT NOT NULL, " +
+                "`coverItemKey` TEXT, `sourceId` TEXT, `updatedAt` INTEGER NOT NULL)",
+            fallback = { column ->
+                when (column) {
+                    "viewMode" -> "'cards'"
+                    "coverMode" -> "'auto'"
+                    "updatedAt" -> "`createdAt`"
+                    else -> "NULL"
+                }
+            },
+            indices = listOf(
+                "CREATE INDEX IF NOT EXISTS `index_custom_lists_sortOrder` ON `custom_lists` (`sortOrder`)",
+                "CREATE INDEX IF NOT EXISTS `index_custom_lists_folderId` ON `custom_lists` (`folderId`)",
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_custom_lists_sourceId` " +
+                    "ON `custom_lists` (`sourceId`)",
+            ),
+        )
+        db.rebuildTable(
+            table = "custom_list_items",
+            finalColumns = ITEM_COLUMNS,
+            createSql = "CREATE TABLE IF NOT EXISTS `custom_list_items_new` (" +
+                "`listId` INTEGER NOT NULL, `itemKey` TEXT NOT NULL, `itemType` TEXT NOT NULL, " +
+                "`position` INTEGER NOT NULL, `title` TEXT NOT NULL, `subtitle` TEXT, " +
+                "`workTitle` TEXT, `imagePath` TEXT, `imageKind` TEXT NOT NULL, " +
+                "`personalRating` REAL, `customImagePath` TEXT, `addedAt` INTEGER NOT NULL, " +
+                "`isLiked` INTEGER NOT NULL, `review` TEXT, `watchedDate` INTEGER, " +
+                "`reviewed` INTEGER NOT NULL, `secondaryImagePath` TEXT, " +
+                "`customImageSource` TEXT, `secondaryImageSource` TEXT, " +
+                "PRIMARY KEY(`listId`, `itemKey`))",
+            fallback = { column ->
+                when (column) {
+                    "isLiked", "reviewed" -> "0"
+                    else -> "NULL"
+                }
+            },
+            indices = listOf(
+                "CREATE INDEX IF NOT EXISTS `index_custom_list_items_listId` " +
+                    "ON `custom_list_items` (`listId`)",
+                "CREATE INDEX IF NOT EXISTS `index_custom_list_items_listId_position` " +
+                    "ON `custom_list_items` (`listId`, `position`)",
+            ),
+        )
+        if (db.hasTable("list_folders")) {
+            db.rebuildTable(
+                table = "list_folders",
+                finalColumns = FOLDER_COLUMNS,
+                createSql = "CREATE TABLE IF NOT EXISTS `list_folders_new` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                    "`parentId` INTEGER, `sortOrder` INTEGER NOT NULL, `sourceId` TEXT, " +
+                    "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+                fallback = { column ->
+                    when (column) {
+                        "sortOrder" -> "0"
+                        "createdAt" -> "0"
+                        "updatedAt" -> "`createdAt`"
+                        else -> "NULL"
+                    }
+                },
+                indices = listOf(
+                    "CREATE INDEX IF NOT EXISTS `index_list_folders_sortOrder` " +
+                        "ON `list_folders` (`sortOrder`)",
+                    "CREATE INDEX IF NOT EXISTS `index_list_folders_parentId` " +
+                        "ON `list_folders` (`parentId`)",
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_list_folders_sourceId` " +
+                        "ON `list_folders` (`sourceId`)",
+                ),
+            )
+        } else {
+            // A version-12 file that never had the folder table (only the unreleased shape is
+            // known to do this): create it empty rather than failing the whole upgrade.
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `list_folders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT " +
+                    "NOT NULL, `name` TEXT NOT NULL, `parentId` INTEGER, `sortOrder` INTEGER NOT NULL, " +
+                    "`sourceId` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_list_folders_sortOrder` " +
+                    "ON `list_folders` (`sortOrder`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_list_folders_parentId` " +
+                    "ON `list_folders` (`parentId`)",
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_list_folders_sourceId` " +
+                    "ON `list_folders` (`sourceId`)",
+            )
+        }
+    }
+
+    /**
+     * create → copy → drop → rename. [fallback] supplies a value for a column the old table does
+     * not have, so the same code absorbs every historical shape.
+     */
+    private fun SupportSQLiteDatabase.rebuildTable(
+        table: String,
+        finalColumns: List<String>,
+        createSql: String,
+        fallback: (String) -> String,
+        indices: List<String>,
+    ) {
+        val existing = columnsOf(table)
+        val newTable = "${table}_new"
+        execSQL(createSql)
+        val target = finalColumns.joinToString(", ") { "`$it`" }
+        val source = finalColumns.joinToString(", ") { column ->
+            if (column in existing) "`$column`" else fallback(column)
+        }
+        execSQL("INSERT INTO `$newTable` ($target) SELECT $source FROM `$table`")
+        execSQL("DROP TABLE `$table`")
+        execSQL("ALTER TABLE `$newTable` RENAME TO `$table`")
+        indices.forEach(::execSQL)
+    }
+
+    private fun SupportSQLiteDatabase.hasTable(table: String): Boolean =
+        query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(table))
+            .use { cursor -> cursor.moveToFirst() }
+
+    private fun SupportSQLiteDatabase.columnsOf(table: String): Set<String> =
+        query("PRAGMA table_info(`$table`)").use { cursor ->
+            val nameIndex = cursor.getColumnIndexOrThrow("name")
+            buildSet {
+                while (cursor.moveToNext()) add(cursor.getString(nameIndex))
+            }
+        }
+
+    private val LIST_COLUMNS = listOf(
+        "id", "name", "description", "coverUrl", "createdAt", "sortOrder", "fieldsConfig",
+        "folderId", "viewMode", "contentType", "coverMode", "coverItemKey", "sourceId", "updatedAt",
+    )
+
+    private val ITEM_COLUMNS = listOf(
+        "listId", "itemKey", "itemType", "position", "title", "subtitle", "workTitle", "imagePath",
+        "imageKind", "personalRating", "customImagePath", "addedAt", "isLiked", "review",
+        "watchedDate", "reviewed", "secondaryImagePath", "customImageSource", "secondaryImageSource",
+    )
+
+    private val FOLDER_COLUMNS = listOf(
+        "id", "name", "parentId", "sortOrder", "sourceId", "createdAt", "updatedAt",
+    )
+}
+
+/**
+ * Version 13 → 14 adds `custom_list_items.metaJson`, the captured public metadata a card draws
+ * (rating, year, genres, runtime, network, counts, synopsis, still, adult flag).
+ *
+ * The web reads those live from TMDB/OMDb for every card, so it never had to store them. The app
+ * captures them once while enriching and keeps them, which is what lets an offline list render the
+ * same card the web shows.
+ *
+ * This is a plain additive `ALTER TABLE`: version 13 is a shape this repo produced itself, so the
+ * column is the only difference and no rebuild is needed. Existing rows keep `NULL` and simply draw
+ * a card without chips until the next enrichment pass fills them.
+ */
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `custom_list_items` ADD COLUMN `metaJson` TEXT")
+    }
+}
+
+/**
+ * Version 14 → 15 adds the saved view of a list: `sortMode` (how its items are ordered) and
+ * `typeFilter` (which kind of item it shows).
+ *
+ * Both are app-only knobs — the web has no equivalent — and both default to the behaviour the app
+ * already had: the user's own order (`manual`) and every kind of item (`all`). So an existing row
+ * keeps working exactly as before and only a list the user re-sorts changes.
+ *
+ * The columns are additive with a default, which keeps the migration a plain `ALTER TABLE`: no
+ * table rebuild, no copy of the user's lists.
+ */
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `custom_lists` ADD COLUMN `sortMode` TEXT NOT NULL DEFAULT 'manual'",
+        )
+        db.execSQL(
+            "ALTER TABLE `custom_lists` ADD COLUMN `typeFilter` TEXT NOT NULL DEFAULT 'all'",
+        )
+    }
+}
+
+/**
+ * Version 15 → 16 re-captures the list chips of every **episode**.
+ *
+ * Episodes used to borrow their series' IMDb score, so a list drew the same number on every
+ * episode. The resolver now asks the details screen's own IMDb chain (`RatingsRepository
+ * .episodeRatings`, keyed by episode number) for each episode, which is a value the old cached
+ * meta cannot contain. Clearing the episode metas makes the next enrichment pass rewrite them
+ * from that source; titles, seasons, people and characters keep their chips, and every user row
+ * keeps its key, title, images and personal data.
+ *
+ * `itemType` stores [ListItemType.raw] (`"episode"`, lowercase), which is what every write path
+ * uses — not the enum constant name.
+ */
+val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "UPDATE `custom_list_items` SET `metaJson` = NULL WHERE `itemType` = 'episode'",
+        )
+    }
+}
+
+/**
+ * Version 16 → 17 replaces the notification system.
+ *
+ * The old tables were an append-only log plus a loose `localStorage` mirror; the new system owns an
+ * inbox, a subscription ledger and explicit scan checkpoints. None of the old rows are read by the
+ * new code. The user's subscriptions are the one thing worth carrying over, so they are copied into
+ * `notification_subscriptions` **unprimed**: the first scan records a baseline instead of
+ * re-announcing episodes that aired months ago.
+ */
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    @Suppress("LongMethod") // one atomic migration script: splitting it would obscure the order.
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `notification_inbox` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`eventKey` TEXT NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`body` TEXT NOT NULL, `mediaId` INTEGER, `mediaType` TEXT, `posterPath` TEXT, " +
+                "`priority` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `readAt` INTEGER, " +
+                "`snoozedUntil` INTEGER, `deliveredAt` INTEGER, `episodeId` INTEGER, " +
+                "`episodeTitle` TEXT, `seasonNumber` INTEGER, `episodeNumber` INTEGER, " +
+                "`seasonTotal` INTEGER)",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_notification_inbox_eventKey` " +
+                "ON `notification_inbox` (`eventKey`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_notification_inbox_createdAt` " +
+                "ON `notification_inbox` (`createdAt`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_notification_inbox_readAt` " +
+                "ON `notification_inbox` (`readAt`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_notification_inbox_deliveredAt` " +
+                "ON `notification_inbox` (`deliveredAt`)",
+        )
+
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `notification_subscriptions` (" +
+                "`mediaId` INTEGER NOT NULL, `mediaType` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`posterPath` TEXT, `createdAt` INTEGER NOT NULL, `notifyEpisodes` INTEGER NOT NULL, " +
+                "`notifyPremieres` INTEGER NOT NULL, `notifyUpcoming` INTEGER NOT NULL, " +
+                "`primed` INTEGER NOT NULL, `lastSeenSeason` INTEGER, `lastSeenEpisode` INTEGER, " +
+                "`nextAirAt` INTEGER, PRIMARY KEY(`mediaId`, `mediaType`))",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_notification_subscriptions_mediaType` " +
+                "ON `notification_subscriptions` (`mediaType`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_notification_subscriptions_nextAirAt` " +
+                "ON `notification_subscriptions` (`nextAirAt`)",
+        )
+
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `notification_checkpoints` (" +
+                "`key` TEXT NOT NULL, `value` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`key`))",
+        )
+
+        if (db.hasTable("subscriptions")) {
+            db.execSQL(
+                "INSERT OR IGNORE INTO `notification_subscriptions` (" +
+                    "`mediaId`, `mediaType`, `title`, `posterPath`, `createdAt`, " +
+                    "`notifyEpisodes`, `notifyPremieres`, `notifyUpcoming`, `primed`, " +
+                    "`lastSeenSeason`, `lastSeenEpisode`, `nextAirAt`) " +
+                    "SELECT `mediaId`, `mediaType`, `title`, `posterPath`, `createdAt`, " +
+                    "`notifyNewEpisodes`, `notifyNewSeason`, 1, 0, NULL, NULL, NULL " +
+                    "FROM `subscriptions`",
+            )
+        }
+
+        db.execSQL("DROP TABLE IF EXISTS `subscriptions`")
+        db.execSQL("DROP TABLE IF EXISTS `notification_history`")
+        db.execSQL("DROP TABLE IF EXISTS `notification_state`")
+    }
+
+    private fun SupportSQLiteDatabase.hasTable(table: String): Boolean =
+        query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(table))
+            .use { cursor -> cursor.moveToFirst() }
+}
+
+/**
+ * Version 17 → 18 adds the smart lists: one nullable column on `custom_lists`.
+ *
+ * `rulesJson` holds the rule set of a smart list; `NULL` — every row that exists today — means a
+ * plain list the user fills by hand. Nothing else changes: no table is rebuilt, no item moves, and
+ * a smart list owns no `custom_list_items` rows at all, so an old backup still restores untouched.
+ */
+val MIGRATION_17_18 = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `custom_lists` ADD COLUMN `rulesJson` TEXT")
+    }
+}
+
+/**
+ * Version 18 → 19 adds the smart lists' exclusions: the works the user pushed out of one list.
+ *
+ * A new table only — no existing row is touched, so a plain list and every stored item survive
+ * unchanged. The shape below matches what Room generates for
+ * [com.alfifi.tvtracker.core.database.entity.CustomListExclusionEntity], so the reopened database
+ * validates without a rebuild.
+ */
+val MIGRATION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `custom_list_exclusions` (" +
+                "`listId` INTEGER NOT NULL, `mediaType` TEXT NOT NULL, " +
+                "`mediaId` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`listId`, `mediaType`, `mediaId`))",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_custom_list_exclusions_listId` " +
+                "ON `custom_list_exclusions` (`listId`)",
+        )
+    }
+}

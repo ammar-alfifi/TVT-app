@@ -20,6 +20,13 @@ internal class FakeRatingsRepository(
 
     val rememberedTitles = mutableListOf<Triple<String, Long, String?>>()
 
+    /**
+     * How many times the library asked for background enrichment. Enrichment writes the rating back
+     * onto the row it just read, so a flow that enriches on every emission feeds itself.
+     */
+    var libraryEnrichCalls = 0
+        private set
+
     override suspend fun enrichBrowse(label: String, items: List<MediaSummary>) = Unit
 
     override suspend fun resolveBrowse(items: List<MediaSummary>): Map<MediaRef, RatingValue?> {
@@ -31,7 +38,9 @@ internal class FakeRatingsRepository(
 
     override fun enrichBrowseInBackground(label: String, items: List<MediaSummary>) = Unit
 
-    override fun enrichLibraryInBackground(entries: List<LibraryEntry>) = Unit
+    override fun enrichLibraryInBackground(entries: List<LibraryEntry>) {
+        libraryEnrichCalls++
+    }
 
     override suspend fun rememberTitle(
         mediaType: String,

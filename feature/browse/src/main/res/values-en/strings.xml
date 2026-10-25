@@ -5,6 +5,7 @@
     <string name="browse_filters">Filters</string>
     <string name="browse_no_filters">No filters</string>
     <string name="browse_retry">Retry</string>
+    <string name="browse_back">Back</string>
 
     <string name="browse_tab_movies">Movies</string>
     <string name="browse_tab_series">Series</string>

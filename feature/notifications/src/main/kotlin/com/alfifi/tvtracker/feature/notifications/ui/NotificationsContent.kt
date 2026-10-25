@@ -1,4 +1,4 @@
-@file:Suppress("TooManyFunctions") // one cohesive screen: top bar, banner, filters, rows, settings.
+@file:Suppress("TooManyFunctions") // one cohesive screen: bar, banner, filters, rows, settings.
 
 package com.alfifi.tvtracker.feature.notifications.ui
 
@@ -45,21 +45,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.alfifi.tvtracker.core.domain.model.AppNotification
-import com.alfifi.tvtracker.core.domain.model.NotificationAction
-import com.alfifi.tvtracker.core.domain.model.NotificationChannel
-import com.alfifi.tvtracker.core.domain.model.NotificationType
-import com.alfifi.tvtracker.core.domain.model.availableActions
+import com.alfifi.tvtracker.core.domain.notification.InboxNotification
+import com.alfifi.tvtracker.core.domain.notification.NotificationAction
+import com.alfifi.tvtracker.core.domain.notification.NotificationKind
+import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.feature.notifications.NotificationFilter
 import com.alfifi.tvtracker.feature.notifications.NotificationsUiState
 import com.alfifi.tvtracker.feature.notifications.R
 
-/** The notification centre: permission banner, channel tabs, the log and the settings card. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NotificationsContent(
@@ -71,13 +70,18 @@ internal fun NotificationsContent(
     onFilterSelect: (NotificationFilter) -> Unit,
     onCheckNow: () -> Unit,
     onClearUnread: () -> Unit,
-    onClearHistory: () -> Unit,
-    onOpen: (AppNotification) -> Unit,
+    onClearInbox: () -> Unit,
+    onOpen: (InboxNotification) -> Unit,
     onDelete: (Long) -> Unit,
-    onAction: (AppNotification, NotificationAction) -> Unit,
-    onEnableChange: (Boolean) -> Unit,
-    onToggleType: (NotificationType, Boolean) -> Unit,
-    onIntervalChange: (Int) -> Unit,
+    onAction: (InboxNotification, NotificationAction) -> Unit,
+    onEnabledChange: (Boolean) -> Unit,
+    onToggleKind: (NotificationKind, Boolean) -> Unit,
+    onQuietToggle: (Boolean) -> Unit,
+    onQuietStartHour: (Int) -> Unit,
+    onQuietEndHour: (Int) -> Unit,
+    onDailyLimitChange: (Int) -> Unit,
+    onScanIntervalChange: (Int) -> Unit,
+    onSendTest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirmClear by rememberSaveable { mutableStateOf(false) }
@@ -90,7 +94,7 @@ internal fun NotificationsContent(
                 state = state,
                 onCheckNow = onCheckNow,
                 onClearUnread = onClearUnread,
-                onClearHistory = { confirmClear = true },
+                onClearInbox = { confirmClear = true },
             )
         },
     ) { padding ->
@@ -103,9 +107,14 @@ internal fun NotificationsContent(
             onOpen = onOpen,
             onDelete = onDelete,
             onAction = onAction,
-            onEnableChange = onEnableChange,
-            onToggleType = onToggleType,
-            onIntervalChange = onIntervalChange,
+            onEnabledChange = onEnabledChange,
+            onToggleKind = onToggleKind,
+            onQuietToggle = onQuietToggle,
+            onQuietStartHour = onQuietStartHour,
+            onQuietEndHour = onQuietEndHour,
+            onDailyLimitChange = onDailyLimitChange,
+            onScanIntervalChange = onScanIntervalChange,
+            onSendTest = onSendTest,
             modifier = Modifier.padding(padding),
         )
     }
@@ -119,7 +128,7 @@ internal fun NotificationsContent(
                 TextButton(
                     onClick = {
                         confirmClear = false
-                        onClearHistory()
+                        onClearInbox()
                     },
                 ) {
                     Text(text = stringResource(R.string.notifications_clear_confirm))
@@ -142,18 +151,24 @@ private fun NotificationsList(
     onRequestPermission: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     onFilterSelect: (NotificationFilter) -> Unit,
-    onOpen: (AppNotification) -> Unit,
+    onOpen: (InboxNotification) -> Unit,
     onDelete: (Long) -> Unit,
-    onAction: (AppNotification, NotificationAction) -> Unit,
-    onEnableChange: (Boolean) -> Unit,
-    onToggleType: (NotificationType, Boolean) -> Unit,
-    onIntervalChange: (Int) -> Unit,
+    onAction: (InboxNotification, NotificationAction) -> Unit,
+    onEnabledChange: (Boolean) -> Unit,
+    onToggleKind: (NotificationKind, Boolean) -> Unit,
+    onQuietToggle: (Boolean) -> Unit,
+    onQuietStartHour: (Int) -> Unit,
+    onQuietEndHour: (Int) -> Unit,
+    onDailyLimitChange: (Int) -> Unit,
+    onScanIntervalChange: (Int) -> Unit,
+    onSendTest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val now = remember(state.history.firstOrNull()?.id) { System.currentTimeMillis() }
-    // Group once per data change instead of rebuilding the buckets on every recomposition.
-    val grouped = remember(state, now) {
-        state.visible.groupBy { notificationDayGroup(it.receivedAt, now) }
+    val now = remember(state.items.firstOrNull()?.id, state.items.size) {
+        System.currentTimeMillis()
+    }
+    val grouped = remember(state.visible, now) {
+        state.visible.groupBy { notificationDayGroup(it.createdAt, now) }
     }
 
     LazyColumn(
@@ -175,11 +190,11 @@ private fun NotificationsList(
         if (state.isEmpty) {
             item(key = KEY_EMPTY) { EmptyState(filter = state.filter) }
         } else {
-            // The log is newest-first, so grouping by bucket keeps the sections contiguous.
-            grouped
-                .forEach { (group, notifications) ->
+            NotificationDayGroup.entries.forEach { group ->
+                val rows = grouped[group].orEmpty()
+                if (rows.isNotEmpty()) {
                     item(key = "header_${group.name}") { DayHeader(group = group) }
-                    items(notifications, key = { item -> item.id }) { item ->
+                    items(rows, key = { item -> item.id }) { item ->
                         NotificationRow(
                             item = item,
                             now = now,
@@ -189,13 +204,21 @@ private fun NotificationsList(
                         )
                     }
                 }
+            }
         }
         item(key = KEY_SETTINGS) {
             NotificationSettingsCard(
-                settings = state.settings,
-                onEnableChange = onEnableChange,
-                onToggleType = onToggleType,
-                onIntervalChange = onIntervalChange,
+                preferences = state.preferences,
+                subscriptionCount = state.subscriptions.size,
+                sendingTest = state.sendingTest,
+                onEnabledChange = onEnabledChange,
+                onToggleKind = onToggleKind,
+                onQuietToggle = onQuietToggle,
+                onQuietStartHour = onQuietStartHour,
+                onQuietEndHour = onQuietEndHour,
+                onDailyLimitChange = onDailyLimitChange,
+                onScanIntervalChange = onScanIntervalChange,
+                onSendTest = onSendTest,
             )
         }
     }
@@ -207,7 +230,7 @@ private fun NotificationsTopBar(
     state: NotificationsUiState,
     onCheckNow: () -> Unit,
     onClearUnread: () -> Unit,
-    onClearHistory: () -> Unit,
+    onClearInbox: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     TopAppBar(
@@ -235,7 +258,7 @@ private fun NotificationsTopBar(
                     contentDescription = stringResource(R.string.notifications_mark_all_read),
                 )
             }
-            IconButton(onClick = onClearHistory, enabled = state.history.isNotEmpty()) {
+            IconButton(onClick = onClearInbox, enabled = state.items.isNotEmpty()) {
                 Icon(
                     imageVector = Icons.Filled.DeleteSweep,
                     contentDescription = stringResource(R.string.notifications_clear),
@@ -309,21 +332,14 @@ private fun FilterRow(
 }
 
 @Composable
-private fun NotificationFilter.label(): String = when (this) {
-    NotificationFilter.ALL -> stringResource(R.string.notifications_filter_all)
-    NotificationFilter.EPISODES -> stringResource(R.string.notifications_filter_episodes)
-    NotificationFilter.QUIET -> stringResource(R.string.notifications_filter_quiet)
-}
-
-@Composable
 private fun EmptyState(filter: NotificationFilter, modifier: Modifier = Modifier) {
-    val titleRes = if (filter == NotificationFilter.ALL) {
-        R.string.notifications_empty_all
+    val title = if (filter == NotificationFilter.ALL) {
+        stringResource(R.string.notifications_empty_all)
     } else {
-        R.string.notifications_empty_channel
+        stringResource(R.string.notifications_empty_filter)
     }
     TvStateSection(
-        title = stringResource(titleRes),
+        title = title,
         description = stringResource(R.string.notifications_empty_desc),
         modifier = modifier
             .fillMaxWidth()
@@ -343,14 +359,14 @@ private fun DayHeader(group: NotificationDayGroup, modifier: Modifier = Modifier
 
 @Composable
 private fun NotificationRow(
-    item: AppNotification,
+    item: InboxNotification,
     now: Long,
     onClick: () -> Unit,
     onDelete: () -> Unit,
     onAction: (NotificationAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val actions = remember(item.type) { item.availableActions() }
+    val actions = remember(item.kind) { item.actions() }
 
     Surface(
         onClick = onClick,
@@ -369,7 +385,7 @@ private fun NotificationRow(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                ChannelAvatar(channel = item.channel)
+                NotificationThumb(item = item)
                 NotificationBody(item = item, now = now, modifier = Modifier.weight(1f))
                 IconButton(onClick = onDelete) {
                     Icon(
@@ -387,7 +403,12 @@ private fun NotificationRow(
                     actions.forEach { action ->
                         TextButton(onClick = { onAction(action) }) {
                             Text(
-                                text = action.label(),
+                                text = when (action) {
+                                    NotificationAction.MARK_WATCHED ->
+                                        stringResource(R.string.notifications_action_watched)
+                                    NotificationAction.SNOOZE ->
+                                        stringResource(R.string.notifications_action_snooze)
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
@@ -399,13 +420,37 @@ private fun NotificationRow(
 }
 
 @Composable
-private fun NotificationAction.label(): String = when (this) {
-    NotificationAction.MARK_WATCHED -> stringResource(R.string.notifications_action_watched)
-    NotificationAction.REMIND_LATER -> stringResource(R.string.notifications_action_remind)
+private fun NotificationThumb(item: InboxNotification, modifier: Modifier = Modifier) {
+    if (item.posterPath != null && item.mediaId != null && item.mediaType != null) {
+        CoilAsyncPoster(
+            path = item.posterPath,
+            contentDescription = null,
+            mediaType = item.mediaType,
+            mediaId = item.mediaId,
+            modifier = modifier
+                .size(width = 52.dp, height = 76.dp)
+                .clip(RoundedCornerShape(10.dp)),
+        )
+    } else {
+        val tint = item.category.tint()
+        Box(
+            modifier = modifier
+                .size(44.dp)
+                .background(tint.copy(alpha = CHANNEL_SCRIM_ALPHA), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = item.category.icon(),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
 }
 
 @Composable
-private fun NotificationBody(item: AppNotification, now: Long, modifier: Modifier = Modifier) {
+private fun NotificationBody(item: InboxNotification, now: Long, modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -432,29 +477,18 @@ private fun NotificationBody(item: AppNotification, now: Long, modifier: Modifie
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            text = relativeTime(epochMillis = item.receivedAt, now = now),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun ChannelAvatar(channel: NotificationChannel, modifier: Modifier = Modifier) {
-    val tint = channel.tint()
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .background(tint.copy(alpha = CHANNEL_SCRIM_ALPHA), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = channel.icon(),
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(20.dp),
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = item.kind.label(),
+                style = MaterialTheme.typography.labelSmall,
+                color = item.category.tint(),
+            )
+            Text(
+                text = relativeTime(epochMillis = item.createdAt, now = now),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

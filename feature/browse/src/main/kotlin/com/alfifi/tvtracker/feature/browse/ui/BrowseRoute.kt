@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.browse.ui
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -11,12 +12,18 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
+import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
+import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.feature.browse.BrowseViewModel
 
 /**
  * Public entry point of the browse feature. Hosts the tabs, the filter sheet and the search
  * overlay; media taps navigate to the details screen, people navigate to the person screen.
+ *
+ * The screen doubles as the drill-down of the explore feed: with a [section] it opens the full
+ * grid behind that section (its query is applied instead of the restored one), and [onBack] adds
+ * the navigation arrow that returns to the feed.
  */
 @Composable
 fun BrowseRoute(
@@ -24,18 +31,39 @@ fun BrowseRoute(
     onMediaClick: (MediaSummary) -> Unit,
     onAddToList: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
+    section: ExploreSectionType? = null,
+    kind: MediaKind = MediaKind.MOVIE,
+    title: String? = null,
+    openSearch: Boolean = false,
+    onBack: (() -> Unit)? = null,
     viewModel: BrowseViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pagingItems = viewModel.pagingData.collectAsLazyPagingItems()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(openSearch) }
     var filterSheetOpen by rememberSaveable { mutableStateOf(false) }
+
+    // The drill-down query wins over the restored browse query — and it is applied once.
+    LaunchedEffect(section, kind) {
+        if (section != null) {
+            viewModel.onSectionSelected(section = section, kind = kind)
+        }
+    }
 
     if (searchOpen) {
         SearchRoute(
-            onBack = { searchOpen = false },
+            onBack = {
+                if (openSearch) {
+                    // The screen was opened *for* the search (from the feed): pop it directly so
+                    // the grid underneath is never rendered for a frame — that frame is what the
+                    // user saw as "the old explore flashing back".
+                    onBack?.invoke()
+                } else {
+                    searchOpen = false
+                }
+            },
             onPersonClick = onPersonClick,
             onMediaClick = onMediaClick,
             modifier = modifier,
@@ -52,6 +80,9 @@ fun BrowseRoute(
             onOpenFilters = { filterSheetOpen = true },
             onMediaClick = onMediaClick,
             onMediaLongClick = onAddToList,
+            drillDown = section != null,
+            title = title,
+            onBack = onBack,
             modifier = modifier,
         )
     }

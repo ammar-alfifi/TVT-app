@@ -5,37 +5,28 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.ui.R
 import com.alfifi.tvtracker.core.ui.theme.BaseTheme
-import java.util.Locale
 
 /**
  * 2:3 poster card (M3 `elevated` semantics) that navigates to the details screen.
- * Used across browse/library/detail grids per BUILD_PLAN §6.4. [onLongClick] opens the quick
+ * Used across browse/library/detail grids. [onLongClick] opens the quick
  * "add to list" sheet on browse grids.
  *
  * The rating badge shows the IMDb score when known, and nothing at all when it is not — every
@@ -48,6 +39,8 @@ fun TvMediaPosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    /** The explore feed shows titles, not scores — the badge is opt-out there. */
+    showRating: Boolean = true,
 ) {
     Column(
         modifier = modifier
@@ -69,6 +62,8 @@ fun TvMediaPosterCard(
                 posterPath = poster,
                 backdropPath = media.backdropPath,
                 modifier = Modifier.fillMaxSize(),
+                mediaType = media.mediaType,
+                mediaId = media.mediaId,
             )
             Box(
                 modifier = Modifier.fillMaxSize().background(
@@ -78,10 +73,12 @@ fun TvMediaPosterCard(
                     ),
                 ),
             )
-            RatingBadgeFor(
-                media = media,
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
-            )
+            if (showRating) {
+                RatingBadgeFor(
+                    media = media,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                )
+            }
         }
         Text(
             text = media.title,
@@ -96,10 +93,9 @@ fun TvMediaPosterCard(
 /** The IMDb badge when known; no badge at all when it is not. */
 @Composable
 private fun RatingBadgeFor(media: MediaSummary, modifier: Modifier = Modifier) {
-    media.imdbRating?.let { imdb ->
-        RatingBadge(
+    media.imdbRating?.takeIf { it > UNRATED }?.let { imdb ->
+        TvRatingPill(
             rating = imdb,
-            label = stringResource(R.string.rating_label_imdb),
             emphasized = true,
             modifier = modifier,
         )
@@ -127,46 +123,5 @@ private fun TvMediaPosterCardPreview() {
     }
 }
 
-@Composable
-private fun RatingBadge(
-    rating: Double,
-    label: String,
-    emphasized: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        color = if (emphasized) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
-        contentColor = if (emphasized) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        shape = RoundedCornerShape(50),
-        modifier = modifier,
-    ) {
-        // The badge reads "IMDb 9.0" in *both* directions: the pin below stops RTL locales from
-        // reversing the label/score pair (MODIFICATIONS §5).
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = String.format(Locale.US, "%.1f", rating),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-    }
-}
+/** A stored score of zero means the title is not rated yet (unreleased), not a real score. */
+private const val UNRATED = 0.0

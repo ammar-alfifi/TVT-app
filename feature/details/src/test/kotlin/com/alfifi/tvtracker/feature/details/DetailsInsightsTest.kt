@@ -1,0 +1,185 @@
+package com.alfifi.tvtracker.feature.details
+
+import com.alfifi.tvtracker.core.domain.model.CastMember
+import com.alfifi.tvtracker.core.domain.model.EpisodeItem
+import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
+import com.alfifi.tvtracker.core.domain.model.RatingSource
+import com.alfifi.tvtracker.core.domain.model.RatingValue
+import com.alfifi.tvtracker.core.domain.model.SeasonSummary
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+/** Pure aggregation behind the ratings sheet and the season progress card. */
+class DetailsInsightsTest {
+
+    @Test
+    fun `histogram buckets episode scores into ten buckets`() {
+        val ratings = mapOf(
+            1 to mapOf(
+                1 to rating(8.0),
+                2 to rating(8.4),
+                3 to rating(9.6),
+            ),
+            2 to mapOf(
+                1 to rating(7.5),
+            ),
+        )
+
+        val histogram = DetailsInsights.ratingHistogram(ratings)
+
+        assertThat(histogram).hasSize(10)
+        assertThat(histogram[7]).isEqualTo(3) // 8.0, 8.4 and 7.5 (nearest integer)
+        assertThat(histogram[9]).isEqualTo(1) // 9.6
+        assertThat(histogram.sum()).isEqualTo(4)
+    }
+
+    @Test
+    fun `season averages skip seasons without rated episodes`() {
+        val seasons = listOf(summary(1), summary(2), summary(3))
+        val ratings = mapOf(
+            1 to mapOf(1 to rating(8.0), 2 to rating(9.0)),
+            3 to mapOf(1 to rating(7.0)),
+        )
+
+        val points = DetailsInsights.seasonRatingAverages(seasons, ratings)
+
+        assertThat(points.map { it.seasonNumber }).containsExactly(1, 3).inOrder()
+        assertThat(points.first().average).isWithin(0.001).of(8.5)
+        assertThat(points.first().episodeCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `season progress counts watched episodes and remaining minutes`() {
+        val episodes = listOf(
+            episode(number = 1, runtime = 50),
+            episode(number = 2, runtime = 45),
+            episode(number = 3, runtime = null),
+        )
+        val states = mapOf(
+            1 to mapOf(
+                1 to EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+            ),
+        )
+
+        val progress = DetailsInsights.seasonProgress(episodes, states, seasonNumber = 1)
+
+        assertThat(progress.watched).isEqualTo(1)
+        assertThat(progress.total).isEqualTo(3)
+        assertThat(progress.minutesLeft).isEqualTo(45)
+        assertThat(progress.fraction).isWithin(0.001f).of(1f / 3f)
+    }
+
+    @Test
+    fun `main cast splits at the tenth billing position`() {
+        val cast = (0..11).map { index ->
+            CastMember(
+                personId = index.toLong(),
+                name = "Person $index",
+                character = null,
+                profilePath = null,
+                order = index,
+            )
+        }
+
+        assertThat(DetailsInsights.mainCast(cast)).hasSize(10)
+        assertThat(DetailsInsights.supportingCast(cast)).hasSize(2)
+    }
+
+    @Test
+    fun `compact counts keep one decimal where it helps`() {
+        assertThat(DetailsInsights.formatCompactCount(999)).isEqualTo("999")
+        assertThat(DetailsInsights.formatCompactCount(5_556)).isEqualTo("5.6K")
+        assertThat(DetailsInsights.formatCompactCount(70_000)).isEqualTo("70K")
+        assertThat(DetailsInsights.formatCompactCount(2_692_312)).isEqualTo("2.7M")
+    }
+
+    @Test
+    fun `share link follows the media type`() {
+        val movie = com.alfifi.tvtracker.core.domain.model.MediaDetails(
+            mediaId = 27205,
+            mediaType = "movie",
+            title = "Inception",
+            originalTitle = null,
+            tagline = null,
+            overview = null,
+            posterPath = null,
+            backdropPath = null,
+            releaseDate = null,
+            runtime = null,
+            status = null,
+            homepage = null,
+            genres = emptyList(),
+            externalIds = null,
+            imdbRating = null,
+            numberOfSeasons = null,
+            numberOfEpisodes = null,
+            seasons = emptyList(),
+            cast = emptyList(),
+            crew = emptyList(),
+            videos = emptyList(),
+            images = emptyList(),
+            recommendations = emptyList(),
+            providers = emptyList(),
+            networks = emptyList(),
+            fetchedAt = 0L,
+        )
+
+        assertThat(DetailsInsights.shareLink(movie))
+            .isEqualTo("https://www.themoviedb.org/movie/27205")
+        assertThat(DetailsInsights.shareLink(movie.copy(mediaType = "tv", mediaId = 1396)))
+            .isEqualTo("https://www.themoviedb.org/tv/1396")
+    }
+
+    @Test
+    fun `season rating summary sorts episodes and derives the average`() {
+        val summary = DetailsInsights.seasonRatingSummary(
+            mapOf(
+                3 to rating(8.0),
+                1 to rating(9.6),
+                2 to rating(8.0),
+            ),
+        )
+
+        assertThat(summary).isNotNull()
+        assertThat(summary!!.points.map { it.episodeNumber }).containsExactly(1, 2, 3).inOrder()
+        assertThat(summary.average).isWithin(0.001).of(8.533)
+    }
+
+    @Test
+    fun `season rating summary skips unknown scores and rejects an empty season`() {
+        assertThat(DetailsInsights.seasonRatingSummary(emptyMap())).isNull()
+        assertThat(
+            DetailsInsights.seasonRatingSummary(mapOf(1 to rating(Double.NaN))),
+        ).isNull()
+
+        val summary = DetailsInsights.seasonRatingSummary(
+            mapOf(
+                1 to rating(Double.NaN),
+                2 to rating(7.4),
+            ),
+        )
+        assertThat(summary!!.points.map { it.episodeNumber }).containsExactly(2)
+    }
+
+    private fun rating(value: Double) = RatingValue(value = value, source = RatingSource.IMDB)
+
+    private fun summary(number: Int) = SeasonSummary(
+        seasonNumber = number,
+        name = null,
+        overview = null,
+        posterPath = null,
+        airDate = null,
+        episodeCount = 2,
+    )
+
+    private fun episode(number: Int, runtime: Int?) = EpisodeItem(
+        episodeId = number.toLong(),
+        seasonNumber = 1,
+        episodeNumber = number,
+        name = null,
+        overview = null,
+        stillPath = null,
+        airDate = null,
+        runtime = runtime,
+    )
+}

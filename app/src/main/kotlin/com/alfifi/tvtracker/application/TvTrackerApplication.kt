@@ -15,6 +15,7 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -83,18 +84,19 @@ class TvTrackerApplication : Application(), Configuration.Provider {
     }
 
     /**
-     * Keeps the periodic check in step with the settings: enabled ⇒ (re)scheduled at the configured
-     * interval, disabled ⇒ cancelled. This is the only place the schedule is owned.
+     * Keeps scheduled work in step with both halves of the input: preferences (interval, master
+     * switch) and subscriptions (the earliest `nextAirAt`). The worker runs the same reconciliation
+     * after every scan, so a process that dies mid-flight still converges on the next launch.
      */
     private suspend fun followNotificationSettings() {
-        notificationRepository.get().observeSettings()
+        val repository = notificationRepository.get()
+        combine(
+            repository.observePreferences(),
+            repository.observeSubscriptions(),
+        ) { preferences, subscriptions -> preferences to subscriptions }
             .distinctUntilChanged()
-            .collect { settings ->
-                if (settings.enabled) {
-                    notificationScheduler.get().schedulePeriodic(settings.checkIntervalHours)
-                } else {
-                    notificationScheduler.get().cancelPeriodic()
-                }
+            .collect { (preferences, subscriptions) ->
+                notificationScheduler.get().sync(preferences, subscriptions)
             }
     }
 }

@@ -12,8 +12,8 @@ import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
+import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.SearchHistoryEntity
-import com.alfifi.tvtracker.core.database.entity.SubscriptionEntity
 import kotlinx.coroutines.flow.Flow
 
 /** Episodes watched/rated by the user (mirrors watched_tv_* of the web). */
@@ -70,6 +70,10 @@ interface EpisodeDao {
 
     @Query("DELETE FROM episodes WHERE showId = :showId AND mediaType = :mediaType")
     suspend fun deleteForShow(showId: Long, mediaType: String)
+
+    /** Weekly digest: episodes logged watched since a cutoff. */
+    @Query("SELECT COUNT(*) FROM episodes WHERE isWatched = 1 AND watchedAt >= :since")
+    suspend fun countWatchedSince(since: Long): Int
 }
 
 /** Custom lists + items (mirrors the web's customTabsManager). */
@@ -85,7 +89,15 @@ interface CustomListDao {
         """
         SELECT l.id AS id, l.name AS name, l.description AS description, l.coverUrl AS coverUrl,
                l.createdAt AS createdAt, l.sortOrder AS sortOrder, l.fieldsConfig AS fieldsConfig,
-               (SELECT COUNT(*) FROM custom_list_items i WHERE i.listId = l.id) AS itemCount
+               (SELECT COUNT(*) FROM custom_list_items i WHERE i.listId = l.id) AS itemCount,
+               (SELECT COALESCE(i.customImagePath, i.imagePath) FROM custom_list_items i
+                 WHERE i.listId = l.id ORDER BY i.position ASC LIMIT 1) AS coverImagePath,
+               (SELECT COALESCE(i.customImagePath, i.imagePath) FROM custom_list_items i
+                 WHERE i.listId = l.id AND i.itemKey = l.coverItemKey) AS coverItemPath,
+               l.folderId AS folderId, l.viewMode AS viewMode, l.contentType AS contentType,
+               l.coverMode AS coverMode, l.coverItemKey AS coverItemKey, l.sourceId AS sourceId,
+               l.updatedAt AS updatedAt, l.sortMode AS sortMode, l.typeFilter AS typeFilter,
+               l.rulesJson AS rulesJson
         FROM custom_lists l ORDER BY l.sortOrder ASC
         """
     )
@@ -115,17 +127,81 @@ interface CustomListDao {
     @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM custom_lists")
     suspend fun maxSortOrder(): Int
 
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM custom_lists WHERE folderId = :folderId")
+    suspend fun maxSortOrderInFolder(folderId: Long): Int
+
+    @Query("SELECT * FROM custom_lists WHERE sourceId = :sourceId LIMIT 1")
+    suspend fun bySourceId(sourceId: String): CustomListEntity?
+
     @Upsert
     suspend fun upsertList(entity: CustomListEntity): Long
 
-    @Query("UPDATE custom_lists SET name = :name, description = :description, coverUrl = :coverUrl WHERE id = :id")
-    suspend fun updateListFields(id: Long, name: String, description: String?, coverUrl: String?)
+    @Query("UPDATE custom_lists SET name = :name, description = :description, coverUrl = :coverUrl, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateListFields(id: Long, name: String, description: String?, coverUrl: String?, updatedAt: Long)
 
-    @Query("UPDATE custom_lists SET fieldsConfig = :config WHERE id = :id")
-    suspend fun updateFieldsConfig(id: Long, config: String?)
+    @Query("UPDATE custom_lists SET name = :name, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun rename(id: Long, name: String, updatedAt: Long)
+
+    @Query("UPDATE custom_lists SET fieldsConfig = :config, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateFieldsConfig(id: Long, config: String?, updatedAt: Long)
+
+    /** Replaces the rule set of a smart list (null turns it back into a plain list). */
+    @Query("UPDATE custom_lists SET rulesJson = :rulesJson, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateRules(id: Long, rulesJson: String?, updatedAt: Long)
+
+    /** View mode, content kind and cover choice — the web's `viewType`/`contentType`/cover knobs. */
+    @Query(
+        """
+        UPDATE custom_lists
+        SET viewMode = :viewMode, contentType = :contentType, coverMode = :coverMode,
+            coverItemKey = :coverItemKey, updatedAt = :updatedAt
+        WHERE id = :id
+        """
+    )
+    suspend fun updatePresentation(
+        id: Long,
+        viewMode: String,
+        contentType: String?,
+        coverMode: String,
+        coverItemKey: String?,
+        updatedAt: Long,
+    )
+
+    @Query("UPDATE custom_lists SET folderId = :folderId, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun moveToFolder(id: Long, folderId: Long?, updatedAt: Long)
+
+    /**
+     * The saved view of a list: how its items are ordered and which kind it shows.
+     *
+     * `updatedAt` is deliberately untouched: sorting or filtering a list is a way of looking at it,
+     * not a change to it, and the header's «آخر تحديث» would otherwise move every time the user
+     * tries an order.
+     */
+    @Query(
+        """
+        UPDATE custom_lists
+        SET sortMode = :sortMode, typeFilter = :typeFilter
+        WHERE id = :id
+        """
+    )
+    suspend fun updateViewConfig(
+        id: Long,
+        sortMode: String,
+        typeFilter: String,
+    )
+
+    @Query("SELECT id FROM custom_lists WHERE folderId = :folderId")
+    suspend fun allIdsInFolder(folderId: Long): List<Long>
+
+    @Query("UPDATE custom_lists SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, sortOrder: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertItems(items: List<CustomListItemEntity>)
+
+    /** Import path: keeps rows that already exist (idempotent re-import, no duplicates). */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertItemsIgnoring(items: List<CustomListItemEntity>): List<Long>
 
     @Upsert
     suspend fun upsertItem(entity: CustomListItemEntity)
@@ -136,8 +212,86 @@ interface CustomListDao {
     @Query("UPDATE custom_list_items SET personalRating = :rating WHERE listId = :listId AND itemKey = :itemKey")
     suspend fun updateItemRating(listId: Long, itemKey: String, rating: Double?)
 
+    /** The whole web personal object in one write (`rating`/`liked`/`review`/`watchedDate`). */
+    @Query(
+        """
+        UPDATE custom_list_items
+        SET personalRating = :rating, isLiked = :isLiked, review = :review,
+            watchedDate = :watchedDate, reviewed = :reviewed
+        WHERE listId = :listId AND itemKey = :itemKey
+        """
+    )
+    suspend fun updateItemPersonal(
+        listId: Long,
+        itemKey: String,
+        rating: Double?,
+        isLiked: Boolean,
+        review: String?,
+        watchedDate: Long?,
+        reviewed: Boolean,
+    )
+
     @Query("UPDATE custom_list_items SET customImagePath = :path WHERE listId = :listId AND itemKey = :itemKey")
     suspend fun updateItemImage(listId: Long, itemKey: String, path: String?)
+
+    /** Primary + secondary image, each as a local file path plus the web's raw source value. */
+    @Query(
+        """
+        UPDATE custom_list_items
+        SET customImagePath = :primaryPath, customImageSource = :primarySource,
+            secondaryImagePath = :secondaryPath, secondaryImageSource = :secondarySource
+        WHERE listId = :listId AND itemKey = :itemKey
+        """
+    )
+    suspend fun updateItemImages(
+        listId: Long,
+        itemKey: String,
+        primaryPath: String?,
+        primarySource: String?,
+        secondaryPath: String?,
+        secondarySource: String?,
+    )
+
+    /** Enrichment: fills the captured snapshot of a key that was imported without details. */
+    @Query(
+        """
+        UPDATE custom_list_items
+        SET title = :title, subtitle = :subtitle, workTitle = :workTitle,
+            imagePath = :imagePath, imageKind = :imageKind, metaJson = :metaJson
+        WHERE listId = :listId AND itemKey = :itemKey
+        """
+    )
+    suspend fun updateItemSnapshot(
+        listId: Long,
+        itemKey: String,
+        title: String,
+        subtitle: String?,
+        workTitle: String?,
+        imagePath: String?,
+        imageKind: String,
+        metaJson: String?,
+    )
+
+    /**
+     * Rows still waiting for a resolution pass: either the title is still the raw key, or the row
+     * was resolved before `metaJson` existed and therefore has none of the card's values.
+     *
+     * The second clause is what lets a list built by an older build gain the web's card content —
+     * those rows already had a real title, so the title test alone left them pending forever.
+     * A row that was resolved with nothing to keep holds `''`, not NULL, and so is not selected.
+     */
+    @Query(
+        """
+        SELECT * FROM custom_list_items
+        WHERE listId = :listId AND (title = itemKey OR metaJson IS NULL)
+        ORDER BY position ASC LIMIT :limit
+        """,
+    )
+    suspend fun unenrichedItems(listId: Long, limit: Int): List<CustomListItemEntity>
+
+    /** How many rows of the list still wait for a resolution pass (see [unenrichedItems]). */
+    @Query("SELECT COUNT(*) FROM custom_list_items WHERE listId = :listId AND (title = itemKey OR metaJson IS NULL)")
+    fun observeUnenrichedCount(listId: Long): Flow<Int>
 
     @Query("DELETE FROM custom_lists WHERE id = :id")
     suspend fun deleteList(id: Long)
@@ -189,33 +343,6 @@ interface FavoritePersonDao {
     suspend fun remove(personId: Long)
 }
 
-/** Notification subscriptions manager data (subscribes the checker). */
-@Dao
-interface SubscriptionDao {
-
-    @Query("SELECT * FROM subscriptions ORDER BY createdAt DESC")
-    fun observeAll(): Flow<List<SubscriptionEntity>>
-
-    @Query("SELECT * FROM subscriptions")
-    suspend fun all(): List<SubscriptionEntity>
-
-    @Query("SELECT COUNT(*) FROM subscriptions")
-    fun observeCount(): Flow<Int>
-
-    @Query("SELECT * FROM subscriptions WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1")
-    suspend fun get(mediaId: Long, mediaType: String): SubscriptionEntity?
-
-    /** Subscription state of one title, for the details-screen bell. */
-    @Query("SELECT * FROM subscriptions WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1")
-    fun observeForMedia(mediaId: Long, mediaType: String): Flow<SubscriptionEntity?>
-
-    @Upsert
-    suspend fun upsert(entity: SubscriptionEntity)
-
-    @Query("DELETE FROM subscriptions WHERE mediaId = :mediaId AND mediaType = :mediaType")
-    suspend fun remove(mediaId: Long, mediaType: String)
-}
-
 /** Badge unlock ledger. */
 @Dao
 interface BadgeDao {
@@ -251,4 +378,48 @@ interface SearchHistoryDao {
 
     @Query("DELETE FROM search_history WHERE query = :query")
     suspend fun remove(query: String)
+}
+
+/**
+ * Folders of the lists hub (the web's `customTabs` rows with `type = 'folder'`). [parentId] makes
+ * the tree arbitrarily deep, exactly as the web allows.
+ */
+@Dao
+interface ListFolderDao {
+
+    @Query("SELECT * FROM list_folders ORDER BY sortOrder ASC")
+    fun observeAll(): Flow<List<ListFolderEntity>>
+
+    @Query("SELECT * FROM list_folders ORDER BY sortOrder ASC")
+    suspend fun all(): List<ListFolderEntity>
+
+    @Query("SELECT * FROM list_folders WHERE id = :id LIMIT 1")
+    suspend fun get(id: Long): ListFolderEntity?
+
+    @Query("SELECT * FROM list_folders WHERE sourceId = :sourceId LIMIT 1")
+    suspend fun bySourceId(sourceId: String): ListFolderEntity?
+
+    @Query("SELECT COUNT(*) FROM list_folders")
+    fun observeCount(): Flow<Int>
+
+    @Upsert
+    suspend fun upsert(entity: ListFolderEntity): Long
+
+    @Query("UPDATE list_folders SET name = :name, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun rename(id: Long, name: String, updatedAt: Long)
+
+    @Query("UPDATE list_folders SET parentId = :parentId, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun moveTo(id: Long, parentId: Long?, updatedAt: Long)
+
+    @Query("UPDATE list_folders SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, sortOrder: Int)
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM list_folders WHERE parentId IS NULL")
+    suspend fun maxRootSortOrder(): Int
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM list_folders WHERE parentId = :parentId")
+    suspend fun maxSortOrderIn(parentId: Long): Int
+
+    @Query("DELETE FROM list_folders WHERE id = :id")
+    suspend fun delete(id: Long)
 }

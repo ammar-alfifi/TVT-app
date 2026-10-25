@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,19 +22,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
+import com.alfifi.tvtracker.core.ui.R
 import com.alfifi.tvtracker.core.ui.theme.BaseTheme
 import java.util.Locale
 
 /**
  * Poster card used by every library grid. Unlike [TvMediaPosterCard] it surfaces the *user's* own
- * rating and status (watched / liked / watchlist) instead of the TMDB score.
+ * rating instead of the TMDB score.
+ *
+ * Status dots (watched / liked / watchlist) were removed: every grid that uses this card is already
+ * a status tab, so a bookmark or check on each poster repeated the tab and covered the artwork.
  */
 @Composable
 fun TvLibraryCard(
@@ -60,11 +62,13 @@ fun TvLibraryCard(
             contentAlignment = Alignment.Center,
         ) {
             val poster = entry.posterPath
-            if (poster != null) {
+            if (poster != null || currentCustomPosterUrl(entry.mediaType, entry.mediaId) != null) {
                 CoilAsyncPoster(
                     path = poster,
                     contentDescription = entry.title,
                     modifier = Modifier.fillMaxSize(),
+                    mediaType = entry.mediaType,
+                    mediaId = entry.mediaId,
                 )
             } else {
                 PosterPlaceholder(title = entry.title, modifier = Modifier.fillMaxSize())
@@ -76,10 +80,6 @@ fun TvLibraryCard(
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
                 )
             }
-            StatusRow(
-                entry = entry,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
-            )
         }
         Text(
             text = entry.title,
@@ -93,11 +93,15 @@ fun TvLibraryCard(
 
 @Composable
 private fun RatingBadge(rating: Double, modifier: Modifier = Modifier) {
+    val description = stringResource(
+        R.string.card_rating_desc,
+        String.format(Locale.US, "%.1f", rating),
+    )
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = RoundedCornerShape(50),
-        modifier = modifier,
+        modifier = modifier.semantics { contentDescription = description },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -115,41 +119,6 @@ private fun RatingBadge(rating: Double, modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.Bold,
             )
         }
-    }
-}
-
-@Composable
-private fun StatusRow(entry: LibraryEntry, modifier: Modifier = Modifier) {
-    val badges: List<Pair<ImageVector, Color>> = buildList {
-        if (entry.isWatched) add(Icons.Filled.CheckCircle to MaterialTheme.colorScheme.primary)
-        if (entry.isLiked) add(Icons.Filled.Favorite to MaterialTheme.colorScheme.error)
-        if (entry.isInWatchlist) add(Icons.Filled.Bookmark to MaterialTheme.colorScheme.tertiary)
-    }
-
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        badges.forEach { (icon, tint) ->
-            StatusDot(icon = icon, tint = tint)
-        }
-    }
-}
-
-@Composable
-private fun StatusDot(icon: ImageVector, tint: Color, modifier: Modifier = Modifier) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-        contentColor = tint,
-        shape = RoundedCornerShape(50),
-        modifier = modifier,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.padding(3.dp).size(14.dp),
-        )
     }
 }
 

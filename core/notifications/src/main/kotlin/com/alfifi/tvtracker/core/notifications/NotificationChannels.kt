@@ -4,47 +4,63 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.content.getSystemService
-import com.alfifi.tvtracker.core.domain.model.NotificationChannel as DomainChannel
+import com.alfifi.tvtracker.core.domain.notification.NotificationCategory
 
 /**
- * Creates the notification channels of the personal system (MODIFICATIONS §7): a service channel
- * that may make a sound, and a silent channel for everything else.
+ * Android channels of the new notification system. The two channels of the previous system are
+ * deleted once so their old importance/sound choices cannot leak into the new design.
  */
 object NotificationChannels {
 
+    const val EPISODES = "tvt_episode_updates_v1"
+    const val REMINDERS = "tvt_reminders_v1"
+    const val UPDATES = "tvt_tracker_updates_v1"
+
+    private const val LEGACY_EPISODES = "tvt_episodes"
+    private const val LEGACY_QUIET = "tvt_quiet"
+
     fun ensure(context: Context) {
         val manager = context.getSystemService<NotificationManager>() ?: return
+        manager.deleteNotificationChannel(LEGACY_EPISODES)
+        manager.deleteNotificationChannel(LEGACY_QUIET)
+
         manager.createNotificationChannel(
-            channel(
-                context = context,
-                channel = DomainChannel.EPISODES,
-                nameRes = R.string.channel_episodes_name,
-                descriptionRes = R.string.channel_episodes_description,
-                importance = NotificationManager.IMPORTANCE_DEFAULT,
-            ),
+            NotificationChannel(
+                EPISODES,
+                context.getString(R.string.notification_channel_episodes_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = context.getString(R.string.notification_channel_episodes_description)
+                enableVibration(true)
+            },
         )
         manager.createNotificationChannel(
-            channel(
-                context = context,
-                channel = DomainChannel.QUIET,
-                nameRes = R.string.channel_quiet_name,
-                descriptionRes = R.string.channel_quiet_description,
-                importance = NotificationManager.IMPORTANCE_LOW,
-            ),
+            NotificationChannel(
+                REMINDERS,
+                context.getString(R.string.notification_channel_reminders_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = context.getString(R.string.notification_channel_reminders_description)
+            },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                UPDATES,
+                context.getString(R.string.notification_channel_updates_name),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = context.getString(R.string.notification_channel_updates_description)
+                setShowBadge(false)
+            },
         )
     }
 
-    private fun channel(
-        context: Context,
-        channel: DomainChannel,
-        nameRes: Int,
-        descriptionRes: Int,
-        importance: Int,
-    ): NotificationChannel = NotificationChannel(
-        channel.id,
-        context.getString(nameRes),
-        importance,
-    ).apply {
-        description = context.getString(descriptionRes)
+    fun forCategory(category: NotificationCategory): String = when (category) {
+        NotificationCategory.EPISODES -> EPISODES
+        NotificationCategory.REMINDERS -> REMINDERS
+        NotificationCategory.PEOPLE,
+        NotificationCategory.MILESTONES,
+        NotificationCategory.SYSTEM,
+        -> UPDATES
     }
 }
