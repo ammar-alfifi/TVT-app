@@ -54,6 +54,36 @@ interface UserMediaDao {
     @Upsert
     suspend fun upsert(entity: UserMediaEntity)
 
+    /**
+     * Library rows whose stored title/artwork is not in [language] yet — `NULL` marks a row written
+     * before the language was recorded, so first run refreshes those too.
+     */
+    @Query(
+        """
+        SELECT * FROM user_media
+        WHERE lang IS NULL OR lang != :language
+        ORDER BY updatedAt DESC LIMIT :limit
+        """,
+    )
+    suspend fun staleForLanguage(language: String, limit: Int): List<UserMediaEntity>
+
+    /** Rewrites one row's localized snapshot; the rest of the tracking state is untouched. */
+    @Query(
+        """
+        UPDATE user_media
+        SET title = :title, posterPath = :posterPath, backdropPath = :backdropPath, lang = :language
+        WHERE mediaId = :mediaId AND mediaType = :mediaType
+        """,
+    )
+    suspend fun updateLocalized(
+        mediaId: Long,
+        mediaType: String,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        language: String,
+    )
+
     @Query("DELETE FROM user_media WHERE mediaId = :mediaId AND mediaType = :mediaType")
     suspend fun delete(mediaId: Long, mediaType: String)
 

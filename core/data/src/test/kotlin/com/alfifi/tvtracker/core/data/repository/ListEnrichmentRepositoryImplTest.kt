@@ -10,6 +10,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.repository.ListItemResolver
+import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +54,36 @@ class ListEnrichmentRepositoryImplTest {
         val pending = dao.rows.value.first { it.itemKey == "person:999" }
         assertThat(pending.title).isEqualTo("person:999")
         assertThat(repository.observePendingCount(1L).first()).isEqualTo(1)
+    }
+
+    @Test
+    fun `a snapshot captured in another language is resolved again`() = runTest {
+        TmdbLanguage.update(titleLanguage = "en", posterLanguage = "en")
+        try {
+            dao.seed("movie:603")
+            dao.setTitleLang(1L, "movie:603", language = "ar", title = "المصفوفة")
+            resolver.known("movie:603") { snapshot("The Matrix") }
+
+            val filled = repository.enrichList(listId = 1L)
+
+            assertThat(filled).isEqualTo(1)
+            assertThat(dao.rows.value.single().title).isEqualTo("The Matrix")
+            assertThat(dao.rows.value.single().titleLang).isEqualTo("en")
+        } finally {
+            TmdbLanguage.update(titleLanguage = "ar", posterLanguage = "en")
+        }
+    }
+
+    @Test
+    fun `a snapshot captured in the current language is left alone`() = runTest {
+        TmdbLanguage.update(titleLanguage = "ar", posterLanguage = "en")
+        dao.seed("movie:603")
+        dao.setTitleLang(1L, "movie:603", language = "ar")
+
+        val filled = repository.enrichList(listId = 1L)
+
+        assertThat(filled).isEqualTo(0)
+        assertThat(resolver.calls).isEmpty()
     }
 
     @Test
@@ -133,7 +164,26 @@ class ListEnrichmentRepositoryImplTest {
             }
         }
 
-        /** A row the pre-meta build already resolved: a real title, and therefore no `metaJson`. */
+        /** A row a previous pass already resolved in [language] — title, chips and its language. */
+        fun setTitleLang(
+            listId: Long,
+            itemKey: String,
+            language: String,
+            title: String = "The Matrix",
+        ) {
+            this.rows.value = this.rows.value.map { row ->
+                if (row.listId == listId && row.itemKey == itemKey) {
+                    row.copy(
+                        title = title,
+                        metaJson = ListMetaCodec.encode(ListMeta()),
+                        titleLang = language,
+                    )
+                } else {
+                    row
+                }
+            }
+        }
+
         fun seedLegacy(vararg rows: Pair<String, String>) {
             this.rows.value = rows.mapIndexed { index, (key, title) ->
                 CustomListItemEntity(
@@ -149,14 +199,21 @@ class ListEnrichmentRepositoryImplTest {
         }
 
         // Mirrors the SQL in CustomListDao.unenrichedItems.
-        private fun CustomListItemEntity.isPending(listId: Long) =
-            this.listId == listId && (title == itemKey || metaJson == null)
+        private fun CustomListItemEntity.isPending(listId: Long, language: String) =
+            this.listId == listId && (
+                title == itemKey || metaJson == null || titleLang == null || titleLang != language
+                )
 
-        override suspend fun unenrichedItems(listId: Long, limit: Int): List<CustomListItemEntity> =
-            rows.value.filter { it.isPending(listId) }.take(limit)
+        override suspend fun unenrichedItems(
+            listId: Long,
+            limit: Int,
+            language: String,
+        ): List<CustomListItemEntity> = rows.value
+            .filter { it.isPending(listId, language) }
+            .take(limit)
 
-        override fun observeUnenrichedCount(listId: Long): Flow<Int> =
-            rows.map { all -> all.count { it.isPending(listId) } }
+        override fun observeUnenrichedCount(listId: Long, language: String): Flow<Int> =
+            rows.map { all -> all.count { it.isPending(listId, language) } }
 
         override suspend fun updateItemSnapshot(
             listId: Long,
@@ -167,6 +224,7 @@ class ListEnrichmentRepositoryImplTest {
             imagePath: String?,
             imageKind: String,
             metaJson: String?,
+            titleLang: String?,
         ) {
             rows.value = rows.value.map {
                 if (it.listId == listId && it.itemKey == itemKey) {
@@ -177,6 +235,7 @@ class ListEnrichmentRepositoryImplTest {
                         imagePath = imagePath,
                         imageKind = imageKind,
                         metaJson = metaJson,
+                        titleLang = titleLang,
                     )
                 } else {
                     it
@@ -187,13 +246,17 @@ class ListEnrichmentRepositoryImplTest {
 
     private class FakeResolver : ListItemResolver {
 
+        val calls = mutableListOf<String>()
         private val snapshots = mutableMapOf<String, ListItemSnapshot>()
 
         fun known(key: String, snapshot: () -> ListItemSnapshot) {
             snapshots[key] = snapshot()
         }
 
-        override suspend fun resolve(ref: ListItemRef): ListItemSnapshot? = snapshots[ref.itemKey]
+        override suspend fun resolve(ref: ListItemRef): ListItemSnapshot? {
+            calls += ref.itemKey
+            return snapshots[ref.itemKey]
+        }
     }
 
     /** Delegation base so this test file only spells out the members it actually exercises. */
@@ -273,12 +336,16 @@ class ListEnrichmentRepositoryImplTest {
             imagePath: String?,
             imageKind: String,
             metaJson: String?,
+            titleLang: String?,
         ) = unsupported()
 
-        override suspend fun unenrichedItems(listId: Long, limit: Int): List<CustomListItemEntity> =
-            unsupported()
+        override suspend fun unenrichedItems(
+            listId: Long,
+            limit: Int,
+            language: String,
+        ): List<CustomListItemEntity> = unsupported()
 
-        override fun observeUnenrichedCount(listId: Long): Flow<Int> = unsupported()
+        override fun observeUnenrichedCount(listId: Long, language: String): Flow<Int> = unsupported()
         override suspend fun deleteList(id: Long) = unsupported()
         override suspend fun deleteItemsOfList(listId: Long) = unsupported()
         override suspend fun deleteItem(listId: Long, itemKey: String) = unsupported()

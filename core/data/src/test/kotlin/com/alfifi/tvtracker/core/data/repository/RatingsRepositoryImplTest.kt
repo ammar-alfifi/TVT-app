@@ -837,6 +837,14 @@ class RatingsRepositoryImplTest {
             includeVideoLanguage: String,
         ): TmdbDetailsResponse = error("details not stubbed")
 
+        override suspend fun titleArt(
+            kind: String,
+            id: Long,
+            language: String,
+            appendToResponse: String,
+            includeImageLanguage: String,
+        ): TmdbDetailsResponse = TmdbDetailsResponse(id = id)
+
         override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse =
             error("season not stubbed")
 

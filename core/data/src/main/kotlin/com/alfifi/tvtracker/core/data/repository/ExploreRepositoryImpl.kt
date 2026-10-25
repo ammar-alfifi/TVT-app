@@ -47,6 +47,7 @@ class ExploreRepositoryImpl @Inject constructor(
     private val tmdbApi: TmdbApi,
     private val rankRepository: RankRepository,
     private val ratingsRepository: RatingsRepository,
+    private val rankedRowLocalizer: RankedRowLocalizer,
     private val clock: Clock,
 ) : ExploreRepository {
 
@@ -174,22 +175,7 @@ class ExploreRepositoryImpl @Inject constructor(
      */
     private suspend fun rankedRows(by: RankBy, kind: MediaKind): List<MediaSummary> =
         rankRepository.works(by = by, kind = kind, limit = MAX_ITEMS_PER_SECTION)
-            .mapNotNull { entry ->
-                val tmdbId = entry.tmdbId ?: return@mapNotNull null
-                val title = entry.title ?: return@mapNotNull null
-                MediaSummary(
-                    mediaId = tmdbId,
-                    mediaType = kind.raw,
-                    title = title,
-                    originalTitle = null,
-                    posterPath = entry.posterPath,
-                    backdropPath = null,
-                    overview = null,
-                    releaseDate = entry.year?.toString(),
-                    imdbRating = entry.rating,
-                    imdbVotes = entry.votes,
-                )
-            }
+            .mapNotNull { entry -> rankedRowLocalizer.localize(entry, kind) }
 
     /** One discover query, mapped to the domain summaries. */
     private suspend fun discoverRows(
@@ -233,6 +219,7 @@ class ExploreRepositoryImpl @Inject constructor(
     }
 
     private companion object {
+
         const val POPULARITY_SORT = "popularity.desc"
         const val WATCH_REGION = "SA"
         const val MONETIZATION_FLATRATE = "flatrate"

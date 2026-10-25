@@ -700,6 +700,32 @@ private class StubUserMediaDao : UserMediaDao {
     override suspend fun countWatchedMoviesSince(since: Long): Int = 0
 
     override suspend fun insertReplace(entity: UserMediaEntity) = upsert(entity)
+
+    override suspend fun staleForLanguage(language: String, limit: Int): List<UserMediaEntity> =
+        rows.value.filter { it.lang == null || it.lang != language }.take(limit)
+
+    override suspend fun updateLocalized(
+        mediaId: Long,
+        mediaType: String,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        language: String,
+    ) {
+        val id = key(mediaId, mediaType)
+        rows.value = rows.value.map { row ->
+            if (key(row.mediaId, row.mediaType) == id) {
+                row.copy(
+                    title = title,
+                    posterPath = posterPath,
+                    backdropPath = backdropPath,
+                    lang = language,
+                )
+            } else {
+                row
+            }
+        }
+    }
 }
 
 private class StubEpisodeDao : EpisodeDao {
@@ -1003,6 +1029,7 @@ private class StubCustomListDao : CustomListDao {
         imagePath: String?,
         imageKind: String,
         metaJson: String?,
+        titleLang: String?,
     ) {
         itemRows.value = itemRows.value.map {
             if (it.listId == listId && it.itemKey == itemKey) {
@@ -1020,12 +1047,20 @@ private class StubCustomListDao : CustomListDao {
         }
     }
 
-    override suspend fun unenrichedItems(listId: Long, limit: Int): List<CustomListItemEntity> =
-        itemRows.value.filter { it.listId == listId && it.title == it.itemKey }.take(limit)
+    override suspend fun unenrichedItems(
+        listId: Long,
+        limit: Int,
+        language: String,
+    ): List<CustomListItemEntity> = itemRows.value
+        .filter { it.listId == listId && it.isStale(language) }
+        .take(limit)
 
-    override fun observeUnenrichedCount(listId: Long): Flow<Int> = itemRows.map { rows ->
-        rows.count { it.listId == listId && it.title == it.itemKey }
-    }
+    override fun observeUnenrichedCount(listId: Long, language: String): Flow<Int> =
+        itemRows.map { rows -> rows.count { it.listId == listId && it.isStale(language) } }
+
+    /** The SQL's staleness test: a bare key, no card chips, or a snapshot from another language. */
+    private fun CustomListItemEntity.isStale(language: String): Boolean =
+        title == itemKey || metaJson == null || titleLang == null || titleLang != language
 }
 
 private class StubListFolderDao : ListFolderDao {

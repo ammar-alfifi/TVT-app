@@ -257,7 +257,8 @@ interface CustomListDao {
         """
         UPDATE custom_list_items
         SET title = :title, subtitle = :subtitle, workTitle = :workTitle,
-            imagePath = :imagePath, imageKind = :imageKind, metaJson = :metaJson
+            imagePath = :imagePath, imageKind = :imageKind, metaJson = :metaJson,
+            titleLang = :titleLang
         WHERE listId = :listId AND itemKey = :itemKey
         """
     )
@@ -270,6 +271,7 @@ interface CustomListDao {
         imagePath: String?,
         imageKind: String,
         metaJson: String?,
+        titleLang: String?,
     )
 
     /**
@@ -283,15 +285,28 @@ interface CustomListDao {
     @Query(
         """
         SELECT * FROM custom_list_items
-        WHERE listId = :listId AND (title = itemKey OR metaJson IS NULL)
+        WHERE listId = :listId AND (
+            title = itemKey OR metaJson IS NULL OR titleLang IS NULL OR titleLang != :language
+        )
         ORDER BY position ASC LIMIT :limit
         """,
     )
-    suspend fun unenrichedItems(listId: Long, limit: Int): List<CustomListItemEntity>
+    suspend fun unenrichedItems(
+        listId: Long,
+        limit: Int,
+        language: String,
+    ): List<CustomListItemEntity>
 
     /** How many rows of the list still wait for a resolution pass (see [unenrichedItems]). */
-    @Query("SELECT COUNT(*) FROM custom_list_items WHERE listId = :listId AND (title = itemKey OR metaJson IS NULL)")
-    fun observeUnenrichedCount(listId: Long): Flow<Int>
+    @Query(
+        """
+        SELECT COUNT(*) FROM custom_list_items
+        WHERE listId = :listId AND (
+            title = itemKey OR metaJson IS NULL OR titleLang IS NULL OR titleLang != :language
+        )
+        """,
+    )
+    fun observeUnenrichedCount(listId: Long, language: String): Flow<Int>
 
     @Query("DELETE FROM custom_lists WHERE id = :id")
     suspend fun deleteList(id: Long)

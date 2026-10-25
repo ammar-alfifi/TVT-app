@@ -20,6 +20,7 @@ import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.model.libraryKey
+import com.alfifi.tvtracker.core.network.TmdbLanguage
 
 /** `user_media` → library card row. */
 internal fun UserMediaEntity.toLibraryEntry(): LibraryEntry = LibraryEntry(
@@ -89,6 +90,7 @@ internal fun ListItem.toListItemEntity(listId: Long): CustomListItemEntity = Cus
     customImageSource = customImageSource,
     secondaryImageSource = secondaryImageSource,
     metaJson = ListMetaCodec.encode(meta),
+    titleLang = TmdbLanguage.title,
 )
 
 /** `custom_lists` + count → list card. */

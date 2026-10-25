@@ -479,3 +479,18 @@ val MIGRATION_18_19 = object : Migration(18, 19) {
         )
     }
 }
+
+/**
+ * Version 19 → 20 records the language every stored title was captured in.
+ *
+ * `user_media` holds the library's title and artwork, and `custom_list_items` holds each card's
+ * snapshot; both were frozen in whichever language was active when the row was written. The new
+ * columns let the app tell a current snapshot from a stale one and refresh only the latter, in
+ * place — no row is rewritten or dropped by the migration itself.
+ */
+val MIGRATION_19_20 = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `user_media` ADD COLUMN `lang` TEXT")
+        db.execSQL("ALTER TABLE `custom_list_items` ADD COLUMN `titleLang` TEXT")
+    }
+}

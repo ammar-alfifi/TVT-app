@@ -296,6 +296,14 @@ private class StubTmdbApi : TmdbApi {
         return details ?: error("details not stubbed")
     }
 
+    override suspend fun titleArt(
+        kind: String,
+        id: Long,
+        language: String,
+        appendToResponse: String,
+        includeImageLanguage: String,
+    ): TmdbDetailsResponse = details ?: error("details not stubbed")
+
     override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse {
         seasonCalls++
         return seasonResponse
@@ -502,6 +510,27 @@ private class FakeUserMediaDao : UserMediaDao {
 
     override suspend fun delete(mediaId: Long, mediaType: String) {
         rows.remove(key(mediaId, mediaType))
+    }
+
+    override suspend fun staleForLanguage(language: String, limit: Int): List<UserMediaEntity> =
+        rows.values.filter { it.lang == null || it.lang != language }.take(limit)
+
+    override suspend fun updateLocalized(
+        mediaId: Long,
+        mediaType: String,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        language: String,
+    ) {
+        rows[key(mediaId, mediaType)]?.let { row ->
+            rows[key(mediaId, mediaType)] = row.copy(
+                title = title,
+                posterPath = posterPath,
+                backdropPath = backdropPath,
+                lang = language,
+            )
+        }
     }
 
     override fun observeRatedCount(mediaType: String?): Flow<Int> =

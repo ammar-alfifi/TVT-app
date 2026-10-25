@@ -1,13 +1,16 @@
 package com.alfifi.tvtracker.core.data.repository
 
-import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.data.mapper.ListMetaCodec
+import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
 import com.alfifi.tvtracker.core.domain.repository.ListItemResolver
+import com.alfifi.tvtracker.core.network.TmdbLanguage
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.Flow
 
 /**
  * Fills the snapshot of every item that was imported as a bare key.
@@ -28,7 +31,8 @@ class ListEnrichmentRepositoryImpl @Inject constructor(
         resolver.resolve(ref)
 
     override suspend fun enrichList(listId: Long, limit: Int): Int {
-        val pending = customListDao.unenrichedItems(listId, limit.coerceAtLeast(1))
+        val language = TmdbLanguage.title
+        val pending = customListDao.unenrichedItems(listId, limit.coerceAtLeast(1), language)
         var filled = 0
         pending.forEach { entity ->
             val ref = parseListItemKey(entity.itemKey) ?: return@forEach
@@ -42,12 +46,14 @@ class ListEnrichmentRepositoryImpl @Inject constructor(
                 imagePath = snapshot.imagePath,
                 imageKind = snapshot.imageKind.name,
                 metaJson = ListMetaCodec.encode(snapshot.meta),
+                titleLang = language,
             )
             filled++
         }
         return filled
     }
 
-    override fun observePendingCount(listId: Long): Flow<Int> =
-        customListDao.observeUnenrichedCount(listId)
+    override fun observePendingCount(listId: Long): Flow<Int> = flow {
+        emitAll(customListDao.observeUnenrichedCount(listId, TmdbLanguage.title))
+    }
 }

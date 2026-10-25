@@ -322,6 +322,18 @@ private class ProfileUserMediaDao : UserMediaDao {
     override suspend fun upsert(entity: UserMediaEntity) = unused()
     override suspend fun delete(mediaId: Long, mediaType: String) = unused()
     override suspend fun insertReplace(entity: UserMediaEntity) = unused()
+
+    override suspend fun staleForLanguage(language: String, limit: Int): List<UserMediaEntity> =
+        unused()
+
+    override suspend fun updateLocalized(
+        mediaId: Long,
+        mediaType: String,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        language: String,
+    ) = unused()
 }
 
 private class ProfileEpisodeDao : EpisodeDao {
@@ -427,11 +439,16 @@ private class ProfileCustomListDao : CustomListDao {
         imagePath: String?,
         imageKind: String,
         metaJson: String?,
+        titleLang: String?,
     ) = unused()
 
-    override suspend fun unenrichedItems(listId: Long, limit: Int): List<CustomListItemEntity> = unused()
+    override suspend fun unenrichedItems(
+        listId: Long,
+        limit: Int,
+        language: String,
+    ): List<CustomListItemEntity> = unused()
 
-    override fun observeUnenrichedCount(listId: Long): Flow<Int> = unused()
+    override fun observeUnenrichedCount(listId: Long, language: String): Flow<Int> = unused()
 }
 
 private class ProfileFavoritePersonDao : FavoritePersonDao {

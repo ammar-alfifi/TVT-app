@@ -236,17 +236,18 @@ private fun TmdbImagesDto.titleLogoPath(): String? = logos.asSequence()
  * choice can only come from the `images` block, which the request already filters by the poster
  * language. Falls back to `poster_path` when TMDB has no poster in that language.
  */
-private fun TmdbDetailsResponse.localizedPosterPath(): String? {
-    val preferred = TmdbLanguage.poster
-    return images?.posters
-        ?.filter { it.filePath.isNotBlank() }
-        ?.sortedWith(
-            compareBy<TmdbImageDto> { if (it.language == preferred) 0 else 1 }
-                .thenByDescending { it.voteAverage ?: 0.0 },
-        )
-        ?.firstOrNull()
-        ?.filePath
-        ?: posterPath
+internal fun TmdbDetailsResponse.localizedPosterPath(): String? =
+    preferredPosterPath(TmdbLanguage.poster) ?: posterPath
+
+/**
+ * The best-rated poster in [language]; when TMDB has none, the best of the gallery it did return
+ * (the request already narrows it to the preferred language plus English and untranslated art).
+ * Null only when the payload carries no posters at all.
+ */
+internal fun TmdbDetailsResponse.preferredPosterPath(language: String): String? {
+    val posters = images?.posters?.filter { it.filePath.isNotBlank() }.orEmpty()
+    val exact = posters.filter { it.language == language }
+    return (exact.ifEmpty { posters }).maxByOrNull { it.voteAverage ?: 0.0 }?.filePath
 }
 
 private fun String?.logoLanguageRank(): Int = when (this) {

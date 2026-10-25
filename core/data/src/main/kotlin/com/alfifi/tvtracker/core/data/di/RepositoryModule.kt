@@ -5,17 +5,20 @@ import com.alfifi.tvtracker.core.data.repository.CharacterCastRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ContentFilterStore
 import com.alfifi.tvtracker.core.data.repository.CustomPosterStore
 import com.alfifi.tvtracker.core.data.repository.DetailsRepositoryImpl
+import com.alfifi.tvtracker.core.data.repository.DetailsTitleSnapshotSource
 import com.alfifi.tvtracker.core.data.repository.ExploreRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ImageChoicesRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.LibraryRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ListEnrichmentRepositoryImpl
-import com.alfifi.tvtracker.core.data.repository.NotificationRepositoryImpl
+import com.alfifi.tvtracker.core.data.repository.LocalizationRefresher
 import com.alfifi.tvtracker.core.data.repository.NotificationPreferencesDataStore
 import com.alfifi.tvtracker.core.data.repository.NotificationPreferencesStore
+import com.alfifi.tvtracker.core.data.repository.NotificationRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.repository.ProfileRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ProfileStore
 import com.alfifi.tvtracker.core.data.repository.RatingsRepositoryImpl
+import com.alfifi.tvtracker.core.data.repository.RoomLibrarySnapshotStore
 import com.alfifi.tvtracker.core.data.repository.RoomTransactionRunner
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
 import com.alfifi.tvtracker.core.data.resolver.TmdbListItemResolver
@@ -29,11 +32,14 @@ import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
 import com.alfifi.tvtracker.core.domain.repository.ImageChoicesRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
+import com.alfifi.tvtracker.core.domain.repository.LibrarySnapshotStore
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
 import com.alfifi.tvtracker.core.domain.repository.ListItemResolver
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
+import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
+import com.alfifi.tvtracker.core.domain.repository.TitleSnapshotSource
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import dagger.Binds
@@ -60,6 +66,20 @@ abstract class RepositoryModule {
     abstract fun bindCharacterCastRepository(
         impl: CharacterCastRepositoryImpl,
     ): CharacterCastRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTitleLocalizationRepository(
+        impl: LocalizationRefresher,
+    ): TitleLocalizationRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindLibrarySnapshotStore(impl: RoomLibrarySnapshotStore): LibrarySnapshotStore
+
+    @Binds
+    @Singleton
+    abstract fun bindTitleSnapshotSource(impl: DetailsTitleSnapshotSource): TitleSnapshotSource
 
     @Binds
     @Singleton

@@ -166,6 +166,20 @@ interface TmdbApi {
         @Query("include_video_language") includeVideoLanguage: String = VIDEO_LANGUAGES,
     ): TmdbDetailsResponse
 
+    /**
+     * Title plus artwork only. `images` is the one append a card needs to show a poster in the
+     * chosen language; pulling the full [details] payload for every row of a ranking would drag
+     * credits, reviews and videos along with it.
+     */
+    @GET("tmdb/{kind}/{id}")
+    suspend fun titleArt(
+        @Path("kind") kind: String,
+        @Path("id") id: Long,
+        @Query("language") language: String = "ar",
+        @Query("append_to_response") appendToResponse: String = IMAGES_APPEND,
+        @Query("include_image_language") includeImageLanguage: String = IMAGE_LANGUAGES,
+    ): TmdbDetailsResponse
+
     @GET("tmdb/tv/{id}/season/{season}")
     suspend fun season(
         @Path("id") id: Long,
@@ -212,6 +226,7 @@ interface TmdbApi {
         const val DETAILS_APPEND =
             "external_ids,credits,recommendations,similar,reviews,videos,images,networks," +
                 "production_companies,production_countries,spoken_languages,content_ratings,release_dates"
+        const val IMAGES_APPEND = "images"
         const val IMAGE_LANGUAGES = "ar,en,null"
         const val VIDEO_LANGUAGES = "ar,en,null"
     }

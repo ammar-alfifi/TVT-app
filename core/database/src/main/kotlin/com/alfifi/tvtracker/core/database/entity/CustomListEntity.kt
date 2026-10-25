@@ -146,6 +146,11 @@ data class CustomListItemEntity(
      * fetches the same values live instead of storing them.
      */
     val metaJson: String? = null,
+    /**
+     * The TMDB title language [title]/[imagePath] were captured in; `NULL`/stale rows are
+     * re-resolved by the next enrichment pass, so a list follows the language setting.
+     */
+    val titleLang: String? = null,
 )
 
 /**

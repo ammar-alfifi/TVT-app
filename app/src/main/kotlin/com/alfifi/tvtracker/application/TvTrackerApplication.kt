@@ -12,6 +12,7 @@ import com.alfifi.tvtracker.BuildConfig
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
+import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.notifications.NotificationChannels
 import com.alfifi.tvtracker.core.notifications.NotificationSchedule
@@ -52,6 +53,9 @@ class TvTrackerApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var appPreferences: AppPreferencesStore
+
+    @Inject
+    lateinit var titleLocalization: Lazy<TitleLocalizationRepository>
 
     /** App-scoped work (the notification schedule follows the settings for the process lifetime). */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -122,10 +126,29 @@ class TvTrackerApplication : Application(), Configuration.Provider {
         }
     }
 
-    /** TMDB's language defaults are compile-time, so the interceptor's values follow the store. */
+    /**
+     * TMDB's language defaults are compile-time, so the interceptor's values follow the store.
+     *
+     * The same stream drives the library's stored snapshots: a stored title is frozen in the
+     * language it was captured in, so a change — and the first run after an upgrade — has to
+     * rewrite the stale rows. A change refreshes the whole library; the first run only a slice,
+     * so the launch does not turn into hundreds of requests.
+     */
     private suspend fun followLanguageSettings() {
+        var lastLanguage: String? = null
+        var ranOnce = false
         appPreferences.preferences.collect { preferences ->
             TmdbLanguage.update(preferences.titleLanguage, preferences.posterLanguage)
+            val changed = lastLanguage != null && lastLanguage != preferences.titleLanguage
+            lastLanguage = preferences.titleLanguage
+            if (ranOnce && !changed) return@collect
+            val limit = if (changed) {
+                TitleLocalizationRepository.DEFAULT_BATCH
+            } else {
+                TitleLocalizationRepository.STARTUP_BATCH
+            }
+            ranOnce = true
+            titleLocalization.get().refreshLibrary(limit)
         }
     }
 

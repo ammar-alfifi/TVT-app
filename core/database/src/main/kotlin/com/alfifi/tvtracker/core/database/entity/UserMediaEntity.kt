@@ -39,4 +39,10 @@ data class UserMediaEntity(
     val runtimeMinutes: Int? = null,
     val createdAt: Long,
     val updatedAt: Long,
+    /**
+     * The TMDB title language [title]/[posterPath] were captured in. `NULL` means "unknown" (an
+     * import, or a row written before this column existed) and is refreshed next time the language
+     * pass runs — see `LocalizationRefresher`.
+     */
+    val lang: String? = null,
 )

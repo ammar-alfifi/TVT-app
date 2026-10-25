@@ -5,9 +5,9 @@ import com.alfifi.tvtracker.core.data.mapper.ListMetaCodec
 import com.alfifi.tvtracker.core.data.mapper.SmartListRulesCodec
 import com.alfifi.tvtracker.core.data.mapper.toCustomList
 import com.alfifi.tvtracker.core.data.mapper.toLibraryEntry
+import com.alfifi.tvtracker.core.data.mapper.toListFolder
 import com.alfifi.tvtracker.core.data.mapper.toListItem
 import com.alfifi.tvtracker.core.data.mapper.toListItemEntity
-import com.alfifi.tvtracker.core.data.mapper.toListFolder
 import com.alfifi.tvtracker.core.data.mapper.toWatchedEpisode
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.CustomListExclusionDao
@@ -42,16 +42,17 @@ import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
-import kotlinx.coroutines.flow.Flow
+import com.alfifi.tvtracker.core.network.TmdbLanguage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.onEach
 
 /**
  * Library store: thin, flow-first projections over the personal tables plus the custom-list CRUD.
@@ -570,6 +571,7 @@ class LibraryRepositoryImpl @Inject constructor(
         } else {
             ListMetaCodec.encode(snapshot.meta)
         },
+        titleLang = TmdbLanguage.title,
     )
 
     private fun watchlistSource(mediaType: String?): Flow<List<UserMediaEntity>> =

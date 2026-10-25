@@ -1,0 +1,69 @@
+package com.alfifi.tvtracker.core.domain.repository
+
+/**
+ * Brings stored library snapshots in line with the current title language.
+ *
+ * The library keeps each title's name and artwork so it can render offline, which also froze them
+ * in the language they were captured in. This pass rewrites only the rows whose captured language
+ * is not the current one — the tracking state (rating, review, watchlist, watched) is untouched.
+ */
+interface TitleLocalizationRepository {
+
+    /**
+     * Refreshes at most [limit] stale rows; returns how many were rewritten.
+     *
+     * A row whose title cannot be fetched right now keeps its stored values and stays stale, so a
+     * later pass (next launch, next language change) picks it up again.
+     */
+    suspend fun refreshLibrary(limit: Int = DEFAULT_BATCH): Int
+
+    companion object {
+        /** One pass stays bounded: the cache path is a single details request per row. */
+        const val DEFAULT_BATCH = 200
+
+        /** The first screen must not wait for the whole library; startup refreshes a slice. */
+        const val STARTUP_BATCH = 20
+    }
+}
+
+/** The localized name and artwork of one title, as the library card should show them. */
+data class TitleSnapshot(
+    val title: String,
+    val posterPath: String?,
+    val backdropPath: String?,
+)
+
+/** The read side of the language pass: the title as TMDB knows it in the current language. */
+interface TitleSnapshotSource {
+
+    /** Fetches (and caches) the title's snapshot, or `null` when it cannot be reached now. */
+    suspend fun snapshot(mediaType: String, mediaId: Long): TitleSnapshot?
+}
+
+/** One library row waiting for its title to be rewritten, with the values it holds now. */
+data class StaleLibraryRow(
+    val mediaId: Long,
+    val mediaType: String,
+    val title: String,
+    val posterPath: String?,
+    val lang: String?,
+)
+
+/** The storage side of [TitleLocalizationRepository]: what is stale, and how a row is rewritten. */
+interface LibrarySnapshotStore {
+
+    /** Rows whose stored title is not in [language] (a null language counts as stale). */
+    suspend fun staleRows(language: String, limit: Int): List<StaleLibraryRow>
+
+    /**
+     * Rewrites the localized fields of one row; a row that no longer exists is left alone.
+     */
+    suspend fun updateLocalized(
+        mediaId: Long,
+        mediaType: String,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        language: String,
+    )
+}

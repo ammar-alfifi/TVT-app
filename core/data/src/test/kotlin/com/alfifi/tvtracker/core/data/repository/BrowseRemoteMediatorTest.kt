@@ -496,6 +496,14 @@ override suspend fun trendingMovies(language: String, page: Int): TmdbPagedRespo
         includeVideoLanguage: String,
     ): TmdbDetailsResponse = TmdbDetailsResponse(id = id)
 
+    override suspend fun titleArt(
+        kind: String,
+        id: Long,
+        language: String,
+        appendToResponse: String,
+        includeImageLanguage: String,
+    ): TmdbDetailsResponse = TmdbDetailsResponse(id = id)
+
     override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse =
         TmdbSeasonResponse(seasonNumber = season)
 

@@ -84,7 +84,20 @@ class DetailsRepositoryImpl @Inject constructor(
                         fetchedAt = payload.fetchedAt,
                     ),
                 )
-                payload.toDomain(mediaType)
+                val details = payload.toDomain(mediaType)
+                // Opening a title in a new language also fixes its library card, so the grid does
+                // not keep the old name until the next bulk pass.
+                details.title.takeIf { it.isNotBlank() && it != "—" }?.let { title ->
+                    userMediaDao.updateLocalized(
+                        mediaId = mediaId,
+                        mediaType = mediaType,
+                        title = title,
+                        posterPath = details.posterPath,
+                        backdropPath = details.backdropPath,
+                        language = TmdbLanguage.title,
+                    )
+                }
+                details
             }
             .getOrElse { cached?.toDomain(mediaType) }
     }
@@ -312,6 +325,7 @@ class DetailsRepositoryImpl @Inject constructor(
             runtimeMinutes = media.runtimeMinutes,
             createdAt = now(),
             updatedAt = now(),
+            lang = TmdbLanguage.title,
         )
         // Refresh the taste-map snapshots whenever the caller knows them.
         val merged = existing.copy(
