@@ -40,14 +40,10 @@ class CloudBackupScheduler @Inject constructor(
         started = true
         scope.launch {
             database.invalidationTracker
-                .createFlow(*WATCHED_TABLES)
+                .createFlow(*BackupTriggerPolicy.WATCHED_TABLES)
                 .map { }
-                .debounce(DEBOUNCE_MILLIS)
-                .collect {
-                    if (sessions.current() != null) {
-                        enqueue()
-                    }
-                }
+                .debounce(BackupTriggerPolicy.DEBOUNCE_MILLIS)
+                .collect { _ -> if (BackupTriggerPolicy.shouldEnqueue(sessions.current() != null)) enqueue() }
         }
         // A first upload after sign-in, without waiting for a write to happen.
         scope.launch { sessions.session.first()?.let { enqueue() } }
@@ -64,15 +60,5 @@ class CloudBackupScheduler @Inject constructor(
 
     private companion object {
         const val WORK_NAME = "cloud-backup"
-        const val DEBOUNCE_MILLIS = 5_000L
-        val WATCHED_TABLES = arrayOf(
-            "custom_lists",
-            "custom_list_items",
-            "list_folders",
-            "custom_list_exclusions",
-            "user_media",
-            "favorite_people",
-            "notification_subscriptions",
-        )
     }
 }

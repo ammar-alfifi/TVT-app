@@ -74,6 +74,37 @@ class WebPayloadCodecTest {
     }
 
     @Test
+    fun `keys the web refuses to upload never leave the device`() {
+        val payload = buildJsonObject {
+            put("customTabs", "[]")
+            put("theme", "dark")
+            put("telegram_sync_code", "175999")
+            put("movie_details_603", "{}")
+            put("omdb_27205", "{}")
+            put("cached_trending", "[]")
+            put("badges_last_check", "175999")
+            put("cloud_username", "ammar")
+        }
+        val merged = requireNotNull(
+            WebPayloadSupport.merge(
+                payload.toString(),
+                mapOf("telegram_sync_code" to JsonPrimitive("2"), "cloud_password_hash" to JsonPrimitive("h")),
+            ),
+        )
+        val encoded = decodeBody(merged, "merged")
+
+        listOf(
+            "telegram_sync_code",
+            "movie_details_603",
+            "omdb_27205",
+            "cached_trending",
+            "badges_last_check",
+        ).forEach { key -> assertThat(encoded.raw).doesNotContainKey(key) }
+        assertThat(encoded.raw).containsKey("cloud_username")
+        assertThat(encoded.raw).containsKey("cloud_password_hash")
+    }
+
+    @Test
     fun `a legacy list without a uuid keeps its items`() {
         val backup = decode("legacy_lists")
 

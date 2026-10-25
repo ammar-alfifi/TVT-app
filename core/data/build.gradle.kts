@@ -8,6 +8,12 @@ plugins {
 
 android {
     namespace = "com.alfifi.tvtracker.core.data"
+
+    sourceSets {
+        // The golden payloads live in `core/testing/fixtures` so every module can reuse them; the
+        // codec tests here read the same files off the unit-test classpath.
+        getByName("test").resources.srcDir(rootProject.file("core/testing/fixtures"))
+    }
 }
 
 dependencies {

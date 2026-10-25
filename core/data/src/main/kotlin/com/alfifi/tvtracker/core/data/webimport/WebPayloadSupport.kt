@@ -35,7 +35,12 @@ object WebPayloadSupport {
      */
     fun merge(payload: String, extra: Map<String, JsonElement>): String? {
         val backup = WebBackupReader.readBackupObject(payload) ?: return null
-        val unmodelled = extra.filterKeys { key -> !WebPayloadRules.isModelled(key) }
+        // Nothing the web refuses to upload may leave the device either: a restored document that
+        // still carried `telegram_sync_code` or a cached detail would otherwise be forwarded.
+        val kept = backup.raw.filterKeys { key -> !WebPayloadRules.isExcluded(key) }
+        val unmodelled = extra.filterKeys { key ->
+            !WebPayloadRules.isModelled(key) && !WebPayloadRules.isExcluded(key)
+        }
         // The scale is modelled, so a caller's value must replace it rather than travel as a raw
         // key the encoder would overwrite from `backup.ratingScale`.
         val scale = (extra[WebPayloadRules.KEY_INDEX_SCALE] as? JsonPrimitive)
@@ -43,7 +48,7 @@ object WebPayloadSupport {
             ?.toIntOrNull()
             ?: backup.ratingScale
         return WebBackupEncoder.encode(
-            backup.copy(raw = backup.raw + unmodelled, ratingScale = scale),
+            backup.copy(raw = kept + unmodelled, ratingScale = scale),
         )
     }
 
