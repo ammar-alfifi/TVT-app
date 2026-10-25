@@ -10,6 +10,7 @@ import com.alfifi.tvtracker.BuildConfig
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.notifications.NotificationChannels
 import com.alfifi.tvtracker.core.notifications.NotificationSchedule
+import com.alfifi.tvtracker.core.sync.CloudBackupScheduler
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,9 @@ class TvTrackerApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var notificationScheduler: Lazy<NotificationSchedule>
+
+    @Inject
+    lateinit var cloudBackupScheduler: Lazy<CloudBackupScheduler>
 
     /** App-scoped work (the notification schedule follows the settings for the process lifetime). */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -70,6 +74,7 @@ class TvTrackerApplication : Application(), Configuration.Provider {
         applicationScope.launch {
             warmUpDependencyGraph()
             NotificationChannels.ensure(this@TvTrackerApplication)
+            cloudBackupScheduler.get().start()
             followNotificationSettings()
         }
     }

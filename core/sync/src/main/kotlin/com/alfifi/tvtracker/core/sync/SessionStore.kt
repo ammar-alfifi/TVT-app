@@ -1,0 +1,109 @@
+package com.alfifi.tvtracker.core.sync
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.alfifi.tvtracker.core.domain.model.CloudSession
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.cloudSessionStore by preferencesDataStore(name = "cloud_session")
+
+/**
+ * The session, under the web's own key names.
+ *
+ * Keeping `telegram_sync_code` / `cloud_username` / `cloud_password_hash` / `cloud_profile_image`
+ * verbatim means a user can read their own backup and recognise the values, and a future export of
+ * the app's storage needs no translation table.
+ */
+@Singleton
+class SessionStore @Inject constructor(
+    @ApplicationContext private val context: Context,
+) : SessionStorage {
+
+    override val session: Flow<CloudSession?> = context.cloudSessionStore.data
+        .map { preferences ->
+            val username = preferences[USERNAME] ?: return@map null
+            val hash = preferences[PASSWORD_HASH] ?: return@map null
+            val code = preferences[SYNC_CODE]?.toLongOrNull() ?: return@map null
+            CloudSession(
+                username = username,
+                passwordHash = hash,
+                syncCode = code,
+                profileImage = preferences[PROFILE_IMAGE]?.takeIf { it.isNotBlank() },
+            )
+        }
+        .distinctUntilChanged()
+
+    override val lastBackupAt: Flow<Long?> = context.cloudSessionStore.data
+        .map { preferences -> preferences[LAST_BACKUP_AT] }
+        .distinctUntilChanged()
+
+    override suspend fun current(): CloudSession? = session.first()
+
+    override suspend fun save(session: CloudSession) {
+        context.cloudSessionStore.edit { preferences ->
+            preferences[USERNAME] = session.username
+            preferences[PASSWORD_HASH] = session.passwordHash
+            preferences[SYNC_CODE] = session.syncCode.toString()
+            session.profileImage?.let { image -> preferences[PROFILE_IMAGE] = image }
+        }
+    }
+
+    override suspend fun updateSyncCode(syncCode: Long) {
+        context.cloudSessionStore.edit { preferences ->
+            preferences[SYNC_CODE] = syncCode.toString()
+        }
+    }
+
+    override suspend fun markBackedUp(at: Long) {
+        context.cloudSessionStore.edit { preferences ->
+            preferences[LAST_BACKUP_AT] = at
+        }
+    }
+
+    /**
+     * The keys of the last restored document that the app does not model. A later upload merges
+     * them back, so restoring on the phone can never silently delete a web setting.
+     */
+    override suspend fun savePendingPayload(rawJson: String?) {
+        context.cloudSessionStore.edit { preferences ->
+            if (rawJson == null) {
+                preferences.remove(PENDING_RAW)
+            } else {
+                preferences[PENDING_RAW] = rawJson
+            }
+        }
+    }
+
+    override suspend fun pendingPayload(): String? = context.cloudSessionStore.data
+        .map { preferences -> preferences[PENDING_RAW] }
+        .first()
+
+    /** Clears the four session keys only — local lists, ratings and posters stay. */
+    override suspend fun clear() {
+        context.cloudSessionStore.edit { preferences ->
+            preferences.remove(SYNC_CODE)
+            preferences.remove(USERNAME)
+            preferences.remove(PASSWORD_HASH)
+            preferences.remove(PROFILE_IMAGE)
+            preferences.remove(PENDING_RAW)
+        }
+    }
+
+    private companion object {
+        val SYNC_CODE = stringPreferencesKey("telegram_sync_code")
+        val USERNAME = stringPreferencesKey("cloud_username")
+        val PASSWORD_HASH = stringPreferencesKey("cloud_password_hash")
+        val PROFILE_IMAGE = stringPreferencesKey("cloud_profile_image")
+        val LAST_BACKUP_AT = longPreferencesKey("cloud_last_backup_at")
+        val PENDING_RAW = stringPreferencesKey("cloud_pending_raw")
+    }
+}

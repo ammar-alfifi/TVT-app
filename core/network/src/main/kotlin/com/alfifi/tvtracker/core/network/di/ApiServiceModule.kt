@@ -5,6 +5,8 @@ import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.api.ImdbParentsGuideApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.ImdbShardApi
+import com.alfifi.tvtracker.core.network.api.TelegramApi
+import com.alfifi.tvtracker.core.network.api.TelegramFileApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.api.TvMazeApi
 import dagger.Module
@@ -47,4 +49,13 @@ object ApiServiceModule {
     @Provides
     @Singleton
     fun tvMazeApi(retrofit: Retrofit): TvMazeApi = retrofit.create(TvMazeApi::class.java)
+
+    @Provides
+    @Singleton
+    fun telegramApi(retrofit: Retrofit): TelegramApi = retrofit.create(TelegramApi::class.java)
+
+    @Provides
+    @Singleton
+    fun telegramFileApi(retrofit: Retrofit): TelegramFileApi =
+        retrofit.create(TelegramFileApi::class.java)
 }

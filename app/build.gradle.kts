@@ -62,6 +62,7 @@ dependencies {
     implementation(projects.feature.profile)
     implementation(projects.feature.notifications)
     implementation(projects.core.notifications)
+    implementation(projects.core.sync)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

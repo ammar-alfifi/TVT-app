@@ -1,0 +1,246 @@
+package com.alfifi.tvtracker.core.sync
+
+import com.alfifi.tvtracker.core.data.webimport.WebIndexCodec
+import com.alfifi.tvtracker.core.data.webimport.WebPasswordHasher
+import com.alfifi.tvtracker.core.domain.model.CloudFailure
+import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.CloudSession
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Test
+
+/**
+ * The protocol against a fake channel: register → upload → index → restore, plus the four ways it
+ * must refuse to corrupt an account (empty payload, failed rotation, wrong password, restore racing
+ * with an upload).
+ */
+class CloudSyncTest {
+
+    @Test
+    fun `register creates the account document, the first backup and the index`() = runTest {
+        val fixture = Fixture()
+
+        val result = fixture.accounts.register("ammar", "Secret123")
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val session = (result as CloudResult.Success).value
+        assertThat(session.username).isEqualTo("ammar")
+        assertThat(session.passwordHash).isEqualTo(WebPasswordHasher.hash("Secret123"))
+
+        val init = fixture.api.documents.values.first()
+        assertThat(init.body).contains("\"_init\":true")
+        assertThat(init.body).contains("\"passwordHash\"")
+
+        val index = WebIndexCodec.decode(fixture.api.indexDocument()?.body)
+        assertThat(index.getValue("ammar").first()).isEqualTo(session.syncCode)
+        assertThat(fixture.api.pinnedMessageId).isEqualTo(fixture.api.indexDocument()?.id)
+
+        // Two documents besides the index: the init placeholder and the real backup.
+        val backups = fixture.api.documents.values.filter { it.caption != "CLOUD_INDEX" }
+        assertThat(backups).hasSize(2)
+        assertThat(backups.last().body).contains("\"_profile\"")
+    }
+
+    @Test
+    fun `the index keeps two backups and the third is deleted`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 0))
+        // Give the account a sync code without going through register, to isolate the rotation.
+        fixture.backups.backupNow()
+        fixture.backups.backupNow()
+        fixture.backups.backupNow()
+
+        val index = WebIndexCodec.decode(fixture.api.indexDocument()?.body)
+        val ids = index.getValue("ammar")
+        assertThat(ids).hasSize(WebIndexCodec.HISTORY)
+        val alive = fixture.api.documents.keys
+        assertThat(ids).containsAtLeastElementsIn(alive.intersect(ids.toSet()))
+        assertThat(fixture.api.calls.count { it.startsWith("deleteMessage") }).isAtLeast(1)
+    }
+
+    @Test
+    fun `an empty library is never uploaded`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+        fixture.export.payload = null
+
+        val result = fixture.backups.backupNow()
+
+        assertThat(result).isEqualTo(CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD))
+        assertThat(fixture.api.documents).isEmpty()
+    }
+
+    @Test
+    fun `a preferences-only payload is refused`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+        fixture.export.payload = """{"theme":"dark","animationsEnabled":"true","personalRatingScale":"10"}"""
+
+        val result = fixture.backups.backupNow()
+
+        assertThat(result).isEqualTo(CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD))
+        assertThat(fixture.api.documents).isEmpty()
+    }
+
+    @Test
+    fun `restore applies the payload and remembers keys the app does not model`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 1))
+        fixture.api.documents[1] = FakeTelegramApi.Stored(1, "backup_1.json", "حساب", RESTORED_PAYLOAD)
+
+        val result = fixture.backups.restore()
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val receipt = (result as CloudResult.Success).value
+        assertThat(receipt.items).isEqualTo(2)
+        assertThat(fixture.import.imported).containsExactly(RESTORED_PAYLOAD)
+        assertThat(fixture.storage.pendingPayload()).contains("unlocked_badges")
+    }
+
+    @Test
+    fun `a failed index rotation deletes the new document and keeps the old code`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+        val before = fixture.storage.current()!!
+        val documentsBefore = fixture.api.documents.keys.toSet()
+
+        fixture.api.failPin = true
+        val result = fixture.backups.backupNow()
+
+        assertThat(result).isInstanceOf(CloudResult.Failure::class.java)
+        assertThat(fixture.storage.current()!!.syncCode).isEqualTo(before.syncCode)
+        // Every document the failed attempt created is gone: the upload, and the index it could not pin.
+        val leftovers = fixture.api.documents.keys - documentsBefore
+        assertThat(leftovers).isEmpty()
+    }
+
+    @Test
+    fun `restore in flight makes a backup refuse instead of overwriting`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 1))
+        fixture.api.documents[1] = FakeTelegramApi.Stored(1, "backup_1.json", "حساب", RESTORED_PAYLOAD)
+        val gate = CompletableDeferred<Unit>()
+        fixture.import.gate = gate
+
+        val restore = launch { fixture.backups.restore() }
+        runCurrent()
+        val result = fixture.backups.backupNow()
+
+        assertThat(result).isEqualTo(CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS))
+        gate.complete(Unit)
+        restore.join()
+        assertThat(fixture.restoreCompleted).isTrue()
+    }
+
+    @Test
+    fun `a rate limit is retried after the stated delay`() = runTest {
+        val fixture = Fixture()
+        fixture.api.rateLimitOnce = 1
+
+        val result = fixture.accounts.register("ammar", "Secret123")
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        assertThat(fixture.api.calls.count { it.startsWith("sendDocument") }).isAtLeast(2)
+        assertThat(fixture.storage.current()).isNotNull()
+    }
+
+    @Test
+    fun `login rejects a wrong password and accepts the right one`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+        val session = fixture.storage.current()!!
+        fixture.accounts.logout()
+        assertThat(fixture.storage.current()).isNull()
+
+        val wrong = fixture.accounts.login("ammar", "Wrong123")
+        assertThat(wrong).isEqualTo(
+            CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS, "كلمة المرور غير صحيحة"),
+        )
+
+        val right = fixture.accounts.login("ammar", "Secret123")
+        assertThat(right).isInstanceOf(CloudResult.Success::class.java)
+        assertThat(fixture.storage.current()).isEqualTo(session)
+    }
+
+    @Test
+    fun `login recovers from a stale sync code through the index`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+        val current = fixture.storage.current()!!
+
+        val result = fixture.accounts.login("ammar", "Secret123", syncCode = 999_999L)
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        assertThat((result as CloudResult.Success).value.syncCode).isEqualTo(current.syncCode)
+    }
+
+    @Test
+    fun `a taken username is refused before any document is uploaded`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+        val uploadsBefore = fixture.api.calls.count { it.startsWith("sendDocument") }
+
+        val result = fixture.accounts.register("ammar", "Another1")
+
+        assertThat(result).isEqualTo(CloudResult.Failure(CloudFailure.USERNAME_TAKEN))
+        assertThat(fixture.api.calls.count { it.startsWith("sendDocument") }).isEqualTo(uploadsBefore)
+    }
+
+    private class Fixture(
+        val api: FakeTelegramApi = FakeTelegramApi(),
+        val storage: FakeSessionStorage = FakeSessionStorage(),
+        val export: FakeWebExport = FakeWebExport(PAYLOAD),
+        val import: FakeWebImport = FakeWebImport(),
+    ) {
+        val gateway = TelegramGateway(api, api)
+        val index = CloudIndex(gateway)
+        val documents = CloudDocuments(gateway)
+        val backups = CloudBackupRepositoryImpl(
+            sessions = storage,
+            gateway = gateway,
+            index = index,
+            documents = documents,
+            exportRepository = export,
+            importRepository = import,
+        )
+        val accounts = CloudAccountRepositoryImpl(
+            sessions = storage,
+            gateway = gateway,
+            index = index,
+            documents = documents,
+            backups = backups,
+        )
+
+        val restoreCompleted: Boolean get() = import.imported.isNotEmpty()
+    }
+
+    private companion object {
+        val PAYLOAD: String = buildJsonObject {
+            put(
+                "customTabs",
+                """[{"id":"l1","type":"list","tabName":"قائمتي","viewType":"cards","createdAt":1}]""",
+            )
+            put("customTabItems_l1", """["movie:603"]""")
+            put("personalRating_l1_movie:603", """{"rating":9,"reviewed":false,"liked":true}""")
+            put("theme", "dark")
+            put("animationsEnabled", "true")
+            put("personalRatingScale", "10")
+            put("titleLanguage", "ar")
+            put("notification_history", "[]")
+        }.toString()
+
+        val RESTORED_PAYLOAD: String = buildJsonObject {
+            put("customTabs", "[]")
+            put("theme", "light")
+            put("unlocked_badges", """["first_list"]""")
+            put("_profile", buildJsonObject { put("username", "ammar") })
+            put("personalRatingScale", "10")
+            put("animationsEnabled", "true")
+        }.toString()
+    }
+}
