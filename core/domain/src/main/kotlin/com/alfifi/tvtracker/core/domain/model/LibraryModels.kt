@@ -358,6 +358,11 @@ data class WatchLogEntry(
     val episode: Int? = null,
     val episodeTitle: String? = null,
     val watchedAt: Long,
+    /**
+     * The user's own score for this viewing (`episodes.userRating`), [RatingScale] scale. Only an
+     * episode carries one; a title-level entry keeps null even when the title itself is rated.
+     */
+    val userRating: Double? = null,
 ) {
 
     val isEpisode: Boolean get() = season != null && episode != null
@@ -402,6 +407,8 @@ data class ContinueWatchingShow(
     val lastSeason: Int,
     val lastEpisode: Int,
     val lastWatchedAt: Long,
+    /** The user's own score for [lastSeason]×[lastEpisode] (`episodes.userRating`), when rated. */
+    val lastEpisodeRating: Double? = null,
 ) {
     fun toSummary(): MediaSummary = MediaSummary(
         mediaId = mediaId,

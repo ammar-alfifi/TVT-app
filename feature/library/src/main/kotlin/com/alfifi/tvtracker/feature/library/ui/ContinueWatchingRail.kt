@@ -34,12 +34,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
+import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
 import com.alfifi.tvtracker.feature.library.R
 
 /**
@@ -182,6 +185,7 @@ private fun ContinueCard(
                         show.watchedEpisodes,
                     ),
                 )
+                ContinueRating(rating = show.lastEpisodeRating)
             }
             IconButton(
                 onClick = onDismiss,
@@ -196,6 +200,23 @@ private fun ContinueCard(
             }
         }
     }
+}
+
+/**
+ * The user's own score for the last episode watched, on the same five-star grid as the details
+ * screen. Absent when that episode was never rated, so an unrated show keeps its two-fact card.
+ */
+@Composable
+private fun ContinueRating(rating: Double?) {
+    if (rating == null) return
+    val description = stringResource(R.string.library_continue_rating_desc, oneDecimal(rating))
+    StarRatingDisplay(
+        rating = rating,
+        starSize = CONTINUE_RATING_STAR,
+        modifier = Modifier
+            .padding(top = 1.dp)
+            .clearAndSetSemantics { contentDescription = description },
+    )
 }
 
 /** One muted fact of the card; both facts share this line height so the rows line up. */
@@ -239,3 +260,4 @@ private val CARD_HEIGHT = 100.dp
 private val CARD_PADDING = 8.dp
 private val POSTER_WIDTH = 56.dp
 private val DISMISS_ICON_SIZE = 18.dp
+private val CONTINUE_RATING_STAR = 10.dp

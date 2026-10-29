@@ -25,6 +25,7 @@ import com.alfifi.tvtracker.core.domain.model.PersonTaste
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
+import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
@@ -42,6 +43,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToInt
 
 /**
  * Profile + achievements store.
@@ -111,8 +113,9 @@ class ProfileRepositoryImpl @Inject constructor(
     override fun observeDashboard(): Flow<ProfileDashboard> = combine(
         userMediaDao.observeAllRows(),
         episodeDao.observeWatched(),
-    ) { rows, episodes -> rows to episodes }
-        .map { (rows, episodes) -> buildDashboard(rows, episodes) }
+        episodeDao.observeRated(),
+    ) { rows, episodes, ratedEpisodes -> Triple(rows, episodes, ratedEpisodes) }
+        .map { (rows, episodes, ratedEpisodes) -> buildDashboard(rows, episodes, ratedEpisodes) }
         // The aggregation (including decoding cached credits) is CPU-heavy: keep it off the
         // Main dispatcher the collectors run on.
         .flowOn(Dispatchers.Default)
@@ -121,6 +124,7 @@ class ProfileRepositoryImpl @Inject constructor(
     private suspend fun buildDashboard(
         rows: List<UserMediaEntity>,
         episodes: List<EpisodeEntity>,
+        ratedEpisodes: List<EpisodeEntity>,
     ): ProfileDashboard {
         val watched = rows.filter { it.isWatched }
         val rated = rows.filter { it.userRating != null }
@@ -134,25 +138,17 @@ class ProfileRepositoryImpl @Inject constructor(
             rowsByMediaId[episode.showId]?.runtimeMinutes?.toLong() ?: 0L
         }
 
-        val genres = rows.filter { it.isWatched || it.userRating != null }
-            .flatMap { it.genres?.split(",").orEmpty() }
-            .mapNotNull { it.trim().toIntOrNull() }
-            .groupingBy { it }
-            .eachCount()
-            .map { (id, count) -> GenreTaste(id, count) }
-            .sortedByDescending { it.count }
-            .take(MAX_GENRES)
+        val genres = genreTaste(rows)
 
-        val dates = (rows.mapNotNull { it.watchedAt } + episodes.mapNotNull { it.watchedAt })
-            .map { Instant.ofEpochMilli(it).atZone(ZONE).toLocalDate() }
-            .distinct()
-            .sortedDescending()
-        val (currentStreak, longestStreak) = streaks(dates)
+        val (currentStreak, longestStreak) = streaksOf(rows, episodes)
 
         val today = Instant.now().atZone(ZONE).toLocalDate()
         val monthStart = today.withDayOfMonth(1).atStartOfDay(ZONE).toInstant().toEpochMilli()
         val yearStart = today.withDayOfYear(1).atStartOfDay(ZONE).toInstant().toEpochMilli()
         val (directors, actors) = topPeople(rows.map { it.mediaId to it.mediaType }.toSet())
+        val summary = episodeRatings(ratedEpisodes, rowsByMediaId)
+
+        val counters = activityCounters(watched, rated, episodes, monthStart, yearStart)
 
         return ProfileDashboard(
             watchMinutes = movieMinutes + episodeMinutes,
@@ -161,25 +157,117 @@ class ProfileRepositoryImpl @Inject constructor(
             topActors = actors,
             currentStreak = currentStreak,
             longestStreak = longestStreak,
-            monthWatched = rows.count { it.isWatched && (it.watchedAt ?: 0) >= monthStart },
-            monthRated = rated.count { (it.ratedAt ?: 0) >= monthStart },
-            monthMovies = watched.count {
-                it.mediaType == "movie" && (it.watchedAt ?: 0) >= monthStart
-            },
-            monthSeries = watched.count {
-                it.mediaType == "tv" && (it.watchedAt ?: 0) >= monthStart
-            },
-            monthEpisodes = episodes.count { (it.watchedAt ?: 0) >= monthStart },
-            yearWatched = rows.count { it.isWatched && (it.watchedAt ?: 0) >= yearStart },
-            yearRated = rated.count { (it.ratedAt ?: 0) >= yearStart },
+            monthWatched = counters.monthWatched,
+            monthRated = counters.monthRated,
+            monthMovies = counters.monthMovies,
+            monthSeries = counters.monthSeries,
+            monthEpisodes = counters.monthEpisodes,
+            yearWatched = counters.yearWatched,
+            yearRated = counters.yearRated,
             topRated = rated.sortedByDescending { it.userRating }
                 .take(HIGHLIGHTS)
                 .map { it.toDashboardSummary() },
             recentlyWatched = watched.sortedByDescending { it.watchedAt ?: 0 }
                 .take(HIGHLIGHTS)
                 .map { it.toDashboardSummary() },
+            ratedEpisodes = summary.count,
+            averageEpisodeRating = summary.average,
+            episodeRatingHistogram = summary.histogram,
+            topRatedEpisodes = summary.top,
         )
     }
+
+    /** This month's and this year's counters, split the way the account header presents them. */
+    private fun activityCounters(
+        watched: List<UserMediaEntity>,
+        rated: List<UserMediaEntity>,
+        episodes: List<EpisodeEntity>,
+        monthStart: Long,
+        yearStart: Long,
+    ): ActivityCounters = ActivityCounters(
+        monthWatched = watched.count { (it.watchedAt ?: 0) >= monthStart },
+        monthRated = rated.count { (it.ratedAt ?: 0) >= monthStart },
+        monthMovies = watched.count {
+            it.mediaType == "movie" && (it.watchedAt ?: 0) >= monthStart
+        },
+        monthSeries = watched.count {
+            it.mediaType == "tv" && (it.watchedAt ?: 0) >= monthStart
+        },
+        monthEpisodes = episodes.count { (it.watchedAt ?: 0) >= monthStart },
+        yearWatched = watched.count { (it.watchedAt ?: 0) >= yearStart },
+        yearRated = rated.count { (it.ratedAt ?: 0) >= yearStart },
+    )
+
+    /** The dated counters of the dashboard. */
+    private data class ActivityCounters(
+        val monthWatched: Int,
+        val monthRated: Int,
+        val monthMovies: Int,
+        val monthSeries: Int,
+        val monthEpisodes: Int,
+        val yearWatched: Int,
+        val yearRated: Int,
+    )
+
+    /** Current and longest streak over the distinct local days with a viewing on record. */
+    private fun streaksOf(
+        rows: List<UserMediaEntity>,
+        episodes: List<EpisodeEntity>,
+    ): Pair<Int, Int> {
+        val dates = (rows.mapNotNull { it.watchedAt } + episodes.mapNotNull { it.watchedAt })
+            .map { Instant.ofEpochMilli(it).atZone(ZONE).toLocalDate() }
+            .distinct()
+            .sortedDescending()
+        return streaks(dates)
+    }
+
+    /** Genre ids of every title the user watched or rated, most-watched first. */
+    private fun genreTaste(rows: List<UserMediaEntity>): List<GenreTaste> =
+        rows.filter { it.isWatched || it.userRating != null }
+            .flatMap { it.genres?.split(",").orEmpty() }
+            .mapNotNull { it.trim().toIntOrNull() }
+            .groupingBy { it }
+            .eachCount()
+            .map { (id, count) -> GenreTaste(id, count) }
+            .sortedByDescending { it.count }
+            .take(MAX_GENRES)
+
+    /** Count, mean, histogram and highlights of the user's own episode scores, in one pass. */
+    private fun episodeRatings(
+        ratedEpisodes: List<EpisodeEntity>,
+        rowsByMediaId: Map<Long, UserMediaEntity>,
+    ): EpisodeRatingsSummary {
+        val scores = ratedEpisodes.mapNotNull { it.userRating }
+        val top = ratedEpisodes.take(EPISODE_HIGHLIGHTS).map { episode ->
+            val show = rowsByMediaId[episode.showId]
+            RatedEpisode(
+                showId = episode.showId,
+                showTitle = show?.title.orEmpty(),
+                posterPath = show?.posterPath,
+                season = episode.season,
+                episode = episode.episode,
+                episodeTitle = episode.title,
+                rating = episode.userRating ?: 0.0,
+                watchedAt = episode.watchedAt,
+            )
+        }
+        return EpisodeRatingsSummary(
+            count = ratedEpisodes.size,
+            average = scores.takeIf { it.isNotEmpty() }?.average(),
+            // Half-star buckets: score × 2 keeps 7.5 apart from 7.0 without losing the grid.
+            histogram = ratedEpisodes.groupingBy { ((it.userRating ?: 0.0) * 2).roundToInt() }
+                .eachCount(),
+            top = top,
+        )
+    }
+
+    /** The profile's episode-rating projection, before it is spread into the dashboard. */
+    private data class EpisodeRatingsSummary(
+        val count: Int,
+        val average: Double?,
+        val histogram: Map<Int, Int>,
+        val top: List<RatedEpisode>,
+    )
 
     /** Aggregates the top directors/cast of the titles the user tracks, from cached details. */
     private suspend fun topPeople(
@@ -317,6 +405,7 @@ class ProfileRepositoryImpl @Inject constructor(
         const val MAX_GENRES = 6
         const val MAX_PEOPLE = 6
         const val HIGHLIGHTS = 10
+        const val EPISODE_HIGHLIGHTS = 5
         const val TOP_BILLED = 5
         const val DIRECTING = "Directing"
         const val DIRECTOR = "Director"

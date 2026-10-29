@@ -243,6 +243,9 @@ private fun LazyListScope.collectionItems(
             onOpenLibrary = { actions.onOpenLibrary(ProfileLibrarySection.WATCHED) },
         )
     }
+    item(key = "episode-ratings") {
+        EpisodeRatingsSection(state = state, onMediaClick = actions.onMediaClick)
+    }
     item(key = "library") {
         LibrarySection(
             state = state,
@@ -465,6 +468,9 @@ private fun ProfileStatsCard(
                     movies = if (month) state.dashboard.monthMovies else state.stats.movies,
                     watched = if (month) state.dashboard.monthWatched else state.stats.watched,
                     rated = if (month) state.dashboard.monthRated else state.stats.rated,
+                    // Episode ratings carry no date of their own, so the month page cannot split
+                    // them: the counter is all-time and the month page leaves it out.
+                    ratedEpisodes = if (month) null else state.dashboard.ratedEpisodes,
                 )
             }
 
@@ -496,6 +502,7 @@ private fun StatsPage(
     movies: Int,
     watched: Int,
     rated: Int,
+    ratedEpisodes: Int?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -530,6 +537,13 @@ private fun StatsPage(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
         )
+        if (ratedEpisodes != null && ratedEpisodes > 0) {
+            Text(
+                text = stringResource(R.string.profile_stats_episode_ratings, ratedEpisodes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+            )
+        }
     }
 }
 
@@ -736,6 +750,7 @@ private fun HistoryCard(
     ProfilePosterCard(
         media = entry.toSummary(),
         caption = formatWatchDate(entry.watchedAt),
+        rating = entry.userRating,
         bottomBadge = if (season != null && episode != null) {
             stringResource(R.string.profile_episode_code, season, episode)
         } else {

@@ -582,6 +582,9 @@ private class FakeEpisodeDao : EpisodeDao {
     override fun observeWatched(): Flow<List<EpisodeEntity>> =
         flowOf(rows.values.filter { it.isWatched })
 
+    override fun observeRated(): Flow<List<EpisodeEntity>> =
+        flowOf(rows.values.filter { it.userRating != null })
+
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
         rows[key(showId, season, episode)]
 
