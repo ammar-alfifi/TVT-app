@@ -118,6 +118,10 @@ internal data class WebBackup(
     val favoritePeople: List<WebFavoritePerson>,
     val subscriptions: List<WebSubscription>,
     val ratingScale: Int,
+    /** `mlate` — movie ids the web keeps in «المشاهدة لاحقاً». */
+    val watchlistMovieIds: Set<Long> = emptySet(),
+    /** `tvlate` — series ids the web keeps in «المشاهدة لاحقاً». */
+    val watchlistSeriesIds: Set<Long> = emptySet(),
     /**
      * Every payload key the codec does not model — settings, badges, notification history,
      * `_profile`, and keys a future web version adds — kept as the exact JSON element that arrived.
@@ -154,45 +158,52 @@ internal object WebImageKeys {
     private const val CHARACTER_POSTER = "characterPoster_"
 
     fun primary(images: Map<String, String>, listSourceId: String, itemKey: String): String? {
-        images["$LIST_POSTER${listSourceId}_$itemKey"]?.let { return it }
-        images["$LIST_POSTER_SHARED$itemKey"]?.let { return it }
+        image(images, "$LIST_POSTER${listSourceId}_$itemKey")?.let { return it }
+        image(images, "$LIST_POSTER_SHARED$itemKey")?.let { return it }
         val ref = parseListItemKey(itemKey)
         val id = ref?.let(::mediaIdOf)
         return when (ref) {
             is ListItemRef.Character -> {
-                images["$CHARACTER_POSTER$itemKey"]
-                    ?: id?.let { images["$CHARACTER_POSTER$it"] }
-                    ?: id?.let { images["moviePoster_$it"] }
+                image(images, "$CHARACTER_POSTER$itemKey")
+                    ?: id?.let { image(images, "$CHARACTER_POSTER$it") }
+                    ?: id?.let { image(images, "moviePoster_$it") }
             }
 
-            is ListItemRef.Movie -> id?.let { images["moviePoster_$it"] ?: images["seriesPoster_$it"] }
+            is ListItemRef.Movie -> id?.let {
+                image(images, "moviePoster_$it") ?: image(images, "seriesPoster_$it")
+            }
 
             is ListItemRef.Person -> {
-                images["$CHARACTER_POSTER$itemKey"]
-                    ?: id?.let { images["$CHARACTER_POSTER$it"] }
-                    ?: id?.let { images["moviePoster_$it"] }
+                image(images, "$CHARACTER_POSTER$itemKey")
+                    ?: id?.let { image(images, "$CHARACTER_POSTER$it") }
+                    ?: id?.let { image(images, "moviePoster_$it") }
             }
 
             is ListItemRef.Episode -> id?.let {
-                images["seriesPoster_${it}_s${ref.seasonNumber}_e${ref.episodeNumber}"]
-                    ?: images["seriesPoster_${it}_s${ref.seasonNumber}"]
-                    ?: images["seriesPoster_$it"]
+                image(images, "seriesPoster_${it}_s${ref.seasonNumber}_e${ref.episodeNumber}")
+                    ?: image(images, "seriesPoster_${it}_s${ref.seasonNumber}")
+                    ?: image(images, "seriesPoster_$it")
             }
 
             is ListItemRef.Season -> id?.let {
-                images["seriesPoster_${it}_s${ref.seasonNumber}"] ?: images["seriesPoster_$it"]
+                image(images, "seriesPoster_${it}_s${ref.seasonNumber}")
+                    ?: image(images, "seriesPoster_$it")
             }
 
-            is ListItemRef.Series -> id?.let { images["seriesPoster_$it"] }
+            is ListItemRef.Series -> id?.let { image(images, "seriesPoster_$it") }
 
             null -> null
         }
     }
 
     fun secondary(images: Map<String, String>, listSourceId: String, itemKey: String): String? =
-        images["$LIST_SECONDARY${listSourceId}_$itemKey"]
-            ?: images["$LIST_SECONDARY_SHARED$itemKey"]
-            ?: images["$CUSTOM_SECONDARY$itemKey"]
+        image(images, "$LIST_SECONDARY${listSourceId}_$itemKey")
+            ?: image(images, "$LIST_SECONDARY_SHARED$itemKey")
+            ?: image(images, "$CUSTOM_SECONDARY$itemKey")
+
+    /** Blank values are clear tombstones, not usable artwork. */
+    private fun image(images: Map<String, String>, key: String): String? =
+        images[key]?.takeIf { it.isNotBlank() }
 
     private fun mediaIdOf(ref: ListItemRef): Long = when (ref) {
         is ListItemRef.Movie -> ref.mediaId
@@ -228,6 +239,8 @@ internal object WebBackupReader {
     private const val KEY_RATING_SCALE = "personalRatingScale"
     private const val KEY_FAVORITE_PEOPLE = "favorite_people"
     private const val KEY_SUBSCRIPTIONS = "notification_subscriptions"
+    private const val KEY_WATCHLIST_MOVIES = WebPayloadRules.KEY_WATCHLIST_MOVIES
+    private const val KEY_WATCHLIST_SERIES = WebPayloadRules.KEY_WATCHLIST_SERIES
     private const val KEY_DATA_PREFIX = "data="
 
     /** Entry point: accepts a backup file body, a share link, or a bare base64 payload. */
@@ -295,6 +308,8 @@ internal object WebBackupReader {
             favoritePeople = parseFavoritePeople(values[KEY_FAVORITE_PEOPLE]),
             subscriptions = parseSubscriptions(values[KEY_SUBSCRIPTIONS]),
             ratingScale = values[KEY_RATING_SCALE]?.toIntOrNull() ?: 5,
+            watchlistMovieIds = parseIdList(values[KEY_WATCHLIST_MOVIES]),
+            watchlistSeriesIds = parseIdList(values[KEY_WATCHLIST_SERIES]),
             raw = root.filterKeys { key -> !WebPayloadRules.isModelled(key) },
             warnings = warnings,
         )
@@ -354,7 +369,7 @@ internal object WebBackupReader {
         if (raw.isNullOrBlank()) return emptyList()
         val array = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull()
         if (array == null) {
-            warnings += "تعذّر قراءة قائمة التبويبات (customTabs)."
+            warnings += "تعذّرت قراءة إحدى القوائم."
             return emptyList()
         }
         return array.mapNotNull { element ->
@@ -395,7 +410,7 @@ internal object WebBackupReader {
             if (!key.startsWith(KEY_PERSONAL_PREFIX)) return@forEach
             val record = parsePersonal(value)
             if (record == null) {
-                warnings += "تقييم غير مقروء: $key"
+                warnings += "قيمة غير مفهومة: $key"
                 return@forEach
             }
             val remainder = key.removePrefix(KEY_PERSONAL_PREFIX)
@@ -406,11 +421,9 @@ internal object WebBackupReader {
                 candidateList != "shared" &&
                 parseListItemKey(candidateKey) != null
             if (isScoped) {
-                val listId = if (candidateList != null && candidateList in legacyIndexes) {
-                    "legacy-$candidateList"
-                } else {
-                    candidateList.orEmpty()
-                }
+                val listId = candidateList
+                    ?.let { id -> if (id in legacyIndexes) "legacy-$id" else id }
+                    .orEmpty()
                 scoped["$listId|$candidateKey"] = record
             } else if (parseListItemKey(remainder) != null) {
                 global[remainder] = record
@@ -528,12 +541,19 @@ internal object WebBackupReader {
         }
     }
 
-    /** Every non-personal, non-tab key that looks like a poster value. */
+    /** `mlate` / `tvlate`: a JSON array of numeric or string ids; malformed entries are skipped. */
+    private fun parseIdList(raw: String?): Set<Long> {
+        val array = raw?.takeIf { it.isNotBlank() }
+            ?.let { text -> runCatching { json.parseToJsonElement(text).jsonArray }.getOrNull() }
+            ?: return emptySet()
+        return array.mapNotNull { it.stringValue()?.toLongOrNull() }.toSet()
+    }
+
+    /** Every non-personal, non-tab key that looks like a poster value; blanks are clear tombstones. */
     private fun parseImages(values: Map<String, String>): Map<String, String> = values
         .filterKeys { key ->
             POSTER_PREFIXES.any { key.startsWith(it) }
         }
-        .filterValues { it.isNotBlank() }
 
     private val POSTER_PREFIXES = listOf(
         "listPoster_",

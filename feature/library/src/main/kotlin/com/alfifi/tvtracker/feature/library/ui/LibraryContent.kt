@@ -1,38 +1,26 @@
-@file:Suppress("TooManyFunctions") // one cohesive screen: header, tab bar, filters and grids.
+@file:Suppress("TooManyFunctions") // one cohesive screen: header, rail, pinned lists and the hub.
 
 package com.alfifi.tvtracker.feature.library.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -40,7 +28,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,60 +52,41 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.CustomList
-import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
-import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
-import com.alfifi.tvtracker.core.ui.component.TvLibraryCard
-import com.alfifi.tvtracker.feature.library.LibraryTab
 import com.alfifi.tvtracker.feature.library.LibraryUiState
-import com.alfifi.tvtracker.feature.library.MediaSort
+import com.alfifi.tvtracker.feature.library.PinnedListKind
 import com.alfifi.tvtracker.feature.library.R
-import com.alfifi.tvtracker.feature.library.RatingFilter
-import com.alfifi.tvtracker.feature.library.RatingSort
-import com.alfifi.tvtracker.feature.library.WatchLogFilter
-import com.alfifi.tvtracker.feature.library.comparator
 import kotlinx.coroutines.launch
 
 /**
- * The library screen: four sections, a compact counts bar and the lists manager.
+ * The library screen: one surface for the continue-watching rail, the three pinned lists and the
+ * user's own lists.
  *
  * Layout decisions that matter:
- * - the four sections are equal-width cells that carry their own count, so navigation and the
- *   numbers a user checks first are the same object — no separate counter strip to scroll past;
- * - every tab keeps its own scroll position;
- * - each section scrolls as one surface — filter row, trail and toolbar included — so no header
- *   permanently eats a strip of the shelf;
- * - grids reserve bottom space for the navigation bar so the last row stays reachable.
+ * - the pinned lists are rows that open the same rich list surface as a custom list, instead of
+ *   five competing tabs — the user sees their library material, not a navigation bar;
+ * - the rail stays in the library because it is actionable content, not history;
+ * - the hub keeps its own scroll, search and folder navigation;
+ * - every surface keeps bottom space for the navigation bar so the last row stays reachable.
  */
-@Suppress("LongParameterList", "LongMethod") // one shell: app bar, tabs and the content switch.
+@Suppress("LongParameterList", "LongMethod") // one shell: app bar, rail, pinned rows and the hub.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LibraryContent(
     state: LibraryUiState,
     snackbarHostState: SnackbarHostState,
-    onTabSelect: (LibraryTab) -> Unit,
-    onKindSelect: (MediaKind?) -> Unit,
-    onFilterSelect: (RatingFilter) -> Unit,
-    onSortSelect: (RatingSort) -> Unit,
-    onMediaSortSelect: (MediaSort) -> Unit,
-    onLogFilterSelect: (WatchLogFilter) -> Unit,
-    onLogDateChange: (WatchLogEntry, Long) -> Unit,
-    onLogRemove: (WatchLogEntry) -> Unit,
     onContinueWatchingToggle: () -> Unit,
     onContinueWatchingDismiss: (ContinueWatchingShow) -> Unit,
     onContinueWatchingUndo: (Long) -> Unit,
+    onPinnedListClick: (PinnedListKind) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onListClick: (Long) -> Unit,
     onCreateList: () -> Unit,
@@ -132,7 +100,6 @@ internal fun LibraryContent(
     onMoveList: (Long, Long?) -> Unit,
     onImportClick: () -> Unit,
     onExportWebBackup: () -> Unit,
-    onClearFilters: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -144,19 +111,12 @@ internal fun LibraryContent(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Column {
-                LibraryTopBar(
-                    stats = state.stats,
-                    canExport = state.lists.isNotEmpty(),
-                    onImportClick = onImportClick,
-                    onExportWebBackup = onExportWebBackup,
-                )
-                LibrarySectionBar(
-                    selected = state.tab,
-                    countOf = state::sectionCount,
-                    onTabSelect = onTabSelect,
-                )
-            }
+            LibraryTopBar(
+                stats = state.stats,
+                canExport = state.lists.isNotEmpty(),
+                onImportClick = onImportClick,
+                onExportWebBackup = onExportWebBackup,
+            )
         },
     ) { padding ->
         Column(
@@ -189,47 +149,29 @@ internal fun LibraryContent(
                             onMediaClick = onMediaClick,
                         )
                     }
-                    LibraryTabContent(
-                        state = state,
-                        onKindSelect = onKindSelect,
-                        onFilterSelect = onFilterSelect,
-                        onSortSelect = onSortSelect,
-                        onMediaSortSelect = onMediaSortSelect,
-                        onLogFilterSelect = onLogFilterSelect,
-                        onLogDateChange = onLogDateChange,
-                        onLogRemove = onLogRemove,
-                        onClearFilters = onClearFilters,
-                        onMediaClick = onMediaClick,
+                    PinnedListsSection(
+                        stats = state.stats,
+                        onOpen = onPinnedListClick,
+                        modifier = Modifier.padding(top = LibrarySpacing.Item),
+                    )
+                    ListsHubTab(
+                        hub = state.hub,
                         onListClick = onListClick,
-                        onCreateList = onCreateList,
-                        onCreateSmartList = onCreateSmartList,
                         onEditList = onEditList,
-                        onEditSmartList = onEditSmartList,
                         onDeleteList = onDeleteList,
                         onCreateFolder = onCreateFolder,
                         onRenameFolder = onRenameFolder,
                         onDeleteFolder = onDeleteFolder,
                         onMoveList = onMoveList,
+                        onCreateList = onCreateList,
+                        onCreateSmartList = onCreateSmartList,
+                        onEditSmartList = onEditSmartList,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
         }
     }
-}
-
-/** True only when every stream is still empty — used to pick between a loader and real content. */
-private val LibraryUiState.isEmptyLibrary: Boolean
-    get() = watchlist.isEmpty() && watched.isEmpty() && rated.isEmpty() &&
-        watchLog.isEmpty() && lists.isEmpty() && folders.isEmpty()
-
-/** The count each section cell shows; the lists cell counts every list, folders excluded. */
-internal fun LibraryUiState.sectionCount(tab: LibraryTab): Int = when (tab) {
-    LibraryTab.WATCHLIST -> stats.watchlist
-    LibraryTab.WATCHED -> stats.watched
-    LibraryTab.RATED -> stats.rated
-    LibraryTab.LOG -> watchLog.size
-    LibraryTab.LISTS -> lists.size
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -260,106 +202,103 @@ private fun LibraryTopBar(
 }
 
 /**
- * The four sections as equal-width cells: icon and count on top, the section name underneath.
+ * The three pinned lists as rows: icon, name, live count and a chevron.
  *
- * Counts replace the old separate counter strip — the number sits on the control that opens the
- * section it counts, which is both denser and less ambiguous.
+ * They read as the first level of the same thing the hub holds — the same names and counts the
+ * old section bar carried, now opening the rich list surface instead of a grid tab.
  */
 @Composable
-private fun LibrarySectionBar(
-    selected: LibraryTab,
-    countOf: (LibraryTab) -> Int,
-    onTabSelect: (LibraryTab) -> Unit,
+private fun PinnedListsSection(
+    stats: LibraryStats,
+    onOpen: (PinnedListKind) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen)
-            .padding(bottom = LibrarySpacing.Item),
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            .padding(horizontal = LibrarySpacing.Screen),
+        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
     ) {
-        LibraryTab.entries.forEach { tab ->
-            SectionCell(
-                tab = tab,
-                selected = selected == tab,
-                count = countOf(tab),
-                onClick = { onTabSelect(tab) },
-                modifier = Modifier.weight(1f),
-            )
-        }
+        PinnedListRow(
+            kind = PinnedListKind.WATCHLIST,
+            nameRes = R.string.library_tab_watchlist,
+            count = stats.watchlist,
+            icon = Icons.Filled.Bookmark,
+            onOpen = onOpen,
+        )
+        PinnedListRow(
+            kind = PinnedListKind.WATCHED,
+            nameRes = R.string.library_tab_watched,
+            count = stats.watched,
+            icon = Icons.Filled.CheckCircle,
+            onOpen = onOpen,
+        )
+        PinnedListRow(
+            kind = PinnedListKind.RATED,
+            nameRes = R.string.library_tab_rated,
+            count = stats.rated,
+            icon = Icons.Filled.Star,
+            onOpen = onOpen,
+        )
     }
 }
 
 @Composable
-private fun SectionCell(
-    tab: LibraryTab,
-    selected: Boolean,
+private fun PinnedListRow(
+    kind: PinnedListKind,
+    nameRes: Int,
     count: Int,
-    onClick: () -> Unit,
+    icon: ImageVector,
+    onOpen: (PinnedListKind) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val name = stringResource(tab.labelRes())
+    val name = stringResource(nameRes)
     val description = stringResource(R.string.library_tab_count_desc, name, count)
     Surface(
-        onClick = onClick,
-        color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        onClick = { onOpen(kind) },
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.large,
-        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.semantics {
-            role = Role.Tab
-            this.selected = selected
-            contentDescription = description
-        },
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = description },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LibrarySpacing.Tight, vertical = LibrarySpacing.Item),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier = Modifier.padding(
+                horizontal = LibrarySpacing.Section,
+                vertical = LibrarySpacing.Item,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = tab.icon(),
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = count.toString(),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
             Text(
-                text = stringResource(tab.shortLabelRes()),
-                style = MaterialTheme.typography.labelSmall,
+                text = name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
-}
-
-private fun LibraryTab.icon(): ImageVector = when (this) {
-    LibraryTab.WATCHLIST -> Icons.Filled.Bookmark
-    LibraryTab.WATCHED -> Icons.Filled.CheckCircle
-    LibraryTab.RATED -> Icons.Filled.Star
-    LibraryTab.LOG -> Icons.Filled.History
-    LibraryTab.LISTS -> Icons.Filled.PlaylistPlay
 }
 
 /**
@@ -455,193 +394,6 @@ private fun LibraryOverflowMenu(
     }
 }
 
-@Suppress("LongParameterList", "LongMethod") // one exhaustive dispatch over the five sections.
-@Composable
-private fun LibraryTabContent(
-    state: LibraryUiState,
-    onKindSelect: (MediaKind?) -> Unit,
-    onFilterSelect: (RatingFilter) -> Unit,
-    onSortSelect: (RatingSort) -> Unit,
-    onMediaSortSelect: (MediaSort) -> Unit,
-    onLogFilterSelect: (WatchLogFilter) -> Unit,
-    onLogDateChange: (WatchLogEntry, Long) -> Unit,
-    onLogRemove: (WatchLogEntry) -> Unit,
-    onClearFilters: () -> Unit,
-    onMediaClick: (MediaSummary) -> Unit,
-    onListClick: (Long) -> Unit,
-    onCreateList: () -> Unit,
-    onCreateSmartList: () -> Unit,
-    onEditList: (Long) -> Unit,
-    onEditSmartList: (Long) -> Unit,
-    onDeleteList: (Long) -> Unit,
-    onCreateFolder: (String, Long?) -> Unit,
-    onRenameFolder: (Long, String) -> Unit,
-    onDeleteFolder: (Long) -> Unit,
-    onMoveList: (Long, Long?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val watchlistState = rememberLazyGridState()
-    val watchedState = rememberLazyGridState()
-    val ratedState = rememberLazyGridState()
-
-    Box(modifier = modifier.fillMaxSize()) {
-        when (state.tab) {
-            LibraryTab.WATCHLIST -> MediaGrid(
-                entries = state.watchlist,
-                kind = state.kind,
-                onKindSelect = onKindSelect,
-                sort = state.sort,
-                onSortSelect = onMediaSortSelect,
-                emptyTitleRes = R.string.library_empty_watchlist_title,
-                emptyDescRes = R.string.library_empty_watchlist_desc,
-                emptyIcon = Icons.Filled.Bookmark,
-                filtered = state.kind != null,
-                onClearFilters = onClearFilters,
-                onMediaClick = onMediaClick,
-                gridState = watchlistState,
-            )
-
-            LibraryTab.WATCHED -> MediaGrid(
-                entries = state.watched,
-                kind = state.kind,
-                onKindSelect = onKindSelect,
-                sort = state.sort,
-                onSortSelect = onMediaSortSelect,
-                emptyTitleRes = R.string.library_empty_watched_title,
-                emptyDescRes = R.string.library_empty_watched_desc,
-                emptyIcon = Icons.Filled.CheckCircle,
-                filtered = state.kind != null,
-                onClearFilters = onClearFilters,
-                onMediaClick = onMediaClick,
-                gridState = watchedState,
-            )
-
-            LibraryTab.RATED -> RatedTab(
-                state = state,
-                onFilterSelect = onFilterSelect,
-                onSortSelect = onSortSelect,
-                onClearFilters = onClearFilters,
-                onMediaClick = onMediaClick,
-                gridState = ratedState,
-            )
-
-            LibraryTab.LOG -> WatchLogTab(
-                entries = state.visibleWatchLog,
-                filter = state.logFilter,
-                onFilterSelect = onLogFilterSelect,
-                onMediaClick = onMediaClick,
-                onDateChange = onLogDateChange,
-                onRemove = onLogRemove,
-            )
-
-            LibraryTab.LISTS -> ListsHubTab(
-                hub = state.hub,
-                onListClick = onListClick,
-                onEditList = onEditList,
-                onDeleteList = onDeleteList,
-                onCreateFolder = onCreateFolder,
-                onRenameFolder = onRenameFolder,
-                onDeleteFolder = onDeleteFolder,
-                onMoveList = onMoveList,
-                onCreateList = onCreateList,
-                onCreateSmartList = onCreateSmartList,
-                onEditSmartList = onEditSmartList,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun LibraryTab.labelRes(): Int = when (this) {
-    LibraryTab.WATCHLIST -> R.string.library_tab_watchlist
-    LibraryTab.WATCHED -> R.string.library_tab_watched
-    LibraryTab.RATED -> R.string.library_tab_rated
-    LibraryTab.LOG -> R.string.library_tab_log
-    LibraryTab.LISTS -> R.string.library_tab_lists
-}
-
-/** The one-word name the section cell has room for; the full name stays in the description. */
-@Composable
-private fun LibraryTab.shortLabelRes(): Int = when (this) {
-    LibraryTab.WATCHLIST -> R.string.library_tab_short_watchlist
-    LibraryTab.WATCHED -> R.string.library_tab_short_watched
-    LibraryTab.RATED -> R.string.library_tab_short_rated
-    LibraryTab.LOG -> R.string.library_tab_short_log
-    LibraryTab.LISTS -> R.string.library_tab_short_lists
-}
-
-@Composable
-private fun RatingFilter.labelRes(): Int = when (this) {
-    RatingFilter.ALL -> R.string.library_filter_all
-    RatingFilter.MOVIE -> R.string.library_kind_movies
-    RatingFilter.SERIES -> R.string.library_kind_series
-}
-
-@Composable
-private fun RatingSort.labelRes(): Int = when (this) {
-    RatingSort.RECENT -> R.string.library_sort_recent
-    RatingSort.HIGHEST -> R.string.library_sort_highest
-    RatingSort.LOWEST -> R.string.library_sort_lowest
-}
-
-@Composable
-private fun MediaSort.labelRes(): Int = when (this) {
-    MediaSort.RECENT -> R.string.library_sort_recent
-    MediaSort.TITLE -> R.string.library_sort_title
-    MediaSort.RATING -> R.string.library_sort_rating
-}
-
-/** One filter chip: its label plus whether it is the active choice. */
-private data class FilterChipSpec(
-    val label: String,
-    val selected: Boolean,
-    val onClick: () -> Unit,
-)
-
-/**
- * The single control row above a grid: the kind chips and the ordering menu.
- *
- * Keeping both on one line is what removed the second segmented row: filtering stays a single tap
- * and the ordering became a compact menu instead of three permanent buttons.
- */
-@Composable
-private fun LibraryFilterBar(
-    chips: List<FilterChipSpec>,
-    sortOptions: List<String>,
-    selectedSort: Int,
-    onSortSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            chips.forEach { chip ->
-                FilterChip(
-                    selected = chip.selected,
-                    onClick = chip.onClick,
-                    label = {
-                        Text(text = chip.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    },
-                )
-            }
-        }
-        SortMenu(
-            options = sortOptions,
-            selectedIndex = selectedSort,
-            onSelect = onSortSelect,
-            contentDescription = stringResource(R.string.library_sort_menu),
-        )
-    }
-}
-
 /**
  * The compact ordering menu: a chip that names the active order and opens the list of orders.
  *
@@ -695,182 +447,6 @@ internal fun SortMenu(
                         onSelect(index)
                     },
                 )
-            }
-        }
-    }
-}
-
-@Suppress("LongParameterList")
-@Composable
-private fun MediaGrid(
-    entries: List<LibraryEntry>,
-    kind: MediaKind?,
-    onKindSelect: (MediaKind?) -> Unit,
-    sort: MediaSort,
-    onSortSelect: (MediaSort) -> Unit,
-    emptyTitleRes: Int,
-    emptyDescRes: Int,
-    emptyIcon: ImageVector,
-    filtered: Boolean,
-    onClearFilters: () -> Unit,
-    onMediaClick: (MediaSummary) -> Unit,
-    gridState: LazyGridState,
-    modifier: Modifier = Modifier,
-) {
-    val sorted = remember(entries, sort) { entries.sortedWith(sort.comparator()) }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = CARD_MIN_WIDTH),
-        state = gridState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = LibrarySpacing.Screen,
-            end = LibrarySpacing.Screen,
-            top = LibrarySpacing.Item,
-            bottom = LibrarySpacing.FabInset,
-        ),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
-    ) {
-        item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
-            LibraryFilterBar(
-                chips = kindChips(kind, onKindSelect),
-                sortOptions = MediaSort.entries.map { stringResource(it.labelRes()) },
-                selectedSort = MediaSort.entries.indexOf(sort),
-                onSortSelect = { index -> onSortSelect(MediaSort.entries[index]) },
-            )
-        }
-        if (sorted.isEmpty()) {
-            item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                MediaGridEmptyState(
-                    filtered = filtered,
-                    emptyTitleRes = emptyTitleRes,
-                    emptyDescRes = emptyDescRes,
-                    emptyIcon = emptyIcon,
-                    onClearFilters = onClearFilters,
-                )
-            }
-        } else {
-            items(sorted, key = { entry -> entry.key }) { entry ->
-                TvLibraryCard(entry = entry, onClick = { onMediaClick(entry.toSummary()) })
-            }
-        }
-    }
-}
-
-/** The watchlist/watched chips: every kind, only movies, only series. */
-@Composable
-private fun kindChips(kind: MediaKind?, onSelect: (MediaKind?) -> Unit): List<FilterChipSpec> = listOf(
-    FilterChipSpec(
-        label = stringResource(R.string.library_kind_all),
-        selected = kind == null,
-        onClick = { onSelect(null) },
-    ),
-    FilterChipSpec(
-        label = stringResource(R.string.library_kind_movies),
-        selected = kind == MediaKind.MOVIE,
-        onClick = { onSelect(MediaKind.MOVIE) },
-    ),
-    FilterChipSpec(
-        label = stringResource(R.string.library_kind_series),
-        selected = kind == MediaKind.SERIES,
-        onClick = { onSelect(MediaKind.SERIES) },
-    ),
-)
-
-/**
- * Why the grid shows nothing.
- *
- * A grid emptied by a filter is not an empty library: the words differ, so the user knows whether
- * to relax the filters or to add something.
- */
-@Composable
-private fun MediaGridEmptyState(
-    filtered: Boolean,
-    emptyTitleRes: Int,
-    emptyDescRes: Int,
-    emptyIcon: ImageVector,
-    onClearFilters: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (filtered) {
-        LibraryEmptyState(
-            title = stringResource(R.string.library_empty_filtered_title),
-            description = stringResource(R.string.library_empty_filtered_desc),
-            actionLabel = stringResource(R.string.library_empty_filtered_action),
-            onAction = onClearFilters,
-            icon = Icons.Filled.Folder,
-            modifier = modifier,
-        )
-    } else {
-        LibraryEmptyState(
-            title = stringResource(emptyTitleRes),
-            description = stringResource(emptyDescRes),
-            icon = emptyIcon,
-            modifier = modifier,
-        )
-    }
-}
-
-@Suppress("LongParameterList")
-@Composable
-private fun RatedTab(
-    state: LibraryUiState,
-    onFilterSelect: (RatingFilter) -> Unit,
-    onSortSelect: (RatingSort) -> Unit,
-    onClearFilters: () -> Unit,
-    onMediaClick: (MediaSummary) -> Unit,
-    gridState: LazyGridState,
-    modifier: Modifier = Modifier,
-) {
-    val rated = remember(state.rated, state.ratingFilter, state.ratingSort) { state.visibleRated }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = CARD_MIN_WIDTH),
-        state = gridState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = LibrarySpacing.Screen,
-            end = LibrarySpacing.Screen,
-            top = LibrarySpacing.Item,
-            bottom = LibrarySpacing.FabInset,
-        ),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
-    ) {
-        item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
-            LibraryFilterBar(
-                chips = RatingFilter.entries.map { filter ->
-                    FilterChipSpec(
-                        label = stringResource(filter.labelRes()),
-                        selected = state.ratingFilter == filter,
-                        onClick = { onFilterSelect(filter) },
-                    )
-                },
-                sortOptions = RatingSort.entries.map { stringResource(it.labelRes()) },
-                selectedSort = RatingSort.entries.indexOf(state.ratingSort),
-                onSortSelect = { index -> onSortSelect(RatingSort.entries[index]) },
-            )
-        }
-        if (rated.isEmpty()) {
-            item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                if (state.filteredRatedEmpty) {
-                    LibraryEmptyState(
-                        title = stringResource(R.string.library_empty_filtered_title),
-                        description = stringResource(R.string.library_empty_filtered_desc),
-                        actionLabel = stringResource(R.string.library_empty_filtered_action),
-                        onAction = onClearFilters,
-                        icon = Icons.Filled.Star,
-                    )
-                } else {
-                    LibraryEmptyState(
-                        title = stringResource(R.string.library_empty_rated_title),
-                        description = stringResource(R.string.library_empty_rated_desc),
-                        icon = Icons.Filled.Star,
-                    )
-                }
-            }
-        } else {
-            items(rated, key = { entry -> entry.key }) { entry ->
-                TvLibraryCard(entry = entry, onClick = { onMediaClick(entry.toSummary()) })
             }
         }
     }
@@ -1031,6 +607,3 @@ internal fun DeleteListDialog(
         },
     )
 }
-
-/** 2:3 posters stay legible at 3 columns on a 393dp phone and at 6+ on a tablet. */
-private val CARD_MIN_WIDTH = 104.dp

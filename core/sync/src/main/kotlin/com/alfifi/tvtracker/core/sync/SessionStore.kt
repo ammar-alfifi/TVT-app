@@ -70,15 +70,15 @@ class SessionStore @Inject constructor(
     }
 
     /**
-     * The keys of the last restored document that the app does not model. A later upload merges
-     * them back, so restoring on the phone can never silently delete a web setting.
+     * The document the last restore applied. The upload path carries over the fields the app cannot
+     * model (web-only list flags, custom posters, notification scan progress) before replacing it.
      */
-    override suspend fun savePendingPayload(rawJson: String?) {
+    override suspend fun savePendingPayload(documentJson: String?) {
         context.cloudSessionStore.edit { preferences ->
-            if (rawJson == null) {
+            if (documentJson == null) {
                 preferences.remove(PENDING_RAW)
             } else {
-                preferences[PENDING_RAW] = rawJson
+                preferences[PENDING_RAW] = documentJson
             }
         }
     }

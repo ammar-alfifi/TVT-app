@@ -96,6 +96,18 @@ class CustomListDetailViewModelTest {
     }
 
     @Test
+    fun `a like toggle keeps the imported reviewed flag`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(customList(id = LIST_ID, name = "A", itemCount = 1))
+        val item = libraryItem(1, position = 0).copy(reviewed = true, review = null)
+        repository.listItems.value = mapOf(LIST_ID to listOf(item))
+        val model = viewModel()
+
+        model.onToggleLike(item)
+
+        assertThat(repository.lastReviewed).isTrue()
+    }
+
+    @Test
     fun `a season row paints the series backdrop from the cached show`() = runTest(testDispatcher) {
         repository.lists.value = listOf(customList(id = LIST_ID, name = "A", itemCount = 1))
         repository.listItems.value = mapOf(
@@ -485,6 +497,8 @@ private class FakeDetailsRepository : DetailsRepository {
 
     override suspend fun setRating(media: MediaSummary, rating: Double?) = error("unused")
 
+    override suspend fun setReview(media: MediaSummary, review: String?) = error("unused")
+
     override suspend fun rememberTitle(media: MediaSummary) = Unit
 
     override fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>> = flowOf(emptyList())
@@ -501,7 +515,7 @@ private class FakeDetailsRepository : DetailsRepository {
         watchedAt: Long?,
     ) = error("unused")
 
-    override suspend fun setEpisodeRating(
+    override suspend fun setEpisodeFeedback(
         showId: Long,
         mediaType: String,
         seasonNumber: Int,
@@ -509,6 +523,8 @@ private class FakeDetailsRepository : DetailsRepository {
         episodeId: Long,
         title: String?,
         rating: Double?,
+        isLiked: Boolean,
+        review: String?,
     ) = error("unused")
 
     override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> = flowOf(false)

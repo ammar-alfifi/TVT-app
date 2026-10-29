@@ -19,4 +19,10 @@ interface CustomPosterRepository {
 
     /** Removes the override and returns the value it replaced. */
     suspend fun clearPoster(mediaType: String, mediaId: Long): String?
+
+    /**
+     * The overrides in a web upload's shape. Local `file://` artwork becomes a `data:` URI; a
+     * cleared key is returned as an empty string so the web can drop its stored poster too.
+     */
+    suspend fun cloudSources(): Map<String, String>
 }

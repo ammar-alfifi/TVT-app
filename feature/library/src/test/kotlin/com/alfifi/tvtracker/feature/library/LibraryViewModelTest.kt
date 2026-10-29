@@ -2,8 +2,6 @@ package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
-import com.alfifi.tvtracker.core.domain.model.MediaKind
-import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,85 +38,21 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun `streams the watchlist and watched rows`() = runTest(testDispatcher) {
-        repository.watchlist.value = listOf(libraryEntry(mediaId = 1, isInWatchlist = true))
-        repository.watched.value = listOf(libraryEntry(mediaId = 2, isWatched = true))
+    fun `the pinned rows read their counts from the same live stats`() = runTest(testDispatcher) {
+        repository.stats.value = LibraryStats(rated = 3, watched = 2, watchlist = 1)
 
         val state = viewModel().uiState.value
 
-        assertThat(state.watchlist.map { it.mediaId }).containsExactly(1L)
-        assertThat(state.watched.map { it.mediaId }).containsExactly(2L)
+        assertThat(state.pinnedCount(PinnedListKind.WATCHLIST)).isEqualTo(1)
+        assertThat(state.pinnedCount(PinnedListKind.WATCHED)).isEqualTo(2)
+        assertThat(state.pinnedCount(PinnedListKind.RATED)).isEqualTo(3)
     }
 
     @Test
-    fun `all kinds are selected by default so counters and lists show the same scope`() =
-        runTest(testDispatcher) {
-            val viewModel = viewModel()
+    fun `an empty library is only empty when every stream is empty`() = runTest(testDispatcher) {
+        repository.stats.value = LibraryStats(watchlist = 1)
 
-            assertThat(viewModel.uiState.value.kind).isNull()
-            assertThat(repository.requestedKinds).contains(null)
-            assertThat(repository.requestedStatKinds).contains(null)
-        }
-
-    @Test
-    fun `switching the kind re-subscribes the watchlist stream`() = runTest(testDispatcher) {
-        val viewModel = viewModel()
-
-        viewModel.onKindSelect(MediaKind.SERIES)
-
-        assertThat(viewModel.uiState.value.kind).isEqualTo(MediaKind.SERIES)
-        assertThat(repository.requestedKinds).containsAtLeast(null, "tv")
-    }
-
-    @Test
-    fun `the counters always follow the active kind filter`() = runTest(testDispatcher) {
-        val viewModel = viewModel()
-
-        viewModel.onKindSelect(MediaKind.SERIES)
-        viewModel.onKindSelect(MediaKind.MOVIE)
-        viewModel.onKindSelect(null)
-
-        assertThat(repository.requestedStatKinds).containsAtLeast("tv", "movie", null).inOrder()
-    }
-
-    @Test
-    fun `tab filter and sort selections update the state`() = runTest(testDispatcher) {
-        val viewModel = viewModel()
-
-        viewModel.onTabSelect(LibraryTab.RATED)
-        viewModel.onRatingFilterSelect(RatingFilter.SERIES)
-        viewModel.onRatingSortSelect(RatingSort.HIGHEST)
-
-        assertThat(viewModel.uiState.value.tab).isEqualTo(LibraryTab.RATED)
-        assertThat(viewModel.uiState.value.ratingFilter).isEqualTo(RatingFilter.SERIES)
-        assertThat(viewModel.uiState.value.ratingSort).isEqualTo(RatingSort.HIGHEST)
-    }
-
-    @Test
-    fun `visible rated applies the kind filter and the rating sort`() {
-        val state = LibraryUiState(
-            ratingFilter = RatingFilter.MOVIE,
-            ratingSort = RatingSort.HIGHEST,
-            rated = listOf(
-                libraryEntry(mediaId = 1, userRating = 3.0),
-                libraryEntry(mediaId = 2, mediaType = "tv", userRating = 5.0),
-                libraryEntry(mediaId = 3, userRating = 4.5),
-            ),
-        )
-
-        assertThat(state.visibleRated.map { it.mediaId }).containsExactly(3L, 1L).inOrder()
-    }
-
-    @Test
-    fun `visible rated sorts by recency by default`() {
-        val state = LibraryUiState(
-            rated = listOf(
-                libraryEntry(mediaId = 1, userRating = 5.0, updatedAt = 10L),
-                libraryEntry(mediaId = 2, userRating = 1.0, updatedAt = 30L),
-            ),
-        )
-
-        assertThat(state.visibleRated.map { it.mediaId }).containsExactly(2L, 1L).inOrder()
+        assertThat(viewModel().uiState.value.isEmptyLibrary).isFalse()
     }
 
     @Test
@@ -182,66 +116,6 @@ class LibraryViewModelTest {
 
         assertThat(viewModel.uiState.value.continueWatchingCollapsed).isFalse()
         assertThat(preferences.collapseWrites).containsExactly(false)
-    }
-
-    @Test
-    fun `streams the watch log and applies its kind filter`() = runTest(testDispatcher) {
-        repository.watchLog.value = listOf(
-            WatchLogEntry(
-                mediaId = 1,
-                mediaType = "movie",
-                title = "Movie",
-                posterPath = null,
-                watchedAt = 100L,
-            ),
-            WatchLogEntry(
-                mediaId = 2,
-                mediaType = "tv",
-                title = "Series",
-                posterPath = null,
-                watchedAt = 200L,
-            ),
-            WatchLogEntry(
-                mediaId = 2,
-                mediaType = "tv",
-                title = "Series",
-                posterPath = null,
-                season = 1,
-                episode = 2,
-                episodeTitle = "Episode",
-                watchedAt = 300L,
-            ),
-        )
-        val viewModel = viewModel()
-
-        assertThat(viewModel.uiState.value.visibleWatchLog).hasSize(3)
-
-        viewModel.onLogFilterSelect(WatchLogFilter.MOVIES)
-        assertThat(viewModel.uiState.value.visibleWatchLog.single().mediaType).isEqualTo("movie")
-
-        viewModel.onLogFilterSelect(WatchLogFilter.SERIES)
-        assertThat(viewModel.uiState.value.visibleWatchLog.single().watchedAt).isEqualTo(200L)
-
-        viewModel.onLogFilterSelect(WatchLogFilter.EPISODES)
-        assertThat(viewModel.uiState.value.visibleWatchLog.single().isEpisode).isTrue()
-    }
-
-    @Test
-    fun `log date and removal delegate to the repository`() = runTest(testDispatcher) {
-        val entry = WatchLogEntry(
-            mediaId = 7,
-            mediaType = "movie",
-            title = "Title",
-            posterPath = null,
-            watchedAt = 100L,
-        )
-        val viewModel = viewModel()
-
-        viewModel.onLogDateChange(entry, 500L)
-        viewModel.onLogRemove(entry)
-
-        assertThat(repository.logDates).containsExactly(entry to 500L)
-        assertThat(repository.logRemovals).containsExactly(entry)
     }
 
     @Test

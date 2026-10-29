@@ -2,17 +2,13 @@
 <resources>
     <!-- Screen -->
     <string name="explore_title">Explore</string>
-    <string name="explore_hero_kicker">Most popular this week</string>
+    <string name="explore_hero_kicker">Trending this week</string>
     <string name="explore_filter_title">Explore options</string>
-    <string name="explore_kind_label">Content type</string>
+    <string name="explore_kind_label">Type</string>
     <string name="explore_movies">Movies</string>
     <string name="explore_series">Series</string>
 
-    <!-- Sections -->
-    <string name="explore_section_trending">Trending now</string>
-    <string name="explore_section_new_releases">New releases</string>
-    <string name="explore_section_anticipated">Most anticipated</string>
-    <string name="explore_section_popular">Most popular</string>
+    <!-- Sections: most section titles are shared with core/ui -->
     <string name="explore_section_empty">Nothing in this section</string>
 
     <!-- Actions -->
@@ -22,5 +18,6 @@
     <string name="explore_expand_section">Expand section</string>
 
     <!-- States -->
-    <string name="explore_error">Could not load the explore feed. Check your connection.</string>
+    <string name="explore_error">Could not load Explore. Check your connection.</string>
+    <string name="explore_section_popular">Most popular</string>
 </resources>

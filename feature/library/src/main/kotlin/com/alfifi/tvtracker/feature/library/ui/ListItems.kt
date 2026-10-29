@@ -2,13 +2,17 @@
 
 package com.alfifi.tvtracker.feature.library.ui
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -37,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +55,7 @@ import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.feature.library.R
 import java.util.Locale
+import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /** The key of the header row, so the lazy lists keep it across recompositions. */
 internal const val HEADER_KEY = "list-detail-header"
@@ -72,6 +78,16 @@ internal data class ListModes(
      * no menu, no removal, no drag and no selection. The rows stay tappable.
      */
     val readOnly: Boolean = false,
+    /**
+     * A pinned list's rows are the user's global media row: it has no per-list artwork, so the
+     * menu never offers images or a cover. Ratings, likes and removal stay.
+     */
+    val flagBacked: Boolean = false,
+    /**
+     * The wording above the row's date («أضيف في …», «شوهد في …», «قيّم في …»), or null when the
+     * screen has no meaningful date to show. The screen owns the wording; the row owns the format.
+     */
+    @StringRes val dateLabelRes: Int? = null,
 )
 
 /**
@@ -102,9 +118,9 @@ internal class ItemActions(
     val onRate: () -> Unit,
     val onLike: () -> Unit,
     val onRemove: () -> Unit,
-    val onEditImages: () -> Unit,
+    val onEditImages: (() -> Unit)?,
     val onToggleSelection: () -> Unit,
-    val onToggleCover: () -> Unit,
+    val onToggleCover: (() -> Unit)?,
     val isCover: Boolean,
     /** Null for a plain list: hiding is a smart list's own answer to an unwanted work. */
     val onHide: (() -> Unit)? = null,
@@ -139,9 +155,9 @@ internal fun itemActions(
         onRate = { callbacks.onRate(item) },
         onLike = { callbacks.onLike(item) },
         onRemove = { callbacks.onRemove(item) },
-        onEditImages = { callbacks.onEditImages(item) },
+        onEditImages = if (modes.flagBacked) null else ({ callbacks.onEditImages(item) }),
         onToggleSelection = { callbacks.onToggleSelection(item) },
-        onToggleCover = { callbacks.onToggleCover(item) },
+        onToggleCover = if (modes.flagBacked) null else ({ callbacks.onToggleCover(item) }),
         isCover = modes.coverKey == item.key,
         onHide = if (modes.readOnly) {
             val hide: () -> Unit = { callbacks.onHide(item) }
@@ -416,7 +432,8 @@ private fun MenuLikeItem(item: ListItem, onLike: () -> Unit, onDismiss: () -> Un
 }
 
 /**
- * The user's own stars, heart and review as a quiet inline line.
+ * The score stack: the IMDb score takes its own line, and the user's own marks (the heart and the
+ * five stars) sit on the line under it, with the review beneath them.
  *
  * [showRating] is the list's «تقييمي» switch. The review is not behind a switch — it is the one
  * detail the user wrote, so the row always shows it, with the heart that explains it.
@@ -437,7 +454,7 @@ internal fun PersonalRatingLine(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
         modifier = modifier
             .fillMaxWidth()
             .then(
@@ -448,29 +465,19 @@ internal fun PersonalRatingLine(
                 },
             ),
     ) {
-        if (public != null || item.isLiked || rating != null) {
+        if (public != null) PublicScore(public)
+        if (item.isLiked || rating != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
             ) {
-                if (public != null) PublicScore(public)
                 if (item.isLiked) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Favorite,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.library_meta_liked_desc),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = stringResource(R.string.library_meta_liked_desc),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(14.dp),
+                    )
                 }
                 if (rating != null) PersonalStars(rating)
             }
@@ -485,21 +492,25 @@ internal fun PersonalRatingLine(
     }
 }
 
-/** The item's public score: one decimal and a filled star, beside the user's own stars. */
+/**
+ * The item's public score, labelled by the IMDb wordmark rather than a star: the star already means
+ * the user's own five-star rating on the same line, so the score needed a mark of its own.
+ */
 @Composable
 private fun PublicScore(rating: Double) {
     val text = oneDecimal(rating)
     val description = stringResource(R.string.library_row_rating_desc, text)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.semantics { contentDescription = description },
     ) {
-        Icon(
-            imageVector = Icons.Filled.Star,
+        Image(
+            painter = painterResource(CoreUiR.drawable.ic_imdb),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier
+                .height(11.dp)
+                .aspectRatio(IMDB_LOGO_RATIO),
         )
         Text(
             text = text,
@@ -519,6 +530,8 @@ private fun PersonalStars(rating: Double) {
         modifier = Modifier.clearAndSetSemantics { },
     )
 }
+
+private const val IMDB_LOGO_RATIO = 575f / 289.83f
 
 internal fun oneDecimal(value: Double): String = String.format(Locale.US, "%.1f", value)
 

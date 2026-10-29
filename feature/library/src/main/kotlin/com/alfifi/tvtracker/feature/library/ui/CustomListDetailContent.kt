@@ -70,6 +70,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemType
@@ -1236,7 +1237,7 @@ private fun ListSortMode.labelRes(): Int = when (this) {
  */
 private fun formatDate(timestamp: Long): String? {
     if (timestamp <= 0L) return null
-    val format = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault())
+    val format = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault().withWesternDigits())
     return format.format(Date(timestamp))
 }
 

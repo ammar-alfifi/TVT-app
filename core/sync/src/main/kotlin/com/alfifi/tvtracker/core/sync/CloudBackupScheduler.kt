@@ -5,12 +5,14 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.alfifi.tvtracker.core.database.TvDatabase
+import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -29,6 +31,7 @@ class CloudBackupScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: TvDatabase,
     private val sessions: SessionStorage,
+    private val customPosters: CustomPosterRepository,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -44,6 +47,14 @@ class CloudBackupScheduler @Inject constructor(
                 .map { }
                 .debounce(BackupTriggerPolicy.DEBOUNCE_MILLIS)
                 .collect { _ -> if (BackupTriggerPolicy.shouldEnqueue(sessions.current() != null)) enqueue() }
+        }
+        // Poster overrides live in DataStore, not in the watched tables. Their emissions are the
+        // only signal that a title's artwork changed and the cloud document needs a new upload.
+        scope.launch {
+            customPosters.overrides
+                .drop(1)
+                .debounce(BackupTriggerPolicy.DEBOUNCE_MILLIS)
+                .collect { if (BackupTriggerPolicy.shouldEnqueue(sessions.current() != null)) enqueue() }
         }
         // A first upload after sign-in, without waiting for a write to happen.
         scope.launch { sessions.session.first()?.let { enqueue() } }

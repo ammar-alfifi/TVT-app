@@ -18,6 +18,10 @@ data class LibraryEntry(
     val isWatched: Boolean,
     val watchedAt: Long?,
     val updatedAt: Long,
+    /** When the title joined the library — the «قائمة المشاهدة» row dates itself by it. */
+    val createdAt: Long = 0,
+    /** When the public rating was last written — the «تقييماتي» row dates itself by it. */
+    val ratedAt: Long? = null,
     /** IMDb rating snapshot (see MODIFICATIONS §1). */
     val imdbRating: Double? = null,
     val ratingSource: RatingSource? = null,
@@ -180,7 +184,7 @@ data class CustomList(
  * had — including the two flags the web's own editor does not expose (`still`, `adult`).
  *
  * Note the two rating flags, which the web keeps apart: [RATING] is the public score
- * (IMDb/TMDB, «التقييم العام»), while [PERSONAL_RATING] is the user's own chip («تقييمي») — the one
+ * (IMDb/TMDB, «التقييم العام»), while [PERSONAL_RATING] is the user's own chip («تقييمك») — the one
  * the app's rows have always shown.
  */
 enum class ListField(val raw: String, val webFlag: Boolean) {

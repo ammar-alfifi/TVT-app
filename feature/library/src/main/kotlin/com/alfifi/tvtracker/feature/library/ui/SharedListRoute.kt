@@ -30,8 +30,8 @@ import com.alfifi.tvtracker.feature.library.ImportWebListViewModel
 import com.alfifi.tvtracker.feature.library.R
 
 /**
- * The destination of `tvt://list?data=…` — a list someone shared from the web, opened straight in
- * the app.
+ * The destination of `https://shownow.pages.dev/list?data=…` — a list someone shared, opened
+ * straight in the app.
  *
  * It always shows the preview first and never imports on its own: the link is untrusted input, and
  * the user should see exactly what will be added before it lands in their library. A bad link gets

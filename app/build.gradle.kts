@@ -136,6 +136,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.coil.compose)
+    implementation(libs.kmpalette.theme.core)
 
     implementation(libs.retrofit)
     implementation(libs.okhttp.logging.interceptor)

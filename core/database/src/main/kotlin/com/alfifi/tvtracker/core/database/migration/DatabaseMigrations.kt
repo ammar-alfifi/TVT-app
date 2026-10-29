@@ -494,3 +494,54 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
         db.execSQL("ALTER TABLE `custom_list_items` ADD COLUMN `titleLang` TEXT")
     }
 }
+
+/**
+ * Version 20 → 21 forgets the rating dates previous imports fabricated.
+ *
+ * The web backup has no rating timestamp; the old importer stamped every imported rating with the
+ * import time, which put an entire web history into «هذا الشهر». Imported rows carry the same
+ * value in `createdAt` and `ratedAt` (both that stamp), while a rating made inside the app writes
+ * a later `ratedAt`, so only the fabricated dates are cleared. All-time counts are untouched.
+ */
+val MIGRATION_20_21 = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "UPDATE `user_media` SET `ratedAt` = NULL " +
+                "WHERE `ratedAt` IS NOT NULL AND `ratedAt` = `createdAt`",
+        )
+    }
+}
+
+/**
+ * Version 21 → 22 gives an episode the whole personal record, not just its rating.
+ *
+ * The web already stored `liked`/`review` in the episode's `personalRating_*` record; the app kept
+ * only the rating, so the episode sheet could not mirror the list item sheet. The table is rebuilt
+ * (create → copy → drop → rename) so the new `NOT NULL` column carries no SQL default and
+ * Room's generated schema validates byte for byte. Existing rows keep every value and start with
+ * `isLiked = 0`; the indices are recreated with their canonical names.
+ */
+val MIGRATION_21_22 = object : Migration(21, 22) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `episodes_new` (`episodeId` INTEGER NOT NULL, " +
+                "`showId` INTEGER NOT NULL, `mediaType` TEXT NOT NULL, `season` INTEGER NOT NULL, " +
+                "`episode` INTEGER NOT NULL, `title` TEXT, `isWatched` INTEGER NOT NULL, " +
+                "`watchedAt` INTEGER, `userRating` REAL, `isLiked` INTEGER NOT NULL, " +
+                "`review` TEXT, `seasonTotal` INTEGER, " +
+                "PRIMARY KEY(`episodeId`, `showId`, `mediaType`))",
+        )
+        db.execSQL(
+            "INSERT INTO `episodes_new` (`episodeId`, `showId`, `mediaType`, `season`, `episode`, " +
+                "`title`, `isWatched`, `watchedAt`, `userRating`, `isLiked`, `review`, `seasonTotal`) " +
+                "SELECT `episodeId`, `showId`, `mediaType`, `season`, `episode`, `title`, " +
+                "`isWatched`, `watchedAt`, `userRating`, 0, NULL, `seasonTotal` FROM `episodes`",
+        )
+        db.execSQL("DROP TABLE `episodes`")
+        db.execSQL("ALTER TABLE `episodes_new` RENAME TO `episodes`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_episodes_watchedAt` ON `episodes` (`watchedAt`)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_episodes_showId` ON `episodes` (`showId`)")
+    }
+}

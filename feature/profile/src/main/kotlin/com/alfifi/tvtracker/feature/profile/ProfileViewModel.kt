@@ -47,10 +47,10 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun onSaveProfile(name: String, imageUrl: String, coverUrl: String) {
-        viewModelScope.launch { profiles.updateProfile(name, imageUrl, coverUrl) }
+    fun onSaveProfile(imageUrl: String) {
+        viewModelScope.launch { profiles.updateProfile(imageUrl) }
     }
 
-    /** Builds the self-contained share link for the current snapshot. */
-    suspend fun shareLink(): String = profiles.shareLink()
+    /** Builds the self-contained share link for the current account name. */
+    suspend fun shareLink(): String = profiles.shareLink(uiState.value.displayName)
 }

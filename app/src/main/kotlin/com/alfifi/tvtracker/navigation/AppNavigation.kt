@@ -41,11 +41,12 @@ import com.alfifi.tvtracker.feature.browse.ui.BrowseRoute
 import com.alfifi.tvtracker.feature.browse.ui.person.PersonRoute
 import com.alfifi.tvtracker.feature.details.ui.DetailsRoute
 import com.alfifi.tvtracker.feature.explore.ui.ExploreRoute
-import com.alfifi.tvtracker.feature.library.LibraryTab
+import com.alfifi.tvtracker.feature.library.PinnedListKind
 import com.alfifi.tvtracker.feature.library.ui.AddToListSheet
 import com.alfifi.tvtracker.feature.library.ui.CustomListDetailRoute
 import com.alfifi.tvtracker.feature.library.ui.LibraryRoute
 import com.alfifi.tvtracker.feature.library.ui.ListEditorRoute
+import com.alfifi.tvtracker.feature.library.ui.PinnedListDetailRoute
 import com.alfifi.tvtracker.feature.library.ui.SharedListRoute
 import com.alfifi.tvtracker.feature.library.ui.SmartListEditorRoute
 import com.alfifi.tvtracker.feature.notifications.ui.NotificationsRoute
@@ -54,6 +55,7 @@ import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ui.BadgesRoute
 import com.alfifi.tvtracker.feature.profile.ui.ProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.SharedProfileRoute
+import com.alfifi.tvtracker.feature.profile.ui.WatchLogRoute
 import com.alfifi.tvtracker.feature.settings.SettingsRoute
 import com.alfifi.tvtracker.feature.profile.R as ProfileR
 
@@ -151,6 +153,8 @@ private class NavActions(
     val openSettings: () -> Unit,
     val openNotifications: () -> Unit,
     val openLibrary: (ProfileLibrarySection) -> Unit,
+    val openPinnedList: (PinnedListKind) -> Unit,
+    val openWatchLog: () -> Unit,
     val openGrid: (ExploreSectionType?, MediaKind, Boolean) -> Unit,
     val onBack: () -> Unit,
 )
@@ -168,9 +172,9 @@ private fun rememberNavActions(backStack: NavBackStack<NavKey>): NavActions = re
         openCloud = { backStack.add(CloudAccount) },
         openSettings = { backStack.add(Settings) },
         openNotifications = { backStack.switchToRoot(Notifications) },
-        openLibrary = { section ->
-            backStack.switchToRoot(Library(tab = section.toLibraryTab().name))
-        },
+        openLibrary = { section -> backStack.add(PinnedList(section.toPinnedList().key)) },
+        openPinnedList = { kind -> backStack.add(PinnedList(kind.key)) },
+        openWatchLog = { backStack.add(WatchLog) },
         openGrid = { section, kind, openSearch ->
             backStack.add(BrowseGrid(section = section, kind = kind, openSearch = openSearch))
         },
@@ -226,15 +230,15 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
             onSearchClick = { kind -> actions.openGrid(null, kind, true) },
         )
     }
-    entry<Library> { key ->
+    entry<Library> {
         LibraryRoute(
-            initialTab = key.tab?.toLibraryTab(),
             onMediaClick = actions.openMedia,
             onListClick = actions.openList,
             onCreateList = { actions.openListEditor(null) },
             onCreateSmartList = { actions.openSmartListEditor(null) },
             onEditList = actions.openListEditor,
             onEditSmartList = actions.openSmartListEditor,
+            onPinnedListClick = actions.openPinnedList,
         )
     }
     entry<Profile> {
@@ -242,6 +246,7 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
             onMediaClick = actions.openMedia,
             onBadges = actions.openBadges,
             onOpenLibrary = actions.openLibrary,
+            onOpenWatchLog = actions.openWatchLog,
             onOpenCloud = actions.openCloud,
             onOpenSettings = actions.openSettings,
         )
@@ -296,6 +301,7 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
             onMediaClick = actions.openMedia,
         )
     }
+    pinnedEntries(actions)
     entry<Details> { key ->
         DetailsRoute(
             mediaType = key.mediaType,
@@ -308,6 +314,23 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
         )
     }
     accountEntries(actions)
+}
+
+/** The pinned lists and the watch log: the two destinations that moved out of the library tabs. */
+private fun EntryProviderScope<NavKey>.pinnedEntries(actions: NavActions) {
+    entry<PinnedList> { key ->
+        PinnedListDetailRoute(
+            kind = PinnedListKind.fromKey(key.kind) ?: PinnedListKind.WATCHLIST,
+            onBack = actions.onBack,
+            onMediaClick = actions.openMedia,
+        )
+    }
+    entry<WatchLog> {
+        WatchLogRoute(
+            onBack = actions.onBack,
+            onMediaClick = actions.openMedia,
+        )
+    }
 }
 
 /** The account and settings destinations, kept together because they are one journey. */
@@ -349,15 +372,11 @@ private fun MutableList<NavKey>.switchToRoot(key: NavKey) {
     if (lastOrNull() != key) add(key)
 }
 
-private fun ProfileLibrarySection.toLibraryTab(): LibraryTab = when (this) {
-    ProfileLibrarySection.WATCHLIST -> LibraryTab.WATCHLIST
-    ProfileLibrarySection.WATCHED -> LibraryTab.WATCHED
-    ProfileLibrarySection.RATED -> LibraryTab.RATED
-    ProfileLibrarySection.LOG -> LibraryTab.LOG
+private fun ProfileLibrarySection.toPinnedList(): PinnedListKind = when (this) {
+    ProfileLibrarySection.WATCHLIST -> PinnedListKind.WATCHLIST
+    ProfileLibrarySection.WATCHED -> PinnedListKind.WATCHED
+    ProfileLibrarySection.RATED -> PinnedListKind.RATED
 }
-
-private fun String.toLibraryTab(): LibraryTab? =
-    LibraryTab.entries.firstOrNull { it.name == this }
 
 private fun startKeys(deepLinkUri: String?): Array<NavKey> {
     val target = deepLinkTarget(deepLinkUri) ?: return arrayOf(Home)

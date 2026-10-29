@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.profile
 
+import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.UserProfile
@@ -26,18 +27,29 @@ class ProfileViewModelTest {
 
     @Test
     fun `loads the header, counters, badges and dashboard`() = runTest(testDispatcher) {
-        profiles.profile.value = UserProfile(name = "أمّار", imageUrl = "https://i")
+        profiles.profile.value = UserProfile(imageUrl = "https://i")
         profiles.stats.value = ProfileStats(watched = 5, rated = 3, badges = 2)
         profiles.badges.value = listOf(unlockedBadge("watch_first_movie"))
         profiles.dashboard.value = ProfileDashboard(watchMinutes = 150)
 
         val state = viewModel().uiState.value
 
-        assertThat(state.profile.name).isEqualTo("أمّار")
+        assertThat(state.profile.imageUrl).isEqualTo("https://i")
+        assertThat(state.displayName).isEqualTo("زائر")
         assertThat(state.stats.watched).isEqualTo(5)
         assertThat(state.unlockedIds).containsExactly("watch_first_movie")
         assertThat(state.dashboard.watchHours).isEqualTo(2.5)
         assertThat(state.dashboardLoaded).isTrue()
+    }
+
+    @Test
+    fun `the display name follows the cloud session`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        assertThat(viewModel.uiState.value.displayName).isEqualTo("زائر")
+
+        accounts.session.value = CloudSession(username = "أمّار", passwordHash = "hash", syncCode = 1L)
+
+        assertThat(viewModel.uiState.value.displayName).isEqualTo("أمّار")
     }
 
     @Test
@@ -73,15 +85,18 @@ class ProfileViewModelTest {
     fun `saving the profile delegates to the repository`() = runTest(testDispatcher) {
         val viewModel = viewModel()
 
-        viewModel.onSaveProfile(name = "B", imageUrl = "https://i", coverUrl = "")
+        viewModel.onSaveProfile(imageUrl = "https://i")
 
-        assertThat(profiles.saved).containsExactly(Triple("B", "https://i", ""))
+        assertThat(profiles.saved).containsExactly("https://i")
     }
 
     @Test
-    fun `shareLink delegates to the repository`() = runTest(testDispatcher) {
-        profiles.link = "tvt://profile?data=xyz"
+    fun `shareLink delegates with the account name`() = runTest(testDispatcher) {
+        profiles.link = "https://shownow.pages.dev/profile?data=xyz"
+        accounts.session.value = CloudSession(username = "أمّار", passwordHash = "hash", syncCode = 1L)
+        val viewModel = viewModel()
 
-        assertThat(viewModel().shareLink()).isEqualTo("tvt://profile?data=xyz")
+        assertThat(viewModel.shareLink()).isEqualTo("https://shownow.pages.dev/profile?data=xyz")
+        assertThat(profiles.sharedName).isEqualTo("أمّار")
     }
 }

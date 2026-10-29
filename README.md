@@ -24,7 +24,7 @@ core/
 feature/
   browse/            ← استكشف
   details/           ← التفاصيل
-  library/           ← مكتبتي: watchlist/watched/ratings + القوائم المخصّصة
+  library/           ← مكتبتي: متابعة المشاهدة + القوائم المثبّتة (المشاهدة/تمت المشاهدة/التقييمات) والقوائم المخصّصة
   notifications/     ← الإشعارات
   profile/           ← حسابي والشارات
   explore/           ← شاشة الاستكشاف (Monitored)

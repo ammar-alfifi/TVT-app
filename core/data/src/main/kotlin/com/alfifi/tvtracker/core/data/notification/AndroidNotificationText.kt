@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.data.notification
 
 import android.content.Context
 import com.alfifi.tvtracker.core.data.R
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.notification.NotificationKind
 import com.alfifi.tvtracker.core.domain.notification.NotificationText
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -23,7 +24,7 @@ class AndroidNotificationText @Inject constructor(
 
     private val zone: ZoneId = ZoneId.systemDefault()
     private val dateFormatter: DateTimeFormatter = DateTimeFormatter
-        .ofPattern("EEEE d MMMM h:mm a", Locale.getDefault())
+        .ofPattern("EEEE d MMMM h:mm a", Locale.getDefault().withWesternDigits())
         .withZone(zone)
 
     override fun title(kind: NotificationKind): String = context.getString(
@@ -94,6 +95,7 @@ class AndroidNotificationText @Inject constructor(
     private fun formatAirTime(epochMillis: Long): String =
         dateFormatter.format(Instant.ofEpochMilli(epochMillis))
 
-    /** Compact `S2E4`, the form the app uses everywhere in episode copy. */
-    fun episodeLabel(season: Int, episode: Int): String = "S${season}E$episode"
+    /** Compact `م2 ح4` in Arabic, `S2E4` in English. */
+    private fun episodeLabel(season: Int, episode: Int): String =
+        context.getString(R.string.notif_episode_code, season, episode)
 }

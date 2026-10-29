@@ -51,10 +51,10 @@ import com.alfifi.tvtracker.core.domain.model.WebImportReport
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.feature.library.ImportWebListViewModel
 import com.alfifi.tvtracker.feature.library.R
-import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 /**
  * "استيراد من الويب": the bridge a web user walks across.
@@ -413,7 +413,10 @@ internal fun ImportPreview(
             )
         }
         Text(
-            text = stringResource(R.string.library_import_names, preview.listNames.joinToString("، ")),
+            text = stringResource(
+                R.string.library_import_names,
+                preview.listNames.joinToString(stringResource(R.string.library_list_separator)),
+            ),
             style = MaterialTheme.typography.bodySmall,
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
@@ -554,7 +557,7 @@ internal fun ImportReport(report: WebImportReport) {
                 ) {
                     report.warnings.forEach { warning ->
                         Text(
-                            text = "• $warning",
+                            text = stringResource(R.string.library_import_note_line, warning),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

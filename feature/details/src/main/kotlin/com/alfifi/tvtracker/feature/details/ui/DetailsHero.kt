@@ -68,6 +68,7 @@ import com.alfifi.tvtracker.core.domain.model.AgeRating
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.ui.component.PosterWithFallback
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
@@ -294,7 +295,7 @@ private fun HeadlinePeople(
         people.forEachIndexed { index, person ->
             if (index > 0) {
                 Text(
-                    text = "،",
+                    text = stringResource(R.string.details_list_separator),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -347,8 +348,9 @@ private fun MetadataLine(
                     )
                 }
             }
-            details.genres.takeIf { it.isNotEmpty() }?.let {
-                add(it.joinToString("، ") { genre -> genre.name })
+            details.genres.takeIf { it.isNotEmpty() }?.let { genres ->
+                val names = genres.map { genre -> genreLabel(genre.id, genre.name) }
+                add(names.joinToString(stringResource(R.string.details_list_separator)))
             }
         }
         items.forEachIndexed { index, text ->
@@ -400,7 +402,7 @@ private fun AgeRatingText(rating: AgeRating) {
         },
     ) {
         Text(
-            text = rating.display,
+            text = rating.display.ifBlank { stringResource(R.string.details_age_unrated) },
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),

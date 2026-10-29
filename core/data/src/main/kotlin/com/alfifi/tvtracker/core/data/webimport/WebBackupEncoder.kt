@@ -22,6 +22,12 @@ internal object WebBackupEncoder {
         val generated = mutableMapOf<String, String>()
         generated[WebPayloadRules.KEY_TABS] = tabsJson(backup)
         generated[WebPayloadRules.KEY_INDEX_SCALE] = backup.ratingScale.toString()
+        generated[WebPayloadRules.KEY_WATCHLIST_MOVIES] = WebWire.arrayOfStrings(
+            backup.watchlistMovieIds.sorted().map(Long::toString),
+        )
+        generated[WebPayloadRules.KEY_WATCHLIST_SERIES] = WebWire.arrayOfStrings(
+            backup.watchlistSeriesIds.sorted().map(Long::toString),
+        )
 
         backup.lists.forEach { list ->
             generated[WebPayloadRules.KEY_ITEMS_PREFIX + list.sourceId] = WebWire.arrayOfStrings(list.itemKeys)

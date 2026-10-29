@@ -17,6 +17,7 @@ import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.badges.BadgesEvaluator
 import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
 import com.alfifi.tvtracker.core.domain.model.BadgeStats
+import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.GenreTaste
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PERSONAL_RATING_SCALE
@@ -25,9 +26,9 @@ import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.RatingSource
-import com.alfifi.tvtracker.core.domain.model.TmdbGenres
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
+import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -60,6 +61,7 @@ class ProfileRepositoryImpl @Inject constructor(
     private val badgeDao: BadgeDao,
     private val detailCacheDao: DetailCacheDao,
     private val profileStore: ProfileHeaderStore,
+    private val cloudBackup: CloudBackupRepository,
     private val json: Json,
 ) : ProfileRepository {
 
@@ -137,7 +139,7 @@ class ProfileRepositoryImpl @Inject constructor(
             .mapNotNull { it.trim().toIntOrNull() }
             .groupingBy { it }
             .eachCount()
-            .map { (id, count) -> GenreTaste(id, TmdbGenres.name(id), count) }
+            .map { (id, count) -> GenreTaste(id, count) }
             .sortedByDescending { it.count }
             .take(MAX_GENRES)
 
@@ -264,10 +266,18 @@ class ProfileRepositoryImpl @Inject constructor(
         return earned
     }
 
-    override suspend fun updateProfile(name: String, imageUrl: String?, coverUrl: String?) =
-        profileStore.setProfile(name, imageUrl, coverUrl)
+    override suspend fun updateProfile(imageUrl: String?) =
+        profileStore.setProfile(imageUrl)
 
-    override suspend fun shareLink(): String = ProfileShareCodec.encode(snapshot())
+    /**
+     * A signed-in account shares its whole document — ratings, liked titles and lists — through the
+     * web's `?cloudProfile=…&token=…` link. The self-contained card is the fallback for guests and
+     * for a failed upload, so sharing never dead-ends.
+     */
+    override suspend fun shareLink(name: String): String {
+        val cloud = cloudBackup.publishProfileShare() as? CloudResult.Success
+        return cloud?.value ?: ProfileShareCodec.encode(snapshot(name))
+    }
 
     override fun decodeShareLink(data: String): ProfileShare? = ProfileShareCodec.decode(data)
 
@@ -288,12 +298,11 @@ class ProfileRepositoryImpl @Inject constructor(
         )
     }
 
-    private suspend fun snapshot(): ProfileShare {
-        val profile = profileStore.profile.first()
+    private suspend fun snapshot(name: String): ProfileShare {
         val unlockedIds = badgeDao.observeAll().first().map { it.badgeId }
         val points = BadgesCatalog.pointsOf(unlockedIds)
         return ProfileShare(
-            name = profile.name,
+            name = name,
             points = points,
             level = BadgeLevels.levelFor(points).name,
             stats = observeStats().first(),

@@ -31,8 +31,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Deep links: tvt://person?id=NN, tvt://details?type=movie|tv&id=NN (optionally with
-                 &notif_id=NN from a notification tap) and tvt://profile?data=<share payload> -->
+            <!-- Legacy links: tvt://person?id=NN, tvt://details?type=movie|tv&id=NN and
+                 tvt://profile?data=<share payload>, still shared before the switch to web links. -->
             <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
 
@@ -54,6 +54,64 @@
                 <data
                     android:host="notifications"
                     android:scheme="tvt" />
+            </intent-filter>
+
+            <!-- Every link the app hands out is a web URL on the site that also serves the web
+                 build, so it opens here when installed and on the web otherwise. Verification
+                 needs https://shownow.pages.dev/.well-known/assetlinks.json to list this package
+                 with its signing SHA-256 (release and debug) — see tvt-web/.well-known. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/details"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/person"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/profile"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/list"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/notifications"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/settings"
+                    android:scheme="https" />
+                <!-- The same destinations as the web build writes them (.html), so a link copied
+                     from the site opens the matching screen instead of the browser's copy. -->
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/details.html"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/browse.html"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/list.html"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/notifications.html"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/settings.html"
+                    android:scheme="https" />
             </intent-filter>
         </activity>
 

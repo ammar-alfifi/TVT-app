@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.feature.details
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
@@ -32,7 +33,7 @@ import javax.inject.Inject
  * the personal state (watchlist/like/rating/review + episode progress) streams from Room.
  */
 @HiltViewModel
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass") // one screen's state holder.
 class DetailsViewModel @Inject constructor(
     private val repository: DetailsRepository,
     private val notifications: NotificationRepository,
@@ -41,6 +42,7 @@ class DetailsViewModel @Inject constructor(
     private val customPosters: CustomPosterRepository,
     private val posterFiles: PosterFileStore,
     private val imageChoices: ImageChoicesRepository,
+    private val ratingPromptSettings: EpisodeRatingPromptSettings,
 ) : ViewModel() {
 
     /** Outcome of the artwork picker, consumed once by the screen's snackbar. */
@@ -392,8 +394,9 @@ class DetailsViewModel @Inject constructor(
 
     fun onToggleEpisodeWatch(episode: EpisodeItem) {
         val details = _uiState.value.details ?: return
-        val watched = _uiState.value.episodeStates[episode.seasonNumber]
-            ?.get(episode.episodeNumber)?.isWatched ?: false
+        val previous = _uiState.value.episodeStates[episode.seasonNumber]
+            ?.get(episode.episodeNumber)
+        val watched = previous?.isWatched ?: false
         val seasonTotal = _uiState.value.seasons[episode.seasonNumber]?.episodes?.size
         viewModelScope.launch {
             if (!watched) repository.rememberTitle(details.toSummary())
@@ -407,14 +410,53 @@ class DetailsViewModel @Inject constructor(
                 watched = !watched,
                 seasonTotal = seasonTotal,
             )
-            if (!watched) completeIfAllWatched(details, added = 1)
+            if (!watched) {
+                completeIfAllWatched(details, added = 1)
+                promptForEpisodeRating(episode, alreadyRated = previous?.userRating != null)
+            }
         }
     }
 
-    fun onSetEpisodeRating(episode: EpisodeItem, rating: Double?) {
+    /**
+     * The post-watch question, offered once per episode and only when the user has not rated it
+     * already. Bulk writes (season/series) never trigger it: a prompt per episode belongs to the
+     * single-episode action, not to a backfill.
+     */
+    private suspend fun promptForEpisodeRating(episode: EpisodeItem, alreadyRated: Boolean) {
+        if (alreadyRated || !ratingPromptSettings.isPromptEnabled()) return
+        _uiState.update { it.copy(ratingSheetEpisode = episode) }
+    }
+
+    /** Opens the episode's sheet from the row menu, whether or not the prompt is enabled. */
+    fun onEditEpisodeRating(episode: EpisodeItem) {
+        _uiState.update { it.copy(ratingSheetEpisode = episode) }
+    }
+
+    /** Closes the sheet without writing; the next watch may ask again. */
+    fun onDismissRatingSheet() {
+        _uiState.update { it.copy(ratingSheetEpisode = null) }
+    }
+
+    /** Saves the episode sheet's whole record and closes the prompt. */
+    fun onSaveEpisodeFeedback(
+        episode: EpisodeItem,
+        rating: Double?,
+        isLiked: Boolean,
+        review: String?,
+    ) {
+        _uiState.update { it.copy(ratingSheetEpisode = null) }
+        writeEpisodeFeedback(episode, rating, isLiked, review)
+    }
+
+    private fun writeEpisodeFeedback(
+        episode: EpisodeItem,
+        rating: Double?,
+        isLiked: Boolean,
+        review: String?,
+    ) {
         val details = _uiState.value.details ?: return
         viewModelScope.launch {
-            repository.setEpisodeRating(
+            repository.setEpisodeFeedback(
                 showId = details.mediaId,
                 mediaType = details.mediaType,
                 seasonNumber = episode.seasonNumber,
@@ -422,6 +464,8 @@ class DetailsViewModel @Inject constructor(
                 episodeId = episode.episodeId,
                 title = episode.name,
                 rating = rating,
+                isLiked = isLiked,
+                review = review,
             )
         }
     }

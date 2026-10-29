@@ -153,11 +153,23 @@ class DetailsRepositoryImpl @Inject constructor(
             it.copy(userRating = rating, ratedAt = if (rating != null) now() else null)
         }
 
+    override suspend fun setReview(media: MediaSummary, review: String?) =
+        updateUserMedia(media) { it.copy(review = review?.takeIf { text -> text.isNotBlank() }) }
+
     override suspend fun rememberTitle(media: MediaSummary) = updateUserMedia(media) { it }
 
     override fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>> =
         episodeDao.observeForShow(showId).map { episodes ->
-            episodes.map { EpisodeWatchState(it.season, it.episode, it.isWatched, it.userRating) }
+            episodes.map {
+                EpisodeWatchState(
+                    seasonNumber = it.season,
+                    episodeNumber = it.episode,
+                    isWatched = it.isWatched,
+                    userRating = it.userRating,
+                    isLiked = it.isLiked,
+                    review = it.review,
+                )
+            }
         }
 
     override suspend fun setEpisodeWatched(
@@ -190,7 +202,7 @@ class DetailsRepositoryImpl @Inject constructor(
         userMediaDao.upsert(row.copy(isWatched = false, watchedAt = null, updatedAt = now()))
     }
 
-    override suspend fun setEpisodeRating(
+    override suspend fun setEpisodeFeedback(
         showId: Long,
         mediaType: String,
         seasonNumber: Int,
@@ -198,8 +210,10 @@ class DetailsRepositoryImpl @Inject constructor(
         episodeId: Long,
         title: String?,
         rating: Double?,
+        isLiked: Boolean,
+        review: String?,
     ) = updateEpisode(showId, mediaType, seasonNumber, episodeNumber, episodeId, title, null) {
-        it.copy(userRating = rating)
+        it.copy(userRating = rating, isLiked = isLiked, review = review)
     }
 
     override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> =

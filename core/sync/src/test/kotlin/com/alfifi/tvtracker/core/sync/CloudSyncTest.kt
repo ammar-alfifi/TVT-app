@@ -10,7 +10,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Test
 
@@ -101,7 +103,50 @@ class CloudSyncTest {
     }
 
     @Test
-    fun `restore applies the payload and remembers keys the app does not model`() = runTest {
+    fun `publishing a share uploads the document with a profile token`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+
+        val result = fixture.backups.publishProfileShare()
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val link = (result as CloudResult.Success).value
+        assertThat(link).startsWith("https://shownow.pages.dev/?cloudProfile=ammar&token=")
+        val token = link.substringAfter("token=")
+        val document = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(document).contains("\"_shareTokens\"")
+        assertThat(document).contains("\"$token\"")
+        assertThat(document).contains("\"type\":\"profile\"")
+        assertThat(document).contains("\"nolists\":false")
+    }
+
+    @Test
+    fun `a second share reuses the token already in the document`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+
+        val first = (fixture.backups.publishProfileShare() as CloudResult.Success).value
+        val second = (fixture.backups.publishProfileShare() as CloudResult.Success).value
+
+        assertThat(second).isEqualTo(first)
+        val document = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val shares = Json.parseToJsonElement(document)
+            .jsonObject.getValue("_shareTokens")
+            .jsonObject
+        assertThat(shares.keys).containsExactly(first.substringAfter("token="))
+    }
+
+    @Test
+    fun `publishing without a session uploads nothing`() = runTest {
+        val fixture = Fixture()
+
+        assertThat(fixture.backups.publishProfileShare())
+            .isEqualTo(CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED))
+        assertThat(fixture.api.documents).isEmpty()
+    }
+
+    @Test
+    fun `restore applies the payload and keeps the document for the next upload`() = runTest {
         val fixture = Fixture()
         fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 1))
         fixture.api.documents[1] = FakeTelegramApi.Stored(1, "backup_1.json", "حساب", RESTORED_PAYLOAD)
@@ -113,6 +158,7 @@ class CloudSyncTest {
         assertThat(receipt.items).isEqualTo(2)
         assertThat(fixture.import.imported).containsExactly(RESTORED_PAYLOAD)
         assertThat(fixture.storage.pendingPayload()).contains("unlocked_badges")
+        assertThat(fixture.storage.pendingPayload()).contains("\"customTabs\"")
     }
 
     @Test

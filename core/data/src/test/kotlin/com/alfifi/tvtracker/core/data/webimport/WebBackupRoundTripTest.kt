@@ -69,6 +69,45 @@ class WebBackupRoundTripTest {
     }
 
     @Test
+    fun `watchlist titles are exported and read back from both arrays`() {
+        val payload = WebBackupWriter.write(
+            folders = emptyList(),
+            lists = emptyList(),
+            items = emptyList(),
+            titles = listOf(
+                WebTitleRow(603L, "movie", null, false, null, false, null, isInWatchlist = true),
+                WebTitleRow(550L, "movie", null, false, null, false, null, isInWatchlist = false),
+                WebTitleRow(1396L, "tv", null, false, null, false, null, isInWatchlist = true),
+            ),
+        )
+
+        val backup = WebBackupReader.read(payload)!!
+        assertThat(backup.watchlistMovieIds).containsExactly(603L)
+        assertThat(backup.watchlistSeriesIds).containsExactly(1396L)
+    }
+
+    @Test
+    fun `title posters are exported and a cleared one stays a tombstone`() {
+        val payload = WebBackupWriter.write(
+            folders = emptyList(),
+            lists = emptyList(),
+            items = emptyList(),
+            titlePosters = mapOf(
+                "movie_603" to "https://image.tmdb.org/t/p/w500/custom.jpg",
+                "tv_1396" to "",
+            ),
+        )
+
+        val backup = WebBackupReader.read(payload)!!
+        assertThat(backup.images["moviePoster_603"])
+            .isEqualTo("https://image.tmdb.org/t/p/w500/custom.jpg")
+        assertThat(backup.images).containsEntry("seriesPoster_1396", "")
+        assertThat(WebImageKeys.primary(backup.images, "l1", "tv:1396")).isNull()
+        assertThat(WebImageKeys.primary(backup.images, "l1", "movie:603"))
+            .isEqualTo("https://image.tmdb.org/t/p/w500/custom.jpg")
+    }
+
+    @Test
     fun `an item with no personal state writes no rating key`() {
         val payload = WebBackupWriter.write(
             folders = emptyList(),

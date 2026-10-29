@@ -3,8 +3,6 @@ package com.alfifi.tvtracker.feature.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
-import com.alfifi.tvtracker.core.domain.model.MediaKind
-import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import com.alfifi.tvtracker.feature.library.data.ContinueWatchingPreferences
@@ -17,24 +15,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Library state holder. Every section is an independent Room stream, so a rating/watched toggle
- * made on the details screen updates the counters and grids without any refresh call.
+ * Library hub state holder. The hub shows the counters, the continue-watching rail and the user's
+ * lists; each pinned list reads its own rows on its own screen, so switching tabs no longer
+ * re-subscribes the whole library.
  *
- * The kind filter drives *both* the watchlist/watched lists and the header counters, so a counter
- * can never disagree with the list under it («المشاهدة لاحقاً 1» next to an empty grid is
- * impossible); "الكل" (null) shows the whole library everywhere.
- *
- * A failing stream never degrades into an empty grid: it flips [LibraryUiState.loadError] so the
+ * A failing stream never degrades into an empty screen: it flips [LibraryUiState.loadError] so the
  * screen can offer [refresh] instead of claiming the user has nothing saved.
  */
 @HiltViewModel
-@Suppress("TooManyFunctions") // one accessor per library action keeps the screen wiring trivial.
+@Suppress("TooManyFunctions") // one accessor per hub action keeps the screen wiring trivial.
 class LibraryViewModel @Inject constructor(
     private val repository: LibraryRepository,
     private val webExport: WebExportRepository,
@@ -43,9 +37,6 @@ class LibraryViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
-
-    /** Drives the watchlist/watched streams and the counters; null = "الكل". */
-    private val kindFlow = MutableStateFlow<MediaKind?>(null)
 
     private val jobs = mutableListOf<Job>()
 
@@ -58,15 +49,9 @@ class LibraryViewModel @Inject constructor(
         jobs.forEach(Job::cancel)
         jobs.clear()
         _uiState.update { it.copy(loadError = false, loading = true) }
-        observe(kindFlow.flatMapLatest { repository.observeStats(it?.raw) }) { stats ->
-            copy(stats = stats, loading = false)
-        }
+        observe(repository.observeStats(null)) { stats -> copy(stats = stats, loading = false) }
         observe(repository.observeLists()) { copy(lists = it) }
         observe(repository.observeFolders()) { copy(folders = it) }
-        observe(kindFlow.flatMapLatest { repository.observeWatchlist(it?.raw) }) { copy(watchlist = it) }
-        observe(kindFlow.flatMapLatest { repository.observeWatched(it?.raw) }) { copy(watched = it) }
-        observe(repository.observeRated()) { copy(rated = it) }
-        observe(repository.observeWatchLog()) { copy(watchLog = it) }
         observe(
             combine(
                 repository.observeContinueWatching(),
@@ -83,35 +68,6 @@ class LibraryViewModel @Inject constructor(
                 _uiState.update { it.copy(loadError = true, loading = false) }
             }.collect { value -> _uiState.update { it.reduce(value) } }
         }
-    }
-
-    fun onTabSelect(tab: LibraryTab) = _uiState.update { it.copy(tab = tab) }
-
-    fun onKindSelect(kind: MediaKind?) {
-        if (kindFlow.value == kind) return
-        kindFlow.value = kind
-        _uiState.update { it.copy(kind = kind) }
-    }
-
-    fun onRatingFilterSelect(filter: RatingFilter) =
-        _uiState.update { it.copy(ratingFilter = filter) }
-
-    fun onRatingSortSelect(sort: RatingSort) = _uiState.update { it.copy(ratingSort = sort) }
-
-    /** Reorders the already-loaded watchlist/watched rows; no query is re-run. */
-    fun onMediaSortSelect(sort: MediaSort) = _uiState.update { it.copy(sort = sort) }
-
-    fun onLogFilterSelect(filter: WatchLogFilter) =
-        _uiState.update { it.copy(logFilter = filter) }
-
-    /** Moves one viewing in the log to a user-picked date; the watched flag stays set. */
-    fun onLogDateChange(entry: WatchLogEntry, watchedAt: Long) {
-        viewModelScope.launch { repository.setWatchLogDate(entry, watchedAt) }
-    }
-
-    /** Removes one viewing from the log by clearing its watched flag. */
-    fun onLogRemove(entry: WatchLogEntry) {
-        viewModelScope.launch { repository.removeWatchLogEntry(entry) }
     }
 
     /** Folds or unfolds the continue-watching rail; the choice survives the next launch. */
@@ -131,14 +87,6 @@ class LibraryViewModel @Inject constructor(
     /** Puts a dismissed show back on the rail (the snackbar's «تراجع»). */
     fun onContinueWatchingUndo(mediaId: Long) {
         viewModelScope.launch { continueWatchingPreferences.restore(mediaId) }
-    }
-
-    /** Clears every active filter so a filtered-empty grid can show the user's real library. */
-    fun onClearFilters() {
-        kindFlow.value = null
-        _uiState.update {
-            it.copy(kind = null, ratingFilter = RatingFilter.ALL)
-        }
     }
 
     fun onDeleteList(id: Long) {

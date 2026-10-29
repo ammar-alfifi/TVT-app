@@ -11,67 +11,109 @@
     <string name="notifications_delete">حذف</string>
 
     <string name="notifications_filter_all">الكل</string>
-    <string name="notifications_filter_unread">غير المقروء</string>
+    <string name="notifications_filter_unread">غير مقروء</string>
     <string name="notifications_filter_episodes">حلقات ومواسم</string>
     <string name="notifications_filter_reminders">تذكيرات</string>
-    <string name="notifications_filter_people">ممثلون</string>
-    <string name="notifications_filter_milestones">إنجازات</string>
+    <string name="notifications_filter_people">ممثلون تتابعهم</string>
+    <string name="notifications_filter_milestones">الشارات</string>
 
     <string name="notifications_empty_all">لا إشعارات بعد</string>
     <string name="notifications_empty_filter">لا إشعارات في هذا القسم</string>
-    <string name="notifications_empty_desc">ستظهر هنا الحلقات والمواسم الجديدة والتنبيهات التي تخصّك.</string>
+    <string name="notifications_empty_desc">ستظهر هنا الحلقات والمواسم الجديدة وما يخصّك.</string>
 
-    <string name="notifications_permission_title">إشعارات النظام متوقفة</string>
-    <string name="notifications_permission_message">اسمح بالإشعارات ليصلك الجديد على جهازك. السجل داخل التطبيق يعمل على أي حال.</string>
+    <string name="notifications_permission_title">إشعارات الجهاز متوقفة</string>
+    <string name="notifications_permission_message">اسمح بالإشعارات ليصلك الجديد على جهازك. يبقى السجل متاحاً داخل التطبيق.</string>
     <string name="notifications_permission_grant">السماح</string>
-    <string name="notifications_permission_settings">إعدادات النظام</string>
+    <string name="notifications_permission_settings">إعدادات الجهاز</string>
 
     <string name="notifications_settings_title">الإعدادات</string>
-    <string name="notifications_settings_enabled_desc">المفتاح الرئيسي؛ إيقافه يوقف كل الأنواع والفحص الدوري.</string>
-    <string name="notifications_settings_subscriptions">تتابع %1$d عنواناً.</string>
+    <string name="notifications_settings_enabled_desc">التحكم الرئيسي؛ إيقافه يوقف كل الأنواع والفحص الدوري.</string>
+    <string name="notifications_settings_subscriptions">المتابعات: %1$d.</string>
     <string name="notifications_settings_kinds_show">الأنواع (%1$d من %2$d مفعّلة)</string>
     <string name="notifications_settings_kinds_hide">إخفاء الأنواع</string>
     <string name="notifications_settings_quiet">ساعات الهدوء</string>
-    <string name="notifications_settings_quiet_desc">لن تصل إشعارات نظام داخل هذه الفترة؛ تبقى في السجل.</string>
+    <string name="notifications_settings_quiet_desc">لن تصلك إشعارات خلال هذه الفترة؛ تبقى في السجل.</string>
     <string name="notifications_settings_quiet_window">من %1$s إلى %2$s</string>
     <string name="notifications_settings_quiet_start">البداية</string>
     <string name="notifications_settings_quiet_end">النهاية</string>
-    <string name="notifications_settings_daily_limit">الحد اليومي: %1$d إشعارات</string>
-    <string name="notifications_settings_scan_interval">الفحص الدوري: كل %1$d ساعة</string>
-    <string name="notifications_settings_scan_hint">قد يؤجّل أندرويد الفحص أثناء الخمول (Doze). زر «فحص الآن» يتحقق فوراً.</string>
+    <plurals name="notifications_settings_daily_limit">
+        <item quantity="zero">الحد اليومي: بلا إشعارات</item>
+        <item quantity="one">الحد اليومي: إشعار واحد</item>
+        <item quantity="two">الحد اليومي: إشعاران</item>
+        <item quantity="few">الحد اليومي: %1$d إشعارات</item>
+        <item quantity="many">الحد اليومي: %1$d إشعاراً</item>
+        <item quantity="other">الحد اليومي: %1$d إشعار</item>
+    </plurals>
+    <plurals name="notifications_settings_scan_interval">
+        <item quantity="zero">الفحص الدوري: بلا جدولة</item>
+        <item quantity="one">الفحص الدوري: كل ساعة</item>
+        <item quantity="two">الفحص الدوري: كل ساعتين</item>
+        <item quantity="few">الفحص الدوري: كل %1$d ساعات</item>
+        <item quantity="many">الفحص الدوري: كل %1$d ساعة</item>
+        <item quantity="other">الفحص الدوري: كل %1$d ساعة</item>
+    </plurals>
+    <string name="notifications_settings_scan_hint">قد يتأخر الفحص لتوفير البطارية. زر «فحص الآن» يتحقق فوراً.</string>
     <string name="notifications_settings_test_title">إشعار تجريبي</string>
-    <string name="notifications_settings_test_desc">أرسل إشعاراً الآن للتأكد من القناة والصلاحية.</string>
+    <string name="notifications_settings_test_desc">أرسل إشعاراً الآن للتأكد من وصوله.</string>
     <string name="notifications_settings_test_action">إرسال</string>
     <string name="notifications_settings_doze_title">عن توفير الطاقة</string>
-    <string name="notifications_settings_doze_body">يؤجّل أندرويد المهام الخلفية أثناء وضع الخمول لتوفير البطارية، فقد يتأخر الفحص الدوري. لا نطلب أي استثناء من تحسين البطارية.</string>
+    <string name="notifications_settings_doze_body">قد يتأخر الفحص الدوري لتوفير البطارية. زر «فحص الآن» يتحقق فوراً.</string>
 
     <string name="notifications_checked_none">تم الفحص: لا جديد.</string>
-    <string name="notifications_checked_some">تم الفحص: %1$d إشعار جديد.</string>
+    <plurals name="notifications_checked_some">
+        <item quantity="zero">تم الفحص: لا جديد.</item>
+        <item quantity="one">تم الفحص: إشعار واحد جديد.</item>
+        <item quantity="two">تم الفحص: إشعاران جديدان.</item>
+        <item quantity="few">تم الفحص: %1$d إشعارات جديدة.</item>
+        <item quantity="many">تم الفحص: %1$d إشعاراً جديداً.</item>
+        <item quantity="other">تم الفحص: %1$d إشعار جديد.</item>
+    </plurals>
     <string name="notifications_checked_failed">تعذّر إكمال الفحص. تحقق من اتصالك.</string>
     <string name="notifications_test_posted">أُرسل الإشعار التجريبي.</string>
-    <string name="notifications_test_denied">إشعارات النظام غير مسموحة لهذا التطبيق.</string>
+    <string name="notifications_test_denied">إشعارات الجهاز غير مسموحة لهذا التطبيق.</string>
     <string name="notifications_test_failed">تعذّر إرسال الإشعار التجريبي.</string>
 
     <string name="notifications_time_now">الآن</string>
-    <string name="notifications_time_minutes">قبل %1$d دقيقة</string>
-    <string name="notifications_time_hours">قبل %1$d ساعة</string>
-    <string name="notifications_time_days">قبل %1$d يوم</string>
+    <plurals name="notifications_time_minutes">
+        <item quantity="zero">الآن</item>
+        <item quantity="one">قبل دقيقة</item>
+        <item quantity="two">قبل دقيقتين</item>
+        <item quantity="few">قبل %1$d دقائق</item>
+        <item quantity="many">قبل %1$d دقيقة</item>
+        <item quantity="other">قبل %1$d دقيقة</item>
+    </plurals>
+    <plurals name="notifications_time_hours">
+        <item quantity="zero">الآن</item>
+        <item quantity="one">قبل ساعة</item>
+        <item quantity="two">قبل ساعتين</item>
+        <item quantity="few">قبل %1$d ساعات</item>
+        <item quantity="many">قبل %1$d ساعة</item>
+        <item quantity="other">قبل %1$d ساعة</item>
+    </plurals>
+    <plurals name="notifications_time_days">
+        <item quantity="zero">اليوم</item>
+        <item quantity="one">قبل يوم</item>
+        <item quantity="two">قبل يومين</item>
+        <item quantity="few">قبل %1$d أيام</item>
+        <item quantity="many">قبل %1$d يوماً</item>
+        <item quantity="other">قبل %1$d يوم</item>
+    </plurals>
     <string name="notifications_group_today">اليوم</string>
     <string name="notifications_group_yesterday">أمس</string>
     <string name="notifications_group_week">هذا الأسبوع</string>
     <string name="notifications_group_older">أقدم</string>
 
     <string name="notifications_action_watched">تمت المشاهدة</string>
-    <string name="notifications_action_snooze">ذكّرني لاحقًا</string>
+    <string name="notifications_action_snooze">ذكّرني لاحقاً</string>
 
     <string name="notification_kind_new_episode">حلقة جديدة</string>
     <string name="notification_kind_season_premiere">بداية موسم</string>
-    <string name="notification_kind_upcoming">موعد حلقة</string>
+    <string name="notification_kind_upcoming">حلقة قادمة</string>
     <string name="notification_kind_announced">موسم معلن</string>
-    <string name="notification_kind_backlog">حلقات متراكمة</string>
-    <string name="notification_kind_digest">الملخص الأسبوعي</string>
-    <string name="notification_kind_favorite_work">عمل لممثل مفضّل</string>
-    <string name="notification_kind_achievement">إنجاز</string>
+    <string name="notification_kind_backlog">حلقات فاتتك</string>
+    <string name="notification_kind_digest">ملخص أسبوعي</string>
+    <string name="notification_kind_favorite_work">عمل جديد لممثل تتابعه</string>
+    <string name="notification_kind_achievement">شارة جديدة</string>
     <string name="notification_kind_test">تجريبي</string>
     <string name="notification_kind_unknown">أخرى</string>
 </resources>

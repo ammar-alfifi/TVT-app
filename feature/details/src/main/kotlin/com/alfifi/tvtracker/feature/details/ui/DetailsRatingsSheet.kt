@@ -327,7 +327,7 @@ private fun QualityOverTime(
                     points.forEach { point ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = "S${point.seasonNumber}",
+                                text = stringResource(R.string.details_season_code, point.seasonNumber),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

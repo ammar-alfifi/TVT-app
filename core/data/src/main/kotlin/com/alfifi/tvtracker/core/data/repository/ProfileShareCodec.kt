@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.domain.AppLinks
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import kotlinx.serialization.Serializable
@@ -10,16 +11,15 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 /**
  * Encodes/decodes the self-contained profile share link.
  *
- * The web's share link is a *cloud* link (`?cloudProfile=…&token=…`) validated against Telegram —
- * that arrives with Stage 7. Until then the app shares an offline-safe equivalent: the snapshot is
- * packed into a compact JSON object, URL-safe base64 encoded and carried in `tvt://profile?data=…`,
- * which `SharedProfileScreen` renders read-only. The payload is deliberately short-keyed to keep
- * the link small enough for a QR code / message body.
+ * A signed-in account shares the web's cloud link instead (see `CloudBackupRepository
+ * .publishProfileShare`), which needs no payload at all. This card remains for guests and for an
+ * upload that fails: the snapshot is packed into a compact JSON object, URL-safe base64 encoded
+ * and carried in `https://shownow.pages.dev/profile?data=…`, which opens `SharedProfileScreen` in
+ * the app and the web profile page everywhere else. The payload is deliberately short-keyed to
+ * keep the link small enough for a QR code / message body.
  */
 @OptIn(ExperimentalEncodingApi::class)
 object ProfileShareCodec {
-
-    private const val PREFIX = "tvt://profile?data="
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -35,7 +35,7 @@ object ProfileShareCodec {
 
     /** Builds the shareable link for [share]. */
     fun encode(share: ProfileShare): String =
-        PREFIX + encoder.encode(json.encodeToString(share.toPayload()).encodeToByteArray())
+        AppLinks.profile(encoder.encode(json.encodeToString(share.toPayload()).encodeToByteArray()))
 
     /** Accepts either a full link or a bare payload; returns `null` on anything malformed. */
     fun decode(data: String): ProfileShare? {

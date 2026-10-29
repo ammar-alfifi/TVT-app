@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.feature.details.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -14,7 +15,8 @@ import java.util.Locale
 internal fun formatIsoDate(raw: String?, locale: Locale): String? {
     if (raw.isNullOrBlank()) return null
     return runCatching {
-        LocalDate.parse(raw.take(DATE_LENGTH)).format(DateTimeFormatter.ofPattern(DATE_PATTERN, locale))
+        LocalDate.parse(raw.take(DATE_LENGTH))
+            .format(DateTimeFormatter.ofPattern(DATE_PATTERN, locale.withWesternDigits()))
     }.getOrDefault(raw)
 }
 

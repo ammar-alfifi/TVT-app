@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.domain.model.ListField
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.RatingScale
+import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 
 /** One folder to create, in payload order. */
@@ -57,6 +58,7 @@ internal data class PlannedUserMedia(
     val isWatched: Boolean,
     /** Epoch millis, converted from the web's `'yyyy-MM-dd'`. */
     val watchedAt: Long?,
+    val isInWatchlist: Boolean = false,
 )
 
 /** One `favorite_people` row. */
@@ -82,6 +84,26 @@ internal data class PlannedSubscription(
     val createdAt: Long?,
 )
 
+/** One `episodes` row the web's per-episode personal state implies. */
+internal data class PlannedEpisode(
+    val showId: Long,
+    val season: Int,
+    val episode: Int,
+    val userRating: Double?,
+    val watchedAt: Long?,
+    val isLiked: Boolean = false,
+    val review: String? = null,
+)
+
+/** One regular-series episode implied by a completed series (`watched_tv_<id>`). */
+internal data class PlannedCompletedEpisode(
+    val showId: Long,
+    val season: Int,
+    val episode: Int,
+    val watchedAt: Long?,
+    val seasonTotal: Int,
+)
+
 /** The whole payload, translated into app terms and counted, before anything is written. */
 internal data class WebImportPlan(
     val folders: List<PlannedFolder>,
@@ -89,6 +111,8 @@ internal data class WebImportPlan(
     val userMedia: List<PlannedUserMedia>,
     val favoritePeople: List<PlannedFavoritePerson>,
     val subscriptions: List<PlannedSubscription>,
+    /** Episode-level `personalRating_*` records; the web has no separate watched-episode store. */
+    val episodes: List<PlannedEpisode> = emptyList(),
     val warnings: List<String>,
 ) {
     val itemCount: Int get() = lists.sumOf { it.items.size }
@@ -133,7 +157,7 @@ internal object WebImportPlanner {
             val items = list.itemKeys.mapNotNull { key ->
                 val ref = parseListItemKey(key)
                 if (ref == null) {
-                    warnings += "مفتاح غير مفهوم: $key"
+                    warnings += "مرجع غير مفهوم: $key"
                     return@mapNotNull null
                 }
                 item(
@@ -161,7 +185,7 @@ internal object WebImportPlanner {
         return WebImportPlan(
             folders = folders,
             lists = lists,
-            userMedia = backup.titlePersonal.mapNotNull { (key, personal) -> userMedia(key, personal, backup) },
+            userMedia = userMedia(backup),
             favoritePeople = backup.favoritePeople.map { person ->
                 PlannedFavoritePerson(
                     personId = person.personId,
@@ -181,20 +205,166 @@ internal object WebImportPlanner {
                     lastAnnouncedSeason = subscription.lastAnnouncedSeason,
                     notifyNewSeason = subscription.notifyNewSeason,
                     notifyNewEpisodes = subscription.notifyNewEpisodes,
-                    createdAt = WebDates.parseDay(subscription.subscribedAt),
+                    createdAt = WebDates.parseInstant(subscription.subscribedAt),
                 )
             },
+            episodes = episodesOf(backup),
             warnings = warnings.distinct(),
         )
     }
 
+    /**
+     * The web has no per-episode watched key: an episode is tracked through the list's
+     * `personalRating_<list>_tv:<show>:s<season>:e<episode>` record. A record exists only after the
+     * user rated/liked/reviewed that episode, which is **not** the same as marking it watched — the
+     * details page's watched toggle only exists at series level (`watched_tv_<id>`). These rows carry
+     * the rating; the import must not turn them into watched-episode counts. One row per episode;
+     * the list-scoped record wins over the global fallback.
+     */
+    private fun episodesOf(backup: WebBackup): List<PlannedEpisode> {
+        val episodes = LinkedHashMap<Triple<Long, Int, Int>, PlannedEpisode>()
+        fun add(key: String, personal: WebPersonalRecord?) {
+            val record = personal?.takeIf { entry ->
+                listOf(
+                    entry.rating != null,
+                    entry.liked,
+                    entry.review != null,
+                    entry.reviewed,
+                    entry.watchedDate != null,
+                ).any { it }
+            } ?: return
+            val ref = parseListItemKey(key) as? ListItemRef.Episode ?: return
+            val id = Triple(ref.showId, ref.seasonNumber, ref.episodeNumber)
+            episodes[id] = PlannedEpisode(
+                showId = ref.showId,
+                season = ref.seasonNumber,
+                episode = ref.episodeNumber,
+                userRating = RatingScale.fromWeb(record.rating, backup.ratingScale),
+                isLiked = record.liked,
+                review = record.review?.take(MAX_REVIEW_LENGTH),
+                watchedAt = record.watchedDate,
+            )
+        }
+        backup.globalPersonal.forEach { (key, personal) -> add(key, personal) }
+        backup.listPersonal.forEach { (scoped, personal) -> add(scoped.substringAfter('|'), personal) }
+        return episodes.values.toList()
+    }
+
+    /**
+     * A completed series (`watched_tv_<id>`) means every regular episode was watched — the same
+     * contract the app's own «إنهاء المسلسل» action implements. The web never stored the episode
+     * list, so [seasons] comes from the TMDB details the import already fetched: season 0/specials
+     * are skipped, and each regular season expands to episode numbers `1..episodeCount`.
+     */
+    fun completedSeriesEpisodes(
+        planned: PlannedUserMedia,
+        seasons: List<SeasonSummary>,
+    ): List<PlannedCompletedEpisode> {
+        val series = (planned.ref as? ListItemRef.Series)
+            ?.takeIf { planned.isWatched }
+            ?: return emptyList()
+        return seasons
+            .filter { it.seasonNumber > 0 && it.episodeCount > 0 }
+            .flatMap { season ->
+                (1..season.episodeCount).map { number ->
+                    PlannedCompletedEpisode(
+                        showId = series.mediaId,
+                        season = season.seasonNumber,
+                        episode = number,
+                        watchedAt = planned.watchedAt,
+                        seasonTotal = season.episodeCount,
+                    )
+                }
+            }
+    }
+
+    /**
+     * One title can appear in three web stores: the details pages' flat keys, a global
+     * `personalRating_*` fallback, and `mlate`/`tvlate`. They are merged into one `user_media` row
+     * so a title that was only ever queued in «لاحقاً» still exists, and a global list rating is not
+     * silently lost just because no flat key was written.
+     */
+    private fun userMedia(backup: WebBackup): List<PlannedUserMedia> {
+        val titles = LinkedHashMap<String, PlannedUserMedia>()
+        backup.titlePersonal.forEach { (key, personal) ->
+            flatTitle(key, personal, backup)?.let { titles[key] = it }
+        }
+        backup.globalPersonal.forEach { (key, personal) ->
+            mergeGlobalTitle(titles, key, personal, backup)
+        }
+        applyWatchlist(titles, backup)
+        return titles.values.toList()
+    }
+
+    private fun mergeGlobalTitle(
+        titles: MutableMap<String, PlannedUserMedia>,
+        key: String,
+        personal: WebPersonalRecord,
+        backup: WebBackup,
+    ) {
+        val ref = parseListItemKey(key) ?: return
+        if (ref !is ListItemRef.Movie && ref !is ListItemRef.Series) return
+        val rating = RatingScale.fromWeb(personal.rating, backup.ratingScale)
+        val review = personal.review?.take(MAX_REVIEW_LENGTH)
+        val watched = personal.reviewed || personal.watchedDate != null
+        val existing = titles[key]
+        titles[key] = if (existing == null) {
+            PlannedUserMedia(
+                ref = ref,
+                itemKey = key,
+                rating = rating,
+                isLiked = personal.liked,
+                review = review,
+                isWatched = watched,
+                watchedAt = personal.watchedDate,
+            )
+        } else {
+            existing.copy(
+                rating = existing.rating ?: rating,
+                isLiked = existing.isLiked || personal.liked,
+                review = existing.review ?: review,
+                isWatched = existing.isWatched || watched,
+                watchedAt = existing.watchedAt ?: personal.watchedDate,
+            )
+        }
+    }
+
+    private fun applyWatchlist(
+        titles: MutableMap<String, PlannedUserMedia>,
+        backup: WebBackup,
+    ) {
+        val watchlistKeys = buildList {
+            backup.watchlistMovieIds.forEach { id -> add("movie:$id") }
+            backup.watchlistSeriesIds.forEach { id -> add("tv:$id") }
+        }
+        watchlistKeys.forEach { key ->
+            val existing = titles[key]
+            titles[key] = existing?.copy(isInWatchlist = true) ?: watchlistTitle(key) ?: return@forEach
+        }
+    }
+
+    private fun watchlistTitle(key: String): PlannedUserMedia? {
+        val ref = parseListItemKey(key)
+        if (ref !is ListItemRef.Movie && ref !is ListItemRef.Series) return null
+        return PlannedUserMedia(
+            ref = ref,
+            itemKey = key,
+            rating = null,
+            isLiked = false,
+            review = null,
+            isWatched = false,
+            watchedAt = null,
+            isInWatchlist = true,
+        )
+    }
+
     /** A flat-key record only addresses a whole title, so a season or episode key is impossible. */
-    private fun userMedia(
+    private fun flatTitle(
         key: String,
         personal: WebTitlePersonal,
         backup: WebBackup,
     ): PlannedUserMedia? {
-        val ref = parseListItemKey(key) ?: return null
+        val ref = parseListItemKey(key)
         if (ref !is ListItemRef.Movie && ref !is ListItemRef.Series) return null
         return PlannedUserMedia(
             ref = ref,

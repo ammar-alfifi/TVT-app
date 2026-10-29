@@ -50,7 +50,7 @@ internal fun ShareProfileDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
         title = { Text(text = stringResource(R.string.share_title)) },
-        text = { SharePreview(state = state, graphicsLayer = graphicsLayer) },
+        text = { SharePreview(state = state, link = link, graphicsLayer = graphicsLayer) },
         confirmButton = {
             TextButton(
                 onClick = {
@@ -95,6 +95,7 @@ internal fun ShareProfileDialog(
 @Composable
 private fun SharePreview(
     state: ProfileUiState,
+    link: String?,
     graphicsLayer: GraphicsLayer,
     modifier: Modifier = Modifier,
 ) {
@@ -112,10 +113,15 @@ private fun SharePreview(
             ShareProfileCard(state = state)
         }
         Text(
-            text = stringResource(R.string.share_note),
+            text = stringResource(
+                if (link?.contains(CLOUD_QUERY) == true) R.string.share_note_cloud else R.string.share_note,
+            ),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
     }
 }
+
+/** Marks the web's whole-document share link, which carries the account name instead of a card. */
+private const val CLOUD_QUERY = "cloudProfile="

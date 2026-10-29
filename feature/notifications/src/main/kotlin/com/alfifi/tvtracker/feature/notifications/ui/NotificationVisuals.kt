@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.alfifi.tvtracker.core.domain.notification.NotificationCategory
 import com.alfifi.tvtracker.core.domain.notification.NotificationKind
@@ -68,16 +69,19 @@ fun relativeTime(epochMillis: Long, now: Long): String {
     val minutes = (now - epochMillis) / MILLIS_PER_MINUTE
     return when {
         minutes < 1 -> stringResource(R.string.notifications_time_now)
-        minutes < MINUTES_PER_HOUR -> stringResource(
-            R.string.notifications_time_minutes,
+        minutes < MINUTES_PER_HOUR -> pluralStringResource(
+            R.plurals.notifications_time_minutes,
+            minutes.toInt(),
             minutes.toInt(),
         )
-        minutes < MINUTES_PER_DAY -> stringResource(
-            R.string.notifications_time_hours,
+        minutes < MINUTES_PER_DAY -> pluralStringResource(
+            R.plurals.notifications_time_hours,
+            (minutes / MINUTES_PER_HOUR).toInt(),
             (minutes / MINUTES_PER_HOUR).toInt(),
         )
-        minutes < MINUTES_PER_WEEK -> stringResource(
-            R.string.notifications_time_days,
+        minutes < MINUTES_PER_WEEK -> pluralStringResource(
+            R.plurals.notifications_time_days,
+            (minutes / MINUTES_PER_DAY).toInt(),
             (minutes / MINUTES_PER_DAY).toInt(),
         )
         else -> ABSOLUTE_DATE_FORMATTER.format(

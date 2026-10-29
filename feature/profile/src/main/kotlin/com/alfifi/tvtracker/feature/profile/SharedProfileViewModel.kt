@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 
-/** State of the read-only shared-profile screen (decoded from a `tvt://profile?data=` link). */
+/** State of the read-only shared-profile screen (decoded from a `…/profile?data=` link). */
 data class SharedProfileUiState(
     val share: ProfileShare? = null,
     val invalid: Boolean = false,

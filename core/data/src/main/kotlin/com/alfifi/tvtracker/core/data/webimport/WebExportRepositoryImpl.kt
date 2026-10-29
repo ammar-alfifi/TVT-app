@@ -6,15 +6,16 @@ import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
+import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
-import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.first
 
 /**
  * Builds the web-shaped payload from the app's own rows.
@@ -34,6 +35,7 @@ class WebExportRepositoryImpl @Inject constructor(
     private val userMediaDao: UserMediaDao,
     private val favoritePersonDao: FavoritePersonDao,
     private val notificationSubscriptionDao: NotificationSubscriptionDao,
+    private val customPosters: CustomPosterRepository,
 ) : WebExportRepository {
 
     override suspend fun exportBackup(): String? {
@@ -43,7 +45,9 @@ class WebExportRepositoryImpl @Inject constructor(
         val titles = userMediaDao.observeAllRows().first().filter { it.hasPersonalData() }
         val people = favoritePersonDao.all()
         val subscriptions = notificationSubscriptionDao.all()
-        if (listOf(summaries, titles, people, subscriptions).all { it.isEmpty() }) return null
+        val titlePosters = customPosters.cloudSources()
+        val hasLibrary = listOf(summaries, titles, people, subscriptions).any { it.isNotEmpty() }
+        if (!hasLibrary && titlePosters.isEmpty()) return null
         return write(
             folders = listFolderDao.all(),
             lists = summaries,
@@ -51,6 +55,8 @@ class WebExportRepositoryImpl @Inject constructor(
             titles = titles.map { it.toRow() },
             favoritePeople = people.map { it.toRow() },
             subscriptions = subscriptions.map { it.toRow() },
+            titlePosters = titlePosters,
+            includeWatchlist = true,
         )
     }
 
@@ -64,6 +70,7 @@ class WebExportRepositoryImpl @Inject constructor(
             folders = listOfNotNull(folder),
             lists = listOf(summary),
             items = itemsOf(listId),
+            includeWatchlist = false,
         )
     }
 
@@ -77,6 +84,8 @@ class WebExportRepositoryImpl @Inject constructor(
         titles: List<WebTitleRow> = emptyList(),
         favoritePeople: List<WebFavoritePersonRow> = emptyList(),
         subscriptions: List<WebSubscriptionRow> = emptyList(),
+        titlePosters: Map<String, String> = emptyMap(),
+        includeWatchlist: Boolean = true,
     ): String = WebBackupWriter.write(
         folders = folders.map { it.toRow() },
         lists = lists.map { it.toRow() },
@@ -84,6 +93,8 @@ class WebExportRepositoryImpl @Inject constructor(
         titles = titles,
         favoritePeople = favoritePeople,
         subscriptions = subscriptions,
+        titlePosters = titlePosters,
+        includeWatchlist = includeWatchlist,
     )
 
     private fun ListFolderEntity.toRow() = WebFolderRow(
@@ -128,6 +139,7 @@ class WebExportRepositoryImpl @Inject constructor(
         review = review,
         isWatched = isWatched,
         watchedAt = watchedAt,
+        isInWatchlist = isInWatchlist,
     )
 
     private fun FavoritePersonEntity.toRow() = WebFavoritePersonRow(

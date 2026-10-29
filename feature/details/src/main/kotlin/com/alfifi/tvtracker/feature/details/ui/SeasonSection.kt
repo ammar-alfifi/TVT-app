@@ -81,7 +81,7 @@ fun SeasonSection(
     onWatchUntil: (EpisodeItem) -> Unit,
     onMarkSeason: (Int, Long) -> Unit,
     onUnmarkSeason: (Int) -> Unit,
-    onRateEpisode: (EpisodeItem, Double?) -> Unit,
+    onEditRating: (EpisodeItem) -> Unit,
     modifier: Modifier = Modifier,
     ratings: Map<Int, Map<Int, RatingValue>> = emptyMap(),
 ) {
@@ -164,7 +164,7 @@ fun SeasonSection(
                     onClearFocus = { focusEpisode = null },
                     onToggleWatch = onToggleWatch,
                     onWatchUntil = onWatchUntil,
-                    onRateEpisode = onRateEpisode,
+                    onEditRating = onEditRating,
                 )
             }
 
@@ -470,7 +470,7 @@ private fun SeasonEpisodeList(
     onClearFocus: () -> Unit,
     onToggleWatch: (EpisodeItem) -> Unit,
     onWatchUntil: (EpisodeItem) -> Unit,
-    onRateEpisode: (EpisodeItem, Double?) -> Unit,
+    onEditRating: (EpisodeItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val requesters = remember(episodes) {
@@ -499,7 +499,7 @@ private fun SeasonEpisodeList(
                 highlighted = episode.episodeNumber == focusEpisode,
                 onToggleWatch = { onToggleWatch(episode) },
                 onWatchUntil = { onWatchUntil(episode) },
-                onRate = { value -> onRateEpisode(episode, value) },
+                onEditRating = { onEditRating(episode) },
                 modifier = Modifier.bringIntoViewRequester(
                     requesters.getValue(episode.episodeNumber),
                 ),
@@ -517,7 +517,7 @@ private fun EpisodeRow(
     highlighted: Boolean,
     onToggleWatch: () -> Unit,
     onWatchUntil: () -> Unit,
-    onRate: (Double?) -> Unit,
+    onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val highlight by animateColorAsState(
@@ -543,7 +543,7 @@ private fun EpisodeRow(
             communityRating = communityRating,
             onToggleWatch = onToggleWatch,
             onWatchUntil = onWatchUntil,
-            onRate = onRate,
+            onEditRating = onEditRating,
         )
         episode.overview?.let { overview ->
             ExpandableText(
@@ -569,7 +569,7 @@ private fun EpisodeHeader(
     communityRating: RatingValue?,
     onToggleWatch: () -> Unit,
     onWatchUntil: () -> Unit,
-    onRate: (Double?) -> Unit,
+    onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -590,7 +590,6 @@ private fun EpisodeHeader(
             episode = episode,
             rating = rating,
             communityRating = communityRating,
-            onRate = onRate,
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onToggleWatch) {
@@ -638,6 +637,13 @@ private fun EpisodeHeader(
                         onWatchUntil()
                     },
                 )
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(R.string.details_episode_rating)) },
+                    onClick = {
+                        menuOpen = false
+                        onEditRating()
+                    },
+                )
             }
         }
     }
@@ -648,7 +654,6 @@ private fun EpisodeInfo(
     episode: EpisodeItem,
     rating: Double?,
     communityRating: RatingValue?,
-    onRate: (Double?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -670,11 +675,16 @@ private fun EpisodeInfo(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        RatingControl(
-            rating = rating,
-            onSelect = onRate,
-            starSize = EPISODE_STAR_SIZE,
-        )
+        rating?.let { value ->
+            Text(
+                text = stringResource(
+                    R.string.details_episode_rating_value,
+                    String.format(Locale.US, "%.1f", value),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 
@@ -697,7 +707,6 @@ private fun formatDuration(minutes: Int): String {
 }
 
 private val STILL_WIDTH = 104.dp
-private val EPISODE_STAR_SIZE = 24.dp
 private const val MINUTES_PER_HOUR = 60
 
 /** Lines of episode summary shown before the "show more" toggle appears. */

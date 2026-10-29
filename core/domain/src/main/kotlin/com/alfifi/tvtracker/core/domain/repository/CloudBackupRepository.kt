@@ -21,4 +21,14 @@ interface CloudBackupRepository {
 
     /** Downloads the newest backup and applies it through the web import path. */
     suspend fun restore(): CloudResult<RestoreReceipt>
+
+    /**
+     * Returns a public link to the account's document — the web's `?cloudProfile=…&token=…` form,
+     * which renders ratings, liked titles and lists, not just counters.
+     *
+     * Reuses the profile token already stored in the document when there is one; otherwise uploads
+     * the document with a fresh token added. Fails when there is no session or the document cannot
+     * be read, so an existing link is never replaced by one that drops the user's other tokens.
+     */
+    suspend fun publishProfileShare(): CloudResult<String>
 }

@@ -37,11 +37,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Entry point: binds the state holder to the screen. */
 @Composable
@@ -368,4 +370,7 @@ private fun formatStamp(millis: Long): String = STAMP_FORMAT.format(
     Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()),
 )
 
-private val STAMP_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+private val STAMP_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern(
+    "yyyy-MM-dd HH:mm",
+    Locale.getDefault().withWesternDigits(),
+)

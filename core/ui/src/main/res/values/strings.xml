@@ -1,25 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Navigation -->
-    <string name="content_description_back">Back</string>
-    <string name="content_description_theme">Theme</string>
+    <string name="content_description_back">رجوع</string>
+    <string name="content_description_theme">المظهر</string>
 
     <!-- Common UI -->
-    <string name="try_again">Try again</string>
+    <string name="try_again">إعادة المحاولة</string>
 
     <!-- Accessibility -->
-    <string name="content_description_loading">Loading</string>
-    <string name="content_description_loading_image">Loading image</string>
-    <string name="content_description_error_animation">Error animation</string>
-    <string name="content_description_choose_animation">Choose an option</string>
+    <string name="content_description_loading">جارٍ التحميل</string>
+    <string name="content_description_loading_image">جارٍ تحميل الصورة</string>
+    <string name="content_description_error_animation">خطأ</string>
+    <string name="content_description_choose_animation">اختيار</string>
     <string name="state_error_title">تعذّر التحميل</string>
     <string name="state_error_fallback">تأكد من اتصالك ثم أعد المحاولة</string>
     <string name="state_retry">إعادة المحاولة</string>
 
     <!-- Badges -->
-    <string name="badge_unlocked">مفتوح</string>
-    <string name="badge_unlocked_on">مفتوح · %1$s</string>
-    <string name="badge_points">%1$d نقطة</string>
+    <string name="badge_unlocked">مفتوحة</string>
+    <string name="badge_unlocked_on">مفتوحة · %1$s</string>
+    <string name="badge_points">النقاط: %1$d</string>
 
     <!-- Library card state -->
     <string name="card_rating_desc">تقييمك %1$s من 10</string>
@@ -38,4 +38,32 @@
     <string name="explore_section_anticipated">الأكثر انتظاراً</string>
     <string name="explore_section_top_voted">أشهر الأعمال</string>
     <string name="explore_section_top_rated">الأعلى تقييماً</string>
+    <!-- Genre labels: displayed by id, never from the source payload -->
+    <string name="genre_28">حركة</string>
+    <string name="genre_12">مغامرة</string>
+    <string name="genre_16">رسوم متحركة</string>
+    <string name="genre_35">كوميديا</string>
+    <string name="genre_80">جريمة</string>
+    <string name="genre_99">وثائقي</string>
+    <string name="genre_18">دراما</string>
+    <string name="genre_10751">عائلي</string>
+    <string name="genre_14">فانتازيا</string>
+    <string name="genre_36">تاريخي</string>
+    <string name="genre_27">رعب</string>
+    <string name="genre_10402">موسيقى</string>
+    <string name="genre_9648">غموض</string>
+    <string name="genre_10749">رومانسي</string>
+    <string name="genre_878">خيال علمي</string>
+    <string name="genre_10770">فيلم تلفزيوني</string>
+    <string name="genre_53">إثارة</string>
+    <string name="genre_10752">حرب</string>
+    <string name="genre_37">ويسترن</string>
+    <string name="genre_10759">حركة ومغامرة</string>
+    <string name="genre_10762">أطفال</string>
+    <string name="genre_10763">أخبار</string>
+    <string name="genre_10764">واقع</string>
+    <string name="genre_10765">فانتازيا وخيال علمي</string>
+    <string name="genre_10766">أوبرا الصابون</string>
+    <string name="genre_10767">برامج حوارية</string>
+    <string name="genre_10768">حرب وسياسة</string>
 </resources>

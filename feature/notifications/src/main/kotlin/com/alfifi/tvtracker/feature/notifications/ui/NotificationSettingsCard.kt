@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -262,7 +263,11 @@ private fun LimitsSection(
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HorizontalDivider()
         Text(
-            text = stringResource(R.string.notifications_settings_daily_limit, preferences.dailyLimit),
+            text = pluralStringResource(
+                R.plurals.notifications_settings_daily_limit,
+                preferences.dailyLimit,
+                preferences.dailyLimit,
+            ),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
@@ -276,7 +281,11 @@ private fun LimitsSection(
             enabled = preferences.enabled,
         )
         Text(
-            text = stringResource(R.string.notifications_settings_scan_interval, preferences.scanIntervalHours),
+            text = pluralStringResource(
+                R.plurals.notifications_settings_scan_interval,
+                preferences.scanIntervalHours,
+                preferences.scanIntervalHours,
+            ),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,

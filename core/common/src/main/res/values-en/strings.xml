@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Error message shown when device has no internet connection -->
+    <string name="error_no_internet">No internet connection</string>
+    <!-- Error message shown when the network request takes too long -->
+    <string name="error_timeout">Slow connection</string>
+    <!-- Fallback error message when the error type is unknown -->
+    <string name="error_unknown">Something went wrong</string>
+</resources>

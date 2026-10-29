@@ -19,11 +19,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
+import com.alfifi.tvtracker.feature.details.R
 
 /**
  * The show's episode ratings as one solidly-coloured matrix — seasons across the top (S1…Sn),
@@ -100,7 +102,7 @@ private fun SeasonColumn(
                 .clickable { onSeasonClick(season.seasonNumber) },
         ) {
             Text(
-                text = "S${season.seasonNumber}",
+                text = stringResource(R.string.details_season_code, season.seasonNumber),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -133,7 +135,7 @@ private fun EpisodeLabel(episode: Int, modifier: Modifier = Modifier) {
             .height(CELL_HEIGHT),
     ) {
         Text(
-            text = "E$episode",
+            text = stringResource(R.string.details_episode_code, episode),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

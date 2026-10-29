@@ -358,20 +358,20 @@ private fun TmdbDetailsResponse.anyCertification(): String? =
             result.releaseDates.firstNotNullOfOrNull { it.certification?.takeIf { cert -> cert.isNotBlank() } }
         }
 
-/** Arabic age scale (MODIFICATIONS §5.1). */
+/** Age scale (MODIFICATIONS §5.1); blank means "no certification", rendered by the UI. */
 private fun ageRatingDisplay(certification: String): String = when (certification) {
     "TV-Y" -> "+5"
     "TV-Y7", "TV-G", "G" -> "+7"
     "TV-PG", "PG" -> "+12"
     "TV-14", "PG-13" -> "+16"
     "TV-MA", "R", "NC-17" -> "+18"
-    else -> UNRATED
+    else -> ""
 }
 
-/** Normalizes the proxy's parents-guide payload into the five Arabic categories. */
+/** Normalizes the proxy's parents-guide payload into five stable category keys (the UI owns the wording). */
 fun ImdbParentsGuideResponse.toDomain(): ParentsGuide? {
     val entries = categories.mapNotNull { dto ->
-        val label = dto.category?.trim()?.lowercase()?.let(CATEGORY_LABELS::get) ?: return@mapNotNull null
+        val label = dto.category?.trim()?.lowercase()?.let(CATEGORY_KEYS::get) ?: return@mapNotNull null
         ParentalGuideEntry(
             label = label,
             severity = dto.severity.toSeverity(),
@@ -389,12 +389,11 @@ private fun String?.toSeverity(): ParentalSeverity = when (this?.trim()?.lowerca
 }
 
 private const val US_COUNTRY = "US"
-private const val UNRATED = "غير مصنف"
 private val MATURE_CERTIFICATIONS = setOf("TV-MA", "R", "NC-17")
-private val CATEGORY_LABELS = mapOf(
-    "sex & nudity" to "جنس وإيحاء",
-    "violence & gore" to "عنف ودماء",
-    "profanity" to "ألفاظ",
-    "alcohol, drugs & smoking" to "مواد مخدرة وتدخين",
-    "frightening & intense scenes" to "مشاهد مخيفة ومكثفة",
+private val CATEGORY_KEYS = mapOf(
+    "sex & nudity" to "sex_nudity",
+    "violence & gore" to "violence_gore",
+    "profanity" to "profanity",
+    "alcohol, drugs & smoking" to "alcohol_drugs",
+    "frightening & intense scenes" to "frightening",
 )

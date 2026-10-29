@@ -30,6 +30,8 @@ import com.alfifi.tvtracker.core.database.migration.MIGRATION_16_17
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_17_18
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_18_19
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_19_20
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_20_21
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_21_22
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -62,6 +64,8 @@ object DatabaseModule {
         MIGRATION_17_18,
         MIGRATION_18_19,
         MIGRATION_19_20,
+        MIGRATION_20_21,
+        MIGRATION_21_22,
     ).build()
 
     @Provides

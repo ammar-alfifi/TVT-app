@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.details
 
+import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
@@ -45,6 +46,11 @@ data class DetailsUiState(
     val bulkTotal: Int = 0,
     /** True while [bulkWorking] is clearing an existing completion instead of creating one. */
     val bulkUncompleting: Boolean = false,
+    /**
+     * The episode whose rating sheet is open: set by the post-watch prompt or by the row's menu.
+     * Null when no sheet is shown.
+     */
+    val ratingSheetEpisode: EpisodeItem? = null,
 ) {
 
     val isSeries: Boolean get() = details?.isSeries == true

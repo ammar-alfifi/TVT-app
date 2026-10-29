@@ -49,7 +49,7 @@ import com.alfifi.tvtracker.feature.profile.R
 import com.alfifi.tvtracker.feature.profile.SharedProfileUiState
 
 /**
- * Read-only rendering of a `tvt://profile?data=…` link — the app-side counterpart of the web's
+ * Read-only rendering of a `…/profile?data=…` link — the app-side counterpart of the web's
  * shared-profile view (which is fed by the cloud instead).
  */
 @OptIn(ExperimentalMaterial3Api::class)

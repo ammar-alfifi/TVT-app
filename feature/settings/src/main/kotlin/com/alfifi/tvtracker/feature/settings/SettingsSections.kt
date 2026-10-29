@@ -1,6 +1,5 @@
 package com.alfifi.tvtracker.feature.settings
 
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,33 +20,39 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
+import com.zaki.dynamic.core.LocalThemeController
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
-internal fun AppearanceSection(state: SettingsUiState, actions: SettingsActions) {
+internal fun AppearanceSection(actions: SettingsActions) {
+    val controller = LocalThemeController.current.controller
+    val themeState by controller.state.collectAsState()
+    val families = remember { controller.getAvailableThemeFamilies() }
+    val currentFamily = families.familyOf(themeState.resolved.id)
+
     SettingsCard(title = stringResource(R.string.settings_appearance)) {
-        Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.bodyMedium)
-        ChoiceRow(
-            options = listOf(
-                stringResource(R.string.settings_theme_system) to AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
-                stringResource(R.string.settings_theme_light) to AppCompatDelegate.MODE_NIGHT_NO,
-                stringResource(R.string.settings_theme_dark) to AppCompatDelegate.MODE_NIGHT_YES,
-            ),
-            selected = state.themeMode,
-            onSelect = actions.onThemeMode,
-        )
-        ToggleRow(
-            title = stringResource(R.string.settings_dynamic_color),
-            subtitle = stringResource(R.string.settings_dynamic_color_hint),
-            checked = state.preferences.dynamicColor,
-            onCheckedChange = actions.onDynamicColor,
+        OutlinedButton(
+            onClick = actions.onOpenThemePicker,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.settings_change_theme))
+        }
+        Text(
+            text = currentFamily?.let { themeFamilyName(it) } ?: themeState.resolved.displayName,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -88,6 +93,18 @@ internal fun LanguageSection(preferences: AppPreferences, actions: SettingsActio
             ),
             selected = preferences.posterLanguage,
             onSelect = actions.onPosterLanguage,
+        )
+    }
+}
+
+@Composable
+internal fun WatchingSection(preferences: AppPreferences, actions: SettingsActions) {
+    SettingsCard(title = stringResource(R.string.settings_watching)) {
+        SwitchRow(
+            title = stringResource(R.string.settings_episode_prompt),
+            subtitle = stringResource(R.string.settings_episode_prompt_hint),
+            checked = preferences.episodeRatingPrompt,
+            onCheckedChange = actions.onEpisodeRatingPrompt,
         )
     }
 }
@@ -186,18 +203,20 @@ private fun <T> ChoiceRow(options: List<Pair<String, T>>, selected: T, onSelect:
 }
 
 @Composable
-internal fun ToggleRow(
+private fun SwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyMedium)
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -238,4 +257,7 @@ private fun formatStamp(millis: Long): String = STAMP_FORMAT.format(
 
 private const val LANGUAGE_AR = "ar"
 private const val LANGUAGE_EN = "en"
-private val STAMP_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+private val STAMP_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern(
+    "yyyy-MM-dd HH:mm",
+    Locale.getDefault().withWesternDigits(),
+)

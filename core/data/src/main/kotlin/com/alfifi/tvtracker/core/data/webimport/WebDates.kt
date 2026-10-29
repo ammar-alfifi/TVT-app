@@ -25,6 +25,17 @@ internal object WebDates {
         }.getOrNull()
     }
 
+    /**
+     * A web timestamp that carries a time (`subscribed_at` is a full ISO instant) → exact millis.
+     * [parseDay] would throw the time away and anchor the date to midnight, which shifts the web's
+     * value by the device's zone offset on the next upload. Date-only text still falls back to
+     * [parseDay] so the two date inputs keep their meaning.
+     */
+    fun parseInstant(raw: String?): Long? {
+        val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return runCatching { Instant.parse(text).toEpochMilli() }.getOrElse { parseDay(text) }
+    }
+
     /** Millis → `'2025-08-13'`, the shape the web's date input reads back. */
     fun formatDay(millis: Long?): String? =
         millis?.let { Instant.ofEpochMilli(it).atZone(ZONE).toLocalDate().toString() }

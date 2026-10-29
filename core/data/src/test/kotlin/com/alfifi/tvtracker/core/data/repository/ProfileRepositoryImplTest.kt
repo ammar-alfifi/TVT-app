@@ -17,7 +17,12 @@ import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.BackupReceipt
+import com.alfifi.tvtracker.core.domain.model.CloudFailure
+import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.UserProfile
+import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.network.model.TmdbCastDto
 import com.alfifi.tvtracker.core.network.model.TmdbCreditsDto
 import com.alfifi.tvtracker.core.network.model.TmdbCrewDto
@@ -40,6 +45,7 @@ class ProfileRepositoryImplTest {
     private val badgeDao = ProfileBadgeDao()
     private val detailCacheDao = ProfileDetailCacheDao()
     private val headerStore = ProfileHeaderStoreStub()
+    private val cloudBackup = ProfileCloudBackup()
 
     private val repository = ProfileRepositoryImpl(
         userMediaDao = userMediaDao,
@@ -50,6 +56,7 @@ class ProfileRepositoryImplTest {
         badgeDao = badgeDao,
         detailCacheDao = detailCacheDao,
         profileStore = headerStore,
+        cloudBackup = cloudBackup,
         json = Json { ignoreUnknownKeys = true },
     )
 
@@ -152,15 +159,22 @@ class ProfileRepositoryImplTest {
     }
 
     @Test
+    fun `a signed-in account shares the cloud link instead of the card`() = runTest {
+        cloudBackup.link = "https://shownow.pages.dev/?cloudProfile=ammar&token=t1"
+
+        assertThat(repository.shareLink("أمّار"))
+            .isEqualTo("https://shownow.pages.dev/?cloudProfile=ammar&token=t1")
+    }
+
+    @Test
     fun `share link round trips through the repository`() = runTest {
         userMediaDao.moviesWatched.value = 2
-        headerStore.profileFlow.value = UserProfile(name = "أمّار")
         badgeDao.rows.add(BadgeEntity(badgeId = "first_list", tier = "bronze", unlockedAt = 1L))
 
-        val link = repository.shareLink()
+        val link = repository.shareLink("أمّار")
         val decoded = repository.decodeShareLink(link)
 
-        assertThat(link).startsWith("tvt://profile?data=")
+        assertThat(link).startsWith("https://shownow.pages.dev/profile?data=")
         assertThat(decoded?.name).isEqualTo("أمّار")
         assertThat(decoded?.points).isEqualTo(15)
         assertThat(decoded?.stats?.watched).isEqualTo(2)
@@ -169,20 +183,18 @@ class ProfileRepositoryImplTest {
 
     @Test
     fun `updateProfile writes through the header store`() = runTest {
-        repository.updateProfile(name = "B", imageUrl = "https://img", coverUrl = null)
+        repository.updateProfile(imageUrl = "https://img")
 
-        assertThat(headerStore.saved).containsExactly(Triple("B", "https://img", null))
+        assertThat(headerStore.saved).containsExactly("https://img")
     }
 
     @Test
     fun `profile stream follows the header store`() = runTest {
-        headerStore.profileFlow.value = UserProfile(name = "A", imageUrl = "https://i")
+        headerStore.profileFlow.value = UserProfile(imageUrl = "https://i")
 
         val profile = repository.observeProfile().first()
 
-        assertThat(profile.name).isEqualTo("A")
         assertThat(profile.imageUrl).isEqualTo("https://i")
-        assertThat(profile.hasName).isTrue()
     }
 
     @Test
@@ -214,6 +226,20 @@ class ProfileRepositoryImplTest {
     }
 
     @Test
+    fun `monthly ratings ignore ratings with no date`() = runTest {
+        val now = System.currentTimeMillis()
+        userMediaDao.allRows.value = listOf(
+            trackedRow(mediaId = 1L, userRating = 8.0, ratedAt = null),
+            trackedRow(mediaId = 2L, userRating = 7.0, ratedAt = now),
+        )
+
+        val dashboard = repository.observeDashboard().first()
+
+        assertThat(dashboard.monthRated).isEqualTo(1)
+        assertThat(dashboard.yearRated).isEqualTo(1)
+    }
+
+    @Test
     fun `dashboard aggregates top people only from tracked titles`() = runTest {
         userMediaDao.allRows.value = listOf(trackedRow(mediaId = 1L))
         detailCacheDao.details = listOf(
@@ -232,18 +258,21 @@ class ProfileRepositoryImplTest {
         mediaId: Long,
         mediaType: String = "movie",
         watchedAt: Long = 1L,
+        userRating: Double? = null,
+        ratedAt: Long? = null,
     ): UserMediaEntity = UserMediaEntity(
         mediaId = mediaId,
         mediaType = mediaType,
         title = "Title $mediaId",
         posterPath = null,
         backdropPath = null,
-        userRating = null,
+        userRating = userRating,
         review = null,
         isLiked = false,
         isInWatchlist = false,
         isWatched = true,
         watchedAt = watchedAt,
+        ratedAt = ratedAt,
         createdAt = 0L,
         updatedAt = 0L,
     )
@@ -273,15 +302,16 @@ class ProfileRepositoryImplTest {
 }
 
 private class ProfileHeaderStoreStub : ProfileHeaderStore {
-
     val profileFlow = MutableStateFlow(UserProfile())
     override val profile: Flow<UserProfile> = profileFlow
     override val cloudUsername = MutableStateFlow<String?>(null)
-    val saved = mutableListOf<Triple<String, String?, String?>>()
+    val saved = mutableListOf<String?>()
 
-    override suspend fun setProfile(name: String, imageUrl: String?, coverUrl: String?) {
-        saved += Triple(name, imageUrl, coverUrl)
+    override suspend fun setProfile(imageUrl: String?) {
+        saved += imageUrl
     }
+
+    override suspend fun syncCloud(imageUrl: String?) = Unit
 }
 
 /** Only the counters under test are wired; everything else is unreachable from the repository. */
@@ -337,7 +367,6 @@ private class ProfileUserMediaDao : UserMediaDao {
 }
 
 private class ProfileEpisodeDao : EpisodeDao {
-
     val watchedEpisodes = MutableStateFlow(0)
     val watchedRows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
 
@@ -524,4 +553,21 @@ private class ProfileDetailCacheDao : DetailCacheDao {
     override suspend fun delete(cacheKey: String) = Unit
 
     override suspend fun clear() = Unit
+}
+
+/** Cloud sharing stub: signed out by default, so the local card is the default path. */
+private class ProfileCloudBackup : CloudBackupRepository {
+
+    var link: String? = null
+
+    override val lastBackupAt: Flow<Long?> = MutableStateFlow<Long?>(null)
+
+    override suspend fun backupNow(): CloudResult<BackupReceipt> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun restore(): CloudResult<RestoreReceipt> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun publishProfileShare(): CloudResult<String> =
+        link?.let { CloudResult.Success(it) } ?: CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 }

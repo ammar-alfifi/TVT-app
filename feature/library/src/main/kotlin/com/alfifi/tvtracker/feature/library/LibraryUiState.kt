@@ -2,31 +2,21 @@ package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.CustomList
-import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
 import com.alfifi.tvtracker.core.domain.model.ListFolder
 import com.alfifi.tvtracker.core.domain.model.ListsHubNode
-import com.alfifi.tvtracker.core.domain.model.MediaKind
-import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.buildListsHub
 
-/** Everything the library screen renders; every field streams straight from Room. */
+/**
+ * Everything the library hub renders; every field streams straight from Room.
+ *
+ * The hub is one surface now: the continue-watching rail, the three pinned lists (rendered from
+ * the live counters) and the user's own lists. A pinned list's rows are read by its own screen
+ * from the same repository, so this state never duplicates them.
+ */
 data class LibraryUiState(
-    val tab: LibraryTab = LibraryTab.WATCHLIST,
-    /** Active kind filter; null is "الكل" (the whole library). */
-    val kind: MediaKind? = null,
-    val ratingFilter: RatingFilter = RatingFilter.ALL,
-    val ratingSort: RatingSort = RatingSort.RECENT,
-    /** Ordering shared by the watchlist and watched grids. */
-    val sort: MediaSort = MediaSort.RECENT,
     val stats: LibraryStats = LibraryStats(),
-    val watchlist: List<LibraryEntry> = emptyList(),
-    val watched: List<LibraryEntry> = emptyList(),
-    val rated: List<LibraryEntry> = emptyList(),
-    /** Every dated viewing (titles and episodes), newest first. */
-    val watchLog: List<WatchLogEntry> = emptyList(),
-    val logFilter: WatchLogFilter = WatchLogFilter.ALL,
-    /** In-progress series shown above the tabs; empty when nothing is being followed. */
+    /** In-progress series shown above the pinned lists; empty when nothing is being followed. */
     val continueWatching: List<ContinueWatchingShow> = emptyList(),
     /** The rail folded into its header; remembered across launches. */
     val continueWatchingCollapsed: Boolean = false,
@@ -42,33 +32,17 @@ data class LibraryUiState(
     val loadError: Boolean = false,
 ) {
 
-    /** Rated entries with the tab's filter and sort applied. */
-    val visibleRated: List<LibraryEntry>
-        get() {
-            val kindFilter = ratingFilter.kind
-            val filtered = if (kindFilter == null) {
-                rated
-            } else {
-                rated.filter { it.mediaType == kindFilter.raw }
-            }
-            return when (ratingSort) {
-                RatingSort.RECENT -> filtered.sortedByDescending { it.updatedAt }
-                RatingSort.HIGHEST -> filtered.sortedByDescending { it.userRating ?: 0.0 }
-                RatingSort.LOWEST -> filtered.sortedBy { it.userRating ?: 0.0 }
-            }
-        }
+    /** The count a pinned list shows, straight from the same counters the header reads. */
+    fun pinnedCount(kind: PinnedListKind): Int = when (kind) {
+        PinnedListKind.WATCHLIST -> stats.watchlist
+        PinnedListKind.WATCHED -> stats.watched
+        PinnedListKind.RATED -> stats.rated
+    }
 
-    /** True when the visible grid is empty only because a filter excluded everything. */
-    val filteredRatedEmpty: Boolean get() = rated.isNotEmpty() && visibleRated.isEmpty()
-
-    /** The log narrowed to one kind of viewing. */
-    val visibleWatchLog: List<WatchLogEntry>
-        get() = when (logFilter) {
-            WatchLogFilter.ALL -> watchLog
-            WatchLogFilter.MOVIES -> watchLog.filter { it.isMovie }
-            WatchLogFilter.SERIES -> watchLog.filter { it.isSeries }
-            WatchLogFilter.EPISODES -> watchLog.filter { it.isEpisode }
-        }
+    /** True only when every stream is still empty — used to pick between a loader and real content. */
+    val isEmptyLibrary: Boolean
+        get() = stats == LibraryStats() && lists.isEmpty() && folders.isEmpty() &&
+            continueWatching.isEmpty()
 
     /**
      * The lists hub as a tree. Folders nest to any depth (the web allowed it, so an imported
@@ -79,15 +53,6 @@ data class LibraryUiState(
      * on every frame.
      */
     val hub: ListsHubNode by lazy(LazyThreadSafetyMode.NONE) { buildListsHub(folders, lists) }
-
-    /** Every folder, flat and indented-ready, for the "move to folder" picker. */
-    val flatFolders: List<Pair<ListFolder, Int>> by lazy(LazyThreadSafetyMode.NONE) { flatten(hub) }
-
-    private fun flatten(node: ListsHubNode, depth: Int = 0): List<Pair<ListFolder, Int>> =
-        node.childFolders.flatMap { child ->
-            val folder = child.folder
-            if (folder == null) emptyList() else listOf(folder to depth) + flatten(child, depth + 1)
-        }
 }
 
 /**

@@ -55,6 +55,7 @@ internal data class WebTitleRow(
     val review: String?,
     val isWatched: Boolean,
     val watchedAt: Long?,
+    val isInWatchlist: Boolean = false,
 )
 
 internal data class WebFavoritePersonRow(
@@ -110,6 +111,10 @@ internal object WebBackupWriter {
         subscriptions: List<WebSubscriptionRow> = emptyList(),
         ratingScale: Int = DEFAULT_RATING_SCALE,
         raw: Map<String, JsonElement> = emptyMap(),
+        /** `movie_<id>` / `tv_<id>` → web-ready artwork, including empty clear tombstones. */
+        titlePosters: Map<String, String> = emptyMap(),
+        /** A full backup owns both watchlist arrays; a single-list web copy must not clear them. */
+        includeWatchlist: Boolean = true,
     ): String {
         val folderIds = folders.associate { folder -> folder.id to webId(folder.sourceId, folder.id) }
         val listIds = lists.associate { list -> list.id to webId(list.sourceId, list.id) }
@@ -128,6 +133,10 @@ internal object WebBackupWriter {
             put(WebPayloadRules.KEY_INDEX_SCALE, ratingScale.toString())
             lists.forEach { list -> writeListEntries(list, listIds.getValue(list.id), items, this) }
             titles.forEach { title -> writeTitle(title, this) }
+            writeTitlePosters(titlePosters, this)
+            if (includeWatchlist) {
+                writeWatchlist(titles, this)
+            }
             if (favoritePeople.isNotEmpty()) {
                 put(WebPayloadRules.KEY_FAVORITE_PEOPLE, WebWire.favoritePeopleJson(favoritePeople).toString())
             }
@@ -211,6 +220,38 @@ internal object WebBackupWriter {
                 target[if (series) "watched_date_tv_${title.mediaId}" else "watch_date_${title.mediaId}"] = day
             }
         }
+    }
+
+    /** `movie_<id>` / `tv_<id>` → the web's `moviePoster_*` / `seriesPoster_*`. */
+    private fun writeTitlePosters(posters: Map<String, String>, target: MutableMap<String, String>) {
+        posters.forEach { (key, value) ->
+            val separator = key.indexOf('_')
+            if (separator <= 0) return@forEach
+            val mediaId = key.substring(separator + 1).toLongOrNull() ?: return@forEach
+            val webKey = when (key.substring(0, separator)) {
+                "movie" -> "moviePoster_$mediaId"
+                "tv" -> "seriesPoster_$mediaId"
+                else -> null
+            } ?: return@forEach
+            target[webKey] = value
+        }
+    }
+
+    /**
+     * The two web watchlist arrays. Ids are written as strings: the details page compares
+     * `watchLaterArr.includes(seriesId)` with a string id, so a number would not match.
+     */
+    private fun writeWatchlist(titles: List<WebTitleRow>, target: MutableMap<String, String>) {
+        val movies = titles.filter { it.mediaType == "movie" && it.isInWatchlist }
+            .map { it.mediaId }
+            .sorted()
+            .map(Long::toString)
+        val series = titles.filter { it.mediaType == "tv" && it.isInWatchlist }
+            .map { it.mediaId }
+            .sorted()
+            .map(Long::toString)
+        target[WebPayloadRules.KEY_WATCHLIST_MOVIES] = WebWire.arrayOfStrings(movies)
+        target[WebPayloadRules.KEY_WATCHLIST_SERIES] = WebWire.arrayOfStrings(series)
     }
 
     private fun subscriptionsJson(subscriptions: List<WebSubscriptionRow>): JsonObject =

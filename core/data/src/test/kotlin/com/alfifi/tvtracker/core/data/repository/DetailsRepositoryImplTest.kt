@@ -570,7 +570,6 @@ private class FakeUserMediaDao : UserMediaDao {
 }
 
 private class FakeEpisodeDao : EpisodeDao {
-
     private val rows = mutableMapOf<String, EpisodeEntity>()
 
     private fun key(showId: Long, season: Int, episode: Int) = "$showId-$season-$episode"

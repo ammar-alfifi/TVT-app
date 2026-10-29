@@ -8,5 +8,4 @@ enum class ProfileLibrarySection {
     WATCHLIST,
     WATCHED,
     RATED,
-    LOG,
 }

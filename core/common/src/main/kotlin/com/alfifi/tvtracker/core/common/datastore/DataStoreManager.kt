@@ -2,14 +2,23 @@ package com.alfifi.tvtracker.core.common.datastore
 
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.alfifi.tvtracker.core.common.preference.Settings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** The persisted half of a KMPalette theme selection, kept free of library types. */
+data class StoredThemeSelection(
+    val mode: String? = null,
+    val explicitThemeId: String? = null,
+)
 
 @Singleton
 class DataStoreManager @Inject constructor(
@@ -34,4 +43,40 @@ class DataStoreManager @Inject constructor(
                 throw e
             }
         }
+
+    val storedThemeSelection: Flow<StoredThemeSelection> = appContext.appSettingsDataStore.data
+        .map { preferences ->
+            StoredThemeSelection(
+                mode = preferences[KMPALETTE_MODE]?.takeIf(String::isNotEmpty),
+                explicitThemeId = preferences[KMPALETTE_THEME_ID]?.takeIf(String::isNotEmpty),
+            )
+        }
+        .distinctUntilChanged()
+
+    suspend fun setStoredThemeSelection(selection: StoredThemeSelection) {
+        appContext.appSettingsDataStore.edit { preferences ->
+            preferences[KMPALETTE_MODE] = selection.mode.orEmpty()
+            preferences[KMPALETTE_THEME_ID] = selection.explicitThemeId.orEmpty()
+        }
+    }
+
+    /**
+     * The system wallpaper palette did not exist in the previous picker. Reset the old library
+     * choice once so existing installs start on the promised default; later choices are preserved.
+     */
+    suspend fun ensureSystemThemeDefault() {
+        appContext.appSettingsDataStore.edit { preferences ->
+            if (preferences[SYSTEM_DEFAULT_MIGRATED] != true) {
+                preferences[KMPALETTE_MODE] = "SYSTEM"
+                preferences[KMPALETTE_THEME_ID] = ""
+                preferences[SYSTEM_DEFAULT_MIGRATED] = true
+            }
+        }
+    }
+
+    private companion object {
+        val KMPALETTE_MODE = stringPreferencesKey("pref_kmpalette_mode")
+        val KMPALETTE_THEME_ID = stringPreferencesKey("pref_kmpalette_theme_id")
+        val SYSTEM_DEFAULT_MIGRATED = booleanPreferencesKey("pref_kmpalette_system_default")
+    }
 }

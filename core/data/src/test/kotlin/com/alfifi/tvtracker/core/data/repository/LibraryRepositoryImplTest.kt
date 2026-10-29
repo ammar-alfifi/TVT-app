@@ -729,7 +729,6 @@ private class StubUserMediaDao : UserMediaDao {
 }
 
 private class StubEpisodeDao : EpisodeDao {
-
     private val rows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
 
     override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> =

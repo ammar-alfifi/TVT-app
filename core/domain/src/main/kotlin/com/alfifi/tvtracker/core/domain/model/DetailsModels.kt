@@ -162,4 +162,7 @@ data class EpisodeWatchState(
     val episodeNumber: Int,
     val isWatched: Boolean,
     val userRating: Double?,
+    /** The same personal record a list item carries: like and short review. */
+    val isLiked: Boolean = false,
+    val review: String? = null,
 )

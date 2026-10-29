@@ -27,14 +27,24 @@ data class BrowseGrid(
 ) : TvKey
 
 /**
- * Library is the second top-level tab (watchlist / watched / ratings / history / lists).
- *
- * [tab] carries the initial section when another screen deep-links into the library. It is the
- * enum's stable name rather than the enum itself so the navigation key stays serializable without
- * making the library module depend on the serialization plugin.
+ * Library is the second top-level tab: the continue-watching rail, the three pinned lists and the
+ * user's own lists, as one surface.
  */
 @Serializable
-data class Library(val tab: String? = null) : TvKey
+data object Library : TvKey
+
+/**
+ * One pinned list, opened from the library or from a profile rail.
+ *
+ * [kind] is the enum's stable name (`WATCHLIST`/`WATCHED`/`RATED`) rather than the enum itself so
+ * the navigation key stays serializable without making the app module depend on the library enum.
+ */
+@Serializable
+data class PinnedList(val kind: String) : TvKey
+
+/** The full watch history, opened from the account tab. */
+@Serializable
+data object WatchLog : TvKey
 
 /** Profile is the fourth top-level tab (account header, stats, badges, share). */
 @Serializable
@@ -44,11 +54,11 @@ data object Profile : TvKey
 @Serializable
 data object Notifications : TvKey
 
-/** Person details, reachable from search results, cast rows and the `tvt://person` deep link. */
+/** Person details, reachable from search results, cast rows and the `…/person?id=` deep link. */
 @Serializable
 data class PersonDetails(val personId: Long) : TvKey
 
-/** Movie/series details, reachable from every card and the `tvt://details` deep link. */
+/** Movie/series details, reachable from every card and the `…/details?…` deep link. */
 @Serializable
 data class Details(val mediaType: String, val mediaId: Long) : TvKey
 
@@ -76,10 +86,10 @@ data object CloudAccount : TvKey
 @Serializable
 data object Badges : TvKey
 
-/** A web list arriving through `tvt://list?data=…`: preview, then import. */
+/** A web list arriving through `…/list?data=…`: preview, then import. */
 @Serializable
 data class SharedList(val data: String) : TvKey
 
-/** A read-only profile decoded from `tvt://profile?data=…`. */
+/** A read-only profile decoded from `…/profile?data=…`. */
 @Serializable
 data class SharedProfile(val data: String) : TvKey

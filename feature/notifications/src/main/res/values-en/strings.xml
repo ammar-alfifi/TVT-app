@@ -5,7 +5,7 @@
     <string name="notifications_mark_all_read">Mark all as read</string>
     <string name="notifications_clear">Clear history</string>
     <string name="notifications_clear_title">Clear notification history?</string>
-    <string name="notifications_clear_message">The whole log will be deleted permanently. This cannot be undone.</string>
+    <string name="notifications_clear_message">The whole history will be deleted for good. This cannot be undone.</string>
     <string name="notifications_clear_confirm">Clear</string>
     <string name="notifications_cancel">Cancel</string>
     <string name="notifications_delete">Delete</string>
@@ -14,48 +14,66 @@
     <string name="notifications_filter_unread">Unread</string>
     <string name="notifications_filter_episodes">Episodes</string>
     <string name="notifications_filter_reminders">Reminders</string>
-    <string name="notifications_filter_people">People</string>
-    <string name="notifications_filter_milestones">Milestones</string>
+    <string name="notifications_filter_people">People you follow</string>
+    <string name="notifications_filter_milestones">Badges</string>
 
     <string name="notifications_empty_all">No notifications yet</string>
     <string name="notifications_empty_filter">Nothing in this section</string>
-    <string name="notifications_empty_desc">New episodes, seasons and alerts about your shows will show up here.</string>
+    <string name="notifications_empty_desc">New episodes, new seasons and anything about your titles will show up here.</string>
 
-    <string name="notifications_permission_title">System notifications are off</string>
-    <string name="notifications_permission_message">Allow notifications to get updates on your device. The in-app log keeps working either way.</string>
+    <string name="notifications_permission_title">Device notifications are off</string>
+    <string name="notifications_permission_message">Allow notifications to hear about new releases on this device. Your history stays available in the app.</string>
     <string name="notifications_permission_grant">Allow</string>
-    <string name="notifications_permission_settings">System settings</string>
+    <string name="notifications_permission_settings">Device settings</string>
 
     <string name="notifications_settings_title">Settings</string>
-    <string name="notifications_settings_enabled_desc">The master switch; turning it off stops every type and the periodic scan.</string>
-    <string name="notifications_settings_subscriptions">Following %1$d titles.</string>
-    <string name="notifications_settings_kinds_show">Types (%1$d of %2$d enabled)</string>
+    <string name="notifications_settings_enabled_desc">The main control; turning it off stops every type and the periodic check.</string>
+    <string name="notifications_settings_subscriptions">Following: %1$d.</string>
+    <string name="notifications_settings_kinds_show">Types (%1$d of %2$d on)</string>
     <string name="notifications_settings_kinds_hide">Hide types</string>
     <string name="notifications_settings_quiet">Quiet hours</string>
-    <string name="notifications_settings_quiet_desc">No system notifications during this window; the log still records them.</string>
+    <string name="notifications_settings_quiet_desc">No notifications arrive during this window; they still appear in your history.</string>
     <string name="notifications_settings_quiet_window">From %1$s to %2$s</string>
     <string name="notifications_settings_quiet_start">Start</string>
     <string name="notifications_settings_quiet_end">End</string>
-    <string name="notifications_settings_daily_limit">Daily limit: %1$d notifications</string>
-    <string name="notifications_settings_scan_interval">Periodic scan: every %1$d hours</string>
-    <string name="notifications_settings_scan_hint">Android may delay the scan in Doze. “Check now” runs immediately.</string>
+    <plurals name="notifications_settings_daily_limit">
+        <item quantity="one">Daily limit: %1$d notification</item>
+        <item quantity="other">Daily limit: %1$d notifications</item>
+    </plurals>
+    <plurals name="notifications_settings_scan_interval">
+        <item quantity="one">Periodic check: every hour</item>
+        <item quantity="other">Periodic check: every %1$d hours</item>
+    </plurals>
+    <string name="notifications_settings_scan_hint">The check may be delayed to save battery. “Check now” runs it straight away.</string>
     <string name="notifications_settings_test_title">Test notification</string>
-    <string name="notifications_settings_test_desc">Send one now to verify the channel and permission.</string>
+    <string name="notifications_settings_test_desc">Send one now to make sure it arrives.</string>
     <string name="notifications_settings_test_action">Send</string>
     <string name="notifications_settings_doze_title">About battery saving</string>
-    <string name="notifications_settings_doze_body">Android defers background work in Doze to save battery, so a periodic scan can be late. We never ask for a battery-optimisation exemption.</string>
+    <string name="notifications_settings_doze_body">The periodic check may be delayed to save battery. “Check now” runs it straight away.</string>
 
     <string name="notifications_checked_none">Checked: nothing new.</string>
-    <string name="notifications_checked_some">Checked: %1$d new notification(s).</string>
+    <plurals name="notifications_checked_some">
+        <item quantity="one">Check finished: %1$d new notification.</item>
+        <item quantity="other">Check finished: %1$d new notifications.</item>
+    </plurals>
     <string name="notifications_checked_failed">The check could not finish. Check your connection.</string>
     <string name="notifications_test_posted">Test notification sent.</string>
-    <string name="notifications_test_denied">System notifications are not allowed for this app.</string>
+    <string name="notifications_test_denied">Device notifications are not allowed for this app.</string>
     <string name="notifications_test_failed">The test notification could not be sent.</string>
 
     <string name="notifications_time_now">now</string>
-    <string name="notifications_time_minutes">%1$d min ago</string>
-    <string name="notifications_time_hours">%1$d h ago</string>
-    <string name="notifications_time_days">%1$d d ago</string>
+    <plurals name="notifications_time_minutes">
+        <item quantity="one">%1$d minute ago</item>
+        <item quantity="other">%1$d minutes ago</item>
+    </plurals>
+    <plurals name="notifications_time_hours">
+        <item quantity="one">%1$d hour ago</item>
+        <item quantity="other">%1$d hours ago</item>
+    </plurals>
+    <plurals name="notifications_time_days">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
     <string name="notifications_group_today">Today</string>
     <string name="notifications_group_yesterday">Yesterday</string>
     <string name="notifications_group_week">This week</string>
@@ -68,10 +86,10 @@
     <string name="notification_kind_season_premiere">Season premiere</string>
     <string name="notification_kind_upcoming">Upcoming episode</string>
     <string name="notification_kind_announced">Season announced</string>
-    <string name="notification_kind_backlog">Backlog</string>
+    <string name="notification_kind_backlog">Episodes you missed</string>
     <string name="notification_kind_digest">Weekly recap</string>
-    <string name="notification_kind_favorite_work">Favourite person</string>
-    <string name="notification_kind_achievement">Achievement</string>
+    <string name="notification_kind_favorite_work">New work from someone you follow</string>
+    <string name="notification_kind_achievement">New badge</string>
     <string name="notification_kind_test">Test</string>
     <string name="notification_kind_unknown">Other</string>
 </resources>

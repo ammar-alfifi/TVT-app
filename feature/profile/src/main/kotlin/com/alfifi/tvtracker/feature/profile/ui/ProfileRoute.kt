@@ -29,6 +29,7 @@ fun ProfileRoute(
     onMediaClick: (MediaSummary) -> Unit,
     onBadges: () -> Unit,
     onOpenLibrary: (ProfileLibrarySection) -> Unit,
+    onOpenWatchLog: () -> Unit,
     onOpenCloud: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -60,6 +61,7 @@ fun ProfileRoute(
         onBadges = onBadges,
         onShare = { shareOpen = true },
         onOpenLibrary = onOpenLibrary,
+        onOpenWatchLog = onOpenWatchLog,
         onOpenCloud = onOpenCloud,
         onOpenSettings = onOpenSettings,
         modifier = modifier,
@@ -69,9 +71,9 @@ fun ProfileRoute(
         ProfileEditDialog(
             profile = state.profile,
             onDismiss = { editOpen = false },
-            onSave = { name, imageUrl, coverUrl ->
+            onSave = { imageUrl ->
                 editOpen = false
-                viewModel.onSaveProfile(name, imageUrl, coverUrl)
+                viewModel.onSaveProfile(imageUrl)
             },
         )
     }

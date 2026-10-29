@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -130,6 +129,11 @@ private fun ContinueWatchingHeader(
     }
 }
 
+/**
+ * One compact card: the poster, the show, the episode it stopped at and the count, on a single
+ * 100dp row. The tall poster card cost ~200dp per show and pushed the user's lists off the first
+ * screenful; the rail is an entry point, not the page.
+ */
 @Composable
 private fun ContinueCard(
     show: ContinueWatchingShow,
@@ -137,72 +141,56 @@ private fun ContinueCard(
     onDismiss: () -> Unit,
 ) {
     val title = show.title.ifBlank { stringResource(R.string.library_continue_untitled) }
-    Column(
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .width(CARD_WIDTH)
-            .clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .height(CARD_HEIGHT),
     ) {
-        Box {
-            ContinuePoster(show = show, title = title)
-            DismissBadge(title = title, onDismiss = onDismiss, modifier = Modifier.align(Alignment.TopEnd))
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = stringResource(
-                R.string.library_continue_last,
-                show.lastSeason,
-                show.lastEpisode,
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/**
- * The corner dismiss badge. The touch target is a 40dp button, but the visible dot is aligned to
- * the button's top-end corner rather than its centre — otherwise the badge reads as floating in the
- * middle of the poster instead of sitting on its edge.
- */
-@Composable
-private fun DismissBadge(
-    title: String,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    IconButton(
-        onClick = onDismiss,
-        modifier = modifier
-            .padding(DISMISS_INSET)
-            .size(DISMISS_TOUCH_SIZE),
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.TopEnd,
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(CARD_PADDING),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(DISMISS_SIZE)
-                    .background(
-                        color = MaterialTheme.colorScheme.scrim.copy(alpha = DISMISS_SCRIM_ALPHA),
-                        shape = CircleShape,
+            ContinuePoster(show = show, title = title)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                ContinueFact(
+                    text = stringResource(
+                        R.string.library_continue_last,
+                        show.lastSeason,
+                        show.lastEpisode,
                     ),
-                contentAlignment = Alignment.Center,
+                )
+                ContinueFact(
+                    text = pluralStringResource(
+                        R.plurals.library_continue_episodes,
+                        show.watchedEpisodes,
+                        show.watchedEpisodes,
+                    ),
+                )
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(MinTouchTarget),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
                     contentDescription = stringResource(R.string.library_continue_dismiss, title),
-                    // The scrim is dark in both themes, so the glyph must not follow the theme.
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(DISMISS_ICON_SIZE),
                 )
             }
@@ -210,13 +198,26 @@ private fun DismissBadge(
     }
 }
 
+/** One muted fact of the card; both facts share this line height so the rows line up. */
+@Composable
+private fun ContinueFact(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** The poster alone: 56×84 keeps the 2:3 frame without owning the card's height. */
 @Composable
 private fun ContinuePoster(show: ContinueWatchingShow, title: String) {
     Box(
         modifier = Modifier
-            .fillMaxWidth()
+            .width(POSTER_WIDTH)
             .aspectRatio(2f / 3f)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(MaterialTheme.shapes.small)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
@@ -225,33 +226,16 @@ private fun ContinuePoster(show: ContinueWatchingShow, title: String) {
             contentDescription = title,
             mediaType = "tv",
             mediaId = show.mediaId,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
         )
-        Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            shape = MaterialTheme.shapes.small,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(6.dp),
-        ) {
-            Text(
-                text = pluralStringResource(
-                    R.plurals.library_continue_episodes,
-                    show.watchedEpisodes,
-                    show.watchedEpisodes,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-            )
-        }
     }
 }
 
-private val CARD_WIDTH = 112.dp
-private val DISMISS_SIZE = 22.dp
-private val DISMISS_TOUCH_SIZE = 40.dp
-private val DISMISS_ICON_SIZE = 12.dp
-private val DISMISS_INSET = 2.dp
-private const val DISMISS_SCRIM_ALPHA = 0.35f
+/** Wide enough for the title plus both facts without ellipsis. */
+private val CARD_WIDTH = 260.dp
+
+/** Poster 84dp plus the card's own padding: the whole rail card is this one row. */
+private val CARD_HEIGHT = 100.dp
+private val CARD_PADDING = 8.dp
+private val POSTER_WIDTH = 56.dp
+private val DISMISS_ICON_SIZE = 18.dp

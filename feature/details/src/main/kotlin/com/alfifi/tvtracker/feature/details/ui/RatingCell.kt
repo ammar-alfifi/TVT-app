@@ -68,7 +68,7 @@ internal fun EpisodeRatingCell(
         Box(modifier = Modifier.fillMaxSize()) {
             if (showEpisodeLabel) {
                 Text(
-                    text = "E$episodeNumber",
+                    text = stringResource(R.string.details_episode_code, episodeNumber),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentColor.copy(alpha = 0.85f),
                     modifier = Modifier

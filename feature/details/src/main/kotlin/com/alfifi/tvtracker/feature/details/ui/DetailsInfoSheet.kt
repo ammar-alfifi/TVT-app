@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.R
 import java.util.Locale
@@ -115,7 +116,7 @@ fun DetailsInfoSheet(
                                 R.string.details_info_director
                             },
                         ),
-                        value = people.joinToString("، ") { it.name },
+                        value = people.joinToString(stringResource(R.string.details_list_separator)) { it.name },
                     )
                 }
             }
@@ -125,7 +126,7 @@ fun DetailsInfoSheet(
                     DetailRow(R.string.details_info_country, details.countries)
                     DetailRow(R.string.details_info_language, details.languages)
                     DetailRow(R.string.details_info_studio, details.studios.map(WatchProvider::name))
-                    DetailRow(R.string.details_info_genres, details.genres.map { it.name })
+                    DetailRow(R.string.details_info_genres, details.genres.map { genreLabel(it.id, it.name) })
                 }
             }
 
@@ -164,7 +165,7 @@ private fun DetailRow(labelRes: Int, values: List<String>) {
     if (values.isEmpty()) return
     InfoRow(
         label = stringResource(labelRes),
-        value = values.distinct().joinToString("، "),
+        value = values.distinct().joinToString(stringResource(R.string.details_list_separator)),
     )
 }
 

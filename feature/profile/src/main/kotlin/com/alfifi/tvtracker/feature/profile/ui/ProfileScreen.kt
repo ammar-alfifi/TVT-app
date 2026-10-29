@@ -28,7 +28,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -61,7 +60,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -69,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -104,6 +103,7 @@ internal fun ProfileScreen(
     onBadges: () -> Unit,
     onShare: () -> Unit,
     onOpenLibrary: (ProfileLibrarySection) -> Unit,
+    onOpenWatchLog: () -> Unit,
     onOpenCloud: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -118,6 +118,7 @@ internal fun ProfileScreen(
         onBadges,
         onShare,
         onOpenLibrary,
+        onOpenWatchLog,
         onOpenCloud,
         onOpenSettings,
     ) {
@@ -127,6 +128,7 @@ internal fun ProfileScreen(
             onBadges = onBadges,
             onShare = onShare,
             onOpenLibrary = onOpenLibrary,
+            onOpenWatchLog = onOpenWatchLog,
             onOpenCloud = onOpenCloud,
             onOpenSettings = onOpenSettings,
         )
@@ -168,6 +170,7 @@ private class ProfileActions(
     val onBadges: () -> Unit,
     val onShare: () -> Unit,
     val onOpenLibrary: (ProfileLibrarySection) -> Unit,
+    val onOpenWatchLog: () -> Unit,
     val onOpenCloud: () -> Unit,
     val onOpenSettings: () -> Unit,
 )
@@ -182,6 +185,7 @@ private fun LazyListScope.identityItems(
     item(key = "identity") {
         ProfileTopBar(
             profile = state.profile,
+            displayName = state.displayName,
             level = level,
             points = points,
             onEdit = actions.onEdit,
@@ -222,7 +226,7 @@ private fun LazyListScope.collectionItems(
         HistorySection(
             sections = sections,
             onMediaClick = actions.onMediaClick,
-            onOpenLibrary = { actions.onOpenLibrary(ProfileLibrarySection.LOG) },
+            onOpenWatchLog = actions.onOpenWatchLog,
         )
     }
     item(key = "activity") {
@@ -306,6 +310,7 @@ private fun CloudAccountCard(
 @Composable
 private fun ProfileTopBar(
     profile: UserProfile,
+    displayName: String,
     level: ProfileLevel,
     points: Int,
     onEdit: () -> Unit,
@@ -320,17 +325,17 @@ private fun ProfileTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ProfileAvatar(profile = profile, onEdit = onEdit)
+        ProfileAvatar(profile = profile, displayName = displayName, onEdit = onEdit)
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = profile.name,
+                text = profileName(displayName),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stringResource(R.string.profile_level_points, level.name, points),
+                text = stringResource(R.string.profile_level_points, levelLabel(level), points),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -349,18 +354,13 @@ private fun ProfileTopBar(
                 contentDescription = stringResource(R.string.profile_share),
             )
         }
-        IconButton(onClick = onEdit) {
-            Icon(
-                imageVector = Icons.Filled.Edit,
-                contentDescription = stringResource(R.string.profile_edit),
-            )
-        }
     }
 }
 
 @Composable
 private fun ProfileAvatar(
     profile: UserProfile,
+    displayName: String,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -372,7 +372,10 @@ private fun ProfileAvatar(
             .padding(2.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer)
-            .clickable(onClick = onEdit),
+            .clickable(
+                onClickLabel = stringResource(R.string.profile_edit),
+                onClick = onEdit,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (!image.isNullOrBlank()) {
@@ -384,7 +387,7 @@ private fun ProfileAvatar(
             )
         } else {
             Text(
-                text = profile.name.take(1),
+                text = profileName(displayName).take(1),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -403,9 +406,8 @@ private fun ProfileStatsCard(
     val now = remember { LocalDate.now() }
     val year = now.year.toString()
     val monthName = remember(now) {
-        DateTimeFormatter.ofPattern("MMMM", Locale.getDefault()).format(now)
+        DateTimeFormatter.ofPattern("MMMM", Locale.getDefault().withWesternDigits()).format(now)
     }
-    val cover = state.profile.coverUrl
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -413,91 +415,75 @@ private fun ProfileStatsCard(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
-        Box {
-            if (!cover.isNullOrBlank()) {
-                TvRemoteImage(
-                    url = cover,
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { page = if (page == 0) 1 else 0 },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (page == 0) {
+                        Icons.Filled.CalendarMonth
+                    } else {
+                        Icons.Filled.History
+                    },
                     contentDescription = null,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.14f),
+                    modifier = Modifier.size(18.dp),
                 )
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)),
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(
+                        if (page == 0) {
+                            R.string.profile_stats_this_month
+                        } else {
+                            R.string.profile_stats_all_time
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = year,
+                    style = MaterialTheme.typography.labelMedium,
                 )
             }
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { page = if (page == 0) 1 else 0 },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = if (page == 0) {
-                            Icons.Filled.CalendarMonth
-                        } else {
-                            Icons.Filled.History
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(
-                            if (page == 0) {
-                                R.string.profile_stats_this_month
-                            } else {
-                                R.string.profile_stats_all_time
-                            },
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = year,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
 
-                Crossfade(
-                    targetState = page,
-                    animationSpec = tween(durationMillis = 180),
-                    label = "profile-stats-page",
-                ) { current ->
-                    val month = current == 0
-                    StatsPage(
-                        episodes = if (month) state.dashboard.monthEpisodes else state.stats.episodes,
-                        series = if (month) state.dashboard.monthSeries else state.stats.series,
-                        movies = if (month) state.dashboard.monthMovies else state.stats.movies,
-                        watched = if (month) state.dashboard.monthWatched else state.stats.watched,
-                        rated = if (month) state.dashboard.monthRated else state.stats.rated,
-                    )
-                }
+            Crossfade(
+                targetState = page,
+                animationSpec = tween(durationMillis = 180),
+                label = "profile-stats-page",
+            ) { current ->
+                val month = current == 0
+                StatsPage(
+                    episodes = if (month) state.dashboard.monthEpisodes else state.stats.episodes,
+                    series = if (month) state.dashboard.monthSeries else state.stats.series,
+                    movies = if (month) state.dashboard.monthMovies else state.stats.movies,
+                    watched = if (month) state.dashboard.monthWatched else state.stats.watched,
+                    rated = if (month) state.dashboard.monthRated else state.stats.rated,
+                )
+            }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (page == 0) {
-                            monthName
-                        } else {
-                            stringResource(R.string.profile_stats_since_start)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                        modifier = Modifier.weight(1f),
-                    )
-                    PagerDots(
-                        page = page,
-                        pageCount = 2,
-                        onSelect = { page = it },
-                    )
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (page == 0) {
+                        monthName
+                    } else {
+                        stringResource(R.string.profile_stats_since_start)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    modifier = Modifier.weight(1f),
+                )
+                PagerDots(
+                    page = page,
+                    pageCount = 2,
+                    onSelect = { page = it },
+                )
             }
         }
     }
@@ -670,7 +656,7 @@ private fun ScreenTimeSection(state: ProfileUiState) {
     val metrics = listOf(
         ScreenMetric(
             icon = Icons.Filled.Schedule,
-            value = String.format(Locale.getDefault(), "%.1f", dashboard.watchHours),
+            value = String.format(Locale.getDefault().withWesternDigits(), "%.1f", dashboard.watchHours),
             label = stringResource(R.string.profile_screen_time_hours),
             emphasized = true,
         ),
@@ -714,20 +700,20 @@ private fun ScreenTimeSection(state: ProfileUiState) {
 private fun HistorySection(
     sections: ProfileSections,
     onMediaClick: (MediaSummary) -> Unit,
-    onOpenLibrary: () -> Unit,
+    onOpenWatchLog: () -> Unit,
 ) {
     ProfileSection(
         title = stringResource(R.string.profile_history_title),
         actionLabel = stringResource(R.string.profile_see_all),
-        onAction = onOpenLibrary,
+        onAction = onOpenWatchLog,
     ) {
         when {
             !sections.loaded -> SkeletonRail()
             sections.history.isEmpty() -> EmptySection(
                 icon = Icons.Filled.History,
                 text = stringResource(R.string.profile_empty_history),
-                actionLabel = stringResource(R.string.profile_open_library),
-                onAction = onOpenLibrary,
+                actionLabel = stringResource(R.string.profile_open_history),
+                onAction = onOpenWatchLog,
             )
 
             else -> ProfileRail(

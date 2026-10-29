@@ -68,6 +68,8 @@ object WebPayloadRules {
         key == KEY_INDEX_SCALE ||
         key == KEY_FAVORITE_PEOPLE ||
         key == KEY_SUBSCRIPTIONS ||
+        key == KEY_WATCHLIST_MOVIES ||
+        key == KEY_WATCHLIST_SERIES ||
         key.startsWith(KEY_ITEMS_PREFIX) ||
         key.startsWith(KEY_PERSONAL_PREFIX) ||
         POSTER_PREFIXES.any { key.startsWith(it) } ||
@@ -79,6 +81,8 @@ object WebPayloadRules {
     const val KEY_INDEX_SCALE: String = "personalRatingScale"
     const val KEY_FAVORITE_PEOPLE: String = "favorite_people"
     const val KEY_SUBSCRIPTIONS: String = "notification_subscriptions"
+    const val KEY_WATCHLIST_MOVIES: String = "mlate"
+    const val KEY_WATCHLIST_SERIES: String = "tvlate"
     const val KEY_PROFILE: String = "_profile"
 
     val POSTER_PREFIXES: List<String> = listOf(

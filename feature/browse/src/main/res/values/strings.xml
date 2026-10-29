@@ -4,7 +4,7 @@
     <string name="browse_title">استكشف</string>
     <string name="browse_search">بحث</string>
     <string name="browse_filters">تصفية</string>
-    <string name="browse_no_filters">بلا فلاتر</string>
+    <string name="browse_no_filters">بلا تصفية</string>
     <string name="browse_retry">إعادة المحاولة</string>
     <string name="browse_back">رجوع</string>
 
@@ -17,14 +17,13 @@
     <string name="browse_summary_genres">%1$d تصنيفات</string>
     <string name="browse_summary_year">سنة %1$d</string>
     <string name="browse_summary_providers">%1$d منصات</string>
-    <string name="browse_summary_votes">+%1$d صوت</string>
+    <string name="browse_summary_votes">+%1$d من الأصوات</string>
 
     <!-- States -->
     <string name="browse_empty_title">لا توجد نتائج</string>
-    <string name="browse_empty_desc">جرّب تغيير الفلاتر أو إزالة بعضها.</string>
+    <string name="browse_empty_desc">جرّب تغيير التصفية أو إزالة بعضها.</string>
     <string name="browse_error">تعذّر تحميل المحتوى. تحقّق من اتصالك.</string>
     <string name="browse_footer_error">تعذّر تحميل المزيد.</string>
-    <string name="browse_details_soon">شاشة التفاصيل قادمة في المرحلة القادمة</string>
 
     <!-- Sort options -->
     <string name="sort_popularity">الأكثر رواجاً</string>
@@ -35,7 +34,7 @@
     <!-- Filter sheet -->
     <string name="filter_title">تصفية النتائج</string>
     <string name="filter_genres">التصنيفات</string>
-    <string name="filter_exclude_animation">استثناء الأنيميشن</string>
+    <string name="filter_exclude_animation">استثناء الرسوم المتحركة</string>
     <string name="filter_year">سنة الإصدار</string>
     <string name="filter_all_years">كل السنوات</string>
     <string name="filter_sort_by">الترتيب حسب</string>
@@ -61,6 +60,6 @@
     <string name="person_known_for">الأعمال المعروفة</string>
     <string name="person_birthday">الميلاد: %1$s</string>
     <string name="person_place_of_birth">مكان الميلاد: %1$s</string>
-    <string name="person_favorite_add">إضافة إلى المفضّلة</string>
-    <string name="person_favorite_remove">في المفضّلة</string>
+    <string name="person_follow_add">متابعة</string>
+    <string name="person_follow_remove">متابعة</string>
 </resources>

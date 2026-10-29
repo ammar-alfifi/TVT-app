@@ -19,6 +19,10 @@ data class EpisodeEntity(
     val isWatched: Boolean,
     val watchedAt: Long?,
     val userRating: Double?,
+    /** The user's like on this episode (the list sheet's toggle, per episode). */
+    val isLiked: Boolean = false,
+    /** Short episode review, same 500-character budget as a list item's review. */
+    val review: String? = null,
     /** Episode count of the season when it was last touched; drives "completed seasons". */
     val seasonTotal: Int? = null,
 )

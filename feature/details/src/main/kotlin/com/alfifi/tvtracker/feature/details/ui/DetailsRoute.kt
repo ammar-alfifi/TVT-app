@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
  * wires every personal action (watchlist/like/rating/review + episode progress) to the ViewModel.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun DetailsRoute(
     mediaType: String,
@@ -124,7 +124,7 @@ fun DetailsRoute(
             onUnmarkSeason = viewModel::onUnmarkSeasonWatched,
             onCompleteSeries = viewModel::onCompleteSeries,
             onUncompleteSeries = viewModel::onUncompleteSeries,
-            onSetEpisodeRating = viewModel::onSetEpisodeRating,
+            onOpenEpisodeRating = viewModel::onEditEpisodeRating,
             onChangePoster = {
                 posterOpen = true
                 viewModel.loadPosterChoices()
@@ -184,6 +184,20 @@ fun DetailsRoute(
                 )
             }
         }
+        state.ratingSheetEpisode?.let { episode ->
+            val episodeState = state.episodeStates[episode.seasonNumber]
+                ?.get(episode.episodeNumber)
+            EpisodeRatingSheet(
+                episode = episode,
+                initialRating = episodeState?.userRating,
+                initialLiked = episodeState?.isLiked == true,
+                initialReview = episodeState?.review,
+                onDismiss = viewModel::onDismissRatingSheet,
+                onSave = { rating, liked, review ->
+                    viewModel.onSaveEpisodeFeedback(episode, rating, liked, review)
+                },
+            )
+        }
     }
 }
 
@@ -209,7 +223,7 @@ private fun DetailsBody(
     onUnmarkSeason: (Int) -> Unit,
     onCompleteSeries: (Long) -> Unit,
     onUncompleteSeries: () -> Unit,
-    onSetEpisodeRating: (EpisodeItem, Double?) -> Unit,
+    onOpenEpisodeRating: (EpisodeItem) -> Unit,
     onChangePoster: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -249,7 +263,7 @@ private fun DetailsBody(
                     onUnmarkSeason = onUnmarkSeason,
                     onCompleteSeries = onCompleteSeries,
                     onUncompleteSeries = onUncompleteSeries,
-                    onSetEpisodeRating = onSetEpisodeRating,
+                    onOpenEpisodeRating = onOpenEpisodeRating,
                     onChangePoster = onChangePoster,
                     modifier = Modifier
                         .fillMaxSize()

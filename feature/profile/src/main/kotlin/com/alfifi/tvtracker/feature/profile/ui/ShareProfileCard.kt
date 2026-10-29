@@ -61,7 +61,7 @@ internal fun ShareProfileCard(state: ProfileUiState, modifier: Modifier = Modifi
                 )
             }
             Text(
-                text = state.profile.name,
+                text = profileName(state.displayName),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -70,7 +70,7 @@ internal fun ShareProfileCard(state: ProfileUiState, modifier: Modifier = Modifi
             Text(
                 text = stringResource(
                     R.string.profile_level_points,
-                    state.level.name,
+                    levelLabel(state.level),
                     state.points,
                 ),
                 style = MaterialTheme.typography.labelLarge,

@@ -1,22 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="library_title">My library</string>
-    <string name="library_tab_watchlist">Watch later</string>
+    <string name="library_tab_watchlist">Watchlist</string>
     <string name="library_tab_watched">Watched</string>
     <string name="library_tab_rated">My ratings</string>
-    <string name="library_tab_log">Watch log</string>
-    <string name="library_tab_lists">My lists</string>
-    <string name="library_tab_short_watchlist">Later</string>
-    <string name="library_tab_short_watched">Watched</string>
-    <string name="library_tab_short_rated">Ratings</string>
-    <string name="library_tab_short_log">Log</string>
-    <string name="library_tab_short_lists">Lists</string>
     <string name="library_tab_count_desc">%1$s, %2$d</string>
 
     <string name="library_library_options">Library options</string>
     <string name="library_action_import_lists">Import lists</string>
     <string name="library_action_export_all">Export all lists</string>
-    <string name="library_action_export_all_web">Export all lists for the web</string>
+    <string name="library_action_export_all_web">Export all lists as a shareable copy</string>
     <string name="library_export_all_empty">There are no lists to export.</string>
     <string name="library_export_all_failed">Could not prepare the lists backup.</string>
 
@@ -29,16 +22,14 @@
     <string name="library_kind_all">All</string>
     <string name="library_kind_movies">Movies</string>
     <string name="library_kind_series">Series</string>
-    <string name="library_filter_all">All</string>
     <string name="library_sort_recent">Recent</string>
     <string name="library_sort_highest">Top rated</string>
     <string name="library_sort_lowest">Lowest rated</string>
     <string name="library_sort_title">Title</string>
-    <string name="library_sort_rating">My rating</string>
     <string name="library_sort_menu">Sort library</string>
     <string name="library_sort_active">Current order</string>
 
-    <string name="library_stats_separator"> · </string>
+    <string name="library_stats_separator">" · "</string>
     <string name="library_stats_empty">Your personal library</string>
 
     <string name="library_empty_watchlist_title">Your watchlist is empty</string>
@@ -51,30 +42,6 @@
     <string name="library_empty_filtered_desc">Change the kind or go back to “All” to see what you have.</string>
     <string name="library_empty_filtered_action">Show all</string>
 
-    <string name="library_log_empty_title">Your watch log is empty</string>
-    <string name="library_log_empty_desc">Mark a movie, series or episode as watched to see it here.</string>
-    <string name="library_log_filter_empty_title">Nothing in this filter</string>
-    <string name="library_log_filter_empty_desc">Change the filter or show the whole log.</string>
-    <string name="library_log_show_all">Show all</string>
-    <string name="library_log_filter_all">All</string>
-    <string name="library_log_filter_movies">Movies</string>
-    <string name="library_log_filter_series">Series</string>
-    <string name="library_log_filter_episodes">Episodes</string>
-    <string name="library_log_movie">Movie</string>
-    <string name="library_log_series">Series</string>
-    <string name="library_log_episode">Episode</string>
-    <string name="library_log_episode_position">Season %1$d · Episode %2$d</string>
-    <string name="library_log_today">Today</string>
-    <string name="library_log_yesterday">Yesterday</string>
-    <string name="library_log_entry_options">Watch log options</string>
-    <string name="library_log_change_date">Change watch date</string>
-    <string name="library_log_remove">Remove from log</string>
-    <string name="library_log_remove_title">Remove from the watch log?</string>
-    <string name="library_log_remove_title_desc">This title will no longer be marked watched and will disappear from “Watched” too.</string>
-    <string name="library_log_remove_episode_desc">This episode will no longer be marked watched.</string>
-    <string name="library_log_remove_series_desc">The series and all its episodes will no longer be marked watched; your ratings stay.</string>
-    <string name="library_log_remove_confirm">Remove</string>
-    <string name="library_log_save">Save</string>
     <string name="library_continue_title">Continue watching</string>
     <string name="library_continue_collapse">Collapse continue watching</string>
     <string name="library_continue_expand">Expand continue watching</string>
@@ -97,8 +64,8 @@
         <item quantity="other">%1$d lists</item>
     </plurals>
     <plurals name="library_likes_count">
-        <item quantity="one">%1$d like</item>
-        <item quantity="other">%1$d likes</item>
+        <item quantity="one">%1$d favorite</item>
+        <item quantity="other">%1$d favorites</item>
     </plurals>
     <plurals name="library_folders_count">
         <item quantity="one">%1$d folder</item>
@@ -146,11 +113,11 @@
     <string name="library_hub_breadcrumb_root">Lists</string>
     <string name="library_hub_breadcrumb_desc">Go to %1$s</string>
 
-    <string name="library_import_title">Import from the web</string>
+    <string name="library_import_title">Import a list</string>
     <string name="library_shared_list_title">Shared list</string>
-    <string name="library_import_intro">Pick the backup file (backup.json) you downloaded from the web, or paste a list share link.</string>
-    <string name="library_import_pick_file">Choose backup file</string>
-    <string name="library_import_pick_file_desc">Open the file picker to choose backup.json</string>
+    <string name="library_import_intro">Pick a backup you downloaded from a shared list, or paste a list share link.</string>
+    <string name="library_import_pick_file">Choose a backup</string>
+    <string name="library_import_pick_file_desc">Open the file picker to choose the backup</string>
     <string name="library_import_paste_label">Or paste the backup contents / share link</string>
     <string name="library_import_check">Preview</string>
     <string name="library_import_confirm">Import</string>
@@ -162,7 +129,7 @@
     <string name="library_import_step_of">Step %1$d of %2$d</string>
     <string name="library_import_summary">%1$d lists · %2$d folders · %3$d items</string>
     <string name="library_import_ratings">%1$d ratings · %2$d items with posters</string>
-    <string name="library_import_titles">Your personal library: %1$d titles · %2$d favourites · %3$d subscriptions</string>
+    <string name="library_import_titles">Your personal library: titles %1$d · favorites %2$d · followed %3$d</string>
     <string name="library_import_already">%1$d lists were imported before — their contents will be updated, not duplicated</string>
     <string name="library_import_names">Lists: %1$s</string>
     <string name="library_import_mode_skip">Skip existing</string>
@@ -173,13 +140,13 @@
     <string name="library_import_report">%1$d new lists · %2$d merged · %3$d items · %4$d ratings · %5$d posters</string>
     <string name="library_import_report_titles">Personal library: %1$d titles (%2$d fully loaded)</string>
     <string name="library_import_report_unresolved">%1$d titles have no metadata yet — they fill in when their page is opened</string>
-    <string name="library_import_report_extras">Favourites: %1$d · subscriptions: %2$d</string>
+    <string name="library_import_report_extras">Favorites: %1$d · subscriptions: %2$d</string>
     <string name="library_import_pending">%1$d items are still loading their details</string>
     <string name="library_import_images_failed">%1$d posters could not be downloaded and stay as links</string>
-    <string name="library_import_warnings">%1$d warnings while reading</string>
-    <string name="library_import_warnings_show">Show warnings</string>
-    <string name="library_import_warnings_hide">Hide warnings</string>
-    <string name="library_import_invalid">This content is not a web backup.</string>
+    <string name="library_import_warnings">Notes while reading: %1$d</string>
+    <string name="library_import_warnings_show">Show notes</string>
+    <string name="library_import_warnings_hide">Hide notes</string>
+    <string name="library_import_invalid">This is not a valid backup.</string>
     <string name="library_import_read_error">The file could not be read.</string>
     <string name="library_import_file_too_large">The file is larger than the 32 MB limit and was not read in full.</string>
     <string name="library_import_busy_check">Checking the backup…</string>
@@ -189,43 +156,43 @@
 
     <string name="library_enrich_pending">Loading details for %1$d items…</string>
     <string name="library_enrich_more">Continue</string>
-    <string name="library_rating_liked">Liked</string>
-    <string name="library_rating_like_toggle">Like this item</string>
+    <string name="library_rating_liked">Favorites</string>
+    <string name="library_rating_like_toggle">Add to or remove from favorites</string>
     <string name="library_rating_review_hint">Your review (optional)</string>
     <string name="library_rating_review_counter">%1$d/%2$d</string>
     <string name="library_rating_value">%1$s of %2$s</string>
     <string name="library_rating_value_desc">Your rating: %1$s of %2$s</string>
     <string name="library_rating_increase">Increase by half a point</string>
     <string name="library_rating_decrease">Decrease by half a point</string>
-    <string name="library_rating_clear_confirm_title">Clear the rating?</string>
-    <string name="library_rating_clear_confirm_text">The rating and review are cleared; the like is kept.</string>
-    <string name="library_rating_clear_action">Clear rating</string>
+    <string name="library_rating_clear_confirm_title">Remove the rating?</string>
+    <string name="library_rating_clear_confirm_text">The rating and review are removed; the item stays in favorites.</string>
+    <string name="library_rating_clear_action">Remove rating</string>
     <string name="library_remove_item">Remove from list</string>
     <string name="library_drag_handle">Reorder</string>
     <string name="library_move_up">Move up</string>
     <string name="library_move_down">Move down</string>
     <string name="library_item_more_named">Options for %1$s</string>
-    <string name="library_item_like">Like this item</string>
-    <string name="library_item_unlike">Remove the like</string>
+    <string name="library_item_like">Add to favorites</string>
+    <string name="library_item_unlike">Remove from favorites</string>
     <string name="library_item_rate">My rating</string>
     <string name="library_item_rate_edit">Change rating (%1$s)</string>
     <string name="library_rating_save">Save</string>
     <string name="library_add_items_title">Add items</string>
     <string name="library_add_items_desc">Add movies, series or people to this list.</string>
     <string name="library_add_items_search">Search for a movie, series or person</string>
-    <string name="library_add_items_paste">Paste a TMDB key or link</string>
+    <string name="library_add_items_paste">Paste a TMDB link</string>
     <string name="library_add_items_paste_add">Add</string>
     <string name="library_add_items_select_all">Select all</string>
     <string name="library_add_items_clear_selection">Clear selection</string>
     <string name="library_add_items_selected">Selected: %1$s</string>
     <string name="library_add_items_confirm">Add selected</string>
     <string name="library_add_items_added">Added</string>
-    <string name="library_add_items_error">Could not read that key or link</string>
+    <string name="library_add_items_error">Could not read that link</string>
     <string name="library_add_items_empty">No results</string>
     <string name="library_add_items_empty_desc">Try fewer words or the original title.</string>
     <string name="library_add_items_idle_title">Search to add items</string>
     <string name="library_add_items_min_chars">Type at least two characters</string>
-    <string name="library_add_items_idle_desc">Type a title or a person, or paste a TMDB key or link.</string>
+    <string name="library_add_items_idle_desc">Type a title or a person, or paste a TMDB link.</string>
     <string name="library_add_items_close">Close</string>
     <string name="library_list_empty_title">This list is empty</string>
     <string name="library_list_empty_desc">Add titles from the details screen via “Add to list”.</string>
@@ -239,14 +206,14 @@
 
     <string name="library_export">Export</string>
     <string name="library_export_title">Export list</string>
-    <string name="library_export_json">JSON</string>
+    <string name="library_export_json">Data file</string>
     <string name="library_export_text">Text</string>
-    <string name="library_export_web">Web copy</string>
+    <string name="library_export_web">Shareable copy</string>
     <string name="library_export_share">Share</string>
     <string name="library_export_copy">Copy</string>
     <string name="library_export_copied_short">Copied</string>
     <string name="library_export_empty">This list is empty.</string>
-    <string name="library_export_web_failed">Could not build a web copy of this list.</string>
+    <string name="library_export_web_failed">Could not build a shareable copy of this list.</string>
     <string name="library_export_preview_truncated">Preview shortened — copy and share include the whole list.</string>
 
     <string name="library_editor_new_title">New list</string>
@@ -256,9 +223,9 @@
     <string name="library_editor_description">Description</string>
     <string name="library_editor_description_hint">Short description (optional)</string>
     <string name="library_editor_cover">Cover URL</string>
-    <string name="library_editor_cover_hint">https://… (optional)</string>
+    <string name="library_editor_cover_hint">(optional)</string>
     <string name="library_editor_cover_clear">Remove cover</string>
-    <string name="library_editor_cover_invalid">Enter a valid image link starting with https://</string>
+    <string name="library_editor_cover_invalid">Enter a valid image link.</string>
     <string name="library_editor_cover_preview">Cover preview</string>
     <string name="library_editor_section_details">Details</string>
     <string name="library_editor_save_list">Save list</string>
@@ -282,7 +249,7 @@
     <string name="library_add_to_list_close">Close</string>
 
 
-    <string name="library_meta_liked_desc">Liked</string>
+    <string name="library_meta_liked_desc">In favorites</string>
 
     <!-- "Episodes & seasons": the replacement for the old per-item "Expand" action -->
     <plurals name="library_episodes_added">
@@ -383,7 +350,10 @@
     <string name="library_list_reorder_stop">Done</string>
     <string name="library_list_reorder_hint">Drag a row’s handle to move it.</string>
     <string name="library_row_minutes">%1$s min</string>
-    <string name="library_row_rating_desc">Public rating %1$s</string>
+    <string name="library_row_dated_added">Added %1$s</string>
+    <string name="library_row_dated_watched">Watched on %1$s</string>
+    <string name="library_row_dated_rated">Rated %1$s</string>
+    <string name="library_row_rating_desc">IMDb rating %1$s</string>
     <string name="library_list_types_badge">%1$s</string>
     <plurals name="library_items_removed_count">
         <item quantity="zero">Nothing removed.</item>
@@ -442,7 +412,7 @@
     <string name="library_smart_status_unwatched">Not watched</string>
     <string name="library_smart_status_watched">Watched</string>
     <string name="library_smart_status_watchlist">On the watchlist</string>
-    <string name="library_smart_status_liked">Liked</string>
+    <string name="library_smart_status_liked">In favorites</string>
     <string name="library_smart_save">Save list</string>
     <string name="library_smart_save_failed">Couldn’t save the smart list.</string>
     <string name="library_smart_empty_title">Nothing matches the rules</string>
@@ -461,4 +431,15 @@
     <string name="library_smart_rule_years_range">%1$d–%2$d</string>
     <string name="library_smart_rule_imdb">IMDb ≥ %1$s</string>
     <string name="library_smart_rule_mine">my rating ≥ %1$s</string>
+    <string name="library_list_separator">", "</string>
+    <string name="library_import_note_line">• %1$s</string>
+
+    <!-- Pinned lists -->
+    <string name="library_pinned_view_rows">Show rows</string>
+    <string name="library_pinned_view_grid">Show grid</string>
+    <string name="library_pinned_remove_title">Remove “%1$s” from the list?</string>
+    <string name="library_pinned_remove_watchlist">The title stays in your library but leaves the watchlist.</string>
+    <string name="library_pinned_remove_watched">The title will no longer be marked watched and leaves the watch history too.</string>
+    <string name="library_pinned_remove_rated">Your rating of this title is deleted; your note stays.</string>
+    <string name="library_pinned_removed">Removed “%1$s”</string>
 </resources>

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notification_channel_episodes_name">Episodes &amp; seasons</string>
-    <string name="notification_channel_episodes_description">New episodes, season premieres and upcoming air times.</string>
+    <string name="notification_channel_episodes_name">Episodes and seasons</string>
+    <string name="notification_channel_episodes_description">New episodes, season premieres and upcoming air dates.</string>
     <string name="notification_channel_reminders_name">Reminders</string>
-    <string name="notification_channel_reminders_description">Unwatched episodes and the weekly recap.</string>
-    <string name="notification_channel_updates_name">Tracker updates</string>
-    <string name="notification_channel_updates_description">Favourite people\'s work and badges. Silent.</string>
-    <string name="notification_summary_title">TV Tracker notifications</string>
+    <string name="notification_channel_reminders_description">Episodes you missed and the weekly digest.</string>
+    <string name="notification_channel_updates_name">News from titles you follow</string>
+    <string name="notification_channel_updates_description">Work from actors you follow and new badges. Silent.</string>
+    <string name="notification_summary_title">TVTracker notifications</string>
     <string name="notification_action_watched">Watched</string>
     <string name="notification_action_snooze">Remind me later</string>
 </resources>

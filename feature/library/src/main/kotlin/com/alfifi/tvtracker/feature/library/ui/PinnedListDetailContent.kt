@@ -1,0 +1,378 @@
+package com.alfifi.tvtracker.feature.library.ui
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.ui.component.TvLibraryCard
+import com.alfifi.tvtracker.feature.library.PinnedListDetailUiState
+import com.alfifi.tvtracker.feature.library.PinnedListKind
+import com.alfifi.tvtracker.feature.library.PinnedSort
+import com.alfifi.tvtracker.feature.library.R
+import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
+import com.alfifi.tvtracker.feature.library.toRow
+
+/**
+ * One pinned list: the same rows the custom lists draw, backed by the user's own flags.
+ *
+ * The list has two shapes — the rich rows (default) and the poster grid — and one ordering/filter
+ * row. Both shapes read [PinnedListDetailUiState.visible], so switching the shape never changes
+ * which works the list holds.
+ */
+@Suppress("LongParameterList", "LongMethod")
+@Composable
+internal fun PinnedListDetailContent(
+    state: PinnedListDetailUiState,
+    snackbarHostState: SnackbarHostState,
+    callbacks: ItemCallbacks,
+    onBack: () -> Unit,
+    onKindFilter: (MediaKind?) -> Unit,
+    onSort: (PinnedSort) -> Unit,
+    onViewModeToggle: () -> Unit,
+    onRatingDismiss: () -> Unit,
+    onSavePersonal: (Double?, Boolean, String?) -> Unit,
+    onRemoveDismiss: () -> Unit,
+    onRemoveConfirm: () -> Unit,
+    onRetry: () -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            PinnedListTopBar(
+                kind = state.kind,
+                viewMode = state.viewMode,
+                onBack = onBack,
+                onViewModeToggle = onViewModeToggle,
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize(),
+        ) {
+            when {
+                state.loadError -> LibraryErrorState(onRetry = onRetry)
+                state.loading -> LibraryLoadingState()
+                else -> {
+                    PinnedListControls(
+                        kindFilter = state.kindFilter,
+                        sort = state.sort,
+                        onKindFilter = onKindFilter,
+                        onSort = onSort,
+                    )
+                    PinnedListBody(
+                        state = state,
+                        callbacks = callbacks,
+                        onClearFilter = { onKindFilter(null) },
+                        onMediaClick = onMediaClick,
+                    )
+                }
+            }
+        }
+    }
+
+    state.ratingTarget?.let { entry ->
+        ItemRatingSheet(
+            item = entry.toRow(0, state.kind),
+            onDismiss = onRatingDismiss,
+            onSave = { rating, liked, review -> onSavePersonal(rating, liked, review) },
+        )
+    }
+
+    state.pendingRemoval?.let { entry ->
+        RemoveFromPinnedDialog(
+            kind = state.kind,
+            title = entry.title,
+            onDismiss = onRemoveDismiss,
+            onConfirm = onRemoveConfirm,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PinnedListTopBar(
+    kind: PinnedListKind,
+    viewMode: PinnedListViewMode,
+    onBack: () -> Unit,
+    onViewModeToggle: () -> Unit,
+) {
+    TopAppBar(
+        title = {
+            Text(
+                text = stringResource(kind.titleRes()),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.library_editor_back),
+                )
+            }
+        },
+        actions = {
+            IconButton(onClick = onViewModeToggle) {
+                when (viewMode) {
+                    PinnedListViewMode.ROWS -> Icon(
+                        imageVector = Icons.Filled.GridView,
+                        contentDescription = stringResource(R.string.library_pinned_view_grid),
+                    )
+
+                    PinnedListViewMode.GRID -> Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ViewList,
+                        contentDescription = stringResource(R.string.library_pinned_view_rows),
+                    )
+                }
+            }
+        },
+    )
+}
+
+/** The kind chips and the ordering menu — one row, like every library surface. */
+@Composable
+private fun PinnedListControls(
+    kindFilter: MediaKind?,
+    sort: PinnedSort,
+    onKindFilter: (MediaKind?) -> Unit,
+    onSort: (PinnedSort) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LibrarySpacing.Screen),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KindChip(
+                label = stringResource(R.string.library_kind_all),
+                selected = kindFilter == null,
+                onClick = { onKindFilter(null) },
+            )
+            KindChip(
+                label = stringResource(R.string.library_kind_movies),
+                selected = kindFilter == MediaKind.MOVIE,
+                onClick = { onKindFilter(MediaKind.MOVIE) },
+            )
+            KindChip(
+                label = stringResource(R.string.library_kind_series),
+                selected = kindFilter == MediaKind.SERIES,
+                onClick = { onKindFilter(MediaKind.SERIES) },
+            )
+        }
+        SortMenu(
+            options = sortOptions(),
+            selectedIndex = PinnedSort.entries.indexOf(sort),
+            onSelect = { index -> onSort(PinnedSort.entries[index]) },
+            contentDescription = stringResource(R.string.library_sort_menu),
+        )
+    }
+}
+
+@Composable
+private fun KindChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    )
+}
+
+@Composable
+private fun sortOptions(): List<String> = PinnedSort.entries.map { sort ->
+    stringResource(
+        when (sort) {
+            PinnedSort.RECENT -> R.string.library_sort_recent
+            PinnedSort.TITLE -> R.string.library_sort_title
+            PinnedSort.HIGHEST -> R.string.library_sort_highest
+            PinnedSort.LOWEST -> R.string.library_sort_lowest
+        },
+    )
+}
+
+@Composable
+private fun PinnedListBody(
+    state: PinnedListDetailUiState,
+    callbacks: ItemCallbacks,
+    onClearFilter: () -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when {
+        state.visible.isEmpty() -> PinnedListEmptyState(
+            state = state,
+            onClearFilter = onClearFilter,
+        )
+
+        state.viewMode == PinnedListViewMode.GRID -> PinnedListGrid(
+            state = state,
+            onMediaClick = onMediaClick,
+            modifier = modifier,
+        )
+
+        else -> ReorderableItemList(
+            items = state.rows,
+            modes = ListModes(
+                reorderEnabled = false,
+                flagBacked = true,
+                dateLabelRes = state.kind.dateLabelRes,
+            ),
+            callbacks = callbacks,
+            onMove = { _, _ -> },
+            modifier = modifier,
+        )
+    }
+}
+
+/** The wording of the one date a pinned list shows: added, watched or rated. */
+private val PinnedListKind.dateLabelRes: Int
+    get() = when (this) {
+        PinnedListKind.WATCHLIST -> R.string.library_row_dated_added
+        PinnedListKind.WATCHED -> R.string.library_row_dated_watched
+        PinnedListKind.RATED -> R.string.library_row_dated_rated
+    }
+
+@Composable
+private fun PinnedListGrid(
+    state: PinnedListDetailUiState,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val gridState = rememberLazyGridState()
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = PINNED_CARD_MIN_WIDTH),
+        state = gridState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = LibrarySpacing.Screen,
+            end = LibrarySpacing.Screen,
+            top = LibrarySpacing.Item,
+            bottom = LibrarySpacing.FabInset,
+        ),
+        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+    ) {
+        items(state.visible, key = { entry -> entry.key }) { entry ->
+            TvLibraryCard(entry = entry, onClick = { onMediaClick(entry.toSummary()) })
+        }
+    }
+}
+
+@Composable
+private fun PinnedListEmptyState(
+    state: PinnedListDetailUiState,
+    onClearFilter: () -> Unit,
+) {
+    if (state.filteredEmpty) {
+        LibraryEmptyState(
+            title = stringResource(R.string.library_empty_filtered_title),
+            description = stringResource(R.string.library_empty_filtered_desc),
+            actionLabel = stringResource(R.string.library_empty_filtered_action),
+            onAction = onClearFilter,
+        )
+    } else {
+        val (titleRes, descRes) = when (state.kind) {
+            PinnedListKind.WATCHLIST ->
+                R.string.library_empty_watchlist_title to R.string.library_empty_watchlist_desc
+
+            PinnedListKind.WATCHED ->
+                R.string.library_empty_watched_title to R.string.library_empty_watched_desc
+
+            PinnedListKind.RATED ->
+                R.string.library_empty_rated_title to R.string.library_empty_rated_desc
+        }
+        LibraryEmptyState(
+            title = stringResource(titleRes),
+            description = stringResource(descRes),
+        )
+    }
+}
+
+@Composable
+private fun RemoveFromPinnedDialog(
+    kind: PinnedListKind,
+    title: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val description = stringResource(
+        when (kind) {
+            PinnedListKind.WATCHLIST -> R.string.library_pinned_remove_watchlist
+            PinnedListKind.WATCHED -> R.string.library_pinned_remove_watched
+            PinnedListKind.RATED -> R.string.library_pinned_remove_rated
+        },
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.library_pinned_remove_title, title)) },
+        text = { Text(text = description) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = stringResource(R.string.library_remove_item),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.library_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun PinnedListKind.titleRes(): Int = when (this) {
+    PinnedListKind.WATCHLIST -> R.string.library_tab_watchlist
+    PinnedListKind.WATCHED -> R.string.library_tab_watched
+    PinnedListKind.RATED -> R.string.library_tab_rated
+}
+
+/** 2:3 posters stay legible at 3 columns on a 393dp phone and at 6+ on a tablet. */
+private val PINNED_CARD_MIN_WIDTH = 104.dp

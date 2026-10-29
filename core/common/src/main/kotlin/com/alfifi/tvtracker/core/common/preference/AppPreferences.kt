@@ -8,16 +8,18 @@ import com.alfifi.tvtracker.core.common.datastore.appSettingsDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Every user-visible preference that is not the theme or the notification schedule. */
+/** Every user-visible preference that is not the KMPalette theme or the notification schedule. */
 data class AppPreferences(
-    val dynamicColor: Boolean = true,
     val languageTag: String = SYSTEM_LANGUAGE,
     val titleLanguage: String = "ar",
     val posterLanguage: String = "en",
+    /** Offer a rating right after an episode is marked watched (details screen). */
+    val episodeRatingPrompt: Boolean = true,
 ) {
     val followsSystemLanguage: Boolean get() = languageTag == SYSTEM_LANGUAGE
 
@@ -34,6 +36,17 @@ interface AppPreferencesSource {
 }
 
 /**
+ * The one switch behind the post-watch rating prompt. The prompt is a convenience: turning it off
+ * never removes the inline rating control, it only stops the automatic question.
+ */
+interface EpisodeRatingPromptSettings {
+
+    suspend fun isPromptEnabled(): Boolean
+
+    suspend fun setPromptEnabled(enabled: Boolean)
+}
+
+/**
  * Persistence for [AppPreferences].
  *
  * The language defaults mirror what the app shipped with (`ar` for UI and titles, English posters
@@ -42,20 +55,18 @@ interface AppPreferencesSource {
 @Singleton
 class AppPreferencesStore @Inject constructor(
     @ApplicationContext private val context: Context,
-) : AppPreferencesSource {
+) : AppPreferencesSource, EpisodeRatingPromptSettings {
 
     override val preferences: Flow<AppPreferences> = context.appSettingsDataStore.data
         .map { values ->
             AppPreferences(
-                dynamicColor = values[DYNAMIC_COLOR] ?: true,
                 languageTag = values[LANGUAGE_TAG] ?: AppPreferences.SYSTEM_LANGUAGE,
                 titleLanguage = values[TITLE_LANGUAGE] ?: "ar",
                 posterLanguage = values[POSTER_LANGUAGE] ?: "en",
+                episodeRatingPrompt = values[EPISODE_RATING_PROMPT] ?: true,
             )
         }
         .distinctUntilChanged()
-
-    suspend fun setDynamicColor(enabled: Boolean) = write(DYNAMIC_COLOR, enabled)
 
     suspend fun setLanguageTag(tag: String) = write(LANGUAGE_TAG, tag)
 
@@ -63,24 +74,32 @@ class AppPreferencesStore @Inject constructor(
 
     suspend fun setPosterLanguage(tag: String) = write(POSTER_LANGUAGE, tag)
 
+    override suspend fun isPromptEnabled(): Boolean = preferences.first().episodeRatingPrompt
+
+    override suspend fun setPromptEnabled(enabled: Boolean) =
+        write(EPISODE_RATING_PROMPT, enabled)
+
     /** Returns every preference to its shipped default — used by “clear all data”. */
     suspend fun reset() {
         context.appSettingsDataStore.edit { values ->
-            values.remove(DYNAMIC_COLOR)
             values.remove(LANGUAGE_TAG)
             values.remove(TITLE_LANGUAGE)
             values.remove(POSTER_LANGUAGE)
+            values.remove(EPISODE_RATING_PROMPT)
         }
     }
 
-    private suspend fun <T> write(key: androidx.datastore.preferences.core.Preferences.Key<T>, value: T) {
+    private suspend fun <T> write(
+        key: androidx.datastore.preferences.core.Preferences.Key<T>,
+        value: T,
+    ) {
         context.appSettingsDataStore.edit { values -> values[key] = value }
     }
 
     private companion object {
-        val DYNAMIC_COLOR = booleanPreferencesKey("pref_dynamic_color")
         val LANGUAGE_TAG = stringPreferencesKey("pref_language_tag")
         val TITLE_LANGUAGE = stringPreferencesKey("pref_title_language")
         val POSTER_LANGUAGE = stringPreferencesKey("pref_poster_language")
+        val EPISODE_RATING_PROMPT = booleanPreferencesKey("pref_episode_rating_prompt")
     }
 }

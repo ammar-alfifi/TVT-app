@@ -179,6 +179,9 @@ class CloudAccountViewModelTest {
         override suspend fun backupNow(): CloudResult<BackupReceipt> = backupResult
 
         override suspend fun restore(): CloudResult<RestoreReceipt> = restoreResult
+
+        override suspend fun publishProfileShare(): CloudResult<String> =
+            CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
     }
 
     private companion object {

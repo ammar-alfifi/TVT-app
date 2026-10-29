@@ -1,37 +1,32 @@
 package com.alfifi.tvtracker.core.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
+import com.zaki.dynamic.core.adapter.Material3Adapter
+import com.zaki.dynamic.core.themes.DefaultMaterial3Themes
+import com.zaki.dynamic.core.themes.palettes.OceanBluePalette
 
+/**
+ * Static Material 3 theme for previews and isolated components.
+ *
+ * The app's live theme comes from KMPalette; this helper deliberately uses one of the library's
+ * own families so previews exercise the same palette pipeline as the application.
+ */
 @Composable
 fun BaseTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            // Rebuilding the dynamic scheme on every recomposition is wasteful; key it on context.
-            if (darkTheme) {
-                remember(context) { dynamicDarkColorScheme(context) }
-            } else {
-                remember(context) { dynamicLightColorScheme(context) }
-            }
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+    val family = remember {
+        DefaultMaterial3Themes.getFamilies().firstOrNull {
+            it.id.value == OceanBluePalette.FAMILY_ID
+        } ?: DefaultMaterial3Themes.getFamilies().first()
     }
+    val adapter = remember { Material3Adapter() }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
+    adapter.MaterialTheme(
+        theme = if (darkTheme) family.dark else family.light,
         typography = AppTypography,
         shapes = AppShapes,
         content = content,

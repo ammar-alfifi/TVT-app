@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.profile
 
 import com.alfifi.tvtracker.core.domain.badges.BadgeLevels
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
+import com.alfifi.tvtracker.core.domain.model.DEFAULT_PROFILE_NAME
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileLevel
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
@@ -23,6 +24,10 @@ data class ProfileUiState(
     /** The linked Telegram account, or null when the user keeps everything on the device. */
     val cloudUsername: String? = null,
 ) {
+
+    /** One name only: the account username, or the guest fallback before signing in. */
+    val displayName: String
+        get() = cloudUsername?.takeIf { it.isNotBlank() } ?: DEFAULT_PROFILE_NAME
 
     val points: Int get() = BadgesCatalog.pointsOf(badges.map { it.badgeId })
 

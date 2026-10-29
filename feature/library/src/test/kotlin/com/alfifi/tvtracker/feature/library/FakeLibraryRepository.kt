@@ -39,8 +39,6 @@ internal class FakeLibraryRepository : LibraryRepository {
     val listItems = MutableStateFlow<Map<Long, List<ListItem>>>(emptyMap())
     val memberships = MutableStateFlow<Set<Long>>(emptySet())
 
-    val requestedKinds = mutableListOf<String?>()
-    val requestedStatKinds = mutableListOf<String?>()
     val created = mutableListOf<Triple<String, String?, String?>>()
     val updated = mutableListOf<Long>()
     val deleted = mutableListOf<Long>()
@@ -50,6 +48,7 @@ internal class FakeLibraryRepository : LibraryRepository {
     val reordered = mutableListOf<Pair<Long, List<String>>>()
     val exported = mutableListOf<Long>()
     val itemRatings = mutableListOf<Triple<Long, String, Double?>>()
+    var lastReviewed: Boolean? = null
     val fieldUpdates = mutableListOf<Pair<Long, Set<ListField>>>()
     val folders = MutableStateFlow<List<ListFolder>>(emptyList())
     val presentations = mutableListOf<Long>()
@@ -74,7 +73,6 @@ internal class FakeLibraryRepository : LibraryRepository {
     private var nextListId = 100L
 
     override fun observeWatchlist(mediaType: String?): Flow<List<LibraryEntry>> {
-        requestedKinds += mediaType
         return watchlist
     }
 
@@ -121,7 +119,6 @@ internal class FakeLibraryRepository : LibraryRepository {
     override fun observeListIdsFor(itemKey: String): Flow<Set<Long>> = memberships
 
     override fun observeStats(mediaType: String?): Flow<LibraryStats> {
-        requestedStatKinds += mediaType
         return stats
     }
 
@@ -211,6 +208,7 @@ internal class FakeLibraryRepository : LibraryRepository {
         reviewed: Boolean,
     ) {
         itemRatings += Triple(listId, itemKey, rating)
+        lastReviewed = reviewed
     }
 
     override suspend fun setItemImages(
@@ -272,6 +270,7 @@ internal fun libraryEntry(
     mediaType: String = "movie",
     title: String = "Title $mediaId",
     userRating: Double? = null,
+    review: String? = null,
     isLiked: Boolean = false,
     isInWatchlist: Boolean = false,
     isWatched: Boolean = false,
@@ -283,7 +282,7 @@ internal fun libraryEntry(
     posterPath = "/p$mediaId.jpg",
     backdropPath = null,
     userRating = userRating,
-    review = null,
+    review = review,
     isLiked = isLiked,
     isInWatchlist = isInWatchlist,
     isWatched = isWatched,

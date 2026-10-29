@@ -1,12 +1,14 @@
 package com.alfifi.tvtracker.core.data.webimport
 
 import com.alfifi.tvtracker.core.domain.model.ListField
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
+import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.google.common.truth.Truth.assertThat
+import org.junit.Test
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-import org.junit.Test
 
 /**
  * The import contract: every field the web wrote must survive the
@@ -15,6 +17,84 @@ import org.junit.Test
 class WebImportPlanTest {
 
     @OptIn(ExperimentalEncodingApi::class)
+    @Test
+    fun `episode personal records become one watched episode each, list scope winning`() {
+        val plan = planOf(
+            """
+            {
+              "personalRatingScale": "10",
+              "customTabs": "[{\"id\":\"l1\",\"type\":\"list\",\"tabName\":\"حلقات\",\"viewType\":\"cards\",\"createdAt\":1}]",
+              "customTabItems_l1": "[\"tv:60059:s5:e10\",\"tv:60059:s5:e11\"]",
+              "personalRating_l1_tv:60059:s5:e10": "{\"rating\":9,\"reviewed\":false,\"liked\":false,\"review\":\"\",\"watchedDate\":null}",
+              "personalRating_l1_tv:60059:s5:e11": "{\"rating\":8.5,\"reviewed\":false,\"liked\":false,\"review\":\"\",\"watchedDate\":null}",
+              "personalRating_tv:60059:s5:e11": "{\"rating\":8,\"reviewed\":false,\"liked\":true,\"review\":\"\",\"watchedDate\":null}"
+            }
+            """.trimIndent(),
+        )
+
+        assertThat(plan.episodes).hasSize(2)
+        assertThat(plan.episodes.map { Triple(it.showId, it.season, it.episode) })
+            .containsExactly(Triple(60059L, 5, 10), Triple(60059L, 5, 11))
+        assertThat(plan.episodes.first { it.episode == 10 }.userRating).isEqualTo(9.0)
+        // The list-scoped record wins over the global fallback for the same episode.
+        assertThat(plan.episodes.first { it.episode == 11 }.userRating).isEqualTo(8.5)
+    }
+
+    @Test
+    fun `a completed series expands to every regular episode`() {
+        val planned = PlannedUserMedia(
+            ref = ListItemRef.Series(60059),
+            itemKey = "tv:60059",
+            rating = null,
+            isLiked = false,
+            review = null,
+            isWatched = true,
+            watchedAt = 123L,
+        )
+        val seasons = listOf(
+            SeasonSummary(0, "specials", null, null, null, 10),
+            SeasonSummary(1, "s1", null, null, null, 3),
+            SeasonSummary(2, "s2", null, null, null, 2),
+        )
+
+        val episodes = WebImportPlanner.completedSeriesEpisodes(planned, seasons)
+
+        assertThat(episodes).hasSize(5)
+        assertThat(episodes.map { it.season to it.episode })
+            .containsExactly(1 to 1, 1 to 2, 1 to 3, 2 to 1, 2 to 2).inOrder()
+        assertThat(episodes.all { it.watchedAt == 123L }).isTrue()
+        assertThat(episodes.first { it.season == 1 }.seasonTotal).isEqualTo(3)
+        assertThat(WebImportPlanner.completedSeriesEpisodes(planned.copy(isWatched = false), seasons))
+            .isEmpty()
+    }
+
+    @Test
+    fun `watchlist arrays and global title ratings become user media`() {
+        val plan = planOf(
+            """
+            {
+              "personalRatingScale": "10",
+              "mlate": "[603,\"550\"]",
+              "tvlate": "[\"1396\"]",
+              "personalRating_tv:1396": "{\"rating\":8,\"reviewed\":true,\"liked\":false,\"review\":\"\",\"watchedDate\":1700000000000}"
+            }
+            """.trimIndent(),
+        )
+
+        assertThat(plan.userMedia.map { it.itemKey })
+            .containsExactly("movie:603", "movie:550", "tv:1396")
+
+        val movie = plan.userMedia.first { it.itemKey == "movie:603" }
+        assertThat(movie.isInWatchlist).isTrue()
+        assertThat(movie.rating).isNull()
+
+        val series = plan.userMedia.first { it.itemKey == "tv:1396" }
+        assertThat(series.isInWatchlist).isTrue()
+        assertThat(series.rating).isEqualTo(8.0)
+        assertThat(series.isWatched).isTrue()
+        assertThat(series.watchedAt).isEqualTo(1_700_000_000_000L)
+    }
+
     @Test
     fun `a backup keeps folders, lists, order and every field flag`() {
         val plan = planOf(backup())
@@ -51,7 +131,7 @@ class WebImportPlanTest {
             ListItemType.EPISODE,
             ListItemType.PERSON,
         ).inOrder()
-        assertThat(plan.warnings).contains("مفتاح غير مفهوم: not-a-key")
+        assertThat(plan.warnings).contains("مرجع غير مفهوم: not-a-key")
     }
 
     @Test

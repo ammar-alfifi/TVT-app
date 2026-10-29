@@ -276,7 +276,7 @@ private fun ChartMatrix(
             Spacer(modifier = Modifier.width(CHART_EPISODE_LABEL_WIDTH))
             columns.forEach { point ->
                 Text(
-                    text = "S${point.seasonNumber}",
+                    text = stringResource(R.string.details_season_code, point.seasonNumber),
                     modifier = Modifier.width(cellWidth),
                     textAlign = TextAlign.Center,
                     fontSize = CHART_SEASON_TEXT_SIZE.sp,
@@ -305,7 +305,7 @@ private fun ChartMatrix(
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Text(
-                            text = "E$episode",
+                            text = stringResource(R.string.details_episode_code, episode),
                             fontSize = CHART_EPISODE_TEXT_SIZE.sp,
                             color = Color.White.copy(alpha = 0.52f),
                         )

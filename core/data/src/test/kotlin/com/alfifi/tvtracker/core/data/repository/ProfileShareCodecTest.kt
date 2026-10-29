@@ -20,8 +20,9 @@ class ProfileShareCodecTest {
     }
 
     @Test
-    fun `link carries the deep-link prefix`() {
-        assertThat(ProfileShareCodec.encode(sampleShare())).startsWith("tvt://profile?data=")
+    fun `link carries the web prefix`() {
+        assertThat(ProfileShareCodec.encode(sampleShare()))
+            .startsWith("https://shownow.pages.dev/profile?data=")
     }
 
     @Test

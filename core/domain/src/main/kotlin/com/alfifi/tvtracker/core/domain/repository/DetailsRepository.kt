@@ -57,6 +57,14 @@ interface DetailsRepository {
     suspend fun setRating(media: MediaSummary, rating: Double?)
 
     /**
+     * The private note attached to the title's global personal row.
+     *
+     * The library's pinned lists edit the global rating/like/review, not a per-list copy, so the
+     * review they show and save is this one.
+     */
+    suspend fun setReview(media: MediaSummary, review: String?)
+
+    /**
      * Stores the title's metadata without changing any personal flag.
      *
      * Used when an episode is logged watched: the episode row has no show title or poster, and the
@@ -84,7 +92,11 @@ interface DetailsRepository {
         watchedAt: Long? = null,
     )
 
-    suspend fun setEpisodeRating(
+    /**
+     * Writes the episode's whole personal record — the sheet's rating, like and review — in one
+     * row update, so saving a review cannot race the rating into a second write.
+     */
+    suspend fun setEpisodeFeedback(
         showId: Long,
         mediaType: String,
         seasonNumber: Int,
@@ -92,6 +104,8 @@ interface DetailsRepository {
         episodeId: Long,
         title: String?,
         rating: Double?,
+        isLiked: Boolean,
+        review: String?,
     )
 
     fun observeIsFavoritePerson(personId: Long): Flow<Boolean>

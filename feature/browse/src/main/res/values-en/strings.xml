@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="browse_title">Browse</string>
+    <string name="browse_title">Explore</string>
     <string name="browse_search">Search</string>
-    <string name="browse_filters">Filters</string>
-    <string name="browse_no_filters">No filters</string>
+    <string name="browse_filters">Filter</string>
+    <string name="browse_no_filters">No filter</string>
     <string name="browse_retry">Retry</string>
     <string name="browse_back">Back</string>
 
@@ -17,10 +17,9 @@
     <string name="browse_summary_votes">+%1$d votes</string>
 
     <string name="browse_empty_title">No results</string>
-    <string name="browse_empty_desc">Try changing or clearing some filters.</string>
+    <string name="browse_empty_desc">Try changing the filter or clearing some of it.</string>
     <string name="browse_error">Could not load content. Check your connection.</string>
     <string name="browse_footer_error">Could not load more.</string>
-    <string name="browse_details_soon">The details screen arrives in the next stage</string>
 
     <string name="sort_popularity">Most popular</string>
     <string name="sort_rating">Top rated</string>
@@ -53,6 +52,6 @@
     <string name="person_known_for">Known for</string>
     <string name="person_birthday">Born: %1$s</string>
     <string name="person_place_of_birth">Place of birth: %1$s</string>
-    <string name="person_favorite_add">Add to favorites</string>
-    <string name="person_favorite_remove">In favorites</string>
+    <string name="person_follow_add">Follow</string>
+    <string name="person_follow_remove">Follow</string>
 </resources>

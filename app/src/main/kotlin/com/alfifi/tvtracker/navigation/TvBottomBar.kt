@@ -34,7 +34,7 @@ internal fun TvBottomBar(
         )
         NavigationBarItem(
             selected = current is Library,
-            onClick = { onSelect(Library(tab = (current as? Library)?.tab)) },
+            onClick = { onSelect(Library) },
             icon = { Icon(imageVector = Icons.Filled.Bookmarks, contentDescription = null) },
             label = { Text(text = stringResource(R.string.nav_library)) },
         )

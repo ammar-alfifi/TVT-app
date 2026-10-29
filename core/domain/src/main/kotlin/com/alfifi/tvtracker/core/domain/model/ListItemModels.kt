@@ -139,6 +139,8 @@ data class ListItem(
     val review: String? = null,
     /** When the user watched it, as the web recorded it. */
     val watchedDate: Long? = null,
+    /** When the user last set the public rating; a pinned «تقييماتي» row dates itself by it. */
+    val ratedAt: Long? = null,
     val reviewed: Boolean = false,
     /** The web's second (stacked) poster, downloaded locally. */
     val secondaryImagePath: String? = null,

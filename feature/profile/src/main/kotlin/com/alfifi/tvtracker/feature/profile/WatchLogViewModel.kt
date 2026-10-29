@@ -1,0 +1,62 @@
+package com.alfifi.tvtracker.feature.profile
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
+import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * State holder of the watch log, which lives in the account tab because it is history, while the
+ * library holds the current state («قائمة المشاهدة» and «تمت المشاهدة»).
+ *
+ * Both corrective actions write through the library repository: changing a date moves the flag's
+ * date, and removing an entry clears the same flag the details screen toggles.
+ */
+@HiltViewModel
+class WatchLogViewModel @Inject constructor(
+    private val library: LibraryRepository,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(WatchLogUiState())
+    val uiState: StateFlow<WatchLogUiState> = _uiState.asStateFlow()
+
+    init {
+        refresh()
+    }
+
+    /** Re-subscribes the log stream; used on first composition and by the error retry. */
+    fun refresh() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(loading = true, loadError = false) }
+            library.observeWatchLog()
+                .catch { error ->
+                    if (error is CancellationException) throw error
+                    _uiState.update { it.copy(loadError = true, loading = false) }
+                }
+                .collect { entries ->
+                    _uiState.update { it.copy(entries = entries, loading = false, loadError = false) }
+                }
+        }
+    }
+
+    fun onFilterSelect(filter: WatchLogFilter) = _uiState.update { it.copy(filter = filter) }
+
+    /** Moves one viewing to a user-picked date; the watched flag stays set. */
+    fun onDateChange(entry: WatchLogEntry, watchedAt: Long) {
+        viewModelScope.launch { library.setWatchLogDate(entry, watchedAt) }
+    }
+
+    /** Removes one viewing from the log by clearing its watched flag. */
+    fun onRemove(entry: WatchLogEntry) {
+        viewModelScope.launch { library.removeWatchLogEntry(entry) }
+    }
+}

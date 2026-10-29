@@ -1,6 +1,5 @@
 package com.alfifi.tvtracker.feature.settings
 
-import androidx.appcompat.app.AppCompatDelegate
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 
@@ -23,7 +22,6 @@ sealed interface SettingsMessage {
 
 data class SettingsUiState(
     val preferences: AppPreferences = AppPreferences(),
-    val themeMode: Int = AppCompatDelegate.MODE_NIGHT_UNSPECIFIED,
     val session: CloudSession? = null,
     val lastBackupAt: Long? = null,
     val appVersion: String = "",

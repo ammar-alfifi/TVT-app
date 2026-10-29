@@ -1,0 +1,81 @@
+package com.alfifi.tvtracker.feature.library.ui
+
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.feature.library.PinnedListDetailViewModel
+import com.alfifi.tvtracker.feature.library.PinnedListFeedback
+import com.alfifi.tvtracker.feature.library.PinnedListKind
+import com.alfifi.tvtracker.feature.library.R
+
+/**
+ * Public entry point of one pinned list.
+ *
+ * Every action is wired to the media-level repository through the view model: the row's rating,
+ * like, review and removal are the user's global personal state, not values stored for this list.
+ */
+@Composable
+fun PinnedListDetailRoute(
+    kind: PinnedListKind,
+    onBack: () -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: PinnedListDetailViewModel = hiltViewModel(),
+) {
+    LaunchedEffect(kind) { viewModel.bind(kind) }
+
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    LaunchedEffect(state.feedback) {
+        val feedback = state.feedback ?: return@LaunchedEffect
+        val message = when (feedback) {
+            is PinnedListFeedback.Removed ->
+                context.getString(R.string.library_pinned_removed, feedback.title)
+        }
+        snackbarHostState.showSnackbar(message)
+        viewModel.onFeedbackShown()
+    }
+
+    // Rows are keyed by the same key the media row uses, so the callbacks resolve the entry that
+    // produced the row without carrying a parallel list through the renderer.
+    val entryByKey = remember(state.entries) { state.entries.associateBy { it.key } }
+    val callbacks = remember(viewModel, entryByKey, onMediaClick) {
+        ItemCallbacks(
+            onItemClick = { item -> item.toSummary()?.let(onMediaClick) },
+            onRate = { item -> entryByKey[item.key]?.let(viewModel::onRatingOpen) },
+            onLike = { item -> entryByKey[item.key]?.let(viewModel::onToggleLike) },
+            onRemove = { item -> entryByKey[item.key]?.let(viewModel::onRemoveRequest) },
+            onEditImages = {},
+            onToggleSelection = {},
+            onLongPress = {},
+            onToggleCover = {},
+            onHide = {},
+        )
+    }
+
+    PinnedListDetailContent(
+        state = state,
+        snackbarHostState = snackbarHostState,
+        callbacks = callbacks,
+        onBack = onBack,
+        onKindFilter = viewModel::onKindFilter,
+        onSort = viewModel::onSort,
+        onViewModeToggle = viewModel::onViewModeToggle,
+        onRatingDismiss = viewModel::onRatingDismiss,
+        onSavePersonal = viewModel::onSavePersonal,
+        onRemoveDismiss = viewModel::onRemoveDismiss,
+        onRemoveConfirm = viewModel::onRemoveConfirm,
+        onRetry = viewModel::onRetry,
+        onMediaClick = onMediaClick,
+        modifier = modifier,
+    )
+}

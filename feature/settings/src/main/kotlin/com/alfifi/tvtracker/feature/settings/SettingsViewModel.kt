@@ -8,7 +8,6 @@ import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil.Coil
-import com.alfifi.tvtracker.core.common.datastore.DataStoreManager
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.database.TvDatabase
@@ -17,6 +16,8 @@ import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
+import com.zaki.dynamic.core.controller.ThemeController
+import com.zaki.dynamic.core.model.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -34,15 +35,15 @@ import javax.inject.Inject
 /**
  * The settings screen's state holder.
  *
- * Every appearance or language choice is written to disk immediately; the cloud and data actions
- * reuse the same repositories the rest of the app uses, so a button here cannot behave differently
- * from the same button elsewhere.
+ * Every language choice is written to disk immediately; appearance is owned by KMPalette.
+ * The cloud and data actions reuse the same repositories the rest of the app uses, so a button
+ * here cannot behave differently from the same button elsewhere.
  */
 @HiltViewModel
 @Suppress("TooManyFunctions") // one screen, one verb per control.
 class SettingsViewModel @Inject constructor(
     private val preferences: AppPreferencesStore,
-    private val theme: DataStoreManager,
+    private val themeController: ThemeController,
     private val accounts: CloudAccountRepository,
     private val backups: CloudBackupRepository,
     private val exporter: WebExportRepository,
@@ -54,14 +55,12 @@ class SettingsViewModel @Inject constructor(
 
     val uiState: StateFlow<SettingsUiState> = combine(
         preferences.preferences,
-        theme.themeMode,
         accounts.session,
         backups.lastBackupAt,
         local,
-    ) { appPreferences, themeMode, session, lastBackupAt, state ->
+    ) { appPreferences, session, lastBackupAt, state ->
         SettingsUiState(
             preferences = appPreferences,
-            themeMode = themeMode,
             session = session,
             lastBackupAt = lastBackupAt,
             appVersion = state.appVersion,
@@ -75,10 +74,6 @@ class SettingsViewModel @Inject constructor(
         initialValue = SettingsUiState(appVersion = installedVersion()),
     )
 
-    fun setThemeMode(mode: Int) = launch { theme.setThemeMode(mode) }
-
-    fun setDynamicColor(enabled: Boolean) = launch { preferences.setDynamicColor(enabled) }
-
     fun setTitleLanguage(tag: String) = launch {
         preferences.setTitleLanguage(tag)
         applyTmdbLanguages()
@@ -87,6 +82,11 @@ class SettingsViewModel @Inject constructor(
     fun setPosterLanguage(tag: String) = launch {
         preferences.setPosterLanguage(tag)
         applyTmdbLanguages()
+    }
+
+    /** The post-watch rating prompt: one global switch, re-enabled from this screen. */
+    fun setEpisodeRatingPrompt(enabled: Boolean) = launch {
+        preferences.setPromptEnabled(enabled)
     }
 
     /**
@@ -151,7 +151,8 @@ class SettingsViewModel @Inject constructor(
     fun confirmWipe() = launch {
         withContext(Dispatchers.IO) { database.clearAllTables() }
         accounts.logout()
-        theme.setThemeMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
+        themeController.setMode(ThemeMode.SYSTEM)
+        themeController.setExplicitTheme(null)
         preferences.reset()
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
         local.update { it.copy(confirmingWipe = false) }

@@ -36,6 +36,8 @@ internal fun UserMediaEntity.toLibraryEntry(): LibraryEntry = LibraryEntry(
     isWatched = isWatched,
     watchedAt = watchedAt,
     updatedAt = updatedAt,
+    createdAt = createdAt,
+    ratedAt = ratedAt,
     imdbRating = imdbRating,
     ratingSource = RatingSource.fromRaw(ratingSource),
 )
@@ -143,6 +145,7 @@ internal fun SmartListItemRow.toListItem(position: Int): ListItem = ListItem(
         year = releaseDate?.take(4)?.toIntOrNull(),
         overview = null,
         isAdult = false,
+        stillPath = backdropPath,
     ),
 )
 

@@ -243,7 +243,7 @@ class CustomListDetailViewModel @Inject constructor(
                 isLiked = isLiked,
                 review = review,
                 watchedDate = watchedDate,
-                reviewed = review?.isNotBlank() == true,
+                reviewed = item.reviewed,
             )
             _uiState.update { it.copy(ratingTarget = null) }
         }
@@ -275,7 +275,7 @@ class CustomListDetailViewModel @Inject constructor(
                 isLiked = !item.isLiked,
                 review = item.review,
                 watchedDate = item.watchedDate,
-                reviewed = item.review?.isNotBlank() == true,
+                reviewed = item.reviewed,
             )
         }
     }

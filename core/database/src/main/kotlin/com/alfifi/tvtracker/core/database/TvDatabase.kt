@@ -23,8 +23,8 @@ import com.alfifi.tvtracker.core.database.entity.ApiCacheEntity
 import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
-import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListExclusionEntity
+import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
@@ -62,7 +62,7 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         ExternalIdEntity::class,
         EpisodeRatingEntity::class,
     ],
-    version = 20,
+    version = 22,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {

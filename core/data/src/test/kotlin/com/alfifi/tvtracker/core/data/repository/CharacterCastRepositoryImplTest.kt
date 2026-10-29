@@ -214,6 +214,8 @@ class CharacterCastRepositoryImplTest {
 
         override suspend fun setRating(media: MediaSummary, rating: Double?) = Unit
 
+        override suspend fun setReview(media: MediaSummary, review: String?) = Unit
+
         override suspend fun rememberTitle(media: MediaSummary) = Unit
 
         override fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>> =
@@ -231,7 +233,7 @@ class CharacterCastRepositoryImplTest {
             watchedAt: Long?,
         ) = error("unused")
 
-        override suspend fun setEpisodeRating(
+        override suspend fun setEpisodeFeedback(
             showId: Long,
             mediaType: String,
             seasonNumber: Int,
@@ -239,6 +241,8 @@ class CharacterCastRepositoryImplTest {
             episodeId: Long,
             title: String?,
             rating: Double?,
+            isLiked: Boolean,
+            review: String?,
         ) = error("unused")
 
         override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> = flowOf(false)

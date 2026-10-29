@@ -17,12 +17,12 @@
     <string name="details_release">Released</string>
 
     <!-- Actions -->
-    <string name="details_watchlist_add">Watch later</string>
-    <string name="details_watchlist_remove">In watchlist</string>
+    <string name="details_watchlist_add">Watchlist</string>
+    <string name="details_watchlist_remove">Watchlist</string>
     <string name="details_watched_add">Watched</string>
     <string name="details_watched_remove">Watched</string>
-    <string name="details_series_finish">Finish series</string>
-    <string name="details_series_done">Completed</string>
+    <string name="details_series_finish">Watched</string>
+    <string name="details_series_done">Watched</string>
     <string name="details_series_complete_title">Finish the series</string>
     <string name="details_series_complete_desc">Every season and episode will be marked watched. Pick the completion date, or an earlier date to log a series you watched before.</string>
     <string name="details_series_complete_confirm">Mark all</string>
@@ -54,11 +54,11 @@
     <string name="details_poster_saved">Title image changed.</string>
     <string name="details_poster_failed">Could not save the image.</string>
     <string name="details_poster_reset">Default image restored.</string>
-    <string name="details_notify_add">Alerts</string>
-    <string name="details_notify_remove">Stop alerts</string>
-    <string name="details_like_add">Like</string>
-    <string name="details_like_remove">Liked</string>
-    <string name="details_rate">My rating</string>
+    <string name="details_notify_add">Notifications</string>
+    <string name="details_notify_remove">Notifications</string>
+    <string name="details_like_add">Favorites</string>
+    <string name="details_like_remove">Favorites</string>
+    <string name="details_rate">Your rating</string>
 
     <!-- Sections -->
     <string name="details_overview">Overview</string>
@@ -83,10 +83,20 @@
     <string name="details_mark_watched">Mark as watched</string>
     <string name="details_mark_unwatched">Mark as unwatched</string>
     <string name="details_episode_rating">Episode rating</string>
+    <string name="details_rating_prompt_episode">Season %1$s · Episode %2$s</string>
+    <string name="details_episode_liked">Favorites</string>
+    <string name="details_episode_like_toggle">Add to or remove from favorites</string>
+    <string name="details_episode_rating_value">Your rating: %1$s of 10</string>
+    <string name="details_episode_rating_increase">Increase by half a point</string>
+    <string name="details_episode_rating_decrease">Decrease by half a point</string>
+    <string name="details_episode_review_hint">Episode review (optional)</string>
+    <string name="details_episode_review_counter">%1$d/%2$d</string>
+    <string name="details_episode_save">Save</string>
+    <string name="details_episode_clear_title">Remove the rating?</string>
+    <string name="details_episode_clear_text">The rating and review are removed; the episode stays in favorites.</string>
+    <string name="details_cancel">Cancel</string>
     <string name="details_trailer_play">Play video</string>
     <string name="details_rating_clear">Clear rating</string>
-    <string name="details_person_favorite_add">Add to favorites</string>
-    <string name="details_person_favorite_remove">In favorites</string>
 
     <!-- Media viewer -->
     <string name="details_media">Media</string>
@@ -128,7 +138,7 @@
     <!-- Ratings sheet -->
     <string name="details_rating_sheet">Ratings</string>
     <string name="details_imdb_rating">IMDb rating</string>
-    <string name="details_my_rating">My rating</string>
+    <string name="details_my_rating">Your rating</string>
     <string name="details_fmt_compact_votes">%1$s votes</string>
     <string name="details_episode_distribution">Episode rating distribution (IMDb)</string>
     <string name="details_episodes_rated">%1$s episodes rated</string>
@@ -224,4 +234,13 @@
     <string name="details_share_chart_rated">%1$s rated</string>
     <string name="details_share_imdb_label">IMDb</string>
     <string name="details_share_imdb_score">IMDb %1$s</string>
+    <string name="details_season_code">S%1$d</string>
+    <string name="details_episode_code">E%1$d</string>
+    <string name="details_list_separator">", "</string>
+    <string name="details_age_unrated">Not rated</string>
+    <string name="details_parental_sex_nudity">Sex and nudity</string>
+    <string name="details_parental_violence_gore">Violence and gore</string>
+    <string name="details_parental_profanity">Profanity</string>
+    <string name="details_parental_alcohol_drugs">Alcohol, drugs and smoking</string>
+    <string name="details_parental_frightening">Frightening and intense scenes</string>
 </resources>

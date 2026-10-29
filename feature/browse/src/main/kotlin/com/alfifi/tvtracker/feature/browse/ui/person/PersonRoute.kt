@@ -123,9 +123,9 @@ private fun PersonTopBar(
                     },
                     contentDescription = stringResource(
                         if (isFavorite) {
-                            R.string.person_favorite_remove
+                            R.string.person_follow_remove
                         } else {
-                            R.string.person_favorite_add
+                            R.string.person_follow_add
                         },
                     ),
                     tint = if (isFavorite) {

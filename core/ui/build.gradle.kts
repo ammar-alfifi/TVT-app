@@ -31,4 +31,5 @@ dependencies {
     implementation(libs.accompanist.placeholder)
     implementation(libs.lottie)
     implementation(libs.lottie.compose)
+    implementation(libs.kmpalette.theme.core)
 }

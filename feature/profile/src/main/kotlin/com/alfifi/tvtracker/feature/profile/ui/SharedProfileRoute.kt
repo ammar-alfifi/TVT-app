@@ -8,7 +8,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.feature.profile.SharedProfileViewModel
 
-/** Public entry point of the read-only shared profile, opened from a `tvt://profile?data=` link. */
+/** Public entry point of the read-only shared profile, opened from a `…/profile?data=` link. */
 @Composable
 fun SharedProfileRoute(
     payload: String,

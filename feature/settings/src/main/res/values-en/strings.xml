@@ -4,12 +4,29 @@
 
     <!-- Appearance -->
     <string name="settings_appearance">Appearance</string>
-    <string name="settings_theme">Theme</string>
-    <string name="settings_theme_system">System</string>
-    <string name="settings_theme_light">Light</string>
-    <string name="settings_theme_dark">Dark</string>
-    <string name="settings_dynamic_color">System colours</string>
-    <string name="settings_dynamic_color_hint">Use the device wallpaper palette (Android 12+).</string>
+    <string name="settings_change_theme">Change theme</string>
+
+    <!-- Theme picker -->
+    <string name="theme_picker_title">Appearance</string>
+    <string name="theme_picker_subtitle">Choose the mode and primary colour. Saved automatically.</string>
+    <string name="theme_picker_close">Close</string>
+    <string name="theme_mode_label">Display mode</string>
+    <string name="theme_mode_system">System</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
+    <string name="theme_palettes_label">App colour</string>
+    <string name="theme_default_badge">Default</string>
+    <string name="theme_name_system">System (wallpaper)</string>
+    <string name="theme_name_system_legacy">System colours</string>
+    <string name="theme_name_ocean_blue">Ocean Blue</string>
+    <string name="theme_name_tree_brown">Tree Brown</string>
+    <string name="theme_name_leaf_green">Leaf Green</string>
+    <string name="theme_name_red_flame">Red Flame</string>
+    <string name="theme_name_sunset_pink">Sunset Pink</string>
+    <string name="theme_name_lavender_purple">Lavender Purple</string>
+    <string name="theme_name_mint_fresh">Mint Fresh</string>
+    <string name="theme_name_deep_space">Deep Space</string>
+    <string name="theme_name_golden_amber">Golden Amber</string>
 
     <!-- Language -->
     <string name="settings_language">Language</string>
@@ -17,15 +34,20 @@
     <string name="settings_language_system">System</string>
     <string name="settings_arabic">العربية</string>
     <string name="settings_english">English</string>
-    <string name="settings_title_language">Title and synopsis language</string>
+    <string name="settings_title_language">Title and description language</string>
     <string name="settings_poster_language">Poster language</string>
+
+    <!-- Watching -->
+    <string name="settings_watching">Watching</string>
+    <string name="settings_episode_prompt">Prompt me to rate episodes</string>
+    <string name="settings_episode_prompt_hint">The rating question appears after you mark an episode watched, across every series.</string>
 
     <!-- Notifications -->
     <string name="settings_notifications">Notifications</string>
-    <string name="settings_notifications_hint">Schedule, quiet hours, kinds and test.</string>
+    <string name="settings_notifications_hint">Times, quiet hours, types and test.</string>
 
     <!-- Cloud -->
-    <string name="settings_cloud">Cloud account</string>
+    <string name="settings_cloud">Account</string>
     <string name="settings_cloud_linked">Linked as %1$s</string>
     <string name="settings_cloud_unlinked">Not linked</string>
     <string name="settings_cloud_last_backup">Last backup: %1$s</string>
@@ -37,13 +59,13 @@
 
     <!-- Data -->
     <string name="settings_data">Data</string>
-    <string name="settings_export">Export a JSON backup</string>
-    <string name="settings_export_hint">Copied to the clipboard in the web format.</string>
-    <string name="settings_clear_cache">Clear the image cache</string>
+    <string name="settings_export">Export a copy</string>
+    <string name="settings_export_hint">You get a full copy of your data.</string>
+    <string name="settings_clear_cache">Clear temporary data</string>
     <string name="settings_wipe">Clear all data</string>
     <string name="settings_wipe_hint">Lists, ratings and the session — cannot be undone.</string>
     <string name="settings_wipe_confirm_title">Confirm deletion</string>
-    <string name="settings_wipe_confirm_body">Lists, ratings, history and the linked account will be removed from this device. The cloud copy stays in Telegram.</string>
+    <string name="settings_wipe_confirm_body">Lists, ratings, history and your linked account will be removed from this device permanently. Your copy in Telegram stays as it is.</string>
     <string name="settings_wipe_confirm_action">Delete permanently</string>
     <string name="settings_cancel">Cancel</string>
 
@@ -52,12 +74,12 @@
     <string name="settings_version">Version %1$s</string>
 
     <!-- Feedback -->
-    <string name="settings_exported">Backup copied to the clipboard.</string>
+    <string name="settings_exported">Copy created.</string>
     <string name="settings_export_empty">Nothing to export yet.</string>
-    <string name="settings_backed_up">Saved to the cloud.</string>
+    <string name="settings_backed_up">Backup saved.</string>
     <string name="settings_restored">Restored %1$d lists and %2$d items.</string>
-    <string name="settings_cache_cleared">Image cache cleared.</string>
-    <string name="settings_wiped">All local data was cleared.</string>
+    <string name="settings_cache_cleared">Temporary data cleared.</string>
+    <string name="settings_wiped">All data was cleared.</string>
     <string name="settings_failed">The operation failed. Try again.</string>
     <string name="settings_busy">Working…</string>
 </resources>

@@ -1,15 +1,18 @@
 package com.alfifi.tvtracker.core.data.webimport
 
 import com.alfifi.tvtracker.core.data.mapper.ListFieldsCodec
+import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
 import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
+import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
@@ -21,6 +24,7 @@ import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportPreview
 import com.alfifi.tvtracker.core.domain.model.WebImportReport
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
+import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import javax.inject.Inject
@@ -43,17 +47,24 @@ class WebImportRepositoryImpl @Inject constructor(
     private val customListDao: CustomListDao,
     private val listFolderDao: ListFolderDao,
     private val userMediaDao: UserMediaDao,
+    private val episodeDao: EpisodeDao,
     private val favoritePersonDao: FavoritePersonDao,
     private val notificationSubscriptionDao: NotificationSubscriptionDao,
     private val detailsRepository: DetailsRepository,
     private val imageStore: WebImageStore,
+    private val profileHeaderStore: ProfileHeaderStore,
+    private val customPosters: CustomPosterRepository,
     private val transactionRunner: TransactionRunner,
 ) : WebImportRepository {
 
     override suspend fun inspect(payload: String): WebImportPreview? {
         val backup = WebBackupReader.read(payload) ?: return null
         val plan = WebImportPlanner.plan(backup)
-        if (plan.lists.isEmpty() && plan.folders.isEmpty() && plan.userMedia.isEmpty()) return null
+        if (listOf(plan.lists, plan.folders, plan.userMedia, plan.episodes).all { it.isEmpty() } &&
+            backup.images.isEmpty()
+        ) {
+            return null
+        }
         return WebImportPreview(
             source = sourceOf(backup),
             listNames = plan.lists.map { it.name },
@@ -75,7 +86,11 @@ class WebImportRepositoryImpl @Inject constructor(
     ): WebImportReport? {
         val backup = WebBackupReader.read(payload) ?: return null
         val plan = WebImportPlanner.plan(backup)
-        if (plan.lists.isEmpty() && plan.folders.isEmpty() && plan.userMedia.isEmpty()) return null
+        if (listOf(plan.lists, plan.folders, plan.userMedia, plan.episodes).all { it.isEmpty() } &&
+            backup.images.isEmpty()
+        ) {
+            return null
+        }
 
         val counters = Counters()
         val imageJobs = mutableListOf<ImageJob>()
@@ -85,11 +100,19 @@ class WebImportRepositoryImpl @Inject constructor(
             // The per-title state is written first and enriched afterwards: a network failure then
             // leaves the row (and therefore every count) intact, only without its metadata.
             importTitles(plan, counters)
+            importEpisodes(plan.episodes)
             importFavoritePeople(plan, counters)
             importSubscriptions(plan, counters)
         }
         val imageFailures = storeImages(imageJobs, counters)
+        importTitlePosters(backup.images)
         enrichTitles(plan, counters)
+        enrichEpisodes(plan.episodes)
+        WebPayloadSupport.cloudProfile(payload)?.let { profile ->
+            runCatching {
+                profileHeaderStore.syncCloud(profile.imageUrl)
+            }
+        }
 
         return WebImportReport(
             source = source,
@@ -137,13 +160,16 @@ class WebImportRepositoryImpl @Inject constructor(
                     userRating = planned.rating ?: existing?.userRating,
                     review = planned.review ?: existing?.review,
                     isLiked = planned.isLiked || existing?.isLiked == true,
-                    isInWatchlist = existing?.isInWatchlist ?: false,
+                    isInWatchlist = planned.isInWatchlist || existing?.isInWatchlist == true,
                     isWatched = planned.isWatched || existing?.isWatched == true,
                     watchedAt = planned.watchedAt ?: existing?.watchedAt,
                     releaseDate = existing?.releaseDate,
                     imdbRating = existing?.imdbRating,
                     ratingSource = existing?.ratingSource,
-                    ratedAt = planned.rating?.let { stamp } ?: existing?.ratedAt,
+                    // The web stores no rating date (`watchedDate` is when a title was watched,
+                    // not when it was rated). Stamping the import time would count the user's
+                    // whole web history as "rated this month"; keep only a date the app knew.
+                    ratedAt = existing?.ratedAt,
                     isAdult = existing?.isAdult ?: false,
                     genres = existing?.genres,
                     runtimeMinutes = existing?.runtimeMinutes,
@@ -153,6 +179,76 @@ class WebImportRepositoryImpl @Inject constructor(
             )
         }
     }
+
+    /**
+     * Materializes the web's per-episode personal state as `episodes` rows **without** marking them
+     * watched.
+     *
+     * The web never stored a watched-episode flag; its only episode-level evidence is the
+     * `personalRating_*` record written when the user rated, liked or reviewed an episode in a list.
+     * That is a rating decision, not a viewing decision, so treating it as watched (as the first
+     * version of this import did) inflated the profile's episode count. A row is watched only when
+     * the web record actually carried a `watchedDate` or the app already had it watched; otherwise
+     * the rating is kept and `isWatched` stays false. An existing row (perhaps already opened from
+     * the details screen) keeps its real TMDB id, title and season size.
+     */
+    private suspend fun importEpisodes(episodes: List<PlannedEpisode>) {
+        episodes.forEach { planned ->
+            val existing = episodeDao.get(planned.showId, planned.season, planned.episode)
+            episodeDao.upsertAll(
+                listOf(
+                    EpisodeEntity(
+                        episodeId = existing?.episodeId
+                            ?: syntheticEpisodeId(planned.showId, planned.season, planned.episode),
+                        showId = planned.showId,
+                        mediaType = "tv",
+                        season = planned.season,
+                        episode = planned.episode,
+                        title = existing?.title,
+                        isWatched = planned.watchedAt != null || existing?.isWatched == true,
+                        watchedAt = planned.watchedAt ?: existing?.watchedAt,
+                        userRating = planned.userRating ?: existing?.userRating,
+                        isLiked = planned.isLiked || existing?.isLiked == true,
+                        review = planned.review ?: existing?.review,
+                        seasonTotal = existing?.seasonTotal,
+                    ),
+                ),
+            )
+        }
+    }
+
+    /**
+     * Marks every regular episode of a completed series watched.
+     *
+     * Runs after the title details arrive, not inside the import transaction: the season sizes come
+     * from TMDB, and a network failure must not hold the database. Existing rows keep their own
+     * watched date and rating; only the gaps take the series' completion date.
+     */
+    private suspend fun importCompletedSeries(episodes: List<PlannedCompletedEpisode>) {
+        episodes.groupBy { it.season }.forEach { (_, seasonEpisodes) ->
+            val rows = seasonEpisodes.map { planned ->
+                val existing = episodeDao.get(planned.showId, planned.season, planned.episode)
+                EpisodeEntity(
+                    episodeId = existing?.episodeId
+                        ?: syntheticEpisodeId(planned.showId, planned.season, planned.episode),
+                    showId = planned.showId,
+                    mediaType = "tv",
+                    season = planned.season,
+                    episode = planned.episode,
+                    title = existing?.title,
+                    isWatched = true,
+                    watchedAt = existing?.watchedAt ?: planned.watchedAt,
+                    userRating = existing?.userRating,
+                    seasonTotal = planned.seasonTotal,
+                )
+            }
+            episodeDao.upsertAll(rows)
+        }
+    }
+
+    /** Negative ids cannot collide with TMDB's positive episode ids; showId keeps them per-show. */
+    private fun syntheticEpisodeId(showId: Long, season: Int, episode: Int): Long =
+        -((showId * 1_000_000_000L) + (season * 1_000_000L) + episode)
 
     /**
      * Fills the metadata the profile grids and the watch-hours estimate need.
@@ -169,6 +265,9 @@ class WebImportRepositoryImpl @Inject constructor(
             val details = runCatching { detailsRepository.refreshDetails(mediaType, mediaId) }
                 .getOrNull() ?: return@mapParallel false
             userMediaDao.upsert(existing.withDetails(details))
+            if (details.isSeries) {
+                importCompletedSeries(WebImportPlanner.completedSeriesEpisodes(planned, details.seasons))
+            }
             true
         }
         counters.titlesEnriched = enriched.count { it }
@@ -287,8 +386,8 @@ class WebImportRepositoryImpl @Inject constructor(
             existing.id
         }
 
-        val present = customListDao.itemKeysOf(listId).toSet()
-        var position = customListDao.maxPosition(listId) + 1
+        val currentItems = customListDao.itemsOf(listId)
+        val present = currentItems.map { it.itemKey }.toSet()
         val fresh = mutableListOf<CustomListItemEntity>()
         planned.items.forEach { item ->
             if (item.itemKey in present) {
@@ -297,7 +396,7 @@ class WebImportRepositoryImpl @Inject constructor(
                     applyPersonal(listId, item, counters)
                 }
             } else {
-                fresh += item.toEntity(listId, position++)
+                fresh += item.toEntity(listId, item.position)
                 counters.itemsImported++
                 if (item.hasPersonalState) counters.ratingsImported++
             }
@@ -306,6 +405,21 @@ class WebImportRepositoryImpl @Inject constructor(
             }
         }
         if (fresh.isNotEmpty()) customListDao.insertItemsIgnoring(fresh)
+        reindexList(listId, planned.items, currentItems)
+    }
+
+    /**
+     * Applies the web array's order. Local-only items that the payload did not mention stay at the
+     * end instead of being deleted, but every shared key takes the position the web gave it.
+     */
+    private suspend fun reindexList(
+        listId: Long,
+        plannedItems: List<PlannedItem>,
+        currentItems: List<CustomListItemEntity>,
+    ) {
+        val plannedKeys = plannedItems.map { it.itemKey }.distinct()
+        val finalKeys = plannedKeys + currentItems.map { it.itemKey }.filterNot { it in plannedKeys }
+        finalKeys.forEachIndexed { index, key -> customListDao.updatePosition(listId, key, index) }
     }
 
     private suspend fun applyPersonal(listId: Long, item: PlannedItem, counters: Counters) {
@@ -321,7 +435,70 @@ class WebImportRepositoryImpl @Inject constructor(
         if (item.hasPersonalState) counters.ratingsImported++
     }
 
-    /** Downloads the posters after the transaction, one write per item. */
+    /**
+     * Gives the imported episode records the names and season sizes the web never stored.
+     *
+     * The web keeps a list item's episode rating only as `tv:<show>:s<n>:e<m>`, so the row starts
+     * with no title and no season total. One season request per (show, season) fills every episode
+     * of that group; a failure leaves the existing values alone.
+     */
+    private suspend fun enrichEpisodes(episodes: List<PlannedEpisode>) {
+        episodes.groupBy { it.showId to it.season }
+            .entries
+            .mapParallel(MAX_TITLE_CONCURRENCY) { entry ->
+                val (showId, season) = entry.key
+                val details = runCatching { detailsRepository.season(showId, season) }
+                    .getOrNull() ?: return@mapParallel
+                val names = details.episodes.associate { it.episodeNumber to it.name }
+                val total = details.episodes.size
+                entry.value.forEach { planned ->
+                    val existing = episodeDao.get(showId, season, planned.episode)
+                        ?: return@forEach
+                    val title = names[planned.episode]?.takeIf { it.isNotBlank() } ?: existing.title
+                    episodeDao.upsertAll(
+                        listOf(
+                            existing.copy(
+                                title = title,
+                                seasonTotal = total.takeIf { it > 0 } ?: existing.seasonTotal,
+                            ),
+                        ),
+                    )
+                }
+            }
+    }
+
+    /**
+     * The web keeps a title's chosen artwork in `moviePoster_<id>` / `seriesPoster_<id>`. Season and
+     * episode keys are list artwork and already travel through the list item, so only the exact
+     * title keys are applied here. An empty value is the web's way of clearing the poster.
+     */
+    private suspend fun importTitlePosters(images: Map<String, String>) {
+        images.forEach { (key, value) ->
+            val (mediaType, mediaId) = titlePosterKey(key) ?: return@forEach
+            if (value.isBlank()) {
+                customPosters.clearPoster(mediaType, mediaId)
+                return@forEach
+            }
+            val display = if (value.startsWith("data:")) {
+                imageStore.store(value)?.localUri ?: value
+            } else {
+                value
+            }
+            customPosters.setPoster(mediaType, mediaId, display)
+        }
+    }
+
+    @Suppress("ReturnCount") // prefix/id grammar guards.
+    private fun titlePosterKey(key: String): Pair<String, Long>? {
+        val (mediaType, suffix) = when {
+            key.startsWith("moviePoster_") -> "movie" to key.removePrefix("moviePoster_")
+            key.startsWith("seriesPoster_") -> "tv" to key.removePrefix("seriesPoster_")
+            else -> return null
+        }
+        if (suffix.isEmpty() || suffix.any { !it.isDigit() }) return null
+        return suffix.toLongOrNull()?.let { mediaType to it }
+    }
+
     private suspend fun storeImages(jobs: List<ImageJob>, counters: Counters): Int {
         var failures = 0
         jobs.forEach { job ->

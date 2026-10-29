@@ -4,12 +4,29 @@
 
     <!-- Appearance -->
     <string name="settings_appearance">المظهر</string>
-    <string name="settings_theme">الوضع</string>
-    <string name="settings_theme_system">النظام</string>
-    <string name="settings_theme_light">فاتح</string>
-    <string name="settings_theme_dark">داكن</string>
-    <string name="settings_dynamic_color">ألوان النظام</string>
-    <string name="settings_dynamic_color_hint">استخدم لوحة ألوان خلفية الجهاز (أندرويد 12+).</string>
+    <string name="settings_change_theme">تغيير المظهر</string>
+
+    <!-- Theme picker -->
+    <string name="theme_picker_title">المظهر</string>
+    <string name="theme_picker_subtitle">اختر وضع العرض واللون الأساسي. يُحفظ تلقائياً.</string>
+    <string name="theme_picker_close">إغلاق</string>
+    <string name="theme_mode_label">وضع العرض</string>
+    <string name="theme_mode_system">النظام</string>
+    <string name="theme_mode_light">فاتح</string>
+    <string name="theme_mode_dark">داكن</string>
+    <string name="theme_palettes_label">لون التطبيق</string>
+    <string name="theme_default_badge">الافتراضي</string>
+    <string name="theme_name_system">ألوان النظام (الخلفية)</string>
+    <string name="theme_name_system_legacy">ألوان النظام</string>
+    <string name="theme_name_ocean_blue">أزرق المحيط</string>
+    <string name="theme_name_tree_brown">بني الأشجار</string>
+    <string name="theme_name_leaf_green">أخضر الأوراق</string>
+    <string name="theme_name_red_flame">اللهب الأحمر</string>
+    <string name="theme_name_sunset_pink">وردي الغروب</string>
+    <string name="theme_name_lavender_purple">بنفسجي اللافندر</string>
+    <string name="theme_name_mint_fresh">نعناع منعش</string>
+    <string name="theme_name_deep_space">الفضاء العميق</string>
+    <string name="theme_name_golden_amber">العنبر الذهبي</string>
 
     <!-- Language -->
     <string name="settings_language">اللغة</string>
@@ -18,33 +35,38 @@
     <string name="settings_arabic">العربية</string>
     <string name="settings_english">English</string>
     <string name="settings_title_language">لغة العناوين والأوصاف</string>
-    <string name="settings_poster_language">لغة البوسترات</string>
+    <string name="settings_poster_language">لغة الصور</string>
+
+    <!-- Watching -->
+    <string name="settings_watching">المشاهدة</string>
+    <string name="settings_episode_prompt">تذكيرني بتقييم الحلقة</string>
+    <string name="settings_episode_prompt_hint">سؤال التقييم يظهر بعد تعليم أي حلقة كمشاهدة، في جميع المسلسلات.</string>
 
     <!-- Notifications -->
     <string name="settings_notifications">الإشعارات</string>
-    <string name="settings_notifications_hint">الجدول، الهدوء، الأنواع، والاختبار.</string>
+    <string name="settings_notifications_hint">المواعيد وساعات الهدوء والأنواع والاختبار.</string>
 
     <!-- Cloud -->
-    <string name="settings_cloud">الحساب السحابي</string>
+    <string name="settings_cloud">الحساب</string>
     <string name="settings_cloud_linked">مرتبط باسم %1$s</string>
     <string name="settings_cloud_unlinked">غير مرتبط</string>
-    <string name="settings_cloud_last_backup">آخر نسخة: %1$s</string>
+    <string name="settings_cloud_last_backup">آخر نسخة احتياطية: %1$s</string>
     <string name="settings_cloud_never">لم تُحفظ نسخة بعد</string>
     <string name="settings_cloud_open">فتح الحساب</string>
     <string name="settings_backup_now">حفظ الآن</string>
     <string name="settings_restore">استعادة</string>
-    <string name="settings_sign_out">خروج من الحساب</string>
+    <string name="settings_sign_out">تسجيل الخروج</string>
 
     <!-- Data -->
     <string name="settings_data">البيانات</string>
-    <string name="settings_export">تصدير نسخة JSON</string>
-    <string name="settings_export_hint">تُنسخ إلى الحافظة بصيغة الويب نفسها.</string>
-    <string name="settings_clear_cache">مسح كاش الصور</string>
+    <string name="settings_export">تصدير نسخة</string>
+    <string name="settings_export_hint">تُنسخ نسخة كاملة من بياناتك.</string>
+    <string name="settings_clear_cache">مسح البيانات المؤقتة</string>
     <string name="settings_wipe">مسح كل البيانات</string>
     <string name="settings_wipe_hint">القوائم والتقييمات والجلسة — لا يمكن التراجع.</string>
     <string name="settings_wipe_confirm_title">تأكيد المسح</string>
-    <string name="settings_wipe_confirm_body">ستُحذف القوائم والتقييمات والسجل والحساب المرتبط من هذا الجهاز نهائيًا. النسخة السحابية تبقى كما هي في تيليغرام.</string>
-    <string name="settings_wipe_confirm_action">امسح نهائيًا</string>
+    <string name="settings_wipe_confirm_body">ستُحذف القوائم والتقييمات والسجل والحساب المرتبط من هذا الجهاز نهائياً. تبقى نسختك في تيليغرام كما هي.</string>
+    <string name="settings_wipe_confirm_action">امسح نهائياً</string>
     <string name="settings_cancel">إلغاء</string>
 
     <!-- About -->
@@ -52,12 +74,12 @@
     <string name="settings_version">الإصدار %1$s</string>
 
     <!-- Feedback -->
-    <string name="settings_exported">نُسخت النسخة إلى الحافظة.</string>
+    <string name="settings_exported">نُسخت النسخة.</string>
     <string name="settings_export_empty">لا توجد بيانات لتصديرها.</string>
-    <string name="settings_backed_up">تم الحفظ سحابيًا.</string>
-    <string name="settings_restored">تمت الاستعادة: %1$d قائمة، %2$d عنصر.</string>
-    <string name="settings_cache_cleared">مُسح كاش الصور.</string>
-    <string name="settings_wiped">مُسحت كل البيانات المحلية.</string>
+    <string name="settings_backed_up">حُفظت النسخة الاحتياطية.</string>
+    <string name="settings_restored">تمت الاستعادة: القوائم %1$d، العناصر %2$d.</string>
+    <string name="settings_cache_cleared">مُسحت البيانات المؤقتة.</string>
+    <string name="settings_wiped">مُسحت كل البيانات.</string>
     <string name="settings_failed">تعذّر تنفيذ العملية. أعد المحاولة.</string>
     <string name="settings_busy">جارٍ التنفيذ…</string>
 </resources>

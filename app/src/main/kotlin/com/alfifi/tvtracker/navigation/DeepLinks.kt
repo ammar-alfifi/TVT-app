@@ -1,31 +1,92 @@
 package com.alfifi.tvtracker.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.alfifi.tvtracker.core.domain.AppLinks
+import com.alfifi.tvtracker.core.domain.model.MediaKind
 import java.net.URI
 
 /**
- * Parses `tvt://person?id=NN`, `tvt://details?type=movie|tv&id=NN` and
- * `tvt://profile?data=<payload>`.
+ * Parses the app's links, in every form it has to understand:
+ *
+ * - `https://shownow.pages.dev/details?type=movie|tv&id=NN` (plus `/person?id=`, `/profile?data=`,
+ *   `/list?data=`, `/notifications`, `/settings`) — the links the app hands out: they open the app
+ *   through verified Android App Links and render the web page when it is absent.
+ * - The web build's own forms of the same destinations: `details.html?seriesId=…&season=…&episode=…`,
+ *   `list.html?data=…`, `browse.html?personId=…`, `notifications.html`, `settings.html`. Without
+ *   these, a link copied from the site would be swallowed by the app and land on the home screen.
+ * - `tvt://details?…` — the legacy form still present in links shared before the switch.
  *
  * Uses `java.net.URI` (not `android.net.Uri`) so the parser stays unit-testable on the JVM.
  */
 internal fun deepLinkTarget(uri: String?): NavKey? {
-    val parsed = uri?.let { runCatching { URI(it) }.getOrNull() }
-    if (parsed == null || parsed.scheme != DEEP_LINK_SCHEME) return null
+    val parsed = uri?.let { runCatching { URI(it) }.getOrNull() } ?: return null
     val params = parseQuery(parsed.rawQuery)
-    return when (parsed.host) {
-        HOST_PERSON -> params[PARAM_ID]?.toLongOrNull()?.let(::PersonDetails)
-        HOST_DETAILS -> {
-            val mediaId = params[PARAM_ID]?.toLongOrNull()
-            val mediaType = params[PARAM_TYPE]?.takeIf { it in MEDIA_TYPES } ?: MEDIA_TYPE_MOVIE
-            mediaId?.let { Details(mediaType = mediaType, mediaId = it) }
+    return when (parsed.scheme) {
+        DEEP_LINK_SCHEME -> targetForHost(parsed.host, params)
+        HTTPS_SCHEME -> if (parsed.host.equals(WEB_HOST, ignoreCase = true)) {
+            targetForPath(parsed.path, params)
+        } else {
+            null
         }
-        HOST_PROFILE -> params[PARAM_DATA]?.takeIf { it.isNotBlank() }?.let(::SharedProfile)
-        HOST_LIST -> params[PARAM_DATA]?.takeIf { it.isNotBlank() }?.let(::SharedList)
-        HOST_NOTIFICATIONS -> Notifications
         else -> null
     }
 }
+
+/** Legacy `tvt://<host>?...` links: the host names the destination. */
+private fun targetForHost(host: String?, params: Map<String, String>): NavKey? = when (host) {
+    HOST_PERSON -> personTarget(params)
+    HOST_DETAILS -> detailsTarget(params)
+    HOST_PROFILE -> profileTarget(params)
+    HOST_LIST -> listTarget(params)
+    HOST_NOTIFICATIONS -> Notifications
+    HOST_SETTINGS -> Settings
+    else -> null
+}
+
+/** Web links: the path is the page (with or without the `.html` the site serves), the query the data. */
+private fun targetForPath(path: String?, params: Map<String, String>): NavKey? = when (path) {
+    PATH_PERSON -> personTarget(params)
+    PATH_DETAILS, PATH_DETAILS_HTML -> detailsTarget(params)
+    PATH_PROFILE -> profileTarget(params)
+    PATH_LIST -> listTarget(params)
+    PATH_LIST_HTML -> listTarget(params) ?: Library
+    PATH_NOTIFICATIONS, PATH_NOTIFICATIONS_HTML -> Notifications
+    PATH_SETTINGS, PATH_SETTINGS_HTML -> Settings
+    // The site's people pages are its browse page; without a person it is a plain grid.
+    PATH_BROWSE_HTML -> personTarget(params) ?: browseGridTarget(params)
+    else -> null
+}
+
+/**
+ * `?id=` or the web's `?personId=`/`?actorId=`/`?directorId=`/`?writerId=` — all of them mean one
+ * person to the app, which is also what the site's browse page shows.
+ */
+private fun personTarget(params: Map<String, String>): NavKey? = PERSON_PARAMS
+    .firstNotNullOfOrNull { params[it]?.toLongOrNull() }
+    ?.let(::PersonDetails)
+
+/**
+ * `?id=` (the app's links) or the web's `?seriesId=`, where `type=season|episode` still identifies
+ * the series the app opens.
+ */
+private fun detailsTarget(params: Map<String, String>): NavKey? {
+    val mediaId = (params[PARAM_ID] ?: params[PARAM_SERIES_ID])?.toLongOrNull() ?: return null
+    val mediaType = when (params[PARAM_TYPE]) {
+        MEDIA_TYPE_TV, MEDIA_TYPE_SEASON, MEDIA_TYPE_EPISODE -> MEDIA_TYPE_TV
+        else -> MEDIA_TYPE_MOVIE
+    }
+    return Details(mediaType = mediaType, mediaId = mediaId)
+}
+
+private fun profileTarget(params: Map<String, String>): NavKey? =
+    params[PARAM_DATA]?.takeIf { it.isNotBlank() }?.let(::SharedProfile)
+
+private fun listTarget(params: Map<String, String>): NavKey? =
+    params[PARAM_DATA]?.takeIf { it.isNotBlank() }?.let(::SharedList)
+
+/** `browse.html?type=movie|tv` — the site's grid, which is the app's plain browse grid. */
+private fun browseGridTarget(params: Map<String, String>): NavKey =
+    BrowseGrid(kind = if (params[PARAM_TYPE] == MEDIA_TYPE_MOVIE) MediaKind.MOVIE else MediaKind.SERIES)
 
 /** Splits a raw query into its first-value-wins parameters (enough for our links). */
 private fun parseQuery(rawQuery: String?): Map<String, String> = rawQuery
@@ -38,17 +99,44 @@ private fun parseQuery(rawQuery: String?): Map<String, String> = rawQuery
     .orEmpty()
 
 private const val DEEP_LINK_SCHEME = "tvt"
+private const val HTTPS_SCHEME = "https"
+
+/** Must stay in sync with the `https` intent-filter in `AndroidManifest.xml`. */
+private const val WEB_HOST = AppLinks.WEB_HOST
+
 private const val HOST_PERSON = "person"
 private const val HOST_DETAILS = "details"
 private const val HOST_PROFILE = "profile"
 private const val HOST_LIST = "list"
 private const val HOST_NOTIFICATIONS = "notifications"
+private const val HOST_SETTINGS = "settings"
+
+private const val PATH_PERSON = "/person"
+private const val PATH_DETAILS = "/details"
+private const val PATH_PROFILE = "/profile"
+private const val PATH_LIST = "/list"
+private const val PATH_NOTIFICATIONS = "/notifications"
+private const val PATH_SETTINGS = "/settings"
+private const val PATH_DETAILS_HTML = "/details.html"
+private const val PATH_LIST_HTML = "/list.html"
+private const val PATH_NOTIFICATIONS_HTML = "/notifications.html"
+private const val PATH_SETTINGS_HTML = "/settings.html"
+private const val PATH_BROWSE_HTML = "/browse.html"
+
 private const val PARAM_ID = "id"
+private const val PARAM_SERIES_ID = "seriesId"
 private const val PARAM_TYPE = "type"
 private const val PARAM_DATA = "data"
 private const val PARAM_NOTIF_ID = "notif_id"
 private const val MEDIA_TYPE_MOVIE = "movie"
-private val MEDIA_TYPES = setOf(MEDIA_TYPE_MOVIE, "tv")
+private const val MEDIA_TYPE_TV = "tv"
+
+/** `season` and `episode` pages still open the series they belong to. */
+private const val MEDIA_TYPE_SEASON = "season"
+private const val MEDIA_TYPE_EPISODE = "episode"
+
+/** The web names people by the role they played in the page that linked them. */
+private val PERSON_PARAMS = listOf("personId", "actorId", "directorId", "writerId", PARAM_ID)
 
 /**
  * The notification row a deep link came from, when the tap carried `notif_id` — the Android

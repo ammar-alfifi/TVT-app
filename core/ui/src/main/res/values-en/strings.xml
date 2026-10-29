@@ -1,15 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="state_error_title">Something went wrong</string>
-    <string name="state_error_fallback">Check your connection and try again</string>
-    <string name="state_retry">Retry</string>
+    <!-- Navigation -->
+    <string name="content_description_back">Back</string>
+    <string name="content_description_theme">Theme</string>
 
+    <!-- Common UI -->
+    <string name="try_again">Try again</string>
+
+    <!-- Accessibility -->
+    <string name="content_description_loading">Loading</string>
+    <string name="content_description_loading_image">Loading image</string>
+    <string name="content_description_error_animation">Error</string>
+    <string name="content_description_choose_animation">Choose</string>
+    <string name="state_error_title">Could not load</string>
+    <string name="state_error_fallback">Check your connection and try again</string>
+    <string name="state_retry">Try again</string>
+
+    <!-- Badges -->
     <string name="badge_unlocked">Unlocked</string>
     <string name="badge_unlocked_on">Unlocked · %1$s</string>
-    <string name="badge_points">%1$d points</string>
+    <string name="badge_points">Points: %1$d</string>
 
-    <string name="card_rating_desc">Your rating %1$s of 10</string>
+    <!-- Library card state -->
+    <string name="card_rating_desc">Your rating %1$s out of 10</string>
 
+    <!-- Ratings -->
     <string name="rating_source_imdb">IMDb rating</string>
     <string name="rating_label_imdb">IMDb</string>
     <!-- Content kind switch -->
@@ -21,6 +36,34 @@
     <string name="explore_section_trending">Trending now</string>
     <string name="explore_section_new_releases">New releases</string>
     <string name="explore_section_anticipated">Most anticipated</string>
-    <string name="explore_section_top_voted">Most voted</string>
-    <string name="explore_section_top_rated">Highest rated</string>
+    <string name="explore_section_top_voted">Most popular</string>
+    <string name="explore_section_top_rated">Top rated</string>
+    <!-- Genre labels: displayed by id, never from the source payload -->
+    <string name="genre_28">Action</string>
+    <string name="genre_12">Adventure</string>
+    <string name="genre_16">Animation</string>
+    <string name="genre_35">Comedy</string>
+    <string name="genre_80">Crime</string>
+    <string name="genre_99">Documentary</string>
+    <string name="genre_18">Drama</string>
+    <string name="genre_10751">Family</string>
+    <string name="genre_14">Fantasy</string>
+    <string name="genre_36">History</string>
+    <string name="genre_27">Horror</string>
+    <string name="genre_10402">Music</string>
+    <string name="genre_9648">Mystery</string>
+    <string name="genre_10749">Romance</string>
+    <string name="genre_878">Science Fiction</string>
+    <string name="genre_10770">TV Movie</string>
+    <string name="genre_53">Thriller</string>
+    <string name="genre_10752">War</string>
+    <string name="genre_37">Western</string>
+    <string name="genre_10759">Action &amp; Adventure</string>
+    <string name="genre_10762">Kids</string>
+    <string name="genre_10763">News</string>
+    <string name="genre_10764">Reality</string>
+    <string name="genre_10765">Sci-Fi &amp; Fantasy</string>
+    <string name="genre_10766">Soap</string>
+    <string name="genre_10767">Talk</string>
+    <string name="genre_10768">War &amp; Politics</string>
 </resources>

@@ -23,7 +23,8 @@ interface SessionStorage {
 
     suspend fun markBackedUp(at: Long)
 
-    suspend fun savePendingPayload(rawJson: String?)
+    /** The complete document the last restore applied; `null` after logout or before the first restore. */
+    suspend fun savePendingPayload(documentJson: String?)
 
     suspend fun pendingPayload(): String?
 

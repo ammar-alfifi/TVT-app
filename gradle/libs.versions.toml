@@ -53,6 +53,7 @@ coroutines = "1.10.2"
 accompanistPlaceholder = "0.34.0"
 coilCompose = "2.7.0"
 lottie = "6.6.2"
+kmpalette = "0.0.6"
 
 # Logging & Debug
 timber = "5.0.1"
@@ -167,6 +168,7 @@ accompanist-placeholder = { group = "com.google.accompanist", name = "accompanis
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coilCompose" }
 lottie = { group = "com.airbnb.android", name = "lottie", version.ref = "lottie" }
 lottie-compose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottie" }
+kmpalette-theme-core = { module = "io.github.iammohdzaki.kmpalette:theme-core", version.ref = "kmpalette" }
 
 # Logging & Debug
 timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }

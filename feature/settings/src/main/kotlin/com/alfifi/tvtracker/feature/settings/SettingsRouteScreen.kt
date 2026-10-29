@@ -20,7 +20,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -37,16 +40,17 @@ fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showThemePicker by rememberSaveable { mutableStateOf(false) }
     val actions = remember(viewModel, onOpenNotifications) {
         SettingsActions(
             onBack = onBack,
             onOpenNotifications = onOpenNotifications,
             onOpenCloudAccount = onOpenCloudAccount,
-            onThemeMode = viewModel::setThemeMode,
-            onDynamicColor = viewModel::setDynamicColor,
+            onOpenThemePicker = { showThemePicker = true },
             onAppLanguage = viewModel::setAppLanguage,
             onTitleLanguage = viewModel::setTitleLanguage,
             onPosterLanguage = viewModel::setPosterLanguage,
+            onEpisodeRatingPrompt = viewModel::setEpisodeRatingPrompt,
             onBackup = viewModel::backupNow,
             onRestore = viewModel::restore,
             onSignOut = viewModel::signOut,
@@ -60,6 +64,10 @@ fun SettingsRoute(
     }
 
     SettingsScreen(state = state, actions = actions, modifier = modifier)
+
+    if (showThemePicker) {
+        LocalizedThemePicker(onDismiss = { showThemePicker = false })
+    }
 }
 
 /** Every callback, bundled so the section composables stay readable. */
@@ -67,11 +75,11 @@ class SettingsActions(
     val onBack: () -> Unit,
     val onOpenNotifications: () -> Unit,
     val onOpenCloudAccount: () -> Unit,
-    val onThemeMode: (Int) -> Unit,
-    val onDynamicColor: (Boolean) -> Unit,
+    val onOpenThemePicker: () -> Unit,
     val onAppLanguage: (String) -> Unit,
     val onTitleLanguage: (String) -> Unit,
     val onPosterLanguage: (String) -> Unit,
+    val onEpisodeRatingPrompt: (Boolean) -> Unit,
     val onBackup: () -> Unit,
     val onRestore: () -> Unit,
     val onSignOut: () -> Unit,
@@ -120,8 +128,9 @@ internal fun SettingsScreen(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "appearance") { AppearanceSection(state = state, actions = actions) }
+            item(key = "appearance") { AppearanceSection(actions = actions) }
             item(key = "language") { LanguageSection(preferences = state.preferences, actions = actions) }
+            item(key = "watching") { WatchingSection(preferences = state.preferences, actions = actions) }
             item(key = "notifications") {
                 NavigationRow(
                     title = stringResource(R.string.settings_notifications),

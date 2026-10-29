@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.ui.component
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -22,16 +22,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.RatingScale
+import com.alfifi.tvtracker.core.ui.R
 
 /**
  * Five stars for the app's 0–10 personal rating, at the scale's 0.5-step precision.
@@ -151,21 +154,28 @@ private fun StarGlyphs(rating: Double, starSize: Dp, modifier: Modifier = Modifi
     }
 }
 
-/** One star drawn as an empty glyph with the filled glyph clipped to [fraction] at the start edge. */
+/**
+ * One star drawn as a hollow glyph with the filled glyph clipped to [fraction] at the start edge.
+ *
+ * Both layers are the same star geometry (hollow + filled), so a partial fill never shows a seam;
+ * the empty part reads as a thin outline, and the fill alone carries the amount.
+ */
 @Composable
 private fun StarGlyph(fraction: Float, size: Dp) {
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
-        Icon(
-            imageVector = Icons.Filled.Star,
+        Image(
+            painter = painterResource(R.drawable.ic_star_outline),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.outline,
+            colorFilter = ColorFilter.tint(
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = EMPTY_STAR_ALPHA),
+            ),
             modifier = Modifier.size(size * ICON_RATIO),
         )
         if (fraction > 0f) {
-            Icon(
-                imageVector = Icons.Filled.Star,
+            Image(
+                painter = painterResource(R.drawable.ic_star_filled),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
                 modifier = Modifier
                     .size(size * ICON_RATIO)
                     .drawWithContent {
@@ -198,5 +208,6 @@ private const val STAR_COUNT = 5
 private const val HALF = 0.5f
 private const val ICON_RATIO = 0.82f
 private const val FILL_COMPRESSION = 0.6f
+private const val EMPTY_STAR_ALPHA = 0.38f
 private val STAR_BUTTON_SIZE = 38.dp
-private val STAR_GAP = 2.dp
+private val STAR_GAP = 4.dp

@@ -1,31 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Account tab -->
-    <string name="profile_share">مشاركة الملف</string>
-    <string name="profile_edit">تعديل الملف</string>
-    <string name="profile_avatar">صورة الحساب</string>
-    <string name="profile_level_points">%1$s · %2$d نقطة</string>
-    <string name="profile_badges_progress">%1$d/%2$d شارة</string>
-    <string name="profile_badge_points">%1$d نقطة</string>
+    <string name="profile_share">مشاركة الملف الشخصي</string>
+    <string name="profile_edit">تعديل الملف الشخصي</string>
+    <string name="profile_avatar">صورة الملف الشخصي</string>
+    <string name="profile_level_points">%1$s · نقاطك %2$d</string>
+    <string name="profile_badges_progress">شارات %1$d من %2$d</string>
+    <string name="profile_badge_points">نقاطك %1$d</string>
 
     <!-- Section chrome -->
     <string name="profile_expand">توسيع</string>
     <string name="profile_collapse">طي</string>
     <string name="profile_see_all">الكل</string>
     <string name="profile_open_library">مكتبتي</string>
+    <string name="profile_open_history">عرض السجل</string>
 
     <!-- Stats card -->
     <string name="profile_stats_this_month">هذا الشهر</string>
     <string name="profile_stats_all_time">كل الوقت</string>
     <string name="profile_stats_since_start">منذ البداية</string>
-    <string name="profile_stats_summary">%1$d مشاهدة · %2$d تقييم</string>
+    <string name="profile_stats_summary">المشاهدات %1$d · التقييمات %2$d</string>
     <string name="profile_unit_episodes">حلقة</string>
     <string name="profile_unit_series">مسلسل</string>
     <string name="profile_unit_movies">فيلم</string>
 
-    <!-- Favourites -->
+    <!-- Favorites -->
     <string name="profile_favorites_title">المفضلة</string>
-    <string name="profile_empty_favorites">لا مفضلة بعد — العمل الذي يعجبك سيظهر هنا.</string>
+    <string name="profile_empty_favorites">لا مفضلة بعد — العمل الذي تحفظه سيظهر هنا.</string>
 
     <!-- Screen time -->
     <string name="profile_screen_time_title">وقت المشاهدة</string>
@@ -38,7 +39,7 @@
     <!-- History -->
     <string name="profile_history_title">السجل</string>
     <string name="profile_empty_history">لا سجل مشاهدة بعد.</string>
-    <string name="profile_episode_code">S%1$d E%2$d</string>
+    <string name="profile_episode_code">م%1$d ح%2$d</string>
 
     <!-- Activity -->
     <string name="profile_activity_title">النشاط</string>
@@ -49,37 +50,33 @@
 
     <!-- Progress -->
     <string name="profile_progress_title">قيد المشاهدة</string>
-    <string name="profile_progress_count">%1$d حلقة</string>
+    <string name="profile_progress_count">الحلقات %1$d</string>
     <string name="profile_empty_progress">لا مسلسلات قيد المشاهدة.</string>
 
     <!-- Library -->
     <string name="profile_library_title">مكتبتي</string>
-    <string name="profile_library_subtitle">%1$d في القائمة · %2$d مشاهدة</string>
+    <string name="profile_library_subtitle">في القائمة %1$d · المشاهدات %2$d</string>
     <string name="profile_empty_watchlist">قائمة المشاهدة فارغة.</string>
-    <string name="profile_caption_watchlist">لاحقًا</string>
+    <string name="profile_caption_watchlist">قائمة المشاهدة</string>
     <string name="profile_type_movie">فيلم</string>
     <string name="profile_type_series">مسلسل</string>
 
     <!-- Quick summary -->
     <string name="profile_stat_watched">مشاهدة</string>
     <string name="profile_stat_rated">تقييماتي</string>
-    <string name="profile_stat_watchlist">لاحقًا</string>
-    <string name="profile_stat_liked">أعجبني</string>
+    <string name="profile_stat_watchlist">قائمة المشاهدة</string>
+    <string name="profile_stat_liked">المفضلة</string>
     <string name="profile_stat_badges">شارات</string>
 
     <!-- Achievements -->
-    <string name="profile_achievements_title">إنجازاتي</string>
+    <string name="profile_achievements_title">شاراتي</string>
     <string name="profile_achievements_open">كل الشارات</string>
     <string name="profile_no_badges">لم تفتح أي شارة بعد — شاهد أو قيّم لتبدأ.</string>
 
     <!-- Editor -->
     <string name="profile_edit_title">تعديل الملف الشخصي</string>
-    <string name="profile_edit_name">الاسم</string>
-    <string name="profile_edit_name_hint">اسمك المعروض</string>
     <string name="profile_edit_image">رابط الصورة</string>
-    <string name="profile_edit_image_hint">https://… (اختياري)</string>
-    <string name="profile_edit_cover">رابط الغلاف</string>
-    <string name="profile_edit_cover_hint">https://… (اختياري)</string>
+    <string name="profile_edit_image_hint">أدخل رابط الصورة (اختياري)</string>
     <string name="profile_edit_save">حفظ</string>
     <string name="profile_edit_cancel">إلغاء</string>
 
@@ -87,33 +84,71 @@
     <string name="badges_title">الشارات</string>
     <string name="badges_back">رجوع</string>
     <string name="badges_points_label">نقطة</string>
-    <string name="badges_unlocked_of">%1$d/%2$d شارة محققة</string>
+    <string name="badges_unlocked_of">شارات محققة %1$d من %2$d</string>
     <string name="badges_unlocked_label">شارة محققة</string>
     <string name="badges_category_all">الكل</string>
     <string name="badges_category_watching">المشاهدة</string>
     <string name="badges_category_rating">التقييم</string>
-    <string name="badges_category_liking">الإعجاب</string>
+    <string name="badges_category_liking">المفضلة</string>
     <string name="badges_category_lists">القوائم</string>
     <string name="badges_category_special">خاص</string>
     <string name="badges_unlocked_message">تم فتح شارة جديدة: %1$s</string>
 
     <!-- Share -->
-    <string name="share_title">مشاركة الملف</string>
+    <string name="share_title">مشاركة الملف الشخصي</string>
     <string name="share_image">مشاركة الصورة</string>
     <string name="share_link">مشاركة الرابط</string>
     <string name="share_copy_link">نسخ الرابط</string>
-    <string name="share_copied">نُسخ الرابط إلى الحافظة.</string>
+    <string name="share_copied">نُسخ الرابط.</string>
     <string name="share_failed">تعذّرت المشاركة.</string>
-    <string name="share_note">رابط مباشر يعمل داخل التطبيق بلا إنترنت. الرابط السحابي المتوافق مع الويب يصل مع المزامنة.</string>
-    <string name="share_stats_line">%1$d مشاهدة · %2$d تقييم · %3$d شارة</string>
+    <string name="share_note">رابط يعمل داخل التطبيق بلا إنترنت، ويعرض بطاقةً مختصرة. سجّل الدخول لتحفظ نسختك وتشارك تقييماتك وقوائمك.</string>
+    <string name="share_note_cloud">الرابط يفتح ملفك الشخصي على أي جهاز: تقييماتك، الأعمال في مفضلتك، وقوائمك.</string>
+    <string name="share_stats_line">المشاهدات %1$d · التقييمات %2$d · الشارات %3$d</string>
 
     <!-- Shared profile -->
-    <string name="shared_title">ملف مشترك</string>
+    <string name="shared_title">حساب مشترك</string>
     <string name="shared_invalid">الرابط غير صالح أو تالف.</string>
     <string name="shared_badges_title">الشارات المفتوحة</string>
     <string name="shared_no_badges">لا شارات بعد.</string>
-    <string name="profile_cloud_title">الحساب السحابي</string>
-    <string name="profile_cloud_linked">مرتبط باسم %1$s</string>
-    <string name="profile_cloud_unlinked">غير مرتبط — احفظ نسخة على تيليغرام</string>
+    <string name="profile_cloud_title">النسخة الاحتياطية</string>
+    <string name="profile_cloud_linked">مرتبطة باسم %1$s</string>
+    <string name="profile_cloud_unlinked">غير مرتبطة — احفظ نسخة على تيليغرام</string>
     <string name="profile_settings">الإعدادات</string>
+    <string name="profile_level_legend">أسطوري</string>
+    <string name="profile_level_pro">محترف</string>
+    <string name="profile_level_expert">خبير</string>
+    <string name="profile_level_amateur">هاوي</string>
+    <string name="profile_level_beginner">مبتدئ</string>
+    <string name="profile_guest">زائر</string>
+
+    <!-- Watch log -->
+    <string name="profile_log_title">سجل المشاهدة</string>
+    <string name="profile_log_back">رجوع</string>
+    <string name="profile_log_filter_all">الكل</string>
+    <string name="profile_log_filter_movies">أفلام</string>
+    <string name="profile_log_filter_series">مسلسلات</string>
+    <string name="profile_log_filter_episodes">حلقات</string>
+    <string name="profile_log_empty_title">سجل المشاهدة فارغ</string>
+    <string name="profile_log_empty_desc">علّم فيلماً أو مسلسلاً أو حلقة كمشاهدة ليظهر هنا.</string>
+    <string name="profile_log_filter_empty_title">لا مشاهدة في هذا التصنيف</string>
+    <string name="profile_log_filter_empty_desc">غيّر التصنيف أو اعرض كل السجل.</string>
+    <string name="profile_log_show_all">عرض الكل</string>
+    <string name="profile_log_movie">فيلم</string>
+    <string name="profile_log_series">مسلسل</string>
+    <string name="profile_log_episode">حلقة</string>
+    <string name="profile_log_episode_position">الموسم %1$d · الحلقة %2$d</string>
+    <string name="profile_log_today">اليوم</string>
+    <string name="profile_log_yesterday">أمس</string>
+    <string name="profile_log_entry_options">خيارات سجل المشاهدة</string>
+    <string name="profile_log_change_date">تعديل تاريخ المشاهدة</string>
+    <string name="profile_log_remove">إزالة من السجل</string>
+    <string name="profile_log_remove_title">إزالة من سجل المشاهدة؟</string>
+    <string name="profile_log_remove_title_desc">سيُلغى تعليم هذا العمل كمشاهد، وسيختفي من «تمت المشاهدة» أيضاً.</string>
+    <string name="profile_log_remove_episode_desc">سيُلغى تعليم هذه الحلقة كمشاهدة.</string>
+    <string name="profile_log_remove_series_desc">سيُلغى تعليم المسلسل وكل حلقاته، مع الحفاظ على تقييماتك.</string>
+    <string name="profile_log_remove_confirm">إزالة</string>
+    <string name="profile_log_save">حفظ</string>
+    <string name="profile_log_cancel">إلغاء</string>
+    <string name="profile_log_error">تعذّر تحميل سجل المشاهدة.</string>
+    <string name="profile_log_retry">إعادة المحاولة</string>
 </resources>

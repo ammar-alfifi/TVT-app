@@ -67,7 +67,7 @@ fun DetailsContent(
     onUnmarkSeason: (Int) -> Unit,
     onCompleteSeries: (Long) -> Unit,
     onUncompleteSeries: () -> Unit,
-    onSetEpisodeRating: (EpisodeItem, Double?) -> Unit,
+    onOpenEpisodeRating: (EpisodeItem) -> Unit,
     onChangePoster: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -118,7 +118,7 @@ fun DetailsContent(
                 onWatchUntil = onWatchUntil,
                 onMarkSeason = onMarkSeason,
                 onUnmarkSeason = onUnmarkSeason,
-                onSetEpisodeRating = onSetEpisodeRating,
+                onOpenEpisodeRating = onOpenEpisodeRating,
                 onOpenInfo = { infoOpen = true },
                 onOpenRatings = { ratingsOpen = true },
                 onOpenActions = { actionsOpen = true },
@@ -210,7 +210,7 @@ private fun LazyListScope.detailsSections(
     onWatchUntil: (EpisodeItem) -> Unit,
     onMarkSeason: (Int, Long) -> Unit,
     onUnmarkSeason: (Int) -> Unit,
-    onSetEpisodeRating: (EpisodeItem, Double?) -> Unit,
+    onOpenEpisodeRating: (EpisodeItem) -> Unit,
     onOpenInfo: () -> Unit,
     onOpenRatings: () -> Unit,
     onOpenActions: () -> Unit,
@@ -268,7 +268,7 @@ private fun LazyListScope.detailsSections(
                 onWatchUntil = onWatchUntil,
                 onMarkSeason = onMarkSeason,
                 onUnmarkSeason = onUnmarkSeason,
-                onRateEpisode = onSetEpisodeRating,
+                onEditRating = onOpenEpisodeRating,
                 ratings = state.episodeRatings,
             )
         }
@@ -464,7 +464,7 @@ private fun ParentalGuideRow(entry: ParentalGuideEntry, modifier: Modifier = Mod
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = entry.label,
+                text = parentalLabel(entry.label),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
@@ -479,6 +479,17 @@ private fun ParentalGuideRow(entry: ParentalGuideEntry, modifier: Modifier = Mod
             )
         }
     }
+}
+
+/** The proxy sends a stable category key; the wording lives in resources. */
+@Composable
+private fun parentalLabel(key: String): String = when (key) {
+    "sex_nudity" -> stringResource(R.string.details_parental_sex_nudity)
+    "violence_gore" -> stringResource(R.string.details_parental_violence_gore)
+    "profanity" -> stringResource(R.string.details_parental_profanity)
+    "alcohol_drugs" -> stringResource(R.string.details_parental_alcohol_drugs)
+    "frightening" -> stringResource(R.string.details_parental_frightening)
+    else -> key
 }
 
 @Composable

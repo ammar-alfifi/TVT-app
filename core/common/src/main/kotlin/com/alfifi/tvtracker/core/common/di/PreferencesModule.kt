@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.common.di
 
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
+import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -14,4 +15,9 @@ abstract class PreferencesModule {
 
     @Binds
     abstract fun bindAppPreferencesSource(store: AppPreferencesStore): AppPreferencesSource
+
+    @Binds
+    abstract fun bindEpisodeRatingPromptSettings(
+        store: AppPreferencesStore,
+    ): EpisodeRatingPromptSettings
 }

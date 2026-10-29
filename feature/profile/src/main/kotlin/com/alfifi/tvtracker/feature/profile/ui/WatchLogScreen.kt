@@ -1,6 +1,6 @@
-@file:Suppress("TooManyFunctions") // one surface: filters, day groups, rows and their two dialogs.
+@file:Suppress("TooManyFunctions") // one surface: app bar, filters, day groups, rows and two dialogs.
 
-package com.alfifi.tvtracker.feature.library.ui
+package com.alfifi.tvtracker.feature.profile.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
@@ -26,6 +27,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -36,8 +39,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,13 +54,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
-import com.alfifi.tvtracker.feature.library.R
-import com.alfifi.tvtracker.feature.library.WatchLogFilter
+import com.alfifi.tvtracker.feature.profile.R
+import com.alfifi.tvtracker.feature.profile.WatchLogFilter
+import com.alfifi.tvtracker.feature.profile.WatchLogUiState
+import com.alfifi.tvtracker.feature.profile.WatchLogViewModel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -64,8 +75,30 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
+/** Public entry point of the watch log: the account tab's full history screen. */
+@Composable
+fun WatchLogRoute(
+    onBack: () -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: WatchLogViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    WatchLogScreen(
+        state = state,
+        onBack = onBack,
+        onMediaClick = onMediaClick,
+        onFilterSelect = viewModel::onFilterSelect,
+        onDateChange = viewModel::onDateChange,
+        onRemove = viewModel::onRemove,
+        onRetry = viewModel::refresh,
+        modifier = modifier,
+    )
+}
+
 /**
- * «السجل»: every dated viewing, newest first, grouped by the day it was watched.
+ * «سجل المشاهدة»: every dated viewing, newest first, grouped by the day it was watched.
  *
  * The log is a projection of the watched flags rather than a second bookkeeping table, so it also
  * contains titles and episodes that arrived through a web import. Each row keeps the two actions a
@@ -73,49 +106,104 @@ import java.util.Locale
  * entry (the mark was a mistake) — removing an entry clears the same watched flag the details
  * screen toggles.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun WatchLogTab(
-    entries: List<WatchLogEntry>,
-    filter: WatchLogFilter,
-    onFilterSelect: (WatchLogFilter) -> Unit,
+internal fun WatchLogScreen(
+    state: WatchLogUiState,
+    onBack: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
+    onFilterSelect: (WatchLogFilter) -> Unit,
     onDateChange: (WatchLogEntry, Long) -> Unit,
     onRemove: (WatchLogEntry) -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editing by remember { mutableStateOf<WatchLogEntry?>(null) }
     var removing by remember { mutableStateOf<WatchLogEntry?>(null) }
-
-    Box(modifier = modifier.fillMaxSize()) {
-        if (entries.isEmpty()) {
-            LogEmptyState(filter = filter, onFilterSelect = onFilterSelect)
-        } else {
-            LogDays(
-                entries = entries,
-                filter = filter,
-                onFilterSelect = onFilterSelect,
-                onMediaClick = onMediaClick,
-                onChangeDate = { editing = it },
-                onRemove = { removing = it },
-            )
-        }
-
-        editing?.let { entry ->
-            WatchDateDialog(
-                entry = entry,
-                onDismiss = { editing = null },
-                onConfirm = { picked -> onDateChange(entry, picked) },
-            )
-        }
-        removing?.let { entry ->
-            RemoveWatchDialog(
-                entry = entry,
-                onDismiss = { removing = null },
-                onConfirm = {
-                    onRemove(entry)
-                    removing = null
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = { Text(text = stringResource(R.string.profile_log_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.profile_log_back),
+                        )
+                    }
                 },
             )
+        },
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize(),
+        ) {
+            when {
+                state.loadError -> LogErrorState(onRetry = onRetry)
+                state.loading -> LogLoadingState()
+                state.visible.isEmpty() -> LogEmptyState(
+                    filter = state.filter,
+                    onFilterSelect = onFilterSelect,
+                )
+
+                else -> LogDays(
+                    entries = state.visible,
+                    filter = state.filter,
+                    onFilterSelect = onFilterSelect,
+                    onMediaClick = onMediaClick,
+                    onChangeDate = { editing = it },
+                    onRemove = { removing = it },
+                )
+            }
+
+            editing?.let { entry ->
+                WatchDateDialog(
+                    entry = entry,
+                    onDismiss = { editing = null },
+                    onConfirm = { picked -> onDateChange(entry, picked) },
+                )
+            }
+            removing?.let { entry ->
+                RemoveWatchDialog(
+                    entry = entry,
+                    onDismiss = { removing = null },
+                    onConfirm = {
+                        onRemove(entry)
+                        removing = null
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogLoadingState() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
+    }
+}
+
+@Composable
+private fun LogErrorState(onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(LogSpacing.Screen),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.profile_log_error),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.size(LogSpacing.Item))
+        Button(onClick = onRetry) {
+            Text(text = stringResource(R.string.profile_log_retry))
         }
     }
 }
@@ -131,21 +219,60 @@ private fun LogEmptyState(
             LogFilterRow(
                 selected = filter,
                 onSelect = onFilterSelect,
-                modifier = Modifier.padding(horizontal = LibrarySpacing.Screen),
+                modifier = Modifier.padding(horizontal = LogSpacing.Screen),
             )
-            LibraryEmptyState(
-                title = stringResource(R.string.library_log_filter_empty_title),
-                description = stringResource(R.string.library_log_filter_empty_desc),
-                icon = Icons.Filled.History,
-                actionLabel = stringResource(R.string.library_log_show_all),
+            LogMessage(
+                title = stringResource(R.string.profile_log_filter_empty_title),
+                description = stringResource(R.string.profile_log_filter_empty_desc),
+                actionLabel = stringResource(R.string.profile_log_show_all),
                 onAction = { onFilterSelect(WatchLogFilter.ALL) },
             )
         } else {
-            LibraryEmptyState(
-                title = stringResource(R.string.library_log_empty_title),
-                description = stringResource(R.string.library_log_empty_desc),
-                icon = Icons.Filled.History,
+            LogMessage(
+                title = stringResource(R.string.profile_log_empty_title),
+                description = stringResource(R.string.profile_log_empty_desc),
             )
+        }
+    }
+}
+
+@Composable
+private fun LogMessage(
+    title: String,
+    description: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(LogSpacing.Screen),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.History,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(40.dp),
+        )
+        Spacer(modifier = Modifier.size(LogSpacing.Item))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.size(LogSpacing.Tight))
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        if (actionLabel != null && onAction != null) {
+            Spacer(modifier = Modifier.size(LogSpacing.Item))
+            TextButton(onClick = onAction) { Text(text = actionLabel) }
         }
     }
 }
@@ -158,8 +285,8 @@ private fun LogFilterRow(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
-        contentPadding = PaddingValues(vertical = LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(LogSpacing.Item),
+        contentPadding = PaddingValues(vertical = LogSpacing.Item),
     ) {
         items(WatchLogFilter.entries) { filter ->
             FilterChip(
@@ -184,9 +311,9 @@ private fun LogDays(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = LibrarySpacing.Screen,
-            end = LibrarySpacing.Screen,
-            bottom = LibrarySpacing.FabSpace,
+            start = LogSpacing.Screen,
+            end = LogSpacing.Screen,
+            bottom = LogSpacing.Bottom,
         ),
     ) {
         // Every section scrolls as a whole: the chips are the first item of the log, not a bar
@@ -212,8 +339,8 @@ private fun LogDays(
 private fun LogDayHeader(day: LocalDate) {
     val today = LocalDate.now()
     val label = when (day) {
-        today -> stringResource(R.string.library_log_today)
-        today.minusDays(1) -> stringResource(R.string.library_log_yesterday)
+        today -> stringResource(R.string.profile_log_today)
+        today.minusDays(1) -> stringResource(R.string.profile_log_yesterday)
         else -> remember(day) { day.formatted(FormatStyle.FULL) }
     }
     Text(
@@ -221,7 +348,7 @@ private fun LogDayHeader(day: LocalDate) {
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(top = LibrarySpacing.Section, bottom = LibrarySpacing.Item),
+        modifier = Modifier.padding(top = LogSpacing.Section, bottom = LogSpacing.Item),
     )
 }
 
@@ -240,11 +367,11 @@ private fun WatchLogRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpen)
-                .padding(vertical = LibrarySpacing.Item),
+                .padding(vertical = LogSpacing.Item),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             WatchLogPoster(entry = entry, title = primary)
-            Spacer(modifier = Modifier.width(LibrarySpacing.Section))
+            Spacer(modifier = Modifier.width(LogSpacing.Section))
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -288,12 +415,12 @@ private fun WatchLogRowMenu(
         IconButton(onClick = onOpen) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,
-                contentDescription = stringResource(R.string.library_log_entry_options),
+                contentDescription = stringResource(R.string.profile_log_entry_options),
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
             DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.library_log_change_date)) },
+                text = { Text(text = stringResource(R.string.profile_log_change_date)) },
                 leadingIcon = { Icon(imageVector = Icons.Filled.Edit, contentDescription = null) },
                 onClick = {
                     onDismiss()
@@ -301,7 +428,7 @@ private fun WatchLogRowMenu(
                 },
             )
             DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.library_log_remove)) },
+                text = { Text(text = stringResource(R.string.profile_log_remove)) },
                 leadingIcon = { Icon(imageVector = Icons.Filled.Delete, contentDescription = null) },
                 onClick = {
                     onDismiss()
@@ -344,22 +471,22 @@ private fun WatchLogPoster(entry: WatchLogEntry, title: String) {
 private fun WatchLogEntry.primaryTitle(): String = when {
     !title.isBlank() -> title
     isEpisode && !episodeTitle.isNullOrBlank() -> episodeTitle.orEmpty()
-    isEpisode -> stringResource(R.string.library_log_episode)
-    else -> stringResource(if (isMovie) R.string.library_log_movie else R.string.library_log_series)
+    isEpisode -> stringResource(R.string.profile_log_episode)
+    else -> stringResource(if (isMovie) R.string.profile_log_movie else R.string.profile_log_series)
 }
 
 @Composable
 private fun WatchLogEntry.secondaryLine(primary: String): String {
     if (isEpisode) {
         val position = stringResource(
-            R.string.library_log_episode_position,
+            R.string.profile_log_episode_position,
             season ?: 0,
             episode ?: 0,
         )
         val name = episodeTitle?.takeIf { it.isNotBlank() && it != primary }
         return if (name == null) position else "$position · $name"
     }
-    return stringResource(if (isMovie) R.string.library_log_movie else R.string.library_log_series)
+    return stringResource(if (isMovie) R.string.profile_log_movie else R.string.profile_log_series)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -384,12 +511,12 @@ private fun WatchDateDialog(
                     onDismiss()
                 },
             ) {
-                Text(text = stringResource(R.string.library_log_save))
+                Text(text = stringResource(R.string.profile_log_save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.library_cancel))
+                Text(text = stringResource(R.string.profile_log_cancel))
             }
         },
     ) {
@@ -405,14 +532,14 @@ private fun RemoveWatchDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.library_log_remove_title)) },
+        title = { Text(text = stringResource(R.string.profile_log_remove_title)) },
         text = {
             Text(
                 text = stringResource(
                     when {
-                        entry.isEpisode -> R.string.library_log_remove_episode_desc
-                        entry.isSeries -> R.string.library_log_remove_series_desc
-                        else -> R.string.library_log_remove_title_desc
+                        entry.isEpisode -> R.string.profile_log_remove_episode_desc
+                        entry.isSeries -> R.string.profile_log_remove_series_desc
+                        else -> R.string.profile_log_remove_title_desc
                     },
                 ),
             )
@@ -420,14 +547,14 @@ private fun RemoveWatchDialog(
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(
-                    text = stringResource(R.string.library_log_remove_confirm),
+                    text = stringResource(R.string.profile_log_remove_confirm),
                     color = MaterialTheme.colorScheme.error,
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.library_cancel))
+                Text(text = stringResource(R.string.profile_log_cancel))
             }
         },
     )
@@ -435,10 +562,10 @@ private fun RemoveWatchDialog(
 
 @Composable
 private fun WatchLogFilter.labelRes(): Int = when (this) {
-    WatchLogFilter.ALL -> R.string.library_log_filter_all
-    WatchLogFilter.MOVIES -> R.string.library_log_filter_movies
-    WatchLogFilter.SERIES -> R.string.library_log_filter_series
-    WatchLogFilter.EPISODES -> R.string.library_log_filter_episodes
+    WatchLogFilter.ALL -> R.string.profile_log_filter_all
+    WatchLogFilter.MOVIES -> R.string.profile_log_filter_movies
+    WatchLogFilter.SERIES -> R.string.profile_log_filter_series
+    WatchLogFilter.EPISODES -> R.string.profile_log_filter_episodes
 }
 
 /** Newest day first; entries inside a day keep their newest-first order. */
@@ -448,7 +575,7 @@ private fun List<WatchLogEntry>.groupByLocalDay(): List<Pair<LocalDate, List<Wat
         .sortedByDescending { (day, _) -> day }
 
 private fun LocalDate.formatted(style: FormatStyle): String =
-    format(DateTimeFormatter.ofLocalizedDate(style).withLocale(Locale.getDefault()))
+    format(DateTimeFormatter.ofLocalizedDate(style).withLocale(Locale.getDefault().withWesternDigits()))
 
 /** The picker works in UTC days; the log stores the local day at noon to survive DST. */
 private fun Long.toUtcDateMillis(): Long =
@@ -458,6 +585,14 @@ private fun Long.toUtcDateMillis(): Long =
 private fun Long.toLocalNoonMillis(): Long =
     Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
         .atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+private object LogSpacing {
+    val Screen = 20.dp
+    val Section = 16.dp
+    val Item = 8.dp
+    val Tight = 4.dp
+    val Bottom = 96.dp
+}
 
 private val POSTER_WIDTH = 56.dp
 private val POSTER_HEIGHT = 84.dp

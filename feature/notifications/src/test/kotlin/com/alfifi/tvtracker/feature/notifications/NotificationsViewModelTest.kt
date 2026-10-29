@@ -348,6 +348,8 @@ private class FakeDetailsRepository : DetailsRepository {
     override suspend fun setLiked(media: MediaSummary, liked: Boolean) = unused()
     override suspend fun setWatched(media: MediaSummary, watched: Boolean, watchedAt: Long?) = unused()
     override suspend fun setRating(media: MediaSummary, rating: Double?) = unused()
+
+    override suspend fun setReview(media: MediaSummary, review: String?) = unused()
     override suspend fun rememberTitle(media: MediaSummary) = unused()
     override fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>> = unused()
 
@@ -365,7 +367,7 @@ private class FakeDetailsRepository : DetailsRepository {
         episodes += WatchedEpisode(showId, seasonNumber, episodeNumber)
     }
 
-    override suspend fun setEpisodeRating(
+    override suspend fun setEpisodeFeedback(
         showId: Long,
         mediaType: String,
         seasonNumber: Int,
@@ -373,6 +375,8 @@ private class FakeDetailsRepository : DetailsRepository {
         episodeId: Long,
         title: String?,
         rating: Double?,
+        isLiked: Boolean,
+        review: String?,
     ) = unused()
 
     override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> = unused()

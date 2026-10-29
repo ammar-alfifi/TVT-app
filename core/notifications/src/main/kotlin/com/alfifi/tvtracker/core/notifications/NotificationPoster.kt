@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.alfifi.tvtracker.core.domain.AppLinks
 import com.alfifi.tvtracker.core.domain.notification.InboxNotification
 import com.alfifi.tvtracker.core.domain.notification.NotificationAction
 import com.alfifi.tvtracker.core.domain.notification.NotificationCategory
@@ -17,8 +18,8 @@ import javax.inject.Singleton
 
 /**
  * Android delivery of inbox rows. One row = one child notification; two or more rows of the same
- * category also get a group summary. Tap targets are the same `tvt://details?...&notif_id=` links
- * the rest of the app understands; rows without a title open the notification centre.
+ * category also get a group summary. Tap targets are the same `…/details?…&notif_id=` links the
+ * rest of the app hands out; rows without a title open the notification centre.
  */
 @Singleton
 class NotificationPoster @Inject constructor(
@@ -120,8 +121,8 @@ class NotificationPoster @Inject constructor(
 
     private fun contentIntent(item: InboxNotification): PendingIntent {
         val uri = item.mediaId?.let { mediaId ->
-            "tvt://details?type=${item.mediaType ?: MOVIE}&id=$mediaId&notif_id=${item.id}"
-        } ?: "tvt://notifications?notif_id=${item.id}"
+            AppLinks.details(item.mediaType ?: MOVIE, mediaId, notificationId = item.id)
+        } ?: AppLinks.notifications(item.id)
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
             .setPackage(context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -134,7 +135,7 @@ class NotificationPoster @Inject constructor(
     }
 
     private fun inboxIntent(): PendingIntent {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("tvt://notifications"))
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(AppLinks.notifications()))
             .setPackage(context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(

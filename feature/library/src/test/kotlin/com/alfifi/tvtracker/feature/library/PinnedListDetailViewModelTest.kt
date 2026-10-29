@@ -1,0 +1,166 @@
+package com.alfifi.tvtracker.feature.library
+
+import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
+import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PinnedListDetailViewModelTest {
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @get:Rule
+    val dispatcherRule = TestDispatcherRule(testDispatcher)
+
+    private val library = FakeLibraryRepository()
+    private val details = FakeMediaDetailsRepository()
+    private val preferences = FakePinnedListPreferences()
+
+    private fun viewModel() = PinnedListDetailViewModel(library, details, preferences)
+
+    @Test
+    fun `binding a pinned list streams its rows`() = runTest(testDispatcher) {
+        library.watchlist.value = listOf(libraryEntry(mediaId = 1, isInWatchlist = true))
+
+        val viewModel = viewModel()
+        viewModel.bind(PinnedListKind.WATCHLIST)
+
+        assertThat(viewModel.uiState.value.entries.map { it.mediaId }).containsExactly(1L)
+        assertThat(viewModel.uiState.value.loading).isFalse()
+    }
+
+    @Test
+    fun `saving the sheet writes the global rating like and review`() = runTest(testDispatcher) {
+        val entry = libraryEntry(mediaId = 3, userRating = null)
+        library.watchlist.value = listOf(entry)
+        val viewModel = viewModel()
+        viewModel.bind(PinnedListKind.WATCHLIST)
+
+        viewModel.onRatingOpen(entry)
+        viewModel.onSavePersonal(rating = 7.5, isLiked = true, review = "  note  ")
+
+        assertThat(details.ratings.single().first.mediaId).isEqualTo(3L)
+        assertThat(details.ratings.single().second).isEqualTo(7.5)
+        assertThat(details.likes.single().second).isTrue()
+        assertThat(details.reviews.single().second).isEqualTo("  note  ")
+        assertThat(viewModel.uiState.value.ratingTarget).isNull()
+    }
+
+    @Test
+    fun `liking a row flips the global like`() = runTest(testDispatcher) {
+        val entry = libraryEntry(mediaId = 4, isLiked = false)
+        library.watchlist.value = listOf(entry)
+        val viewModel = viewModel()
+        viewModel.bind(PinnedListKind.WATCHLIST)
+
+        viewModel.onToggleLike(entry)
+
+        assertThat(details.likes.single().first.mediaId).isEqualTo(4L)
+        assertThat(details.likes.single().second).isTrue()
+    }
+
+    @Test
+    fun `removing from the watchlist clears its flag`() = runTest(testDispatcher) {
+        val entry = libraryEntry(mediaId = 5, isInWatchlist = true)
+        library.watchlist.value = listOf(entry)
+        val viewModel = viewModel()
+        viewModel.bind(PinnedListKind.WATCHLIST)
+
+        viewModel.onRemoveRequest(entry)
+        viewModel.onRemoveConfirm()
+
+        assertThat(details.watchlistWrites.single().first.mediaId).isEqualTo(5L)
+        assertThat(details.watchlistWrites.single().second).isFalse()
+        assertThat(viewModel.uiState.value.feedback)
+            .isEqualTo(PinnedListFeedback.Removed(entry.title))
+    }
+
+    @Test
+    fun `removing from watched clears the watched flag`() = runTest(testDispatcher) {
+        val entry = libraryEntry(mediaId = 6, isWatched = true)
+        library.watched.value = listOf(entry)
+        val viewModel = viewModel()
+        viewModel.bind(PinnedListKind.WATCHED)
+
+        viewModel.onRemoveRequest(entry)
+        viewModel.onRemoveConfirm()
+
+        assertThat(details.watchedWrites.single().first.mediaId).isEqualTo(6L)
+        assertThat(details.watchedWrites.single().second).isFalse()
+    }
+
+    @Test
+    fun `removing from rated clears the rating only`() = runTest(testDispatcher) {
+        val entry = libraryEntry(mediaId = 7, userRating = 8.0)
+        library.rated.value = listOf(entry)
+        val viewModel = viewModel()
+        viewModel.bind(PinnedListKind.RATED)
+
+        viewModel.onRemoveRequest(entry)
+        viewModel.onRemoveConfirm()
+
+        assertThat(details.ratings.single().first.mediaId).isEqualTo(7L)
+        assertThat(details.ratings.single().second).isNull()
+        assertThat(details.watchedWrites).isEmpty()
+    }
+
+    @Test
+    fun `the view mode starts as rich rows and the toggle persists the grid`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.bind(PinnedListKind.WATCHLIST)
+
+            assertThat(viewModel.uiState.value.viewMode).isEqualTo(PinnedListViewMode.ROWS)
+
+            viewModel.onViewModeToggle()
+
+            assertThat(viewModel.uiState.value.viewMode).isEqualTo(PinnedListViewMode.GRID)
+            assertThat(preferences.writes).containsExactly(PinnedListViewMode.GRID)
+        }
+
+    @Test
+    fun `kind filter and rating sort reorder the rows without another query`() =
+        runTest(testDispatcher) {
+            library.rated.value = listOf(
+                libraryEntry(mediaId = 1, userRating = 3.0, updatedAt = 10L),
+                libraryEntry(mediaId = 2, mediaType = "tv", userRating = 9.0, updatedAt = 30L),
+                libraryEntry(mediaId = 3, userRating = 6.0, updatedAt = 20L),
+            )
+            val viewModel = viewModel()
+            viewModel.bind(PinnedListKind.RATED)
+
+            viewModel.onSort(PinnedSort.HIGHEST)
+            assertThat(viewModel.uiState.value.visible.map { it.mediaId })
+                .containsExactly(2L, 3L, 1L).inOrder()
+
+            viewModel.onKindFilter(MediaKind.MOVIE)
+            assertThat(viewModel.uiState.value.visible.map { it.mediaId })
+                .containsExactly(3L, 1L).inOrder()
+        }
+
+    @Test
+    fun `the rich rows carry the global personal state`() = runTest(testDispatcher) {
+        val entry = libraryEntry(
+            mediaId = 8,
+            userRating = 4.5,
+            isLiked = true,
+            review = "ملاحظة",
+        )
+        library.watchlist.value = listOf(entry)
+        val viewModel = viewModel()
+        viewModel.bind(PinnedListKind.WATCHLIST)
+
+        val row = viewModel.uiState.value.rows.single()
+
+        assertThat(row.itemKey).isEqualTo(entry.key)
+        assertThat(row.personalRating).isEqualTo(4.5)
+        assertThat(row.isLiked).isTrue()
+        assertThat(row.review).isEqualTo("ملاحظة")
+    }
+}

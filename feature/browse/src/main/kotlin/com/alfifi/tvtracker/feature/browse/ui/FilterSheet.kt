@@ -41,6 +41,7 @@ import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.feature.browse.R
 import java.util.Calendar
 import kotlin.math.roundToInt
@@ -132,7 +133,7 @@ private fun GenresSection(
                 FilterChip(
                     selected = selected.contains(genre.id),
                     onClick = { onToggle(genre.id) },
-                    label = { Text(text = genre.name) },
+                    label = { Text(text = genreLabel(genre.id, genre.name)) },
                 )
             }
         }

@@ -14,5 +14,8 @@ interface ProfileHeaderStore {
     /** Non-null once a cloud account is linked (Stage 7). */
     val cloudUsername: Flow<String?>
 
-    suspend fun setProfile(name: String, imageUrl: String?, coverUrl: String?)
+    suspend fun setProfile(imageUrl: String?)
+
+    /** Applies the web avatar from a restored document; the account name is the session name. */
+    suspend fun syncCloud(imageUrl: String?)
 }

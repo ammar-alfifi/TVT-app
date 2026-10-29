@@ -20,7 +20,7 @@ class SharedProfileViewModelTest {
         )
         val viewModel = SharedProfileViewModel(profiles)
 
-        viewModel.load("tvt://profile?data=abc")
+        viewModel.load("https://shownow.pages.dev/profile?data=abc")
 
         val state = viewModel.uiState.value
         assertThat(state.share?.name).isEqualTo("أمّار")

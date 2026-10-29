@@ -3,11 +3,24 @@ package com.alfifi.tvtracker.di.module
 import android.app.Application
 import android.content.Context
 import android.content.res.Resources
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import com.alfifi.tvtracker.core.domain.extension.allowWrites
 import com.alfifi.tvtracker.core.network.BaseHttpClient
 import com.alfifi.tvtracker.core.network.BaseRetrofit
+import com.alfifi.tvtracker.main.DataStoreThemeStore
 import com.chuckerteam.chucker.api.ChuckerCollector
 import com.chuckerteam.chucker.api.RetentionManager
+import com.zaki.dynamic.core.controller.ThemeController
+import com.zaki.dynamic.core.createThemeFamily
+import com.zaki.dynamic.core.model.ThemeFamily
+import com.zaki.dynamic.core.model.ThemeId
+import com.zaki.dynamic.core.provider.PlatformSystemThemeProvider
+import com.zaki.dynamic.core.registry.DefaultThemeRegistryFactory
+import com.zaki.dynamic.core.themes.DefaultMaterial3Themes
+import com.zaki.dynamic.core.themes.palettes.OceanBluePalette
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -43,6 +56,56 @@ class AppModule {
 
     @Provides
     @Singleton
+    fun themeController(
+        store: DataStoreThemeStore,
+        @ApplicationContext context: Context,
+    ): ThemeController = ThemeController(
+        registry = DefaultThemeRegistryFactory.create().apply {
+            registerFamily(systemThemeFamily(context))
+            registerFamilies(DefaultMaterial3Themes.getFamilies())
+        },
+        store = store,
+        system = PlatformSystemThemeProvider(),
+        defaultThemeId = ThemeId(SYSTEM_THEME_ID),
+    )
+
+    private fun systemThemeFamily(context: Context): ThemeFamily =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { dynamicSystemThemeFamily(context) }
+                .getOrElse { fallbackSystemThemeFamily() }
+        } else {
+            fallbackSystemThemeFamily()
+        }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun dynamicSystemThemeFamily(context: Context): ThemeFamily = createThemeFamily(
+        id = SYSTEM_THEME_ID,
+        displayName = "System",
+        lightScheme = dynamicLightColorScheme(context),
+        darkScheme = dynamicDarkColorScheme(context),
+        meta = mapOf("default" to "true", "system" to "true"),
+    )
+
+    /** Older Android releases have no wallpaper palette; keep the option with the app default. */
+    private fun fallbackSystemThemeFamily(): ThemeFamily {
+        val ocean = DefaultMaterial3Themes.getFamilies()
+            .first { it.id.value == OceanBluePalette.FAMILY_ID }
+        return ocean.copy(
+            id = ThemeId(SYSTEM_THEME_ID),
+            displayName = "System",
+            light = ocean.light.copy(
+                id = ThemeId("${SYSTEM_THEME_ID}_light"),
+                displayName = "System Light",
+            ),
+            dark = ocean.dark.copy(
+                id = ThemeId("${SYSTEM_THEME_ID}_dark"),
+                displayName = "System Dark",
+            ),
+        )
+    }
+
+    @Provides
+    @Singleton
     fun chuckerCollector(@ApplicationContext appContext: Context): ChuckerCollector =
         allowWrites {
             ChuckerCollector(
@@ -54,3 +117,5 @@ class AppModule {
             )
         }
 }
+
+private const val SYSTEM_THEME_ID = "system"

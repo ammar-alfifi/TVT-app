@@ -13,9 +13,9 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -62,11 +61,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.android.awaitFrame
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * The drag's own state: the row that moves and how far it has travelled.
@@ -367,21 +371,21 @@ private fun ListItemRow(
     }
 }
 
-/** The wide still behind a row; the poster or profile stands in (blurred) when a still is missing. */
+/**
+ * The wide still behind a row. Only landscape art belongs here: a title without one keeps the
+ * row's own surface, because the poster would be the wrong shape and a blurred copy of it reads as
+ * a mistake rather than as art.
+ */
 @Composable
 private fun RowBackdrop(item: ListItem, modifier: Modifier = Modifier) {
-    val still = item.meta?.stillPath?.takeIf { it.isNotBlank() }
-    val fallback = item.effectiveImagePath?.takeIf { it.isNotBlank() } ?: return
-    val path = still ?: fallback
-    val url = if (isDirectImage(path)) path else TmdbImages.backdrop(path)
+    val still = item.meta?.stillPath?.takeIf { it.isNotBlank() } ?: return
+    val url = if (isDirectImage(still)) still else TmdbImages.backdrop(still)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(modifier) {
         TvRemoteImage(
             url = url,
             contentDescription = null,
-            modifier = Modifier
-                .matchParentSize()
-                .then(if (still == null) Modifier.blur(BACKDROP_BLUR) else Modifier),
+            modifier = Modifier.matchParentSize(),
         )
         Box(modifier = Modifier.matchParentSize().background(artScrim(rtl)))
     }
@@ -492,6 +496,7 @@ private fun RowInfo(
     }
     RowSummary(
         item = item,
+        modes = modes,
         trailing = trailing,
         modifier = modifier.padding(
             start = LibrarySpacing.Section,
@@ -506,6 +511,7 @@ private fun RowInfo(
 @Composable
 private fun RowSummary(
     item: ListItem,
+    modes: ListModes,
     trailing: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -528,8 +534,33 @@ private fun RowSummary(
             publicRating = item.meta?.rating,
             modifier = Modifier.padding(top = LibrarySpacing.Tight),
         )
+        modes.dateLabelRes?.let { labelRes -> RowDate(item = item, labelRes = labelRes) }
     }
 }
+
+/**
+ * The one date the list is about, under the score stack: when it was added, watched or rated.
+ *
+ * The mapping never guesses — a pinned row carries exactly one of the three stamps (see
+ * `LibraryEntry.toRow`), so the label the screen passed always matches the date it reads.
+ */
+@Composable
+private fun RowDate(item: ListItem, labelRes: Int, modifier: Modifier = Modifier) {
+    val stamp = item.watchedDate ?: item.ratedAt ?: item.addedAt.takeIf { it > 0 } ?: return
+    Text(
+        text = stringResource(labelRes, formatListDate(stamp)),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.padding(top = LibrarySpacing.Tight),
+    )
+}
+
+/** The platform's medium date in the user's order, with Latin digits like every other number. */
+internal fun formatListDate(timestamp: Long): String =
+    DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault().withWesternDigits())
+        .format(Date(timestamp))
 
 /**
  * The line under the title. A season, episode or character leads with the work it belongs to —
@@ -539,7 +570,9 @@ private fun RowSummary(
 @Composable
 private fun RowSubtitle(item: ListItem, modifier: Modifier = Modifier) {
     val work = item.workTitle?.takeIf { it.isNotBlank() }
-    val genre = item.meta?.genres?.firstOrNull()?.takeIf { it.isNotBlank() }
+    val genre = item.meta?.genres?.firstOrNull()
+        ?.takeIf { it.isNotBlank() }
+        ?.let { genreLabel(it) }
     val network = item.meta?.network?.takeIf { it.isNotBlank() }
     val subtitle = item.subtitle?.takeIf { it.isNotBlank() }
     val text = when {
@@ -663,9 +696,6 @@ private val POSTER_HEIGHT = ROW_POSTER_WIDTH / ROW_POSTER_RATIO + POSTER_MARGIN 
 private const val PRIMARY_SHARE = 0.6f
 private const val SECONDARY_SHARE = 0.4f
 private val ELEVATION = 4.dp
-
-/** A portrait used as a row backdrop is softened so it reads as art, not as a second poster. */
-private val BACKDROP_BLUR = 18.dp
 
 /** `.list-item .series-poster-wrapper { aspect-ratio: 2/3 }`. */
 private const val ROW_POSTER_RATIO = 2f / 3f

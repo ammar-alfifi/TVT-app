@@ -19,21 +19,20 @@ import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.feature.profile.R
 
 /**
- * Name / image / cover editor.
+ * Avatar editor.
  *
  * The web uploads the avatar to ImgBB; the shipped proxy has no upload route (and the app carries
- * no keys), so both fields take an image URL — the same call as custom-list covers in Stage 4.
+ * no keys), so the field takes an image URL — the same call as custom-list covers in Stage 4. The
+ * display name is the account username and is not editable here.
  */
 @Composable
 internal fun ProfileEditDialog(
     profile: UserProfile,
     onDismiss: () -> Unit,
-    onSave: (String, String, String) -> Unit,
+    onSave: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var name by rememberSaveable { mutableStateOf(profile.name) }
     var imageUrl by rememberSaveable { mutableStateOf(profile.imageUrl.orEmpty()) }
-    var coverUrl by rememberSaveable { mutableStateOf(profile.coverUrl.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -42,14 +41,6 @@ internal fun ProfileEditDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(text = stringResource(R.string.profile_edit_name)) },
-                    placeholder = { Text(text = stringResource(R.string.profile_edit_name_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
                     value = imageUrl,
                     onValueChange = { imageUrl = it },
                     label = { Text(text = stringResource(R.string.profile_edit_image)) },
@@ -57,18 +48,10 @@ internal fun ProfileEditDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = coverUrl,
-                    onValueChange = { coverUrl = it },
-                    label = { Text(text = stringResource(R.string.profile_edit_cover)) },
-                    placeholder = { Text(text = stringResource(R.string.profile_edit_cover_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name, imageUrl, coverUrl) }) {
+            TextButton(onClick = { onSave(imageUrl) }) {
                 Text(text = stringResource(R.string.profile_edit_save))
             }
         },

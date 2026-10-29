@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="notification_channel_episodes_name">الحلقات والمواسم</string>
-    <string name="notification_channel_episodes_description">الحلقات الجديدة، بدايات المواسم والمواعيد القادمة.</string>
+    <string name="notification_channel_episodes_description">الحلقات الجديدة وبدايات المواسم والمواعيد القادمة.</string>
     <string name="notification_channel_reminders_name">تذكيرات</string>
-    <string name="notification_channel_reminders_description">الحلقات المتراكمة والملخص الأسبوعي.</string>
-    <string name="notification_channel_updates_name">أخبار المتابعة</string>
-    <string name="notification_channel_updates_description">أعمال الممثلين المفضّلين والشارات. صامتة.</string>
-    <string name="notification_summary_title">إشعارات TV Tracker</string>
+    <string name="notification_channel_reminders_description">الحلقات الفائتة والملخص الأسبوعي.</string>
+    <string name="notification_channel_updates_name">جديد من تتابعه</string>
+    <string name="notification_channel_updates_description">أعمال لممثلين تتابعهم والشارات الجديدة. صامتة.</string>
+    <string name="notification_summary_title">إشعارات مُتتبِّع</string>
     <string name="notification_action_watched">تمت المشاهدة</string>
-    <string name="notification_action_snooze">ذكّرني لاحقًا</string>
+    <string name="notification_action_snooze">ذكّرني لاحقاً</string>
 </resources>

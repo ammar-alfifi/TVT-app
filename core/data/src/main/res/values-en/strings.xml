@@ -1,23 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="notif_title_new_episode">New episode</string>
-    <string name="notif_title_season_premiere">New season</string>
-    <string name="notif_title_upcoming_episode">Episode coming up</string>
+    <string name="notif_title_season_premiere">Season premiere</string>
+    <string name="notif_title_upcoming_episode">Episode airing soon</string>
     <string name="notif_title_season_announced">Season announced</string>
-    <string name="notif_title_backlog">Episodes waiting</string>
-    <string name="notif_title_favorite_work">New work from a favourite</string>
+    <string name="notif_title_backlog">Episodes you missed</string>
+    <string name="notif_title_favorite_work">New work from an actor you follow</string>
     <string name="notif_title_achievement">New badge</string>
-    <string name="notif_title_weekly_digest">Your week</string>
+    <string name="notif_title_weekly_digest">Weekly digest</string>
     <string name="notif_title_test">Test notification</string>
     <string name="notif_title_unknown">Notification</string>
 
     <string name="notif_body_episode">Episode %1$d of season %2$d of “%3$s” is available now.</string>
     <string name="notif_body_season_premiere">Season %1$d of “%2$s” has started. The first episode is available now.</string>
-    <string name="notif_body_season_announced">Season %1$d of “%2$s” has been announced and starts on %3$s.</string>
+    <string name="notif_body_season_announced">Season %1$d of “%2$s” was announced and starts on %3$s.</string>
     <string name="notif_body_upcoming">Episode %1$d of season %2$d of “%3$s” airs on %4$s.</string>
-    <string name="notif_body_backlog">You have an unwatched episode of “%1$s”, up to %2$s.</string>
-    <string name="notif_body_favorite_work">%1$s is in “%2$s”.</string>
+    <string name="notif_body_backlog">You have an unwatched episode of “%1$s” up to %2$s.</string>
+    <string name="notif_body_favorite_work">%1$s appears in “%2$s”.</string>
     <string name="notif_body_achievement">You unlocked the %1$s badge (%2$s).</string>
     <string name="notif_body_weekly_digest">This week you watched %1$d episodes and %2$d movies.</string>
-    <string name="notif_body_test">This is a test notification from TV Tracker. Everything works.</string>
+    <string name="notif_body_test">This is a test notification from TVTracker. Everything works.</string>
+    <string name="notif_episode_code">S%1$d E%2$d</string>
 </resources>

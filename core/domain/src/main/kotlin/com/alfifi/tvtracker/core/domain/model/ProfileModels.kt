@@ -97,19 +97,17 @@ data class BadgeStats(
 
 /** Level derived from badge points — mirrors the web's `getLevelInfo()`. */
 data class ProfileLevel(
+    /** Stable key the UI resolves to a localized name; [name] stays for the shared payload. */
+    val id: String = "",
     val name: String,
     val next: Int?,
     val progress: Float,
 )
 
-/** Editable profile header (local until cloud sync lands in Stage 7). */
+/** Local profile artwork. The display name comes from the cloud session, not from this model. */
 data class UserProfile(
-    val name: String = DEFAULT_PROFILE_NAME,
     val imageUrl: String? = null,
-    val coverUrl: String? = null,
-) {
-    val hasName: Boolean get() = name.isNotBlank()
-}
+)
 
 /** The header stat cards of the profile screen. */
 data class ProfileStats(
@@ -134,8 +132,8 @@ data class ProfileShare(
     val badgeIds: List<String>,
 )
 
-/** One genre in the taste map (MODIFICATIONS §6). */
-data class GenreTaste(val genreId: Int, val name: String, val count: Int)
+/** One genre in the taste map (MODIFICATIONS §6); the display name comes from `genreLabel(id)`. */
+data class GenreTaste(val genreId: Int, val count: Int)
 
 /** One frequently-watched person (director or cast). */
 data class PersonTaste(val personId: Long, val name: String, val count: Int)
@@ -149,6 +147,7 @@ data class ProfileDashboard(
     val currentStreak: Int = 0,
     val longestStreak: Int = 0,
     val monthWatched: Int = 0,
+    /** Ratings made in the app; imported web ratings have no date and count only all-time. */
     val monthRated: Int = 0,
     /** This month's titles and episodes, split the way the account header presents them. */
     val monthMovies: Int = 0,

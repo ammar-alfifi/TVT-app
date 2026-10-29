@@ -1,0 +1,90 @@
+package com.alfifi.tvtracker.feature.profile
+
+import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
+import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WatchLogViewModelTest {
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @get:Rule
+    val dispatcherRule = TestDispatcherRule(testDispatcher)
+
+    private val repository = FakeLogRepository()
+
+    private fun viewModel() = WatchLogViewModel(repository)
+
+    private fun entry(
+        mediaId: Long,
+        mediaType: String = "movie",
+        season: Int? = null,
+        episode: Int? = null,
+    ) = WatchLogEntry(
+        mediaId = mediaId,
+        mediaType = mediaType,
+        title = "Title $mediaId",
+        posterPath = null,
+        season = season,
+        episode = episode,
+        watchedAt = 100L,
+    )
+
+    @Test
+    fun `streams the log newest first`() = runTest(testDispatcher) {
+        repository.log.value = listOf(entry(1), entry(2))
+
+        val state = viewModel().uiState.value
+
+        assertThat(state.entries.map { it.mediaId }).containsExactly(1L, 2L).inOrder()
+        assertThat(state.loading).isFalse()
+    }
+
+    @Test
+    fun `the filter narrows the visible log without touching the stream`() =
+        runTest(testDispatcher) {
+            repository.log.value = listOf(
+                entry(1),
+                entry(2, mediaType = "tv"),
+                entry(2, mediaType = "tv", season = 1, episode = 3),
+            )
+            val viewModel = viewModel()
+
+            viewModel.onFilterSelect(WatchLogFilter.MOVIES)
+            assertThat(viewModel.uiState.value.visible.single().mediaId).isEqualTo(1L)
+
+            viewModel.onFilterSelect(WatchLogFilter.SERIES)
+            assertThat(viewModel.uiState.value.visible.single().mediaId).isEqualTo(2L)
+
+            viewModel.onFilterSelect(WatchLogFilter.EPISODES)
+            assertThat(viewModel.uiState.value.visible.single().isEpisode).isTrue()
+
+            assertThat(viewModel.uiState.value.entries).hasSize(3)
+        }
+
+    @Test
+    fun `changing a date moves the viewing in the repository`() = runTest(testDispatcher) {
+        val target = entry(7)
+        val viewModel = viewModel()
+
+        viewModel.onDateChange(target, 500L)
+
+        assertThat(repository.dateWrites).containsExactly(target to 500L)
+    }
+
+    @Test
+    fun `removing an entry delegates to the repository`() = runTest(testDispatcher) {
+        val target = entry(8)
+        val viewModel = viewModel()
+
+        viewModel.onRemove(target)
+
+        assertThat(repository.removals).containsExactly(target)
+    }
+}

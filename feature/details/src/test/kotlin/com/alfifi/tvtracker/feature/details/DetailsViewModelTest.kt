@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.details
 
 import app.cash.turbine.test
+import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.ExternalIds
@@ -53,6 +54,7 @@ class DetailsViewModelTest {
     private val customPosters = FakeCustomPosterRepository()
     private val posterFiles = FakePosterFileStore()
     private val imageChoices = FakeImageChoicesRepository()
+    private val ratingPrompts = FakeEpisodeRatingPromptSettings()
 
     private fun viewModel() = DetailsViewModel(
         repository,
@@ -62,6 +64,7 @@ class DetailsViewModelTest {
         customPosters,
         posterFiles,
         imageChoices,
+        ratingPrompts,
     )
 
     @Test
@@ -133,6 +136,73 @@ class DetailsViewModelTest {
         assertThat(repository.episodeSeasonTotals).containsExactly(SEASON_EPISODE_COUNT)
         assertThat(repository.rememberedTitles).containsExactly(MEDIA_ID)
     }
+
+    @Test
+    fun `marking an episode watched asks for a rating`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+        val episode = episodeTwo()
+
+        viewModel.onToggleEpisodeWatch(episode)
+
+        assertThat(viewModel.uiState.value.ratingSheetEpisode).isEqualTo(episode)
+    }
+
+    @Test
+    fun `no prompt when the user turned it off`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        ratingPrompts.enabled = false
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.onToggleEpisodeWatch(episodeTwo())
+
+        assertThat(viewModel.uiState.value.ratingSheetEpisode).isNull()
+    }
+
+    @Test
+    fun `no prompt for an episode that already has a rating`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.episodeStates.value = listOf(
+            EpisodeWatchState(seasonNumber = 1, episodeNumber = 2, isWatched = false, userRating = 7.0),
+        )
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.onToggleEpisodeWatch(episodeTwo())
+
+        assertThat(viewModel.uiState.value.ratingSheetEpisode).isNull()
+    }
+
+    @Test
+    fun `the episode menu opens the sheet even when the prompt is off`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            ratingPrompts.enabled = false
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.onEditEpisodeRating(episodeTwo())
+
+            assertThat(viewModel.uiState.value.ratingSheetEpisode).isEqualTo(episodeTwo())
+        }
+
+    @Test
+    fun `saving the sheet writes rating, like and review and closes the prompt`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+            viewModel.onToggleEpisodeWatch(episodeTwo())
+
+            viewModel.onSaveEpisodeFeedback(episodeTwo(), 8.5, isLiked = true, review = "قوية")
+
+            assertThat(repository.episodeFeedbackCalls).containsExactly(
+                EpisodeFeedback(1, 2, 8.5, true, "قوية"),
+            )
+            assertThat(viewModel.uiState.value.ratingSheetEpisode).isNull()
+        }
 
     @Test
     fun `watched until here marks every earlier episode once`() = runTest(testDispatcher) {
@@ -443,6 +513,17 @@ private const val SEASON_EPISODE_COUNT = 2
 private const val SERIES_SEASON_COUNT = 2
 private const val COMPLETION_DATE = 1_700_000_000_000L
 
+private fun episodeTwo() = EpisodeItem(
+    episodeId = 102,
+    seasonNumber = 1,
+    episodeNumber = 2,
+    name = "Episode 2",
+    overview = null,
+    stillPath = null,
+    airDate = null,
+    runtime = null,
+)
+
 private class FakeDetailsRepository : DetailsRepository {
 
     private val detailsFlow = MutableStateFlow<MediaDetails?>(null)
@@ -523,6 +604,8 @@ private class FakeDetailsRepository : DetailsRepository {
         ratingCalls += rating
     }
 
+    override suspend fun setReview(media: MediaSummary, review: String?) = Unit
+
     override suspend fun rememberTitle(media: MediaSummary) {
         rememberedTitles += media.mediaId
     }
@@ -545,7 +628,9 @@ private class FakeDetailsRepository : DetailsRepository {
         episodeWatchedAtCalls += watchedAt
     }
 
-    override suspend fun setEpisodeRating(
+    val episodeFeedbackCalls = mutableListOf<EpisodeFeedback>()
+
+    override suspend fun setEpisodeFeedback(
         showId: Long,
         mediaType: String,
         seasonNumber: Int,
@@ -553,7 +638,11 @@ private class FakeDetailsRepository : DetailsRepository {
         episodeId: Long,
         title: String?,
         rating: Double?,
-    ) = Unit
+        isLiked: Boolean,
+        review: String?,
+    ) {
+        episodeFeedbackCalls += EpisodeFeedback(seasonNumber, episodeNumber, rating, isLiked, review)
+    }
 
     override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> = flowOf(false)
 
@@ -656,6 +745,8 @@ private class FakeCustomPosterRepository : CustomPosterRepository {
         cleared += key
         return previous
     }
+
+    override suspend fun cloudSources(): Map<String, String> = state.value
 }
 
 private class FakePosterFileStore : PosterFileStore {
@@ -680,3 +771,22 @@ private class FakeImageChoicesRepository : ImageChoicesRepository {
     override suspend fun posters(mediaType: String, mediaId: Long): List<ImageChoice> =
         postersResult
 }
+
+private class FakeEpisodeRatingPromptSettings : EpisodeRatingPromptSettings {
+
+    var enabled = true
+
+    override suspend fun isPromptEnabled(): Boolean = enabled
+
+    override suspend fun setPromptEnabled(enabled: Boolean) {
+        this.enabled = enabled
+    }
+}
+
+private data class EpisodeFeedback(
+    val season: Int,
+    val episode: Int,
+    val rating: Double?,
+    val isLiked: Boolean,
+    val review: String?,
+)

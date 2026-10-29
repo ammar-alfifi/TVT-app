@@ -17,15 +17,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.feature.library.LibraryTab
 import com.alfifi.tvtracker.feature.library.LibraryViewModel
+import com.alfifi.tvtracker.feature.library.PinnedListKind
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.launch
 
 /**
- * Public entry point of the library feature: the watchlist / watched / ratings tabs plus the
- * custom-lists manager. Media taps navigate to the details screen, list taps to the list screen.
+ * Public entry point of the library feature: the continue-watching rail, the three pinned lists and
+ * the custom-lists manager, as one surface. Media taps navigate to the details screen, pinned-list
+ * taps to the pinned list screen, and list taps to the list screen.
  */
+@Suppress("LongMethod") // one screen's wiring: snackbars, dialogs and the surface call.
 @Composable
 fun LibraryRoute(
     onMediaClick: (MediaSummary) -> Unit,
@@ -34,26 +36,11 @@ fun LibraryRoute(
     onCreateSmartList: () -> Unit,
     onEditList: (Long) -> Unit,
     onEditSmartList: (Long) -> Unit,
+    onPinnedListClick: (PinnedListKind) -> Unit,
     modifier: Modifier = Modifier,
-    initialTab: LibraryTab? = null,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var initialTabApplied by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(initialTab) {
-        if (!initialTabApplied && initialTab != null) {
-            viewModel.onTabSelect(initialTab)
-            initialTabApplied = true
-        }
-    }
-
-    // Paint the requested section on the first frame; the effect above syncs the ViewModel.
-    val displayState = if (!initialTabApplied && initialTab != null) {
-        state.copy(tab = initialTab)
-    } else {
-        state
-    }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var listToDelete by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -66,19 +53,12 @@ fun LibraryRoute(
     val failedExportMessage = stringResource(R.string.library_export_all_failed)
 
     LibraryContent(
-        state = displayState,
+        state = state,
         snackbarHostState = snackbarHostState,
-        onTabSelect = viewModel::onTabSelect,
-        onKindSelect = viewModel::onKindSelect,
-        onFilterSelect = viewModel::onRatingFilterSelect,
-        onSortSelect = viewModel::onRatingSortSelect,
-        onMediaSortSelect = viewModel::onMediaSortSelect,
-        onLogFilterSelect = viewModel::onLogFilterSelect,
-        onLogDateChange = viewModel::onLogDateChange,
-        onLogRemove = viewModel::onLogRemove,
         onContinueWatchingToggle = viewModel::onContinueWatchingToggle,
         onContinueWatchingDismiss = viewModel::onContinueWatchingDismiss,
         onContinueWatchingUndo = viewModel::onContinueWatchingUndo,
+        onPinnedListClick = onPinnedListClick,
         onMediaClick = onMediaClick,
         onListClick = onListClick,
         onCreateList = onCreateList,
@@ -98,7 +78,6 @@ fun LibraryRoute(
         onMoveList = viewModel::onMoveListToFolder,
         onImportClick = { importOpen = true },
         onExportWebBackup = viewModel::onExportWebBackup,
-        onClearFilters = viewModel::onClearFilters,
         onRetry = viewModel::refresh,
         modifier = modifier,
     )

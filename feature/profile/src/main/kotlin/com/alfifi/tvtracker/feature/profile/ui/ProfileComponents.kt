@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.ui.badge.color
@@ -466,7 +467,7 @@ internal fun BadgeRailTile(
 
 /** Central rating formatter so a rail and its overlay never disagree. */
 internal fun formatRating(rating: Double): String =
-    String.format(Locale.getDefault(), "%.1f", rating)
+    String.format(Locale.getDefault().withWesternDigits(), "%.1f", rating)
 
 /** Short date for history metadata; locale-aware, no time component. */
 internal fun formatWatchDate(epochMillis: Long): String =

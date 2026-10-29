@@ -70,7 +70,11 @@ fun NotificationsRoute(
                     is NotificationCheckResult.Success -> if (result.discovered == 0) {
                         checkedNone
                     } else {
-                        context.getString(R.string.notifications_checked_some, result.discovered)
+                        context.resources.getQuantityString(
+                            R.plurals.notifications_checked_some,
+                            result.discovered,
+                            result.discovered,
+                        )
                     }
                     NotificationCheckResult.Failed -> checkedFailed
                 }

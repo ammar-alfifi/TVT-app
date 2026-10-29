@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.sync
 
 import com.alfifi.tvtracker.core.data.webimport.WebIndexCodec
 import com.alfifi.tvtracker.core.data.webimport.WebPayloadSupport
+import com.alfifi.tvtracker.core.domain.AppLinks
 import com.alfifi.tvtracker.core.domain.model.BackupReceipt
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
@@ -19,7 +20,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.time.Instant
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -74,8 +78,12 @@ class CloudBackupRepositoryImpl @Inject constructor(
             if (!WebPayloadSupport.isUploadable(base)) {
                 return@withLock CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD)
             }
-            val payload = WebPayloadSupport.merge(base, extraKeys(session))
+            val merged = WebPayloadSupport.merge(base, extraKeys(session))
                 ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
+            // The document that was restored still owns the fields the app cannot model (web-only
+            // list flags, custom posters, notification scan progress). Carry them onto this upload
+            // so an app session cannot clear them on the web.
+            val payload = WebPayloadSupport.carryOver(merged, sessions.pendingPayload()) ?: merged
             upload(session, payload)
         }
     }
@@ -93,7 +101,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
                     source = WebImportSource.BACKUP_FILE,
                     mode = WebImportMode.REPLACE_EXISTING,
                 ) ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
-                rememberUnmodelledKeys(payload)
+                rememberRestoredDocument(payload)
                 CloudResult.Success(
                     RestoreReceipt(
                         lists = report.listsCreated + report.listsMerged,
@@ -106,6 +114,79 @@ class CloudBackupRepositoryImpl @Inject constructor(
                 restoring = false
             }
         }
+    }
+
+    /**
+     * Publishes the web's shared-profile link. The recipient's page reads the account document, so
+     * the payload is uploaded first: a share tap must show the ratings, likes and lists as they are
+     * now, not as they were at the last scheduled backup.
+     */
+    override suspend fun publishProfileShare(): CloudResult<String> {
+        val session = sessions.current()
+            ?: return CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+        return mutex.withLock {
+            if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
+            val base = exportRepository.exportBackup()
+                ?: return@withLock CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD)
+            if (!WebPayloadSupport.isUploadable(base)) {
+                return@withLock CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD)
+            }
+            // The tokens live in the document, not in this app: read them back so publishing a
+            // link never invalidates the ones already shared.
+            val document = (documents.fetch(session.syncCode) as? CloudResult.Success)?.value
+                ?: return@withLock CloudResult.Failure(CloudFailure.NOT_FOUND)
+            val shares = shareTokensOf(document)
+                ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
+            val token = profileTokenOf(shares) ?: UUID.randomUUID().toString()
+            val sharesWithToken = if (shares.containsKey(token)) {
+                shares
+            } else {
+                JsonObject(shares + (token to newProfileToken()))
+            }
+            val merged = WebPayloadSupport.merge(base, extraKeys(session))
+                ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
+            val carried = WebPayloadSupport.carryOver(merged, sessions.pendingPayload()) ?: merged
+            // Applied after the carry-over: that step restores the *previous* document's copy of
+            // this key, which would drop the token published now.
+            val payload = WebPayloadSupport.merge(carried, mapOf(SHARES_KEY to sharesWithToken))
+                ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
+            when (val uploaded = upload(session, payload)) {
+                is CloudResult.Success -> {
+                    sessions.savePendingPayload(payload)
+                    CloudResult.Success(AppLinks.cloudProfile(session.username, token))
+                }
+                is CloudResult.Failure -> uploaded
+            }
+        }
+    }
+
+    /** The document's `_shareTokens`; the web stores it as an object, older copies as a string. */
+    private fun shareTokensOf(document: String): JsonObject? {
+        val root = runCatching { json.parseToJsonElement(document) as? JsonObject }.getOrNull()
+            ?: return null
+        return when (val raw = root[SHARES_KEY]) {
+            null -> JsonObject(emptyMap())
+            is JsonObject -> raw
+            is JsonPrimitive -> if (raw.isString) {
+                runCatching { json.parseToJsonElement(raw.content) as? JsonObject }.getOrNull()
+            } else {
+                null
+            }
+            else -> null
+        }
+    }
+
+    private fun profileTokenOf(shares: JsonObject): String? = shares.entries
+        .firstOrNull { (_, entry) ->
+            ((entry as? JsonObject)?.get("type") as? JsonPrimitive)?.content == SHARE_TYPE_PROFILE
+        }
+        ?.key
+
+    private fun newProfileToken(): JsonObject = buildJsonObject {
+        put("type", SHARE_TYPE_PROFILE)
+        // Lists are part of what the user wants to share; the web's flag only ever removes them.
+        put("nolists", false)
+        put("createdAt", Instant.now().toString())
     }
 
     private suspend fun upload(
@@ -177,9 +258,13 @@ class CloudBackupRepositoryImpl @Inject constructor(
         return extra
     }
 
-    private suspend fun rememberUnmodelledKeys(payload: String) {
-        val raw = WebPayloadSupport.rawOf(payload)
-        sessions.savePendingPayload(JsonObject(raw).toString())
+    /**
+     * Keeps the whole restored document, not only its unmodelled keys: list layout flags, custom
+     * posters and notification scan progress are modelled keys the app's database cannot hold, and
+     * `WebPayloadSupport.carryOver` needs their original values on the next upload.
+     */
+    private suspend fun rememberRestoredDocument(payload: String) {
+        sessions.savePendingPayload(payload)
     }
 
     private fun caption(username: String, stamp: Long): String {
@@ -189,6 +274,10 @@ class CloudBackupRepositoryImpl @Inject constructor(
 
     private companion object {
         const val PROFILE_KEY = "_profile"
+
+        /** The web's share-token map, keyed by the token the public link carries. */
+        const val SHARES_KEY = "_shareTokens"
+        const val SHARE_TYPE_PROFILE = "profile"
 
         /** The web's 0-10 scale; the app only ever stores ratings out of ten. */
         const val WEB_RATING_SCALE = 10

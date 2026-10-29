@@ -136,7 +136,7 @@ private fun LevelRing(state: BadgesUiState, modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxSize(),
         )
         Text(
-            text = state.level.name,
+            text = levelLabel(state.level),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
         )

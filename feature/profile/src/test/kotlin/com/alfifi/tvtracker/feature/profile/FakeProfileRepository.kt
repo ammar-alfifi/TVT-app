@@ -22,10 +22,11 @@ internal class FakeProfileRepository : ProfileRepository {
     val badges = MutableStateFlow<List<UnlockedBadge>>(emptyList())
     val dashboard = MutableStateFlow(ProfileDashboard())
 
-    val saved = mutableListOf<Triple<String, String?, String?>>()
+    val saved = mutableListOf<String?>()
     val checkCount = MutableStateFlow(0)
     var earned: List<BadgeDefinition> = emptyList()
-    var link = "tvt://profile?data=payload"
+    var link = "https://shownow.pages.dev/profile?data=payload"
+    var sharedName = ""
     var decoded: ProfileShare? = null
 
     override fun observeProfile(): Flow<UserProfile> = profile
@@ -43,11 +44,14 @@ internal class FakeProfileRepository : ProfileRepository {
         return earned
     }
 
-    override suspend fun updateProfile(name: String, imageUrl: String?, coverUrl: String?) {
-        saved += Triple(name, imageUrl, coverUrl)
+    override suspend fun updateProfile(imageUrl: String?) {
+        saved += imageUrl
     }
 
-    override suspend fun shareLink(): String = link
+    override suspend fun shareLink(name: String): String {
+        sharedName = name
+        return link
+    }
 
     override fun decodeShareLink(data: String): ProfileShare? = decoded
 }
