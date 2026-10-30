@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +11,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -232,6 +232,7 @@ internal fun NavigationRow(title: String, subtitle: String?, onClick: () -> Unit
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -245,9 +246,7 @@ internal fun NavigationRow(title: String, subtitle: String?, onClick: () -> Unit
                 )
             }
         }
-        IconButton(onClick = onClick) {
-            Icon(Icons.Filled.ChevronRight, contentDescription = title)
-        }
+        Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = null)
     }
 }
 
