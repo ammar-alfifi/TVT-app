@@ -20,7 +20,7 @@ internal object WebWire {
 
     /** A JSON array of strings with the web's escaping (`JSON.stringify`). */
     fun arrayOfStrings(keys: List<String>): String =
-        keys.joinToString(prefix = "[", postfix = "]") { key ->
+        keys.joinToString(separator = ",", prefix = "[", postfix = "]") { key ->
             "\"" + key.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
         }
 

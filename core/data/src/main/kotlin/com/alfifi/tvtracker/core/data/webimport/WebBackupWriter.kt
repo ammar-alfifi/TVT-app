@@ -129,7 +129,7 @@ internal object WebBackupWriter {
         }
 
         val payload = buildMap {
-            put(WebPayloadRules.KEY_TABS, tabs.toString())
+            put(WebPayloadRules.KEY_TABS, tabs.joinToString(separator = ",", prefix = "[", postfix = "]"))
             put(WebPayloadRules.KEY_INDEX_SCALE, ratingScale.toString())
             lists.forEach { list -> writeListEntries(list, listIds.getValue(list.id), items, this) }
             titles.forEach { title -> writeTitle(title, this) }
