@@ -64,8 +64,8 @@ val coverageExcludedClasses = listOf(
 )
 
 val coverageClassDirs = listOf(
-    "tmp/kotlin-classes/debug",
-    "intermediates/javac/debug/classes",
+    "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes",
+    "intermediates/javac/debug/compileDebugJavaWithJavac/classes",
 ).map { classesDir ->
     fileTree(layout.buildDirectory.dir(classesDir)) {
         include("com/alfifi/tvtracker/core/data/webimport/**")
@@ -79,6 +79,11 @@ tasks.register<JacocoReport>("coverageReport") {
     group = "verification"
     description = "Generates the JaCoCo XML/HTML coverage report for :core:data (webimport package only)."
     dependsOn("testDebugUnitTest")
+    doFirst {
+        check(classDirectories.files.any { dir -> dir.walkTopDown().any { it.extension == "class" } }) {
+            "No classes matched the :core:data coverage filter — the class directories are stale."
+        }
+    }
 
     executionData(coverageExecutionData)
     classDirectories.setFrom(coverageClassDirs)
@@ -92,13 +97,18 @@ tasks.register<JacocoReport>("coverageReport") {
     }
 }
 
-// عتبة التغطية — تُعاير بعد القياس
-val minLineCoverage = "0.80".toBigDecimal()
+// عتبة التغطية — مقاسة 93.9% على webimport؛ العتبة دونه بهامش أمان.
+val minLineCoverage = "0.90".toBigDecimal()
 
 tasks.register<JacocoCoverageVerification>("verifyCoverage") {
     group = "verification"
     description = "Verifies :core:data (webimport package only) LINE coverage is at least $minLineCoverage."
     dependsOn("testDebugUnitTest")
+    doFirst {
+        check(classDirectories.files.any { dir -> dir.walkTopDown().any { it.extension == "class" } }) {
+            "No classes matched the :core:data coverage filter — the class directories are stale."
+        }
+    }
 
     executionData(coverageExecutionData)
     classDirectories.setFrom(coverageClassDirs)
