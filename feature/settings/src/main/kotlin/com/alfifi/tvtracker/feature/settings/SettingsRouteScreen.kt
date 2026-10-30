@@ -36,6 +36,7 @@ fun SettingsRoute(
     onBack: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenCloudAccount: () -> Unit,
+    onOpenTour: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -46,6 +47,7 @@ fun SettingsRoute(
             onBack = onBack,
             onOpenNotifications = onOpenNotifications,
             onOpenCloudAccount = onOpenCloudAccount,
+            onOpenTour = onOpenTour,
             onOpenThemePicker = { showThemePicker = true },
             onAppLanguage = viewModel::setAppLanguage,
             onTitleLanguage = viewModel::setTitleLanguage,
@@ -75,6 +77,7 @@ class SettingsActions(
     val onBack: () -> Unit,
     val onOpenNotifications: () -> Unit,
     val onOpenCloudAccount: () -> Unit,
+    val onOpenTour: () -> Unit,
     val onOpenThemePicker: () -> Unit,
     val onAppLanguage: (String) -> Unit,
     val onTitleLanguage: (String) -> Unit,
@@ -136,6 +139,13 @@ internal fun SettingsScreen(
                     title = stringResource(R.string.settings_notifications),
                     subtitle = stringResource(R.string.settings_notifications_hint),
                     onClick = actions.onOpenNotifications,
+                )
+            }
+            item(key = "tour") {
+                NavigationRow(
+                    title = stringResource(R.string.settings_tour_title),
+                    subtitle = stringResource(R.string.settings_tour_hint),
+                    onClick = actions.onOpenTour,
                 )
             }
             item(key = "cloud") { CloudSection(state = state, actions = actions) }

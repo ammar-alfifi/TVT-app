@@ -82,6 +82,10 @@ data object Settings : TvKey
 @Serializable
 data object CloudAccount : TvKey
 
+/** The intro tour: three slides shown once, on the first launch after install. */
+@Serializable
+data object Onboarding : TvKey
+
 /** The achievements screen. */
 @Serializable
 data object Badges : TvKey

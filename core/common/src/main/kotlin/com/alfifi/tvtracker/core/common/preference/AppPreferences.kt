@@ -20,6 +20,8 @@ data class AppPreferences(
     val posterLanguage: String = "en",
     /** Offer a rating right after an episode is marked watched (details screen). */
     val episodeRatingPrompt: Boolean = true,
+    /** The intro tour shows once, on the first launch after install. */
+    val onboardingCompleted: Boolean = false,
 ) {
     val followsSystemLanguage: Boolean get() = languageTag == SYSTEM_LANGUAGE
 
@@ -47,6 +49,17 @@ interface EpisodeRatingPromptSettings {
 }
 
 /**
+ * The one flag behind the intro tour. It flips to true when the tour is finished or skipped and is
+ * never reset.
+ */
+interface OnboardingSettings {
+
+    suspend fun isOnboardingCompleted(): Boolean
+
+    suspend fun setOnboardingCompleted(completed: Boolean)
+}
+
+/**
  * Persistence for [AppPreferences].
  *
  * The language defaults mirror what the app shipped with (`ar` for UI and titles, English posters
@@ -55,7 +68,7 @@ interface EpisodeRatingPromptSettings {
 @Singleton
 class AppPreferencesStore @Inject constructor(
     @ApplicationContext private val context: Context,
-) : AppPreferencesSource, EpisodeRatingPromptSettings {
+) : AppPreferencesSource, EpisodeRatingPromptSettings, OnboardingSettings {
 
     override val preferences: Flow<AppPreferences> = context.appSettingsDataStore.data
         .map { values ->
@@ -64,6 +77,7 @@ class AppPreferencesStore @Inject constructor(
                 titleLanguage = values[TITLE_LANGUAGE] ?: "ar",
                 posterLanguage = values[POSTER_LANGUAGE] ?: "en",
                 episodeRatingPrompt = values[EPISODE_RATING_PROMPT] ?: true,
+                onboardingCompleted = values[ONBOARDING_COMPLETED] ?: false,
             )
         }
         .distinctUntilChanged()
@@ -79,7 +93,17 @@ class AppPreferencesStore @Inject constructor(
     override suspend fun setPromptEnabled(enabled: Boolean) =
         write(EPISODE_RATING_PROMPT, enabled)
 
-    /** Returns every preference to its shipped default — used by “clear all data”. */
+    override suspend fun isOnboardingCompleted(): Boolean = preferences.first().onboardingCompleted
+
+    override suspend fun setOnboardingCompleted(completed: Boolean) =
+        write(ONBOARDING_COMPLETED, completed)
+
+    /**
+     * Returns every preference to its shipped default — used by “clear all data”.
+     *
+     * The tour flag is deliberately excluded: the tour is once per install; the Settings row
+     * «عرض الجولة التعريفية» is the only re-entry.
+     */
     suspend fun reset() {
         context.appSettingsDataStore.edit { values ->
             values.remove(LANGUAGE_TAG)
@@ -101,5 +125,6 @@ class AppPreferencesStore @Inject constructor(
         val TITLE_LANGUAGE = stringPreferencesKey("pref_title_language")
         val POSTER_LANGUAGE = stringPreferencesKey("pref_poster_language")
         val EPISODE_RATING_PROMPT = booleanPreferencesKey("pref_episode_rating_prompt")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("pref_onboarding_completed")
     }
 }

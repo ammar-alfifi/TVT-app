@@ -45,6 +45,8 @@
     <!-- Notifications -->
     <string name="settings_notifications">الإشعارات</string>
     <string name="settings_notifications_hint">المواعيد وساعات الهدوء والأنواع والاختبار.</string>
+    <string name="settings_tour_title">عرض الجولة التعريفية</string>
+    <string name="settings_tour_hint">أعد عرضها متى شئت.</string>
 
     <!-- Cloud -->
     <string name="settings_cloud">الحساب</string>

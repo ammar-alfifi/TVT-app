@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
@@ -58,14 +59,23 @@ import com.alfifi.tvtracker.feature.profile.ui.ProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.SharedProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.WatchLogRoute
 import com.alfifi.tvtracker.feature.settings.SettingsRoute
+import com.alfifi.tvtracker.onboarding.OnboardingRoute
+import com.alfifi.tvtracker.onboarding.OnboardingViewModel
 import com.alfifi.tvtracker.feature.profile.R as ProfileR
 
 @Composable
 fun AppNavigation(
     modifier: Modifier = Modifier,
     deepLinkUri: String? = null,
+    viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
-    val backStack = rememberNavBackStack(*startKeys(deepLinkUri))
+    val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
+    // Hold off until the first DataStore read lands: the start keys depend on the tour flag.
+    if (onboardingCompleted == null) {
+        Box(modifier = modifier.fillMaxSize())
+        return
+    }
+    val backStack = rememberNavBackStack(*startKeys(deepLinkUri, onboardingCompleted == true))
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val currentKey = backStack.lastOrNull()
@@ -152,6 +162,9 @@ private class NavActions(
     val openBadges: () -> Unit,
     val openCloud: () -> Unit,
     val openSettings: () -> Unit,
+    val openTour: () -> Unit,
+    val finishTour: () -> Unit,
+    val tourRestore: () -> Unit,
     val openNotifications: () -> Unit,
     val openLibrary: (ProfileLibrarySection) -> Unit,
     val openPinnedList: (PinnedListKind) -> Unit,
@@ -172,6 +185,12 @@ private fun rememberNavActions(backStack: NavBackStack<NavKey>): NavActions = re
         openBadges = { backStack.add(Badges) },
         openCloud = { backStack.add(CloudAccount) },
         openSettings = { backStack.add(Settings) },
+        openTour = { backStack.add(Onboarding) },
+        finishTour = { backStack.remove(Onboarding) },
+        tourRestore = {
+            backStack.remove(Onboarding)
+            backStack.add(CloudAccount)
+        },
         openNotifications = { backStack.switchToRoot(Notifications) },
         openLibrary = { section -> backStack.add(PinnedList(section.toPinnedList().key)) },
         openPinnedList = { kind -> backStack.add(PinnedList(kind.key)) },
@@ -266,6 +285,12 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
     entry<Badges> {
         BadgesRoute(onBack = actions.onBack)
     }
+    entry<Onboarding> {
+        OnboardingRoute(
+            onDone = actions.finishTour,
+            onRestoreFromCloud = actions.tourRestore,
+        )
+    }
     entry<BrowseGrid> { key ->
         BrowseRoute(
             onPersonClick = actions.openPerson,
@@ -344,6 +369,7 @@ private fun EntryProviderScope<NavKey>.accountEntries(actions: NavActions) {
             onBack = actions.onBack,
             onOpenNotifications = actions.openNotifications,
             onOpenCloudAccount = actions.openCloud,
+            onOpenTour = actions.openTour,
         )
     }
 }
@@ -379,9 +405,14 @@ private fun ProfileLibrarySection.toPinnedList(): PinnedListKind = when (this) {
     ProfileLibrarySection.RATED -> PinnedListKind.RATED
 }
 
-private fun startKeys(deepLinkUri: String?): Array<NavKey> {
-    val target = deepLinkTarget(deepLinkUri) ?: return arrayOf(Home)
-    return arrayOf(Home, target)
+/**
+ * The initial back stack: a deep-link target sits on top of [Home] and skips the tour, otherwise
+ * the first launch shows [Onboarding] above [Home] until [onboardingCompleted] is set.
+ */
+internal fun startKeys(deepLinkUri: String?, onboardingCompleted: Boolean): Array<NavKey> {
+    val target = deepLinkTarget(deepLinkUri)
+    if (target != null) return arrayOf(Home, target)
+    return if (onboardingCompleted) arrayOf(Home) else arrayOf(Home, Onboarding)
 }
 
 /** The default page cross-fade; removed by the “reduce motion” preference. */

@@ -7,4 +7,16 @@
     <string name="nav_library">مكتبتي</string>
     <string name="nav_notifications">الإشعارات</string>
     <string name="nav_profile">الملف الشخصي</string>
+
+    <!-- Onboarding tour -->
+    <string name="onboarding_skip">تخطّي</string>
+    <string name="onboarding_next">التالي</string>
+    <string name="onboarding_start">ابدأ</string>
+    <string name="onboarding_restore">استعادة نسخة احتياطية</string>
+    <string name="onboarding_slide1_title">كل أعمالك في مكان واحد</string>
+    <string name="onboarding_slide1_body">تتبّع الأفلام والمسلسلات، وقيّم ما تشاهد، ونظّم قائمة المشاهدة.</string>
+    <string name="onboarding_slide2_title">مكتبتي وسجل المشاهدة</string>
+    <string name="onboarding_slide2_body">تابع ما تشاهده الآن، وراجع تقييماتك في سجل المشاهدة.</string>
+    <string name="onboarding_slide3_title">ابدأ كما يناسبك</string>
+    <string name="onboarding_slide3_body">استكشف التطبيق بلا حساب، أو استعِد نسختك الاحتياطية من الحساب.</string>
 </resources>

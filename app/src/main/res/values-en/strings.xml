@@ -6,4 +6,15 @@
     <string name="nav_library">My library</string>
     <string name="nav_notifications">Notifications</string>
     <string name="nav_profile">Profile</string>
+
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_start">Start</string>
+    <string name="onboarding_restore">Restore a backup</string>
+    <string name="onboarding_slide1_title">All your titles in one place</string>
+    <string name="onboarding_slide1_body">Track movies and series, rate what you watch, and organize your watchlist.</string>
+    <string name="onboarding_slide2_title">My library and watch log</string>
+    <string name="onboarding_slide2_body">Keep up with what you are watching, and revisit your ratings in the watch log.</string>
+    <string name="onboarding_slide3_title">Start your way</string>
+    <string name="onboarding_slide3_body">Explore without an account, or restore a backup.</string>
 </resources>
