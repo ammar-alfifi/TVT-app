@@ -6,7 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -33,13 +33,13 @@ fun PinnedListDetailRoute(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val context = LocalContext.current
+    val resources = LocalResources.current
 
     LaunchedEffect(state.feedback) {
         val feedback = state.feedback ?: return@LaunchedEffect
         val message = when (feedback) {
             is PinnedListFeedback.Removed ->
-                context.getString(R.string.library_pinned_removed, feedback.title)
+                resources.getString(R.string.library_pinned_removed, feedback.title)
         }
         snackbarHostState.showSnackbar(message)
         viewModel.onFeedbackShown()

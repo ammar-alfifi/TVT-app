@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.core.notifications
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Build
 import androidx.core.content.getSystemService
 import com.alfifi.tvtracker.core.domain.notification.NotificationCategory
 
@@ -20,6 +21,7 @@ object NotificationChannels {
     private const val LEGACY_QUIET = "tvt_quiet"
 
     fun ensure(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService<NotificationManager>() ?: return
         manager.deleteNotificationChannel(LEGACY_EPISODES)
         manager.deleteNotificationChannel(LEGACY_QUIET)

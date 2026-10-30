@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.EntryProviderScope
@@ -131,11 +132,11 @@ private fun BadgeUnlockNotifier(
     hostState: SnackbarHostState,
     viewModel: BadgeWatcherViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
 
     LaunchedEffect(viewModel) {
         viewModel.unlocked.collect { badge ->
-            hostState.showSnackbar(context.getString(ProfileR.string.badges_unlocked_message, badge.title))
+            hostState.showSnackbar(resources.getString(ProfileR.string.badges_unlocked_message, badge.title))
         }
     }
 }
