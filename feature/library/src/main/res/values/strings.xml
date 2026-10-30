@@ -58,7 +58,6 @@
     <string name="library_continue_undo">تراجع</string>
     <string name="library_continue_untitled">مسلسل</string>
     <string name="library_continue_last">آخر حلقة: م%1$d ح%2$d</string>
-    <string name="library_continue_rating_desc">تقييمك لآخر حلقة: %1$s من 10</string>
     <plurals name="library_continue_episodes">
         <item quantity="zero">لا حلقات</item>
         <item quantity="one">حلقة واحدة</item>

@@ -53,8 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,7 +63,6 @@ import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
-import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
 import com.alfifi.tvtracker.feature.profile.R
 import com.alfifi.tvtracker.feature.profile.WatchLogFilter
 import com.alfifi.tvtracker.feature.profile.WatchLogUiState
@@ -355,25 +352,6 @@ private fun LogDayHeader(day: LocalDate) {
     )
 }
 
-/**
- * The user's own score for this viewing, as the same five-star run the details screen uses.
- *
- * Only an episode carries one ([WatchLogEntry.userRating]); a title-level viewing keeps its rating
- * on the title card, so this line stays absent instead of repeating it.
- */
-@Composable
-private fun LogRating(entry: WatchLogEntry) {
-    val rating = entry.userRating ?: return
-    val description = stringResource(R.string.profile_log_rating_desc, formatRating(rating))
-    StarRatingDisplay(
-        rating = rating,
-        starSize = LOG_RATING_STAR,
-        modifier = Modifier
-            .padding(top = LogSpacing.Tight)
-            .clearAndSetSemantics { contentDescription = description },
-    )
-}
-
 @Composable
 private fun WatchLogRow(
     entry: WatchLogEntry,
@@ -412,7 +390,6 @@ private fun WatchLogRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                LogRating(entry = entry)
             }
             WatchLogRowMenu(
                 expanded = menuOpen,
@@ -619,4 +596,3 @@ private object LogSpacing {
 
 private val POSTER_WIDTH = 56.dp
 private val POSTER_HEIGHT = 84.dp
-private val LOG_RATING_STAR = 12.dp

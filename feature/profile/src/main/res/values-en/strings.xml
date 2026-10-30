@@ -19,10 +19,6 @@
     <string name="profile_stats_this_month">This month</string>
     <string name="profile_stats_all_time">All time</string>
     <string name="profile_stats_since_start">Since the start</string>
-    <string name="profile_stats_episode_ratings">Rated episodes: %1$d</string>
-    <string name="profile_episodes_title">Episode ratings</string>
-    <string name="profile_episodes_summary">Your average %1$s out of 10 · %2$d episodes</string>
-    <string name="profile_episodes_empty">No episode ratings yet. Rate an episode when you mark it watched and it shows up here.</string>
     <string name="profile_stats_summary">%1$d watched · %2$d rated</string>
     <string name="profile_unit_episodes">episodes</string>
     <string name="profile_unit_series">shows</string>
@@ -136,7 +132,6 @@
     <string name="profile_log_empty_desc">Mark a movie, show or episode as watched to see it here.</string>
     <string name="profile_log_filter_empty_title">Nothing in this category</string>
     <string name="profile_log_filter_empty_desc">Change the category or show the whole history.</string>
-    <string name="profile_log_rating_desc">Your episode rating: %1$s out of 10</string>
     <string name="profile_log_show_all">Show all</string>
     <string name="profile_log_movie">Movie</string>
     <string name="profile_log_series">Show</string>

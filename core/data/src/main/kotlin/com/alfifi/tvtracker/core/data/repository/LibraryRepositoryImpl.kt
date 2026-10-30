@@ -115,7 +115,6 @@ class LibraryRepositoryImpl @Inject constructor(
                         lastSeason = last.season,
                         lastEpisode = last.episode,
                         lastWatchedAt = last.watchedAt ?: 0L,
-                        lastEpisodeRating = last.userRating,
                     )
                 }
                 .sortedByDescending { it.lastWatchedAt }
@@ -161,9 +160,6 @@ class LibraryRepositoryImpl @Inject constructor(
                             episode = episode.episode,
                             episodeTitle = episode.title,
                             watchedAt = watchedAt,
-                            // The log is the library's only per-viewing record: carrying the
-                            // episode's own score is what surfaces it outside the details screen.
-                            userRating = episode.userRating,
                         ),
                     )
                 }

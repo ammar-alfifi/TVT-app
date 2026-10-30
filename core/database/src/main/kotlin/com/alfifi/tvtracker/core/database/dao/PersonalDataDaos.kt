@@ -74,19 +74,6 @@ interface EpisodeDao {
     /** Weekly digest: episodes logged watched since a cutoff. */
     @Query("SELECT COUNT(*) FROM episodes WHERE isWatched = 1 AND watchedAt >= :since")
     suspend fun countWatchedSince(since: Long): Int
-
-    /**
-     * Every episode carrying the user's own score, watched or not (a rating can outlive the watched
-     * flag). The profile aggregates count, average, histogram and highlights from this one flow.
-     */
-    @Query(
-        """
-        SELECT * FROM episodes
-        WHERE userRating IS NOT NULL
-        ORDER BY userRating DESC, watchedAt IS NULL, watchedAt DESC, episodeId DESC
-        """
-    )
-    fun observeRated(): Flow<List<EpisodeEntity>>
 }
 
 /** Custom lists + items (mirrors the web's customTabsManager). */

@@ -240,39 +240,6 @@ class ProfileRepositoryImplTest {
     }
 
     @Test
-    fun `dashboard aggregates the user's own episode ratings`() = runTest {
-        userMediaDao.allRows.value = listOf(trackedRow(mediaId = 2L, mediaType = "tv"))
-        // The DAO orders by score first; the fake mirrors that so the rail order is testable.
-        episodeDao.ratedRows.value = listOf(
-            episodeRow(episodeId = 10L, episode = 1, rating = 8.5, title = "Pilot"),
-            episodeRow(episodeId = 11L, episode = 3, rating = 8.5, title = "Finale"),
-            episodeRow(episodeId = 12L, episode = 2, rating = 6.5, title = "Fillers"),
-        )
-
-        val dashboard = repository.observeDashboard().first()
-
-        assertThat(dashboard.ratedEpisodes).isEqualTo(3)
-        assertThat(dashboard.averageEpisodeRating).isWithin(0.001).of(7.833)
-        // Half-star buckets: 8.5 → 17, 6.5 → 13.
-        assertThat(dashboard.episodeRatingHistogram).containsEntry(17, 2)
-        assertThat(dashboard.episodeRatingHistogram).containsEntry(13, 1)
-        assertThat(dashboard.topRatedEpisodes).hasSize(3)
-        assertThat(dashboard.topRatedEpisodes.first().rating).isEqualTo(8.5)
-        assertThat(dashboard.topRatedEpisodes.first().showTitle).isEqualTo("Title 2")
-        assertThat(dashboard.topRatedEpisodes.first().episodeTitle).isEqualTo("Pilot")
-    }
-
-    @Test
-    fun `dashboard leaves episode ratings empty when nothing is scored`() = runTest {
-        val dashboard = repository.observeDashboard().first()
-
-        assertThat(dashboard.ratedEpisodes).isEqualTo(0)
-        assertThat(dashboard.averageEpisodeRating).isNull()
-        assertThat(dashboard.episodeRatingHistogram).isEmpty()
-        assertThat(dashboard.topRatedEpisodes).isEmpty()
-    }
-
-    @Test
     fun `dashboard aggregates top people only from tracked titles`() = runTest {
         userMediaDao.allRows.value = listOf(trackedRow(mediaId = 1L))
         detailCacheDao.details = listOf(
@@ -308,24 +275,6 @@ class ProfileRepositoryImplTest {
         ratedAt = ratedAt,
         createdAt = 0L,
         updatedAt = 0L,
-    )
-
-    /** A rated episode of [SHOW_ID], shaped the way the DAO's `observeRated` returns it. */
-    private fun episodeRow(
-        episodeId: Long,
-        episode: Int,
-        rating: Double,
-        title: String,
-    ): EpisodeEntity = EpisodeEntity(
-        episodeId = episodeId,
-        showId = 2L,
-        mediaType = "tv",
-        season = 1,
-        episode = episode,
-        title = title,
-        isWatched = true,
-        watchedAt = 1L,
-        userRating = rating,
     )
 
     private fun cacheRow(mediaId: Long, director: String, actor: String): DetailCacheEntity {
@@ -420,11 +369,8 @@ private class ProfileUserMediaDao : UserMediaDao {
 private class ProfileEpisodeDao : EpisodeDao {
     val watchedEpisodes = MutableStateFlow(0)
     val watchedRows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
-    val ratedRows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
 
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = watchedEpisodes
-
-    override fun observeRated(): Flow<List<EpisodeEntity>> = ratedRows
 
     override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = unused()
     override fun observeWatched(): Flow<List<EpisodeEntity>> = watchedRows

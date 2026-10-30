@@ -477,7 +477,7 @@ class LibraryRepositoryImplTest {
         episodeDao.upsertAll(
             listOf(
                 episodeRow(episodeId = 21, season = 2, episode = 4, watched = true, seasonTotal = 10)
-                    .copy(watchedAt = 200L, userRating = 4.5),
+                    .copy(watchedAt = 200L),
             ),
         )
 
@@ -487,7 +487,6 @@ class LibraryRepositoryImplTest {
         assertThat(log.title).isEqualTo("Title 9")
         assertThat(log.posterPath).isEqualTo("/p9.jpg")
         assertThat(log.episodeTitle).isEqualTo("Episode 4")
-        assertThat(log.userRating).isEqualTo(4.5)
     }
 
     @Test
@@ -499,7 +498,7 @@ class LibraryRepositoryImplTest {
                 episodeRow(episodeId = 21, season = 1, episode = 1, watched = true, seasonTotal = 8)
                     .copy(watchedAt = 100L),
                 episodeRow(episodeId = 22, season = 1, episode = 2, watched = true, seasonTotal = 8)
-                    .copy(watchedAt = 200L, userRating = 3.5),
+                    .copy(watchedAt = 200L),
                 episodeRow(
                     episodeId = 31,
                     season = 1,
@@ -518,7 +517,6 @@ class LibraryRepositoryImplTest {
         assertThat(watching.single().watchedEpisodes).isEqualTo(2)
         assertThat(watching.single().lastSeason).isEqualTo(1)
         assertThat(watching.single().lastEpisode).isEqualTo(2)
-        assertThat(watching.single().lastEpisodeRating).isEqualTo(3.5)
     }
 
     @Test
@@ -738,9 +736,6 @@ private class StubEpisodeDao : EpisodeDao {
 
     override fun observeWatched(): Flow<List<EpisodeEntity>> =
         rows.map { all -> all.filter { it.isWatched } }
-
-    override fun observeRated(): Flow<List<EpisodeEntity>> =
-        rows.map { all -> all.filter { it.userRating != null } }
 
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
         rows.value.firstOrNull { it.showId == showId && it.season == season && it.episode == episode }

@@ -138,39 +138,6 @@ data class GenreTaste(val genreId: Int, val count: Int)
 /** One frequently-watched person (director or cast). */
 data class PersonTaste(val personId: Long, val name: String, val count: Int)
 
-/**
- * One episode carrying the user's own score, projected for the profile's ratings rail.
- *
- * The show supplies the artwork and the title; the episode supplies its S/E pair and own name, so a
- * card can say «الحلقة» exactly like the history rail does. [showTitle] falls back to the episode
- * name when the show row was never created (an episode can be logged before its series is tracked).
- */
-data class RatedEpisode(
-    val showId: Long,
-    val showTitle: String,
-    val posterPath: String?,
-    val season: Int,
-    val episode: Int,
-    val episodeTitle: String?,
-    val rating: Double,
-    val watchedAt: Long?,
-) {
-    /** The card's stable key inside the rail. */
-    val key: String get() = "rated:$showId:$season:$episode"
-
-    /** The title the card opens: the show, never the episode. */
-    fun toSummary(): MediaSummary = MediaSummary(
-        mediaId = showId,
-        mediaType = "tv",
-        title = showTitle.ifBlank { episodeTitle.orEmpty() },
-        originalTitle = null,
-        posterPath = posterPath,
-        backdropPath = null,
-        overview = null,
-        releaseDate = null,
-    )
-}
-
 /** The "depth" dashboard of the profile screen (MODIFICATIONS §6.3). */
 data class ProfileDashboard(
     val watchMinutes: Long = 0,
@@ -190,14 +157,6 @@ data class ProfileDashboard(
     val yearRated: Int = 0,
     val topRated: List<MediaSummary> = emptyList(),
     val recentlyWatched: List<MediaSummary> = emptyList(),
-    /** Episodes the user scored themselves — the only per-episode ratings the app records. */
-    val ratedEpisodes: Int = 0,
-    /** Mean of [episodeRatings] on the 0–10 scale; null when nothing is rated. */
-    val averageEpisodeRating: Double? = null,
-    /** Counts per half-star bucket, keyed by the rounded score×2 step (1..20). */
-    val episodeRatingHistogram: Map<Int, Int> = emptyMap(),
-    /** Highest-scored episodes, newest first among equals. */
-    val topRatedEpisodes: List<RatedEpisode> = emptyList(),
 ) {
     /** Estimated watch hours (runtimes are not known for every title). */
     val watchHours: Double get() = watchMinutes / 60.0
