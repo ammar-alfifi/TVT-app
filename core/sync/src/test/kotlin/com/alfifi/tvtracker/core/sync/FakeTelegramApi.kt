@@ -35,12 +35,24 @@ class FakeTelegramApi : TelegramApi, TelegramFileApi {
     var failDownloads: Boolean = false
     var failPin: Boolean = false
 
+    /** Scripted envelopes for the next `getChat` calls, consumed in order before the normal answer. */
+    val scriptedChatResponses = mutableListOf<TelegramResponse<TelegramChat>>()
+
+    /** How many `getChat` calls die with an `IOException` before the channel recovers. */
+    var failChatWithIoTimes: Int = 0
+
     private var nextId = 1L
 
     override suspend fun sendDocument(
         document: MultipartBody.Part,
         caption: RequestBody?,
     ): TelegramResponse<TelegramMessage> {
+        val id = nextId++
+        val text = document.body.readText()
+        val captionText = caption?.readText()
+        val fileName = if (captionText == INDEX_CAPTION) "index.json" else "backup_$id.json"
+        // Every attempt is recorded, including the one the rate limit turns away.
+        calls += "sendDocument:$fileName"
         rateLimitOnce?.let { seconds ->
             rateLimitOnce = null
             throw httpError(
@@ -49,11 +61,6 @@ class FakeTelegramApi : TelegramApi, TelegramFileApi {
                     """"parameters":{"retry_after":$seconds}}""",
             )
         }
-        val id = nextId++
-        val text = document.body.readText()
-        val captionText = caption?.readText()
-        val fileName = if (captionText == INDEX_CAPTION) "index.json" else "backup_$id.json"
-        calls += "sendDocument:$fileName"
         documents[id] = Stored(id = id, fileName = fileName, caption = captionText, body = text)
         files["file-$id"] = text
         return ok(TelegramMessage(id, TelegramDocument("file-$id", fileName)))
@@ -88,6 +95,11 @@ class FakeTelegramApi : TelegramApi, TelegramFileApi {
 
     override suspend fun getChat(): TelegramResponse<TelegramChat> {
         calls += "getChat"
+        scriptedChatResponses.removeFirstOrNull()?.let { scripted -> return scripted }
+        if (failChatWithIoTimes > 0) {
+            failChatWithIoTimes -= 1
+            throw IOException("offline")
+        }
         val pinned = pinnedMessageId?.let { id ->
             documents[id]?.let { stored ->
                 TelegramMessage(id, TelegramDocument("file-$id", stored.fileName))

@@ -1,0 +1,1212 @@
+package com.alfifi.tvtracker.core.data.webimport
+
+import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
+import com.alfifi.tvtracker.core.data.repository.TransactionRunner
+import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeDao
+import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
+import com.alfifi.tvtracker.core.database.dao.ListFolderDao
+import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.UserMediaDao
+import com.alfifi.tvtracker.core.database.entity.CustomListEntity
+import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
+import com.alfifi.tvtracker.core.database.entity.CustomListSummary
+import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
+import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
+import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
+import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
+import com.alfifi.tvtracker.core.domain.model.Genre
+import com.alfifi.tvtracker.core.domain.model.ImdbRating
+import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.ParentsGuide
+import com.alfifi.tvtracker.core.domain.model.PersonSummary
+import com.alfifi.tvtracker.core.domain.model.SeasonDetails
+import com.alfifi.tvtracker.core.domain.model.UserMediaState
+import com.alfifi.tvtracker.core.domain.model.UserProfile
+import com.alfifi.tvtracker.core.domain.model.WebImportMode
+import com.alfifi.tvtracker.core.domain.model.WebImportSource
+import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
+import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+/**
+ * The web-import orchestration layer ([WebImportRepositoryImpl]): one payload in, counted rows out.
+ *
+ * The contract under test is the one the class documents — idempotent re-import (matched through
+ * the web UUIDs), a merge that never deletes local items, per-title state that survives enrichment
+ * failures, and a report that counts what was skipped as faithfully as what was written.
+ *
+ * [WebImageStore] is bound to `android.content.Context`, so it is allocated without its constructor
+ * (see [uninitializedImageStore]); the only sources these payloads hand it are `data:` URIs, which
+ * every test asserts fail into the report's image counters instead of reaching the network.
+ */
+class WebImportRepositoryImplTest {
+
+    private val listDao = ImportListDao()
+    private val folderDao = ImportFolderDao()
+    private val userMediaDao = ImportUserMediaDao()
+    private val episodeDao = ImportEpisodeDao()
+    private val personDao = ImportPersonDao()
+    private val subscriptionDao = ImportSubscriptionDao()
+    private val detailsRepo = ImportDetails()
+    private val profileHeader = ImportProfileHeader()
+    private val posters = ImportPosters()
+    private val transactions = ImportTransactionRunner()
+
+    private val repository = WebImportRepositoryImpl(
+        customListDao = listDao,
+        listFolderDao = folderDao,
+        userMediaDao = userMediaDao,
+        episodeDao = episodeDao,
+        favoritePersonDao = personDao,
+        notificationSubscriptionDao = subscriptionDao,
+        detailsRepository = detailsRepo,
+        imageStore = uninitializedImageStore(),
+        profileHeaderStore = profileHeader,
+        customPosters = posters,
+        transactionRunner = transactions,
+    )
+
+    @Test
+    fun `inspect counts a multi-list payload and writes nothing`() = runTest {
+        val preview = repository.inspect(multiListPayload()) ?: error("payload was rejected")
+
+        assertThat(preview.source).isEqualTo(WebImportSource.BACKUP_FILE)
+        assertThat(preview.listNames).containsExactly("المفضلة", "لاحقاً").inOrder()
+        assertThat(preview.folderCount).isEqualTo(1)
+        // Three valid keys in list A plus one in list B.
+        assertThat(preview.itemCount).isEqualTo(4)
+        // Only `movie:603` carries a personal record with a rating.
+        assertThat(preview.ratingCount).isEqualTo(1)
+        // Only `movie:603` has a `listPoster_` value.
+        assertThat(preview.imageCount).isEqualTo(1)
+        // `like_tv_2288` is a title the details pages knew outside any list.
+        assertThat(preview.titleCount).isEqualTo(1)
+        assertThat(preview.favoritePeopleCount).isEqualTo(1)
+        assertThat(preview.subscriptionCount).isEqualTo(1)
+        assertThat(preview.alreadyImportedLists).isEqualTo(0)
+
+        assertThat(transactions.runs).isEqualTo(0)
+        assertThat(listDao.upsertListCalls).isEmpty()
+        assertThat(listDao.presentationCalls).isEmpty()
+        assertThat(listDao.fieldsConfigCalls).isEmpty()
+        assertThat(listDao.moveCalls).isEmpty()
+        assertThat(listDao.insertedItems).isEmpty()
+        assertThat(listDao.personalCalls).isEmpty()
+        assertThat(listDao.imageCalls).isEmpty()
+        assertThat(listDao.positionCalls).isEmpty()
+        assertThat(folderDao.upserted).isEmpty()
+        assertThat(userMediaDao.upserted).isEmpty()
+        assertThat(episodeDao.upsertBatches).isEmpty()
+        assertThat(personDao.upserted).isEmpty()
+        assertThat(subscriptionDao.upserted).isEmpty()
+        assertThat(posters.setCalls).isEmpty()
+        assertThat(posters.clearCalls).isEmpty()
+        assertThat(profileHeader.syncCalls).isEmpty()
+    }
+
+    @Test
+    fun `inspect reports the lists whose source id already exists`() = runTest {
+        listDao.seedList(listRow(id = 7, name = "قديمة", sourceId = LIST_A))
+        val payload = """
+            {
+              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"أ","parentId":null,"viewType":"cards","createdAt":1},{"id":"$LIST_B","type":"list","tabName":"ب","parentId":null,"viewType":"cards","createdAt":2}]""")},
+              "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")},
+              "customTabItems_$LIST_B": ${quoted("""["movie:550"]""")}
+            }
+        """.trimIndent()
+
+        val preview = repository.inspect(payload) ?: error("payload was rejected")
+
+        assertThat(preview.alreadyImportedLists).isEqualTo(1)
+    }
+
+    @Test
+    fun `inspect classifies a lone list as a share link`() = runTest {
+        val payload = """
+            {
+              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
+              "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")}
+            }
+        """.trimIndent()
+
+        val preview = repository.inspect(payload) ?: error("payload was rejected")
+
+        assertThat(preview.source).isEqualTo(WebImportSource.SHARE_LINK)
+    }
+
+    @Test
+    fun `inspect classifies a payload with a folder as a backup file`() = runTest {
+        val payload = """
+            {
+              "customTabs": ${quoted("""[{"id":"$FOLDER_ID","type":"folder","tabName":"مجلد","parentId":null,"createdAt":1},{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":"$FOLDER_ID","viewType":"cards","createdAt":2}]""")},
+              "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")}
+            }
+        """.trimIndent()
+
+        val preview = repository.inspect(payload) ?: error("payload was rejected")
+
+        assertThat(preview.source).isEqualTo(WebImportSource.BACKUP_FILE)
+    }
+
+    @Test
+    fun `inspect and import return null for unreadable and for empty payloads`() = runTest {
+        assertThat(repository.inspect("hello")).isNull()
+        assertThat(repository.import("hello", WebImportSource.SHARE_LINK, WebImportMode.SKIP_EXISTING))
+            .isNull()
+
+        val unrelated = """{"theme":"\"dark\""}"""
+        assertThat(repository.inspect(unrelated)).isNull()
+        assertThat(repository.import(unrelated, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING))
+            .isNull()
+
+        assertThat(transactions.runs).isEqualTo(0)
+    }
+
+    @Test
+    fun `importing the same payload twice merges the list and skips its items`() = runTest {
+        val payload = """
+            {
+              "personalRatingScale": "10",
+              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
+              "customTabItems_$LIST_A": ${quoted("""["movie:603","tv:1396"]""")},
+              "personalRating_${LIST_A}_movie:603": ${quoted("""{"rating":8,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}""")}
+            }
+        """.trimIndent()
+
+        val first = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+        assertThat(first.listsCreated).isEqualTo(1)
+        assertThat(first.listsMerged).isEqualTo(0)
+        assertThat(first.itemsImported).isEqualTo(2)
+        assertThat(first.itemsSkipped).isEqualTo(0)
+        assertThat(first.ratingsImported).isEqualTo(1)
+
+        val second = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+        assertThat(second.listsCreated).isEqualTo(0)
+        assertThat(second.listsMerged).isEqualTo(1)
+        assertThat(second.itemsImported).isEqualTo(0)
+        assertThat(second.itemsSkipped).isEqualTo(2)
+
+        // Exactly one copy per item, and the merge went through the update path, not a new row.
+        assertThat(listDao.items.value.map { it.itemKey })
+            .containsExactly("movie:603", "tv:1396")
+        assertThat(listDao.presentationCalls).hasSize(1)
+        assertThat(listDao.fieldsConfigCalls).hasSize(1)
+        assertThat(listDao.moveCalls).hasSize(1)
+        assertThat(listDao.moveCalls.single().folderId).isNull()
+    }
+
+    @Test
+    fun `replace mode re-applies an existing item's personal state while skip leaves it alone`() =
+        runTest {
+            listDao.seedList(listRow(id = 7, name = "قائمة", sourceId = LIST_A))
+            listDao.seedItem(itemRow(listId = 7, itemKey = "movie:603", position = 0))
+            val payload = """
+                {
+                  "personalRatingScale": "10",
+                  "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
+                  "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")},
+                  "personalRating_${LIST_A}_movie:603": ${quoted("""{"rating":4,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}""")}
+                }
+            """.trimIndent()
+
+            val skipped = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+                ?: error("payload was rejected")
+            assertThat(skipped.itemsSkipped).isEqualTo(1)
+            assertThat(skipped.ratingsImported).isEqualTo(0)
+            assertThat(listDao.personalCalls).isEmpty()
+
+            val replaced = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.REPLACE_EXISTING)
+                ?: error("payload was rejected")
+            assertThat(replaced.itemsSkipped).isEqualTo(1)
+            assertThat(replaced.itemsImported).isEqualTo(0)
+            assertThat(replaced.ratingsImported).isEqualTo(1)
+            assertThat(listDao.personalCalls).containsExactly(
+                ImportListDao.PersonalCall(
+                    listId = 7,
+                    itemKey = "movie:603",
+                    rating = 4.0,
+                    isLiked = true,
+                    review = "رائع",
+                    watchedDate = 1_700_000_000_000L,
+                    reviewed = true,
+                ),
+            )
+        }
+
+    @Test
+    fun `folders are created parents-first and an existing folder is reused`() = runTest {
+        folderDao.seed(
+            ListFolderEntity(
+                id = 42,
+                name = "جذر",
+                parentId = null,
+                sortOrder = 0,
+                sourceId = FOLDER_ID,
+                createdAt = 1L,
+                updatedAt = 1L,
+            ),
+        )
+        val payload = """
+            {
+              "customTabs": ${quoted("""[{"id":"$FOLDER_ID","type":"folder","tabName":"جذر","parentId":null,"createdAt":1700000000000},{"id":"$FOLDER_CHILD","type":"folder","tabName":"طفل","parentId":"$FOLDER_ID","createdAt":1700000001000},{"id":"$FOLDER_GRANDCHILD","type":"folder","tabName":"حفيد","parentId":"$FOLDER_CHILD","createdAt":1700000002000}]""")}
+            }
+        """.trimIndent()
+
+        val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        // The seeded root is reused and never rewritten.
+        assertThat(report.foldersCreated).isEqualTo(2)
+        assertThat(folderDao.upserted.map { it.sourceId })
+            .containsExactly(FOLDER_CHILD, FOLDER_GRANDCHILD).inOrder()
+        // Parents-first: the child points at the reused root, the grandchild at the fresh child.
+        assertThat(folderDao.upserted[0].parentId).isEqualTo(42L)
+        assertThat(folderDao.upserted[1].parentId).isEqualTo(folderDao.upserted[0].id)
+        assertThat(folderDao.upserted[0].name).isEqualTo("طفل")
+        assertThat(folderDao.upserted[0].createdAt).isEqualTo(1_700_000_001_000L)
+    }
+
+    @Test
+    fun `the web item order wins and local-only items stay after it`() = runTest {
+        listDao.seedList(listRow(id = 7, name = "قائمة", sourceId = LIST_A))
+        listDao.seedItem(itemRow(listId = 7, itemKey = "person:1", position = 0, itemType = "person"))
+        val payload = """
+            {
+              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
+              "customTabItems_$LIST_A": ${quoted("""["movie:603","tv:1396"]""")}
+            }
+        """.trimIndent()
+
+        val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        assertThat(report.itemsImported).isEqualTo(2)
+        // `person:1` is local-only: the payload never mentions it, so it is neither imported nor skipped.
+        assertThat(report.itemsSkipped).isEqualTo(0)
+        assertThat(listDao.positionCalls).containsExactly(
+            ImportListDao.PositionCall(7, "movie:603", 0),
+            ImportListDao.PositionCall(7, "tv:1396", 1),
+            ImportListDao.PositionCall(7, "person:1", 2),
+        ).inOrder()
+    }
+
+    @Test
+    fun `a new title row keeps its item key and an existing row keeps its own snapshot`() = runTest {
+        val start = System.currentTimeMillis()
+        userMediaDao.seed(
+            UserMediaEntity(
+                mediaId = 550,
+                mediaType = "movie",
+                title = "Fight Club",
+                posterPath = "/p.jpg",
+                backdropPath = "/b.jpg",
+                userRating = 7.0,
+                review = "قديم",
+                isLiked = false,
+                isInWatchlist = true,
+                isWatched = true,
+                watchedAt = 1_234L,
+                releaseDate = "1999-10-15",
+                imdbRating = 8.8,
+                ratingSource = "imdb",
+                ratedAt = 999L,
+                genres = "18",
+                runtimeMinutes = 139,
+                createdAt = 5L,
+                updatedAt = 5L,
+            ),
+        )
+        val payload = """
+            {
+              "personalRatingScale": "10",
+              "rating_603": "8",
+              "review_603": "فكرة",
+              "watched_603": "true",
+              "watch_date_603": "2025-08-13",
+              "like_550": "true"
+            }
+        """.trimIndent()
+
+        val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        assertThat(report.titlesImported).isEqualTo(2)
+        // No details fetch is wired, so both rows stay on their item key / own title.
+        assertThat(report.titlesEnriched).isEqualTo(0)
+        assertThat(report.titlesUnresolved).isEqualTo(2)
+
+        val fresh = userMediaDao.rows.value.first { it.mediaId == 603L }
+        // The item key is the explicit "needs enrichment" marker.
+        assertThat(fresh.title).isEqualTo("movie:603")
+        assertThat(fresh.userRating).isEqualTo(8.0)
+        assertThat(fresh.review).isEqualTo("فكرة")
+        assertThat(fresh.isWatched).isTrue()
+        assertThat(fresh.watchedAt).isEqualTo(WebDates.parseDay("2025-08-13"))
+        assertThat(fresh.createdAt).isAtLeast(start)
+        assertThat(fresh.createdAt).isAtMost(System.currentTimeMillis())
+
+        val merged = userMediaDao.rows.value.first { it.mediaId == 550L }
+        // The import must not strip a watchlist entry or snapshot the app already had.
+        assertThat(merged.title).isEqualTo("Fight Club")
+        assertThat(merged.isInWatchlist).isTrue()
+        assertThat(merged.userRating).isEqualTo(7.0)
+        assertThat(merged.isWatched).isTrue()
+        assertThat(merged.watchedAt).isEqualTo(1_234L)
+        assertThat(merged.posterPath).isEqualTo("/p.jpg")
+        assertThat(merged.createdAt).isEqualTo(5L)
+        // The payload's like is OR-merged into the row.
+        assertThat(merged.isLiked).isTrue()
+    }
+
+    @Test
+    fun `a failed details fetch leaves the imported title row intact`() = runTest {
+        detailsRepo.onRefresh = { _, _ -> throw IllegalStateException("network down") }
+        val payload = """
+            {
+              "personalRatingScale": "10",
+              "rating_603": "8"
+            }
+        """.trimIndent()
+
+        val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        assertThat(report.titlesImported).isEqualTo(1)
+        assertThat(report.titlesEnriched).isEqualTo(0)
+        assertThat(report.titlesUnresolved).isEqualTo(1)
+        assertThat(detailsRepo.refreshCalls).containsExactly("movie" to 603L)
+        val row = userMediaDao.rows.value.single()
+        assertThat(row.mediaId).isEqualTo(603L)
+        assertThat(row.title).isEqualTo("movie:603")
+        assertThat(row.userRating).isEqualTo(8.0)
+    }
+
+    @Test
+    fun `enrichment folds fetched details into the imported title row`() = runTest {
+        detailsRepo.onRefresh = { _, _ ->
+            details(
+                title = "Breaking Bad",
+                posterPath = "/poster.jpg",
+                releaseDate = "2008-01-20",
+                runtime = 47,
+                genres = listOf(Genre(18, "دراما"), Genre(80, "جريمة")),
+                imdbRating = ImdbRating(rating = 9.5, votes = 2_692_312, source = "imdb"),
+            )
+        }
+        val payload = """
+            {
+              "personalRatingScale": "10",
+              "rating_tv_1396": "8"
+            }
+        """.trimIndent()
+
+        val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        assertThat(report.titlesEnriched).isEqualTo(1)
+        assertThat(report.titlesUnresolved).isEqualTo(0)
+        val row = userMediaDao.rows.value.single()
+        assertThat(row.title).isEqualTo("Breaking Bad")
+        assertThat(row.posterPath).isEqualTo("/poster.jpg")
+        assertThat(row.releaseDate).isEqualTo("2008-01-20")
+        assertThat(row.runtimeMinutes).isEqualTo(47)
+        assertThat(row.genres).isEqualTo("18,80")
+        assertThat(row.imdbRating).isEqualTo(9.5)
+        assertThat(row.ratingSource).isEqualTo("imdb")
+        // The user's own decision is not an enrichment field.
+        assertThat(row.userRating).isEqualTo(8.0)
+    }
+
+    @Test
+    fun `episode records become rows that stay unwatched without a watched date`() = runTest {
+        val payload = """
+            {
+              "personalRatingScale": "10",
+              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
+              "customTabItems_$LIST_A": ${quoted("""["tv:1396:s1:e2","tv:1396:s1:e3"]""")},
+              "personalRating_${LIST_A}_tv:1396:s1:e2": ${quoted("""{"rating":8,"liked":true,"review":"رائع"}""")},
+              "personalRating_${LIST_A}_tv:1396:s1:e3": ${quoted("""{"rating":7,"watchedDate":1700000000000}""")}
+            }
+        """.trimIndent()
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        // A rating decision without a watched date is not a viewing decision.
+        assertThat(episodeDao.rows.value).containsExactly(
+            EpisodeEntity(
+                episodeId = -1_396_001_000_002L,
+                showId = 1396,
+                mediaType = "tv",
+                season = 1,
+                episode = 2,
+                title = null,
+                isWatched = false,
+                watchedAt = null,
+                userRating = 8.0,
+                isLiked = true,
+                review = "رائع",
+                seasonTotal = null,
+            ),
+            EpisodeEntity(
+                episodeId = -1_396_001_000_003L,
+                showId = 1396,
+                mediaType = "tv",
+                season = 1,
+                episode = 3,
+                title = null,
+                isWatched = true,
+                watchedAt = 1_700_000_000_000L,
+                userRating = 7.0,
+                isLiked = false,
+                review = null,
+                seasonTotal = null,
+            ),
+        )
+        // The season lookup that would name the rows is tolerated when it fails.
+        assertThat(detailsRepo.seasonCalls).containsExactly(1396L to 1)
+    }
+
+    @Test
+    fun `subscriptions keep the web timestamp and start from a neutral baseline`() = runTest {
+        val payload = """
+            {
+              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
+              "customTabItems_$LIST_A": ${quoted("""[]""")},
+              "notification_subscriptions": ${quoted("""{"tv_76479":{"id":"76479","name":"الرفاق","type":"tv","poster_path":"/x.jpg","last_known_season":5,"last_known_episode":"S5E8","subscribed_at":"2025-08-13T10:30:00Z","notify_new_season":false,"notify_new_episodes":true}}""")}
+            }
+        """.trimIndent()
+
+        val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        assertThat(report.subscriptionsImported).isEqualTo(1)
+        val subscription = subscriptionDao.upserted.single()
+        assertThat(subscription.mediaId).isEqualTo(76_479L)
+        assertThat(subscription.mediaType).isEqualTo("tv")
+        assertThat(subscription.title).isEqualTo("الرفاق")
+        assertThat(subscription.posterPath).isEqualTo("/x.jpg")
+        assertThat(subscription.createdAt).isEqualTo(WebDates.parseInstant("2025-08-13T10:30:00Z"))
+        assertThat(subscription.notifyEpisodes).isTrue()
+        assertThat(subscription.notifyPremieres).isFalse()
+        assertThat(subscription.notifyUpcoming).isTrue()
+        // A backup carries history, not a verified release baseline.
+        assertThat(subscription.primed).isFalse()
+    }
+
+    @Test
+    fun `a list image that cannot be stored counts as a failure without touching the item`() = runTest {
+        val payload = """
+            {
+              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
+              "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")},
+              "listPoster_${LIST_A}_movie:603": "data:image/png;base64,AA"
+            }
+        """.trimIndent()
+
+        val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        assertThat(report.imagesFailed).isEqualTo(1)
+        assertThat(report.imagesImported).isEqualTo(0)
+        // The item itself still lands; only the artwork update is held back.
+        assertThat(report.itemsImported).isEqualTo(1)
+        assertThat(listDao.imageCalls).isEmpty()
+    }
+
+    @Test
+    fun `title poster keys are applied, cleared or ignored`() = runTest {
+        val posterUrl = "https://image.tmdb.org/t/p/w500/x.jpg"
+        val payload = """
+            {
+              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
+              "moviePoster_603": "",
+              "seriesPoster_1396": "$posterUrl",
+              "moviePoster_abc": "data:image/png;base64,AA",
+              "moviePoster_603x": "data:image/png;base64,AA",
+              "seriesPoster_": "data:image/png;base64,AA"
+            }
+        """.trimIndent()
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        // A blank value is the web's clear tombstone; a URL travels verbatim.
+        assertThat(posters.clearCalls).containsExactly("movie" to 603L)
+        assertThat(posters.setCalls).containsExactly(ImportPosters.SetCall("tv", 1396L, posterUrl))
+        // The malformed keys contributed nothing (one clear + one set is all there is).
+        assertThat(listDao.imageCalls).isEmpty()
+    }
+
+    @Test
+    fun `the cloud profile image is mirrored to the header store`() = runTest {
+        val payload = """
+            {
+              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
+              "customTabItems_$LIST_A": ${quoted("""[]""")},
+              "_profile": {"username":"u","profileImage":"data:image/png;base64,AA","updatedAt":"2025-08-13T10:30:00Z"}
+            }
+        """.trimIndent()
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        assertThat(profileHeader.syncCalls).containsExactly("data:image/png;base64,AA")
+    }
+
+    @Test
+    fun `an unreadable customTabs value becomes a report warning`() = runTest {
+        val payload = """
+            {
+              "personalRatingScale": "10",
+              "customTabs": ${quoted("not-json")},
+              "rating_tv_1396": "8"
+            }
+        """.trimIndent()
+
+        val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        assertThat(report.warnings).contains("تعذّرت قراءة إحدى القوائم.")
+        // The unreadable list is gone but everything else still imports.
+        assertThat(report.listsCreated).isEqualTo(0)
+        assertThat(report.titlesImported).isEqualTo(1)
+    }
+
+    private fun quoted(value: String): String = "\"" + value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n") + "\""
+
+    private fun listRow(id: Long, name: String, sourceId: String) = CustomListEntity(
+        id = id,
+        name = name,
+        description = null,
+        coverUrl = null,
+        createdAt = 1L,
+        sortOrder = 0,
+        sourceId = sourceId,
+    )
+
+    private fun itemRow(listId: Long, itemKey: String, position: Int, itemType: String = "movie") =
+        CustomListItemEntity(
+            listId = listId,
+            itemKey = itemKey,
+            itemType = itemType,
+            position = position,
+            title = itemKey,
+            imageKind = "POSTER",
+            addedAt = 1L,
+        )
+
+    private fun details(
+        title: String,
+        posterPath: String?,
+        releaseDate: String?,
+        runtime: Int?,
+        genres: List<Genre>,
+        imdbRating: ImdbRating?,
+    ) = MediaDetails(
+        mediaId = 1396,
+        mediaType = "tv",
+        title = title,
+        originalTitle = null,
+        tagline = null,
+        overview = null,
+        posterPath = posterPath,
+        backdropPath = null,
+        releaseDate = releaseDate,
+        runtime = runtime,
+        status = null,
+        homepage = null,
+        genres = genres,
+        externalIds = null,
+        imdbRating = imdbRating,
+        numberOfSeasons = null,
+        numberOfEpisodes = null,
+        seasons = emptyList(),
+        cast = emptyList(),
+        crew = emptyList(),
+        videos = emptyList(),
+        images = emptyList(),
+        recommendations = emptyList(),
+        providers = emptyList(),
+        networks = emptyList(),
+        isAdult = false,
+        fetchedAt = 1L,
+    )
+
+    private fun multiListPayload(): String = """
+        {
+          "personalRatingScale": "10",
+          "customTabs": ${quoted("""[{"id":"$FOLDER_ID","type":"folder","tabName":"مجلد","parentId":null,"createdAt":1700000000000},{"id":"$LIST_A","type":"list","tabName":"المفضلة","parentId":"$FOLDER_ID","viewType":"cards","contentType":"movies","createdAt":1700000001000},{"id":"$LIST_B","type":"list","tabName":"لاحقاً","parentId":null,"viewType":"list","createdAt":1700000002000}]""")},
+          "customTabItems_$LIST_A": ${quoted("""["movie:603","tv:1396","tv:1396:s1:e2"]""")},
+          "customTabItems_$LIST_B": ${quoted("""["movie:550"]""")},
+          "personalRating_${LIST_A}_movie:603": ${quoted("""{"rating":8,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}""")},
+          "listPoster_${LIST_A}_movie:603": "data:image/jpeg;base64,AAAA",
+          "like_tv_2288": "true",
+          "favorite_people": ${quoted("""[{"id":19498,"name":"Jon Bernthal","profile_path":"/p.jpg","last_checked_work_ids":[1852]}]""")},
+          "notification_subscriptions": ${quoted("""{"tv_76479":{"id":"76479","name":"الرفاق","type":"tv","poster_path":"/x.jpg","subscribed_at":"2025-08-13T10:30:00Z","notify_new_season":true,"notify_new_episodes":false}}""")}
+        }
+    """.trimIndent()
+
+    private companion object {
+        const val LIST_A = "8f3a1c1e-0000-4000-8000-aaaaaaaaaaaa"
+        const val LIST_B = "99999999-0000-4000-8000-bbbbbbbbbbbb"
+        const val FOLDER_ID = "11111111-2222-4333-8444-555555555555"
+        const val FOLDER_CHILD = "22222222-3333-4444-8555-666666666666"
+        const val FOLDER_GRANDCHILD = "33333333-4444-5555-8666-777777777777"
+    }
+}
+
+/**
+ * [WebImageStore] is bound to `android.content.Context`, which a JVM unit test cannot provide
+ * (the mockable android.jar throws on every constructor). Every store call these tests drive
+ * fails inside the store's own `runCatching` and returns null — `data:` payloads hit
+ * `android.util.Base64`, which is equally unmocked — so an uninitialized instance behaves as a
+ * permanently-failing store without touching production code.
+ */
+private fun uninitializedImageStore(): WebImageStore {
+    val unsafeClass = Class.forName("sun.misc.Unsafe")
+    val theUnsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+    val allocate = unsafeClass.getMethod("allocateInstance", Class::class.java)
+    return WebImageStore::class.java.cast(allocate.invoke(theUnsafe, WebImageStore::class.java))
+}
+
+private fun importUnused(): Nothing = error("not used by WebImportRepositoryImpl")
+
+/** Stores lists and items, records every write the import performs; the rest is unsupported. */
+private class ImportListDao : CustomListDao {
+
+    data class PersonalCall(
+        val listId: Long,
+        val itemKey: String,
+        val rating: Double?,
+        val isLiked: Boolean,
+        val review: String?,
+        val watchedDate: Long?,
+        val reviewed: Boolean,
+    )
+
+    data class ImageCall(
+        val listId: Long,
+        val itemKey: String,
+        val primaryPath: String?,
+        val primarySource: String?,
+        val secondaryPath: String?,
+        val secondarySource: String?,
+    )
+
+    data class PositionCall(val listId: Long, val itemKey: String, val position: Int)
+
+    data class PresentationCall(val id: Long, val viewMode: String, val contentType: String?)
+
+    data class FieldsConfigCall(val id: Long, val config: String?)
+
+    data class MoveCall(val id: Long, val folderId: Long?)
+
+    val lists = MutableStateFlow<List<CustomListEntity>>(emptyList())
+    val items = MutableStateFlow<List<CustomListItemEntity>>(emptyList())
+    val upsertListCalls = mutableListOf<CustomListEntity>()
+    val presentationCalls = mutableListOf<PresentationCall>()
+    val fieldsConfigCalls = mutableListOf<FieldsConfigCall>()
+    val moveCalls = mutableListOf<MoveCall>()
+    val insertedItems = mutableListOf<CustomListItemEntity>()
+    val positionCalls = mutableListOf<PositionCall>()
+    val personalCalls = mutableListOf<PersonalCall>()
+    val imageCalls = mutableListOf<ImageCall>()
+
+    fun seedList(entity: CustomListEntity) {
+        lists.value = lists.value.filterNot { it.id == entity.id } + entity
+    }
+
+    fun seedItem(entity: CustomListItemEntity) {
+        items.value = items.value.filterNot {
+            it.listId == entity.listId && it.itemKey == entity.itemKey
+        } + entity
+    }
+
+    override suspend fun upsertList(entity: CustomListEntity): Long {
+        val id = if (entity.id == 0L) (lists.value.maxOfOrNull { it.id } ?: 0L) + 1 else entity.id
+        val row = entity.copy(id = id)
+        lists.value = lists.value.filterNot { it.id == id } + row
+        upsertListCalls += row
+        return id
+    }
+
+    override suspend fun bySourceId(sourceId: String): CustomListEntity? =
+        lists.value.firstOrNull { it.sourceId == sourceId }
+
+    override suspend fun maxSortOrder(): Int = lists.value.maxOfOrNull { it.sortOrder } ?: -1
+
+    override suspend fun itemsOf(listId: Long): List<CustomListItemEntity> =
+        items.value.filter { it.listId == listId }.sortedBy { it.position }
+
+    override suspend fun insertItemsIgnoring(items: List<CustomListItemEntity>): List<Long> {
+        val present = this.items.value.map { it.listId to it.itemKey }.toSet()
+        val fresh = items.filterNot { (it.listId to it.itemKey) in present }
+        this.items.value = this.items.value + fresh
+        insertedItems += fresh
+        return fresh.indices.map { it.toLong() }
+    }
+
+    override suspend fun updatePresentation(
+        id: Long,
+        viewMode: String,
+        contentType: String?,
+        coverMode: String,
+        coverItemKey: String?,
+        updatedAt: Long,
+    ) {
+        presentationCalls += PresentationCall(id, viewMode, contentType)
+        lists.value = lists.value.map {
+            if (it.id == id) {
+                it.copy(
+                    viewMode = viewMode,
+                    contentType = contentType,
+                    coverMode = coverMode,
+                    coverItemKey = coverItemKey,
+                    updatedAt = updatedAt,
+                )
+            } else {
+                it
+            }
+        }
+    }
+
+    override suspend fun updateFieldsConfig(id: Long, config: String?, updatedAt: Long) {
+        fieldsConfigCalls += FieldsConfigCall(id, config)
+        lists.value = lists.value.map {
+            if (it.id == id) it.copy(fieldsConfig = config, updatedAt = updatedAt) else it
+        }
+    }
+
+    override suspend fun moveToFolder(id: Long, folderId: Long?, updatedAt: Long) {
+        moveCalls += MoveCall(id, folderId)
+        lists.value = lists.value.map {
+            if (it.id == id) it.copy(folderId = folderId, updatedAt = updatedAt) else it
+        }
+    }
+
+    override suspend fun updatePosition(listId: Long, itemKey: String, position: Int) {
+        positionCalls += PositionCall(listId, itemKey, position)
+        items.value = items.value.map {
+            if (it.listId == listId && it.itemKey == itemKey) it.copy(position = position) else it
+        }
+    }
+
+    override suspend fun updateItemPersonal(
+        listId: Long,
+        itemKey: String,
+        rating: Double?,
+        isLiked: Boolean,
+        review: String?,
+        watchedDate: Long?,
+        reviewed: Boolean,
+    ) {
+        personalCalls += PersonalCall(listId, itemKey, rating, isLiked, review, watchedDate, reviewed)
+        items.value = items.value.map {
+            if (it.listId == listId && it.itemKey == itemKey) {
+                it.copy(
+                    personalRating = rating,
+                    isLiked = isLiked,
+                    review = review,
+                    watchedDate = watchedDate,
+                    reviewed = reviewed,
+                )
+            } else {
+                it
+            }
+        }
+    }
+
+    override suspend fun updateItemImages(
+        listId: Long,
+        itemKey: String,
+        primaryPath: String?,
+        primarySource: String?,
+        secondaryPath: String?,
+        secondarySource: String?,
+    ) {
+        imageCalls += ImageCall(listId, itemKey, primaryPath, primarySource, secondaryPath, secondarySource)
+        items.value = items.value.map {
+            if (it.listId == listId && it.itemKey == itemKey) {
+                it.copy(
+                    imagePath = primaryPath,
+                    customImageSource = primarySource,
+                    secondaryImagePath = secondaryPath,
+                    secondaryImageSource = secondarySource,
+                )
+            } else {
+                it
+            }
+        }
+    }
+
+    override fun observeSummaries(): Flow<List<CustomListSummary>> =
+        lists.map { rows ->
+            rows.map { row ->
+                CustomListSummary(
+                    id = row.id,
+                    name = row.name,
+                    description = row.description,
+                    coverUrl = row.coverUrl,
+                    createdAt = row.createdAt,
+                    sortOrder = row.sortOrder,
+                    itemCount = items.value.count { it.listId == row.id },
+                )
+            }
+        }
+
+    override suspend fun get(id: Long): CustomListEntity? = lists.value.firstOrNull { it.id == id }
+
+    override fun observeListCount(): Flow<Int> = importUnused()
+    override fun observeMaxItemsInList(): Flow<Int> = importUnused()
+    override fun observeLists(): Flow<List<CustomListEntity>> = importUnused()
+    override fun observeItems(listId: Long): Flow<List<CustomListItemEntity>> = importUnused()
+    override fun observeListIdsFor(itemKey: String): Flow<List<Long>> = importUnused()
+    override suspend fun itemKeysOf(listId: Long): List<String> = importUnused()
+    override suspend fun maxPosition(listId: Long): Int = importUnused()
+    override suspend fun item(listId: Long, itemKey: String): CustomListItemEntity? = importUnused()
+    override suspend fun maxSortOrderInFolder(folderId: Long): Int = importUnused()
+    override suspend fun updateListFields(
+        id: Long,
+        name: String,
+        description: String?,
+        coverUrl: String?,
+        updatedAt: Long,
+    ) = importUnused()
+
+    override suspend fun rename(id: Long, name: String, updatedAt: Long) = importUnused()
+    override suspend fun updateRules(id: Long, rulesJson: String?, updatedAt: Long) = importUnused()
+    override suspend fun updateViewConfig(id: Long, sortMode: String, typeFilter: String) =
+        importUnused()
+
+    override suspend fun allIdsInFolder(folderId: Long): List<Long> = importUnused()
+    override suspend fun updateSortOrder(id: Long, sortOrder: Int) = importUnused()
+    override suspend fun insertItems(items: List<CustomListItemEntity>) = importUnused()
+    override suspend fun upsertItem(entity: CustomListItemEntity) = importUnused()
+    override suspend fun updateItemRating(listId: Long, itemKey: String, rating: Double?) =
+        importUnused()
+
+    override suspend fun updateItemImage(listId: Long, itemKey: String, path: String?) =
+        importUnused()
+
+    override suspend fun deleteList(id: Long) = importUnused()
+    override suspend fun deleteItemsOfList(listId: Long) = importUnused()
+    override suspend fun deleteItem(listId: Long, itemKey: String) = importUnused()
+
+    override suspend fun updateItemSnapshot(
+        listId: Long,
+        itemKey: String,
+        title: String,
+        subtitle: String?,
+        workTitle: String?,
+        imagePath: String?,
+        imageKind: String,
+        metaJson: String?,
+        titleLang: String?,
+    ) = importUnused()
+
+    override suspend fun unenrichedItems(
+        listId: Long,
+        limit: Int,
+        language: String,
+    ): List<CustomListItemEntity> = importUnused()
+
+    override fun observeUnenrichedCount(listId: Long, language: String): Flow<Int> = importUnused()
+}
+
+/** Folder rows with their web UUIDs; records the inserted tree and reuses what already exists. */
+private class ImportFolderDao : ListFolderDao {
+
+    val rows = MutableStateFlow<List<ListFolderEntity>>(emptyList())
+    val upserted = mutableListOf<ListFolderEntity>()
+
+    fun seed(entity: ListFolderEntity) {
+        rows.value = rows.value.filterNot { it.id == entity.id } + entity
+    }
+
+    override suspend fun upsert(entity: ListFolderEntity): Long {
+        val id = if (entity.id == 0L) (rows.value.maxOfOrNull { it.id } ?: 0L) + 1 else entity.id
+        val row = entity.copy(id = id)
+        rows.value = rows.value.filterNot { it.id == id } + row
+        upserted += row
+        return id
+    }
+
+    override suspend fun bySourceId(sourceId: String): ListFolderEntity? =
+        rows.value.firstOrNull { it.sourceId == sourceId }
+
+    override suspend fun all(): List<ListFolderEntity> = rows.value
+
+    override suspend fun get(id: Long): ListFolderEntity? = rows.value.firstOrNull { it.id == id }
+
+    override fun observeAll(): Flow<List<ListFolderEntity>> = rows
+
+    override fun observeCount(): Flow<Int> = rows.map { it.size }
+
+    override suspend fun rename(id: Long, name: String, updatedAt: Long) = importUnused()
+    override suspend fun moveTo(id: Long, parentId: Long?, updatedAt: Long) = importUnused()
+    override suspend fun updateSortOrder(id: Long, sortOrder: Int) = importUnused()
+    override suspend fun maxRootSortOrder(): Int = importUnused()
+    override suspend fun maxSortOrderIn(parentId: Long): Int = importUnused()
+    override suspend fun delete(id: Long) = importUnused()
+}
+
+/** The `user_media` store the title import and its enrichment pass share. */
+private class ImportUserMediaDao : UserMediaDao {
+
+    val rows = MutableStateFlow<List<UserMediaEntity>>(emptyList())
+    val upserted = mutableListOf<UserMediaEntity>()
+
+    fun seed(entity: UserMediaEntity) {
+        rows.value = rows.value.filterNot {
+            it.mediaId == entity.mediaId && it.mediaType == entity.mediaType
+        } + entity
+    }
+
+    override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? =
+        rows.value.firstOrNull { it.mediaId == mediaId && it.mediaType == mediaType }
+
+    override suspend fun upsert(entity: UserMediaEntity) {
+        rows.value = rows.value.filterNot {
+            it.mediaId == entity.mediaId && it.mediaType == entity.mediaType
+        } + entity
+        upserted += entity
+    }
+
+    override fun observeAllRows(): Flow<List<UserMediaEntity>> = rows
+
+    override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> = importUnused()
+    override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> = importUnused()
+    override fun observeWatchlistAll(): Flow<List<UserMediaEntity>> = importUnused()
+    override fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>> = importUnused()
+    override fun observeWatchedAll(): Flow<List<UserMediaEntity>> = importUnused()
+    override fun observeRated(): Flow<List<UserMediaEntity>> = importUnused()
+    override fun observe(mediaId: Long, mediaType: String): Flow<UserMediaEntity?> = importUnused()
+    override fun observeRatedCount(mediaType: String?): Flow<Int> = importUnused()
+    override fun observeWatchlistCount(mediaType: String?): Flow<Int> = importUnused()
+    override fun observeWatchedCount(mediaType: String?): Flow<Int> = importUnused()
+    override fun observeLikedCount(mediaType: String?): Flow<Int> = importUnused()
+    override fun observeWatchedMovieCount(): Flow<Int> = importUnused()
+    override fun observeWatchedSeriesCount(): Flow<Int> = importUnused()
+    override fun observePerfectRatedCount(scale: Double): Flow<Int> = importUnused()
+    override fun observeLowRatingCount(): Flow<Int> = importUnused()
+    override fun observeClassicMovieCount(before: String): Flow<Int> = importUnused()
+    override suspend fun countWatchedMoviesSince(since: Long): Int = importUnused()
+    override suspend fun staleForLanguage(language: String, limit: Int): List<UserMediaEntity> =
+        importUnused()
+
+    override suspend fun updateLocalized(
+        mediaId: Long,
+        mediaType: String,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        language: String,
+    ) = importUnused()
+
+    override suspend fun delete(mediaId: Long, mediaType: String) = importUnused()
+    override suspend fun insertReplace(entity: UserMediaEntity) = importUnused()
+}
+
+/** Materialized episode rows, keyed like the DAO reads them (`showId + season + episode`). */
+private class ImportEpisodeDao : EpisodeDao {
+
+    val rows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
+    val upsertBatches = mutableListOf<List<EpisodeEntity>>()
+
+    override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
+        rows.value.firstOrNull { it.showId == showId && it.season == season && it.episode == episode }
+
+    override suspend fun upsertAll(shown: List<EpisodeEntity>) {
+        upsertBatches += shown
+        shown.forEach { row ->
+            rows.value = rows.value.filterNot {
+                it.showId == row.showId && it.season == row.season && it.episode == row.episode
+            } + row
+        }
+    }
+
+    override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = importUnused()
+    override fun observeWatched(): Flow<List<EpisodeEntity>> = importUnused()
+    override fun observeWatchedCount(mediaType: String?): Flow<Int> = importUnused()
+    override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = importUnused()
+    override suspend fun countWatched(showId: Long): Int = importUnused()
+    override suspend fun countWatchedSince(since: Long): Int = importUnused()
+    override suspend fun deleteForShow(showId: Long, mediaType: String) = importUnused()
+}
+
+/** Favorite people as the import writes them: one upsert per row. */
+private class ImportPersonDao : FavoritePersonDao {
+
+    val upserted = mutableListOf<FavoritePersonEntity>()
+
+    override suspend fun upsert(entity: FavoritePersonEntity) {
+        upserted += entity
+    }
+
+    override suspend fun all(): List<FavoritePersonEntity> = upserted.toList()
+
+    override fun observeAll(): Flow<List<FavoritePersonEntity>> = importUnused()
+    override fun observe(personId: Long): Flow<FavoritePersonEntity?> = importUnused()
+    override suspend fun setCheckedWorks(personId: Long, workIds: String) = importUnused()
+    override fun observeCount(): Flow<Int> = importUnused()
+    override suspend fun remove(personId: Long) = importUnused()
+}
+
+/** Notification subscriptions as the import writes them: one upsert per row. */
+private class ImportSubscriptionDao : NotificationSubscriptionDao {
+
+    val upserted = mutableListOf<NotificationSubscriptionEntity>()
+
+    override suspend fun upsert(entity: NotificationSubscriptionEntity) {
+        upserted += entity
+    }
+
+    override suspend fun all(): List<NotificationSubscriptionEntity> = upserted.toList()
+
+    override fun observeAll(): Flow<List<NotificationSubscriptionEntity>> = importUnused()
+    override suspend fun get(
+        mediaId: Long,
+        mediaType: String,
+    ): NotificationSubscriptionEntity? = importUnused()
+
+    override fun observeForMedia(
+        mediaId: Long,
+        mediaType: String,
+    ): Flow<NotificationSubscriptionEntity?> = importUnused()
+
+    override fun observeCount(): Flow<Int> = importUnused()
+    override suspend fun remove(mediaId: Long, mediaType: String) = importUnused()
+}
+
+/** The enrichment backend: records what was fetched and returns what each test queued. */
+private class ImportDetails : DetailsRepository {
+
+    val refreshCalls = mutableListOf<Pair<String, Long>>()
+    val seasonCalls = mutableListOf<Pair<Long, Int>>()
+    var onRefresh: suspend (String, Long) -> MediaDetails? = { _, _ -> null }
+    var onSeason: suspend (Long, Int) -> SeasonDetails = { _, _ -> error("no season details queued") }
+
+    override suspend fun refreshDetails(
+        mediaType: String,
+        mediaId: Long,
+        force: Boolean,
+    ): MediaDetails? {
+        refreshCalls += mediaType to mediaId
+        return onRefresh(mediaType, mediaId)
+    }
+
+    override suspend fun season(mediaId: Long, seasonNumber: Int, force: Boolean): SeasonDetails {
+        seasonCalls += mediaId to seasonNumber
+        return onSeason(mediaId, seasonNumber)
+    }
+
+    override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> = importUnused()
+    override fun observeUserState(mediaId: Long, mediaType: String): Flow<UserMediaState?> =
+        importUnused()
+
+    override suspend fun setInWatchlist(media: MediaSummary, inWatchlist: Boolean) = importUnused()
+    override suspend fun setLiked(media: MediaSummary, liked: Boolean) = importUnused()
+    override suspend fun setWatched(media: MediaSummary, watched: Boolean, watchedAt: Long?) =
+        importUnused()
+
+    override suspend fun setRating(media: MediaSummary, rating: Double?) = importUnused()
+    override suspend fun setReview(media: MediaSummary, review: String?) = importUnused()
+    override suspend fun rememberTitle(media: MediaSummary) = importUnused()
+    override fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>> = importUnused()
+
+    override suspend fun setEpisodeWatched(
+        showId: Long,
+        mediaType: String,
+        seasonNumber: Int,
+        episodeNumber: Int,
+        episodeId: Long,
+        title: String?,
+        watched: Boolean,
+        seasonTotal: Int?,
+        watchedAt: Long?,
+    ) = importUnused()
+
+    override suspend fun setEpisodeFeedback(
+        showId: Long,
+        mediaType: String,
+        seasonNumber: Int,
+        episodeNumber: Int,
+        episodeId: Long,
+        title: String?,
+        rating: Double?,
+        isLiked: Boolean,
+        review: String?,
+    ) = importUnused()
+
+    override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> = importUnused()
+    override suspend fun setFavoritePerson(person: PersonSummary, favorite: Boolean) = importUnused()
+    override suspend fun parentsGuide(imdbId: String): ParentsGuide? = importUnused()
+}
+
+/** Records the cloud avatar the import mirrors; nothing else is reachable. */
+private class ImportProfileHeader : ProfileHeaderStore {
+
+    val syncCalls = mutableListOf<String?>()
+    val setCalls = mutableListOf<String?>()
+
+    override val profile: Flow<UserProfile> = MutableStateFlow(UserProfile())
+    override val cloudUsername: Flow<String?> = MutableStateFlow<String?>(null)
+
+    override suspend fun setProfile(imageUrl: String?) {
+        setCalls += imageUrl
+    }
+
+    override suspend fun syncCloud(imageUrl: String?) {
+        syncCalls += imageUrl
+    }
+}
+
+/** Records the poster overrides the title keys resolve to. */
+private class ImportPosters : CustomPosterRepository {
+
+    data class SetCall(val mediaType: String, val mediaId: Long, val url: String)
+
+    val setCalls = mutableListOf<SetCall>()
+    val clearCalls = mutableListOf<Pair<String, Long>>()
+
+    override val overrides: Flow<Map<String, String>> =
+        MutableStateFlow<Map<String, String>>(emptyMap())
+
+    override suspend fun setPoster(mediaType: String, mediaId: Long, url: String): String? {
+        setCalls += SetCall(mediaType, mediaId, url)
+        return null
+    }
+
+    override suspend fun clearPoster(mediaType: String, mediaId: Long): String? {
+        clearCalls += mediaType to mediaId
+        return null
+    }
+
+    override suspend fun cloudSources(): Map<String, String> = importUnused()
+}
+
+/** Runs the write block inline and counts how often the import opened a transaction. */
+private class ImportTransactionRunner : TransactionRunner {
+
+    var runs = 0
+
+    override suspend fun run(block: suspend () -> Unit) {
+        runs++
+        block()
+    }
+}

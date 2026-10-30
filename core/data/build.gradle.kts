@@ -1,3 +1,6 @@
+import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
+import org.gradle.testing.jacoco.tasks.JacocoReport
+
 plugins {
     alias(libs.plugins.app.android.library)
     alias(libs.plugins.app.hilt)
@@ -35,4 +38,83 @@ dependencies {
     implementation(libs.timber)
 
     testImplementation(project(":core:testing"))
+}
+
+// ---- JaCoCo: coverage report + verification for :core:data (webimport package only) ----
+// Wired lazily with plain file trees; the Android variant API is off-limits on this toolchain
+// (see build-logic/convention/src/main/kotlin/config/Jacoco.kt).
+
+val coverageExecutionData = fileTree(layout.buildDirectory) {
+    include("outputs/unit_test_code_coverage/**/*.exec")
+    include("jacoco/*.exec")
+}
+
+val coverageExcludedClasses = listOf(
+    "**/R.class",
+    "**/R\$*.class",
+    "**/BuildConfig.*",
+    "**/*_Factory*.*",
+    "**/*_MembersInjector*.*",
+    "**/Manifest*.*",
+    "**/*Test*.*",
+    "**/di/**",
+    "**/Hilt_*",
+    "**/*_HiltModules*",
+    "**/Dagger*",
+)
+
+val coverageClassDirs = listOf(
+    "tmp/kotlin-classes/debug",
+    "intermediates/javac/debug/classes",
+).map { classesDir ->
+    fileTree(layout.buildDirectory.dir(classesDir)) {
+        include("com/alfifi/tvtracker/core/data/webimport/**")
+        exclude(coverageExcludedClasses)
+    }
+}
+
+val coverageSourceDirs = files("src/main/java", "src/main/kotlin")
+
+tasks.register<JacocoReport>("coverageReport") {
+    group = "verification"
+    description = "Generates the JaCoCo XML/HTML coverage report for :core:data (webimport package only)."
+    dependsOn("testDebugUnitTest")
+
+    executionData(coverageExecutionData)
+    classDirectories.setFrom(coverageClassDirs)
+    sourceDirectories.setFrom(coverageSourceDirs)
+
+    reports {
+        xml.required.set(true)
+        xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/coverageReport/coverageReport.xml"))
+        html.required.set(true)
+        html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/coverageReport/html"))
+    }
+}
+
+// عتبة التغطية — تُعاير بعد القياس
+val minLineCoverage = "0.80".toBigDecimal()
+
+tasks.register<JacocoCoverageVerification>("verifyCoverage") {
+    group = "verification"
+    description = "Verifies :core:data (webimport package only) LINE coverage is at least $minLineCoverage."
+    dependsOn("testDebugUnitTest")
+
+    executionData(coverageExecutionData)
+    classDirectories.setFrom(coverageClassDirs)
+    sourceDirectories.setFrom(coverageSourceDirs)
+
+    violationRules {
+        rule {
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = minLineCoverage
+            }
+        }
+    }
+}
+
+tasks.matching { it.name == "check" }.configureEach {
+    dependsOn("verifyCoverage")
 }
