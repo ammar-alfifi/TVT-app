@@ -19,10 +19,20 @@ data class EpisodeEntity(
     val isWatched: Boolean,
     val watchedAt: Long?,
     val userRating: Double?,
+    /**
+     * When the user last set [userRating] — the «تقييماتي» list dates a rated episode by it and
+     * orders the episodes tab by recency. Null for a row that has never carried a rating.
+     */
+    val ratedAt: Long? = null,
     /** The user's like on this episode (the list sheet's toggle, per episode). */
     val isLiked: Boolean = false,
     /** Short episode review, same 500-character budget as a list item's review. */
     val review: String? = null,
     /** Episode count of the season when it was last touched; drives "completed seasons". */
     val seasonTotal: Int? = null,
+    /**
+     * TMDB still of this episode (16:9). Captured when the episode is marked watched, because the
+     * watch log shows an episode's own image rather than the show's poster.
+     */
+    val stillPath: String? = null,
 )

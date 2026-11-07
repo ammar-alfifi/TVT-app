@@ -182,8 +182,18 @@ class DetailsRepositoryImpl @Inject constructor(
         watched: Boolean,
         seasonTotal: Int?,
         watchedAt: Long?,
+        stillPath: String?,
     ) {
-        updateEpisode(showId, mediaType, seasonNumber, episodeNumber, episodeId, title, seasonTotal) {
+        updateEpisode(
+            showId,
+            mediaType,
+            seasonNumber,
+            episodeNumber,
+            episodeId,
+            title,
+            seasonTotal,
+            stillPath,
+        ) {
             it.copy(isWatched = watched, watchedAt = if (watched) watchedAt ?: now() else null)
         }
         reopenCompletedSeries(showId, mediaType)
@@ -212,8 +222,15 @@ class DetailsRepositoryImpl @Inject constructor(
         rating: Double?,
         isLiked: Boolean,
         review: String?,
-    ) = updateEpisode(showId, mediaType, seasonNumber, episodeNumber, episodeId, title, null) {
-        it.copy(userRating = rating, isLiked = isLiked, review = review)
+    ) = updateEpisode(showId, mediaType, seasonNumber, episodeNumber, episodeId, title, null, null) {
+        // A score keeps the date it was first written; editing the like or the review of an
+        // already-scored episode must not move it up «الأحدث» in the ratings list.
+        val ratedAt = when {
+            rating == null -> null
+            it.userRating == rating -> it.ratedAt ?: now()
+            else -> now()
+        }
+        it.copy(userRating = rating, isLiked = isLiked, review = review, ratedAt = ratedAt)
     }
 
     override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> =
@@ -357,6 +374,7 @@ class DetailsRepositoryImpl @Inject constructor(
         episodeId: Long,
         title: String?,
         seasonTotal: Int?,
+        stillPath: String?,
         transform: (EpisodeEntity) -> EpisodeEntity,
     ) {
         val existing = episodeDao.get(showId, seasonNumber, episodeNumber) ?: EpisodeEntity(
@@ -370,9 +388,14 @@ class DetailsRepositoryImpl @Inject constructor(
             watchedAt = null,
             userRating = null,
             seasonTotal = seasonTotal,
+            stillPath = stillPath,
         )
-        // Rating an episode must not wipe the season size learned when it was marked watched.
-        val merged = if (seasonTotal != null) existing.copy(seasonTotal = seasonTotal) else existing
+        // Rating an episode must not wipe the season size learned when it was marked watched; the
+        // same holds for its still, which only the episode list carries.
+        val merged = existing.copy(
+            seasonTotal = seasonTotal ?: existing.seasonTotal,
+            stillPath = stillPath ?: existing.stillPath,
+        )
         episodeDao.upsertAll(listOf(transform(merged)))
     }
 

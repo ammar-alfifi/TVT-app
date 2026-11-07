@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -28,12 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
-import com.alfifi.tvtracker.core.domain.format.withWesternDigits
+import com.alfifi.tvtracker.core.domain.format.formatShortDateTime
 import com.zaki.dynamic.core.LocalThemeController
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 @Composable
 internal fun AppearanceSection(actions: SettingsActions) {
@@ -50,7 +46,10 @@ internal fun AppearanceSection(actions: SettingsActions) {
             Text(stringResource(R.string.settings_change_theme))
         }
         Text(
-            text = currentFamily?.let { themeFamilyName(it) } ?: themeState.resolved.displayName,
+            text = stringResource(
+                R.string.settings_current_theme,
+                currentFamily?.let { themeFamilyName(it) } ?: themeState.resolved.displayName,
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -246,17 +245,11 @@ internal fun NavigationRow(title: String, subtitle: String?, onClick: () -> Unit
                 )
             }
         }
-        Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = null)
+        Icon(imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
     }
 }
 
-private fun formatStamp(millis: Long): String = STAMP_FORMAT.format(
-    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()),
-)
+private fun formatStamp(millis: Long): String = formatShortDateTime(millis)
 
 private const val LANGUAGE_AR = "ar"
 private const val LANGUAGE_EN = "en"
-private val STAMP_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern(
-    "yyyy-MM-dd HH:mm",
-    Locale.getDefault().withWesternDigits(),
-)

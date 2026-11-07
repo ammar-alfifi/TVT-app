@@ -38,6 +38,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.DetailsViewModel
@@ -47,7 +48,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Public entry point of the details feature. Hosts the collapsible app bar over the backdrop and
- * wires every personal action (watchlist/like/rating/review + episode progress) to the ViewModel.
+ * wires every personal action (watchlist/rating/review + episode progress) to the ViewModel.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongMethod", "CyclomaticComplexMethod")
@@ -113,9 +114,8 @@ fun DetailsRoute(
             onOpenUrl = onOpenUrl,
             onToggleWatchlist = viewModel::onToggleWatchlist,
             onToggleWatchStatus = viewModel::onToggleWatchStatus,
-            onToggleLike = viewModel::onToggleLike,
+            onOpenRating = viewModel::onOpenTitleRating,
             onToggleSubscription = viewModel::onToggleSubscription,
-            onSetRating = viewModel::onSetRating,
             onAddToList = { state.details?.let { onAddToList(it.toSummary()) } },
             onSelectSeason = viewModel::onSelectSeason,
             onToggleEpisodeWatch = viewModel::onToggleEpisodeWatch,
@@ -132,7 +132,7 @@ fun DetailsRoute(
             onRetry = viewModel::onRetry,
         )
         DetailsTopBar(
-            title = state.details?.title.orEmpty(),
+            title = state.details?.title ?: stringResource(R.string.details_title),
             collapsedFraction = scrollBehavior.state.collapsedFraction,
             onBack = onBack,
             onShare = { shareOpen = true },
@@ -184,14 +184,33 @@ fun DetailsRoute(
                 )
             }
         }
+        if (state.titleRatingOpen) {
+            state.details?.let { details ->
+                RatingFeedbackSheet(
+                    initialRating = state.userRating,
+                    initialLiked = state.liked,
+                    initialReview = state.userState?.review,
+                    stateKey = details.mediaId,
+                    title = details.title,
+                    onDismiss = viewModel::onDismissTitleRating,
+                    onSave = viewModel::onSaveTitleFeedback,
+                )
+            }
+        }
         state.ratingSheetEpisode?.let { episode ->
             val episodeState = state.episodeStates[episode.seasonNumber]
                 ?.get(episode.episodeNumber)
-            EpisodeRatingSheet(
-                episode = episode,
+            RatingFeedbackSheet(
                 initialRating = episodeState?.userRating,
                 initialLiked = episodeState?.isLiked == true,
                 initialReview = episodeState?.review,
+                stateKey = episode.episodeId,
+                title = episode.name,
+                subtitle = stringResource(
+                    R.string.details_rating_prompt_episode,
+                    episode.seasonNumber,
+                    episode.episodeNumber,
+                ),
                 onDismiss = viewModel::onDismissRatingSheet,
                 onSave = { rating, liked, review ->
                     viewModel.onSaveEpisodeFeedback(episode, rating, liked, review)
@@ -212,9 +231,8 @@ private fun DetailsBody(
     onOpenUrl: (String) -> Unit,
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
-    onToggleLike: () -> Unit,
+    onOpenRating: () -> Unit,
     onToggleSubscription: () -> Unit,
-    onSetRating: (Double?) -> Unit,
     onAddToList: () -> Unit,
     onSelectSeason: (Int) -> Unit,
     onToggleEpisodeWatch: (EpisodeItem) -> Unit,
@@ -252,9 +270,8 @@ private fun DetailsBody(
                     onOpenUrl = onOpenUrl,
                     onToggleWatchlist = onToggleWatchlist,
                     onToggleWatchStatus = onToggleWatchStatus,
-                    onToggleLike = onToggleLike,
+                    onOpenRating = onOpenRating,
                     onToggleSubscription = onToggleSubscription,
-                    onSetRating = onSetRating,
                     onAddToList = onAddToList,
                     onSelectSeason = onSelectSeason,
                     onToggleEpisodeWatch = onToggleEpisodeWatch,

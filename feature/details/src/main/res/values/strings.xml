@@ -2,6 +2,7 @@
 <resources>
     <!-- Navigation & states -->
     <string name="details_back">رجوع</string>
+    <string name="details_title">تفاصيل العمل</string>
     <string name="details_error">تعذّر تحميل التفاصيل. تحقّق من اتصالك.</string>
     <string name="details_no_overview">لا يوجد وصف متاح.</string>
     <string name="details_show_more">عرض المزيد</string>
@@ -9,7 +10,6 @@
 
     <!-- Stats -->
     <string name="details_rating_votes">الأصوات: %1$s</string>
-    <string name="details_runtime_minutes">%1$s د</string>
     <string name="details_seasons_count">المواسم: %1$s</string>
     <string name="details_episodes_count">الحلقات: %1$s</string>
     <string name="details_watched_progress">المشاهدات %1$s من %2$s</string>
@@ -41,7 +41,7 @@
     <string name="details_season_date_title">تاريخ مشاهدة الموسم</string>
     <string name="details_season_date_desc">اختر تاريخ مشاهدة هذا الموسم — مفيد أيضاً لتسجيل مواسم شاهدتها من قبل.</string>
     <string name="details_season_date_confirm">تعليم الموسم</string>
-    <string name="details_add_to_list">قائمة</string>
+    <string name="details_add_to_list">أضف إلى قائمة</string>
     <string name="details_change_poster">تغيير صورة العمل</string>
     <string name="details_change_poster_hint">ستُستخدم هذه الصورة للعمل في كل التطبيق.</string>
     <string name="details_poster_from_tmdb">صور العمل من TMDB</string>
@@ -56,9 +56,8 @@
     <string name="details_poster_reset">تمت استعادة الصورة الافتراضية.</string>
     <string name="details_notify_add">الإشعارات</string>
     <string name="details_notify_remove">الإشعارات</string>
-    <string name="details_like_add">المفضلة</string>
-    <string name="details_like_remove">المفضلة</string>
-    <string name="details_rate">تقييمك</string>
+    <string name="details_rate_add">أضف تقييماً</string>
+    <string name="details_rating_button">تقييمك: %1$s من 10</string>
 
     <!-- Sections -->
     <string name="details_overview">القصة</string>
@@ -83,18 +82,8 @@
     <string name="details_mark_watched">علّم كمشاهدة</string>
     <string name="details_mark_unwatched">إلغاء المشاهدة</string>
     <string name="details_episode_rating">تقييم الحلقة</string>
-    <string name="details_rating_prompt_episode">الموسم %1$s · الحلقة %2$s</string>
-    <string name="details_episode_liked">المفضلة</string>
-    <string name="details_episode_like_toggle">إضافة إلى المفضلة أو إزالتها</string>
     <string name="details_episode_rating_value">تقييمك: %1$s من 10</string>
-    <string name="details_episode_rating_increase">زيادة نصف نقطة</string>
-    <string name="details_episode_rating_decrease">إنقاص نصف نقطة</string>
-    <string name="details_episode_review_hint">مراجعة الحلقة (اختياري)</string>
-    <string name="details_episode_review_counter">%1$d/%2$d</string>
-    <string name="details_episode_save">حفظ</string>
-    <string name="details_episode_clear_title">إزالة التقييم؟</string>
-    <string name="details_episode_clear_text">سيُزال التقييم والمراجعة، وتبقى في المفضلة.</string>
-    <string name="details_cancel">إلغاء</string>
+    <string name="details_rating_prompt_episode">الموسم %1$s · الحلقة %2$s</string>
     <string name="details_trailer_play">تشغيل المقطع</string>
     <string name="details_media">الصور والمقاطع</string>
     <string name="details_media_play">تشغيل المقطع</string>
@@ -105,8 +94,6 @@
     <string name="details_download_failed">تعذّر تنزيل الصورة</string>
     <string name="details_download_denied">يحتاج التنزيل إلى إذن التخزين</string>
     <string name="details_open_youtube">فتح في يوتيوب</string>
-    <string name="details_rating_clear">إزالة التقييم</string>
-    <string name="details_rating_value">التقييم: %1$s من 10</string>
     <string name="details_rating_none">بدون تقييم</string>
 
     <!-- Age rating & parental guidance -->
@@ -167,7 +154,6 @@
     <string name="details_info_twitter">إكس</string>
     <string name="details_info_imdb">IMDb</string>
     <string name="details_info_tmdb">TMDB</string>
-    <string name="details_minutes">%1$s د</string>
     <string name="details_episode_count_short">الحلقات: %1$s</string>
     <string name="details_status_released">صدر</string>
     <string name="details_status_ended">انتهى</string>
@@ -201,8 +187,23 @@
     <string name="details_season_air_date">تاريخ العرض: %1$s</string>
     <string name="details_season_episodes_count">الحلقات: %1$s</string>
     <string name="details_season_avg_rating">متوسط تقييم الحلقات: %1$s</string>
-    <string name="details_duration_hours">%1$s س %2$s د</string>
-    <string name="details_duration_minutes">%1$s د</string>
+    <plurals name="details_duration_hours_part">
+        <item quantity="one">ساعة واحدة</item>
+        <item quantity="two">ساعتان</item>
+        <item quantity="few">%1$d ساعات</item>
+        <item quantity="many">%1$d ساعة</item>
+        <item quantity="other">%1$d ساعة</item>
+    </plurals>
+    <plurals name="details_duration_minutes_part">
+        <item quantity="one">دقيقة واحدة</item>
+        <item quantity="two">دقيقتان</item>
+        <item quantity="few">%1$d دقائق</item>
+        <item quantity="many">%1$d دقيقة</item>
+        <item quantity="other">%1$d دقيقة</item>
+    </plurals>
+    <string name="details_duration_hours">%1$s و%2$s</string>
+    <string name="details_count_million">%1$s مليون</string>
+    <string name="details_count_thousand">%1$s ألف</string>
     <string name="details_episode_actions">خيارات الحلقة</string>
     <string name="details_watch_until_here">علّم ما حتى هنا</string>
 

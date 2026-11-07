@@ -231,6 +231,7 @@ class CharacterCastRepositoryImplTest {
             watched: Boolean,
             seasonTotal: Int?,
             watchedAt: Long?,
+            stillPath: String?,
         ) = error("unused")
 
         override suspend fun setEpisodeFeedback(

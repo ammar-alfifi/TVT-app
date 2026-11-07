@@ -17,7 +17,6 @@
     <ID>LongMethod:ImportWebListDialog.kt:@Composable internal fun ImportPreview( preview: WebImportPreview, mode: WebImportMode, onModeChange: (WebImportMode) -> Unit, )</ID>
     <ID>LongMethod:ImportWebListDialog.kt:@Composable internal fun ImportReport(report: WebImportReport)</ID>
     <ID>LongMethod:ImportWebListDialog.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ImportWebListDialog( onDismiss: () -> Unit, viewModel: ImportWebListViewModel = hiltViewModel(), )</ID>
-    <ID>LongMethod:ItemRatingSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ItemRatingSheet( item: ListItem, onDismiss: () -> Unit, onSave: (rating: Double?, isLiked: Boolean, review: String?) -> Unit, )</ID>
     <ID>LongMethod:LibraryRoute.kt:@Composable fun LibraryRoute( onMediaClick: (MediaSummary) -> Unit, onListClick: (Long) -> Unit, onCreateList: () -> Unit, onCreateSmartList: () -> Unit, onEditList: (Long) -> Unit, onEditSmartList: (Long) -> Unit, modifier: Modifier = Modifier, initialTab: LibraryTab? = null, viewModel: LibraryViewModel = hiltViewModel(), )</ID>
     <ID>LongMethod:SharedListRoute.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun SharedListRoute( payload: String, onBack: () -> Unit, modifier: Modifier = Modifier, viewModel: ImportWebListViewModel = hiltViewModel(), )</ID>
     <ID>MatchingDeclarationName:LibraryUi.kt:LibrarySpacing</ID>

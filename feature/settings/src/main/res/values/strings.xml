@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">الإعدادات</string>
+    <string name="settings_back">رجوع</string>
+    <string name="settings_more">المزيد</string>
+    <string name="settings_current_theme">المظهر الحالي: %1$s</string>
 
     <!-- Appearance -->
     <string name="settings_appearance">المظهر</string>
@@ -16,7 +19,7 @@
     <string name="theme_mode_dark">داكن</string>
     <string name="theme_palettes_label">لون التطبيق</string>
     <string name="theme_default_badge">الافتراضي</string>
-    <string name="theme_name_system">ألوان النظام (الخلفية)</string>
+    <string name="theme_name_system">ألوان النظام</string>
     <string name="theme_name_system_legacy">ألوان النظام</string>
     <string name="theme_name_ocean_blue">أزرق المحيط</string>
     <string name="theme_name_tree_brown">بني الأشجار</string>

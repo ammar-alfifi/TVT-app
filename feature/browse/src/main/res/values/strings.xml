@@ -4,7 +4,7 @@
     <string name="browse_title">استكشف</string>
     <string name="browse_search">بحث</string>
     <string name="browse_filters">تصفية</string>
-    <string name="browse_no_filters">بلا تصفية</string>
+    <string name="browse_no_filters">الكل</string>
     <string name="browse_retry">إعادة المحاولة</string>
     <string name="browse_back">رجوع</string>
 
@@ -14,9 +14,9 @@
     <string name="browse_tab_trending">رائج</string>
 
     <!-- Active filter summary -->
-    <string name="browse_summary_genres">%1$d تصنيفات</string>
+    <string name="browse_summary_genres">التصنيفات: %1$d</string>
     <string name="browse_summary_year">سنة %1$d</string>
-    <string name="browse_summary_providers">%1$d منصات</string>
+    <string name="browse_summary_providers">منصات المشاهدة: %1$d</string>
     <string name="browse_summary_votes">+%1$d من الأصوات</string>
 
     <!-- States -->
@@ -58,8 +58,20 @@
     <string name="person_back">رجوع</string>
     <string name="person_error">تعذّر تحميل بيانات الشخص.</string>
     <string name="person_known_for">الأعمال المعروفة</string>
+    <string name="person_title">ملف الشخص</string>
     <string name="person_birthday">الميلاد: %1$s</string>
     <string name="person_place_of_birth">مكان الميلاد: %1$s</string>
     <string name="person_follow_add">متابعة</string>
     <string name="person_follow_remove">متابعة</string>
+    <string name="person_bio_more">عرض المزيد</string>
+    <string name="person_bio_less">عرض أقل</string>
+    <string name="person_department_acting">تمثيل</string>
+    <string name="person_department_directing">إخراج</string>
+    <string name="person_department_writing">كتابة</string>
+    <string name="person_department_production">إنتاج</string>
+    <string name="person_department_sound">صوت</string>
+    <string name="person_department_camera">تصوير</string>
+    <string name="person_department_editing">مونتاج</string>
+    <string name="person_department_art">إخراج فني</string>
+    <string name="person_department_visual_effects">مؤثرات بصرية</string>
 </resources>

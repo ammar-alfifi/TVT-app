@@ -1,0 +1,170 @@
+package com.alfifi.tvtracker.feature.library.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.feature.library.R
+import com.alfifi.tvtracker.feature.library.RatedCategory
+
+/**
+ * The entry screen of «تقييماتي»: three categories, each with its own count and its own list.
+ *
+ * A category is a destination, not a tab. The user arrives on this hub, sees what they have rated
+ * in each kind, and opens the one they want; the category screen then has a single kind, a single
+ * sort and a single shape, with no mixed rows and no half-empty tab.
+ */
+@Composable
+internal fun RatedHub(
+    films: Int,
+    series: Int,
+    episodes: Int,
+    onCategoryClick: (RatedCategory) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val total = films + series + episodes
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = LibrarySpacing.Screen),
+        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+    ) {
+        Text(
+            text = stringResource(
+                if (total == 0) R.string.library_rated_hub_empty else R.string.library_rated_hub_hint,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = LibrarySpacing.Item, bottom = LibrarySpacing.Tight),
+        )
+        RatedCategoryRow(
+            category = RatedCategory.FILMS,
+            icon = Icons.Filled.Movie,
+            countLabel = ratedCategoryCount(RatedCategory.FILMS, films),
+            onClick = { onCategoryClick(RatedCategory.FILMS) },
+        )
+        RatedCategoryRow(
+            category = RatedCategory.SERIES,
+            icon = Icons.Filled.Tv,
+            countLabel = ratedCategoryCount(RatedCategory.SERIES, series),
+            onClick = { onCategoryClick(RatedCategory.SERIES) },
+        )
+        RatedCategoryRow(
+            category = RatedCategory.EPISODES,
+            icon = Icons.Filled.PlayCircle,
+            countLabel = ratedCategoryCount(RatedCategory.EPISODES, episodes),
+            onClick = { onCategoryClick(RatedCategory.EPISODES) },
+        )
+    }
+}
+
+/** One category row: its name, how many ratings it holds, and the way in. */
+@Composable
+private fun RatedCategoryRow(
+    category: RatedCategory,
+    icon: ImageVector,
+    countLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val title = stringResource(category.labelRes)
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = "$title، $countLabel" },
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = LibrarySpacing.Section,
+                vertical = LibrarySpacing.Item,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = countLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/** The name of a category; the same string labels the hub row and the category top bar. */
+internal val RatedCategory.labelRes: Int
+    get() = when (this) {
+        RatedCategory.FILMS -> R.string.library_rated_films
+        RatedCategory.SERIES -> R.string.library_rated_series
+        RatedCategory.EPISODES -> R.string.library_rated_episodes
+    }
+
+/** The top-bar title of a category screen («تقييمات الأفلام» …). */
+internal val RatedCategory.titleRes: Int
+    get() = when (this) {
+        RatedCategory.FILMS -> R.string.library_rated_films_title
+        RatedCategory.SERIES -> R.string.library_rated_series_title
+        RatedCategory.EPISODES -> R.string.library_rated_episodes_title
+    }
+
+/** The count line of one category, with the noun that matches its kind. */
+@Composable
+internal fun ratedCategoryCount(category: RatedCategory, count: Int): String = when (category) {
+    RatedCategory.FILMS ->
+        pluralStringResource(R.plurals.library_rated_films_count, count, count)
+
+    RatedCategory.SERIES ->
+        pluralStringResource(R.plurals.library_rated_series_count, count, count)
+
+    RatedCategory.EPISODES -> ratedEpisodesCount(count)
+}

@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.navigation
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,15 +15,21 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.EntryProviderScope
@@ -44,6 +51,7 @@ import com.alfifi.tvtracker.feature.browse.ui.person.PersonRoute
 import com.alfifi.tvtracker.feature.details.ui.DetailsRoute
 import com.alfifi.tvtracker.feature.explore.ui.ExploreRoute
 import com.alfifi.tvtracker.feature.library.PinnedListKind
+import com.alfifi.tvtracker.feature.library.RatedCategory
 import com.alfifi.tvtracker.feature.library.ui.AddToListSheet
 import com.alfifi.tvtracker.feature.library.ui.CustomListDetailRoute
 import com.alfifi.tvtracker.feature.library.ui.LibraryRoute
@@ -63,10 +71,11 @@ import com.alfifi.tvtracker.onboarding.OnboardingRoute
 import com.alfifi.tvtracker.onboarding.OnboardingViewModel
 import com.alfifi.tvtracker.feature.profile.R as ProfileR
 
+@Suppress("LongMethod") // the shell wires four tab stacks, the bar and the overlays in one place.
 @Composable
 fun AppNavigation(
     modifier: Modifier = Modifier,
-    deepLinkUri: String? = null,
+    deepLinkRequest: DeepLinkRequest? = null,
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
@@ -75,10 +84,32 @@ fun AppNavigation(
         Box(modifier = modifier.fillMaxSize())
         return
     }
-    val backStack = rememberNavBackStack(*startKeys(deepLinkUri, onboardingCompleted == true))
+    // One back stack per tab, all remembered: a tab keeps its pushed screens, its scroll positions
+    // and its ViewModels while another tab is on screen. The home stack is the only one that can
+    // start on a deep link; the other tabs start on their root.
+    val homeStack = rememberNavBackStack(
+        *startKeys(deepLinkRequest?.uri, onboardingCompleted == true),
+    )
+    val libraryStack = rememberNavBackStack(Library)
+    val notificationsStack = rememberNavBackStack(Notifications)
+    val profileStack = rememberNavBackStack(Profile)
+    val stacks = remember(homeStack, libraryStack, notificationsStack, profileStack) {
+        listOf(homeStack, libraryStack, notificationsStack, profileStack)
+    }
+    // Each tab owns its entry state and ViewModels: switching tabs disposes the other display but
+    // these decorators stay, so scroll positions, dialogs and ViewModels come back unchanged.
+    val homeDecorators = rememberTabEntryDecorators()
+    val libraryDecorators = rememberTabEntryDecorators()
+    val notificationsDecorators = rememberTabEntryDecorators()
+    val profileDecorators = rememberTabEntryDecorators()
+    val tabDecorators = remember(homeDecorators, libraryDecorators, notificationsDecorators, profileDecorators) {
+        listOf(homeDecorators, libraryDecorators, notificationsDecorators, profileDecorators)
+    }
+    var activeTab by rememberSaveable { mutableIntStateOf(TAB_HOME) }
+    val activeStack = stacks[activeTab]
+
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val currentKey = backStack.lastOrNull()
     var addToListTarget by remember { mutableStateOf<MediaSummary?>(null) }
 
     val openUrl: (String) -> Unit = remember(context) {
@@ -92,38 +123,70 @@ fun AppNavigation(
     val onAddToList: (MediaSummary) -> Unit = remember {
         { media: MediaSummary -> addToListTarget = media }
     }
-    val actions = rememberNavActions(backStack)
-    val provider = remember(actions, openUrl, onAddToList) {
-        tvEntryProvider(actions = actions, openUrl = openUrl, onAddToList = onAddToList)
+    val unreadNotifications = rememberUnreadNotificationCount(deepLinkRequest)
+    val openLibraryTab: () -> Unit = remember { { activeTab = TAB_LIBRARY } }
+
+    // A link that arrives while the app is alive (singleTop + onNewIntent) pushes its destination
+    // onto the tab the user is in. The token makes the same link work a second time.
+    var handledToken by rememberSaveable { mutableLongStateOf(deepLinkRequest?.token ?: 0L) }
+    LaunchedEffect(deepLinkRequest?.token) {
+        val request = deepLinkRequest ?: return@LaunchedEffect
+        if (request.token <= handledToken) return@LaunchedEffect
+        handledToken = request.token
+        val target = deepLinkTarget(request.uri) ?: return@LaunchedEffect
+        val stack = stacks[activeTab]
+        if (stack.lastOrNull() != target) stack.add(target)
     }
-    val unreadNotifications = rememberUnreadNotificationCount(deepLinkUri)
+
+    // Back on a tab root returns to Explore; back on the Explore root leaves the app.
+    BackHandler(enabled = activeStack.size <= 1 && activeTab != TAB_HOME) {
+        activeTab = TAB_HOME
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                val isTopLevel = currentKey is Home || currentKey is Library ||
-                    currentKey is Notifications || currentKey is Profile
-                if (isTopLevel) {
+                // The bar belongs to a tab root. A pushed screen (a list, details, the account…)
+                // owns the whole height and, where it is not a root by nature, draws a back arrow.
+                if (activeStack.size <= 1) {
                     TvBottomBar(
-                        current = currentKey,
+                        current = tabKey(activeTab),
                         unreadCount = unreadNotifications,
-                        onSelect = { backStack.switchToRoot(it) },
+                        onSelect = { key ->
+                            val index = tabIndexOf(key) ?: return@TvBottomBar
+                            if (index == activeTab) {
+                                // Re-selecting the current tab walks back to its root.
+                                while (activeStack.size > 1) activeStack.removeLastOrNull()
+                            } else {
+                                activeTab = index
+                            }
+                        },
                     )
                 }
             },
         ) { padding ->
-            TvNavGraph(
-                backStack = backStack,
-                onBack = actions.onBack,
+            // `padding` already reserves the status bar, so the insets it covers are consumed
+            // here: otherwise every screen's own TopAppBar adds the status-bar inset a second
+            // time and wastes ~68dp of height above its title.
+            val contentModifier = Modifier
+                .padding(padding)
+                .consumeWindowInsets(padding)
+            val actions = rememberNavActions(activeStack, openLibraryTab)
+            val provider = remember(actions, openUrl, onAddToList) {
+                tvEntryProvider(
+                    actions = actions,
+                    openUrl = openUrl,
+                    onAddToList = onAddToList,
+                )
+            }
+            TabDisplay(
+                stack = activeStack,
+                actions = actions,
                 provider = provider,
-                // `padding` already reserves the status bar, so the insets it covers are consumed
-                // here: otherwise every screen's own TopAppBar adds the status-bar inset a second
-                // time and wastes ~68dp of height above its title.
-                modifier = Modifier
-                    .padding(padding)
-                    .consumeWindowInsets(padding),
+                decorators = tabDecorators[activeTab],
+                modifier = contentModifier,
             )
         }
 
@@ -134,6 +197,70 @@ fun AppNavigation(
 
         BadgeUnlockNotifier(hostState = snackbarHostState)
     }
+}
+
+/** Draws one tab's stack with the tab's own saveable state and ViewModel stores. */
+@Composable
+private fun TabDisplay(
+    stack: NavBackStack<NavKey>,
+    actions: NavActions,
+    provider: (NavKey) -> NavEntry<NavKey>,
+    decorators: List<NavEntryDecorator<NavKey>>,
+    modifier: Modifier = Modifier,
+) {
+    NavDisplay(
+        backStack = stack,
+        entryDecorators = decorators,
+        entryProvider = provider,
+        onBack = actions.onBack,
+        transitionSpec = {
+            fadeIn(tween(PAGE_FADE_MILLIS)) togetherWith fadeOut(tween(PAGE_FADE_MILLIS))
+        },
+        modifier = modifier,
+    )
+}
+
+/**
+ * The saveable-state and ViewModel decorators of one tab.
+ *
+ * They are created here, above the display, so they survive a tab switch: the display unmounts,
+ * the decorators keep every entry's saved UI state and ViewModel store. A real pop inside the tab
+ * still clears that entry, because the decorator watches the tab's own back stack.
+ */
+@Composable
+private fun rememberTabEntryDecorators(): List<NavEntryDecorator<NavKey>> {
+    val owner = remember { TabViewModelStoreOwner() }
+    DisposableEffect(owner) {
+        onDispose { owner.viewModelStore.clear() }
+    }
+    return listOf(
+        rememberSaveableStateHolderNavEntryDecorator(),
+        rememberViewModelStoreNavEntryDecorator(viewModelStoreOwner = owner),
+    )
+}
+
+/** A ViewModel store that belongs to one tab instead of the activity. */
+private class TabViewModelStoreOwner : ViewModelStoreOwner {
+    override val viewModelStore = ViewModelStore()
+}
+
+/** The four bottom-bar roots, indexed in bar order (right to left in RTL). */
+internal const val TAB_HOME = 0
+internal const val TAB_LIBRARY = 1
+
+internal fun tabKey(index: Int): NavKey = when (index) {
+    1 -> Library
+    2 -> Notifications
+    3 -> Profile
+    else -> Home
+}
+
+internal fun tabIndexOf(key: NavKey): Int? = when (key) {
+    Home -> 0
+    Library -> 1
+    Notifications -> 2
+    Profile -> 3
+    else -> null
 }
 
 /** Announces freshly earned badges; the watcher persists them before emitting. */
@@ -168,13 +295,19 @@ private class NavActions(
     val openNotifications: () -> Unit,
     val openLibrary: (ProfileLibrarySection) -> Unit,
     val openPinnedList: (PinnedListKind) -> Unit,
+    val openRatedCategory: (RatedCategory) -> Unit,
     val openWatchLog: () -> Unit,
     val openGrid: (ExploreSectionType?, MediaKind, Boolean) -> Unit,
+    val openLibraryTab: () -> Unit,
     val onBack: () -> Unit,
+    val canGoBack: () -> Boolean,
 )
 
 @Composable
-private fun rememberNavActions(backStack: NavBackStack<NavKey>): NavActions = remember(backStack) {
+private fun rememberNavActions(
+    backStack: NavBackStack<NavKey>,
+    onOpenLibraryTab: () -> Unit,
+): NavActions = remember(backStack, onOpenLibraryTab) {
     NavActions(
         openMedia = { media -> backStack.add(Details(mediaType = media.mediaType, mediaId = media.mediaId)) },
         openDetails = { mediaType, mediaId -> backStack.add(Details(mediaType = mediaType, mediaId = mediaId)) },
@@ -191,42 +324,21 @@ private fun rememberNavActions(backStack: NavBackStack<NavKey>): NavActions = re
             backStack.remove(Onboarding)
             backStack.add(CloudAccount)
         },
-        openNotifications = { backStack.switchToRoot(Notifications) },
-        openLibrary = { section -> backStack.add(PinnedList(section.toPinnedList().key)) },
+        openNotifications = { backStack.add(Notifications) },
+        openLibrary = { section -> backStack.add(section.toPinnedListKey()) },
         openPinnedList = { kind -> backStack.add(PinnedList(kind.key)) },
+        openRatedCategory = { category ->
+            backStack.add(PinnedList(PinnedListKind.RATED.key, category.key))
+        },
         openWatchLog = { backStack.add(WatchLog) },
         openGrid = { section, kind, openSearch ->
             backStack.add(BrowseGrid(section = section, kind = kind, openSearch = openSearch))
         },
         onBack = { backStack.removeLastOrNull() },
+        canGoBack = { backStack.size > 1 },
+        openLibraryTab = onOpenLibraryTab,
     )
 }
-
-/** The navigation graph itself, kept separate so the app shell stays readable. */
-@Composable
-private fun TvNavGraph(
-    backStack: List<NavKey>,
-    onBack: () -> Unit,
-    provider: (NavKey) -> NavEntry<NavKey>,
-    modifier: Modifier = Modifier,
-) {
-    NavDisplay(
-        backStack = backStack,
-        entryDecorators = navEntryDecorators(),
-        entryProvider = provider,
-        onBack = onBack,
-        transitionSpec = {
-            fadeIn(tween(PAGE_FADE_MILLIS)) togetherWith fadeOut(tween(PAGE_FADE_MILLIS))
-        },
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun navEntryDecorators(): List<NavEntryDecorator<NavKey>> = listOf(
-    rememberSaveableStateHolderNavEntryDecorator(),
-    rememberViewModelStoreNavEntryDecorator(),
-)
 
 private fun tvEntryProvider(
     actions: NavActions,
@@ -266,13 +378,19 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
             onMediaClick = actions.openMedia,
             onBadges = actions.openBadges,
             onOpenLibrary = actions.openLibrary,
+            onOpenLibraryRoot = actions.openLibraryTab,
             onOpenWatchLog = actions.openWatchLog,
             onOpenCloud = actions.openCloud,
             onOpenSettings = actions.openSettings,
         )
     }
     entry<Notifications> {
-        NotificationsRoute(onMediaClick = actions.openDetails)
+        NotificationsRoute(
+            onMediaClick = actions.openDetails,
+            // The same screen is both a tab root and a pushed destination (from Settings): it
+            // only owns a back arrow when something is underneath it.
+            onBack = if (actions.canGoBack()) actions.onBack else null,
+        )
     }
 }
 
@@ -345,11 +463,19 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
 /** The pinned lists and the watch log: the two destinations that moved out of the library tabs. */
 private fun EntryProviderScope<NavKey>.pinnedEntries(actions: NavActions) {
     entry<PinnedList> { key ->
-        PinnedListDetailRoute(
-            kind = PinnedListKind.fromKey(key.kind) ?: PinnedListKind.WATCHLIST,
-            onBack = actions.onBack,
-            onMediaClick = actions.openMedia,
-        )
+        val kind = PinnedListKind.fromKey(key.kind)
+        if (kind == null) {
+            // A restored or legacy key must never render a different list silently.
+            LaunchedEffect(key) { actions.onBack() }
+        } else {
+            PinnedListDetailRoute(
+                kind = kind,
+                onBack = actions.onBack,
+                onMediaClick = actions.openMedia,
+                onOpenRatedCategory = actions.openRatedCategory,
+                category = key.category?.let(RatedCategory::fromKey),
+            )
+        }
     }
     entry<WatchLog> {
         WatchLogRoute(
@@ -392,18 +518,28 @@ private fun EntryProviderScope<NavKey>.editorEntries(actions: NavActions) {
     }
 }
 
-/** Pops every pushed destination, then switches the root to [key] when it is not already there. */
-private fun MutableList<NavKey>.switchToRoot(key: NavKey) {
-    if (lastOrNull() == key) return
-    while (size > 1) removeLastOrNull()
-    if (lastOrNull() != key) add(key)
-}
-
 private fun ProfileLibrarySection.toPinnedList(): PinnedListKind = when (this) {
     ProfileLibrarySection.WATCHLIST -> PinnedListKind.WATCHLIST
     ProfileLibrarySection.WATCHED -> PinnedListKind.WATCHED
-    ProfileLibrarySection.RATED -> PinnedListKind.RATED
+    ProfileLibrarySection.RATED,
+    ProfileLibrarySection.RATED_FILMS,
+    ProfileLibrarySection.RATED_SERIES,
+    ProfileLibrarySection.RATED_EPISODES,
+    -> PinnedListKind.RATED
+
+    ProfileLibrarySection.LIKED -> PinnedListKind.LIKED
 }
+
+/** The profile rail's destination, including which category of «تقييماتي» it opens. */
+private fun ProfileLibrarySection.toPinnedListKey(): PinnedList = PinnedList(
+    kind = toPinnedList().key,
+    category = when (this) {
+        ProfileLibrarySection.RATED_FILMS -> RatedCategory.FILMS.key
+        ProfileLibrarySection.RATED_SERIES -> RatedCategory.SERIES.key
+        ProfileLibrarySection.RATED_EPISODES -> RatedCategory.EPISODES.key
+        else -> null
+    },
+)
 
 /**
  * The initial back stack: a deep-link target sits on top of [Home] and skips the tour, otherwise

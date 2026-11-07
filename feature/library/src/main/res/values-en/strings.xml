@@ -4,6 +4,7 @@
     <string name="library_tab_watchlist">Watchlist</string>
     <string name="library_tab_watched">Watched</string>
     <string name="library_tab_rated">My ratings</string>
+    <string name="library_tab_liked">Favorites</string>
     <string name="library_tab_count_desc">%1$s, %2$d</string>
 
     <string name="library_library_options">Library options</string>
@@ -38,6 +39,37 @@
     <string name="library_empty_watched_desc">Mark the titles you have watched to see them here.</string>
     <string name="library_empty_rated_title">No ratings yet</string>
     <string name="library_empty_rated_desc">Rate titles with stars to see them here.</string>
+    <string name="library_rated_films">Movies</string>
+    <string name="library_rated_series">Series</string>
+    <string name="library_rated_episodes">Episodes</string>
+    <string name="library_rated_films_title">Movie ratings</string>
+    <string name="library_rated_series_title">Series ratings</string>
+    <string name="library_rated_episodes_title">Episode ratings</string>
+    <string name="library_rated_hub_hint">Pick a category to see its ratings.</string>
+    <string name="library_rated_hub_empty">No ratings yet. Rate a movie, a series or an episode to see them here.</string>
+    <plurals name="library_rated_films_count">
+        <item quantity="one">%1$d rated movie</item>
+        <item quantity="other">%1$d rated movies</item>
+    </plurals>
+    <plurals name="library_rated_series_count">
+        <item quantity="one">%1$d rated series</item>
+        <item quantity="other">%1$d rated series</item>
+    </plurals>
+    <string name="library_empty_rated_episodes_title">No episode ratings yet</string>
+    <string name="library_empty_rated_episodes_desc">Open a series and rate its episodes to see them here.</string>
+    <string name="library_rated_episode_show_fallback">Series</string>
+    <string name="library_rated_episode_rating_desc">Your episode rating: %1$s out of 10</string>
+    <string name="library_rated_episode_menu">Options for S%2$d·E%3$d of “%1$s”</string>
+    <string name="library_rated_episode_remove">Remove rating</string>
+    <string name="library_rated_episode_remove_title">Remove rating?</string>
+    <string name="library_rated_episode_remove_desc">Your rating will be removed; the episode and its review stay.</string>
+    <string name="library_rated_episode_removed">Episode rating removed</string>
+    <plurals name="library_rated_episodes_count">
+        <item quantity="one">%1$d rated episode</item>
+        <item quantity="other">%1$d rated episodes</item>
+    </plurals>
+    <string name="library_empty_liked_title">No favorites yet</string>
+    <string name="library_empty_liked_desc">Like titles from the details screen to see them here.</string>
     <string name="library_empty_filtered_title">No matches for this filter</string>
     <string name="library_empty_filtered_desc">Change the kind or go back to “All” to see what you have.</string>
     <string name="library_empty_filtered_action">Show all</string>
@@ -49,7 +81,7 @@
     <string name="library_continue_dismissed">Removed from continue watching</string>
     <string name="library_continue_undo">Undo</string>
     <string name="library_continue_untitled">Series</string>
-    <string name="library_continue_last">Last: S%1$d E%2$d</string>
+    <string name="library_continue_last">Season %1$d · Episode %2$d</string>
     <plurals name="library_continue_episodes">
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>
@@ -82,6 +114,7 @@
     <string name="library_folder_summary">%1$s · %2$s</string>
 
     <string name="library_new_list">New list</string>
+    <string name="library_list_title_fallback">List</string>
     <string name="library_list_rename">Edit list</string>
     <string name="library_list_delete">Delete</string>
     <string name="library_list_delete_title">Delete this list?</string>
@@ -129,7 +162,7 @@
     <string name="library_import_step_of">Step %1$d of %2$d</string>
     <string name="library_import_summary">%1$d lists · %2$d folders · %3$d items</string>
     <string name="library_import_ratings">%1$d ratings · %2$d items with posters</string>
-    <string name="library_import_titles">Your personal library: titles %1$d · favorites %2$d · followed %3$d</string>
+    <string name="library_import_titles">Your library — Titles: %1$d · Followed people: %2$d · Followed titles: %3$d</string>
     <string name="library_import_already">%1$d lists were imported before — their contents will be updated, not duplicated</string>
     <string name="library_import_names">Lists: %1$s</string>
     <string name="library_import_mode_skip">Skip existing</string>
@@ -140,13 +173,14 @@
     <string name="library_import_report">%1$d new lists · %2$d merged · %3$d items · %4$d ratings · %5$d posters</string>
     <string name="library_import_report_titles">Personal library: %1$d titles (%2$d fully loaded)</string>
     <string name="library_import_report_unresolved">%1$d titles have no metadata yet — they fill in when their page is opened</string>
-    <string name="library_import_report_extras">Favorites: %1$d · subscriptions: %2$d</string>
+    <string name="library_import_report_extras">Followed people: %1$d · Followed titles: %2$d</string>
     <string name="library_import_pending">%1$d items are still loading their details</string>
     <string name="library_import_images_failed">%1$d posters could not be downloaded and stay as links</string>
     <string name="library_import_warnings">Notes while reading: %1$d</string>
     <string name="library_import_warnings_show">Show notes</string>
     <string name="library_import_warnings_hide">Hide notes</string>
     <string name="library_import_invalid">This is not a valid backup.</string>
+    <string name="library_shared_list_invalid">This link does not contain a valid list.</string>
     <string name="library_import_read_error">The file could not be read.</string>
     <string name="library_import_file_too_large">The file is larger than the 32 MB limit and was not read in full.</string>
     <string name="library_import_busy_check">Checking the backup…</string>
@@ -156,17 +190,7 @@
 
     <string name="library_enrich_pending">Loading details for %1$d items…</string>
     <string name="library_enrich_more">Continue</string>
-    <string name="library_rating_liked">Favorites</string>
-    <string name="library_rating_like_toggle">Add to or remove from favorites</string>
-    <string name="library_rating_review_hint">Your review (optional)</string>
-    <string name="library_rating_review_counter">%1$d/%2$d</string>
-    <string name="library_rating_value">%1$s of %2$s</string>
     <string name="library_rating_value_desc">Your rating: %1$s of %2$s</string>
-    <string name="library_rating_increase">Increase by half a point</string>
-    <string name="library_rating_decrease">Decrease by half a point</string>
-    <string name="library_rating_clear_confirm_title">Remove the rating?</string>
-    <string name="library_rating_clear_confirm_text">The rating and review are removed; the item stays in favorites.</string>
-    <string name="library_rating_clear_action">Remove rating</string>
     <string name="library_remove_item">Remove from list</string>
     <string name="library_drag_handle">Reorder</string>
     <string name="library_move_up">Move up</string>
@@ -174,9 +198,8 @@
     <string name="library_item_more_named">Options for %1$s</string>
     <string name="library_item_like">Add to favorites</string>
     <string name="library_item_unlike">Remove from favorites</string>
-    <string name="library_item_rate">My rating</string>
+    <string name="library_item_rate">Rate</string>
     <string name="library_item_rate_edit">Change rating (%1$s)</string>
-    <string name="library_rating_save">Save</string>
     <string name="library_add_items_title">Add items</string>
     <string name="library_add_items_desc">Add movies, series or people to this list.</string>
     <string name="library_add_items_search">Search for a movie, series or person</string>
@@ -265,7 +288,7 @@
     <string name="library_add_items_episodes_desc">Pick a series, then add a whole season or single episodes.</string>
     <string name="library_season_default">Season %1$d</string>
     <string name="library_episode_default">Episode %1$d</string>
-    <string name="library_episode_short">E%1$d</string>
+    <string name="library_episode_short">Episode %1$d</string>
     <string name="library_episodes_search_show">Search for a series</string>
     <string name="library_episodes_shows_title">Series in this list</string>
     <string name="library_episodes_search_results">Search results</string>
@@ -440,6 +463,7 @@
     <string name="library_pinned_remove_title">Remove “%1$s” from the list?</string>
     <string name="library_pinned_remove_watchlist">The title stays in your library but leaves the watchlist.</string>
     <string name="library_pinned_remove_watched">The title will no longer be marked watched and leaves the watch history too.</string>
-    <string name="library_pinned_remove_rated">Your rating of this title is deleted; your note stays.</string>
+    <string name="library_pinned_remove_rated">Your rating of this title is deleted; your review stays.</string>
+    <string name="library_pinned_remove_liked">The title stays in your library but leaves your favorites.</string>
     <string name="library_pinned_removed">Removed “%1$s”</string>
 </resources>

@@ -64,6 +64,13 @@ interface DetailCacheDao {
     @Query("SELECT * FROM detail_cache WHERE cacheKey LIKE 'details|%'")
     suspend fun allDetails(): List<DetailCacheEntity>
 
+    /**
+     * Season payloads only. Their episodes carry the real runtime, which the profile needs to count
+     * watched episodes when the series row has none (web import, bulk completion).
+     */
+    @Query("SELECT * FROM detail_cache WHERE cacheKey LIKE 'season|%'")
+    suspend fun allSeasons(): List<DetailCacheEntity>
+
     @Query("DELETE FROM detail_cache WHERE cacheKey = :cacheKey")
     suspend fun delete(cacheKey: String)
 

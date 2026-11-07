@@ -9,8 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -129,15 +133,15 @@ private fun KindsSection(
         HorizontalDivider()
         TextButton(onClick = { expanded = !expanded }) {
             Text(
-                text = if (expanded) {
-                    stringResource(R.string.notifications_settings_kinds_hide)
-                } else {
-                    stringResource(
-                        R.string.notifications_settings_kinds_show,
-                        enabledCount,
-                        SETTINGS_KINDS.size,
-                    )
-                },
+                text = stringResource(
+                    R.string.notifications_settings_kinds_show,
+                    enabledCount,
+                    SETTINGS_KINDS.size,
+                ),
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null,
             )
         }
         if (expanded) {

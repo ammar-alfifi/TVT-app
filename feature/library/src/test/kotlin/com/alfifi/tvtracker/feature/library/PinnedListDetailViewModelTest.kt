@@ -145,6 +145,115 @@ class PinnedListDetailViewModelTest {
         }
 
     @Test
+    fun `opening the episodes category streams scored episodes`() = runTest(testDispatcher) {
+        val newer = ratedEpisode(season = 1, episode = 1, rating = 9.0, ratedAt = 300L)
+        val older = ratedEpisode(season = 1, episode = 2, rating = 6.0, ratedAt = 100L)
+        library.ratedEpisodes.value = listOf(older, newer)
+        val viewModel = viewModel()
+
+        viewModel.bind(PinnedListKind.RATED, RatedCategory.EPISODES)
+
+        val state = viewModel.uiState.value
+        assertThat(state.ratedCategory).isEqualTo(RatedCategory.EPISODES)
+        assertThat(state.isRated).isTrue()
+        assertThat(state.episodesLoading).isFalse()
+        assertThat(state.visibleEpisodes.map { it.rating }).containsExactly(9.0, 6.0).inOrder()
+    }
+
+    @Test
+    fun `episode ratings sort by score as well as by recency`() = runTest(testDispatcher) {
+        library.ratedEpisodes.value = listOf(
+            ratedEpisode(season = 1, episode = 1, rating = 4.0, ratedAt = 300L),
+            ratedEpisode(season = 1, episode = 2, rating = 9.0, ratedAt = 100L),
+        )
+        val viewModel = viewModel()
+        viewModel.bind(PinnedListKind.RATED, RatedCategory.EPISODES)
+
+        viewModel.onSort(PinnedSort.HIGHEST)
+
+        assertThat(viewModel.uiState.value.visibleEpisodes.map { it.rating })
+            .containsExactly(9.0, 4.0).inOrder()
+    }
+
+    @Test
+    fun `saving an episode sheet writes the episode record`() = runTest(testDispatcher) {
+        val episode = ratedEpisode(season = 2, episode = 5, rating = 7.0)
+        library.ratedEpisodes.value = listOf(episode)
+        val viewModel = viewModel()
+        viewModel.bind(PinnedListKind.RATED, RatedCategory.EPISODES)
+
+        viewModel.onEpisodeRatingOpen(episode)
+        viewModel.onSaveEpisodePersonal(rating = 9.5, isLiked = true, review = "great")
+
+        val write = details.episodeFeedback.single()
+        assertThat(write.showId).isEqualTo(episode.showId)
+        assertThat(write.season).isEqualTo(2)
+        assertThat(write.episode).isEqualTo(5)
+        assertThat(write.rating).isEqualTo(9.5)
+        assertThat(write.isLiked).isTrue()
+        assertThat(write.review).isEqualTo("great")
+        assertThat(viewModel.uiState.value.ratingTargetEpisode).isNull()
+    }
+
+    @Test
+    fun `clearing an episode rating keeps its like and review`() = runTest(testDispatcher) {
+        val episode = ratedEpisode(rating = 7.0, isLiked = true, review = "kept")
+        library.ratedEpisodes.value = listOf(episode)
+        val viewModel = viewModel()
+        viewModel.bind(PinnedListKind.RATED, RatedCategory.EPISODES)
+
+        viewModel.onEpisodeRemoveRequest(episode)
+        viewModel.onEpisodeRemoveConfirm()
+
+        val write = details.episodeFeedback.single()
+        assertThat(write.rating).isNull()
+        assertThat(write.isLiked).isTrue()
+        assertThat(write.review).isEqualTo("kept")
+        assertThat(viewModel.uiState.value.feedback).isEqualTo(PinnedListFeedback.EpisodeRemoved)
+    }
+
+    @Test
+    fun `the ratings hub counts each category separately`() = runTest(testDispatcher) {
+        library.rated.value = listOf(
+            libraryEntry(mediaId = 1, mediaType = "movie", userRating = 8.0),
+            libraryEntry(mediaId = 2, mediaType = "tv", userRating = 7.0),
+            libraryEntry(mediaId = 3, mediaType = "movie", userRating = 9.0),
+        )
+        library.ratedEpisodes.value = listOf(
+            ratedEpisode(season = 1, episode = 1),
+            ratedEpisode(season = 1, episode = 2),
+        )
+        val viewModel = viewModel()
+
+        viewModel.bind(PinnedListKind.RATED)
+
+        val state = viewModel.uiState.value
+        assertThat(state.isRatedHub).isTrue()
+        assertThat(state.ratedFilmCount).isEqualTo(2)
+        assertThat(state.ratedSeriesCount).isEqualTo(1)
+        assertThat(state.ratedEpisodeCount).isEqualTo(2)
+        assertThat(state.ratedTotal).isEqualTo(5)
+    }
+
+    @Test
+    fun `a rated category only holds its own media kind`() = runTest(testDispatcher) {
+        library.rated.value = listOf(
+            libraryEntry(mediaId = 1, mediaType = "movie", userRating = 8.0),
+            libraryEntry(mediaId = 2, mediaType = "tv", userRating = 7.0),
+        )
+        val viewModel = viewModel()
+
+        viewModel.bind(PinnedListKind.RATED, RatedCategory.FILMS)
+
+        assertThat(viewModel.uiState.value.isRatedHub).isFalse()
+        assertThat(viewModel.uiState.value.visible.map { it.mediaId }).containsExactly(1L)
+
+        viewModel.bind(PinnedListKind.RATED, RatedCategory.SERIES)
+
+        assertThat(viewModel.uiState.value.visible.map { it.mediaId }).containsExactly(2L)
+    }
+
+    @Test
     fun `the rich rows carry the global personal state`() = runTest(testDispatcher) {
         val entry = libraryEntry(
             mediaId = 8,

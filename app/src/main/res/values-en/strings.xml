@@ -16,5 +16,5 @@
     <string name="onboarding_slide2_title">My library and watch log</string>
     <string name="onboarding_slide2_body">Keep up with what you are watching, and revisit your ratings in the watch log.</string>
     <string name="onboarding_slide3_title">Start your way</string>
-    <string name="onboarding_slide3_body">Explore without an account, or restore a backup.</string>
+    <string name="onboarding_slide3_body">Explore without an account, or restore your backup from your account.</string>
 </resources>

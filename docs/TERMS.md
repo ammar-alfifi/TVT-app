@@ -180,7 +180,6 @@
 |---|---|---|
 | `details_watchlist_add` / `_remove` | الاثنتان | «قائمة المشاهدة» |
 | `details_watched_add` / `_remove` | الاثنتان | «المشاهدة» |
-| `details_like_add` / `_remove` | الاثنتان | «المفضلة» |
 | `details_notify_add` / `_remove` | الاثنتان | «الإشعارات» |
 | `person_follow_add` / `_remove` | الاثنتان | «متابعة» |
 

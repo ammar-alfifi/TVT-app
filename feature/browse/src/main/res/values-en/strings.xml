@@ -3,7 +3,7 @@
     <string name="browse_title">Explore</string>
     <string name="browse_search">Search</string>
     <string name="browse_filters">Filter</string>
-    <string name="browse_no_filters">No filter</string>
+    <string name="browse_no_filters">All</string>
     <string name="browse_retry">Retry</string>
     <string name="browse_back">Back</string>
 
@@ -11,9 +11,9 @@
     <string name="browse_tab_series">Series</string>
     <string name="browse_tab_trending">Trending</string>
 
-    <string name="browse_summary_genres">%1$d genres</string>
+    <string name="browse_summary_genres">Genres: %1$d</string>
     <string name="browse_summary_year">Year %1$d</string>
-    <string name="browse_summary_providers">%1$d providers</string>
+    <string name="browse_summary_providers">Streaming providers: %1$d</string>
     <string name="browse_summary_votes">+%1$d votes</string>
 
     <string name="browse_empty_title">No results</string>
@@ -50,8 +50,20 @@
     <string name="person_back">Back</string>
     <string name="person_error">Could not load this person.</string>
     <string name="person_known_for">Known for</string>
+    <string name="person_title">Person</string>
     <string name="person_birthday">Born: %1$s</string>
     <string name="person_place_of_birth">Place of birth: %1$s</string>
     <string name="person_follow_add">Follow</string>
     <string name="person_follow_remove">Follow</string>
+    <string name="person_bio_more">Show more</string>
+    <string name="person_bio_less">Show less</string>
+    <string name="person_department_acting">Acting</string>
+    <string name="person_department_directing">Directing</string>
+    <string name="person_department_writing">Writing</string>
+    <string name="person_department_production">Production</string>
+    <string name="person_department_sound">Sound</string>
+    <string name="person_department_camera">Camera</string>
+    <string name="person_department_editing">Editing</string>
+    <string name="person_department_art">Art</string>
+    <string name="person_department_visual_effects">Visual effects</string>
 </resources>

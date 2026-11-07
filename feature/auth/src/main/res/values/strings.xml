@@ -18,6 +18,9 @@
     <string name="cloud_last_backup">آخر نسخة: %1$s</string>
     <string name="cloud_never_backed_up">لم تُحفظ نسخة بعد</string>
     <string name="cloud_backup_done">تم الحفظ.</string>
+    <string name="cloud_back">رجوع</string>
+    <string name="cloud_password_show">إظهار كلمة المرور</string>
+    <string name="cloud_password_hide">إخفاء كلمة المرور</string>
     <string name="cloud_restore_done">تمت الاستعادة: القوائم %1$d، العناصر %2$d.</string>
     <string name="cloud_register_done">أُنشئ الحساب وحُفظت أول نسخة.</string>
     <string name="cloud_sign_in_done">تم الدخول واستُعيدت بياناتك.</string>

@@ -91,7 +91,7 @@ internal fun SharedProfileContent(
 private fun SharedProfileBody(share: ProfileShare, modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxSize()) {
         SharedHero(share = share)
-        SharedStatsRow(stats = share.stats)
+        SharedStatsRow(stats = share.stats.copy(badges = share.badgeIds.size))
         Text(
             text = stringResource(R.string.shared_badges_title),
             style = MaterialTheme.typography.titleMedium,

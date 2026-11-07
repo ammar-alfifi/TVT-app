@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.RatingValue
-import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
@@ -79,7 +78,7 @@ internal fun ShareChartCard(
             stringResource(R.string.details_share_imdb_score, String.format(Locale.US, "%.1f", it.rating))
         },
         imdb?.votes?.let {
-            stringResource(R.string.details_share_chart_rated, DetailsInsights.formatCompactCount(it))
+            stringResource(R.string.details_share_chart_rated, compactCount(it))
         },
     ).joinToString(META_SEPARATOR)
 

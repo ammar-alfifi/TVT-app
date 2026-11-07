@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,11 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DoneAll
@@ -65,6 +67,7 @@ internal fun NotificationsContent(
     state: NotificationsUiState,
     snackbarHostState: SnackbarHostState,
     permissionGranted: Boolean,
+    onBack: (() -> Unit)?,
     onRequestPermission: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     onFilterSelect: (NotificationFilter) -> Unit,
@@ -92,6 +95,7 @@ internal fun NotificationsContent(
         topBar = {
             NotificationsTopBar(
                 state = state,
+                onBack = onBack,
                 onCheckNow = onCheckNow,
                 onClearUnread = onClearUnread,
                 onClearInbox = { confirmClear = true },
@@ -143,6 +147,7 @@ internal fun NotificationsContent(
     }
 }
 
+@Suppress("LongMethod") // one lazy list: banner, filters, rows and the settings card.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationsList(
@@ -187,7 +192,16 @@ private fun NotificationsList(
         item(key = KEY_FILTERS) {
             FilterRow(state = state, onFilterSelect = onFilterSelect)
         }
-        if (state.isEmpty) {
+        if (!state.loaded) {
+            item(key = KEY_LOADING) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+        } else if (state.isEmpty) {
             item(key = KEY_EMPTY) { EmptyState(filter = state.filter) }
         } else {
             NotificationDayGroup.entries.forEach { group ->
@@ -228,6 +242,7 @@ private fun NotificationsList(
 @Composable
 private fun NotificationsTopBar(
     state: NotificationsUiState,
+    onBack: (() -> Unit)?,
     onCheckNow: () -> Unit,
     onClearUnread: () -> Unit,
     onClearInbox: () -> Unit,
@@ -236,6 +251,16 @@ private fun NotificationsTopBar(
     TopAppBar(
         modifier = modifier,
         title = { Text(text = stringResource(R.string.notifications_title)) },
+        navigationIcon = {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.notifications_back),
+                    )
+                }
+            }
+        },
         actions = {
             if (state.checking) {
                 CircularProgressIndicator(
@@ -305,17 +330,19 @@ private fun PermissionBanner(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilterRow(
     state: NotificationsUiState,
     onFilterSelect: (NotificationFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyRow(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(NotificationFilter.entries, key = { filter -> filter.name }) { filter ->
+        NotificationFilter.entries.forEach { filter ->
             val unread = state.unreadOf(filter)
             FilterChip(
                 selected = state.filter == filter,
@@ -495,5 +522,6 @@ private fun NotificationBody(item: InboxNotification, now: Long, modifier: Modif
 private const val CHANNEL_SCRIM_ALPHA = 0.15f
 private const val KEY_PERMISSION = "permission"
 private const val KEY_FILTERS = "filters"
+private const val KEY_LOADING = "loading"
 private const val KEY_EMPTY = "empty"
 private const val KEY_SETTINGS = "settings"

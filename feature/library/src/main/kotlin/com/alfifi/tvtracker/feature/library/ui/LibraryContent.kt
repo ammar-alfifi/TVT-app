@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -236,7 +237,9 @@ private fun PinnedListsSection(
         PinnedListRow(
             kind = PinnedListKind.RATED,
             nameRes = R.string.library_tab_rated,
-            count = stats.rated,
+            // One place holds both halves, so the counter names both; the screen then splits
+            // them into «الأفلام والمسلسلات» and «الحلقات».
+            count = stats.rated + stats.ratedEpisodes,
             icon = Icons.Filled.Star,
             onOpen = onOpen,
         )
@@ -283,7 +286,6 @@ private fun PinnedListRow(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
             )
             Text(
                 text = count.toString(),
@@ -291,6 +293,7 @@ private fun PinnedListRow(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(modifier = Modifier.weight(1f))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,

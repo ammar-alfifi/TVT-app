@@ -1,4 +1,4 @@
-package com.alfifi.tvtracker.feature.details.ui
+package com.alfifi.tvtracker.core.ui.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,36 +35,39 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.RatingScale
-import com.alfifi.tvtracker.core.ui.component.RatingStars
-import com.alfifi.tvtracker.feature.details.R
+import com.alfifi.tvtracker.core.ui.R
 import java.util.Locale
 
 /**
- * The episode's personal record, built exactly like the list item sheet: a like toggle, one
- * 10-point scale drawn as five stars (each a full 48dp target), a short review and the two exits.
+ * The app's one personal-feedback sheet: a like toggle, one 10-point scale drawn as five stars,
+ * a short review and the two exits. A title, an episode and a list item all record the same
+ * three values, so they share this form instead of drifting apart.
  *
- * The sheet is a draft: nothing is written until «حفظ», so a changed mind costs nothing, and
- * «إزالة التقييم» asks before dropping the rating and review — the like survives both.
+ * The sheet is a draft: nothing is written until «حفظ», and «إزالة التقييم» asks before dropping
+ * the rating and review — the like survives both. The caller keeps only what is domain-specific:
+ * the header ([title]/[subtitle]), the identity used to reset the draft ([stateKey]) and the
+ * write itself ([onSave]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun EpisodeRatingSheet(
-    episode: EpisodeItem,
+@Suppress("LongParameterList") // one sheet: the draft, its identity, the header copy and the exits.
+fun RatingFeedbackSheet(
     initialRating: Double?,
     initialLiked: Boolean,
     initialReview: String?,
+    stateKey: Any,
     onDismiss: () -> Unit,
     onSave: (rating: Double?, isLiked: Boolean, review: String?) -> Unit,
     modifier: Modifier = Modifier,
+    title: String? = null,
+    subtitle: String? = null,
 ) {
+    // Partially expanded by default: this is a small edit, not a full-screen destination.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    var rating by remember(episode.episodeId) {
-        mutableFloatStateOf(initialRating?.toFloat() ?: 0f)
-    }
-    var liked by remember(episode.episodeId) { mutableStateOf(initialLiked) }
-    var review by remember(episode.episodeId) { mutableStateOf(initialReview.orEmpty()) }
+    var rating by remember(stateKey) { mutableFloatStateOf(initialRating?.toFloat() ?: 0f) }
+    var liked by remember(stateKey) { mutableStateOf(initialLiked) }
+    var review by remember(stateKey) { mutableStateOf(initialReview.orEmpty()) }
     var confirmClear by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
@@ -79,12 +82,12 @@ internal fun EpisodeRatingSheet(
                 .padding(bottom = SHEET_SIDE_PADDING),
             verticalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING),
         ) {
-            EpisodeSheetHeader(episode)
-            EpisodeLikeToggle(liked = liked, onToggle = { liked = !liked })
-            EpisodeStars(rating = rating, onRatingChange = { rating = it })
-            EpisodeRatingValue(rating)
-            EpisodeReviewField(review = review, onValueChange = { review = it })
-            EpisodeSheetActions(
+            SheetHeader(title = title, subtitle = subtitle)
+            LikeToggle(liked = liked, onToggle = { liked = !liked })
+            RatingControl(rating = rating, onRatingChange = { rating = it })
+            RatingValue(rating)
+            ReviewField(review = review, onValueChange = { review = it })
+            SheetActions(
                 onClear = { confirmClear = true },
                 onSave = {
                     onSave(
@@ -98,11 +101,11 @@ internal fun EpisodeRatingSheet(
     }
 
     if (confirmClear) {
-        ClearEpisodeRatingDialog(
+        ClearRatingDialog(
             onCancel = { confirmClear = false },
             onConfirm = {
                 confirmClear = false
-                // The favorite flag survives: clearing a rating is not un-favoriting the episode.
+                // The favorite flag survives: clearing a rating is not un-favoriting the work.
                 onSave(null, liked, null)
             },
         )
@@ -110,20 +113,21 @@ internal fun EpisodeRatingSheet(
 }
 
 @Composable
-private fun EpisodeSheetHeader(episode: EpisodeItem) {
+private fun SheetHeader(title: String?, subtitle: String?) {
+    val subtitleText = subtitle?.takeIf { it.isNotBlank() }
+    val titleText = title?.takeIf { it.isNotBlank() }
+    if (subtitleText == null && titleText == null) return
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = stringResource(
-                R.string.details_rating_prompt_episode,
-                episode.seasonNumber,
-                episode.episodeNumber,
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        episode.name?.takeIf { it.isNotBlank() }?.let { name ->
+        subtitleText?.let {
             Text(
-                text = name,
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        titleText?.let {
+            Text(
+                text = it,
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -132,85 +136,10 @@ private fun EpisodeSheetHeader(episode: EpisodeItem) {
     }
 }
 
-@Composable
-private fun EpisodeRatingValue(rating: Float) {
-    Text(
-        text = stringResource(
-            R.string.details_episode_rating_value,
-            String.format(
-                Locale.US,
-                "%.1f",
-                RatingScale.display(rating.toDouble(), RatingScale.WEB_SCALE),
-            ),
-        ),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-    )
-}
-
-@Composable
-private fun EpisodeReviewField(review: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = review,
-        onValueChange = { if (it.length <= MAX_REVIEW) onValueChange(it) },
-        modifier = Modifier.fillMaxWidth(),
-        minLines = 2,
-        maxLines = 4,
-        label = { Text(text = stringResource(R.string.details_episode_review_hint)) },
-        supportingText = {
-            Text(
-                text = stringResource(
-                    R.string.details_episode_review_counter,
-                    review.length,
-                    MAX_REVIEW,
-                ),
-            )
-        },
-    )
-}
-
-@Composable
-private fun EpisodeSheetActions(onClear: () -> Unit, onSave: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(
-            onClick = onClear,
-            modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET),
-        ) { Text(text = stringResource(R.string.details_rating_clear)) }
-        Box(modifier = Modifier.weight(1f))
-        Button(
-            onClick = onSave,
-            modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET),
-        ) { Text(text = stringResource(R.string.details_episode_save)) }
-    }
-}
-
-@Composable
-private fun ClearEpisodeRatingDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(text = stringResource(R.string.details_episode_clear_title)) },
-        text = { Text(text = stringResource(R.string.details_episode_clear_text)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(text = stringResource(R.string.details_rating_clear))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onCancel) {
-                Text(text = stringResource(R.string.details_cancel))
-            }
-        },
-    )
-}
-
 /** The like state is a labelled toggle, not a colour change on an icon. */
 @Composable
-private fun EpisodeLikeToggle(liked: Boolean, onToggle: () -> Unit) {
-    val description = stringResource(R.string.details_episode_like_toggle)
+private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
+    val description = stringResource(R.string.rating_sheet_like_toggle)
     Row(
         modifier = Modifier
             .heightIn(min = MIN_TOUCH_TARGET)
@@ -228,7 +157,7 @@ private fun EpisodeLikeToggle(liked: Boolean, onToggle: () -> Unit) {
                 },
             )
             Text(
-                text = stringResource(R.string.details_episode_liked),
+                text = stringResource(R.string.rating_sheet_liked),
                 style = MaterialTheme.typography.labelLarge,
                 color = if (liked) {
                     MaterialTheme.colorScheme.primary
@@ -242,19 +171,16 @@ private fun EpisodeLikeToggle(liked: Boolean, onToggle: () -> Unit) {
 }
 
 /**
- * The sheet's star run: the shared control at a 48dp target, no tap-to-clear (clearing has its
- * own confirmed exit) and the same accessibility step actions the list sheet offers.
+ * The one rating control of the sheet: the shared five-star run at a 48dp target, no tap-to-clear
+ * (clearing has its own confirmed exit) and the accessibility step actions.
  */
 @Composable
-private fun EpisodeStars(rating: Float, onRatingChange: (Float) -> Unit) {
+private fun RatingControl(rating: Float, onRatingChange: (Float) -> Unit) {
     val scale = RatingScale.WEB_SCALE
     val step = RatingScale.stepFor(scale).toFloat()
-    val valueDescription = stringResource(
-        R.string.details_episode_rating_value,
-        String.format(Locale.US, "%.1f", RatingScale.display(rating.toDouble(), scale)),
-    )
-    val increase = stringResource(R.string.details_episode_rating_increase)
-    val decrease = stringResource(R.string.details_episode_rating_decrease)
+    val valueDescription = ratingValueText(rating)
+    val increase = stringResource(R.string.rating_sheet_increase)
+    val decrease = stringResource(R.string.rating_sheet_decrease)
     RatingStars(
         rating = rating.toDouble(),
         onSelect = { onRatingChange(it?.toFloat() ?: 0f) },
@@ -272,6 +198,84 @@ private fun EpisodeStars(rating: Float, onRatingChange: (Float) -> Unit) {
                     true
                 },
             )
+        },
+    )
+}
+
+@Composable
+private fun ratingValueText(rating: Float): String = stringResource(
+    R.string.rating_sheet_value,
+    String.format(
+        Locale.US,
+        "%.1f",
+        RatingScale.display(rating.toDouble(), RatingScale.WEB_SCALE),
+    ),
+)
+
+@Composable
+private fun RatingValue(rating: Float) {
+    Text(
+        text = ratingValueText(rating),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun ReviewField(review: String, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = review,
+        onValueChange = { if (it.length <= MAX_REVIEW) onValueChange(it) },
+        modifier = Modifier.fillMaxWidth(),
+        minLines = 2,
+        maxLines = 4,
+        label = { Text(text = stringResource(R.string.rating_sheet_review_hint)) },
+        supportingText = {
+            Text(
+                text = stringResource(
+                    R.string.rating_sheet_review_counter,
+                    review.length,
+                    MAX_REVIEW,
+                ),
+            )
+        },
+    )
+}
+
+@Composable
+private fun SheetActions(onClear: () -> Unit, onSave: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(
+            onClick = onClear,
+            modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET),
+        ) { Text(text = stringResource(R.string.rating_sheet_clear)) }
+        Box(modifier = Modifier.weight(1f))
+        Button(
+            onClick = onSave,
+            modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET),
+        ) { Text(text = stringResource(R.string.rating_sheet_save)) }
+    }
+}
+
+@Composable
+private fun ClearRatingDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(text = stringResource(R.string.rating_sheet_clear_title)) },
+        text = { Text(text = stringResource(R.string.rating_sheet_clear_text)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(text = stringResource(R.string.rating_sheet_clear))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) {
+                Text(text = stringResource(R.string.rating_sheet_cancel))
+            }
         },
     )
 }

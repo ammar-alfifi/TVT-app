@@ -25,15 +25,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
+import com.alfifi.tvtracker.core.domain.format.formatShortDate
 import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
 import com.alfifi.tvtracker.core.ui.R
 import com.alfifi.tvtracker.core.ui.badge.color
 import com.alfifi.tvtracker.core.ui.badge.vector
 import com.alfifi.tvtracker.core.ui.theme.BaseTheme
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * One achievement tile: tier-ringed icon, title, criterion and either the unlock date or the
@@ -120,15 +117,9 @@ private fun BadgeRing(badge: BadgeDefinition, accent: Color, modifier: Modifier 
     }
 }
 
-/** `yyyy-MM-dd` in the Gregorian calendar, matching the web's unlock date format. */
+/** The app's short date (`30/10/2026`) in the Gregorian calendar. */
 internal fun formatUnlockDate(millis: Long): String =
-    UNLOCK_DATE_FORMATTER.format(
-        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate(),
-    )
-
-/** Thread-safe and allocation-free across calls, unlike a per-call `SimpleDateFormat`. */
-private val UNLOCK_DATE_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
+    formatShortDate(millis).orEmpty()
 
 @Preview(showBackground = true)
 @Composable

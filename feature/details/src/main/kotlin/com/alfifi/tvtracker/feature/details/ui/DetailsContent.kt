@@ -56,9 +56,8 @@ fun DetailsContent(
     onOpenUrl: (String) -> Unit,
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
-    onToggleLike: () -> Unit,
+    onOpenRating: () -> Unit,
     onToggleSubscription: () -> Unit,
-    onSetRating: (Double?) -> Unit,
     onAddToList: () -> Unit,
     onSelectSeason: (Int) -> Unit,
     onToggleEpisodeWatch: (EpisodeItem) -> Unit,
@@ -91,7 +90,7 @@ fun DetailsContent(
         when {
             state.bulkWorking -> Unit
             !state.isSeries -> onToggleWatchStatus()
-            state.watched -> seriesUncompleteOpen = true
+            state.effectivelyWatched -> seriesUncompleteOpen = true
             else -> seriesDateOpen = true
         }
     }
@@ -110,9 +109,8 @@ fun DetailsContent(
                 onOpenUrl = onOpenUrl,
                 onToggleWatchlist = onToggleWatchlist,
                 onToggleWatchStatus = onWatchAction,
-                onToggleLike = onToggleLike,
+                onOpenRating = onOpenRating,
                 onToggleSubscription = onToggleSubscription,
-                onSetRating = onSetRating,
                 onSelectSeason = onSelectSeason,
                 onToggleEpisodeWatch = onToggleEpisodeWatch,
                 onWatchUntil = onWatchUntil,
@@ -202,9 +200,8 @@ private fun LazyListScope.detailsSections(
     onOpenUrl: (String) -> Unit,
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
-    onToggleLike: () -> Unit,
+    onOpenRating: () -> Unit,
     onToggleSubscription: () -> Unit,
-    onSetRating: (Double?) -> Unit,
     onSelectSeason: (Int) -> Unit,
     onToggleEpisodeWatch: (EpisodeItem) -> Unit,
     onWatchUntil: (EpisodeItem) -> Unit,
@@ -226,9 +223,8 @@ private fun LazyListScope.detailsSections(
             onOpenActions = onOpenActions,
             onToggleWatchlist = onToggleWatchlist,
             onToggleWatchStatus = onToggleWatchStatus,
-            onToggleLike = onToggleLike,
+            onOpenRating = onOpenRating,
             onToggleSubscription = onToggleSubscription,
-            onSetRating = onSetRating,
             onPersonClick = onPersonClick,
         )
     }

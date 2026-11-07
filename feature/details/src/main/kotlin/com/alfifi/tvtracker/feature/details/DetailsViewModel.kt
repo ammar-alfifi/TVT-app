@@ -100,10 +100,26 @@ class DetailsViewModel @Inject constructor(
         viewModelScope.launch { repository.setInWatchlist(details.toSummary(), next) }
     }
 
-    fun onToggleLike() {
+    /** Opens the title's feedback sheet; the sheet edits rating, favorite and review together. */
+    fun onOpenTitleRating() {
+        _uiState.update { it.copy(titleRatingOpen = true) }
+    }
+
+    /** Closes the title sheet without writing; the hero keeps the stored values. */
+    fun onDismissTitleRating() {
+        _uiState.update { it.copy(titleRatingOpen = false) }
+    }
+
+    /** Saves the title sheet's whole record in one launch, then closes it. */
+    fun onSaveTitleFeedback(rating: Double?, isLiked: Boolean, review: String?) {
         val details = _uiState.value.details ?: return
-        val next = !_uiState.value.liked
-        viewModelScope.launch { repository.setLiked(details.toSummary(), next) }
+        val media = details.toSummary()
+        _uiState.update { it.copy(titleRatingOpen = false) }
+        viewModelScope.launch {
+            repository.setRating(media, rating)
+            repository.setLiked(media, isLiked)
+            repository.setReview(media, review)
+        }
     }
 
     fun onToggleWatchStatus() {
@@ -152,6 +168,7 @@ class DetailsViewModel @Inject constructor(
                                 watched = true,
                                 seasonTotal = seasonTotal,
                                 watchedAt = watchedAt,
+                                stillPath = episode.stillPath,
                             )
                         }
                     _uiState.update { it.copy(bulkDone = index + 1) }
@@ -245,6 +262,7 @@ class DetailsViewModel @Inject constructor(
                     watched = true,
                     seasonTotal = season.episodes.size,
                     watchedAt = watchedAt,
+                    stillPath = episode.stillPath,
                 )
             }
             completeIfAllWatched(details, added = targets.size)
@@ -296,11 +314,6 @@ class DetailsViewModel @Inject constructor(
         viewModelScope.launch {
             notifications.toggleSubscription(media = details.toSummary())
         }
-    }
-
-    fun onSetRating(rating: Double?) {
-        val details = _uiState.value.details ?: return
-        viewModelScope.launch { repository.setRating(details.toSummary(), rating) }
     }
 
     /** Copies the picked image locally, then makes it this title's poster everywhere. */
@@ -409,6 +422,7 @@ class DetailsViewModel @Inject constructor(
                 title = episode.name,
                 watched = !watched,
                 seasonTotal = seasonTotal,
+                stillPath = episode.stillPath,
             )
             if (!watched) {
                 completeIfAllWatched(details, added = 1)
@@ -456,6 +470,9 @@ class DetailsViewModel @Inject constructor(
     ) {
         val details = _uiState.value.details ?: return
         viewModelScope.launch {
+            // The show's title and artwork make a rated episode legible outside this screen:
+            // «تقييماتي» reads them from the library row, which may not exist yet.
+            if (rating != null) repository.rememberTitle(details.toSummary())
             repository.setEpisodeFeedback(
                 showId = details.mediaId,
                 mediaType = details.mediaType,
@@ -497,6 +514,7 @@ class DetailsViewModel @Inject constructor(
                     title = target.name,
                     watched = true,
                     seasonTotal = seasonTotal,
+                    stillPath = target.stillPath,
                 )
             }
         }

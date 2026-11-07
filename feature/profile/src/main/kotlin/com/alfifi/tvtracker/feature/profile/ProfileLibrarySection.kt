@@ -8,4 +8,10 @@ enum class ProfileLibrarySection {
     WATCHLIST,
     WATCHED,
     RATED,
+    RATED_FILMS,
+    RATED_SERIES,
+
+    /** «تقييماتي» opened on its episodes category, from the profile's episode-rating rail. */
+    RATED_EPISODES,
+    LIKED,
 }

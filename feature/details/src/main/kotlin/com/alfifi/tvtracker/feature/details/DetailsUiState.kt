@@ -51,6 +51,8 @@ data class DetailsUiState(
      * Null when no sheet is shown.
      */
     val ratingSheetEpisode: EpisodeItem? = null,
+    /** The title's own feedback sheet (rating, favorite flag and review), opened from the hero. */
+    val titleRatingOpen: Boolean = false,
 ) {
 
     val isSeries: Boolean get() = details?.isSeries == true
@@ -68,6 +70,17 @@ data class DetailsUiState(
 
     /** Watched/total episodes across the loaded seasons, for the header stats line. */
     val watchedEpisodes: Int get() = episodeStates.values.sumOf { season -> season.values.count { it.isWatched } }
+
+    /**
+     * A series whose every episode is watched is watched even if its own flag was never written
+     * (an import or a seed can produce that). The header action then agrees with the progress.
+     */
+    val effectivelyWatched: Boolean
+        get() = watched || (
+            isSeries &&
+                (details?.numberOfEpisodes ?: 0) > 0 &&
+                watchedEpisodes >= (details?.numberOfEpisodes ?: 0)
+            )
 }
 
 /** Detached snapshot of the aggregate, used for the personal-action writes and "add to list". */

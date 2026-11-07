@@ -13,11 +13,11 @@ import com.alfifi.tvtracker.feature.notifications.AppNotificationViewModel
  */
 @Composable
 internal fun rememberUnreadNotificationCount(
-    deepLinkUri: String?,
+    deepLinkRequest: DeepLinkRequest?,
     viewModel: AppNotificationViewModel = hiltViewModel(),
 ): Int {
-    LaunchedEffect(deepLinkUri) {
-        deepLinkNotificationId(deepLinkUri)?.let(viewModel::markRead)
+    LaunchedEffect(deepLinkRequest?.token) {
+        deepLinkRequest?.uri?.let(::deepLinkNotificationId)?.let(viewModel::markRead)
     }
 
     val unread by viewModel.unreadCount.collectAsStateWithLifecycle()

@@ -47,13 +47,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
+import com.alfifi.tvtracker.core.domain.format.formatShortDate
 import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.ui.badge.color
 import com.alfifi.tvtracker.core.ui.badge.vector
-import com.alfifi.tvtracker.core.ui.component.PosterWithFallback
 import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
 import com.alfifi.tvtracker.feature.profile.R
 import java.util.Locale
 
@@ -147,35 +148,42 @@ internal fun <T> ProfileRail(
 }
 
 /**
- * The account rail card: poster first, then a two-line title and an optional caption. The rating
- * pill and the bottom code pill are overlays so a row of cards stays visually quiet.
+ * The account rail card: a landscape still first, then a two-line title and an optional caption.
+ *
+ * The artwork is the work's wide cover (backdrop) on a 16:9 box, because episode stills are 16:9 —
+ * a poster would have to be cropped to fit here, and a still would break a 2:3 card. The rating pill
+ * and the bottom code pill are overlays so a row of cards stays visually quiet.
  */
 @Composable
-internal fun ProfilePosterCard(
+internal fun ProfileMediaCard(
     media: MediaSummary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     caption: String? = null,
     rating: Double? = null,
     bottomBadge: String? = null,
+    stillPath: String? = null,
+    logoPath: String? = null,
 ) {
     Column(
         modifier = modifier
-            .width(116.dp)
+            .width(CARD_WIDTH)
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(2f / 3f)
+                .aspectRatio(CARD_ART_RATIO)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
-            PosterWithFallback(
+            WideImageWithFallback(
                 title = media.title,
-                posterPath = media.posterPath,
+                stillPath = stillPath,
                 backdropPath = media.backdropPath,
+                posterPath = media.posterPath,
+                logoPath = logoPath,
                 mediaType = media.mediaType,
                 mediaId = media.mediaId,
                 modifier = Modifier.fillMaxSize(),
@@ -352,7 +360,7 @@ internal fun EmptySection(
     }
 }
 
-/** Four poster silhouettes while the combined Room flow has not emitted yet. */
+/** Four card silhouettes while the combined Room flow has not emitted yet. */
 @Composable
 internal fun SkeletonRail(
     modifier: Modifier = Modifier,
@@ -366,13 +374,13 @@ internal fun SkeletonRail(
     ) {
         items(count = count) {
             Column(
-                modifier = Modifier.width(116.dp),
+                modifier = Modifier.width(CARD_WIDTH),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(2f / 3f)
+                        .aspectRatio(CARD_ART_RATIO)
                         .clip(RoundedCornerShape(14.dp)),
                 )
                 ShimmerBox(
@@ -469,7 +477,13 @@ internal fun BadgeRailTile(
 internal fun formatRating(rating: Double): String =
     String.format(Locale.getDefault().withWesternDigits(), "%.1f", rating)
 
-/** Short date for history metadata; locale-aware, no time component. */
+/** Short date for history metadata: one app-wide shape, Western digits, LTR-isolated. */
 internal fun formatWatchDate(epochMillis: Long): String =
-    "\u2066" + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
-        .format(java.util.Date(epochMillis)) + "\u2069"
+    formatShortDate(epochMillis).orEmpty()
+
+/**
+ * Rail card width and the 16:9 art box, so a backdrop or an episode still fills the card exactly
+ * and never has to be cropped into a poster's portrait shape.
+ */
+private const val CARD_ART_RATIO = 16f / 9f
+private val CARD_WIDTH = 196.dp

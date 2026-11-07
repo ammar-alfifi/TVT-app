@@ -148,7 +148,7 @@ private fun HeadlineRatingCard(details: MediaDetails, userRating: Double?, modif
                                 Text(
                                     text = stringResource(
                                         R.string.details_rating_votes,
-                                        DetailsInsights.formatCompactCount(votes),
+                                        compactCount(votes),
                                     ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,

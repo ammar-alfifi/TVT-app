@@ -2,11 +2,11 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>LongMethod:ProfileComponents.kt:@Composable internal fun ProfilePosterCard( media: MediaSummary, onClick: () -> Unit, modifier: Modifier = Modifier, caption: String? = null, rating: Double? = null, bottomBadge: String? = null, )</ID>
+    <ID>LongMethod:ProfileComponents.kt:@Composable internal fun ProfileMediaCard( media: MediaSummary, onClick: () -> Unit, modifier: Modifier = Modifier, caption: String? = null, rating: Double? = null, bottomBadge: String? = null, stillPath: String? = null, logoPath: String? = null, )</ID>
     <ID>LongMethod:ProfileScreen.kt:@Composable internal fun ProfileScreen( state: ProfileUiState, sections: ProfileSections, snackbarHostState: SnackbarHostState, onMediaClick: (MediaSummary) -> Unit, onEdit: () -> Unit, onBadges: () -> Unit, onShare: () -> Unit, onOpenLibrary: (ProfileLibrarySection) -> Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>LongMethod:ProfileScreen.kt:@Composable private fun ActivitySection( sections: ProfileSections, onMediaClick: (MediaSummary) -> Unit, onOpenLibrary: () -> Unit, )</ID>
+    <ID>LongMethod:ProfileScreen.kt:@Composable private fun ActivitySection( sections: ProfileSections, coverLogos: Map&lt;String, String&gt;, onMediaClick: (MediaSummary) -&gt; Unit, onOpenLibrary: () -&gt; Unit, )</ID>
     <ID>LongMethod:ProfileScreen.kt:@Composable private fun ProfileStatsCard( state: ProfileUiState, modifier: Modifier = Modifier, )</ID>
-    <ID>LongMethod:ProfileScreen.kt:@Composable private fun ReviewCard( entry: LibraryEntry, onClick: () -> Unit, )</ID>
+    <ID>LongMethod:ProfileScreen.kt:@Composable private fun ReviewCard( entry: LibraryEntry, logoPath: String?, onClick: () -> Unit, )</ID>
     <ID>TooManyFunctions:ProfileScreen.kt:com.alfifi.tvtracker.feature.profile.ui.ProfileScreen.kt</ID>
   </CurrentIssues>
 </SmellBaseline>

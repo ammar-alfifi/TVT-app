@@ -38,9 +38,10 @@ data object Library : TvKey
  *
  * [kind] is the enum's stable name (`WATCHLIST`/`WATCHED`/`RATED`) rather than the enum itself so
  * the navigation key stays serializable without making the app module depend on the library enum.
+ * [category] opens «تقييماتي» on one category (`FILMS`/`SERIES`/`EPISODES`); null opens its hub.
  */
 @Serializable
-data class PinnedList(val kind: String) : TvKey
+data class PinnedList(val kind: String, val category: String? = null) : TvKey
 
 /** The full watch history, opened from the account tab. */
 @Serializable

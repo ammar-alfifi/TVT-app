@@ -1,8 +1,10 @@
 package com.alfifi.tvtracker.main
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -11,6 +13,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.os.ConfigurationCompat
@@ -23,6 +27,7 @@ import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.ui.component.LocalPosterOverrides
 import com.alfifi.tvtracker.core.ui.theme.ThemeState
+import com.alfifi.tvtracker.navigation.DeepLinkRequest
 import com.zaki.dynamic.core.controller.ThemeController
 import com.zaki.dynamic.core.model.ThemeMode
 import dagger.hilt.android.AndroidEntryPoint
@@ -56,9 +61,17 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var appPreferences: AppPreferencesStore
 
+    /**
+     * The link the activity was opened with, plus every later link delivered to the same instance:
+     * the activity is `singleTop`, so a tap on another notification must not stack a second copy of
+     * the whole app.
+     */
+    private var deepLinkRequest by mutableStateOf<DeepLinkRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        deepLinkRequest = intent?.data?.toString()?.let(::DeepLinkRequest)
 
         setContent {
             val themeState by themeController.state.collectAsStateWithLifecycle()
@@ -107,10 +120,21 @@ class MainActivity : AppCompatActivity() {
             ) {
                 MyApp(
                     themeController = themeController,
-                    deepLinkUri = intent.data?.toString(),
+                    deepLinkRequest = deepLinkRequest,
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Keep getIntent() in step with the newest link, as the platform expects.
+        setIntent(intent)
+        val uri = intent.data?.toString() ?: return
+        // Monotonic across recreated activities: a restored handled token can never swallow a
+        // later link, and two taps in the same millisecond still differ.
+        val token = maxOf(SystemClock.elapsedRealtime(), (deepLinkRequest?.token ?: 0L) + 1L)
+        deepLinkRequest = DeepLinkRequest(uri, token)
     }
 }
 

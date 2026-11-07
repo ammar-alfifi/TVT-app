@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import java.text.Collator
 import java.util.Locale
 
@@ -16,6 +17,7 @@ enum class PinnedListKind {
     WATCHLIST,
     WATCHED,
     RATED,
+    LIKED,
     ;
 
     /** The name used by the navigation key; the enum itself never crosses a module boundary. */
@@ -23,6 +25,38 @@ enum class PinnedListKind {
 
     companion object {
         fun fromKey(key: String?): PinnedListKind? = entries.firstOrNull { it.name == key }
+    }
+}
+
+/**
+ * The three categories of «تقييماتي».
+ *
+ * Each is a destination of its own instead of a tab: a film, a series and an episode are three
+ * different records, and a reader arrives knowing which one they want. The hub lists the three
+ * with their counts, and every category then has its own list, ordering and empty state.
+ */
+enum class RatedCategory {
+    FILMS,
+    SERIES,
+    EPISODES,
+    ;
+
+    /** The stable name that crosses the navigation boundary. */
+    val key: String get() = name
+
+    /** True for the category whose rows come from the `episodes` table. */
+    val isEpisodes: Boolean get() = this == EPISODES
+
+    /** Which `mediaType` this category keeps; null for episodes. */
+    val mediaType: String?
+        get() = when (this) {
+            FILMS -> "movie"
+            SERIES -> "tv"
+            EPISODES -> null
+        }
+
+    companion object {
+        fun fromKey(key: String?): RatedCategory? = entries.firstOrNull { it.name == key }
     }
 }
 
@@ -56,11 +90,47 @@ fun PinnedSort.comparator(): Comparator<LibraryEntry> = when (this) {
         .thenByDescending { it.updatedAt }
 }
 
+/**
+ * The ordering of the rated-episode rows, mirroring [PinnedSort.comparator] for titles.
+ *
+ * «الأحدث» dates a row by its score, falling back to the watched date for rows written before the
+ * score carried a date. «الاسم» groups a show's episodes together rather than scattering them by
+ * the episode title, which is what a reader scans for.
+ */
+fun PinnedSort.episodeComparator(): Comparator<RatedEpisode> = when (this) {
+    PinnedSort.RECENT -> compareByDescending<RatedEpisode> { it.date ?: 0L }
+        .thenBy { it.showTitle }
+        .thenBy { it.season }
+        .thenBy { it.episode }
+
+    PinnedSort.TITLE -> episodeTitleComparator()
+
+    PinnedSort.HIGHEST -> compareByDescending<RatedEpisode> { it.rating }
+        .thenByDescending { it.date ?: 0L }
+
+    PinnedSort.LOWEST -> compareBy<RatedEpisode> { it.rating }
+        .thenByDescending { it.date ?: 0L }
+}
+
 private fun titleComparator(): Comparator<LibraryEntry> {
-    val collator = Collator.getInstance(Locale.forLanguageTag("ar")).apply {
-        strength = Collator.PRIMARY
-    }
+    val collator = arabicCollator()
     return Comparator { left, right -> collator.compare(left.title, right.title) }
+}
+
+private fun episodeTitleComparator(): Comparator<RatedEpisode> {
+    val collator = arabicCollator()
+    return Comparator { left, right ->
+        val byShow = collator.compare(left.showTitle, right.showTitle)
+        if (byShow != 0) return@Comparator byShow
+        val bySeason = left.season.compareTo(right.season)
+        if (bySeason != 0) return@Comparator bySeason
+        left.episode.compareTo(right.episode)
+    }
+}
+
+private fun arabicCollator(): Collator = Collator.getInstance(Locale.forLanguageTag("ar")).apply {
+    // Letters that differ only by a hamza or a diacritic sort as one letter, as a reader expects.
+    strength = Collator.PRIMARY
 }
 
 /** Applies the kind filter shared by the pinned lists; `null` means «الكل». */

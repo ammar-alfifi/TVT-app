@@ -70,7 +70,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.alfifi.tvtracker.core.domain.format.withWesternDigits
+import com.alfifi.tvtracker.core.domain.format.formatShortDate
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemType
@@ -78,11 +78,9 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.SmartListStatus
+import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
 import com.alfifi.tvtracker.feature.library.R
-import java.text.DateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * One custom list: its collapsing header, its items and the toolbar that sorts, filters, selects
@@ -172,7 +170,8 @@ internal fun CustomListDetailContent(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 CustomListTopBar(
-                    title = state.list?.name.orEmpty(),
+                    title = state.list?.name?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.library_list_title_fallback),
                     meta = listMeta(state),
                     onBack = onBack,
                     // A smart list stores no rows, so there is nothing to export.
@@ -262,8 +261,12 @@ private fun ListOverlays(
     onExportDismiss: () -> Unit,
 ) {
     state.ratingTarget?.let { target ->
-        ItemRatingSheet(
-            item = target,
+        RatingFeedbackSheet(
+            initialRating = target.personalRating,
+            initialLiked = target.isLiked,
+            initialReview = target.review,
+            stateKey = target.key,
+            title = target.title,
             onDismiss = onRatingDismiss,
             onSave = { rating, liked, review -> onSavePersonal(target, rating, liked, review) },
         )
@@ -1229,17 +1232,8 @@ private fun ListSortMode.labelRes(): Int = when (this) {
     ListSortMode.YEAR -> R.string.library_list_sort_year
 }
 
-/**
- * The last update in the device's own locale.
- *
- * `java.text` is enough for one line: the platform's formatter already knows the user's date
- * order, so no extra dependency is needed.
- */
-private fun formatDate(timestamp: Long): String? {
-    if (timestamp <= 0L) return null
-    val format = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault().withWesternDigits())
-    return format.format(Date(timestamp))
-}
+/** `dd/MM/yyyy` through the app's one date formatter. */
+private fun formatDate(timestamp: Long): String? = formatShortDate(timestamp)
 
 private const val DESCRIPTION_MAX_LINES = 3
 private const val META_SEPARATOR = " · "

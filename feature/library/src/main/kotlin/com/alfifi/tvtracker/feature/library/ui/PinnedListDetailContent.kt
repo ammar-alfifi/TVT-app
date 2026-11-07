@@ -37,11 +37,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.component.TvLibraryCard
 import com.alfifi.tvtracker.feature.library.PinnedListDetailUiState
 import com.alfifi.tvtracker.feature.library.PinnedListKind
 import com.alfifi.tvtracker.feature.library.PinnedSort
 import com.alfifi.tvtracker.feature.library.R
+import com.alfifi.tvtracker.feature.library.RatedCategory
 import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 import com.alfifi.tvtracker.feature.library.toRow
 
@@ -52,7 +55,7 @@ import com.alfifi.tvtracker.feature.library.toRow
  * row. Both shapes read [PinnedListDetailUiState.visible], so switching the shape never changes
  * which works the list holds.
  */
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun PinnedListDetailContent(
     state: PinnedListDetailUiState,
@@ -62,21 +65,39 @@ internal fun PinnedListDetailContent(
     onKindFilter: (MediaKind?) -> Unit,
     onSort: (PinnedSort) -> Unit,
     onViewModeToggle: () -> Unit,
+    onOpenRatedCategory: (RatedCategory) -> Unit,
+    onEpisodeEdit: (RatedEpisode) -> Unit,
+    onEpisodeRemove: (RatedEpisode) -> Unit,
     onRatingDismiss: () -> Unit,
     onSavePersonal: (Double?, Boolean, String?) -> Unit,
+    onEpisodeRatingDismiss: () -> Unit,
+    onSaveEpisodePersonal: (Double?, Boolean, String?) -> Unit,
     onRemoveDismiss: () -> Unit,
     onRemoveConfirm: () -> Unit,
+    onEpisodeRemoveDismiss: () -> Unit,
+    onEpisodeRemoveConfirm: () -> Unit,
     onRetry: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val category = state.ratedCategory
+    val title = when {
+        state.isRatedHub -> stringResource(R.string.library_tab_rated)
+        category != null -> stringResource(category.titleRes)
+        else -> stringResource(state.kind.titleRes())
+    }
+    // The hub has no shape of its own, and an episode list is fixed rows: a poster grid would
+    // hide the S/E pair that identifies each row.
+    val showViewToggle = !state.isRated || (category != null && !category.isEpisodes)
+
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             PinnedListTopBar(
-                kind = state.kind,
+                title = title,
                 viewMode = state.viewMode,
+                showViewToggle = showViewToggle,
                 onBack = onBack,
                 onViewModeToggle = onViewModeToggle,
             )
@@ -88,8 +109,55 @@ internal fun PinnedListDetailContent(
                 .fillMaxSize(),
         ) {
             when {
+                state.isRatedHub -> when {
+                    state.loading || state.episodesLoading -> LibraryLoadingState()
+                    state.loadError -> LibraryErrorState(onRetry = onRetry)
+                    else -> RatedHub(
+                        films = state.ratedFilmCount,
+                        series = state.ratedSeriesCount,
+                        episodes = state.ratedEpisodeCount,
+                        onCategoryClick = onOpenRatedCategory,
+                    )
+                }
+
+                state.isRated && category == RatedCategory.EPISODES -> {
+                    if (state.episodesLoading) {
+                        LibraryLoadingState()
+                    } else {
+                        RatedCategoryControls(
+                            countLabel = ratedCategoryCount(
+                                RatedCategory.EPISODES,
+                                state.episodes.size,
+                            ),
+                            sort = state.sort,
+                            onSort = onSort,
+                        )
+                        RatedEpisodesList(
+                            episodes = state.visibleEpisodes,
+                            onMediaClick = onMediaClick,
+                            onEdit = onEpisodeEdit,
+                            onRemove = onEpisodeRemove,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
                 state.loadError -> LibraryErrorState(onRetry = onRetry)
                 state.loading -> LibraryLoadingState()
+                state.isRated && category != null -> {
+                    RatedCategoryControls(
+                        countLabel = ratedCategoryCount(category, state.visible.size),
+                        sort = state.sort,
+                        onSort = onSort,
+                    )
+                    RatedTitlesBody(
+                        state = state,
+                        callbacks = callbacks,
+                        onMediaClick = onMediaClick,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
                 else -> {
                     PinnedListControls(
                         kindFilter = state.kindFilter,
@@ -109,10 +177,39 @@ internal fun PinnedListDetailContent(
     }
 
     state.ratingTarget?.let { entry ->
-        ItemRatingSheet(
-            item = entry.toRow(0, state.kind),
+        val item = entry.toRow(0, state.kind)
+        RatingFeedbackSheet(
+            initialRating = item.personalRating,
+            initialLiked = item.isLiked,
+            initialReview = item.review,
+            stateKey = item.key,
+            title = item.title,
             onDismiss = onRatingDismiss,
             onSave = { rating, liked, review -> onSavePersonal(rating, liked, review) },
+        )
+    }
+
+    state.ratingTargetEpisode?.let { episode ->
+        val showTitle = episode.showTitle.ifBlank {
+            stringResource(R.string.library_rated_episode_show_fallback)
+        }
+        val code = stringResource(
+            R.string.library_continue_last,
+            episode.season,
+            episode.episode,
+        )
+        val subtitle = episode.episodeTitle?.takeIf { it.isNotBlank() }
+            ?.let { title -> "$code · $title" }
+            ?: code
+        RatingFeedbackSheet(
+            initialRating = episode.rating,
+            initialLiked = episode.isLiked,
+            initialReview = episode.review,
+            stateKey = episode.key,
+            title = showTitle,
+            subtitle = subtitle,
+            onDismiss = onEpisodeRatingDismiss,
+            onSave = { rating, liked, review -> onSaveEpisodePersonal(rating, liked, review) },
         )
     }
 
@@ -124,20 +221,28 @@ internal fun PinnedListDetailContent(
             onConfirm = onRemoveConfirm,
         )
     }
+
+    state.pendingRemovalEpisode?.let {
+        RemoveRatedEpisodeDialog(
+            onDismiss = onEpisodeRemoveDismiss,
+            onConfirm = onEpisodeRemoveConfirm,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PinnedListTopBar(
-    kind: PinnedListKind,
+    title: String,
     viewMode: PinnedListViewMode,
+    showViewToggle: Boolean,
     onBack: () -> Unit,
     onViewModeToggle: () -> Unit,
 ) {
     TopAppBar(
         title = {
             Text(
-                text = stringResource(kind.titleRes()),
+                text = title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -151,17 +256,19 @@ private fun PinnedListTopBar(
             }
         },
         actions = {
-            IconButton(onClick = onViewModeToggle) {
-                when (viewMode) {
-                    PinnedListViewMode.ROWS -> Icon(
-                        imageVector = Icons.Filled.GridView,
-                        contentDescription = stringResource(R.string.library_pinned_view_grid),
-                    )
+            if (showViewToggle) {
+                IconButton(onClick = onViewModeToggle) {
+                    when (viewMode) {
+                        PinnedListViewMode.ROWS -> Icon(
+                            imageVector = Icons.Filled.GridView,
+                            contentDescription = stringResource(R.string.library_pinned_view_grid),
+                        )
 
-                    PinnedListViewMode.GRID -> Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ViewList,
-                        contentDescription = stringResource(R.string.library_pinned_view_rows),
-                    )
+                        PinnedListViewMode.GRID -> Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ViewList,
+                            contentDescription = stringResource(R.string.library_pinned_view_rows),
+                        )
+                    }
                 }
             }
         },
@@ -224,7 +331,7 @@ private fun KindChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun sortOptions(): List<String> = PinnedSort.entries.map { sort ->
+internal fun sortOptions(): List<String> = PinnedSort.entries.map { sort ->
     stringResource(
         when (sort) {
             PinnedSort.RECENT -> R.string.library_sort_recent
@@ -233,6 +340,47 @@ private fun sortOptions(): List<String> = PinnedSort.entries.map { sort ->
             PinnedSort.LOWEST -> R.string.library_sort_lowest
         },
     )
+}
+
+/**
+ * The films/series category body: the same rich rows and poster grid as a pinned list, but over
+ * the one category the screen was opened for. Its own empty state says "rate works", never "this
+ * filter hides everything", because a category is not a filter.
+ */
+@Composable
+private fun RatedTitlesBody(
+    state: PinnedListDetailUiState,
+    callbacks: ItemCallbacks,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (state.visible.isEmpty()) {
+        LibraryEmptyState(
+            title = stringResource(R.string.library_empty_rated_title),
+            description = stringResource(R.string.library_empty_rated_desc),
+            modifier = modifier,
+        )
+        return
+    }
+    when (state.viewMode) {
+        PinnedListViewMode.GRID -> PinnedListGrid(
+            state = state,
+            onMediaClick = onMediaClick,
+            modifier = modifier,
+        )
+
+        PinnedListViewMode.ROWS -> ReorderableItemList(
+            items = state.rows,
+            modes = ListModes(
+                reorderEnabled = false,
+                flagBacked = true,
+                dateLabelRes = R.string.library_row_dated_rated,
+            ),
+            callbacks = callbacks,
+            onMove = { _, _ -> },
+            modifier = modifier,
+        )
+    }
 }
 
 @Composable
@@ -269,12 +417,13 @@ private fun PinnedListBody(
     }
 }
 
-/** The wording of the one date a pinned list shows: added, watched or rated. */
-private val PinnedListKind.dateLabelRes: Int
+/** The wording of the one date a pinned list shows: added, watched or rated (none when liked). */
+private val PinnedListKind.dateLabelRes: Int?
     get() = when (this) {
         PinnedListKind.WATCHLIST -> R.string.library_row_dated_added
         PinnedListKind.WATCHED -> R.string.library_row_dated_watched
         PinnedListKind.RATED -> R.string.library_row_dated_rated
+        PinnedListKind.LIKED -> null
     }
 
 @Composable
@@ -325,6 +474,9 @@ private fun PinnedListEmptyState(
 
             PinnedListKind.RATED ->
                 R.string.library_empty_rated_title to R.string.library_empty_rated_desc
+
+            PinnedListKind.LIKED ->
+                R.string.library_empty_liked_title to R.string.library_empty_liked_desc
         }
         LibraryEmptyState(
             title = stringResource(titleRes),
@@ -345,6 +497,7 @@ private fun RemoveFromPinnedDialog(
             PinnedListKind.WATCHLIST -> R.string.library_pinned_remove_watchlist
             PinnedListKind.WATCHED -> R.string.library_pinned_remove_watched
             PinnedListKind.RATED -> R.string.library_pinned_remove_rated
+            PinnedListKind.LIKED -> R.string.library_pinned_remove_liked
         },
     )
     AlertDialog(
@@ -372,6 +525,7 @@ private fun PinnedListKind.titleRes(): Int = when (this) {
     PinnedListKind.WATCHLIST -> R.string.library_tab_watchlist
     PinnedListKind.WATCHED -> R.string.library_tab_watched
     PinnedListKind.RATED -> R.string.library_tab_rated
+    PinnedListKind.LIKED -> R.string.library_tab_liked
 }
 
 /** 2:3 posters stay legible at 3 columns on a 393dp phone and at 6+ on a tablet. */

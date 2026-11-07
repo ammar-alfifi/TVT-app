@@ -22,6 +22,7 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
     val reviews = mutableListOf<Pair<MediaSummary, String?>>()
     val watchlistWrites = mutableListOf<Pair<MediaSummary, Boolean>>()
     val watchedWrites = mutableListOf<Triple<MediaSummary, Boolean, Long?>>()
+    val episodeFeedback = mutableListOf<EpisodeFeedbackWrite>()
 
     override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> = emptyFlow()
 
@@ -71,6 +72,7 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
         watched: Boolean,
         seasonTotal: Int?,
         watchedAt: Long?,
+        stillPath: String?,
     ) = Unit
 
     override suspend fun setEpisodeFeedback(
@@ -83,7 +85,19 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
         rating: Double?,
         isLiked: Boolean,
         review: String?,
-    ) = Unit
+    ) {
+        episodeFeedback += EpisodeFeedbackWrite(
+            showId = showId,
+            mediaType = mediaType,
+            season = seasonNumber,
+            episode = episodeNumber,
+            episodeId = episodeId,
+            title = title,
+            rating = rating,
+            isLiked = isLiked,
+            review = review,
+        )
+    }
 
     override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> = emptyFlow()
 
@@ -91,6 +105,19 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
 
     override suspend fun parentsGuide(imdbId: String): ParentsGuide? = null
 }
+
+/** One per-episode write the pinned lists made, ready to assert on. */
+internal data class EpisodeFeedbackWrite(
+    val showId: Long,
+    val mediaType: String,
+    val season: Int,
+    val episode: Int,
+    val episodeId: Long,
+    val title: String?,
+    val rating: Double?,
+    val isLiked: Boolean,
+    val review: String?,
+)
 
 /** In-memory view-mode store; records every write so the toggle is assertable. */
 internal class FakePinnedListPreferences : PinnedListPreferences {

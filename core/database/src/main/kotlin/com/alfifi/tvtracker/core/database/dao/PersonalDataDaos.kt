@@ -17,6 +17,7 @@ import com.alfifi.tvtracker.core.database.entity.SearchHistoryEntity
 import kotlinx.coroutines.flow.Flow
 
 /** Episodes watched/rated by the user (mirrors watched_tv_* of the web). */
+@Suppress("TooManyFunctions") // one accessor per counter keeps the shared DAO idiom.
 @Dao
 interface EpisodeDao {
 
@@ -30,6 +31,29 @@ interface EpisodeDao {
 
     @Query("SELECT * FROM episodes WHERE isWatched = 1 ORDER BY watchedAt DESC")
     fun observeWatched(): Flow<List<EpisodeEntity>>
+
+    /**
+     * Every episode carrying the user's own score, watched or not — a rating can be written from
+     * the episode row's menu without marking it watched. Newest score first; a row imported before
+     * [EpisodeEntity.ratedAt] existed falls back to its watched date so it keeps a stable place.
+     */
+    @Query(
+        """
+        SELECT * FROM episodes
+        WHERE userRating IS NOT NULL
+        ORDER BY COALESCE(ratedAt, watchedAt, 0) DESC, showId ASC, season ASC, episode ASC
+        """
+    )
+    fun observeRated(): Flow<List<EpisodeEntity>>
+
+    /** How many episodes the user scored; the library header and the profile stats read it. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM episodes
+        WHERE userRating IS NOT NULL AND (:mediaType IS NULL OR mediaType = :mediaType)
+        """
+    )
+    fun observeRatedCount(mediaType: String? = null): Flow<Int>
 
     @Query(
         """
@@ -53,6 +77,10 @@ interface EpisodeDao {
         """
     )
     fun observeWatchedCount(mediaType: String? = null): Flow<Int>
+
+    /** Distinct series with at least one watched episode (drives the profile's series chip). */
+    @Query("SELECT COUNT(DISTINCT showId) FROM episodes WHERE isWatched = 1")
+    fun observeWatchedShowsCount(): Flow<Int>
 
     /** Seasons whose every known episode is watched (needs `seasonTotal` from the details screen). */
     @Query(

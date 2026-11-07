@@ -14,14 +14,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import com.alfifi.tvtracker.core.domain.format.formatShortDate
 import com.alfifi.tvtracker.core.domain.notification.NotificationCategory
 import com.alfifi.tvtracker.core.domain.notification.NotificationKind
 import com.alfifi.tvtracker.feature.notifications.NotificationFilter
 import com.alfifi.tvtracker.feature.notifications.R
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 fun NotificationCategory.icon(): ImageVector = when (this) {
     NotificationCategory.EPISODES -> Icons.Filled.Tv
@@ -84,14 +81,9 @@ fun relativeTime(epochMillis: Long, now: Long): String {
             (minutes / MINUTES_PER_DAY).toInt(),
             (minutes / MINUTES_PER_DAY).toInt(),
         )
-        else -> ABSOLUTE_DATE_FORMATTER.format(
-            Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate(),
-        )
+        else -> formatShortDate(epochMillis).orEmpty()
     }
 }
-
-private val ABSOLUTE_DATE_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
 
 private const val MILLIS_PER_MINUTE = 60_000L
 private const val MINUTES_PER_HOUR = 60L

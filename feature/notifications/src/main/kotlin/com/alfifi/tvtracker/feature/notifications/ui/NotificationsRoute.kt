@@ -34,6 +34,7 @@ import com.alfifi.tvtracker.feature.notifications.R
 fun NotificationsRoute(
     onMediaClick: (String, Long) -> Unit,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     viewModel: NotificationsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -92,6 +93,7 @@ fun NotificationsRoute(
         state = state,
         snackbarHostState = snackbarHostState,
         permissionGranted = permissionGranted,
+        onBack = onBack,
         onRequestPermission = {
             if (NotificationPermissions.requiresRequest()) {
                 permissionLauncher.launch(NotificationPermissions.PERMISSION)
@@ -107,8 +109,11 @@ fun NotificationsRoute(
         onOpen = { notification ->
             viewModel.onOpen(notification)
             val mediaId = notification.mediaId
-            if (mediaId != null) {
-                onMediaClick(notification.mediaType ?: MOVIE, mediaId)
+            val mediaType = notification.mediaType
+            // Without a type the id cannot be resolved safely (a series would open the movie
+            // endpoint); the tap still marks the row read.
+            if (mediaId != null && mediaType != null) {
+                onMediaClick(mediaType, mediaId)
             }
         },
         onDelete = viewModel::onDelete,
@@ -124,5 +129,3 @@ fun NotificationsRoute(
         modifier = modifier,
     )
 }
-
-private const val MOVIE = "movie"

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="notifications_title">الإشعارات</string>
+    <string name="notifications_back">رجوع</string>
     <string name="notifications_check_now">فحص الآن</string>
     <string name="notifications_mark_all_read">تعليم الكل كمقروء</string>
     <string name="notifications_clear">مسح السجل</string>
@@ -28,9 +29,8 @@
 
     <string name="notifications_settings_title">الإعدادات</string>
     <string name="notifications_settings_enabled_desc">التحكم الرئيسي؛ إيقافه يوقف كل الأنواع والفحص الدوري.</string>
-    <string name="notifications_settings_subscriptions">المتابعات: %1$d.</string>
+    <string name="notifications_settings_subscriptions">متابعاتك: %1$d</string>
     <string name="notifications_settings_kinds_show">الأنواع (%1$d من %2$d مفعّلة)</string>
-    <string name="notifications_settings_kinds_hide">إخفاء الأنواع</string>
     <string name="notifications_settings_quiet">ساعات الهدوء</string>
     <string name="notifications_settings_quiet_desc">لن تصلك إشعارات خلال هذه الفترة؛ تبقى في السجل.</string>
     <string name="notifications_settings_quiet_window">من %1$s إلى %2$s</string>

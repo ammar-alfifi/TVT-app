@@ -206,6 +206,49 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
+    fun `rated episodes keep their score and borrow the show identity`() = runTest {
+        userMediaDao.upsert(userRow(mediaId = SHOW_ID, mediaType = "tv"))
+        episodeDao.upsertAll(
+            listOf(
+                // Scored without being watched: the list must still show it.
+                episodeRow(
+                    episodeId = 11,
+                    season = 1,
+                    episode = 1,
+                    watched = false,
+                    seasonTotal = 2,
+                    rating = 8.0,
+                    ratedAt = 200L,
+                    stillPath = "/still.jpg",
+                ),
+                // Older score, watched earlier: ordered below the newer one.
+                episodeRow(
+                    episodeId = 12,
+                    season = 1,
+                    episode = 2,
+                    watched = true,
+                    seasonTotal = 2,
+                    rating = 7.0,
+                    ratedAt = 100L,
+                ),
+                // Unscored episode: never appears in the ratings list.
+                episodeRow(episodeId = 13, season = 1, episode = 3, watched = true, seasonTotal = 2),
+            ),
+        )
+
+        val rated = repository.observeRatedEpisodes().first()
+
+        assertThat(rated.map { it.episode }).containsExactly(1, 2).inOrder()
+        assertThat(rated.first().showTitle).isEqualTo("Title 9")
+        assertThat(rated.first().posterPath).isEqualTo("/p9.jpg")
+        assertThat(rated.first().stillPath).isEqualTo("/still.jpg")
+        assertThat(rated.first().rating).isEqualTo(8.0)
+        assertThat(rated.first().ratedAt).isEqualTo(200L)
+        assertThat(rated.first().key).isEqualTo("tv:9:s1:e1")
+        assertThat(repository.observeStats().first().ratedEpisodes).isEqualTo(2)
+    }
+
+    @Test
     fun `stats follow the active kind filter so they match the lists`() = runTest {
         userMediaDao.upsert(userRow(mediaId = 1, watchlist = true, watched = true))
         userMediaDao.upsert(userRow(mediaId = 2, mediaType = "tv", watchlist = true, watched = true))
@@ -473,11 +516,13 @@ class LibraryRepositoryImplTest {
 
     @Test
     fun `watch log lists episodes while the series is still in progress`() = runTest {
-        userMediaDao.upsert(userRow(mediaId = SHOW_ID, mediaType = "tv", watchlist = true))
+        userMediaDao.upsert(
+            userRow(mediaId = SHOW_ID, mediaType = "tv", watchlist = true, backdrop = "/b9.jpg"),
+        )
         episodeDao.upsertAll(
             listOf(
                 episodeRow(episodeId = 21, season = 2, episode = 4, watched = true, seasonTotal = 10)
-                    .copy(watchedAt = 200L),
+                    .copy(watchedAt = 200L, stillPath = "/s21.jpg"),
             ),
         )
 
@@ -486,19 +531,25 @@ class LibraryRepositoryImplTest {
         assertThat(log.key).isEqualTo("episode:tv:9:2:4")
         assertThat(log.title).isEqualTo("Title 9")
         assertThat(log.posterPath).isEqualTo("/p9.jpg")
+        // The profile card is landscape: it needs the show's wide cover, not only its poster.
+        assertThat(log.backdropPath).isEqualTo("/b9.jpg")
+        // An episode shows its own still, not the show's poster.
+        assertThat(log.stillPath).isEqualTo("/s21.jpg")
         assertThat(log.episodeTitle).isEqualTo("Episode 4")
     }
 
     @Test
     fun `continue watching keeps only in-progress series and reports the last episode`() = runTest {
-        userMediaDao.upsert(userRow(mediaId = SHOW_ID, mediaType = "tv", watchlist = true))
+        userMediaDao.upsert(
+            userRow(mediaId = SHOW_ID, mediaType = "tv", watchlist = true, backdrop = "/b9.jpg"),
+        )
         userMediaDao.upsert(userRow(mediaId = 2, mediaType = "tv", watched = true))
         episodeDao.upsertAll(
             listOf(
                 episodeRow(episodeId = 21, season = 1, episode = 1, watched = true, seasonTotal = 8)
                     .copy(watchedAt = 100L),
                 episodeRow(episodeId = 22, season = 1, episode = 2, watched = true, seasonTotal = 8)
-                    .copy(watchedAt = 200L),
+                    .copy(watchedAt = 200L, stillPath = "/s22.jpg"),
                 episodeRow(
                     episodeId = 31,
                     season = 1,
@@ -517,6 +568,9 @@ class LibraryRepositoryImplTest {
         assertThat(watching.single().watchedEpisodes).isEqualTo(2)
         assertThat(watching.single().lastSeason).isEqualTo(1)
         assertThat(watching.single().lastEpisode).isEqualTo(2)
+        assertThat(watching.single().backdropPath).isEqualTo("/b9.jpg")
+        // "Continue watching" is about the last episode: its still is the card's image.
+        assertThat(watching.single().lastEpisodeStillPath).isEqualTo("/s22.jpg")
     }
 
     @Test
@@ -586,12 +640,13 @@ private fun userRow(
     watchedAt: Long? = null,
     rating: Double? = null,
     liked: Boolean = false,
+    backdrop: String? = null,
 ) = UserMediaEntity(
     mediaId = mediaId,
     mediaType = mediaType,
     title = "Title $mediaId",
     posterPath = "/p$mediaId.jpg",
-    backdropPath = null,
+    backdropPath = backdrop,
     userRating = rating,
     review = null,
     isLiked = liked,
@@ -609,6 +664,9 @@ private fun episodeRow(
     watched: Boolean,
     seasonTotal: Int?,
     showId: Long = SHOW_ID,
+    rating: Double? = null,
+    ratedAt: Long? = null,
+    stillPath: String? = null,
 ) = EpisodeEntity(
     episodeId = episodeId,
     showId = showId,
@@ -618,8 +676,10 @@ private fun episodeRow(
     title = "Episode $episode",
     isWatched = watched,
     watchedAt = if (watched) 1L else null,
-    userRating = null,
+    userRating = rating,
+    ratedAt = ratedAt,
     seasonTotal = seasonTotal,
+    stillPath = stillPath,
 )
 
 private const val SHOW_ID = 9L
@@ -649,6 +709,9 @@ private class StubUserMediaDao : UserMediaDao {
 
     override fun observeRated(): Flow<List<UserMediaEntity>> =
         rows.map { all -> all.filter { it.userRating != null } }
+
+    override fun observeLiked(): Flow<List<UserMediaEntity>> =
+        rows.map { all -> all.filter { it.isLiked } }
 
     override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? =
         rows.value.firstOrNull { key(it.mediaId, it.mediaType) == key(mediaId, mediaType) }
@@ -737,6 +800,12 @@ private class StubEpisodeDao : EpisodeDao {
     override fun observeWatched(): Flow<List<EpisodeEntity>> =
         rows.map { all -> all.filter { it.isWatched } }
 
+    override fun observeRated(): Flow<List<EpisodeEntity>> =
+        rows.map { all -> all.filter { it.userRating != null } }
+
+    override fun observeRatedCount(mediaType: String?): Flow<Int> =
+        rows.map { all -> all.count { it.userRating != null && it.matches(mediaType) } }
+
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
         rows.value.firstOrNull { it.showId == showId && it.season == season && it.episode == episode }
 
@@ -755,6 +824,9 @@ private class StubEpisodeDao : EpisodeDao {
 
     override fun observeWatchedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.isWatched && it.matches(mediaType) } }
+
+    override fun observeWatchedShowsCount(): Flow<Int> =
+        rows.map { all -> all.filter { it.isWatched }.map { it.showId }.distinct().size }
 
     override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = rows.map { all ->
         all.filter { it.isWatched && it.seasonTotal != null && it.matches(mediaType) }

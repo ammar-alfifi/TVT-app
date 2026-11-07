@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
+import com.alfifi.tvtracker.core.data.mapper.titleLogoPath
 import com.alfifi.tvtracker.core.data.mapper.toUnlockedBadge
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
@@ -10,6 +11,7 @@ import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.BadgeEntity
+import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.badges.BadgeLevels
@@ -28,8 +30,10 @@ import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
+import com.alfifi.tvtracker.core.domain.model.libraryKey
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
+import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -91,11 +95,14 @@ class ProfileRepositoryImpl @Inject constructor(
         userMediaDao.observeWatchlistCount(),
         episodeDao.observeWatchedCount(),
         badgeDao.observeCount(),
-    ) { badgeStats, watchlist, episodes, badges ->
+        episodeDao.observeWatchedShowsCount(),
+    ) { badgeStats, watchlist, episodes, badges, watchedShows ->
         ProfileStats(
             watched = badgeStats.watchedTotal,
             movies = badgeStats.moviesWatched,
-            series = badgeStats.seriesWatched,
+            // A seed or import can watch every episode without writing the series-level flag; the
+            // chip follows the episodes so it can never say "0 series" beside "62 episodes".
+            series = maxOf(badgeStats.seriesWatched, watchedShows),
             rated = badgeStats.totalRatings,
             watchlist = watchlist,
             liked = badgeStats.totalLikes,
@@ -103,6 +110,10 @@ class ProfileRepositoryImpl @Inject constructor(
             episodes = episodes,
             badges = badges,
         )
+    }.combine(episodeDao.observeRatedCount()) { stats, ratedEpisodes ->
+        // Episode scores are a separate counter: the stats card names them beside the title
+        // ratings instead of letting them inflate «تقييمات الأعمال».
+        stats.copy(ratedEpisodes = ratedEpisodes)
     }
 
     override fun observeBadges(): Flow<List<UnlockedBadge>> =
@@ -118,6 +129,8 @@ class ProfileRepositoryImpl @Inject constructor(
         .flowOn(Dispatchers.Default)
 
     /** Hours, taste, streaks, summaries and highlights — computed in Kotlin (small personal set). */
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
+    // One aggregation: watch time, taste, streaks and the month/year counters.
     private suspend fun buildDashboard(
         rows: List<UserMediaEntity>,
         episodes: List<EpisodeEntity>,
@@ -130,9 +143,6 @@ class ProfileRepositoryImpl @Inject constructor(
         val movieMinutes = watched
             .filter { it.mediaType == "movie" }
             .sumOf { (it.runtimeMinutes ?: 0).toLong() }
-        val episodeMinutes = episodes.sumOf { episode ->
-            rowsByMediaId[episode.showId]?.runtimeMinutes?.toLong() ?: 0L
-        }
 
         val genres = rows.filter { it.isWatched || it.userRating != null }
             .flatMap { it.genres?.split(",").orEmpty() }
@@ -152,13 +162,30 @@ class ProfileRepositoryImpl @Inject constructor(
         val today = Instant.now().atZone(ZONE).toLocalDate()
         val monthStart = today.withDayOfMonth(1).atStartOfDay(ZONE).toInstant().toEpochMilli()
         val yearStart = today.withDayOfYear(1).atStartOfDay(ZONE).toInstant().toEpochMilli()
-        val (directors, actors) = topPeople(rows.map { it.mediaId to it.mediaType }.toSet())
+        val cached = cachedTitleData(
+            tracked = rows.mapTo(HashSet()) { libraryKey(it.mediaType, it.mediaId) },
+            watchedShows = episodes.mapTo(HashSet()) { libraryKey(it.mediaType, it.showId) },
+        )
+        // A show's row can predate any stored runtime (web import, bulk completion); the cached
+        // season knows each episode's length, so 62 watched episodes are not counted as zero.
+        val episodeMinutes = episodes.sumOf { episode ->
+            val showKey = libraryKey(episode.mediaType, episode.showId)
+            val minutes = cached.episodeRuntime["$showKey|${episode.season}|${episode.episode}"]
+                ?: rowsByMediaId[episode.showId]?.runtimeMinutes
+            minutes?.toLong() ?: 0L
+        }
+        val monthShows = episodes
+            .filter { (it.watchedAt ?: 0) >= monthStart }
+            .map { it.showId }
+            .distinct()
+            .size
 
         return ProfileDashboard(
             watchMinutes = movieMinutes + episodeMinutes,
             genres = genres,
-            topDirectors = directors,
-            topActors = actors,
+            topDirectors = cached.directors,
+            topActors = cached.actors,
+            coverLogos = cached.logos,
             currentStreak = currentStreak,
             longestStreak = longestStreak,
             monthWatched = rows.count { it.isWatched && (it.watchedAt ?: 0) >= monthStart },
@@ -166,9 +193,7 @@ class ProfileRepositoryImpl @Inject constructor(
             monthMovies = watched.count {
                 it.mediaType == "movie" && (it.watchedAt ?: 0) >= monthStart
             },
-            monthSeries = watched.count {
-                it.mediaType == "tv" && (it.watchedAt ?: 0) >= monthStart
-            },
+            monthSeries = monthShows,
             monthEpisodes = episodes.count { (it.watchedAt ?: 0) >= monthStart },
             yearWatched = rows.count { it.isWatched && (it.watchedAt ?: 0) >= yearStart },
             yearRated = rated.count { (it.ratedAt ?: 0) >= yearStart },
@@ -181,23 +206,27 @@ class ProfileRepositoryImpl @Inject constructor(
         )
     }
 
-    /** Aggregates the top directors/cast of the titles the user tracks, from cached details. */
-    private suspend fun topPeople(
-        tracked: Set<Pair<Long, String>>,
-    ): Pair<List<PersonTaste>, List<PersonTaste>> {
-        if (tracked.isEmpty()) return emptyList<PersonTaste>() to emptyList()
+    /**
+     * What the profile can only learn from cached title details: top directors/cast, the wordmark
+     * used on the cover, and each watched episode's length. Titles the user does not track are
+     * skipped before paying the JSON cost.
+     */
+    private suspend fun cachedTitleData(
+        tracked: Set<String>,
+        watchedShows: Set<String>,
+    ): CachedTitleData {
+        if (tracked.isEmpty()) return CachedTitleData()
         val directors = mutableMapOf<Long, PersonTaste>()
         val actors = mutableMapOf<Long, PersonTaste>()
+        val logos = mutableMapOf<String, String>()
         detailCacheDao.allDetails().forEach { entity ->
-            // The cache key is `details|<type>|<id>|<lang>`, so we can skip the (expensive) JSON
-            // decode for every title the user does not track before paying that cost.
+            // The cache key is `details|<type>|<id>|<lang>`.
             val parts = entity.cacheKey.split(SEPARATOR)
             val type = parts.getOrNull(1) ?: return@forEach
             val mediaId = parts.getOrNull(2)?.toLongOrNull() ?: return@forEach
-            if ((mediaId to type) !in tracked) return@forEach
-            val payload = runCatching {
-                json.decodeFromString(CachedDetailsPayload.serializer(), entity.payload)
-            }.getOrNull() ?: return@forEach
+            val key = libraryKey(type, mediaId)
+            if (key !in tracked) return@forEach
+            val payload = detailsPayload(entity) ?: return@forEach
             payload.details.credits?.crew.orEmpty()
                 .filter { it.department == DIRECTING || it.job == DIRECTOR }
                 .forEach { crew -> directors.bump(crew.id, crew.name) }
@@ -205,9 +234,48 @@ class ProfileRepositoryImpl @Inject constructor(
                 .sortedBy { it.order ?: Int.MAX_VALUE }
                 .take(TOP_BILLED)
                 .forEach { cast -> actors.bump(cast.id, cast.name) }
+            payload.details.images?.titleLogoPath()?.let { logos[key] = it }
         }
-        return directors.ranked() to actors.ranked()
+        return CachedTitleData(
+            directors = directors.ranked(),
+            actors = actors.ranked(),
+            logos = logos,
+            episodeRuntime = cachedEpisodeRuntime(watchedShows),
+        )
     }
+
+    /** Season payloads are keyed `season|<showId>|<n>|<lang>`; their episodes carry the runtime. */
+    private suspend fun cachedEpisodeRuntime(watchedShows: Set<String>): Map<String, Int> {
+        if (watchedShows.isEmpty()) return emptyMap()
+        val episodeRuntime = mutableMapOf<String, Int>()
+        val showKeyById = watchedShows.associateBy { it.substringAfter(':').toLongOrNull() ?: -1L }
+        detailCacheDao.allSeasons().forEach { entity ->
+            val parts = entity.cacheKey.split(SEPARATOR)
+            val showKey = showKeyById[parts.getOrNull(1)?.toLongOrNull() ?: return@forEach]
+                ?: return@forEach
+            val season = runCatching {
+                json.decodeFromString(TmdbSeasonResponse.serializer(), entity.payload)
+            }.getOrNull() ?: return@forEach
+            season.episodes.forEach { episode ->
+                episode.runtime?.let { minutes ->
+                    episodeRuntime["$showKey|${episode.seasonNumber}|${episode.episodeNumber}"] =
+                        minutes
+                }
+            }
+        }
+        return episodeRuntime
+    }
+
+    private fun detailsPayload(entity: DetailCacheEntity): CachedDetailsPayload? = runCatching {
+        json.decodeFromString(CachedDetailsPayload.serializer(), entity.payload)
+    }.getOrNull()
+
+    private class CachedTitleData(
+        val directors: List<PersonTaste> = emptyList(),
+        val actors: List<PersonTaste> = emptyList(),
+        val logos: Map<String, String> = emptyMap(),
+        val episodeRuntime: Map<String, Int> = emptyMap(),
+    )
 
     /** Consecutive watched days ending today/yesterday, plus the longest run ever. */
     private fun streaks(dates: List<LocalDate>): Pair<Int, Int> {

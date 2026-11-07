@@ -15,10 +15,10 @@
     <string name="notif_body_season_premiere">بدأ الموسم %1$d من «%2$s». الحلقة الأولى متاحة الآن.</string>
     <string name="notif_body_season_announced">أُعلن الموسم %1$d من «%2$s»، ويبدأ في %3$s.</string>
     <string name="notif_body_upcoming">الحلقة %1$d من الموسم %2$d من «%3$s» تبث في %4$s.</string>
-    <string name="notif_body_backlog">لديك حلقة غير مشاهدة من «%1$s» حتى %2$s.</string>
+    <string name="notif_body_backlog">لديك حلقات فاتتك من «%1$s» حتى %2$s.</string>
     <string name="notif_body_favorite_work">%1$s يشارك في «%2$s».</string>
     <string name="notif_body_achievement">فتحت شارة %1$s (%2$s).</string>
     <string name="notif_body_weekly_digest">هذا الأسبوع شاهدت %1$d من الحلقات و%2$d من الأفلام.</string>
     <string name="notif_body_test">هذا إشعار تجريبي من مُتتبِّع. كل شيء يعمل.</string>
-    <string name="notif_episode_code">م%1$d ح%2$d</string>
+    <string name="notif_episode_code">الموسم %1$d · الحلقة %2$d</string>
 </resources>

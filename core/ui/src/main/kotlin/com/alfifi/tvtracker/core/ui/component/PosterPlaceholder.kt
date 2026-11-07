@@ -2,7 +2,9 @@ package com.alfifi.tvtracker.core.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -11,10 +13,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import kotlin.math.absoluteValue
 
 /**
@@ -104,3 +108,100 @@ fun PosterWithFallback(
         else -> PosterPlaceholder(title = title, modifier = modifier)
     }
 }
+
+/**
+ * Landscape art for wide cards, in the order the content demands: an episode's own still, then the
+ * work's backdrop (its "cover"), then its poster cropped to the same box, then the designed
+ * placeholder.
+ *
+ * Episode stills and backdrops are 16:9 while posters are 2:3, so a wide card that shows an episode
+ * must ask for the episode's image, and a card that shows a title must ask for the title's backdrop.
+ * A poster — custom or TMDB — is only ever the fallback: a portrait image never displaces the cover.
+ * [logoPath] draws the title's wordmark over the backdrop, so a cover reads like the site's
+ * logo-integrated art; the caller owns the box shape.
+ */
+@Composable
+fun WideImageWithFallback(
+    title: String,
+    modifier: Modifier = Modifier,
+    stillPath: String? = null,
+    backdropPath: String? = null,
+    posterPath: String? = null,
+    logoPath: String? = null,
+    mediaType: String? = null,
+    mediaId: Long? = null,
+) {
+    val customPoster = currentCustomPosterUrl(mediaType, mediaId)
+    when (wideArtLayer(stillPath, backdropPath, posterPath, customPoster)) {
+        WideArtLayer.STILL -> TvRemoteImage(
+            url = TmdbImages.still(stillPath, TmdbImages.BACKDROP_SIZE),
+            contentDescription = title,
+            modifier = modifier,
+        )
+
+        WideArtLayer.COVER -> Box(modifier = modifier) {
+            TvRemoteImage(
+                url = TmdbImages.backdrop(backdropPath),
+                contentDescription = title,
+                modifier = Modifier.matchParentSize(),
+            )
+            val logoUrl = TmdbImages.titleLogo(logoPath)
+            if (logoUrl != null) {
+                // Wordmarks are mostly white: a hair of shade keeps them legible on bright art
+                // without turning the cover into a dark tile.
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(Color.Black.copy(alpha = LOGO_SCRIM_ALPHA)),
+                )
+                TvRemoteImage(
+                    url = logoUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    showLoading = false,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth(LOGO_WIDTH_FRACTION)
+                        .fillMaxHeight(LOGO_HEIGHT_FRACTION),
+                )
+            }
+        }
+
+        WideArtLayer.POSTER -> CoilAsyncPoster(
+            path = posterPath,
+            contentDescription = title,
+            modifier = modifier,
+            mediaType = mediaType,
+            mediaId = mediaId,
+        )
+
+        WideArtLayer.PLACEHOLDER -> PosterPlaceholder(title = title, modifier = modifier)
+    }
+}
+
+/** What a landscape box draws, decided once so the precedence is testable off-device. */
+internal enum class WideArtLayer { STILL, COVER, POSTER, PLACEHOLDER }
+
+/**
+ * The precedence a landscape box follows: an episode's own still, then the work's cover
+ * (backdrop), then its poster, then the designed placeholder.
+ *
+ * A custom poster is still a poster — the user picked the title's portrait art, not a cover — so it
+ * only takes over the poster tier and never displaces the cover. See `WideArtLayerTest`.
+ */
+internal fun wideArtLayer(
+    stillPath: String?,
+    backdropPath: String?,
+    posterPath: String?,
+    customPosterUrl: String?,
+): WideArtLayer = when {
+    !stillPath.isNullOrBlank() -> WideArtLayer.STILL
+    !backdropPath.isNullOrBlank() -> WideArtLayer.COVER
+    customPosterUrl != null || !posterPath.isNullOrBlank() -> WideArtLayer.POSTER
+    else -> WideArtLayer.PLACEHOLDER
+}
+
+/** The wordmark sits inside the cover, wide enough to read and never cropping the art. */
+private const val LOGO_WIDTH_FRACTION = 0.55f
+private const val LOGO_HEIGHT_FRACTION = 0.38f
+private const val LOGO_SCRIM_ALPHA = 0.18f

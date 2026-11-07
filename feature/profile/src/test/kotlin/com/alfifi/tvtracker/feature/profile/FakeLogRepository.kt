@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
+import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
@@ -49,11 +50,15 @@ internal class FakeLogRepository : LibraryRepository {
 
     override fun observeRated(): Flow<List<LibraryEntry>> = unused()
 
+    override fun observeLiked(): Flow<List<LibraryEntry>> = unused()
+
     override fun observeAllEntries(): Flow<List<LibraryEntry>> = unused()
 
     override fun observeContinueWatching(): Flow<List<ContinueWatchingShow>> = unused()
 
     override fun observeWatchedEpisodes(): Flow<List<WatchedEpisode>> = unused()
+
+    override fun observeRatedEpisodes(): Flow<List<RatedEpisode>> = unused()
 
     override fun observeLists(): Flow<List<CustomList>> = unused()
 

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -63,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,10 +75,12 @@ import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ProfileLevel
+import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
-import com.alfifi.tvtracker.core.ui.component.PosterWithFallback
+import com.alfifi.tvtracker.core.domain.model.libraryKey
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ProfileSections
 import com.alfifi.tvtracker.feature.profile.ProfileUiState
@@ -83,6 +88,7 @@ import com.alfifi.tvtracker.feature.profile.R
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * The account tab, rebuilt to Trakt's shape: one identity row, a this-month/all-time stats card,
@@ -93,6 +99,7 @@ import java.util.Locale
  * Structure follows the official Trakt Android profile (GPLv3) as a behavioural reference only;
  * this is an original Material 3 implementation with no copied code or assets.
  */
+@Suppress("LongMethod") // the screen's wiring: identity, stats and six rails with their callbacks.
 @Composable
 internal fun ProfileScreen(
     state: ProfileUiState,
@@ -103,6 +110,7 @@ internal fun ProfileScreen(
     onBadges: () -> Unit,
     onShare: () -> Unit,
     onOpenLibrary: (ProfileLibrarySection) -> Unit,
+    onOpenLibraryRoot: () -> Unit,
     onOpenWatchLog: () -> Unit,
     onOpenCloud: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -118,6 +126,7 @@ internal fun ProfileScreen(
         onBadges,
         onShare,
         onOpenLibrary,
+        onOpenLibraryRoot,
         onOpenWatchLog,
         onOpenCloud,
         onOpenSettings,
@@ -128,6 +137,7 @@ internal fun ProfileScreen(
             onBadges = onBadges,
             onShare = onShare,
             onOpenLibrary = onOpenLibrary,
+            onOpenLibraryRoot = onOpenLibraryRoot,
             onOpenWatchLog = onOpenWatchLog,
             onOpenCloud = onOpenCloud,
             onOpenSettings = onOpenSettings,
@@ -170,6 +180,7 @@ private class ProfileActions(
     val onBadges: () -> Unit,
     val onShare: () -> Unit,
     val onOpenLibrary: (ProfileLibrarySection) -> Unit,
+    val onOpenLibraryRoot: () -> Unit,
     val onOpenWatchLog: () -> Unit,
     val onOpenCloud: () -> Unit,
     val onOpenSettings: () -> Unit,
@@ -206,8 +217,10 @@ private fun LazyListScope.identityItems(
     item(key = "favorites") {
         FavoritesSection(
             sections = sections,
+            coverLogos = state.dashboard.coverLogos,
             onMediaClick = actions.onMediaClick,
-            onOpenLibrary = { actions.onOpenLibrary(ProfileLibrarySection.WATCHED) },
+            onOpenFavorites = { actions.onOpenLibrary(ProfileLibrarySection.LIKED) },
+            onOpenLibraryRoot = actions.onOpenLibraryRoot,
         )
     }
     item(key = "screen-time") {
@@ -222,31 +235,48 @@ private fun LazyListScope.collectionItems(
     badgeTotal: Int,
     actions: ProfileActions,
 ) {
+    val coverLogos = state.dashboard.coverLogos
     item(key = "history") {
         HistorySection(
             sections = sections,
+            coverLogos = coverLogos,
             onMediaClick = actions.onMediaClick,
             onOpenWatchLog = actions.onOpenWatchLog,
         )
     }
+    // Episodes are their own rail: a completed series is one log entry, so without this the
+    // account tab could never show an episode's still.
+    if (sections.episodes.isNotEmpty()) {
+        item(key = "episodes") {
+            EpisodesSection(
+                sections = sections,
+                coverLogos = coverLogos,
+                onMediaClick = actions.onMediaClick,
+                onOpenWatchLog = actions.onOpenWatchLog,
+            )
+        }
+    }
     item(key = "activity") {
         ActivitySection(
             sections = sections,
+            coverLogos = coverLogos,
             onMediaClick = actions.onMediaClick,
-            onOpenLibrary = { actions.onOpenLibrary(ProfileLibrarySection.RATED) },
+            onOpenLibrary = actions.onOpenLibrary,
         )
     }
     item(key = "progress") {
         ProgressSection(
             sections = sections,
+            coverLogos = coverLogos,
             onMediaClick = actions.onMediaClick,
-            onOpenLibrary = { actions.onOpenLibrary(ProfileLibrarySection.WATCHED) },
+            onOpenLibrary = actions.onOpenLibraryRoot,
         )
     }
     item(key = "library") {
         LibrarySection(
             state = state,
             sections = sections,
+            coverLogos = coverLogos,
             onMediaClick = actions.onMediaClick,
             onOpenLibrary = { actions.onOpenLibrary(ProfileLibrarySection.WATCHLIST) },
         )
@@ -446,11 +476,6 @@ private fun ProfileStatsCard(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                Spacer(modifier = Modifier.weight(1f))
-                Text(
-                    text = year,
-                    style = MaterialTheme.typography.labelMedium,
-                )
             }
 
             Crossfade(
@@ -465,13 +490,16 @@ private fun ProfileStatsCard(
                     movies = if (month) state.dashboard.monthMovies else state.stats.movies,
                     watched = if (month) state.dashboard.monthWatched else state.stats.watched,
                     rated = if (month) state.dashboard.monthRated else state.stats.rated,
+                    // Episode scores carry no month bucket in the dashboard, so the month page
+                    // leaves the counter out instead of showing an all-time number under it.
+                    episodeRatings = if (month) null else state.stats.ratedEpisodes,
                 )
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (page == 0) {
-                        monthName
+                        stringResource(R.string.profile_stats_month_year, monthName, year)
                     } else {
                         stringResource(R.string.profile_stats_since_start)
                     },
@@ -496,6 +524,7 @@ private fun StatsPage(
     movies: Int,
     watched: Int,
     rated: Int,
+    episodeRatings: Int?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -530,6 +559,13 @@ private fun StatsPage(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
         )
+        if (episodeRatings != null && episodeRatings > 0) {
+            Text(
+                text = stringResource(R.string.profile_stats_episode_ratings, episodeRatings),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+            )
+        }
     }
 }
 
@@ -557,17 +593,17 @@ private fun StatsChip(
                 modifier = Modifier.size(14.dp),
             )
             Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-            Text(
                 text = unit,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
         }
     }
@@ -618,13 +654,15 @@ private fun PagerDots(
 @Composable
 private fun FavoritesSection(
     sections: ProfileSections,
+    coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
-    onOpenLibrary: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenLibraryRoot: () -> Unit,
 ) {
     ProfileSection(
         title = stringResource(R.string.profile_favorites_title),
         actionLabel = stringResource(R.string.profile_see_all),
-        onAction = onOpenLibrary,
+        onAction = onOpenFavorites,
     ) {
         when {
             !sections.loaded -> SkeletonRail()
@@ -632,17 +670,18 @@ private fun FavoritesSection(
                 icon = Icons.Filled.FavoriteBorder,
                 text = stringResource(R.string.profile_empty_favorites),
                 actionLabel = stringResource(R.string.profile_open_library),
-                onAction = onOpenLibrary,
+                onAction = onOpenLibraryRoot,
             )
 
             else -> ProfileRail(
                 items = sections.favorites.take(MAX_RAIL_ITEMS),
                 key = { it.key },
             ) { entry ->
-                ProfilePosterCard(
+                ProfileMediaCard(
                     media = entry.toSummary(),
                     caption = typeLabel(entry.isSeries),
                     rating = entry.userRating,
+                    logoPath = coverLogos.logoOf(entry),
                     onClick = { onMediaClick(entry.toSummary()) },
                 )
             }
@@ -657,8 +696,10 @@ private fun ScreenTimeSection(state: ProfileUiState) {
         ScreenMetric(
             icon = Icons.Filled.Schedule,
             value = String.format(Locale.getDefault().withWesternDigits(), "%.1f", dashboard.watchHours),
-            label = stringResource(R.string.profile_screen_time_hours),
-            emphasized = true,
+            label = pluralStringResource(
+                R.plurals.profile_screen_time_hours,
+                dashboard.watchHours.roundToInt(),
+            ),
         ),
         ScreenMetric(
             icon = Icons.Filled.LocalFireDepartment,
@@ -699,6 +740,7 @@ private fun ScreenTimeSection(state: ProfileUiState) {
 @Composable
 private fun HistorySection(
     sections: ProfileSections,
+    coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
     onOpenWatchLog: () -> Unit,
 ) {
@@ -720,7 +762,11 @@ private fun HistorySection(
                 items = sections.history.take(MAX_RAIL_ITEMS),
                 key = { it.key },
             ) { entry ->
-                HistoryCard(entry = entry, onMediaClick = onMediaClick)
+                HistoryCard(
+                    entry = entry,
+                    logoPath = coverLogos.logoOf(entry.mediaType, entry.mediaId),
+                    onMediaClick = onMediaClick,
+                )
             }
         }
     }
@@ -729,11 +775,12 @@ private fun HistorySection(
 @Composable
 private fun HistoryCard(
     entry: WatchLogEntry,
+    logoPath: String?,
     onMediaClick: (MediaSummary) -> Unit,
 ) {
     val season = entry.season
     val episode = entry.episode
-    ProfilePosterCard(
+    ProfileMediaCard(
         media = entry.toSummary(),
         caption = formatWatchDate(entry.watchedAt),
         bottomBadge = if (season != null && episode != null) {
@@ -741,102 +788,284 @@ private fun HistoryCard(
         } else {
             null
         },
+        stillPath = entry.stillPath,
+        logoPath = logoPath,
         onClick = { onMediaClick(entry.toSummary()) },
     )
 }
 
+/**
+ * The episode rail: still first, show title below, season/episode code on the art. It is the only
+ * place the account tab can show an episode, because a completed series collapses into one log row.
+ */
 @Composable
-private fun ActivitySection(
+private fun EpisodesSection(
     sections: ProfileSections,
+    coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
-    onOpenLibrary: () -> Unit,
+    onOpenWatchLog: () -> Unit,
 ) {
-    var filter by rememberSaveable { mutableIntStateOf(ACTIVITY_RATINGS) }
-
     ProfileSection(
-        title = stringResource(R.string.profile_activity_title),
+        title = stringResource(R.string.profile_episodes_title),
         actionLabel = stringResource(R.string.profile_see_all),
-        onAction = onOpenLibrary,
+        onAction = onOpenWatchLog,
     ) {
-        if (!sections.loaded) {
-            SkeletonRail()
-            return@ProfileSection
-        }
-        Row(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterChip(
-                selected = filter == ACTIVITY_RATINGS,
-                onClick = { filter = ACTIVITY_RATINGS },
-                label = { Text(stringResource(R.string.profile_activity_ratings)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = null,
-                        modifier = Modifier.size(FilterChipDefaults.IconSize),
-                    )
-                },
+        ProfileRail(
+            items = sections.episodes.take(MAX_RAIL_ITEMS),
+            key = { it.key },
+        ) { episode ->
+            ProfileMediaCard(
+                media = episode.toSummary(),
+                caption = episode.episodeTitle,
+                rating = episode.userRating,
+                bottomBadge = stringResource(
+                    R.string.profile_episode_code,
+                    episode.season,
+                    episode.episode,
+                ),
+                stillPath = episode.stillPath,
+                logoPath = coverLogos.logoOf(episode.mediaType, episode.showId),
+                onClick = { onMediaClick(episode.toSummary()) },
             )
-            FilterChip(
-                selected = filter == ACTIVITY_REVIEWS,
-                onClick = { filter = ACTIVITY_REVIEWS },
-                label = { Text(stringResource(R.string.profile_activity_reviews)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Comment,
-                        contentDescription = null,
-                        modifier = Modifier.size(FilterChipDefaults.IconSize),
-                    )
-                },
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        when (filter) {
-            ACTIVITY_RATINGS -> if (sections.ratings.isEmpty()) {
-                EmptySection(
-                    icon = Icons.Filled.Star,
-                    text = stringResource(R.string.profile_empty_ratings),
-                )
-            } else {
-                ProfileRail(
-                    items = sections.ratings.take(MAX_RAIL_ITEMS),
-                    key = { it.key },
-                ) { entry ->
-                    ProfilePosterCard(
-                        media = entry.toSummary(),
-                        caption = typeLabel(entry.isSeries),
-                        rating = entry.userRating,
-                        onClick = { onMediaClick(entry.toSummary()) },
-                    )
-                }
-            }
-
-            else -> if (sections.reviews.isEmpty()) {
-                EmptySection(
-                    icon = Icons.AutoMirrored.Filled.Comment,
-                    text = stringResource(R.string.profile_empty_reviews),
-                )
-            } else {
-                ProfileRail(
-                    items = sections.reviews.take(MAX_RAIL_ITEMS),
-                    key = { it.key },
-                ) { entry ->
-                    ReviewCard(entry = entry, onClick = { onMediaClick(entry.toSummary()) })
-                }
-            }
         }
     }
 }
 
 @Composable
+private fun ActivitySection(
+    sections: ProfileSections,
+    coverLogos: Map<String, String>,
+    onMediaClick: (MediaSummary) -> Unit,
+    onOpenLibrary: (ProfileLibrarySection) -> Unit,
+) {
+    var filter by rememberSaveable { mutableIntStateOf(ACTIVITY_FILMS) }
+    val destination = when (filter) {
+        ACTIVITY_FILMS -> ProfileLibrarySection.RATED_FILMS
+        ACTIVITY_SERIES -> ProfileLibrarySection.RATED_SERIES
+        ACTIVITY_EPISODES -> ProfileLibrarySection.RATED_EPISODES
+        else -> ProfileLibrarySection.RATED
+    }
+
+    ProfileSection(
+        title = stringResource(R.string.profile_activity_title),
+        actionLabel = stringResource(R.string.profile_see_all),
+        onAction = { onOpenLibrary(destination) },
+    ) {
+        if (!sections.loaded) {
+            SkeletonRail()
+            return@ProfileSection
+        }
+        ActivityFilters(selected = filter, onSelect = { filter = it })
+        Spacer(modifier = Modifier.height(10.dp))
+        ActivityRail(
+            filter = filter,
+            sections = sections,
+            coverLogos = coverLogos,
+            onMediaClick = onMediaClick,
+        )
+    }
+}
+
+/**
+ * The four halves of the rail: films, series, episodes and reviews. Four chips no longer fit a
+ * phone at the default size, so the row scrolls instead of squeezing a label to an ellipsis.
+ */
+@Composable
+private fun ActivityFilters(selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = selected == ACTIVITY_FILMS,
+            onClick = { onSelect(ACTIVITY_FILMS) },
+            label = { Text(stringResource(R.string.profile_activity_films)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Movie,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+            },
+        )
+        FilterChip(
+            selected = selected == ACTIVITY_SERIES,
+            onClick = { onSelect(ACTIVITY_SERIES) },
+            label = { Text(stringResource(R.string.profile_activity_series)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Tv,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+            },
+        )
+        FilterChip(
+            selected = selected == ACTIVITY_EPISODES,
+            onClick = { onSelect(ACTIVITY_EPISODES) },
+            label = { Text(stringResource(R.string.profile_activity_episodes)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.PlayCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+            },
+        )
+        FilterChip(
+            selected = selected == ACTIVITY_REVIEWS,
+            onClick = { onSelect(ACTIVITY_REVIEWS) },
+            label = { Text(stringResource(R.string.profile_activity_reviews)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Comment,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun ActivityRail(
+    filter: Int,
+    sections: ProfileSections,
+    coverLogos: Map<String, String>,
+    onMediaClick: (MediaSummary) -> Unit,
+) {
+    when (filter) {
+        ACTIVITY_FILMS -> TitlesRail(
+            entries = sections.ratings.filter { !it.isSeries },
+            coverLogos = coverLogos,
+            onMediaClick = onMediaClick,
+        )
+
+        ACTIVITY_SERIES -> TitlesRail(
+            entries = sections.ratings.filter { it.isSeries },
+            coverLogos = coverLogos,
+            onMediaClick = onMediaClick,
+        )
+
+        ACTIVITY_EPISODES -> EpisodeRatingsRail(sections, coverLogos, onMediaClick)
+        else -> ReviewsRail(sections, coverLogos, onMediaClick)
+    }
+}
+
+@Composable
+private fun TitlesRail(
+    entries: List<LibraryEntry>,
+    coverLogos: Map<String, String>,
+    onMediaClick: (MediaSummary) -> Unit,
+) {
+    if (entries.isEmpty()) {
+        EmptySection(
+            icon = Icons.Filled.Star,
+            text = stringResource(R.string.profile_empty_ratings),
+        )
+        return
+    }
+    ProfileRail(
+        items = entries.take(MAX_RAIL_ITEMS),
+        key = { it.key },
+    ) { entry ->
+        ProfileMediaCard(
+            media = entry.toSummary(),
+            rating = entry.userRating,
+            logoPath = coverLogos.logoOf(entry),
+            onClick = { onMediaClick(entry.toSummary()) },
+        )
+    }
+}
+
+@Composable
+private fun EpisodeRatingsRail(
+    sections: ProfileSections,
+    coverLogos: Map<String, String>,
+    onMediaClick: (MediaSummary) -> Unit,
+) {
+    if (sections.ratedEpisodes.isEmpty()) {
+        EmptySection(
+            icon = Icons.Filled.PlayCircle,
+            text = stringResource(R.string.profile_empty_episode_ratings),
+        )
+        return
+    }
+    ProfileRail(
+        items = sections.ratedEpisodes.take(MAX_RAIL_ITEMS),
+        key = { it.key },
+    ) { episode ->
+        RatedEpisodeCard(
+            episode = episode,
+            logoPath = coverLogos.logoOf(episode.mediaType, episode.showId),
+            onMediaClick = onMediaClick,
+        )
+    }
+}
+
+@Composable
+private fun ReviewsRail(
+    sections: ProfileSections,
+    coverLogos: Map<String, String>,
+    onMediaClick: (MediaSummary) -> Unit,
+) {
+    if (sections.reviews.isEmpty()) {
+        EmptySection(
+            icon = Icons.AutoMirrored.Filled.Comment,
+            text = stringResource(R.string.profile_empty_reviews),
+        )
+        return
+    }
+    ProfileRail(
+        items = sections.reviews.take(MAX_RAIL_ITEMS),
+        key = { it.key },
+    ) { entry ->
+        ReviewCard(
+            entry = entry,
+            logoPath = coverLogos.logoOf(entry),
+            onClick = { onMediaClick(entry.toSummary()) },
+        )
+    }
+}
+
+/**
+ * One scored episode: its own still, the S/E pair on the art and the score under it. The card
+ * opens the show, exactly like the history and episodes rails do.
+ */
+@Composable
+private fun RatedEpisodeCard(
+    episode: RatedEpisode,
+    logoPath: String?,
+    onMediaClick: (MediaSummary) -> Unit,
+) {
+    val media = episode.toSummary()
+    ProfileMediaCard(
+        media = media,
+        caption = episode.episodeTitle?.takeIf { it.isNotBlank() },
+        rating = episode.rating,
+        bottomBadge = stringResource(
+            R.string.profile_episode_code,
+            episode.season,
+            episode.episode,
+        ),
+        stillPath = episode.stillPath,
+        logoPath = logoPath,
+        onClick = { onMediaClick(media) },
+    )
+}
+
+@Composable
 private fun ReviewCard(
     entry: LibraryEntry,
+    logoPath: String?,
     onClick: () -> Unit,
 ) {
     Surface(
         modifier = Modifier
-            .width(292.dp)
+            .width(320.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -847,15 +1076,16 @@ private fun ReviewCard(
         ) {
             Box(
                 modifier = Modifier
-                    .width(82.dp)
-                    .aspectRatio(2f / 3f)
+                    .width(124.dp)
+                    .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
-                PosterWithFallback(
+                WideImageWithFallback(
                     title = entry.title,
-                    posterPath = entry.posterPath,
                     backdropPath = entry.backdropPath,
+                    posterPath = entry.posterPath,
+                    logoPath = logoPath,
                     mediaType = entry.mediaType,
                     mediaId = entry.mediaId,
                     modifier = Modifier.fillMaxSize(),
@@ -907,6 +1137,7 @@ private fun ReviewCard(
 @Composable
 private fun ProgressSection(
     sections: ProfileSections,
+    coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
     onOpenLibrary: () -> Unit,
 ) {
@@ -928,7 +1159,11 @@ private fun ProgressSection(
                 items = sections.continueWatching.take(MAX_RAIL_ITEMS),
                 key = { "tv-${it.mediaId}" },
             ) { show ->
-                ProgressCard(show = show, onMediaClick = onMediaClick)
+                ProgressCard(
+                    show = show,
+                    logoPath = coverLogos.logoOf("tv", show.mediaId),
+                    onMediaClick = onMediaClick,
+                )
             }
         }
     }
@@ -937,9 +1172,10 @@ private fun ProgressSection(
 @Composable
 private fun ProgressCard(
     show: ContinueWatchingShow,
+    logoPath: String?,
     onMediaClick: (MediaSummary) -> Unit,
 ) {
-    ProfilePosterCard(
+    ProfileMediaCard(
         media = show.toSummary(),
         caption = stringResource(R.string.profile_progress_count, show.watchedEpisodes),
         bottomBadge = stringResource(
@@ -947,6 +1183,8 @@ private fun ProgressCard(
             show.lastSeason,
             show.lastEpisode,
         ),
+        stillPath = show.lastEpisodeStillPath,
+        logoPath = logoPath,
         onClick = { onMediaClick(show.toSummary()) },
     )
 }
@@ -955,6 +1193,7 @@ private fun ProgressCard(
 private fun LibrarySection(
     state: ProfileUiState,
     sections: ProfileSections,
+    coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
     onOpenLibrary: () -> Unit,
 ) {
@@ -981,10 +1220,11 @@ private fun LibrarySection(
                 items = sections.watchlist.take(MAX_RAIL_ITEMS),
                 key = { it.key },
             ) { entry ->
-                ProfilePosterCard(
+                ProfileMediaCard(
                     media = entry.toSummary(),
                     caption = stringResource(R.string.profile_caption_watchlist),
                     rating = entry.userRating,
+                    logoPath = coverLogos.logoOf(entry),
                     onClick = { onMediaClick(entry.toSummary()) },
                 )
             }
@@ -1046,5 +1286,14 @@ private data class ScreenMetric(
 )
 
 private const val MAX_RAIL_ITEMS = 12
-private const val ACTIVITY_RATINGS = 0
-private const val ACTIVITY_REVIEWS = 1
+private const val ACTIVITY_FILMS = 0
+private const val ACTIVITY_SERIES = 1
+private const val ACTIVITY_EPISODES = 2
+private const val ACTIVITY_REVIEWS = 3
+
+/** The cached wordmark of a tracked title, keyed the same way the library keys its rows. */
+private fun Map<String, String>.logoOf(mediaType: String, mediaId: Long): String? =
+    this[libraryKey(mediaType, mediaId)]
+
+private fun Map<String, String>.logoOf(entry: LibraryEntry): String? =
+    logoOf(entry.mediaType, entry.mediaId)

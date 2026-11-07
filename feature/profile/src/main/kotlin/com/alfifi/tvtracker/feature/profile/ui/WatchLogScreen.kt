@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -62,7 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
-import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
+import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
 import com.alfifi.tvtracker.feature.profile.R
 import com.alfifi.tvtracker.feature.profile.WatchLogFilter
 import com.alfifi.tvtracker.feature.profile.WatchLogUiState
@@ -370,7 +371,7 @@ private fun WatchLogRow(
                 .padding(vertical = LogSpacing.Item),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            WatchLogPoster(entry = entry, title = primary)
+            WatchLogThumb(entry = entry, title = primary)
             Spacer(modifier = Modifier.width(LogSpacing.Section))
             Column(
                 modifier = Modifier.weight(1f),
@@ -439,29 +440,36 @@ private fun WatchLogRowMenu(
     }
 }
 
+/**
+ * The row's 16:9 thumbnail: the work's wide cover, the same shape an episode still has, so a log
+ * row never squeezes landscape art into a portrait poster box.
+ */
 @Composable
-private fun WatchLogPoster(entry: WatchLogEntry, title: String) {
+private fun WatchLogThumb(entry: WatchLogEntry, title: String) {
     Box(
         modifier = Modifier
-            .size(width = POSTER_WIDTH, height = POSTER_HEIGHT)
+            .width(THUMB_WIDTH)
+            .aspectRatio(THUMB_ART_RATIO)
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
-        if (entry.posterPath != null) {
-            CoilAsyncPoster(
-                path = entry.posterPath,
-                contentDescription = title,
-                mediaType = entry.mediaType,
-                mediaId = entry.mediaId,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
+        if (entry.stillPath == null && entry.backdropPath == null && entry.posterPath == null) {
             Icon(
                 imageVector = if (entry.isMovie) Icons.Filled.Movie else Icons.Filled.Tv,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp),
+            )
+        } else {
+            WideImageWithFallback(
+                title = title,
+                stillPath = entry.stillPath,
+                backdropPath = entry.backdropPath,
+                posterPath = entry.posterPath,
+                mediaType = entry.mediaType,
+                mediaId = entry.mediaId,
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }
@@ -594,5 +602,5 @@ private object LogSpacing {
     val Bottom = 96.dp
 }
 
-private val POSTER_WIDTH = 56.dp
-private val POSTER_HEIGHT = 84.dp
+private val THUMB_WIDTH = 96.dp
+private const val THUMB_ART_RATIO = 16f / 9f

@@ -104,14 +104,20 @@ fun SharedListRoute(
                 )
 
                 state.invalid -> {
-                    ImportMessage(text = stringResource(R.string.library_import_invalid))
+                    ImportMessage(text = stringResource(R.string.library_shared_list_invalid))
+                    // Retrying the same static payload can never succeed; the way out is back.
                     Button(
-                        onClick = { viewModel.onPayloadLoaded(payload, WebImportSource.SHARE_LINK) },
+                        onClick = onBack,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = MinTouchTarget),
-                    ) { Text(text = stringResource(R.string.library_import_retry)) }
+                    ) { Text(text = stringResource(R.string.library_import_close)) }
                 }
+
+                else -> LibraryLoadingState(
+                    label = stringResource(R.string.library_import_busy_check),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp),
+                )
             }
         }
     }

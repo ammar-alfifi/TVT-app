@@ -995,6 +995,7 @@ private class ImportUserMediaDao : UserMediaDao {
     override fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>> = importUnused()
     override fun observeWatchedAll(): Flow<List<UserMediaEntity>> = importUnused()
     override fun observeRated(): Flow<List<UserMediaEntity>> = importUnused()
+    override fun observeLiked(): Flow<List<UserMediaEntity>> = importUnused()
     override fun observe(mediaId: Long, mediaType: String): Flow<UserMediaEntity?> = importUnused()
     override fun observeRatedCount(mediaType: String?): Flow<Int> = importUnused()
     override fun observeWatchlistCount(mediaType: String?): Flow<Int> = importUnused()
@@ -1042,10 +1043,13 @@ private class ImportEpisodeDao : EpisodeDao {
 
     override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = importUnused()
     override fun observeWatched(): Flow<List<EpisodeEntity>> = importUnused()
+    override fun observeRated(): Flow<List<EpisodeEntity>> = importUnused()
+    override fun observeRatedCount(mediaType: String?): Flow<Int> = importUnused()
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = importUnused()
     override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = importUnused()
     override suspend fun countWatched(showId: Long): Int = importUnused()
     override suspend fun countWatchedSince(since: Long): Int = importUnused()
+    override fun observeWatchedShowsCount(): Flow<Int> = importUnused()
     override suspend fun deleteForShow(showId: Long, mediaType: String) = importUnused()
 }
 
@@ -1139,6 +1143,7 @@ private class ImportDetails : DetailsRepository {
         watched: Boolean,
         seasonTotal: Int?,
         watchedAt: Long?,
+        stillPath: String?,
     ) = importUnused()
 
     override suspend fun setEpisodeFeedback(

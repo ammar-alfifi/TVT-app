@@ -675,6 +675,7 @@ private class ExportUserMediaDao(
     override fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatchedAll(): Flow<List<UserMediaEntity>> = unused()
     override fun observeRated(): Flow<List<UserMediaEntity>> = unused()
+    override fun observeLiked(): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = unused()
     override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? = unused()
     override fun observe(mediaId: Long, mediaType: String): Flow<UserMediaEntity?> = unused()

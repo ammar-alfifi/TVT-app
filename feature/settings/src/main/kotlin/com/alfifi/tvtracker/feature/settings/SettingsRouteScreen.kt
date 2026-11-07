@@ -118,7 +118,10 @@ internal fun SettingsScreen(
                 title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = actions.onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.settings_back),
+                        )
                     }
                 },
             )
@@ -134,19 +137,19 @@ internal fun SettingsScreen(
             item(key = "appearance") { AppearanceSection(actions = actions) }
             item(key = "language") { LanguageSection(preferences = state.preferences, actions = actions) }
             item(key = "watching") { WatchingSection(preferences = state.preferences, actions = actions) }
-            item(key = "notifications") {
-                NavigationRow(
-                    title = stringResource(R.string.settings_notifications),
-                    subtitle = stringResource(R.string.settings_notifications_hint),
-                    onClick = actions.onOpenNotifications,
-                )
-            }
-            item(key = "tour") {
-                NavigationRow(
-                    title = stringResource(R.string.settings_tour_title),
-                    subtitle = stringResource(R.string.settings_tour_hint),
-                    onClick = actions.onOpenTour,
-                )
+            item(key = "more") {
+                SettingsCard(title = stringResource(R.string.settings_more)) {
+                    NavigationRow(
+                        title = stringResource(R.string.settings_notifications),
+                        subtitle = stringResource(R.string.settings_notifications_hint),
+                        onClick = actions.onOpenNotifications,
+                    )
+                    NavigationRow(
+                        title = stringResource(R.string.settings_tour_title),
+                        subtitle = stringResource(R.string.settings_tour_hint),
+                        onClick = actions.onOpenTour,
+                    )
+                }
             }
             item(key = "cloud") { CloudSection(state = state, actions = actions) }
             item(key = "data") { DataSection(actions = actions) }

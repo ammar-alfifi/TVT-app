@@ -15,6 +15,7 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
@@ -31,8 +32,10 @@ internal class FakeLibraryRepository : LibraryRepository {
     val watchlist = MutableStateFlow<List<LibraryEntry>>(emptyList())
     val watched = MutableStateFlow<List<LibraryEntry>>(emptyList())
     val rated = MutableStateFlow<List<LibraryEntry>>(emptyList())
+    val liked = MutableStateFlow<List<LibraryEntry>>(emptyList())
     val entries = MutableStateFlow<List<LibraryEntry>>(emptyList())
     val episodes = MutableStateFlow<List<WatchedEpisode>>(emptyList())
+    val ratedEpisodes = MutableStateFlow<List<RatedEpisode>>(emptyList())
     val watchLog = MutableStateFlow<List<WatchLogEntry>>(emptyList())
     val continueWatching = MutableStateFlow<List<ContinueWatchingShow>>(emptyList())
     val lists = MutableStateFlow<List<CustomList>>(emptyList())
@@ -80,9 +83,13 @@ internal class FakeLibraryRepository : LibraryRepository {
 
     override fun observeRated(): Flow<List<LibraryEntry>> = rated
 
+    override fun observeLiked(): Flow<List<LibraryEntry>> = liked
+
     override fun observeAllEntries(): Flow<List<LibraryEntry>> = entries
 
     override fun observeWatchedEpisodes(): Flow<List<WatchedEpisode>> = episodes
+
+    override fun observeRatedEpisodes(): Flow<List<RatedEpisode>> = ratedEpisodes
 
     override fun observeWatchLog(): Flow<List<WatchLogEntry>> = watchLog
 
@@ -288,6 +295,36 @@ internal fun libraryEntry(
     isWatched = isWatched,
     watchedAt = null,
     updatedAt = updatedAt,
+)
+
+@Suppress("LongParameterList")
+internal fun ratedEpisode(
+    showId: Long = 9,
+    season: Int = 1,
+    episode: Int = 1,
+    showTitle: String = "Show $showId",
+    episodeTitle: String? = "Episode $episode",
+    rating: Double = 8.0,
+    isLiked: Boolean = false,
+    review: String? = null,
+    ratedAt: Long? = 100L,
+    watchedAt: Long? = null,
+) = RatedEpisode(
+    episodeId = showId * 100 + season * 10 + episode,
+    showId = showId,
+    mediaType = "tv",
+    showTitle = showTitle,
+    posterPath = "/p$showId.jpg",
+    backdropPath = null,
+    season = season,
+    episode = episode,
+    episodeTitle = episodeTitle,
+    stillPath = "/still-$season-$episode.jpg",
+    rating = rating,
+    isLiked = isLiked,
+    review = review,
+    ratedAt = ratedAt,
+    watchedAt = watchedAt,
 )
 
 internal fun libraryItem(

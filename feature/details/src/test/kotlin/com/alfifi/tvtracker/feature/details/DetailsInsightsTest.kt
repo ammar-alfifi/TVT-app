@@ -87,10 +87,12 @@ class DetailsInsightsTest {
 
     @Test
     fun `compact counts keep one decimal where it helps`() {
-        assertThat(DetailsInsights.formatCompactCount(999)).isEqualTo("999")
-        assertThat(DetailsInsights.formatCompactCount(5_556)).isEqualTo("5.6K")
-        assertThat(DetailsInsights.formatCompactCount(70_000)).isEqualTo("70K")
-        assertThat(DetailsInsights.formatCompactCount(2_692_312)).isEqualTo("2.7M")
+        fun count(value: Int) = DetailsInsights.formatCompactCount(value, "%1\$sM", "%1\$sK")
+
+        assertThat(count(999)).isEqualTo("999")
+        assertThat(count(5_556)).isEqualTo("5.6K")
+        assertThat(count(70_000)).isEqualTo("70K")
+        assertThat(count(2_692_312)).isEqualTo("2.7M")
     }
 
     @Test

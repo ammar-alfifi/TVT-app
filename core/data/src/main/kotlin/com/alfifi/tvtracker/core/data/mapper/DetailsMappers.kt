@@ -222,7 +222,7 @@ private fun TmdbImagesDto.gallery(): List<ImageItem> = (backdrops + stills).asSe
  * The title logo for the details header: Arabic first (the app's locale), then English, then the
  * language-less art — most-loved wins within each language (MODIFICATIONS §4 header revamp).
  */
-private fun TmdbImagesDto.titleLogoPath(): String? = logos.asSequence()
+internal fun TmdbImagesDto.titleLogoPath(): String? = logos.asSequence()
     .filter { it.filePath.isNotBlank() }
     .sortedWith(
         compareBy<TmdbImageDto> { it.language.logoLanguageRank() }

@@ -11,18 +11,20 @@
     <!-- Section chrome -->
     <string name="profile_expand">توسيع</string>
     <string name="profile_collapse">طي</string>
-    <string name="profile_see_all">الكل</string>
+    <string name="profile_see_all">عرض الكل</string>
     <string name="profile_open_library">مكتبتي</string>
-    <string name="profile_open_history">عرض السجل</string>
+    <string name="profile_open_history">عرض سجل المشاهدة</string>
 
     <!-- Stats card -->
     <string name="profile_stats_this_month">هذا الشهر</string>
     <string name="profile_stats_all_time">كل الوقت</string>
     <string name="profile_stats_since_start">منذ البداية</string>
-    <string name="profile_stats_summary">المشاهدات %1$d · التقييمات %2$d</string>
-    <string name="profile_unit_episodes">حلقة</string>
-    <string name="profile_unit_series">مسلسل</string>
-    <string name="profile_unit_movies">فيلم</string>
+    <string name="profile_stats_month_year">%1$s %2$s</string>
+    <string name="profile_stats_summary">الأعمال المشاهدة: %1$d · تقييمات الأعمال: %2$d</string>
+    <string name="profile_stats_episode_ratings">تقييمات الحلقات: %1$d</string>
+    <string name="profile_unit_episodes">الحلقات</string>
+    <string name="profile_unit_series">المسلسلات</string>
+    <string name="profile_unit_movies">الأفلام</string>
 
     <!-- Favorites -->
     <string name="profile_favorites_title">المفضلة</string>
@@ -31,21 +33,31 @@
     <!-- Screen time -->
     <string name="profile_screen_time_title">وقت المشاهدة</string>
     <string name="profile_screen_time_subtitle">من سجل مشاهدتك</string>
-    <string name="profile_screen_time_hours">ساعة مشاهدة</string>
-    <string name="profile_screen_time_streak">سلسلة حالية</string>
-    <string name="profile_screen_time_longest">أطول سلسلة</string>
+    <plurals name="profile_screen_time_hours">
+        <item quantity="one">ساعة مشاهدة</item>
+        <item quantity="two">ساعتان مشاهدة</item>
+        <item quantity="few">ساعات مشاهدة</item>
+        <item quantity="many">ساعة مشاهدة</item>
+        <item quantity="other">ساعة مشاهدة</item>
+    </plurals>
+    <string name="profile_screen_time_streak">أيام متتالية</string>
+    <string name="profile_screen_time_longest">أطول أيام متتالية</string>
     <string name="profile_screen_time_month">مشاهدة هذا الشهر</string>
 
     <!-- History -->
-    <string name="profile_history_title">السجل</string>
+    <string name="profile_history_title">سجل المشاهدة</string>
     <string name="profile_empty_history">لا سجل مشاهدة بعد.</string>
-    <string name="profile_episode_code">م%1$d ح%2$d</string>
+    <string name="profile_episodes_title">الحلقات</string>
+    <string name="profile_episode_code">الموسم %1$d · الحلقة %2$d</string>
 
     <!-- Activity -->
     <string name="profile_activity_title">النشاط</string>
-    <string name="profile_activity_ratings">تقييماتي</string>
+    <string name="profile_activity_films">الأفلام</string>
+    <string name="profile_activity_series">المسلسلات</string>
+    <string name="profile_activity_episodes">الحلقات</string>
     <string name="profile_activity_reviews">مراجعاتي</string>
     <string name="profile_empty_ratings">لا تقييمات بعد.</string>
+    <string name="profile_empty_episode_ratings">لا تقييمات حلقات بعد.</string>
     <string name="profile_empty_reviews">لا مراجعات بعد.</string>
 
     <!-- Progress -->
@@ -62,15 +74,15 @@
     <string name="profile_type_series">مسلسل</string>
 
     <!-- Quick summary -->
-    <string name="profile_stat_watched">مشاهدة</string>
-    <string name="profile_stat_rated">تقييماتي</string>
+    <string name="profile_stat_watched">المشاهدات</string>
+    <string name="profile_stat_rated">التقييمات</string>
     <string name="profile_stat_watchlist">قائمة المشاهدة</string>
     <string name="profile_stat_liked">المفضلة</string>
     <string name="profile_stat_badges">شارات</string>
 
     <!-- Achievements -->
     <string name="profile_achievements_title">شاراتي</string>
-    <string name="profile_achievements_open">كل الشارات</string>
+    <string name="profile_achievements_open">عرض الكل</string>
     <string name="profile_no_badges">لم تفتح أي شارة بعد — شاهد أو قيّم لتبدأ.</string>
 
     <!-- Editor -->
@@ -83,7 +95,13 @@
     <!-- Badges -->
     <string name="badges_title">الشارات</string>
     <string name="badges_back">رجوع</string>
-    <string name="badges_points_label">نقطة</string>
+    <plurals name="badges_points_label">
+        <item quantity="one">نقطة</item>
+        <item quantity="two">نقطتان</item>
+        <item quantity="few">نقاط</item>
+        <item quantity="many">نقطة</item>
+        <item quantity="other">نقطة</item>
+    </plurals>
     <string name="badges_unlocked_of">شارات محققة %1$d من %2$d</string>
     <string name="badges_unlocked_label">شارة محققة</string>
     <string name="badges_category_all">الكل</string>
@@ -103,10 +121,10 @@
     <string name="share_failed">تعذّرت المشاركة.</string>
     <string name="share_note">رابط يعمل داخل التطبيق بلا إنترنت، ويعرض بطاقةً مختصرة. سجّل الدخول لتحفظ نسختك وتشارك تقييماتك وقوائمك.</string>
     <string name="share_note_cloud">الرابط يفتح ملفك الشخصي على أي جهاز: تقييماتك، الأعمال في مفضلتك، وقوائمك.</string>
-    <string name="share_stats_line">المشاهدات %1$d · التقييمات %2$d · الشارات %3$d</string>
+    <string name="share_stats_line">الأعمال المشاهدة: %1$d · التقييمات: %2$d · الشارات: %3$d</string>
 
     <!-- Shared profile -->
-    <string name="shared_title">حساب مشترك</string>
+    <string name="shared_title">ملف شخصي مشترك</string>
     <string name="shared_invalid">الرابط غير صالح أو تالف.</string>
     <string name="shared_badges_title">الشارات المفتوحة</string>
     <string name="shared_no_badges">لا شارات بعد.</string>

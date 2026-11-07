@@ -140,11 +140,23 @@ object DetailsInsights {
         return "https://www.themoviedb.org/$path/${details.mediaId}"
     }
 
-    /** `2,692,312` → `2.7M`, `5,556` → `5.6K`; used where space is tight (ratings strip). */
-    fun formatCompactCount(count: Int): String = when {
-        count >= 1_000_000 -> String.format(Locale.US, "%.1fM", count / 1_000_000.0)
-        count >= 10_000 -> String.format(Locale.US, "%.0fK", count / 1_000.0)
-        count >= 1_000 -> String.format(Locale.US, "%.1fK", count / 1_000.0)
+    /** `2,692,312` → `2.7M`, `5,556` → `5.6K`; the suffixes come from the UI's language. */
+    fun formatCompactCount(count: Int, millionSuffix: String, thousandSuffix: String): String = when {
+        count >= 1_000_000 -> String.format(
+            Locale.US,
+            millionSuffix,
+            String.format(Locale.US, "%.1f", count / 1_000_000.0),
+        )
+        count >= 10_000 -> String.format(
+            Locale.US,
+            thousandSuffix,
+            String.format(Locale.US, "%.0f", count / 1_000.0),
+        )
+        count >= 1_000 -> String.format(
+            Locale.US,
+            thousandSuffix,
+            String.format(Locale.US, "%.1f", count / 1_000.0),
+        )
         else -> count.toString()
     }
 

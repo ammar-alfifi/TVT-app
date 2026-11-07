@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import com.alfifi.tvtracker.core.ui.theme.AppShapes
 import com.alfifi.tvtracker.core.ui.theme.AppTypography
 import com.alfifi.tvtracker.navigation.AppNavigation
+import com.alfifi.tvtracker.navigation.DeepLinkRequest
 import com.zaki.dynamic.core.adapter.Material3Adapter
 import com.zaki.dynamic.core.controller.ThemeController
 import com.zaki.dynamic.core.provider.DynamicThemeProvider
@@ -14,7 +15,7 @@ import com.zaki.dynamic.core.provider.DynamicThemeProvider
 fun MyApp(
     themeController: ThemeController,
     modifier: Modifier = Modifier,
-    deepLinkUri: String? = null,
+    deepLinkRequest: DeepLinkRequest? = null,
 ) {
     DynamicThemeProvider(
         controller = themeController,
@@ -24,7 +25,7 @@ fun MyApp(
     ) {
         AppNavigation(
             modifier = modifier,
-            deepLinkUri = deepLinkUri,
+            deepLinkRequest = deepLinkRequest,
         )
     }
 }

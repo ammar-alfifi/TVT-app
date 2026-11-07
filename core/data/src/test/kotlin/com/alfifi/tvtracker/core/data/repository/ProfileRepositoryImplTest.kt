@@ -27,10 +27,15 @@ import com.alfifi.tvtracker.core.network.model.TmdbCastDto
 import com.alfifi.tvtracker.core.network.model.TmdbCreditsDto
 import com.alfifi.tvtracker.core.network.model.TmdbCrewDto
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
+import com.alfifi.tvtracker.core.network.model.TmdbEpisodeDto
+import com.alfifi.tvtracker.core.network.model.TmdbImageDto
+import com.alfifi.tvtracker.core.network.model.TmdbImagesDto
+import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Test
@@ -68,6 +73,7 @@ class ProfileRepositoryImplTest {
         userMediaDao.liked.value = 1
         userMediaDao.watchlist.value = 5
         episodeDao.watchedEpisodes.value = 7
+        episodeDao.ratedEpisodes.value = 3
         customListDao.listCount.value = 2
 
         val stats = repository.observeStats().first()
@@ -76,6 +82,7 @@ class ProfileRepositoryImplTest {
         assertThat(stats.movies).isEqualTo(3)
         assertThat(stats.series).isEqualTo(2)
         assertThat(stats.rated).isEqualTo(4)
+        assertThat(stats.ratedEpisodes).isEqualTo(3)
         assertThat(stats.watchlist).isEqualTo(5)
         assertThat(stats.liked).isEqualTo(1)
         assertThat(stats.lists).isEqualTo(2)
@@ -254,6 +261,43 @@ class ProfileRepositoryImplTest {
         assertThat(dashboard.topActors.map { it.name }).containsExactly("Leonardo DiCaprio")
     }
 
+    @Test
+    fun `dashboard carries the cached wordmark so the cover shows the title logo`() = runTest {
+        userMediaDao.allRows.value = listOf(trackedRow(mediaId = 1L))
+        detailCacheDao.details = listOf(
+            cacheRow(mediaId = 1L, director = "D", actor = "A", logo = "/wordmark.png"),
+            cacheRow(mediaId = 99L, director = "U", actor = "G", logo = "/untracked.png"),
+        )
+
+        val dashboard = repository.observeDashboard().first()
+
+        assertThat(dashboard.coverLogos).containsExactly("movie:1", "/wordmark.png")
+    }
+
+    @Test
+    fun `episode time uses the cached season runtime`() = runTest {
+        userMediaDao.allRows.value = listOf(trackedRow(mediaId = 9L, mediaType = "tv"))
+        episodeDao.watchedRows.value = listOf(
+            EpisodeEntity(
+                episodeId = 21,
+                showId = 9L,
+                mediaType = "tv",
+                season = 1,
+                episode = 1,
+                title = null,
+                isWatched = true,
+                watchedAt = 1L,
+                userRating = null,
+            ),
+        )
+        // The tracking row has no runtime (web import / bulk completion); the season cache does.
+        detailCacheDao.seasons = listOf(seasonCacheRow(showId = 9L, season = 1, runtime = 47))
+
+        val dashboard = repository.observeDashboard().first()
+
+        assertThat(dashboard.watchMinutes).isEqualTo(47L)
+    }
+
     private fun trackedRow(
         mediaId: Long,
         mediaType: String = "movie",
@@ -277,9 +321,18 @@ class ProfileRepositoryImplTest {
         updatedAt = 0L,
     )
 
-    private fun cacheRow(mediaId: Long, director: String, actor: String): DetailCacheEntity {
+    private fun cacheRow(
+        mediaId: Long,
+        director: String,
+        actor: String,
+        mediaType: String = "movie",
+        logo: String? = null,
+    ): DetailCacheEntity {
         val details = TmdbDetailsResponse(
             id = mediaId,
+            images = logo?.let { path ->
+                TmdbImagesDto(logos = listOf(TmdbImageDto(filePath = path, language = "en")))
+            },
             credits = TmdbCreditsDto(
                 cast = listOf(TmdbCastDto(id = mediaId * 10, name = actor, order = 0)),
                 crew = listOf(
@@ -294,8 +347,28 @@ class ProfileRepositoryImplTest {
         )
         val payload = CachedDetailsPayload(details = details, fetchedAt = 0L)
         return DetailCacheEntity(
-            cacheKey = "details|movie|$mediaId|ar",
+            cacheKey = "details|$mediaType|$mediaId|ar",
             payload = Json.encodeToString(CachedDetailsPayload.serializer(), payload),
+            fetchedAt = 0L,
+        )
+    }
+
+    private fun seasonCacheRow(showId: Long, season: Int, runtime: Int): DetailCacheEntity {
+        val payload = TmdbSeasonResponse(
+            id = showId,
+            seasonNumber = season,
+            episodes = listOf(
+                TmdbEpisodeDto(
+                    id = showId * 100 + season,
+                    seasonNumber = season,
+                    episodeNumber = 1,
+                    runtime = runtime,
+                ),
+            ),
+        )
+        return DetailCacheEntity(
+            cacheKey = "season|$showId|$season|ar",
+            payload = Json.encodeToString(TmdbSeasonResponse.serializer(), payload),
             fetchedAt = 0L,
         )
     }
@@ -345,6 +418,7 @@ private class ProfileUserMediaDao : UserMediaDao {
     override fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatchedAll(): Flow<List<UserMediaEntity>> = unused()
     override fun observeRated(): Flow<List<UserMediaEntity>> = unused()
+    override fun observeLiked(): Flow<List<UserMediaEntity>> = unused()
     override fun observeAllRows(): Flow<List<UserMediaEntity>> = allRows
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = unused()
     override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? = unused()
@@ -368,12 +442,19 @@ private class ProfileUserMediaDao : UserMediaDao {
 
 private class ProfileEpisodeDao : EpisodeDao {
     val watchedEpisodes = MutableStateFlow(0)
+    val ratedEpisodes = MutableStateFlow(0)
     val watchedRows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
 
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = watchedEpisodes
 
+    override fun observeWatchedShowsCount(): Flow<Int> = watchedRows.map { rows ->
+        rows.map { it.showId }.distinct().size
+    }
+
     override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = unused()
     override fun observeWatched(): Flow<List<EpisodeEntity>> = watchedRows
+    override fun observeRated(): Flow<List<EpisodeEntity>> = unused()
+    override fun observeRatedCount(mediaType: String?): Flow<Int> = ratedEpisodes
     override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = unused()
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? = unused()
     override suspend fun upsertAll(shown: List<EpisodeEntity>) = unused()
@@ -541,6 +622,7 @@ private fun unused(): Nothing = error("not used by ProfileRepositoryImpl")
 private class ProfileDetailCacheDao : DetailCacheDao {
 
     var details: List<DetailCacheEntity> = emptyList()
+    var seasons: List<DetailCacheEntity> = emptyList()
 
     override suspend fun get(cacheKey: String): DetailCacheEntity? = null
 
@@ -549,6 +631,8 @@ private class ProfileDetailCacheDao : DetailCacheDao {
     override suspend fun put(entity: DetailCacheEntity) = Unit
 
     override suspend fun allDetails(): List<DetailCacheEntity> = details
+
+    override suspend fun allSeasons(): List<DetailCacheEntity> = seasons
 
     override suspend fun delete(cacheKey: String) = Unit
 

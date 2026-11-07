@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.feature.library.PinnedListDetailViewModel
 import com.alfifi.tvtracker.feature.library.PinnedListFeedback
 import com.alfifi.tvtracker.feature.library.PinnedListKind
 import com.alfifi.tvtracker.feature.library.R
+import com.alfifi.tvtracker.feature.library.RatedCategory
 
 /**
  * Public entry point of one pinned list.
@@ -26,10 +27,12 @@ fun PinnedListDetailRoute(
     kind: PinnedListKind,
     onBack: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
+    onOpenRatedCategory: (RatedCategory) -> Unit,
     modifier: Modifier = Modifier,
+    category: RatedCategory? = null,
     viewModel: PinnedListDetailViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(kind) { viewModel.bind(kind) }
+    LaunchedEffect(kind, category) { viewModel.bind(kind, category) }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -40,6 +43,9 @@ fun PinnedListDetailRoute(
         val message = when (feedback) {
             is PinnedListFeedback.Removed ->
                 resources.getString(R.string.library_pinned_removed, feedback.title)
+
+            PinnedListFeedback.EpisodeRemoved ->
+                resources.getString(R.string.library_rated_episode_removed)
         }
         snackbarHostState.showSnackbar(message)
         viewModel.onFeedbackShown()
@@ -70,10 +76,17 @@ fun PinnedListDetailRoute(
         onKindFilter = viewModel::onKindFilter,
         onSort = viewModel::onSort,
         onViewModeToggle = viewModel::onViewModeToggle,
+        onOpenRatedCategory = onOpenRatedCategory,
+        onEpisodeEdit = viewModel::onEpisodeRatingOpen,
+        onEpisodeRemove = viewModel::onEpisodeRemoveRequest,
         onRatingDismiss = viewModel::onRatingDismiss,
         onSavePersonal = viewModel::onSavePersonal,
+        onEpisodeRatingDismiss = viewModel::onEpisodeRatingDismiss,
+        onSaveEpisodePersonal = viewModel::onSaveEpisodePersonal,
         onRemoveDismiss = viewModel::onRemoveDismiss,
         onRemoveConfirm = viewModel::onRemoveConfirm,
+        onEpisodeRemoveDismiss = viewModel::onEpisodeRemoveDismiss,
+        onEpisodeRemoveConfirm = viewModel::onEpisodeRemoveConfirm,
         onRetry = viewModel::onRetry,
         onMediaClick = onMediaClick,
         modifier = modifier,

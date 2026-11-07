@@ -89,7 +89,7 @@ fun DetailsInfoSheet(
                                 R.string.details_info_runtime
                             },
                         ),
-                        value = stringResource(R.string.details_minutes, runtime.toString()),
+                        value = formatDuration(runtime),
                     )
                 }
             }

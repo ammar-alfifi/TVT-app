@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 
 /**
@@ -23,21 +24,72 @@ data class PinnedListDetailUiState(
     val sort: PinnedSort = PinnedSort.RECENT,
     val loading: Boolean = true,
     val loadError: Boolean = false,
-    /** The row whose rating/like/review sheet is open. */
+    /**
+     * Which category of «تقييماتي» is open. Null while the hub lists the three categories;
+     * ignored by the other pinned lists.
+     */
+    val ratedCategory: RatedCategory? = null,
+    /** Every episode the user scored; only the ratings screen reads it. */
+    val episodes: List<RatedEpisode> = emptyList(),
+    /** The episode stream has not answered yet (separate from the titles' [loading]). */
+    val episodesLoading: Boolean = true,
+    /** The title row whose rating/like/review sheet is open. */
     val ratingTarget: LibraryEntry? = null,
-    /** The row waiting for the removal confirmation. */
+    /** The episode row whose rating sheet is open. */
+    val ratingTargetEpisode: RatedEpisode? = null,
+    /** The title row waiting for the removal confirmation. */
     val pendingRemoval: LibraryEntry? = null,
+    /** The episode row waiting for the removal confirmation. */
+    val pendingRemovalEpisode: RatedEpisode? = null,
     val feedback: PinnedListFeedback? = null,
 ) {
 
-    /** The rows after the kind filter and the active order; filtered in memory, never stored. */
+    /** True only on the ratings screen, where the three categories live. */
+    val isRated: Boolean get() = kind == PinnedListKind.RATED
+
+    /** True while the screen is the ratings hub rather than one of its category lists. */
+    val isRatedHub: Boolean get() = isRated && ratedCategory == null
+
+    /** Ratings of films — the hub's first category. */
+    val ratedFilmCount: Int by lazy(LazyThreadSafetyMode.NONE) {
+        entries.count { it.mediaType == RatedCategory.FILMS.mediaType }
+    }
+
+    /** Ratings of series — the hub's second category. */
+    val ratedSeriesCount: Int by lazy(LazyThreadSafetyMode.NONE) {
+        entries.count { it.mediaType == RatedCategory.SERIES.mediaType }
+    }
+
+    /** Ratings of episodes — the hub's third category. */
+    val ratedEpisodeCount: Int get() = episodes.size
+
+    /** Every rating in the hub, titles and episodes together. */
+    val ratedTotal: Int get() = ratedFilmCount + ratedSeriesCount + ratedEpisodeCount
+
+    /**
+     * The rows after the active category, kind filter and order; filtered in memory, never stored.
+     *
+     * A category screen ignores [kindFilter] (its media kind is already fixed) and the episodes
+     * category has no title rows at all, so its list stays empty here and reads [visibleEpisodes].
+     */
     val visible: List<LibraryEntry> by lazy(LazyThreadSafetyMode.NONE) {
-        entries.withKind(kindFilter).sortedWith(sort.comparator())
+        val base = when {
+            isRated && ratedCategory == RatedCategory.FILMS -> entries.withKind(MediaKind.MOVIE)
+            isRated && ratedCategory == RatedCategory.SERIES -> entries.withKind(MediaKind.SERIES)
+            isRated && ratedCategory == RatedCategory.EPISODES -> emptyList()
+            else -> entries.withKind(kindFilter)
+        }
+        base.sortedWith(sort.comparator())
     }
 
     /** The same rows as the rich list renderer wants them. */
     val rows: List<ListItem> by lazy(LazyThreadSafetyMode.NONE) {
         visible.mapIndexed { index, entry -> entry.toRow(index, kind) }
+    }
+
+    /** The episode rows after the same ordering the titles use. */
+    val visibleEpisodes: List<RatedEpisode> by lazy(LazyThreadSafetyMode.NONE) {
+        episodes.sortedWith(sort.episodeComparator())
     }
 
     /** True when the list is not empty but the filter hides everything. */
@@ -47,6 +99,9 @@ data class PinnedListDetailUiState(
 /** One message for the snackbar after a removal. */
 sealed interface PinnedListFeedback {
     data class Removed(val title: String) : PinnedListFeedback
+
+    /** An episode's score was cleared; the episode itself and its review stay. */
+    data object EpisodeRemoved : PinnedListFeedback
 }
 
 /**

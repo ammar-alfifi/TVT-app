@@ -13,16 +13,18 @@
     <string name="profile_collapse">Collapse</string>
     <string name="profile_see_all">See all</string>
     <string name="profile_open_library">My library</string>
-    <string name="profile_open_history">Open history</string>
+    <string name="profile_open_history">Open watch log</string>
 
     <!-- Stats card -->
     <string name="profile_stats_this_month">This month</string>
     <string name="profile_stats_all_time">All time</string>
     <string name="profile_stats_since_start">Since the start</string>
-    <string name="profile_stats_summary">%1$d watched · %2$d rated</string>
-    <string name="profile_unit_episodes">episodes</string>
-    <string name="profile_unit_series">shows</string>
-    <string name="profile_unit_movies">movies</string>
+    <string name="profile_stats_month_year">%1$s %2$s</string>
+    <string name="profile_stats_summary">Titles watched: %1$d · Title ratings: %2$d</string>
+    <string name="profile_stats_episode_ratings">Episode ratings: %1$d</string>
+    <string name="profile_unit_episodes">Episodes</string>
+    <string name="profile_unit_series">Series</string>
+    <string name="profile_unit_movies">Movies</string>
 
     <!-- Favorites -->
     <string name="profile_favorites_title">Favorites</string>
@@ -31,21 +33,28 @@
     <!-- Screen time -->
     <string name="profile_screen_time_title">Screen time</string>
     <string name="profile_screen_time_subtitle">From your watch history</string>
-    <string name="profile_screen_time_hours">hours watched</string>
+    <plurals name="profile_screen_time_hours">
+        <item quantity="one">hour watched</item>
+        <item quantity="other">hours watched</item>
+    </plurals>
     <string name="profile_screen_time_streak">Current streak</string>
     <string name="profile_screen_time_longest">Longest streak</string>
     <string name="profile_screen_time_month">Watched this month</string>
 
     <!-- History -->
-    <string name="profile_history_title">History</string>
+    <string name="profile_history_title">Watch log</string>
     <string name="profile_empty_history">No watch history yet.</string>
-    <string name="profile_episode_code">S%1$d E%2$d</string>
+    <string name="profile_episodes_title">Episodes</string>
+    <string name="profile_episode_code">Season %1$d · Episode %2$d</string>
 
     <!-- Activity -->
     <string name="profile_activity_title">Activity</string>
-    <string name="profile_activity_ratings">My ratings</string>
+    <string name="profile_activity_films">Movies</string>
+    <string name="profile_activity_series">Series</string>
+    <string name="profile_activity_episodes">Episodes</string>
     <string name="profile_activity_reviews">My reviews</string>
     <string name="profile_empty_ratings">No ratings yet.</string>
+    <string name="profile_empty_episode_ratings">No episode ratings yet.</string>
     <string name="profile_empty_reviews">No reviews yet.</string>
 
     <!-- Progress -->
@@ -63,14 +72,14 @@
 
     <!-- Quick summary -->
     <string name="profile_stat_watched">Watched</string>
-    <string name="profile_stat_rated">My ratings</string>
+    <string name="profile_stat_rated">Ratings</string>
     <string name="profile_stat_watchlist">Watchlist</string>
     <string name="profile_stat_liked">Favorites</string>
     <string name="profile_stat_badges">Badges</string>
 
     <!-- Achievements -->
     <string name="profile_achievements_title">My badges</string>
-    <string name="profile_achievements_open">All badges</string>
+    <string name="profile_achievements_open">Show all</string>
     <string name="profile_no_badges">No badges yet — watch or rate something to begin.</string>
 
     <!-- Editor -->
@@ -83,7 +92,10 @@
     <!-- Badges -->
     <string name="badges_title">Badges</string>
     <string name="badges_back">Back</string>
-    <string name="badges_points_label">points</string>
+    <plurals name="badges_points_label">
+        <item quantity="one">point</item>
+        <item quantity="other">points</item>
+    </plurals>
     <string name="badges_unlocked_of">%1$d of %2$d badges unlocked</string>
     <string name="badges_unlocked_label">badges unlocked</string>
     <string name="badges_category_all">All</string>
@@ -103,10 +115,10 @@
     <string name="share_failed">Could not share.</string>
     <string name="share_note">A link that works offline in the app and shows a short card. Sign in to keep your own copy and share your ratings and lists.</string>
     <string name="share_note_cloud">The link opens your profile on any device: your ratings, the titles in your favorites, and your lists.</string>
-    <string name="share_stats_line">%1$d watched · %2$d rated · %3$d badges</string>
+    <string name="share_stats_line">Titles watched: %1$d · Ratings: %2$d · Badges: %3$d</string>
 
     <!-- Shared profile -->
-    <string name="shared_title">Shared account</string>
+    <string name="shared_title">Shared profile</string>
     <string name="shared_invalid">This link is invalid or corrupted.</string>
     <string name="shared_badges_title">Unlocked badges</string>
     <string name="shared_no_badges">No badges yet.</string>
@@ -126,15 +138,15 @@
     <string name="profile_log_back">Back</string>
     <string name="profile_log_filter_all">All</string>
     <string name="profile_log_filter_movies">Movies</string>
-    <string name="profile_log_filter_series">Shows</string>
+    <string name="profile_log_filter_series">Series</string>
     <string name="profile_log_filter_episodes">Episodes</string>
     <string name="profile_log_empty_title">Watch history is empty</string>
-    <string name="profile_log_empty_desc">Mark a movie, show or episode as watched to see it here.</string>
+    <string name="profile_log_empty_desc">Mark a movie, series or episode as watched to see it here.</string>
     <string name="profile_log_filter_empty_title">Nothing in this category</string>
     <string name="profile_log_filter_empty_desc">Change the category or show the whole history.</string>
     <string name="profile_log_show_all">Show all</string>
     <string name="profile_log_movie">Movie</string>
-    <string name="profile_log_series">Show</string>
+    <string name="profile_log_series">Series</string>
     <string name="profile_log_episode">Episode</string>
     <string name="profile_log_episode_position">Season %1$d · Episode %2$d</string>
     <string name="profile_log_today">Today</string>
@@ -145,7 +157,7 @@
     <string name="profile_log_remove_title">Remove from watch history?</string>
     <string name="profile_log_remove_title_desc">This title will no longer be marked watched and will disappear from “Watched” too.</string>
     <string name="profile_log_remove_episode_desc">This episode will no longer be marked watched.</string>
-    <string name="profile_log_remove_series_desc">The show and all its episodes will no longer be marked watched; your ratings are kept.</string>
+    <string name="profile_log_remove_series_desc">The series and all its episodes will no longer be marked watched; your ratings are kept.</string>
     <string name="profile_log_remove_confirm">Remove</string>
     <string name="profile_log_save">Save</string>
     <string name="profile_log_cancel">Cancel</string>

@@ -363,6 +363,7 @@ private class FakeDetailsRepository : DetailsRepository {
         watched: Boolean,
         seasonTotal: Int?,
         watchedAt: Long?,
+        stillPath: String?,
     ) {
         episodes += WatchedEpisode(showId, seasonNumber, episodeNumber)
     }

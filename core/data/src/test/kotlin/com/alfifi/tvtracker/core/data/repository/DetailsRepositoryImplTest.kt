@@ -225,13 +225,30 @@ class DetailsRepositoryImplTest {
             watched = true,
             seasonTotal = 6,
             watchedAt = null,
+            stillPath = "/still-1x3.jpg",
         )
 
         val stored = episodeDao.get(MEDIA_ID, 1, 3)
         assertThat(stored?.isWatched).isTrue()
         assertThat(stored?.episodeId).isEqualTo(999)
         assertThat(stored?.seasonTotal).isEqualTo(6)
+        // The profile shows the episode's own still, so the mark has to persist it.
+        assertThat(stored?.stillPath).isEqualTo("/still-1x3.jpg")
         assertThat(repository.observeEpisodeStates(MEDIA_ID).first().single().isWatched).isTrue()
+
+        // Rating the episode later must not drop the still it was marked with.
+        repository.setEpisodeFeedback(
+            showId = MEDIA_ID,
+            mediaType = "tv",
+            seasonNumber = 1,
+            episodeNumber = 3,
+            episodeId = 999,
+            title = "Episode 3",
+            rating = 7.5,
+            isLiked = false,
+            review = null,
+        )
+        assertThat(episodeDao.get(MEDIA_ID, 1, 3)?.stillPath).isEqualTo("/still-1x3.jpg")
     }
 
     private fun details(imdbId: String?) = TmdbDetailsResponse(
@@ -463,6 +480,9 @@ private class FakeDetailCacheDao : DetailCacheDao {
 
     override suspend fun allDetails(): List<DetailCacheEntity> = rows.values.toList()
 
+    override suspend fun allSeasons(): List<DetailCacheEntity> =
+        rows.values.filter { it.cacheKey.startsWith("season|") }
+
     override suspend fun delete(cacheKey: String) {
         rows.remove(cacheKey)
     }
@@ -497,6 +517,9 @@ private class FakeUserMediaDao : UserMediaDao {
 
     override fun observeRated(): Flow<List<UserMediaEntity>> =
         flowOf(rows.values.filter { it.userRating != null })
+
+    override fun observeLiked(): Flow<List<UserMediaEntity>> =
+        flowOf(rows.values.filter { it.isLiked })
 
     override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? =
         rows[key(mediaId, mediaType)]
@@ -582,6 +605,12 @@ private class FakeEpisodeDao : EpisodeDao {
     override fun observeWatched(): Flow<List<EpisodeEntity>> =
         flowOf(rows.values.filter { it.isWatched })
 
+    override fun observeRated(): Flow<List<EpisodeEntity>> =
+        flowOf(rows.values.filter { it.userRating != null })
+
+    override fun observeRatedCount(mediaType: String?): Flow<Int> =
+        flowOf(rows.values.count { it.userRating != null && it.matches(mediaType) })
+
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
         rows[key(showId, season, episode)]
 
@@ -596,6 +625,9 @@ private class FakeEpisodeDao : EpisodeDao {
 
     override fun observeWatchedCount(mediaType: String?): Flow<Int> =
         flowOf(rows.values.count { it.isWatched && it.matches(mediaType) })
+
+    override fun observeWatchedShowsCount(): Flow<Int> =
+        flowOf(rows.values.filter { it.isWatched }.map { it.showId }.distinct().size)
 
     override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = flowOf(
         rows.values

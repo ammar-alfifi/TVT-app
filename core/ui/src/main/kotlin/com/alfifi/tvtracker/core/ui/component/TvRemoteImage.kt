@@ -20,6 +20,9 @@ import coil.request.ImageRequest
  * Loads an absolute image URL (e.g. a TMDB `profile_path` resolved by the caller, or any remote
  * asset). A [ShimmerBox] shows while Coil loads and the image paints over it once it arrives; a
  * null or blank [url] falls back to a neutral surface.
+ *
+ * [showLoading] off keeps an accessory (a cover's wordmark) silent: nothing is drawn until the
+ * image arrives, so it never flashes a placeholder over the art underneath.
  */
 @Composable
 fun TvRemoteImage(
@@ -27,6 +30,7 @@ fun TvRemoteImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    showLoading: Boolean = true,
 ) {
     if (url.isNullOrBlank()) {
         Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant))
@@ -35,7 +39,7 @@ fun TvRemoteImage(
     val context = LocalContext.current
     var settled by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
-        if (!settled) {
+        if (!settled && showLoading) {
             ShimmerBox(modifier = Modifier.fillMaxSize())
         }
         AsyncImage(

@@ -116,6 +116,8 @@ data class ProfileStats(
     val movies: Int = 0,
     val series: Int = 0,
     val rated: Int = 0,
+    /** Episodes the user scored themselves, counted beside [rated] (which is titles only). */
+    val ratedEpisodes: Int = 0,
     val watchlist: Int = 0,
     val liked: Int = 0,
     val lists: Int = 0,
@@ -157,6 +159,11 @@ data class ProfileDashboard(
     val yearRated: Int = 0,
     val topRated: List<MediaSummary> = emptyList(),
     val recentlyWatched: List<MediaSummary> = emptyList(),
+    /**
+     * TMDB wordmark per tracked title (`"movie:1396"` → `/logo.png`), read from the cached details
+     * so the account cards can draw the cover with its logo baked in — no extra network call.
+     */
+    val coverLogos: Map<String, String> = emptyMap(),
 ) {
     /** Estimated watch hours (runtimes are not known for every title). */
     val watchHours: Double get() = watchMinutes / 60.0

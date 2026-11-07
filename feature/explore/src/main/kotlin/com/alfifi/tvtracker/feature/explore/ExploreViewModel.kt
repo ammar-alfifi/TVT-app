@@ -95,11 +95,17 @@ class ExploreViewModel @Inject constructor(
         val byType = sections.associateBy { it.type }
         _uiState.update { state ->
             val collapsed = state.sections.associate { it.type to it.collapsed }
+            // The same title is often both trending and newly released; show it once, in the
+            // first section that carries it, instead of repeating it down the feed.
+            val seen = mutableSetOf<String>()
             val rows = ExploreSectionType.entries.map { type ->
                 val section = byType[type]
+                val items = section?.items.orEmpty().filter { item ->
+                    seen.add(item.mediaType + ":" + item.mediaId)
+                }
                 ExploreSectionState(
                     type = type,
-                    items = section?.items.orEmpty(),
+                    items = items,
                     loading = false,
                     failed = section == null,
                     collapsed = collapsed[type] ?: false,

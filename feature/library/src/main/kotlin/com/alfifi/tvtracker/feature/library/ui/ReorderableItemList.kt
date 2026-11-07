@@ -61,16 +61,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.alfifi.tvtracker.core.domain.format.withWesternDigits
+import com.alfifi.tvtracker.core.domain.format.formatShortDate
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.android.awaitFrame
-import java.text.DateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * The drag's own state: the row that moves and how far it has travelled.
@@ -557,10 +554,8 @@ private fun RowDate(item: ListItem, labelRes: Int, modifier: Modifier = Modifier
     )
 }
 
-/** The platform's medium date in the user's order, with Latin digits like every other number. */
-internal fun formatListDate(timestamp: Long): String =
-    DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault().withWesternDigits())
-        .format(Date(timestamp))
+/** `dd/MM/yyyy`, Western digits and isolated LTR so RTL does not reorder the groups. */
+internal fun formatListDate(timestamp: Long): String = formatShortDate(timestamp).orEmpty()
 
 /**
  * The line under the title. A season, episode or character leads with the work it belongs to —

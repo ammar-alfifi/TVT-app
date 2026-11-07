@@ -5,6 +5,7 @@
     <string name="library_tab_watchlist">قائمة المشاهدة</string>
     <string name="library_tab_watched">تمت المشاهدة</string>
     <string name="library_tab_rated">تقييماتي</string>
+    <string name="library_tab_liked">المفضلة</string>
     <string name="library_tab_count_desc">%1$s، %2$d</string>
 
     <!-- Screen-level actions -->
@@ -41,10 +42,54 @@
     <!-- Empty states -->
     <string name="library_empty_watchlist_title">قائمة المشاهدة فارغة</string>
     <string name="library_empty_watchlist_desc">أضف أعمالاً من شاشة التفاصيل لتظهر هنا.</string>
-    <string name="library_empty_watched_title">لا أعمال مُشاهَدة</string>
+    <string name="library_empty_watched_title">لا أعمال تمت مشاهدتها</string>
     <string name="library_empty_watched_desc">علّم الأعمال التي شاهدتها لتظهر هنا.</string>
     <string name="library_empty_rated_title">لا تقييمات بعد</string>
     <string name="library_empty_rated_desc">قيّم الأعمال بالنجوم لتظهر هنا.</string>
+    <!-- تقييماتي: مركز الفئات الثلاث -->
+    <string name="library_rated_films">الأفلام</string>
+    <string name="library_rated_series">المسلسلات</string>
+    <string name="library_rated_episodes">الحلقات</string>
+    <string name="library_rated_films_title">تقييمات الأفلام</string>
+    <string name="library_rated_series_title">تقييمات المسلسلات</string>
+    <string name="library_rated_episodes_title">تقييمات الحلقات</string>
+    <string name="library_rated_hub_hint">اختر فئة لعرض تقييماتها.</string>
+    <string name="library_rated_hub_empty">لا تقييمات بعد. قيّم فيلماً أو مسلسلاً أو حلقة لتظهر هنا.</string>
+    <plurals name="library_rated_films_count">
+        <item quantity="zero">لا أفلام مقيّمة</item>
+        <item quantity="one">فيلم واحد مقيّم</item>
+        <item quantity="two">فيلمان مقيّمان</item>
+        <item quantity="few">%1$d أفلام مقيّمة</item>
+        <item quantity="many">%1$d فيلماً مقيّماً</item>
+        <item quantity="other">%1$d فيلم مقيّم</item>
+    </plurals>
+    <plurals name="library_rated_series_count">
+        <item quantity="zero">لا مسلسلات مقيّمة</item>
+        <item quantity="one">مسلسل واحد مقيّم</item>
+        <item quantity="two">مسلسلان مقيّمان</item>
+        <item quantity="few">%1$d مسلسلات مقيّمة</item>
+        <item quantity="many">%1$d مسلسلاً مقيّماً</item>
+        <item quantity="other">%1$d مسلسل مقيّم</item>
+    </plurals>
+    <string name="library_empty_rated_episodes_title">لا تقييمات حلقات بعد</string>
+    <string name="library_empty_rated_episodes_desc">افتح مسلسلاً وقيّم حلقاته لتظهر هنا.</string>
+    <string name="library_rated_episode_show_fallback">مسلسل</string>
+    <string name="library_rated_episode_rating_desc">تقييمك للحلقة: %1$s من 10</string>
+    <string name="library_rated_episode_menu">خيارات الحلقة من «%1$s»، الموسم %2$d · الحلقة %3$d</string>
+    <string name="library_rated_episode_remove">إزالة التقييم</string>
+    <string name="library_rated_episode_remove_title">إزالة التقييم؟</string>
+    <string name="library_rated_episode_remove_desc">سيُزال تقييمك لهذه الحلقة، وتبقى مراجعتها.</string>
+    <string name="library_rated_episode_removed">أُزيل تقييم الحلقة</string>
+    <plurals name="library_rated_episodes_count">
+        <item quantity="zero">لا حلقات مقيّمة</item>
+        <item quantity="one">حلقة واحدة مقيّمة</item>
+        <item quantity="two">حلقتان مقيّمتان</item>
+        <item quantity="few">%1$d حلقات مقيّمة</item>
+        <item quantity="many">%1$d حلقة مقيّمة</item>
+        <item quantity="other">%1$d حلقة مقيّمة</item>
+    </plurals>
+    <string name="library_empty_liked_title">لا مفضلة بعد</string>
+    <string name="library_empty_liked_desc">أضف أعمالاً إلى المفضلة من شاشة التفاصيل لتظهر هنا.</string>
     <string name="library_empty_filtered_title">لا نتائج بهذه التصفية</string>
     <string name="library_empty_filtered_desc">غيّر النوع أو ارجع إلى «الكل» لعرض ما لديك.</string>
     <string name="library_empty_filtered_action">عرض الكل</string>
@@ -57,7 +102,7 @@
     <string name="library_continue_dismissed">أُخفي المسلسل من متابعة المشاهدة</string>
     <string name="library_continue_undo">تراجع</string>
     <string name="library_continue_untitled">مسلسل</string>
-    <string name="library_continue_last">آخر حلقة: م%1$d ح%2$d</string>
+    <string name="library_continue_last">الموسم %1$d · الحلقة %2$d</string>
     <plurals name="library_continue_episodes">
         <item quantity="zero">لا حلقات</item>
         <item quantity="one">حلقة واحدة</item>
@@ -120,6 +165,7 @@
 
     <!-- Custom lists -->
     <string name="library_new_list">قائمة جديدة</string>
+    <string name="library_list_title_fallback">قائمة</string>
     <string name="library_list_rename">تعديل القائمة</string>
     <string name="library_list_delete">حذف</string>
     <string name="library_list_delete_title">حذف القائمة؟</string>
@@ -167,9 +213,9 @@
     <string name="library_import_step_preview">المراجعة</string>
     <string name="library_import_step_report">النتيجة</string>
     <string name="library_import_step_of">الخطوة %1$d من %2$d</string>
-    <string name="library_import_summary">القوائم %1$d · المجلدات %2$d · العناصر %3$d</string>
-    <string name="library_import_ratings">التقييمات %1$d · العناصر بصور %2$d</string>
-    <string name="library_import_titles">مكتبتك الشخصية: العناوين %1$d · المفضلة %2$d · المتابعات %3$d</string>
+    <string name="library_import_summary">القوائم: %1$d · المجلدات: %2$d · العناصر: %3$d</string>
+    <string name="library_import_ratings">التقييمات: %1$d · العناصر ذات الصور: %2$d</string>
+    <string name="library_import_titles">مكتبتك الشخصية — العناوين: %1$d · الأشخاص المتابَعون: %2$d · متابعاتك: %3$d</string>
     <string name="library_import_already">قوائم مستوردة سابقاً: %1$d — سيُحدَّث محتواها دون تكرار</string>
     <string name="library_import_names">القوائم: %1$s</string>
     <string name="library_import_mode_skip">تخطّي الموجود</string>
@@ -177,16 +223,17 @@
     <string name="library_import_replace_warning">سيُستبدل محتوى القوائم المستوردة سابقاً.</string>
     <string name="library_import_replace_confirm_title">استبدال القوائم الموجودة؟</string>
     <string name="library_import_replace_confirm_text">سيُستبدل محتوى %1$d من القوائم المستوردة بالمحتوى الجديد.</string>
-    <string name="library_import_report">قوائم جديدة %1$d · مدمجة %2$d · عناصر %3$d · تقييمات %4$d · صور %5$d</string>
-    <string name="library_import_report_titles">المكتبة الشخصية: العناوين %1$d (منها %2$d ببيانات كاملة)</string>
+    <string name="library_import_report">قوائم جديدة: %1$d · مدمجة: %2$d · عناصر: %3$d · تقييمات: %4$d · صور: %5$d</string>
+    <string name="library_import_report_titles">المكتبة الشخصية — العناوين: %1$d (منها %2$d ببيانات كاملة)</string>
     <string name="library_import_report_unresolved">عناوين بلا بيانات بعد: %1$d — تُكتمل عند فتح صفحتها</string>
-    <string name="library_import_report_extras">المفضلة: %1$d · المتابعات: %2$d</string>
+    <string name="library_import_report_extras">الأشخاص المتابَعون: %1$d · متابعاتك: %2$d</string>
     <string name="library_import_pending">عناصر بانتظار تحميل التفاصيل: %1$d</string>
     <string name="library_import_images_failed">صور تعذّر تنزيلها: %1$d وستُترك كرابط</string>
     <string name="library_import_warnings">ملاحظات أثناء القراءة: %1$d</string>
     <string name="library_import_warnings_show">عرض الملاحظات</string>
     <string name="library_import_warnings_hide">إخفاء الملاحظات</string>
     <string name="library_import_invalid">هذه ليست نسخة احتياطية صالحة.</string>
+    <string name="library_shared_list_invalid">هذا الرابط لا يحتوي قائمة صالحة.</string>
     <string name="library_import_read_error">تعذّرت قراءة الملف.</string>
     <string name="library_import_file_too_large">الملف أكبر من الحد المسموح (32 م.ب)؛ لم يُقرأ كاملاً.</string>
     <string name="library_import_busy_check">جارٍ فحص النسخة…</string>
@@ -196,17 +243,7 @@
 
     <string name="library_enrich_pending">جارٍ تحميل التفاصيل… %1$d</string>
     <string name="library_enrich_more">متابعة</string>
-    <string name="library_rating_liked">المفضلة</string>
-    <string name="library_rating_like_toggle">إضافة إلى المفضلة أو إزالتها</string>
-    <string name="library_rating_review_hint">مراجعتك (اختياري)</string>
-    <string name="library_rating_review_counter">%1$d/%2$d</string>
-    <string name="library_rating_value">%1$s من %2$s</string>
     <string name="library_rating_value_desc">تقييمك: %1$s من %2$s</string>
-    <string name="library_rating_increase">زيادة نصف نقطة</string>
-    <string name="library_rating_decrease">إنقاص نصف نقطة</string>
-    <string name="library_rating_clear_confirm_title">إزالة التقييم؟</string>
-    <string name="library_rating_clear_confirm_text">سيُزال التقييم والمراجعة، وتبقى في المفضلة.</string>
-    <string name="library_rating_clear_action">إزالة التقييم</string>
     <string name="library_remove_item">إزالة من القائمة</string>
     <string name="library_drag_handle">إعادة الترتيب</string>
     <string name="library_move_up">نقل لأعلى</string>
@@ -214,9 +251,8 @@
     <string name="library_item_more_named">خيارات %1$s</string>
     <string name="library_item_like">إضافة إلى المفضلة</string>
     <string name="library_item_unlike">إزالة من المفضلة</string>
-    <string name="library_item_rate">تقييمي</string>
+    <string name="library_item_rate">أضف تقييماً</string>
     <string name="library_item_rate_edit">تعديل التقييم (%1$s)</string>
-    <string name="library_rating_save">حفظ</string>
     <string name="library_add_items_title">إضافة عناصر</string>
     <string name="library_add_items_desc">أضف أفلاماً أو مسلسلات أو أشخاصاً إلى هذه القائمة.</string>
     <string name="library_add_items_search">ابحث عن فيلم أو مسلسل أو شخص</string>
@@ -308,7 +344,7 @@
     <string name="library_add_items_episodes_desc">اختر مسلسلاً، ثم أضف موسماً كاملاً أو حلقات بعينها.</string>
     <string name="library_season_default">الموسم %1$d</string>
     <string name="library_episode_default">الحلقة %1$d</string>
-    <string name="library_episode_short">ح%1$d</string>
+    <string name="library_episode_short">الحلقة %1$d</string>
     <string name="library_episodes_search_show">ابحث عن مسلسل</string>
     <string name="library_episodes_shows_title">مسلسلات في هذه القائمة</string>
     <string name="library_episodes_search_results">نتائج البحث</string>
@@ -483,7 +519,8 @@
     <string name="library_pinned_view_grid">عرض شبكة</string>
     <string name="library_pinned_remove_title">إزالة «%1$s» من القائمة؟</string>
     <string name="library_pinned_remove_watchlist">سيبقى العمل في مكتبتك، لكنه لن يظهر في قائمة المشاهدة.</string>
-    <string name="library_pinned_remove_watched">سيُلغى تعليم العمل كمشاهد، وسيختفي من سجل المشاهدة أيضاً.</string>
-    <string name="library_pinned_remove_rated">سيُحذف تقييمك لهذا العمل، وتبقى ملاحظتك.</string>
+    <string name="library_pinned_remove_watched">ستُلغى مشاهدة العمل، وسيختفي من سجل المشاهدة أيضاً.</string>
+    <string name="library_pinned_remove_rated">سيُحذف تقييمك لهذا العمل، وتبقى مراجعتك.</string>
+    <string name="library_pinned_remove_liked">سيبقى العمل في مكتبتك، لكنه لن يظهر في المفضلة.</string>
     <string name="library_pinned_removed">أُزيل «%1$s»</string>
 </resources>

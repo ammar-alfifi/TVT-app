@@ -246,8 +246,6 @@ class TerminologyTest {
             "details_watchlist_remove" to "قائمة المشاهدة",
             "details_watched_add" to "المشاهدة",
             "details_watched_remove" to "المشاهدة",
-            "details_like_add" to "المفضلة",
-            "details_like_remove" to "المفضلة",
             "details_notify_add" to "الإشعارات",
             "details_notify_remove" to "الإشعارات",
             "person_follow_add" to "متابعة",

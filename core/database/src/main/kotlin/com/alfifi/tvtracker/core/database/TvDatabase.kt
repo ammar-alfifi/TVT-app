@@ -62,7 +62,7 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         ExternalIdEntity::class,
         EpisodeRatingEntity::class,
     ],
-    version = 22,
+    version = 24,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {

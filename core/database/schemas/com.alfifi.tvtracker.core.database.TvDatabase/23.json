@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 23,
-    "identityHash": "fcba5abfbf7e398b4146ce2213394675",
+    "identityHash": "13156f2b91839b41b549aa296a2694ca",
     "entities": [
       {
         "tableName": "browse_items",
@@ -338,7 +338,7 @@
       },
       {
         "tableName": "episodes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`episodeId` INTEGER NOT NULL, `showId` INTEGER NOT NULL, `mediaType` TEXT NOT NULL, `season` INTEGER NOT NULL, `episode` INTEGER NOT NULL, `title` TEXT, `isWatched` INTEGER NOT NULL, `watchedAt` INTEGER, `userRating` REAL, `isLiked` INTEGER NOT NULL, `review` TEXT, `seasonTotal` INTEGER, PRIMARY KEY(`episodeId`, `showId`, `mediaType`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`episodeId` INTEGER NOT NULL, `showId` INTEGER NOT NULL, `mediaType` TEXT NOT NULL, `season` INTEGER NOT NULL, `episode` INTEGER NOT NULL, `title` TEXT, `isWatched` INTEGER NOT NULL, `watchedAt` INTEGER, `userRating` REAL, `isLiked` INTEGER NOT NULL, `review` TEXT, `seasonTotal` INTEGER, `stillPath` TEXT, PRIMARY KEY(`episodeId`, `showId`, `mediaType`))",
         "fields": [
           {
             "fieldPath": "episodeId",
@@ -406,6 +406,11 @@
             "fieldPath": "seasonTotal",
             "columnName": "seasonTotal",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "stillPath",
+            "columnName": "stillPath",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -1409,135 +1414,11 @@
             "episode"
           ]
         }
-      },
-      {
-        "tableName": "watch_events",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `mediaId` INTEGER NOT NULL, `mediaType` TEXT NOT NULL, `season` INTEGER NOT NULL, `episode` INTEGER NOT NULL, `title` TEXT, `episodeTitle` TEXT, `watchedAt` INTEGER NOT NULL, `watchedOn` INTEGER NOT NULL, `sessionId` INTEGER, `source` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "mediaId",
-            "columnName": "mediaId",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "mediaType",
-            "columnName": "mediaType",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "season",
-            "columnName": "season",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "episode",
-            "columnName": "episode",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "title",
-            "columnName": "title",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "episodeTitle",
-            "columnName": "episodeTitle",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "watchedAt",
-            "columnName": "watchedAt",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "watchedOn",
-            "columnName": "watchedOn",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "sessionId",
-            "columnName": "sessionId",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "source",
-            "columnName": "source",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "createdAt",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_watch_events_watchedAt",
-            "unique": false,
-            "columnNames": [
-              "watchedAt"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_watch_events_watchedAt` ON `${TABLE_NAME}` (`watchedAt`)"
-          },
-          {
-            "name": "index_watch_events_watchedOn",
-            "unique": false,
-            "columnNames": [
-              "watchedOn"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_watch_events_watchedOn` ON `${TABLE_NAME}` (`watchedOn`)"
-          },
-          {
-            "name": "index_watch_events_mediaId_mediaType",
-            "unique": false,
-            "columnNames": [
-              "mediaId",
-              "mediaType"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_watch_events_mediaId_mediaType` ON `${TABLE_NAME}` (`mediaId`, `mediaType`)"
-          },
-          {
-            "name": "index_watch_events_mediaId_mediaType_season_episode_watchedOn",
-            "unique": true,
-            "columnNames": [
-              "mediaId",
-              "mediaType",
-              "season",
-              "episode",
-              "watchedOn"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_watch_events_mediaId_mediaType_season_episode_watchedOn` ON `${TABLE_NAME}` (`mediaId`, `mediaType`, `season`, `episode`, `watchedOn`)"
-          }
-        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fcba5abfbf7e398b4146ce2213394675')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '13156f2b91839b41b549aa296a2694ca')"
     ]
   }
 }

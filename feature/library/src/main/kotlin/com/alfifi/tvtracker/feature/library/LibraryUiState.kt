@@ -36,7 +36,10 @@ data class LibraryUiState(
     fun pinnedCount(kind: PinnedListKind): Int = when (kind) {
         PinnedListKind.WATCHLIST -> stats.watchlist
         PinnedListKind.WATCHED -> stats.watched
-        PinnedListKind.RATED -> stats.rated
+        // «تقييماتي» is one place for both halves, so its counter names both; the screen's
+        // tabs then split them into «الأفلام والمسلسلات» and «الحلقات».
+        PinnedListKind.RATED -> stats.rated + stats.ratedEpisodes
+        PinnedListKind.LIKED -> stats.liked
     }
 
     /** True only when every stream is still empty — used to pick between a loader and real content. */

@@ -545,3 +545,30 @@ val MIGRATION_21_22 = object : Migration(21, 22) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_episodes_showId` ON `episodes` (`showId`)")
     }
 }
+
+/**
+ * Version 22 → 23 gives an episode its own image.
+ *
+ * The profile renders an episode with its still (16:9), not the show's poster, so the still has to
+ * survive offline: it is written when the episode is marked watched. Existing rows keep every
+ * value and start with `stillPath = NULL`, which the log falls back to the show's backdrop for.
+ */
+val MIGRATION_22_23 = object : Migration(22, 23) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `episodes` ADD COLUMN `stillPath` TEXT")
+    }
+}
+
+/**
+ * Version 23 → 24 gives an episode's rating its own date.
+ *
+ * «تقييماتي» shows a rated episode with the date it was scored and orders the episodes tab by
+ * that date, exactly as the title rows do. A rating can be written without watching the episode,
+ * so the watched date cannot stand in for it. Existing rows keep every value and start with
+ * `ratedAt = NULL`; the list then falls back to the watched date for the display only.
+ */
+val MIGRATION_23_24 = object : Migration(23, 24) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `episodes` ADD COLUMN `ratedAt` INTEGER")
+    }
+}

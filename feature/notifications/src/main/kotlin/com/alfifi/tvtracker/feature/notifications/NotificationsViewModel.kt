@@ -71,6 +71,7 @@ class NotificationsViewModel @Inject constructor(
             subscriptions = subscriptions,
             checking = controls.checking,
             sendingTest = controls.sendingTest,
+            loaded = true,
         )
     }.stateIn(
         scope = viewModelScope,

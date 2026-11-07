@@ -91,16 +91,47 @@ class DetailsViewModelTest {
     }
 
     @Test
-    fun `watchlist and rating toggles write through`() = runTest(testDispatcher) {
+    fun `watchlist toggle writes through`() = runTest(testDispatcher) {
         repository.refreshResult = movieDetails()
         val viewModel = viewModel()
         viewModel.load(MEDIA_TYPE, MEDIA_ID)
 
         viewModel.onToggleWatchlist()
-        viewModel.onSetRating(4.0)
 
         assertThat(repository.watchlistCalls).containsExactly(MEDIA_ID to true)
-        assertThat(repository.ratingCalls).containsExactly(4.0)
+    }
+
+    @Test
+    fun `the title sheet saves rating, favorite and review in one record`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = movieDetails()
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+            viewModel.onOpenTitleRating()
+            assertThat(viewModel.uiState.value.titleRatingOpen).isTrue()
+
+            viewModel.onSaveTitleFeedback(4.0, isLiked = true, review = "رائع")
+
+            assertThat(repository.ratingCalls).containsExactly(4.0)
+            assertThat(repository.likedCalls).containsExactly(MEDIA_ID to true)
+            assertThat(repository.reviewCalls).containsExactly("رائع")
+            assertThat(viewModel.uiState.value.titleRatingOpen).isFalse()
+        }
+
+    @Test
+    fun `dismissing the title sheet writes nothing`() = runTest(testDispatcher) {
+        repository.refreshResult = movieDetails()
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+        viewModel.onOpenTitleRating()
+        viewModel.onDismissTitleRating()
+
+        assertThat(viewModel.uiState.value.titleRatingOpen).isFalse()
+        assertThat(repository.ratingCalls).isEmpty()
+        assertThat(repository.likedCalls).isEmpty()
+        assertThat(repository.reviewCalls).isEmpty()
     }
 
     @Test
@@ -126,7 +157,7 @@ class DetailsViewModelTest {
             episodeNumber = 2,
             name = "Episode 2",
             overview = null,
-            stillPath = null,
+            stillPath = "/still-2.jpg",
             airDate = null,
             runtime = null,
         )
@@ -135,6 +166,8 @@ class DetailsViewModelTest {
         assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 2, true))
         assertThat(repository.episodeSeasonTotals).containsExactly(SEASON_EPISODE_COUNT)
         assertThat(repository.rememberedTitles).containsExactly(MEDIA_ID)
+        // The profile shows an episode's own still, so the write has to carry it.
+        assertThat(repository.episodeStillCalls).containsExactly("/still-2.jpg")
     }
 
     @Test
@@ -536,6 +569,8 @@ private class FakeDetailsRepository : DetailsRepository {
     val watchedAtCalls = mutableListOf<Long?>()
     val episodeWatchedAtCalls = mutableListOf<Long?>()
     val ratingCalls = mutableListOf<Double?>()
+    val likedCalls = mutableListOf<Pair<Long, Boolean>>()
+    val reviewCalls = mutableListOf<String?>()
     val episodeWatchedCalls = mutableListOf<Triple<Int, Int, Boolean>>()
     val rememberedTitles = mutableListOf<Long>()
     val episodeSeasonTotals = mutableListOf<Int?>()
@@ -593,7 +628,9 @@ private class FakeDetailsRepository : DetailsRepository {
         )
     }
 
-    override suspend fun setLiked(media: MediaSummary, liked: Boolean) = Unit
+    override suspend fun setLiked(media: MediaSummary, liked: Boolean) {
+        likedCalls += media.mediaId to liked
+    }
 
     override suspend fun setWatched(media: MediaSummary, watched: Boolean, watchedAt: Long?) {
         watchedCalls += media.mediaId to watched
@@ -604,7 +641,9 @@ private class FakeDetailsRepository : DetailsRepository {
         ratingCalls += rating
     }
 
-    override suspend fun setReview(media: MediaSummary, review: String?) = Unit
+    override suspend fun setReview(media: MediaSummary, review: String?) {
+        reviewCalls += review
+    }
 
     override suspend fun rememberTitle(media: MediaSummary) {
         rememberedTitles += media.mediaId
@@ -622,11 +661,15 @@ private class FakeDetailsRepository : DetailsRepository {
         watched: Boolean,
         seasonTotal: Int?,
         watchedAt: Long?,
+        stillPath: String?,
     ) {
         episodeWatchedCalls += Triple(seasonNumber, episodeNumber, watched)
         episodeSeasonTotals += seasonTotal
         episodeWatchedAtCalls += watchedAt
+        episodeStillCalls += stillPath
     }
+
+    val episodeStillCalls = mutableListOf<String?>()
 
     val episodeFeedbackCalls = mutableListOf<EpisodeFeedback>()
 

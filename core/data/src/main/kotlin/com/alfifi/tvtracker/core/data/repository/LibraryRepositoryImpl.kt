@@ -8,6 +8,7 @@ import com.alfifi.tvtracker.core.data.mapper.toLibraryEntry
 import com.alfifi.tvtracker.core.data.mapper.toListFolder
 import com.alfifi.tvtracker.core.data.mapper.toListItem
 import com.alfifi.tvtracker.core.data.mapper.toListItemEntity
+import com.alfifi.tvtracker.core.data.mapper.toRatedEpisode
 import com.alfifi.tvtracker.core.data.mapper.toWatchedEpisode
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.CustomListExclusionDao
@@ -36,6 +37,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
+import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
@@ -88,12 +90,25 @@ class LibraryRepositoryImpl @Inject constructor(
             .map { rows -> rows.map { it.toLibraryEntry() } }
             .enrich()
 
+    override fun observeLiked(): Flow<List<LibraryEntry>> =
+        userMediaDao.observeLiked()
+            .map { rows -> rows.map { it.toLibraryEntry() } }
+            .enrich()
+
     override fun observeAllEntries(): Flow<List<LibraryEntry>> =
         userMediaDao.observeAllRows()
             .map { rows -> rows.map { it.toLibraryEntry() } }
 
     override fun observeWatchedEpisodes(): Flow<List<WatchedEpisode>> =
         episodeDao.observeWatched().map { rows -> rows.map { it.toWatchedEpisode() } }
+
+    override fun observeRatedEpisodes(): Flow<List<RatedEpisode>> =
+        combine(episodeDao.observeRated(), userMediaDao.observeAllRows()) { episodes, rows ->
+            val shows = rows.associateBy { it.mediaId to it.mediaType }
+            episodes.map { episode ->
+                episode.toRatedEpisode(shows[episode.showId to episode.mediaType])
+            }
+        }
 
     override fun observeContinueWatching(): Flow<List<ContinueWatchingShow>> =
         combine(userMediaDao.observeAllRows(), episodeDao.observeWatched()) { rows, episodes ->
@@ -111,6 +126,8 @@ class LibraryRepositoryImpl @Inject constructor(
                         mediaId = key.first,
                         title = show?.title.orEmpty(),
                         posterPath = show?.posterPath,
+                        backdropPath = show?.backdropPath,
+                        lastEpisodeStillPath = last.stillPath,
                         watchedEpisodes = watched.size,
                         lastSeason = last.season,
                         lastEpisode = last.episode,
@@ -139,6 +156,7 @@ class LibraryRepositoryImpl @Inject constructor(
                                 mediaType = row.mediaType,
                                 title = row.title,
                                 posterPath = row.posterPath,
+                                backdropPath = row.backdropPath,
                                 watchedAt = watchedAt,
                             ),
                         )
@@ -156,6 +174,8 @@ class LibraryRepositoryImpl @Inject constructor(
                             // is optional, the episode itself is the source of the viewing.
                             title = show?.title.orEmpty(),
                             posterPath = show?.posterPath,
+                            backdropPath = show?.backdropPath,
+                            stillPath = episode.stillPath,
                             season = episode.season,
                             episode = episode.episode,
                             episodeTitle = episode.title,
@@ -305,6 +325,9 @@ class LibraryRepositoryImpl @Inject constructor(
                 watchedEpisodes = episodes,
                 completedSeasons = seasons,
             )
+        }
+        .combine(episodeDao.observeRatedCount(mediaType)) { stats, ratedEpisodes ->
+            stats.copy(ratedEpisodes = ratedEpisodes)
         }
 
     override suspend fun createList(name: String, description: String?, coverUrl: String?): Long {

@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
+import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
@@ -37,6 +38,9 @@ interface LibraryRepository {
     /** Every rated title, newest first. */
     fun observeRated(): Flow<List<LibraryEntry>>
 
+    /** The works the user liked (the profile's «المفضلة» rail opens this list). */
+    fun observeLiked(): Flow<List<LibraryEntry>>
+
     /**
      * Every personal row as a plain Room projection, without the IMDb enrichment pass.
      *
@@ -51,6 +55,14 @@ interface LibraryRepository {
 
     /** The watched-episode log, newest first. */
     fun observeWatchedEpisodes(): Flow<List<WatchedEpisode>>
+
+    /**
+     * Every episode the user scored, newest score first — the episodes tab of «تقييماتي».
+     *
+     * It deliberately does not filter by watched: the series screen lets an episode be scored
+     * before it is marked watched, and that score is as real as any other.
+     */
+    fun observeRatedEpisodes(): Flow<List<RatedEpisode>>
 
     /**
      * Every dated viewing: watched movies, watched series and watched episodes, newest first.

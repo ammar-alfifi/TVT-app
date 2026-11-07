@@ -21,6 +21,8 @@ data class NotificationsUiState(
     val subscriptions: List<NotificationSubscription> = emptyList(),
     val checking: Boolean = false,
     val sendingTest: Boolean = false,
+    /** False until the inbox has emitted once, so the empty state does not flash on entry. */
+    val loaded: Boolean = false,
 ) {
     val visible: List<InboxNotification>
         get() = when (filter) {

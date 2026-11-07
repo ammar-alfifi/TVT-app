@@ -11,13 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -26,17 +28,27 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.format.formatIsoDate
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PersonDetail
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
@@ -57,12 +69,23 @@ fun PersonRoute(
 ) {
     LaunchedEffect(personId) { viewModel.load(personId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val gridState = rememberLazyGridState()
+    // The hero repeats the name; the bar only takes it back once the hero has scrolled away.
+    val showTitle by remember {
+        derivedStateOf {
+            gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0
+        }
+    }
 
     Scaffold(
         modifier = modifier,
         topBar = {
             PersonTopBar(
-                name = state.detail?.person?.name.orEmpty(),
+                name = when {
+                    state.detail == null -> stringResource(R.string.person_title)
+                    showTitle -> state.detail?.person?.name.orEmpty()
+                    else -> ""
+                },
                 isFavorite = state.isFavorite,
                 onBack = onBack,
                 onToggleFavorite = viewModel::onToggleFavorite,
@@ -88,7 +111,11 @@ fun PersonRoute(
                     onRetry = { viewModel.load(personId, force = true) },
                 )
 
-                else -> PersonContent(detail = detail, onMediaClick = onMediaClick)
+                else -> PersonContent(
+                    detail = detail,
+                    onMediaClick = onMediaClick,
+                    gridState = gridState,
+                )
             }
         }
     }
@@ -117,9 +144,9 @@ private fun PersonTopBar(
             IconButton(onClick = onToggleFavorite) {
                 Icon(
                     imageVector = if (isFavorite) {
-                        Icons.Filled.Favorite
+                        Icons.Filled.CheckCircle
                     } else {
-                        Icons.Filled.FavoriteBorder
+                        Icons.Filled.PersonAdd
                     },
                     contentDescription = stringResource(
                         if (isFavorite) {
@@ -144,10 +171,12 @@ private fun PersonTopBar(
 private fun PersonContent(
     detail: PersonDetail,
     onMediaClick: (MediaSummary) -> Unit,
+    gridState: LazyGridState,
     modifier: Modifier = Modifier,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = COLUMN_MIN_WIDTH),
+        state = gridState,
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -173,8 +202,13 @@ private fun PersonContent(
     }
 }
 
+@Suppress("LongMethod") // one identity header: avatar, name, dates, biography and its toggle.
 @Composable
 private fun PersonHeader(detail: PersonDetail, modifier: Modifier = Modifier) {
+    val locale = LocalConfiguration.current.locales[0]
+    var biographyExpanded by rememberSaveable { mutableStateOf(false) }
+    val biography = remember(detail.biography) { detail.biography?.let(::cleanBiography) }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -199,7 +233,7 @@ private fun PersonHeader(detail: PersonDetail, modifier: Modifier = Modifier) {
                 )
                 detail.person.knownForDepartment?.let { department ->
                     Text(
-                        text = department,
+                        text = departmentLabel(department),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -208,7 +242,10 @@ private fun PersonHeader(detail: PersonDetail, modifier: Modifier = Modifier) {
         }
         detail.birthday?.let { birthday ->
             Text(
-                text = stringResource(R.string.person_birthday, birthday),
+                text = stringResource(
+                    R.string.person_birthday,
+                    formatIsoDate(birthday, locale) ?: birthday,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -218,15 +255,58 @@ private fun PersonHeader(detail: PersonDetail, modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        detail.biography?.let { biography ->
+        if (!biography.isNullOrBlank()) {
             Text(
                 text = biography,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (biographyExpanded) Int.MAX_VALUE else BIO_COLLAPSED_LINES,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Start,
             )
+            TextButton(onClick = { biographyExpanded = !biographyExpanded }) {
+                Text(
+                    text = stringResource(
+                        if (biographyExpanded) {
+                            R.string.person_bio_less
+                        } else {
+                            R.string.person_bio_more
+                        },
+                    ),
+                )
+            }
         }
     }
 }
+
+/** TMDB department names are English keys; show the app's own wording. */
+@Composable
+private fun departmentLabel(department: String): String = when (department.trim().lowercase()) {
+    "acting" -> stringResource(R.string.person_department_acting)
+    "directing" -> stringResource(R.string.person_department_directing)
+    "writing" -> stringResource(R.string.person_department_writing)
+    "production" -> stringResource(R.string.person_department_production)
+    "sound" -> stringResource(R.string.person_department_sound)
+    "camera" -> stringResource(R.string.person_department_camera)
+    "editing" -> stringResource(R.string.person_department_editing)
+    "art" -> stringResource(R.string.person_department_art)
+    "visual effects" -> stringResource(R.string.person_department_visual_effects)
+    else -> department
+}
+
+/**
+ * TMDB biographies carry Wikipedia-style citations (`[3]`) and a space before the punctuation
+ * after a source merge; both are artefacts of the source, not of the person.
+ */
+internal fun cleanBiography(raw: String): String = raw
+    .replace(CITATION_MARKER, "")
+    .replace(SPACE_BEFORE_PUNCTUATION, "$1")
+    .trim()
+
+private val CITATION_MARKER = Regex("\\[\\d+]")
+private val SPACE_BEFORE_PUNCTUATION = Regex("[ \\t]+([،,.!?؛:])")
+
+private const val BIO_COLLAPSED_LINES = 6
 
 private val AVATAR_SIZE = 96.dp
 private val COLUMN_MIN_WIDTH = 110.dp

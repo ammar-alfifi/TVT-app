@@ -45,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.format.formatShortDate
+import com.alfifi.tvtracker.core.domain.format.parseIsoDate
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
@@ -231,8 +233,18 @@ private fun SearchMediaRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            val typeLabel = stringResource(
+                if (summary.mediaType == MEDIA_TYPE_MOVIE) {
+                    R.string.browse_tab_movies
+                } else {
+                    R.string.browse_tab_series
+                },
+            )
+            val release = summary.releaseDate?.let { raw ->
+                parseIsoDate(raw)?.let(::formatShortDate) ?: raw
+            }
             Text(
-                text = summary.releaseDate.orEmpty(),
+                text = listOfNotNull(typeLabel, release).joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -311,3 +323,4 @@ private fun SearchField(
 
 private val POSTER_WIDTH = 48.dp
 private val POSTER_HEIGHT = 72.dp
+private const val MEDIA_TYPE_MOVIE = "movie"

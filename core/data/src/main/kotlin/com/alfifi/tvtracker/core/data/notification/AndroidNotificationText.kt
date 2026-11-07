@@ -95,7 +95,7 @@ class AndroidNotificationText @Inject constructor(
     private fun formatAirTime(epochMillis: Long): String =
         dateFormatter.format(Instant.ofEpochMilli(epochMillis))
 
-    /** Compact `م2 ح4` in Arabic, `S2E4` in English. */
+    /** `الموسم 2 · الحلقة 4` in Arabic, `Season 2 · Episode 4` in English. */
     private fun episodeLabel(season: Int, episode: Int): String =
         context.getString(R.string.notif_episode_code, season, episode)
 }

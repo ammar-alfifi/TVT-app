@@ -339,7 +339,56 @@ data class WatchedEpisode(
     val title: String?,
     val watchedAt: Long?,
     val userRating: Double?,
+    /** The episode's own TMDB still, captured when it was marked watched. */
+    val stillPath: String? = null,
 )
+
+/**
+ * One episode the user scored, projected for the «تقييماتي» episodes tab and the profile's
+ * activity rail.
+ *
+ * An episode rating is not tied to a watch: the row can be scored from the series screen before
+ * (or without) marking it watched. The show supplies the artwork and the identity the card opens;
+ * the episode supplies its own still, S/E pair and name.
+ */
+data class RatedEpisode(
+    val episodeId: Long,
+    val showId: Long,
+    val mediaType: String,
+    val showTitle: String,
+    val posterPath: String?,
+    val backdropPath: String?,
+    val season: Int,
+    val episode: Int,
+    val episodeTitle: String?,
+    val stillPath: String?,
+    val rating: Double,
+    val isLiked: Boolean = false,
+    val review: String? = null,
+    /** When the score was last written; null for rows that predate the column. */
+    val ratedAt: Long? = null,
+    /** When the episode was watched, if it was; the display date falls back to it. */
+    val watchedAt: Long? = null,
+) {
+
+    /** The key of a list item of this episode (`tv:<show>:s<n>:e<m>`), reused by both surfaces. */
+    val key: String get() = "tv:$showId:s$season:e$episode"
+
+    /** The date the row shows: the score's own date first, then the viewing's. */
+    val date: Long? get() = ratedAt ?: watchedAt
+
+    /** Opens the show behind the episode, never the episode itself. */
+    fun toSummary(): MediaSummary = MediaSummary(
+        mediaId = showId,
+        mediaType = mediaType,
+        title = showTitle.ifBlank { episodeTitle.orEmpty() },
+        originalTitle = null,
+        posterPath = posterPath,
+        backdropPath = backdropPath,
+        overview = null,
+        releaseDate = null,
+    )
+}
 
 /**
  * One dated viewing in the watch log.
@@ -354,6 +403,10 @@ data class WatchLogEntry(
     val mediaType: String,
     val title: String,
     val posterPath: String?,
+    /** Wide cover of the work; the profile renders the log as landscape cards. */
+    val backdropPath: String? = null,
+    /** The episode's own still (16:9), set only on episode entries — never the show's poster. */
+    val stillPath: String? = null,
     val season: Int? = null,
     val episode: Int? = null,
     val episodeTitle: String? = null,
@@ -381,7 +434,7 @@ data class WatchLogEntry(
         title = title.ifBlank { episodeTitle.orEmpty() },
         originalTitle = null,
         posterPath = posterPath,
-        backdropPath = null,
+        backdropPath = backdropPath,
         overview = null,
         releaseDate = null,
     )
@@ -398,6 +451,13 @@ data class ContinueWatchingShow(
     val mediaId: Long,
     val title: String,
     val posterPath: String?,
+    /** Wide cover of the show; the profile's progress rail is landscape. */
+    val backdropPath: String? = null,
+    /**
+     * Still of the episode the user stopped at: "continue watching" is about that episode, so its
+     * own image wins over the show's cover. Null when the mark predates stills.
+     */
+    val lastEpisodeStillPath: String? = null,
     val watchedEpisodes: Int,
     val lastSeason: Int,
     val lastEpisode: Int,
@@ -409,7 +469,7 @@ data class ContinueWatchingShow(
         title = title,
         originalTitle = null,
         posterPath = posterPath,
-        backdropPath = null,
+        backdropPath = backdropPath,
         overview = null,
         releaseDate = null,
     )
@@ -423,6 +483,8 @@ data class LibraryStats(
     val liked: Int = 0,
     val watchedEpisodes: Int = 0,
     val completedSeasons: Int = 0,
+    /** Episodes the user scored themselves — «تقييماتي» counts them beside the titles. */
+    val ratedEpisodes: Int = 0,
 )
 
 /** Snapshot handed to the export dialog: the list plus its ordered items. */

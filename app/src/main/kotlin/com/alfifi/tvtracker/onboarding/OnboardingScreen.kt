@@ -11,11 +11,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -25,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -52,19 +60,22 @@ fun OnboardingRoute(
                 .padding(innerPadding)
                 .padding(horizontal = ScreenHorizontalPadding),
         ) {
+            val pagerState = rememberPagerState(pageCount = { PAGE_COUNT })
+            val scope = rememberCoroutineScope()
             Row(modifier = Modifier.fillMaxWidth()) {
-                TextButton(
-                    onClick = {
-                        viewModel.markCompleted()
-                        onDone()
-                    },
-                ) {
-                    Text(text = stringResource(R.string.onboarding_skip))
+                // On the last slide "Start" already leaves; a second exit action is noise.
+                if (pagerState.currentPage < PAGE_COUNT - 1) {
+                    TextButton(
+                        onClick = {
+                            viewModel.markCompleted()
+                            onDone()
+                        },
+                    ) {
+                        Text(text = stringResource(R.string.onboarding_skip))
+                    }
                 }
             }
 
-            val pagerState = rememberPagerState(pageCount = { PAGE_COUNT })
-            val scope = rememberCoroutineScope()
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.weight(1f),
@@ -100,24 +111,41 @@ fun OnboardingRoute(
     }
 }
 
-/** One tour page: title and body, vertically centered. */
+/** One tour page: artwork, title and body, vertically centered. */
 @Composable
 private fun TourSlidePage(slide: TourSlide, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(SlideSpacing, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Box(
+            modifier = Modifier
+                .size(SlideArtSize)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = slide.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(SlideIconSize),
+            )
+        }
         Text(
             text = stringResource(slide.titleRes),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Start,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
         Text(
             text = stringResource(slide.bodyRes),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Start,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -178,12 +206,16 @@ private fun TourButtons(
 }
 
 /** One tour slide, kept as resource ids so every user-visible word stays in `strings.xml`. */
-private data class TourSlide(@StringRes val titleRes: Int, @StringRes val bodyRes: Int)
+private data class TourSlide(
+    @StringRes val titleRes: Int,
+    @StringRes val bodyRes: Int,
+    val icon: ImageVector,
+)
 
 private val TourSlides = listOf(
-    TourSlide(R.string.onboarding_slide1_title, R.string.onboarding_slide1_body),
-    TourSlide(R.string.onboarding_slide2_title, R.string.onboarding_slide2_body),
-    TourSlide(R.string.onboarding_slide3_title, R.string.onboarding_slide3_body),
+    TourSlide(R.string.onboarding_slide1_title, R.string.onboarding_slide1_body, Icons.Filled.Explore),
+    TourSlide(R.string.onboarding_slide2_title, R.string.onboarding_slide2_body, Icons.Filled.Bookmarks),
+    TourSlide(R.string.onboarding_slide3_title, R.string.onboarding_slide3_body, Icons.Filled.CloudDownload),
 )
 
 private const val PAGE_COUNT = 3
@@ -195,6 +227,8 @@ private val DotSize = 8.dp
 private val ActiveDotWidth = 24.dp
 private val DotSpacing = 8.dp
 private val IndicatorVerticalPadding = 12.dp
+private val SlideArtSize = 132.dp
+private val SlideIconSize = 64.dp
 private val ButtonAreaTopPadding = 24.dp
 private val ButtonAreaBottomPadding = 24.dp
 private val ButtonSpacing = 12.dp

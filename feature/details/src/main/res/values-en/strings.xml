@@ -2,14 +2,14 @@
 <resources>
     <!-- Navigation & states -->
     <string name="details_back">Back</string>
+    <string name="details_title">Details</string>
     <string name="details_error">Couldn\'t load the details. Check your connection.</string>
-    <string name="details_no_overview">No description available.</string>
+    <string name="details_no_overview">No story available.</string>
     <string name="details_show_more">Show more</string>
     <string name="details_show_less">Show less</string>
 
     <!-- Stats -->
     <string name="details_rating_votes">%1$s votes</string>
-    <string name="details_runtime_minutes">%1$s min</string>
     <string name="details_seasons_count">%1$s seasons</string>
     <string name="details_episodes_count">%1$s episodes</string>
     <string name="details_watched_progress">%1$s/%2$s watched</string>
@@ -41,7 +41,7 @@
     <string name="details_season_date_title">Season watch date</string>
     <string name="details_season_date_desc">Pick the date you watched this season — also useful for seasons you watched before.</string>
     <string name="details_season_date_confirm">Mark season</string>
-    <string name="details_add_to_list">List</string>
+    <string name="details_add_to_list">Add to list</string>
     <string name="details_change_poster">Change image</string>
     <string name="details_change_poster_hint">This image will be used for the title across the app.</string>
     <string name="details_poster_from_tmdb">TMDB posters</string>
@@ -56,9 +56,8 @@
     <string name="details_poster_reset">Default image restored.</string>
     <string name="details_notify_add">Notifications</string>
     <string name="details_notify_remove">Notifications</string>
-    <string name="details_like_add">Favorites</string>
-    <string name="details_like_remove">Favorites</string>
-    <string name="details_rate">Your rating</string>
+    <string name="details_rate_add">Add a rating</string>
+    <string name="details_rating_button">Your rating: %1$s of 10</string>
 
     <!-- Sections -->
     <string name="details_overview">Overview</string>
@@ -68,7 +67,7 @@
     <string name="details_recommendations">Recommendations</string>
     <string name="details_seasons">Seasons</string>
     <string name="details_providers">Where to watch</string>
-    <string name="details_providers_flatrate">Stream</string>
+    <string name="details_providers_flatrate">Subscription</string>
     <string name="details_providers_free">Free</string>
     <string name="details_providers_ads">With ads</string>
     <string name="details_providers_rent">Rent</string>
@@ -83,23 +82,12 @@
     <string name="details_mark_watched">Mark as watched</string>
     <string name="details_mark_unwatched">Mark as unwatched</string>
     <string name="details_episode_rating">Episode rating</string>
-    <string name="details_rating_prompt_episode">Season %1$s · Episode %2$s</string>
-    <string name="details_episode_liked">Favorites</string>
-    <string name="details_episode_like_toggle">Add to or remove from favorites</string>
     <string name="details_episode_rating_value">Your rating: %1$s of 10</string>
-    <string name="details_episode_rating_increase">Increase by half a point</string>
-    <string name="details_episode_rating_decrease">Decrease by half a point</string>
-    <string name="details_episode_review_hint">Episode review (optional)</string>
-    <string name="details_episode_review_counter">%1$d/%2$d</string>
-    <string name="details_episode_save">Save</string>
-    <string name="details_episode_clear_title">Remove the rating?</string>
-    <string name="details_episode_clear_text">The rating and review are removed; the episode stays in favorites.</string>
-    <string name="details_cancel">Cancel</string>
+    <string name="details_rating_prompt_episode">Season %1$s · Episode %2$s</string>
     <string name="details_trailer_play">Play video</string>
-    <string name="details_rating_clear">Clear rating</string>
 
     <!-- Media viewer -->
-    <string name="details_media">Media</string>
+    <string name="details_media">Photos and videos</string>
     <string name="details_media_play">Play video</string>
     <string name="details_media_counter">%1$s / %2$s</string>
     <string name="details_viewer_close">Close</string>
@@ -110,7 +98,6 @@
     <string name="details_open_youtube">Open in YouTube</string>
 
     <!-- Rating & age -->
-    <string name="details_rating_value">Rating: %1$s of 10</string>
     <string name="details_rating_none">No rating</string>
     <string name="details_age_rating">Age rating</string>
     <string name="details_parental_guide">Parents guide</string>
@@ -171,7 +158,6 @@
     <string name="details_info_twitter">X</string>
     <string name="details_info_imdb">IMDb</string>
     <string name="details_info_tmdb">TMDB</string>
-    <string name="details_minutes">%1$s min</string>
     <string name="details_episode_count_short">%1$s eps.</string>
     <string name="details_status_released">Released</string>
     <string name="details_status_ended">Ended</string>
@@ -201,12 +187,21 @@
     <string name="details_season_progress_left">%1$s left</string>
     <string name="details_season_not_started">Not started</string>
     <string name="details_season_complete">Complete</string>
-    <string name="details_season_overview">Overview</string>
+    <string name="details_season_overview">Season summary</string>
     <string name="details_season_air_date">Aired: %1$s</string>
     <string name="details_season_episodes_count">%1$s eps.</string>
     <string name="details_season_avg_rating">Average episode rating: %1$s</string>
-    <string name="details_duration_hours">%1$sh %2$sm</string>
-    <string name="details_duration_minutes">%1$sm</string>
+    <plurals name="details_duration_hours_part">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="details_duration_minutes_part">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="details_duration_hours">%1$s %2$s</string>
+    <string name="details_count_million">%1$sM</string>
+    <string name="details_count_thousand">%1$sK</string>
     <string name="details_episode_actions">Episode actions</string>
     <string name="details_watch_until_here">Watched until here</string>
 

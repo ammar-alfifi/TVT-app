@@ -27,14 +27,13 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,8 +76,9 @@ import java.util.Locale
 
 /**
  * Trakt-style hero: softened backdrop, large centred poster, title art, creator line, one metadata
- * line (with the details sheet entry), status tag, ratings strip and the four primary actions.
- * Secondary actions live in [DetailsActionsSheet]; the star rating stays visible below.
+ * line (with the details sheet entry), status tag, ratings strip, the primary actions and the
+ * rating button that opens the shared feedback sheet.
+ * Secondary actions live in [DetailsActionsSheet].
  */
 @Suppress("LongParameterList", "LongMethod")
 @Composable
@@ -91,9 +91,8 @@ fun DetailsHero(
     onOpenActions: () -> Unit,
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
-    onToggleLike: () -> Unit,
+    onOpenRating: () -> Unit,
     onToggleSubscription: () -> Unit,
-    onSetRating: (Double?) -> Unit,
     onPersonClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -175,23 +174,15 @@ fun DetailsHero(
                 state = state,
                 onToggleWatchlist = onToggleWatchlist,
                 onToggleWatchStatus = onToggleWatchStatus,
-                onToggleLike = onToggleLike,
                 onToggleSubscription = onToggleSubscription,
                 onOpenActions = onOpenActions,
                 modifier = Modifier.padding(top = 16.dp),
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            RatingButton(
+                rating = state.userRating,
+                onClick = onOpenRating,
                 modifier = Modifier.padding(top = 10.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.details_rate),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                RatingControl(rating = state.userRating, onSelect = onSetRating, starSize = 28.dp)
-            }
+            )
         }
     }
 }
@@ -330,7 +321,7 @@ private fun MetadataLine(
     ) {
         val items = buildList {
             details.releaseDate?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() }?.let(::add)
-            details.runtime?.takeIf { it > 0 }?.let { add(formatRuntime(it)) }
+            details.runtime?.takeIf { it > 0 }?.let { add(formatDuration(it)) }
             if (details.isSeries) {
                 details.numberOfSeasons?.takeIf { it > 0 }?.let {
                     add(stringResource(R.string.details_seasons_count, it.toString()))
@@ -486,7 +477,7 @@ private fun RatingsStrip(
                     Text(
                         text = stringResource(
                             R.string.details_fmt_compact_votes,
-                            DetailsInsights.formatCompactCount(votes),
+                            compactCount(votes),
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -521,12 +512,39 @@ private fun RatingsStrip(
     }
 }
 
+/**
+ * The title's only rating entry: one button that opens the shared feedback sheet, where the
+ * rating, the favorite flag and the review are edited together. It shows the stored rating so
+ * the hero still answers "what did I give this?" without opening anything.
+ */
+@Composable
+private fun RatingButton(rating: Double?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilledTonalButton(onClick = onClick, modifier = modifier) {
+        Icon(
+            imageVector = Icons.Filled.Star,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = if (rating == null) {
+                stringResource(R.string.details_rate_add)
+            } else {
+                stringResource(
+                    R.string.details_rating_button,
+                    String.format(Locale.US, "%.1f", rating),
+                )
+            },
+        )
+    }
+}
+
+@Suppress("LongMethod") // the remaining actions with their icon/label pairs, kept in one row.
 @Composable
 private fun ActionsRow(
     state: DetailsUiState,
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
-    onToggleLike: () -> Unit,
     onToggleSubscription: () -> Unit,
     onOpenActions: () -> Unit,
     modifier: Modifier = Modifier,
@@ -537,16 +555,20 @@ private fun ActionsRow(
         verticalAlignment = Alignment.Top,
     ) {
         HeroAction(
-            icon = if (state.watched) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+            icon = if (state.effectivelyWatched) {
+                Icons.Filled.CheckCircle
+            } else {
+                Icons.Filled.RadioButtonUnchecked
+            },
             label = stringResource(
                 when {
-                    state.isSeries && state.watched -> R.string.details_series_done
+                    state.isSeries && state.effectivelyWatched -> R.string.details_series_done
                     state.isSeries -> R.string.details_series_finish
-                    state.watched -> R.string.details_watched_remove
+                    state.effectivelyWatched -> R.string.details_watched_remove
                     else -> R.string.details_watched_add
                 },
             ),
-            active = state.watched,
+            active = state.effectivelyWatched,
             onClick = onToggleWatchStatus,
         )
         HeroAction(
@@ -556,14 +578,6 @@ private fun ActionsRow(
             ),
             active = state.watchlist,
             onClick = onToggleWatchlist,
-        )
-        HeroAction(
-            icon = if (state.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-            label = stringResource(
-                if (state.liked) R.string.details_like_remove else R.string.details_like_add,
-            ),
-            active = state.liked,
-            onClick = onToggleLike,
         )
         if (state.isSeries) {
             HeroAction(
@@ -632,17 +646,6 @@ private fun HeroAction(
     }
 }
 
-@Composable
-private fun formatRuntime(minutes: Int): String {
-    val hours = minutes / MINUTES_PER_HOUR
-    val rest = minutes % MINUTES_PER_HOUR
-    return if (hours > 0) {
-        stringResource(R.string.details_duration_hours, hours.toString(), rest.toString())
-    } else {
-        stringResource(R.string.details_duration_minutes, rest.toString())
-    }
-}
-
 private val TOP_INSET = 96.dp
 private val POSTER_WIDTH = 168.dp
 private const val POSTER_ASPECT = 2f / 3f
@@ -662,4 +665,3 @@ private const val SEPARATOR = " • "
 private val INFO_BUTTON_SIZE = 28.dp
 private val INFO_ICON_SIZE = 18.dp
 private val ACTION_WIDTH = 56.dp
-private const val MINUTES_PER_HOUR = 60

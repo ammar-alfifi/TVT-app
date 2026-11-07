@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="notifications_title">Notifications</string>
+    <string name="notifications_back">Back</string>
     <string name="notifications_check_now">Check now</string>
     <string name="notifications_mark_all_read">Mark all as read</string>
     <string name="notifications_clear">Clear history</string>
@@ -12,7 +13,7 @@
 
     <string name="notifications_filter_all">All</string>
     <string name="notifications_filter_unread">Unread</string>
-    <string name="notifications_filter_episodes">Episodes</string>
+    <string name="notifications_filter_episodes">Episodes and seasons</string>
     <string name="notifications_filter_reminders">Reminders</string>
     <string name="notifications_filter_people">People you follow</string>
     <string name="notifications_filter_milestones">Badges</string>
@@ -28,9 +29,8 @@
 
     <string name="notifications_settings_title">Settings</string>
     <string name="notifications_settings_enabled_desc">The main control; turning it off stops every type and the periodic check.</string>
-    <string name="notifications_settings_subscriptions">Following: %1$d.</string>
+    <string name="notifications_settings_subscriptions">Followed titles: %1$d</string>
     <string name="notifications_settings_kinds_show">Types (%1$d of %2$d on)</string>
-    <string name="notifications_settings_kinds_hide">Hide types</string>
     <string name="notifications_settings_quiet">Quiet hours</string>
     <string name="notifications_settings_quiet_desc">No notifications arrive during this window; they still appear in your history.</string>
     <string name="notifications_settings_quiet_window">From %1$s to %2$s</string>

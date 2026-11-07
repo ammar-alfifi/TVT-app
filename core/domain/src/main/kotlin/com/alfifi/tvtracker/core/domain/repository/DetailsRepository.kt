@@ -78,7 +78,8 @@ interface DetailsRepository {
 
     /**
      * Marks one episode watched/unwatched. [seasonTotal] is the season's episode count (when known)
-     * so the library can tell a completed season from a partially-watched one.
+     * so the library can tell a completed season from a partially-watched one; [stillPath] is the
+     * episode's own TMDB still, kept so the profile can show the episode's image offline.
      */
     suspend fun setEpisodeWatched(
         showId: Long,
@@ -90,6 +91,7 @@ interface DetailsRepository {
         watched: Boolean,
         seasonTotal: Int? = null,
         watchedAt: Long? = null,
+        stillPath: String? = null,
     )
 
     /**

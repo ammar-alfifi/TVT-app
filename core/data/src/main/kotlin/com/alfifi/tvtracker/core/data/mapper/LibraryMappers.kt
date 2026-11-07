@@ -17,6 +17,7 @@ import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
+import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.model.libraryKey
@@ -170,4 +171,30 @@ internal fun EpisodeEntity.toWatchedEpisode(): WatchedEpisode = WatchedEpisode(
     title = title,
     watchedAt = watchedAt,
     userRating = userRating,
+    stillPath = stillPath,
+)
+
+/**
+ * `episodes` → one row of the ratings hub, with the show it belongs to.
+ *
+ * [show] can be absent when an episode is the only row the user ever wrote (the show was never
+ * added to the library); the row keeps the episode's own title and still, and the screen falls back
+ * to a neutral «مسلسل» label instead of hiding a rating the user made.
+ */
+internal fun EpisodeEntity.toRatedEpisode(show: UserMediaEntity?): RatedEpisode = RatedEpisode(
+    episodeId = episodeId,
+    showId = showId,
+    mediaType = mediaType,
+    showTitle = show?.title.orEmpty(),
+    posterPath = show?.posterPath,
+    backdropPath = show?.backdropPath,
+    season = season,
+    episode = episode,
+    episodeTitle = title,
+    stillPath = stillPath,
+    rating = userRating ?: 0.0,
+    isLiked = isLiked,
+    review = review,
+    ratedAt = ratedAt,
+    watchedAt = watchedAt,
 )
