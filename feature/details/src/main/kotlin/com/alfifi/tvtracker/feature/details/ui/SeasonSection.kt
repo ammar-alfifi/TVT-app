@@ -20,8 +20,8 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.DropdownMenu
@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,6 +65,7 @@ import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
+import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.details.DetailsInsights
@@ -608,7 +610,7 @@ private fun SeasonEpisodeList(
             EpisodeRow(
                 episode = episode,
                 watched = state?.isWatched == true,
-                rating = state?.userRating,
+                state = state,
                 communityRating = ratings[episode.episodeNumber],
                 highlighted = episode.episodeNumber == focusEpisode,
                 onToggleWatch = { onToggleWatch(episode) },
@@ -626,7 +628,7 @@ private fun SeasonEpisodeList(
 private fun EpisodeRow(
     episode: EpisodeItem,
     watched: Boolean,
-    rating: Double?,
+    state: EpisodeWatchState?,
     communityRating: RatingValue?,
     highlighted: Boolean,
     onToggleWatch: () -> Unit,
@@ -653,7 +655,7 @@ private fun EpisodeRow(
         EpisodeHeader(
             episode = episode,
             watched = watched,
-            rating = rating,
+            state = state,
             communityRating = communityRating,
             onToggleWatch = onToggleWatch,
             onWatchUntil = onWatchUntil,
@@ -679,7 +681,7 @@ private fun EpisodeRow(
 private fun EpisodeHeader(
     episode: EpisodeItem,
     watched: Boolean,
-    rating: Double?,
+    state: EpisodeWatchState?,
     communityRating: RatingValue?,
     onToggleWatch: () -> Unit,
     onWatchUntil: () -> Unit,
@@ -702,7 +704,7 @@ private fun EpisodeHeader(
         }
         EpisodeInfo(
             episode = episode,
-            rating = rating,
+            state = state,
             communityRating = communityRating,
             onEditRating = onEditRating,
             modifier = Modifier.weight(1f),
@@ -767,7 +769,7 @@ private fun EpisodeHeader(
 @Composable
 private fun EpisodeInfo(
     episode: EpisodeItem,
-    rating: Double?,
+    state: EpisodeWatchState?,
     communityRating: RatingValue?,
     onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
@@ -807,25 +809,75 @@ private fun EpisodeInfo(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        EpisodeRatingLine(rating = rating, onEditRating = onEditRating)
+        EpisodePersonalMarks(state = state, onEditRating = onEditRating)
     }
 }
 
 /**
- * The row's own rating entry, always present: the sheet was reachable only from the overflow menu,
- * so nothing on screen told anyone that an episode can be rated.
+ * The row's personal marks, drawn the way a list row draws them: the heart, the five-star run with
+ * its number, and the review under them. Same language as «تقييماتي», so an episode reads the same
+ * whether it is met in a show or in a list. Unrated rows still show the way in.
  */
 @Composable
-private fun EpisodeRatingLine(
-    rating: Double?,
+private fun EpisodePersonalMarks(
+    state: EpisodeWatchState?,
     onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tint = if (rating != null) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+    val rating = state?.userRating
+    val review = state?.review?.takeIf { it.isNotBlank() }
+    if (rating == null && review == null) {
+        UnratedEpisodeLine(onEditRating = onEditRating, modifier = modifier)
+        return
     }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onEditRating)
+            .padding(vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(MARKS_SPACING),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (state.isLiked) {
+                Icon(
+                    imageVector = Icons.Filled.Favorite,
+                    contentDescription = stringResource(R.string.details_episode_liked_desc),
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(MARK_ICON_SIZE),
+                )
+            }
+            if (rating != null) {
+                StarRatingDisplay(
+                    rating = rating,
+                    starSize = MARK_STAR_SIZE,
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
+                Text(
+                    text = String.format(Locale.US, "%.1f", rating),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        review?.let { text ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = REVIEW_MAX_LINES,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** An episode nobody has scored yet: one quiet line that still opens the sheet. */
+@Composable
+private fun UnratedEpisodeLine(onEditRating: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .heightIn(min = RATING_LINE_MIN_HEIGHT)
@@ -835,22 +887,15 @@ private fun EpisodeRatingLine(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
-            imageVector = if (rating != null) Icons.Filled.Star else Icons.Outlined.StarOutline,
+            imageVector = Icons.Outlined.StarOutline,
             contentDescription = null,
-            tint = tint,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(RATING_ICON_SIZE),
         )
         Text(
-            text = if (rating != null) {
-                stringResource(
-                    R.string.details_episode_rating_value,
-                    String.format(Locale.US, "%.1f", rating),
-                )
-            } else {
-                stringResource(R.string.details_episode_rate)
-            },
+            text = stringResource(R.string.details_episode_rate),
             style = MaterialTheme.typography.labelSmall,
-            color = tint,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -872,6 +917,15 @@ private const val MINUTES_PER_HOUR = 60
 private val RATING_LINE_MIN_HEIGHT = 40.dp
 
 private val RATING_ICON_SIZE = 14.dp
+
+/** Matches the list rows: 14dp stars, 3 lines of review, a small gap between the two. */
+private val MARK_STAR_SIZE = 14.dp
+
+private val MARK_ICON_SIZE = 14.dp
+
+private val MARKS_SPACING = 3.dp
+
+private const val REVIEW_MAX_LINES = 3
 
 /** Lines of episode summary shown before the "show more" toggle appears. */
 private const val EPISODE_OVERVIEW_LINES = 3
