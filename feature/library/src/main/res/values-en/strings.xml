@@ -4,7 +4,7 @@
     <string name="library_tab_watchlist">Watchlist</string>
     <string name="library_tab_watched">Watched</string>
     <string name="library_tab_rated">My ratings</string>
-    <string name="library_tab_liked">Favorites</string>
+    <string name="library_tab_liked">Liked</string>
     <string name="library_tab_count_desc">%1$s, %2$d</string>
 
     <string name="library_library_options">Library options</string>
@@ -68,7 +68,7 @@
         <item quantity="one">%1$d rated episode</item>
         <item quantity="other">%1$d rated episodes</item>
     </plurals>
-    <string name="library_empty_liked_title">No favorites yet</string>
+    <string name="library_empty_liked_title">Nothing liked yet</string>
     <string name="library_empty_liked_desc">Like titles from the details screen to see them here.</string>
     <string name="library_empty_filtered_title">No matches for this filter</string>
     <string name="library_empty_filtered_desc">Change the kind or go back to “All” to see what you have.</string>
@@ -97,8 +97,8 @@
         <item quantity="other">%1$d lists</item>
     </plurals>
     <plurals name="library_likes_count">
-        <item quantity="one">%1$d favorite</item>
-        <item quantity="other">%1$d favorites</item>
+        <item quantity="one">%1$d liked title</item>
+        <item quantity="other">%1$d liked titles</item>
     </plurals>
     <plurals name="library_folders_count">
         <item quantity="one">%1$d folder</item>
@@ -197,8 +197,8 @@
     <string name="library_move_up">Move up</string>
     <string name="library_move_down">Move down</string>
     <string name="library_item_more_named">Options for %1$s</string>
-    <string name="library_item_like">Add to favorites</string>
-    <string name="library_item_unlike">Remove from favorites</string>
+    <string name="library_item_like">Add to Liked</string>
+    <string name="library_item_unlike">Remove from Liked</string>
     <string name="library_item_rate">Rate</string>
     <string name="library_item_rate_edit">Change rating (%1$s)</string>
     <string name="library_add_items_title">Add items</string>
@@ -273,7 +273,7 @@
     <string name="library_add_to_list_close">Close</string>
 
 
-    <string name="library_meta_liked_desc">In favorites</string>
+    <string name="library_meta_liked_desc">In Liked</string>
 
     <!-- "Episodes & seasons": the replacement for the old per-item "Expand" action -->
     <plurals name="library_episodes_added">
@@ -436,7 +436,7 @@
     <string name="library_smart_status_unwatched">Not watched</string>
     <string name="library_smart_status_watched">Watched</string>
     <string name="library_smart_status_watchlist">On the watchlist</string>
-    <string name="library_smart_status_liked">In favorites</string>
+    <string name="library_smart_status_liked">In Liked</string>
     <string name="library_smart_save">Save list</string>
     <string name="library_smart_save_failed">Couldn’t save the smart list.</string>
     <string name="library_smart_empty_title">Nothing matches the rules</string>
@@ -465,6 +465,6 @@
     <string name="library_pinned_remove_watchlist">The title stays in your library but leaves the watchlist.</string>
     <string name="library_pinned_remove_watched">The title will no longer be marked watched and leaves the watch history too.</string>
     <string name="library_pinned_remove_rated">Your rating of this title is deleted; your review stays.</string>
-    <string name="library_pinned_remove_liked">The title stays in your library but leaves your favorites.</string>
+    <string name="library_pinned_remove_liked">The title stays in your library but leaves Liked.</string>
     <string name="library_pinned_removed">Removed “%1$s”</string>
 </resources>

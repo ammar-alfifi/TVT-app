@@ -68,8 +68,8 @@
     <string name="genre_10768">حرب وسياسة</string>
 
     <!-- Personal feedback sheet (title, episode or list item) -->
-    <string name="rating_sheet_liked">المفضلة</string>
-    <string name="rating_sheet_like_toggle">إضافة إلى المفضلة أو إزالتها</string>
+    <string name="rating_sheet_liked">أعجبني</string>
+    <string name="rating_sheet_like_toggle">إضافة إلى أعجبني أو إزالته</string>
     <string name="rating_sheet_value">تقييمك: %1$s من 10</string>
     <string name="rating_sheet_none">بلا تقييم</string>
     <string name="rating_sheet_increase">زيادة نصف نقطة</string>
@@ -78,7 +78,7 @@
     <string name="rating_sheet_review_counter">%1$d/%2$d</string>
     <string name="rating_sheet_clear">إزالة التقييم</string>
     <string name="rating_sheet_clear_title">إزالة التقييم؟</string>
-    <string name="rating_sheet_clear_text">سيُزال التقييم والمراجعة، وتبقى في المفضلة.</string>
+    <string name="rating_sheet_clear_text">سيُزال التقييم والمراجعة، ويبقى في أعجبني.</string>
     <string name="rating_sheet_save">حفظ</string>
     <string name="rating_sheet_cancel">إلغاء</string>
 </resources>

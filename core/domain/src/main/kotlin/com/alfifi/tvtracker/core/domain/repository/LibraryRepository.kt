@@ -38,7 +38,7 @@ interface LibraryRepository {
     /** Every rated title, newest first. */
     fun observeRated(): Flow<List<LibraryEntry>>
 
-    /** The works the user liked (the profile's «المفضلة» rail opens this list). */
+    /** The works the user liked (the profile's «أعجبني» rail opens this list). */
     fun observeLiked(): Flow<List<LibraryEntry>>
 
     /**
