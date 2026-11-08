@@ -372,7 +372,11 @@ private fun SeasonProgressFooter(progress: SeasonProgress) {
     if (progress.minutesLeft > 0) {
         Text(
             text = stringResource(
-                R.string.details_season_progress_left,
+                if (progress.partial) {
+                    R.string.details_season_progress_left_approx
+                } else {
+                    R.string.details_season_progress_left
+                },
                 formatDuration(progress.minutesLeft),
             ),
             style = MaterialTheme.typography.labelSmall,

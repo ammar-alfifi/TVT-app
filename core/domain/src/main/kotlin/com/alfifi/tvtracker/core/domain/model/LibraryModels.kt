@@ -461,7 +461,14 @@ data class ContinueWatchingShow(
     val watchedEpisodes: Int,
     val lastSeason: Int,
     val lastEpisode: Int,
-    val lastWatchedAt: Long,
+    /**
+     * Where to resume: the first episode of the run that is still unwatched — the hole the user
+     * left behind, or the one after the latest viewing. Not [lastSeason]/[lastEpisode], which only
+     * say where the user stopped.
+     */
+    val nextSeason: Int = lastSeason,
+    val nextEpisode: Int = lastEpisode,
+    val lastWatchedAt: Long = 0L,
 ) {
     fun toSummary(): MediaSummary = MediaSummary(
         mediaId = mediaId,

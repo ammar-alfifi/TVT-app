@@ -181,6 +181,7 @@
     <string name="details_season_progress">تقدّم الموسم %1$s</string>
     <string name="details_season_progress_count">الحلقات %1$s من %2$s</string>
     <string name="details_season_progress_left">متبقٍ %1$s</string>
+    <string name="details_season_progress_left_approx">متبقٍ ≈%1$s</string>
     <string name="details_season_not_started">لم يبدأ</string>
     <string name="details_season_complete">مكتمل</string>
     <string name="details_season_overview">ملخص الموسم</string>

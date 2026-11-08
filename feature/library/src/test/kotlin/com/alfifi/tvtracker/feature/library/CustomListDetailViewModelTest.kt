@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
@@ -13,8 +14,8 @@ import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
-import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
+import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
@@ -533,4 +534,14 @@ private class FakeDetailsRepository : DetailsRepository {
     override suspend fun setFavoritePerson(person: PersonSummary, favorite: Boolean) = error("unused")
 
     override suspend fun parentsGuide(imdbId: String): ParentsGuide? = error("unused")
+
+    override suspend fun setEpisodesWatched(
+        showId: Long,
+        mediaType: String,
+        episodes: List<EpisodeMark>,
+        watched: Boolean,
+        watchedAt: Long?,
+    ) = Unit
+
+    override suspend fun watchedEpisodeCount(showId: Long): Int = 0
 }

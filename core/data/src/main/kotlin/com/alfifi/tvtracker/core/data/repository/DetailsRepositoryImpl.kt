@@ -12,6 +12,7 @@ import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -57,6 +58,7 @@ class DetailsRepositoryImpl @Inject constructor(
     private val favoritePersonDao: FavoritePersonDao,
     private val apiCache: ApiCacheStore,
     private val json: Json,
+    private val transactionRunner: TransactionRunner,
 ) : DetailsRepository {
 
     override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> =
@@ -183,21 +185,65 @@ class DetailsRepositoryImpl @Inject constructor(
         seasonTotal: Int?,
         watchedAt: Long?,
         stillPath: String?,
+    ) = setEpisodesWatched(
+        showId = showId,
+        mediaType = mediaType,
+        episodes = listOf(
+            EpisodeMark(
+                season = seasonNumber,
+                number = episodeNumber,
+                episodeId = episodeId,
+                title = title,
+                seasonTotal = seasonTotal,
+                stillPath = stillPath,
+            ),
+        ),
+        watched = watched,
+        watchedAt = watchedAt,
+    )
+
+    override suspend fun setEpisodesWatched(
+        showId: Long,
+        mediaType: String,
+        episodes: List<EpisodeMark>,
+        watched: Boolean,
+        watchedAt: Long?,
     ) {
-        updateEpisode(
-            showId,
-            mediaType,
-            seasonNumber,
-            episodeNumber,
-            episodeId,
-            title,
-            seasonTotal,
-            stillPath,
-        ) {
-            it.copy(isWatched = watched, watchedAt = if (watched) watchedAt ?: now() else null)
+        if (episodes.isEmpty()) return
+        val watchedAtOrNow = if (watched) watchedAt ?: now() else null
+        transactionRunner.run {
+            val existing = episodeDao.allForShow(showId, mediaType)
+                .associateBy { it.season to it.episode }
+            val rows = episodes.map { mark ->
+                val current = existing[mark.season to mark.number]
+                val base = current ?: EpisodeEntity(
+                    episodeId = mark.episodeId,
+                    showId = showId,
+                    mediaType = mediaType,
+                    season = mark.season,
+                    episode = mark.number,
+                    title = mark.title,
+                    isWatched = false,
+                    watchedAt = null,
+                    userRating = null,
+                )
+                base.copy(
+                    // The listing's id wins whenever it has one; a real id replaces the synthetic
+                    // one an import had to invent before the episode was ever fetched.
+                    episodeId = mark.episodeId.takeIf { it > 0 } ?: base.episodeId,
+                    title = mark.title ?: base.title,
+                    isWatched = watched,
+                    watchedAt = watchedAtOrNow,
+                    seasonTotal = mark.seasonTotal ?: base.seasonTotal,
+                    stillPath = mark.stillPath ?: base.stillPath,
+                )
+            }
+            episodeDao.upsertAll(rows)
+            if (watched) reopenCompletedSeries(showId, mediaType)
         }
-        reopenCompletedSeries(showId, mediaType)
     }
+
+    override suspend fun watchedEpisodeCount(showId: Long): Int = episodeDao.countWatched(showId)
 
     /**
      * Touching an episode invalidates a whole-series completion: unchecking one means the series is
@@ -393,6 +439,8 @@ class DetailsRepositoryImpl @Inject constructor(
         // Rating an episode must not wipe the season size learned when it was marked watched; the
         // same holds for its still, which only the episode list carries.
         val merged = existing.copy(
+            episodeId = episodeId.takeIf { it > 0 } ?: existing.episodeId,
+            title = title ?: existing.title,
             seasonTotal = seasonTotal ?: existing.seasonTotal,
             stillPath = stillPath ?: existing.stillPath,
         )

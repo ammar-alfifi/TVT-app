@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.feature.details
 import app.cash.turbine.test
 import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.ExternalIds
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
@@ -38,6 +39,9 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailsViewModelTest {
@@ -65,6 +69,8 @@ class DetailsViewModelTest {
         posterFiles,
         imageChoices,
         ratingPrompts,
+        // A fixed clock: aired-date filtering must be a decision of the test, not of today.
+        Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
     )
 
     @Test
@@ -351,6 +357,37 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun `marking one season never completes a series with another season left`() =
+        runTest(testDispatcher) {
+            // The stored history already holds one episode; this season adds two more, so the
+            // series sits at three of four. Counting the batch twice would complete it.
+            repository.refreshResult = seriesDetails().copy(numberOfEpisodes = SEASON_EPISODE_COUNT * 2)
+            repository.episodeStates.value = listOf(
+                EpisodeWatchState(2, 1, isWatched = true, userRating = null),
+            )
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.onMarkSeasonWatched(1, COMPLETION_DATE)
+
+            assertThat(repository.episodeWatchedCalls).hasSize(SEASON_EPISODE_COUNT)
+            assertThat(repository.watchedCalls).isEmpty()
+        }
+
+    @Test
+    fun `a season's marking skips episodes that have not aired yet`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.futureEpisodes = setOf(1 to 2)
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.onMarkSeasonWatched(1, COMPLETION_DATE)
+
+        // Only the aired half of the season lands; an announced episode is not a viewing.
+        assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 1, true))
+    }
+
+    @Test
     fun `a series selects and loads its first season`() = runTest(testDispatcher) {
         repository.refreshResult = seriesDetails()
 
@@ -545,6 +582,7 @@ class DetailsViewModelTest {
 private const val SEASON_EPISODE_COUNT = 2
 private const val SERIES_SEASON_COUNT = 2
 private const val COMPLETION_DATE = 1_700_000_000_000L
+private const val FUTURE_AIR_DATE = "2030-01-01"
 
 private fun episodeTwo() = EpisodeItem(
     episodeId = 102,
@@ -564,6 +602,10 @@ private class FakeDetailsRepository : DetailsRepository {
     val episodeStates = MutableStateFlow<List<EpisodeWatchState>>(emptyList())
 
     var refreshResult: MediaDetails? = null
+
+    /** Episodes TMDB has announced but not aired — the calendar of the fake. */
+    var futureEpisodes: Set<Pair<Int, Int>> = emptySet()
+
     val watchlistCalls = mutableListOf<Pair<Long, Boolean>>()
     val watchedCalls = mutableListOf<Pair<Long, Boolean>>()
     val watchedAtCalls = mutableListOf<Long?>()
@@ -607,7 +649,11 @@ private class FakeDetailsRepository : DetailsRepository {
                     name = "Episode $number",
                     overview = null,
                     stillPath = null,
-                    airDate = null,
+                    airDate = if ((seasonNumber to number) in futureEpisodes) {
+                        FUTURE_AIR_DATE
+                    } else {
+                        null
+                    },
                     runtime = null,
                 )
             },
@@ -670,6 +716,59 @@ private class FakeDetailsRepository : DetailsRepository {
     }
 
     val episodeStillCalls = mutableListOf<String?>()
+
+    /** Mirrors a transaction: every mark lands exactly as one single-episode write would. */
+    override suspend fun setEpisodesWatched(
+        showId: Long,
+        mediaType: String,
+        episodes: List<EpisodeMark>,
+        watched: Boolean,
+        watchedAt: Long?,
+    ) {
+        seed()
+        episodes.forEach { mark ->
+            setEpisodeWatched(
+                showId = showId,
+                mediaType = mediaType,
+                seasonNumber = mark.season,
+                episodeNumber = mark.number,
+                episodeId = mark.episodeId,
+                title = mark.title,
+                watched = watched,
+                seasonTotal = mark.seasonTotal,
+                watchedAt = watchedAt,
+                stillPath = mark.stillPath,
+            )
+            watchedEpisodes[mark.season to mark.number] = watched
+        }
+        // Room would re-emit the show's states right after the write; mirror that so a test can
+        // see a screen whose state is already ahead of its own bookkeeping.
+        episodeStates.value = watchedEpisodes.map { (position, isWatched) ->
+            EpisodeWatchState(
+                seasonNumber = position.first,
+                episodeNumber = position.second,
+                isWatched = isWatched,
+                userRating = null,
+            )
+        }
+    }
+
+    /** The stored history, seeded once from [episodeStates] the way Room would answer. */
+    private val watchedEpisodes = mutableMapOf<Pair<Int, Int>, Boolean>()
+    private var seeded = false
+
+    override suspend fun watchedEpisodeCount(showId: Long): Int {
+        seed()
+        return watchedEpisodes.values.count { it }
+    }
+
+    private fun seed() {
+        if (seeded) return
+        seeded = true
+        episodeStates.value.forEach {
+            watchedEpisodes[it.seasonNumber to it.episodeNumber] = it.isWatched
+        }
+    }
 
     val episodeFeedbackCalls = mutableListOf<EpisodeFeedback>()
 

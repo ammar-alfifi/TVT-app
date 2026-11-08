@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.notifications
 
 import app.cash.turbine.test
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -383,6 +384,16 @@ private class FakeDetailsRepository : DetailsRepository {
     override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> = unused()
     override suspend fun setFavoritePerson(person: PersonSummary, favorite: Boolean) = unused()
     override suspend fun parentsGuide(imdbId: String): ParentsGuide? = unused()
+
+    override suspend fun setEpisodesWatched(
+        showId: Long,
+        mediaType: String,
+        episodes: List<EpisodeMark>,
+        watched: Boolean,
+        watchedAt: Long?,
+    ) = Unit
+
+    override suspend fun watchedEpisodeCount(showId: Long): Int = 0
 }
 
 private fun unused(): Nothing = error("not used by NotificationsViewModelTest")

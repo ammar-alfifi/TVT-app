@@ -62,6 +62,8 @@ class DetailsRepositoryImplTest {
         favoritePersonDao = favoritePersonDao,
         apiCache = apiCache,
         json = Json { ignoreUnknownKeys = true },
+        // No database here: the batch is exercised through the DAO stub, atomically by nature.
+        transactionRunner = TransactionRunner { block -> block() },
     )
 
     @Test
@@ -146,6 +148,7 @@ class DetailsRepositoryImplTest {
             favoritePersonDao = favoritePersonDao,
             apiCache = apiCache,
             json = Json { ignoreUnknownKeys = true },
+            transactionRunner = TransactionRunner { block -> block() },
         )
 
         val result = repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
@@ -623,6 +626,12 @@ private class FakeEpisodeDao : EpisodeDao {
 
     override suspend fun countWatchedSince(since: Long): Int = 0
 
+    override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> =
+        rows.values.filter { it.showId == showId && it.mediaType == mediaType }
+
+    override suspend fun watchedFor(showId: Long): List<EpisodeEntity> =
+        rows.values.filter { it.showId == showId && it.isWatched }
+
     override fun observeWatchedCount(mediaType: String?): Flow<Int> =
         flowOf(rows.values.count { it.isWatched && it.matches(mediaType) })
 
@@ -635,10 +644,6 @@ private class FakeEpisodeDao : EpisodeDao {
             .groupBy { it.showId to it.season }
             .count { (_, episodes) -> episodes.size >= episodes.maxOf { it.seasonTotal ?: 0 } },
     )
-
-    override suspend fun deleteForShow(showId: Long, mediaType: String) {
-        rows.values.removeAll { it.showId == showId && it.mediaType == mediaType }
-    }
 }
 
 private class FakeFavoritePersonDao : FavoritePersonDao {

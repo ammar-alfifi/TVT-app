@@ -184,6 +184,7 @@
     <string name="details_season_tab_info">Info</string>
     <string name="details_season_progress">Season %1$s progress</string>
     <string name="details_season_progress_count">%1$s of %2$s episodes</string>
+    <string name="details_season_progress_left_approx">≈%1$s left</string>
     <string name="details_season_progress_left">%1$s left</string>
     <string name="details_season_not_started">Not started</string>
     <string name="details_season_complete">Complete</string>

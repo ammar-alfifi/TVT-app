@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.library
 
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -104,6 +105,16 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
     override suspend fun setFavoritePerson(person: PersonSummary, favorite: Boolean) = Unit
 
     override suspend fun parentsGuide(imdbId: String): ParentsGuide? = null
+
+    override suspend fun setEpisodesWatched(
+        showId: Long,
+        mediaType: String,
+        episodes: List<EpisodeMark>,
+        watched: Boolean,
+        watchedAt: Long?,
+    ) = Unit
+
+    override suspend fun watchedEpisodeCount(showId: Long): Int = 0
 }
 
 /** One per-episode write the pinned lists made, ready to assert on. */

@@ -29,6 +29,12 @@ interface EpisodeDao {
     )
     fun observeForShow(showId: Long): Flow<List<EpisodeEntity>>
 
+    @Query("SELECT * FROM episodes WHERE showId = :showId AND mediaType = :mediaType")
+    suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity>
+
+    @Query("SELECT * FROM episodes WHERE showId = :showId AND isWatched = 1")
+    suspend fun watchedFor(showId: Long): List<EpisodeEntity>
+
     @Query("SELECT * FROM episodes WHERE isWatched = 1 ORDER BY watchedAt DESC")
     fun observeWatched(): Flow<List<EpisodeEntity>>
 
@@ -86,18 +92,17 @@ interface EpisodeDao {
     @Query(
         """
         SELECT COUNT(*) FROM (
-            SELECT showId, season FROM episodes
-            WHERE isWatched = 1 AND seasonTotal IS NOT NULL
+            SELECT showId, season,
+                   MAX(seasonTotal) AS total,
+                   COUNT(CASE WHEN isWatched = 1 THEN 1 END) AS watched
+            FROM episodes
+            WHERE seasonTotal IS NOT NULL
             AND (:mediaType IS NULL OR mediaType = :mediaType)
             GROUP BY showId, season
-            HAVING COUNT(*) >= MAX(seasonTotal)
-        )
+        ) WHERE total IS NOT NULL AND watched >= total
         """
     )
     fun observeCompletedSeasonsCount(mediaType: String? = null): Flow<Int>
-
-    @Query("DELETE FROM episodes WHERE showId = :showId AND mediaType = :mediaType")
-    suspend fun deleteForShow(showId: Long, mediaType: String)
 
     /** Weekly digest: episodes logged watched since a cutoff. */
     @Query("SELECT COUNT(*) FROM episodes WHERE isWatched = 1 AND watchedAt >= :since")

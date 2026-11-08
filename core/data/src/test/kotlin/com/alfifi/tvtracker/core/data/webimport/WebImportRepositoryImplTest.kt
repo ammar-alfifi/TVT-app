@@ -16,6 +16,7 @@ import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.ImdbRating
@@ -1049,8 +1050,13 @@ private class ImportEpisodeDao : EpisodeDao {
     override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = importUnused()
     override suspend fun countWatched(showId: Long): Int = importUnused()
     override suspend fun countWatchedSince(since: Long): Int = importUnused()
+
+    override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> =
+        rows.value.filter { it.showId == showId && it.mediaType == mediaType }
+
+    override suspend fun watchedFor(showId: Long): List<EpisodeEntity> =
+        rows.value.filter { it.showId == showId && it.isWatched }
     override fun observeWatchedShowsCount(): Flow<Int> = importUnused()
-    override suspend fun deleteForShow(showId: Long, mediaType: String) = importUnused()
 }
 
 /** Favorite people as the import writes them: one upsert per row. */
@@ -1161,6 +1167,16 @@ private class ImportDetails : DetailsRepository {
     override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> = importUnused()
     override suspend fun setFavoritePerson(person: PersonSummary, favorite: Boolean) = importUnused()
     override suspend fun parentsGuide(imdbId: String): ParentsGuide? = importUnused()
+
+    override suspend fun setEpisodesWatched(
+        showId: Long,
+        mediaType: String,
+        episodes: List<EpisodeMark>,
+        watched: Boolean,
+        watchedAt: Long?,
+    ) = Unit
+
+    override suspend fun watchedEpisodeCount(showId: Long): Int = 0
 }
 
 /** Records the cloud avatar the import mirrors; nothing else is reachable. */

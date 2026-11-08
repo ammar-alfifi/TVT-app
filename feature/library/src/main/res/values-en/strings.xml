@@ -82,6 +82,7 @@
     <string name="library_continue_undo">Undo</string>
     <string name="library_continue_untitled">Series</string>
     <string name="library_continue_last">Season %1$d · Episode %2$d</string>
+    <string name="library_continue_next">Up next: S%1$dE%2$d</string>
     <plurals name="library_continue_episodes">
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>

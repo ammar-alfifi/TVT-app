@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.domain.repository
 
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -93,6 +94,25 @@ interface DetailsRepository {
         watchedAt: Long? = null,
         stillPath: String? = null,
     )
+
+    /**
+     * Writes many episodes in one transaction — a season, a whole series, or everything up to an
+     * episode. The single-episode call above is one of these.
+     *
+     * One transaction per batch, not per episode: a bulk action either lands whole or not at all,
+     * and a series completed in one tap cannot leave a half-marked history behind. Marking any
+     * episode watched also clears the whole-series completion flag (see [setEpisodeWatched]).
+     */
+    suspend fun setEpisodesWatched(
+        showId: Long,
+        mediaType: String,
+        episodes: List<EpisodeMark>,
+        watched: Boolean,
+        watchedAt: Long? = null,
+    )
+
+    /** Episodes of [showId] currently marked watched — the authority the UI completes a series by. */
+    suspend fun watchedEpisodeCount(showId: Long): Int
 
     /**
      * Writes the episode's whole personal record — the sheet's rating, like and review — in one

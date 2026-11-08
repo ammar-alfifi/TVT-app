@@ -103,6 +103,7 @@
     <string name="library_continue_undo">تراجع</string>
     <string name="library_continue_untitled">مسلسل</string>
     <string name="library_continue_last">الموسم %1$d · الحلقة %2$d</string>
+    <string name="library_continue_next">التالي: الموسم %1$d · الحلقة %2$d</string>
     <plurals name="library_continue_episodes">
         <item quantity="zero">لا حلقات</item>
         <item quantity="one">حلقة واحدة</item>

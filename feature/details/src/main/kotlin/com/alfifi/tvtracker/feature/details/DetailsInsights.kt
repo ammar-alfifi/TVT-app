@@ -35,6 +35,8 @@ data class SeasonProgress(
     val watched: Int,
     val total: Int,
     val minutesLeft: Int,
+    /** True when some remaining episode has no runtime, so [minutesLeft] is a lower bound. */
+    val partial: Boolean = false,
 ) {
     val fraction: Float get() = if (total > 0) watched.toFloat() / total else 0f
 }
@@ -104,10 +106,14 @@ object DetailsInsights {
     ): SeasonProgress {
         val seasonStates = states[seasonNumber].orEmpty()
         val watched = episodes.count { seasonStates[it.episodeNumber]?.isWatched == true }
-        val minutesLeft = episodes
-            .filter { seasonStates[it.episodeNumber]?.isWatched != true }
-            .sumOf { it.runtime ?: 0 }
-        return SeasonProgress(watched = watched, total = episodes.size, minutesLeft = minutesLeft)
+        val remaining = episodes.filter { seasonStates[it.episodeNumber]?.isWatched != true }
+        return SeasonProgress(
+            watched = watched,
+            total = episodes.size,
+            minutesLeft = remaining.sumOf { it.runtime ?: 0 },
+            // A missing runtime is not zero minutes; say the number is approximate instead.
+            partial = remaining.any { it.runtime == null },
+        )
     }
 
     /** Series creators, or the directing crew for movies (first two distinct people). */

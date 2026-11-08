@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
+import com.alfifi.tvtracker.core.domain.format.AirTimeFormatter
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.customPosterKey
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Clock
 import javax.inject.Inject
 
 /**
@@ -43,6 +46,7 @@ class DetailsViewModel @Inject constructor(
     private val posterFiles: PosterFileStore,
     private val imageChoices: ImageChoicesRepository,
     private val ratingPromptSettings: EpisodeRatingPromptSettings,
+    private val clock: Clock,
 ) : ViewModel() {
 
     /** Outcome of the artwork picker, consumed once by the screen's snackbar. */
@@ -148,31 +152,26 @@ class DetailsViewModel @Inject constructor(
             }
             try {
                 repository.rememberTitle(details.toSummary())
+                val marks = mutableListOf<EpisodeMark>()
                 seasons.forEachIndexed { index, summary ->
                     val season = _uiState.value.seasons[summary.seasonNumber]
                         ?: repository.season(details.mediaId, summary.seasonNumber)
-                    val seasonTotal = season.episodes.size
                     val states = _uiState.value.episodeStates[summary.seasonNumber].orEmpty()
                     // Episodes watched earlier keep their own date; only the gaps take the
                     // completion date. Finishing a series must not rewrite its history.
-                    season.episodes
+                    marks += season.aired()
                         .filter { states[it.episodeNumber]?.isWatched != true }
-                        .forEach { episode ->
-                            repository.setEpisodeWatched(
-                                showId = details.mediaId,
-                                mediaType = details.mediaType,
-                                seasonNumber = episode.seasonNumber,
-                                episodeNumber = episode.episodeNumber,
-                                episodeId = episode.episodeId,
-                                title = episode.name,
-                                watched = true,
-                                seasonTotal = seasonTotal,
-                                watchedAt = watchedAt,
-                                stillPath = episode.stillPath,
-                            )
-                        }
+                        .map { it.toMark(season.episodes.size) }
                     _uiState.update { it.copy(bulkDone = index + 1) }
                 }
+                // One transaction for the whole history: a failure leaves no half-finished series.
+                repository.setEpisodesWatched(
+                    showId = details.mediaId,
+                    mediaType = details.mediaType,
+                    episodes = marks,
+                    watched = true,
+                    watchedAt = watchedAt,
+                )
                 repository.setWatched(details.toSummary(), watched = true, watchedAt = watchedAt)
                 _seriesEvents.emit(SeriesEvent.Completed)
             } catch (error: CancellationException) {
@@ -202,18 +201,15 @@ class DetailsViewModel @Inject constructor(
                 )
             }
             try {
-                watched.forEach { episode ->
-                    repository.setEpisodeWatched(
-                        showId = details.mediaId,
-                        mediaType = details.mediaType,
-                        seasonNumber = episode.seasonNumber,
-                        episodeNumber = episode.episodeNumber,
-                        episodeId = 0L,
-                        title = null,
-                        watched = false,
-                    )
-                    _uiState.update { it.copy(bulkDone = it.bulkDone + 1) }
-                }
+                repository.setEpisodesWatched(
+                    showId = details.mediaId,
+                    mediaType = details.mediaType,
+                    episodes = watched.map {
+                        EpisodeMark(season = it.seasonNumber, number = it.episodeNumber)
+                    },
+                    watched = false,
+                )
+                _uiState.update { it.copy(bulkDone = watched.size) }
                 repository.setWatched(details.toSummary(), watched = false)
                 _seriesEvents.emit(SeriesEvent.Uncompleted)
             } catch (error: CancellationException) {
@@ -229,8 +225,19 @@ class DetailsViewModel @Inject constructor(
     /** Marks the season's still-unwatched episodes with [watchedAt] (today or a past date). */
     fun onMarkSeasonWatched(seasonNumber: Int, watchedAt: Long) {
         val details = _uiState.value.details ?: return
-        val season = _uiState.value.seasons[seasonNumber] ?: return
-        markSeason(details, season, seasonNumber, watchedAt)
+        val cached = _uiState.value.seasons[seasonNumber]
+        if (cached != null) {
+            markSeason(details, cached, seasonNumber, watchedAt)
+            return
+        }
+        // The action can arrive for a season this screen never opened; load it instead of
+        // silently doing nothing.
+        viewModelScope.launch {
+            val season = runCatching { repository.season(details.mediaId, seasonNumber) }
+                .getOrNull() ?: return@launch
+            _uiState.update { it.copy(seasons = it.seasons + (seasonNumber to season)) }
+            markSeason(details, season, seasonNumber, watchedAt)
+        }
     }
 
     /** Clears every watched episode of the season; ratings are preserved. */
@@ -247,25 +254,18 @@ class DetailsViewModel @Inject constructor(
         watchedAt: Long,
     ) {
         val states = _uiState.value.episodeStates[seasonNumber].orEmpty()
-        val targets = season.episodes.filter { states[it.episodeNumber]?.isWatched != true }
+        val targets = season.aired().filter { states[it.episodeNumber]?.isWatched != true }
         if (targets.isEmpty()) return
         viewModelScope.launch {
             repository.rememberTitle(details.toSummary())
-            targets.forEach { episode ->
-                repository.setEpisodeWatched(
-                    showId = details.mediaId,
-                    mediaType = details.mediaType,
-                    seasonNumber = episode.seasonNumber,
-                    episodeNumber = episode.episodeNumber,
-                    episodeId = episode.episodeId,
-                    title = episode.name,
-                    watched = true,
-                    seasonTotal = season.episodes.size,
-                    watchedAt = watchedAt,
-                    stillPath = episode.stillPath,
-                )
-            }
-            completeIfAllWatched(details, added = targets.size)
+            repository.setEpisodesWatched(
+                showId = details.mediaId,
+                mediaType = details.mediaType,
+                episodes = targets.map { it.toMark(season.episodes.size) },
+                watched = true,
+                watchedAt = watchedAt,
+            )
+            completeIfAllWatched(details)
         }
     }
 
@@ -278,18 +278,12 @@ class DetailsViewModel @Inject constructor(
         val targets = season.episodes.filter { states[it.episodeNumber]?.isWatched == true }
         if (targets.isEmpty()) return
         viewModelScope.launch {
-            targets.forEach { episode ->
-                repository.setEpisodeWatched(
-                    showId = details.mediaId,
-                    mediaType = details.mediaType,
-                    seasonNumber = episode.seasonNumber,
-                    episodeNumber = episode.episodeNumber,
-                    episodeId = episode.episodeId,
-                    title = episode.name,
-                    watched = false,
-                    seasonTotal = season.episodes.size,
-                )
-            }
+            repository.setEpisodesWatched(
+                showId = details.mediaId,
+                mediaType = details.mediaType,
+                episodes = targets.map { it.toMark(season.episodes.size) },
+                watched = false,
+            )
         }
     }
 
@@ -297,13 +291,17 @@ class DetailsViewModel @Inject constructor(
      * Marking the final unwatched episode completes the series without a second action. The
      * completion date is today; the explicit "finish series" action remains the way to choose a
      * different date. A series already completed is left untouched.
+     *
+     * The count comes from Room, not from [DetailsUiState.watchedEpisodes]: that state is fed by a
+     * flow which may or may not have caught up with the batch just written, and adding a guess on
+     * top of it completes a series one episode early.
      */
-    private suspend fun completeIfAllWatched(details: MediaDetails, added: Int) {
-        val total = details.numberOfEpisodes?.takeIf { it > 0 }
-        val reached = total != null &&
-            !_uiState.value.watched &&
-            _uiState.value.watchedEpisodes + added >= total
-        if (reached) repository.setWatched(details.toSummary(), watched = true)
+    private suspend fun completeIfAllWatched(details: MediaDetails) {
+        val total = details.numberOfEpisodes?.takeIf { it > 0 } ?: return
+        if (_uiState.value.watched) return
+        if (repository.watchedEpisodeCount(details.mediaId) >= total) {
+            repository.setWatched(details.toSummary(), watched = true)
+        }
     }
 
     /** Subscribes/unsubscribes this title for season and episode notifications. */
@@ -413,19 +411,14 @@ class DetailsViewModel @Inject constructor(
         val seasonTotal = _uiState.value.seasons[episode.seasonNumber]?.episodes?.size
         viewModelScope.launch {
             if (!watched) repository.rememberTitle(details.toSummary())
-            repository.setEpisodeWatched(
+            repository.setEpisodesWatched(
                 showId = details.mediaId,
                 mediaType = details.mediaType,
-                seasonNumber = episode.seasonNumber,
-                episodeNumber = episode.episodeNumber,
-                episodeId = episode.episodeId,
-                title = episode.name,
+                episodes = listOf(episode.toMark(seasonTotal)),
                 watched = !watched,
-                seasonTotal = seasonTotal,
-                stillPath = episode.stillPath,
             )
             if (!watched) {
-                completeIfAllWatched(details, added = 1)
+                completeIfAllWatched(details)
                 promptForEpisodeRating(episode, alreadyRated = previous?.userRating != null)
             }
         }
@@ -470,9 +463,9 @@ class DetailsViewModel @Inject constructor(
     ) {
         val details = _uiState.value.details ?: return
         viewModelScope.launch {
-            // The show's title and artwork make a rated episode legible outside this screen:
-            // «تقييماتي» reads them from the library row, which may not exist yet.
-            if (rating != null) repository.rememberTitle(details.toSummary())
+            // The show's title and artwork make a rated (or liked, or reviewed) episode legible
+            // outside this screen: «تقييماتي» reads them from the library row, which may not exist.
+            repository.rememberTitle(details.toSummary())
             repository.setEpisodeFeedback(
                 showId = details.mediaId,
                 mediaType = details.mediaType,
@@ -495,28 +488,32 @@ class DetailsViewModel @Inject constructor(
     fun onWatchUntil(episode: EpisodeItem) {
         val state = _uiState.value
         val details = state.details ?: return
-        val season = state.seasons[episode.seasonNumber] ?: return
-        val alreadyWatched = state.episodeStates[episode.seasonNumber].orEmpty()
-        val seasonTotal = season.episodes.size
         viewModelScope.launch {
-            val targets = season.episodes
-                .filter { it.episodeNumber <= episode.episodeNumber }
-                .filter { alreadyWatched[it.episodeNumber]?.isWatched != true }
-            if (targets.isEmpty()) return@launch
-            repository.rememberTitle(details.toSummary())
-            targets.forEach { target ->
-                repository.setEpisodeWatched(
-                    showId = details.mediaId,
-                    mediaType = details.mediaType,
-                    seasonNumber = target.seasonNumber,
-                    episodeNumber = target.episodeNumber,
-                    episodeId = target.episodeId,
-                    title = target.name,
-                    watched = true,
-                    seasonTotal = seasonTotal,
-                    stillPath = target.stillPath,
-                )
+            // Trakt's meaning: everything before this episode, not just this season's rows.
+            val seasons = details.seasons
+                .filter { it.seasonNumber > 0 && it.seasonNumber <= episode.seasonNumber }
+                .sortedBy { it.seasonNumber }
+            val marks = mutableListOf<EpisodeMark>()
+            seasons.forEach { summary ->
+                val season = state.seasons[summary.seasonNumber]
+                    ?: repository.season(details.mediaId, summary.seasonNumber)
+                val watchedStates = _uiState.value.episodeStates[summary.seasonNumber].orEmpty()
+                season.aired()
+                    .filter {
+                        summary.seasonNumber < episode.seasonNumber ||
+                            it.episodeNumber <= episode.episodeNumber
+                    }
+                    .filter { watchedStates[it.episodeNumber]?.isWatched != true }
+                    .forEach { marks += it.toMark(season.episodes.size) }
             }
+            if (marks.isEmpty()) return@launch
+            repository.rememberTitle(details.toSummary())
+            repository.setEpisodesWatched(
+                showId = details.mediaId,
+                mediaType = details.mediaType,
+                episodes = marks,
+                watched = true,
+            )
         }
     }
 
@@ -574,7 +571,7 @@ class DetailsViewModel @Inject constructor(
                 ?: details.seasons.firstOrNull()?.seasonNumber
             if (season != null) {
                 _uiState.update { it.copy(selectedSeason = season) }
-                loadSeason(details.mediaId, season)
+                loadSeason(details.mediaId, season, force = force)
             }
             loadMatrixRatings(details)
         }
@@ -587,10 +584,14 @@ class DetailsViewModel @Inject constructor(
         _uiState.update { it.copy(parentsGuide = guide) }
     }
 
-    private suspend fun loadSeason(mediaId: Long, seasonNumber: Int) {
-        if (_uiState.value.seasons.containsKey(seasonNumber)) return
+    /**
+     * Loads a season once per screen visit; [force] is the explicit refresh path, so a season TMDB
+     * extended since the cache was written can be brought up to date without leaving the screen.
+     */
+    private suspend fun loadSeason(mediaId: Long, seasonNumber: Int, force: Boolean = false) {
+        if (!force && _uiState.value.seasons.containsKey(seasonNumber)) return
         _uiState.update { it.copy(seasonLoading = true) }
-        runCatching { repository.season(mediaId, seasonNumber) }
+        runCatching { repository.season(mediaId, seasonNumber, force) }
             .onSuccess { season ->
                 _uiState.update {
                     it.copy(seasons = it.seasons + (seasonNumber to season), seasonLoading = false)
@@ -632,6 +633,24 @@ class DetailsViewModel @Inject constructor(
             it.copy(episodeRatings = it.episodeRatings + (seasonNumber to ratingsMap))
         }
     }
+
+    /**
+     * Episodes the user can actually have watched. TMDB lists announced episodes with a future
+     * `air_date`; marking those would write a viewing that has not happened.
+     */
+    private fun SeasonDetails.aired(): List<EpisodeItem> {
+        val now = clock.millis()
+        return episodes.filter { AirTimeFormatter.hasAired(it.airDate, now, clock.zone) }
+    }
+
+    private fun EpisodeItem.toMark(seasonTotal: Int?) = EpisodeMark(
+        season = seasonNumber,
+        number = episodeNumber,
+        episodeId = episodeId,
+        title = name,
+        seasonTotal = seasonTotal,
+        stillPath = stillPath,
+    )
 
     private suspend fun observeSubscription(mediaId: Long, mediaType: String) {
         notifications.observeSubscription(mediaId, mediaType).collect { subscription ->
