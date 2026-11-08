@@ -14,9 +14,8 @@ import javax.inject.Inject
  * Projects the library into the account tab's rails.
  *
  * All personal rails are filters over one unenriched Room stream, so the sections paint as soon as
- * the database answers instead of waiting for the IMDb enrichment chain. History, progress and the
- * episode rail have their own local projections; an episode borrows only its show's title and
- * artwork, so its own still stays the card's image.
+ * the database answers instead of waiting for the IMDb enrichment chain. History and progress have
+ * their own local projections.
  */
 @HiltViewModel
 class ProfileSectionsViewModel @Inject constructor(
@@ -27,31 +26,13 @@ class ProfileSectionsViewModel @Inject constructor(
         library.observeAllEntries(),
         library.observeWatchLog(),
         library.observeContinueWatching(),
-        library.observeWatchedEpisodes(),
         library.observeRatedEpisodes(),
-    ) { entries, history, continueWatching, episodes, ratedEpisodes ->
+    ) { entries, history, continueWatching, ratedEpisodes ->
         val recent = entries.sortedByDescending { it.updatedAt }
-        val entriesByShow = entries.associateBy { it.mediaId to it.mediaType }
         ProfileSections(
             loaded = true,
             favorites = recent.filter { it.isLiked },
             history = history,
-            episodes = episodes.map { episode ->
-                val show = entriesByShow[episode.showId to episode.mediaType]
-                ProfileEpisode(
-                    showId = episode.showId,
-                    mediaType = episode.mediaType,
-                    showTitle = show?.title.orEmpty(),
-                    showPosterPath = show?.posterPath,
-                    showBackdropPath = show?.backdropPath,
-                    season = episode.season,
-                    episode = episode.episode,
-                    episodeTitle = episode.title,
-                    stillPath = episode.stillPath,
-                    watchedAt = episode.watchedAt,
-                    userRating = episode.userRating,
-                )
-            },
             continueWatching = continueWatching,
             ratings = recent.filter { it.userRating != null },
             ratedEpisodes = ratedEpisodes,

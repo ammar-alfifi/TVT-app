@@ -44,7 +44,6 @@
     <!-- History -->
     <string name="profile_history_title">Watch log</string>
     <string name="profile_empty_history">No watch history yet.</string>
-    <string name="profile_episodes_title">Episodes</string>
     <string name="profile_episode_code">Season %1$d · Episode %2$d</string>
 
     <!-- Activity -->

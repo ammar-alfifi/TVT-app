@@ -244,18 +244,6 @@ private fun LazyListScope.collectionItems(
             onOpenWatchLog = actions.onOpenWatchLog,
         )
     }
-    // Episodes are their own rail: a completed series is one log entry, so without this the
-    // account tab could never show an episode's still.
-    if (sections.episodes.isNotEmpty()) {
-        item(key = "episodes") {
-            EpisodesSection(
-                sections = sections,
-                coverLogos = coverLogos,
-                onMediaClick = actions.onMediaClick,
-                onOpenWatchLog = actions.onOpenWatchLog,
-            )
-        }
-    }
     item(key = "activity") {
         ActivitySection(
             sections = sections,
@@ -792,43 +780,6 @@ private fun HistoryCard(
         logoPath = logoPath,
         onClick = { onMediaClick(entry.toSummary()) },
     )
-}
-
-/**
- * The episode rail: still first, show title below, season/episode code on the art. It is the only
- * place the account tab can show an episode, because a completed series collapses into one log row.
- */
-@Composable
-private fun EpisodesSection(
-    sections: ProfileSections,
-    coverLogos: Map<String, String>,
-    onMediaClick: (MediaSummary) -> Unit,
-    onOpenWatchLog: () -> Unit,
-) {
-    ProfileSection(
-        title = stringResource(R.string.profile_episodes_title),
-        actionLabel = stringResource(R.string.profile_see_all),
-        onAction = onOpenWatchLog,
-    ) {
-        ProfileRail(
-            items = sections.episodes.take(MAX_RAIL_ITEMS),
-            key = { it.key },
-        ) { episode ->
-            ProfileMediaCard(
-                media = episode.toSummary(),
-                caption = episode.episodeTitle,
-                rating = episode.userRating,
-                bottomBadge = stringResource(
-                    R.string.profile_episode_code,
-                    episode.season,
-                    episode.episode,
-                ),
-                stillPath = episode.stillPath,
-                logoPath = coverLogos.logoOf(episode.mediaType, episode.showId),
-                onClick = { onMediaClick(episode.toSummary()) },
-            )
-        }
-    }
 }
 
 @Composable

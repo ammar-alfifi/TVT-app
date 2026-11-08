@@ -2,7 +2,6 @@ package com.alfifi.tvtracker.feature.profile
 
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
-import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 
@@ -20,8 +19,6 @@ data class ProfileSections(
     /** Watched titles the user liked — the app's version of Trakt's favourites. */
     val favorites: List<LibraryEntry> = emptyList(),
     val history: List<WatchLogEntry> = emptyList(),
-    /** Recently watched episodes, each with its own still — the rail the log cannot show them in. */
-    val episodes: List<ProfileEpisode> = emptyList(),
     val continueWatching: List<ContinueWatchingShow> = emptyList(),
     val ratings: List<LibraryEntry> = emptyList(),
     /** Episodes the user scored themselves — the episode half of «تقييماتي». */
@@ -29,36 +26,3 @@ data class ProfileSections(
     val reviews: List<LibraryEntry> = emptyList(),
     val watchlist: List<LibraryEntry> = emptyList(),
 )
-
-/**
- * One watched episode, drawn the way the account tab needs it: the episode's still as the artwork
- * and its show as the title/identity the card opens.
- */
-data class ProfileEpisode(
-    val showId: Long,
-    val mediaType: String,
-    val showTitle: String,
-    val showPosterPath: String?,
-    val showBackdropPath: String?,
-    val season: Int,
-    val episode: Int,
-    val episodeTitle: String?,
-    val stillPath: String?,
-    val watchedAt: Long?,
-    val userRating: Double?,
-) {
-
-    /** One viewing target once, matching the watch log's identity. */
-    val key: String get() = "episode:$mediaType:$showId:$season:$episode"
-
-    fun toSummary(): MediaSummary = MediaSummary(
-        mediaId = showId,
-        mediaType = mediaType,
-        title = showTitle,
-        originalTitle = null,
-        posterPath = showPosterPath,
-        backdropPath = showBackdropPath,
-        overview = null,
-        releaseDate = null,
-    )
-}
