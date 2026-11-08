@@ -248,7 +248,7 @@
     <string name="details_next_up">Continue watching</string>
     <string name="details_next_up_position">Season %1$d · Episode %2$d</string>
     <string name="details_next_up_mark">Watched</string>
-    <string name="details_season_pick_date">Choose the date</string>
+    <string name="details_season_backfill">Earlier date</string>
     <plurals name="details_season_marked">
         <item quantity="one">Marked %1$d episode in season %2$d</item>
         <item quantity="other">Marked %1$d episodes in season %2$d</item>

@@ -16,7 +16,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Circle
@@ -435,12 +434,9 @@ private fun SeasonCompletionRow(
             )
         }
         if (!complete) {
-            IconButton(onClick = onPickDate) {
-                Icon(
-                    imageVector = Icons.Filled.CalendarMonth,
-                    contentDescription = stringResource(R.string.details_season_pick_date),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            // Labelled, not an icon: a bare calendar glyph never said "record a past viewing".
+            TextButton(onClick = onPickDate) {
+                Text(text = stringResource(R.string.details_season_backfill))
             }
         }
     }

@@ -302,6 +302,21 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun `marking the next episode asks for a rating like the row does`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.episodeStates.value = listOf(
+            EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+        )
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.onMarkNextEpisode()
+
+        // The card is a shortcut for the tap, not for the judgement that follows it.
+        assertThat(viewModel.uiState.value.ratingSheetEpisode?.episodeNumber).isEqualTo(2)
+    }
+
+    @Test
     fun `watching up to the finale completes the series`() = runTest(testDispatcher) {
         // Four episodes in the show, so the finale is the last of them.
         repository.refreshResult = seriesDetails().copy(numberOfEpisodes = SEASON_EPISODE_COUNT * 2)

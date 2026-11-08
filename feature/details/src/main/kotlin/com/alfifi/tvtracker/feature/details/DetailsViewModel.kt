@@ -577,8 +577,15 @@ class DetailsViewModel @Inject constructor(
             }
             val marks = listOf(episode.toMark(season.episodes.size))
             if (!writeEpisodes(details, marks, watched = true, rememberTitle = true)) return@launch
-            recordWrite(marks, watched = true)
             completeIfAllWatched(details)
+            // Watching an episode is also the moment to say what you thought of it — the same
+            // invitation the row gives, because the card must not be a shortcut past it.
+            val alreadyRated = _uiState.value.episodeStates[episode.seasonNumber]
+                ?.get(episode.episodeNumber)
+                ?.userRating != null
+            if (!promptForEpisodeRating(episode, alreadyRated)) {
+                recordWrite(marks, watched = true)
+            }
         }
     }
 

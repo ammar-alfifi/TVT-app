@@ -216,7 +216,7 @@
     <string name="details_next_up">متابعة المشاهدة</string>
     <string name="details_next_up_position">الموسم %1$d · الحلقة %2$d</string>
     <string name="details_next_up_mark">شاهدتها</string>
-    <string name="details_season_pick_date">اختيار تاريخ المشاهدة</string>
+    <string name="details_season_backfill">تاريخ سابق</string>
     <plurals name="details_season_marked">
         <item quantity="one">علّمت حلقة واحدة في الموسم %2$d</item>
         <item quantity="two">علّمت حلقتين في الموسم %2$d</item>
