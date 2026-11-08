@@ -3,7 +3,6 @@
 package com.alfifi.tvtracker.feature.library.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.Orientation
@@ -12,6 +11,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,11 +44,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -58,12 +56,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.alfifi.tvtracker.core.domain.format.formatShortDate
 import com.alfifi.tvtracker.core.domain.model.ListItem
-import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.component.ArtBackdrop
 import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.library.R
@@ -327,7 +324,7 @@ private fun ListItemRow(
             .graphicsLayer { translationY = offsetY },
     ) {
         Box {
-            RowBackdrop(item = item, modifier = Modifier.matchParentSize())
+            RowBackdrop(item = item)
             Row(
                 verticalAlignment = Alignment.Top,
                 modifier = Modifier
@@ -369,23 +366,13 @@ private fun ListItemRow(
 }
 
 /**
- * The wide still behind a row. Only landscape art belongs here: a title without one keeps the
- * row's own surface, because the poster would be the wrong shape and a blurred copy of it reads as
- * a mistake rather than as art.
+ * The wide still behind a row, from the app's one art-backed card: only landscape art belongs here.
+ * A title without one keeps the row's own surface, because a poster is the wrong shape and a
+ * blurred copy of it reads as a mistake rather than as art.
  */
 @Composable
-private fun RowBackdrop(item: ListItem, modifier: Modifier = Modifier) {
-    val still = item.meta?.stillPath?.takeIf { it.isNotBlank() } ?: return
-    val url = if (isDirectImage(still)) still else TmdbImages.backdrop(still)
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Box(modifier) {
-        TvRemoteImage(
-            url = url,
-            contentDescription = null,
-            modifier = Modifier.matchParentSize(),
-        )
-        Box(modifier = Modifier.matchParentSize().background(artScrim(rtl)))
-    }
+private fun BoxScope.RowBackdrop(item: ListItem) {
+    ArtBackdrop(path = item.meta?.stillPath, url = TmdbImages::backdrop)
 }
 
 /**
@@ -608,19 +595,6 @@ private fun RowMeta(item: ListItem, modifier: Modifier = Modifier) {
         overflow = TextOverflow.Ellipsis,
         modifier = modifier.fillMaxWidth().padding(top = 2.dp),
     )
-}
-
-/** A veil that keeps the text readable while the backdrop still reads as a photograph. */
-@Composable
-private fun artScrim(rtl: Boolean): Brush {
-    // The dense edge sits behind the score/menu rail, which is the *end* of the row.
-    val veil = MaterialTheme.colorScheme.surface
-    val stops = if (rtl) {
-        arrayOf(0f to 0.95f, 0.55f to 0.86f, 1f to 0.55f)
-    } else {
-        arrayOf(0f to 0.55f, 0.45f to 0.86f, 1f to 0.95f)
-    }
-    return Brush.horizontalGradient(*stops.map { (at, alpha) -> at to veil.copy(alpha = alpha) }.toTypedArray())
 }
 
 /** A picked row keeps the primary frame; a drop target only changes the surface tone. */

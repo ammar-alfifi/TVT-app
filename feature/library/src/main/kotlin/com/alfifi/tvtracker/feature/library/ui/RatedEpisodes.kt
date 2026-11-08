@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -47,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.ui.component.ArtBackdrop
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
 import com.alfifi.tvtracker.core.ui.component.PosterPlaceholder
 import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
@@ -130,7 +129,7 @@ private fun RatedEpisodeRow(
             .clickable(onClick = onOpen),
     ) {
         Box {
-            StillBackdrop(stillPath = episode.stillPath)
+            ArtBackdrop(path = episode.stillPath)
             Row(
                 modifier = Modifier.padding(LibrarySpacing.Item),
                 verticalAlignment = Alignment.Top,
@@ -158,34 +157,6 @@ private fun RatedEpisodeRow(
                 )
             }
         }
-    }
-}
-
-/**
- * The episode's own frame behind the whole card, dimmed so the row still reads as text: two
- * episodes of one series are told apart by their picture before any label.
- */
-@Composable
-private fun BoxScope.StillBackdrop(stillPath: String?) {
-    val path = stillPath?.takeIf { it.isNotBlank() } ?: return
-    Box(modifier = Modifier.matchParentSize()) {
-        TvRemoteImage(
-            url = if (isDirectImage(path)) path else TmdbImages.still(path),
-            contentDescription = null,
-            modifier = Modifier.matchParentSize(),
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.surface.copy(alpha = STILL_SCRIM_TOP),
-                            MaterialTheme.colorScheme.surface.copy(alpha = STILL_SCRIM_BOTTOM),
-                        ),
-                    ),
-                ),
-        )
     }
 }
 
