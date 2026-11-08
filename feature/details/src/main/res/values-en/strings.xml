@@ -83,6 +83,7 @@
     <string name="details_mark_unwatched">Mark as unwatched</string>
     <string name="details_episode_rating">Episode rating</string>
     <string name="details_episode_rating_value">Your rating: %1$s of 10</string>
+    <string name="details_episode_rate">Rate this episode</string>
     <string name="details_rating_prompt_episode">Season %1$s · Episode %2$s</string>
     <string name="details_trailer_play">Play video</string>
 

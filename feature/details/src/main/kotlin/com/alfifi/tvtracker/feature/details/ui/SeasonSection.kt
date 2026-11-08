@@ -4,13 +4,16 @@ package com.alfifi.tvtracker.feature.details.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -18,7 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +55,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -698,6 +704,7 @@ private fun EpisodeHeader(
             episode = episode,
             rating = rating,
             communityRating = communityRating,
+            onEditRating = onEditRating,
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onToggleWatch) {
@@ -762,6 +769,7 @@ private fun EpisodeInfo(
     episode: EpisodeItem,
     rating: Double?,
     communityRating: RatingValue?,
+    onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // An aired-date in the future is the one fact that changes what the row means.
@@ -799,16 +807,51 @@ private fun EpisodeInfo(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        rating?.let { value ->
-            Text(
-                text = stringResource(
+        EpisodeRatingLine(rating = rating, onEditRating = onEditRating)
+    }
+}
+
+/**
+ * The row's own rating entry, always present: the sheet was reachable only from the overflow menu,
+ * so nothing on screen told anyone that an episode can be rated.
+ */
+@Composable
+private fun EpisodeRatingLine(
+    rating: Double?,
+    onEditRating: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tint = if (rating != null) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = modifier
+            .heightIn(min = RATING_LINE_MIN_HEIGHT)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onEditRating),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = if (rating != null) Icons.Filled.Star else Icons.Outlined.StarOutline,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(RATING_ICON_SIZE),
+        )
+        Text(
+            text = if (rating != null) {
+                stringResource(
                     R.string.details_episode_rating_value,
-                    String.format(Locale.US, "%.1f", value),
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+                    String.format(Locale.US, "%.1f", rating),
+                )
+            } else {
+                stringResource(R.string.details_episode_rate)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+        )
     }
 }
 
@@ -824,6 +867,11 @@ private const val SEPARATOR = " · "
 
 private val STILL_WIDTH = 104.dp
 private const val MINUTES_PER_HOUR = 60
+
+/** Dense list: 40dp keeps the target usable without turning every row into a card. */
+private val RATING_LINE_MIN_HEIGHT = 40.dp
+
+private val RATING_ICON_SIZE = 14.dp
 
 /** Lines of episode summary shown before the "show more" toggle appears. */
 private const val EPISODE_OVERVIEW_LINES = 3

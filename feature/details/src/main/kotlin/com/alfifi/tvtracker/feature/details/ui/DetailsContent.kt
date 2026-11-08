@@ -46,6 +46,32 @@ import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 
+/**
+ * The ratings sheet and, inside it, the way back to one episode's own sheet: a scored row opens the
+ * rating sheet in place of these ratings, so only one sheet is ever on screen.
+ */
+@Composable
+private fun RatingsSheetHost(
+    details: MediaDetails,
+    state: DetailsUiState,
+    onDismiss: () -> Unit,
+    onOpenEpisodeRating: (EpisodeItem) -> Unit,
+) {
+    DetailsRatingsSheet(
+        details = details,
+        state = state,
+        onDismiss = onDismiss,
+        onOpenEpisodeRating = { seasonNumber, episodeNumber ->
+            state.seasons[seasonNumber]?.episodes
+                ?.firstOrNull { it.episodeNumber == episodeNumber }
+                ?.let { episode ->
+                    onDismiss()
+                    onOpenEpisodeRating(episode)
+                }
+        },
+    )
+}
+
 /** Scrollable details body: Trakt-style hero, sections, and the M3 sheets those sections open. */
 @Suppress("LongParameterList", "LongMethod")
 @Composable
@@ -88,6 +114,7 @@ fun DetailsContent(
     var trailerToPlay by rememberSaveable { mutableStateOf<String?>(null) }
     var seriesDateOpen by rememberSaveable { mutableStateOf(false) }
     var seriesUncompleteOpen by rememberSaveable { mutableStateOf(false) }
+
     val onWatchAction: () -> Unit = {
         when {
             state.bulkWorking -> Unit
@@ -136,10 +163,11 @@ fun DetailsContent(
             )
         }
         if (ratingsOpen) {
-            DetailsRatingsSheet(
+            RatingsSheetHost(
                 details = details,
                 state = state,
                 onDismiss = { ratingsOpen = false },
+                onOpenEpisodeRating = onOpenEpisodeRating,
             )
         }
         if (actionsOpen) {

@@ -7,13 +7,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -63,8 +69,9 @@ fun RatingFeedbackSheet(
     title: String? = null,
     subtitle: String? = null,
 ) {
-    // Partially expanded by default: this is a small edit, not a full-screen destination.
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    // Opens expanded: the save button is the point of the sheet, and a half-height sheet put it
+    // below the fold.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var rating by remember(stateKey) { mutableFloatStateOf(initialRating?.toFloat() ?: 0f) }
     var liked by remember(stateKey) { mutableStateOf(initialLiked) }
     var review by remember(stateKey) { mutableStateOf(initialReview.orEmpty()) }
@@ -78,6 +85,7 @@ fun RatingFeedbackSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = SHEET_SIDE_PADDING)
                 .padding(bottom = SHEET_SIDE_PADDING),
             verticalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING),
@@ -85,7 +93,7 @@ fun RatingFeedbackSheet(
             SheetHeader(title = title, subtitle = subtitle)
             LikeToggle(liked = liked, onToggle = { liked = !liked })
             RatingControl(rating = rating, onRatingChange = { rating = it })
-            RatingValue(rating)
+            RatingStepper(rating = rating, onRatingChange = { rating = it })
             ReviewField(review = review, onValueChange = { review = it })
             SheetActions(
                 onClear = { confirmClear = true },
@@ -183,7 +191,9 @@ private fun RatingControl(rating: Float, onRatingChange: (Float) -> Unit) {
     val decrease = stringResource(R.string.rating_sheet_decrease)
     RatingStars(
         rating = rating.toDouble(),
-        onSelect = { onRatingChange(it?.toFloat() ?: 0f) },
+        // A tap on the active value maps to null ("clear"); the sheet has an explicit exit for
+        // that, so an accidental re-tap must not wipe the stars.
+        onSelect = { value -> value?.let { onRatingChange(it.toFloat()) } },
         starSize = MIN_TOUCH_TARGET,
         showClear = false,
         contentDescription = valueDescription,
@@ -203,22 +213,57 @@ private fun RatingControl(rating: Float, onRatingChange: (Float) -> Unit) {
 }
 
 @Composable
-private fun ratingValueText(rating: Float): String = stringResource(
-    R.string.rating_sheet_value,
-    String.format(
-        Locale.US,
-        "%.1f",
-        RatingScale.display(rating.toDouble(), RatingScale.WEB_SCALE),
-    ),
-)
-
-@Composable
-private fun RatingValue(rating: Float) {
-    Text(
-        text = ratingValueText(rating),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+private fun ratingValueText(rating: Float): String = if (rating <= 0f) {
+    stringResource(R.string.rating_sheet_none)
+} else {
+    stringResource(
+        R.string.rating_sheet_value,
+        String.format(
+            Locale.US,
+            "%.1f",
+            RatingScale.display(rating.toDouble(), RatingScale.WEB_SCALE),
+        ),
     )
+}
+
+/**
+ * The value line with its two half-point buttons. The star run is analog — 0.5 of 10 is about
+ * 13dp of strip — so the buttons are what makes an exact score reachable by touch.
+ */
+@Composable
+private fun RatingStepper(rating: Float, onRatingChange: (Float) -> Unit) {
+    val step = RatingScale.stepFor(RatingScale.WEB_SCALE).toFloat()
+    val max = RatingScale.MAX.toFloat()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(STEPPER_SPACING),
+    ) {
+        IconButton(
+            onClick = { onRatingChange((rating - step).coerceAtLeast(0f)) },
+            enabled = rating > 0f,
+            modifier = Modifier.size(MIN_TOUCH_TARGET),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Remove,
+                contentDescription = stringResource(R.string.rating_sheet_decrease),
+            )
+        }
+        Text(
+            text = ratingValueText(rating),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        IconButton(
+            onClick = { onRatingChange((rating + step).coerceAtMost(max)) },
+            enabled = rating < max,
+            modifier = Modifier.size(MIN_TOUCH_TARGET),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = stringResource(R.string.rating_sheet_increase),
+            )
+        }
+    }
 }
 
 @Composable
@@ -284,3 +329,4 @@ private const val MAX_REVIEW = 500
 private val MIN_TOUCH_TARGET = 48.dp
 private val SHEET_SIDE_PADDING = 24.dp
 private val SHEET_ITEM_SPACING = 16.dp
+private val STEPPER_SPACING = 8.dp

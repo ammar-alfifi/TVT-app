@@ -272,7 +272,8 @@ fun DetailsRoute(
                 initialRating = episodeState?.userRating,
                 initialLiked = episodeState?.isLiked == true,
                 initialReview = episodeState?.review,
-                stateKey = episode.episodeId,
+                // The row's identity, not TMDB's id: imported episodes can share a placeholder id.
+                stateKey = "${episode.seasonNumber}-${episode.episodeNumber}",
                 title = episode.name,
                 subtitle = stringResource(
                     R.string.details_rating_prompt_episode,

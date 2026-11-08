@@ -146,9 +146,10 @@ private fun EpisodeLabel(episode: Int, modifier: Modifier = Modifier) {
     }
 }
 
-private val CELL_WIDTH = 46.dp
-private val CELL_HEIGHT = 38.dp
-private val CELL_SPACING = 5.dp
+// 48dp cells: a mis-tap here lands on another season's episode, not just the neighbour.
+private val CELL_WIDTH = 48.dp
+private val CELL_HEIGHT = 48.dp
+private val CELL_SPACING = 6.dp
 private val LABEL_WIDTH = 28.dp
 private val HEADER_HEIGHT = 24.dp
 
