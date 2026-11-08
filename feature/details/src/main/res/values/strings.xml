@@ -83,8 +83,7 @@
     <string name="details_mark_unwatched">إلغاء المشاهدة</string>
     <string name="details_episode_rating">تقييم الحلقة</string>
     <string name="details_episode_rating_value">تقييمك: %1$s من 10</string>
-        <string name="details_episode_liked_desc">ضمن المفضلة</string>
-<string name="details_episode_rate">قيّم الحلقة</string>
+    <string name="details_episode_rate">قيّم الحلقة</string>
     <string name="details_rating_prompt_episode">الموسم %1$s · الحلقة %2$s</string>
     <string name="details_trailer_play">تشغيل المقطع</string>
     <string name="details_media">الصور والمقاطع</string>

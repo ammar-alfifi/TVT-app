@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -127,32 +129,63 @@ private fun RatedEpisodeRow(
             .fillMaxWidth()
             .clickable(onClick = onOpen),
     ) {
-        Row(
-            modifier = Modifier.padding(LibrarySpacing.Item),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
-        ) {
-            EpisodeThumbnail(
-                stillPath = episode.stillPath,
-                posterPath = episode.posterPath,
-                title = showTitle,
-            )
-            EpisodeSummary(
-                episode = episode,
-                showTitle = showTitle,
-                episodeCode = episodeCode,
-                ratingDescription = ratingDescription,
-                modifier = Modifier.weight(1f),
-            )
-            EpisodeMenu(
-                showTitle = showTitle,
-                season = episode.season,
-                episodeNumber = episode.episode,
-                rating = episode.rating,
-                onEdit = onEdit,
-                onRemove = onRemove,
-            )
+        Box {
+            StillBackdrop(stillPath = episode.stillPath)
+            Row(
+                modifier = Modifier.padding(LibrarySpacing.Item),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            ) {
+                EpisodeThumbnail(
+                    stillPath = episode.stillPath,
+                    posterPath = episode.posterPath,
+                    title = showTitle,
+                )
+                EpisodeSummary(
+                    episode = episode,
+                    showTitle = showTitle,
+                    episodeCode = episodeCode,
+                    ratingDescription = ratingDescription,
+                    modifier = Modifier.weight(1f),
+                )
+                EpisodeMenu(
+                    showTitle = showTitle,
+                    season = episode.season,
+                    episodeNumber = episode.episode,
+                    rating = episode.rating,
+                    onEdit = onEdit,
+                    onRemove = onRemove,
+                )
+            }
         }
+    }
+}
+
+/**
+ * The episode's own frame behind the whole card, dimmed so the row still reads as text: two
+ * episodes of one series are told apart by their picture before any label.
+ */
+@Composable
+private fun BoxScope.StillBackdrop(stillPath: String?) {
+    val path = stillPath?.takeIf { it.isNotBlank() } ?: return
+    Box(modifier = Modifier.matchParentSize()) {
+        TvRemoteImage(
+            url = if (isDirectImage(path)) path else TmdbImages.still(path),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.surface.copy(alpha = STILL_SCRIM_TOP),
+                            MaterialTheme.colorScheme.surface.copy(alpha = STILL_SCRIM_BOTTOM),
+                        ),
+                    ),
+                ),
+        )
     }
 }
 
@@ -402,3 +435,8 @@ internal fun ratedEpisodesCount(count: Int): String =
 private val EPISODE_THUMB_WIDTH = 112.dp
 private const val EPISODE_THUMB_RATIO = 16f / 9f
 private val EPISODE_STAR_SIZE = 15.dp
+
+/** Strong enough to keep text legible over any frame, weak enough to still see the frame. */
+private const val STILL_SCRIM_TOP = 0.90f
+
+private const val STILL_SCRIM_BOTTOM = 0.78f
