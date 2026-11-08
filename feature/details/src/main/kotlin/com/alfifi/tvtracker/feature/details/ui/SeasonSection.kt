@@ -830,47 +830,57 @@ private fun EpisodePersonalMarks(
         UnratedEpisodeLine(onEditRating = onEditRating, modifier = modifier)
         return
     }
-    Column(
+    // Same card as «تقييماتي»: a filled surface, not loose text on the episode row.
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.large,
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClick = onEditRating)
-            .padding(vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(MARKS_SPACING),
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onEditRating),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Column(
+            modifier = Modifier.padding(
+                horizontal = MARKS_PADDING,
+                vertical = MARKS_PADDING - 2.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(MARKS_SPACING),
         ) {
-            if (state.isLiked) {
-                Icon(
-                    imageVector = Icons.Filled.Favorite,
-                    contentDescription = stringResource(R.string.details_episode_liked_desc),
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(MARK_ICON_SIZE),
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (state.isLiked) {
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = stringResource(R.string.details_episode_liked_desc),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(MARK_ICON_SIZE),
+                    )
+                }
+                if (rating != null) {
+                    StarRatingDisplay(
+                        rating = rating,
+                        starSize = MARK_STAR_SIZE,
+                        modifier = Modifier.clearAndSetSemantics { },
+                    )
+                    Text(
+                        text = String.format(Locale.US, "%.1f", rating),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
-            if (rating != null) {
-                StarRatingDisplay(
-                    rating = rating,
-                    starSize = MARK_STAR_SIZE,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
+            review?.let { text ->
                 Text(
-                    text = String.format(Locale.US, "%.1f", rating),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = REVIEW_MAX_LINES,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        review?.let { text ->
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = REVIEW_MAX_LINES,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -924,6 +934,8 @@ private val MARK_STAR_SIZE = 14.dp
 private val MARK_ICON_SIZE = 14.dp
 
 private val MARKS_SPACING = 3.dp
+
+private val MARKS_PADDING = 10.dp
 
 private const val REVIEW_MAX_LINES = 3
 
