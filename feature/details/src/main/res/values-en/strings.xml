@@ -239,4 +239,22 @@
     <string name="details_parental_profanity">Profanity</string>
     <string name="details_parental_alcohol_drugs">Alcohol, drugs and smoking</string>
     <string name="details_parental_frightening">Frightening and intense scenes</string>
+    <string name="details_undo">Undo</string>
+    <string name="details_episode_upcoming">Not aired yet</string>
+    <string name="details_episode_marked">Marked S%1$dE%2$d</string>
+    <string name="details_episode_unmarked">Cleared S%1$dE%2$d</string>
+    <string name="details_write_failed">Could not save the change. Try again.</string>
+    <string name="details_episode_offline">Could not fetch the episode. Check your connection.</string>
+    <string name="details_next_up">Continue watching</string>
+    <string name="details_next_up_position">Season %1$d · Episode %2$d</string>
+    <string name="details_next_up_mark">Watched</string>
+    <string name="details_season_pick_date">Choose the date</string>
+    <plurals name="details_season_marked">
+        <item quantity="one">Marked %1$d episode in season %2$d</item>
+        <item quantity="other">Marked %1$d episodes in season %2$d</item>
+    </plurals>
+    <plurals name="details_season_unmarked">
+        <item quantity="one">Cleared %1$d episode in season %2$d</item>
+        <item quantity="other">Cleared %1$d episodes in season %2$d</item>
+    </plurals>
 </resources>

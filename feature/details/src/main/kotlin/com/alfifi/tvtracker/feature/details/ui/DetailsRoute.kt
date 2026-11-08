@@ -12,8 +12,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -31,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,6 +83,10 @@ fun DetailsRoute(
     val seriesCompletedMessage = stringResource(R.string.details_series_completed_message)
     val seriesUncompletedMessage = stringResource(R.string.details_series_uncompleted_message)
     val seriesBulkFailedMessage = stringResource(R.string.details_series_bulk_failed)
+    val context = LocalContext.current
+    val undoLabel = stringResource(R.string.details_undo)
+    val writeFailedMessage = stringResource(R.string.details_write_failed)
+    val offlineMessage = stringResource(R.string.details_episode_offline)
 
     LaunchedEffect(viewModel) {
         viewModel.posterEvents.collect { event ->
@@ -90,6 +97,55 @@ fun DetailsRoute(
                     DetailsViewModel.PosterEvent.Reset -> posterResetMessage
                 },
             )
+        }
+    }
+
+    LaunchedEffect(viewModel, undoLabel) {
+        viewModel.episodeEvents.collect { event ->
+            when (event) {
+                is DetailsViewModel.EpisodeEvent.Changed -> {
+                    // Not composable here: the message is resolved from the context.
+                    val message = when {
+                        event.count == 1 && event.watched -> context.getString(
+                            R.string.details_episode_marked,
+                            event.season,
+                            event.episode,
+                        )
+
+                        event.count == 1 -> context.getString(
+                            R.string.details_episode_unmarked,
+                            event.season,
+                            event.episode,
+                        )
+
+                        event.watched -> context.resources.getQuantityString(
+                            R.plurals.details_season_marked,
+                            event.count,
+                            event.count,
+                            event.season,
+                        )
+
+                        else -> context.resources.getQuantityString(
+                            R.plurals.details_season_unmarked,
+                            event.count,
+                            event.count,
+                            event.season,
+                        )
+                    }
+                    val result = snackbarHostState.showSnackbar(
+                        message = message,
+                        actionLabel = if (event.undoable) undoLabel else null,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.onUndoEpisodeWrite()
+                }
+
+                DetailsViewModel.EpisodeEvent.Failed ->
+                    snackbarHostState.showSnackbar(writeFailedMessage)
+
+                DetailsViewModel.EpisodeEvent.Offline ->
+                    snackbarHostState.showSnackbar(offlineMessage)
+            }
         }
     }
 
@@ -121,6 +177,8 @@ fun DetailsRoute(
             onToggleEpisodeWatch = viewModel::onToggleEpisodeWatch,
             onWatchUntil = viewModel::onWatchUntil,
             onMarkSeason = viewModel::onMarkSeasonWatched,
+            onMarkSeasonToday = viewModel::onMarkSeasonWatchedToday,
+            onMarkNext = viewModel::onMarkNextEpisode,
             onUnmarkSeason = viewModel::onUnmarkSeasonWatched,
             onCompleteSeries = viewModel::onCompleteSeries,
             onUncompleteSeries = viewModel::onUncompleteSeries,
@@ -238,6 +296,8 @@ private fun DetailsBody(
     onToggleEpisodeWatch: (EpisodeItem) -> Unit,
     onWatchUntil: (EpisodeItem) -> Unit,
     onMarkSeason: (Int, Long) -> Unit,
+    onMarkSeasonToday: (Int) -> Unit,
+    onMarkNext: () -> Unit,
     onUnmarkSeason: (Int) -> Unit,
     onCompleteSeries: (Long) -> Unit,
     onUncompleteSeries: () -> Unit,
@@ -277,6 +337,8 @@ private fun DetailsBody(
                     onToggleEpisodeWatch = onToggleEpisodeWatch,
                     onWatchUntil = onWatchUntil,
                     onMarkSeason = onMarkSeason,
+                    onMarkSeasonToday = onMarkSeasonToday,
+                    onMarkNext = onMarkNext,
                     onUnmarkSeason = onUnmarkSeason,
                     onCompleteSeries = onCompleteSeries,
                     onUncompleteSeries = onUncompleteSeries,

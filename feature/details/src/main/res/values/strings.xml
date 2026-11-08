@@ -207,6 +207,30 @@
     <string name="details_count_thousand">%1$s ألف</string>
     <string name="details_episode_actions">خيارات الحلقة</string>
     <string name="details_watch_until_here">علّم ما حتى هنا</string>
+    <string name="details_undo">تراجع</string>
+    <string name="details_episode_upcoming">لم تُعرض بعد</string>
+    <string name="details_episode_marked">علّمت الموسم %1$d · الحلقة %2$d</string>
+    <string name="details_episode_unmarked">ألغيت مشاهدة الموسم %1$d · الحلقة %2$d</string>
+    <string name="details_write_failed">تعذّر حفظ التغيير، حاول مجدداً.</string>
+    <string name="details_episode_offline">تعذّر جلب الحلقة، تحقّق من الاتصال.</string>
+    <string name="details_next_up">متابعة المشاهدة</string>
+    <string name="details_next_up_position">الموسم %1$d · الحلقة %2$d</string>
+    <string name="details_next_up_mark">شاهدتها</string>
+    <string name="details_season_pick_date">اختيار تاريخ المشاهدة</string>
+    <plurals name="details_season_marked">
+        <item quantity="one">علّمت حلقة واحدة في الموسم %2$d</item>
+        <item quantity="two">علّمت حلقتين في الموسم %2$d</item>
+        <item quantity="few">علّمت %1$d حلقات في الموسم %2$d</item>
+        <item quantity="many">علّمت %1$d حلقة في الموسم %2$d</item>
+        <item quantity="other">علّمت %1$d حلقة في الموسم %2$d</item>
+    </plurals>
+    <plurals name="details_season_unmarked">
+        <item quantity="one">ألغيت مشاهدة حلقة واحدة في الموسم %2$d</item>
+        <item quantity="two">ألغيت مشاهدة حلقتين في الموسم %2$d</item>
+        <item quantity="few">ألغيت مشاهدة %1$d حلقات في الموسم %2$d</item>
+        <item quantity="many">ألغيت مشاهدة %1$d حلقة في الموسم %2$d</item>
+        <item quantity="other">ألغيت مشاهدة %1$d حلقة في الموسم %2$d</item>
+    </plurals>
 
     <!-- Media filters -->
     <string name="details_media_all">الكل</string>

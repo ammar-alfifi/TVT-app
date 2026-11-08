@@ -16,12 +16,14 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
@@ -59,9 +62,11 @@ import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.details.DetailsInsights
+import com.alfifi.tvtracker.feature.details.NextUp
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonProgress
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 import java.util.Locale
 
 /** The three season views; mirrors Trakt's Episodes / Info / Ratings split. */
@@ -80,9 +85,13 @@ fun SeasonSection(
     onToggleWatch: (EpisodeItem) -> Unit,
     onWatchUntil: (EpisodeItem) -> Unit,
     onMarkSeason: (Int, Long) -> Unit,
+    onMarkSeasonToday: (Int) -> Unit,
+    onMarkNext: () -> Unit,
     onUnmarkSeason: (Int) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
     modifier: Modifier = Modifier,
+    nextUp: NextUp? = null,
+    onOpenNext: () -> Unit = {},
     ratings: Map<Int, Map<Int, RatingValue>> = emptyMap(),
 ) {
     val selectedIndex = seasons.indexOfFirst { it.seasonNumber == selectedSeason }.coerceAtLeast(0)
@@ -104,6 +113,15 @@ fun SeasonSection(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
+        // The everyday question ("what's next?") answered before the season tabs, not after them.
+        nextUp?.let { next ->
+            NextUpCard(
+                nextUp = next,
+                onMark = onMarkNext,
+                onOpenSeason = onOpenNext,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
         SectionTitle(
             text = stringResource(R.string.details_seasons),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -152,7 +170,8 @@ fun SeasonSection(
                             states = episodeStates,
                             seasonNumber = selectedSeason,
                         ),
-                        onMarkSeason = { date -> onMarkSeason(selectedSeason, date) },
+                        onMarkToday = { onMarkSeasonToday(selectedSeason) },
+                        onPickDate = { date -> onMarkSeason(selectedSeason, date) },
                         onUnmarkSeason = { onUnmarkSeason(selectedSeason) },
                     )
                 }
@@ -285,7 +304,8 @@ private fun SeasonTabs(
 private fun SeasonProgressCard(
     seasonNumber: Int,
     progress: SeasonProgress,
-    onMarkSeason: (Long) -> Unit,
+    onMarkToday: () -> Unit,
+    onPickDate: (Long) -> Unit,
     onUnmarkSeason: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -294,7 +314,8 @@ private fun SeasonProgressCard(
         SeasonProgressBody(
             seasonNumber = seasonNumber,
             progress = progress,
-            onMarkSeason = { dateOpen = true },
+            onMarkToday = onMarkToday,
+            onPickDate = { dateOpen = true },
             onUnmarkSeason = onUnmarkSeason,
         )
         if (dateOpen) {
@@ -305,7 +326,7 @@ private fun SeasonProgressCard(
                 onDismiss = { dateOpen = false },
                 onConfirm = { date ->
                     dateOpen = false
-                    onMarkSeason(date)
+                    onPickDate(date)
                 },
             )
         }
@@ -316,7 +337,8 @@ private fun SeasonProgressCard(
 private fun SeasonProgressBody(
     seasonNumber: Int,
     progress: SeasonProgress,
-    onMarkSeason: () -> Unit,
+    onMarkToday: () -> Unit,
+    onPickDate: () -> Unit,
     onUnmarkSeason: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -357,9 +379,10 @@ private fun SeasonProgressBody(
             )
             SeasonProgressFooter(progress = progress)
             if (progress.total > 0) {
-                SeasonCompletionButton(
+                SeasonCompletionRow(
                     progress = progress,
-                    onMarkSeason = onMarkSeason,
+                    onMarkToday = onMarkToday,
+                    onPickDate = onPickDate,
                     onUnmarkSeason = onUnmarkSeason,
                 )
             }
@@ -391,24 +414,85 @@ private fun SeasonProgressFooter(progress: SeasonProgress) {
     }
 }
 
+/**
+ * The season action, with the date as a side door: marking is the everyday move and happens in one
+ * tap, while backfilling an old viewing is a separate, deliberate choice.
+ */
 @Composable
-private fun SeasonCompletionButton(
+private fun SeasonCompletionRow(
     progress: SeasonProgress,
-    onMarkSeason: () -> Unit,
+    onMarkToday: () -> Unit,
+    onPickDate: () -> Unit,
     onUnmarkSeason: () -> Unit,
 ) {
-    TextButton(
-        onClick = if (progress.watched == progress.total) onUnmarkSeason else onMarkSeason,
+    val complete = progress.watched == progress.total
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = if (complete) onUnmarkSeason else onMarkToday) {
+            Text(
+                text = stringResource(
+                    if (complete) R.string.details_season_unmark_all else R.string.details_season_mark_all,
+                ),
+            )
+        }
+        if (!complete) {
+            IconButton(onClick = onPickDate) {
+                Icon(
+                    imageVector = Icons.Filled.CalendarMonth,
+                    contentDescription = stringResource(R.string.details_season_pick_date),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * "Continue watching" for one show: the next episode and a way to mark it without hunting for the
+ * season tab. Tapping the card opens that season; the button marks just that episode.
+ */
+@Composable
+private fun NextUpCard(
+    nextUp: NextUp,
+    onMark: () -> Unit,
+    onOpenSeason: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onOpenSeason,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = stringResource(
-                if (progress.watched == progress.total) {
-                    R.string.details_season_unmark_all
-                } else {
-                    R.string.details_season_mark_all
-                },
-            ),
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.details_next_up),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.details_next_up_position,
+                        nextUp.seasonNumber,
+                        nextUp.episodeNumber,
+                    ) + nextUp.episodeName?.let { " · $it" }.orEmpty(),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FilledTonalButton(onClick = onMark) {
+                Text(text = stringResource(R.string.details_next_up_mark))
+            }
+        }
     }
 }
 
@@ -660,6 +744,9 @@ private fun EpisodeInfo(
     communityRating: RatingValue?,
     modifier: Modifier = Modifier,
 ) {
+    // An aired-date in the future is the one fact that changes what the row means.
+    val today = remember { LocalDate.now().toString() }
+    val upcoming = episode.airDate?.let { it > today } == true
     Column(modifier = modifier) {
         Text(
             text = stringResource(
@@ -672,10 +759,23 @@ private fun EpisodeInfo(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        val meta = episode.metaLine(communityRating, rememberIsoDate(episode.airDate))
+        val metaLine = if (!upcoming) {
+            meta
+        } else {
+            buildList {
+                add(stringResource(R.string.details_episode_upcoming))
+                if (meta.isNotBlank()) add(meta)
+            }.joinToString(SEPARATOR)
+        }
         Text(
-            text = episode.metaLine(communityRating, rememberIsoDate(episode.airDate)),
+            text = metaLine,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (upcoming) {
+                MaterialTheme.colorScheme.secondary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -699,6 +799,8 @@ private fun EpisodeItem.metaLine(community: RatingValue?, formattedDate: String?
     runtime?.takeIf { it > 0 }?.let { add(formatDuration(it)) }
     community?.let { add("IMDb " + String.format(Locale.US, "%.1f", it.value)) }
 }.joinToString(" · ")
+
+private const val SEPARATOR = " · "
 
 private val STILL_WIDTH = 104.dp
 private const val MINUTES_PER_HOUR = 60
