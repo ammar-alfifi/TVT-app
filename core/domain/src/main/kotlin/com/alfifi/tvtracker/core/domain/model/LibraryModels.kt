@@ -362,7 +362,8 @@ data class RatedEpisode(
     val episode: Int,
     val episodeTitle: String?,
     val stillPath: String?,
-    val rating: Double,
+    /** The user's own score; null when only a <heart> or a review was written. */
+    val rating: Double? = null,
     val isLiked: Boolean = false,
     val review: String? = null,
     /** When the score was last written; null for rows that predate the column. */

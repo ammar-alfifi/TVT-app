@@ -39,24 +39,30 @@ interface EpisodeDao {
     fun observeWatched(): Flow<List<EpisodeEntity>>
 
     /**
-     * Every episode carrying the user's own score, watched or not — a rating can be written from
-     * the episode row's menu without marking it watched. Newest score first; a row imported before
-     * [EpisodeEntity.ratedAt] existed falls back to its watched date so it keeps a stable place.
+     * Every episode carrying any of the user's own marks — a score, the heart, or a written
+     * review — watched or not: all three are written from the episode's sheet, and a review
+     * without a score is the common case (people write before they rate). Newest mark first; a
+     * row imported before [EpisodeEntity.ratedAt] existed falls back to its watched date so it
+     * keeps a stable place.
      */
     @Query(
         """
         SELECT * FROM episodes
-        WHERE userRating IS NOT NULL
+        WHERE userRating IS NOT NULL OR isLiked = 1 OR TRIM(COALESCE(review, '')) <> ''
         ORDER BY COALESCE(ratedAt, watchedAt, 0) DESC, showId ASC, season ASC, episode ASC
         """
     )
     fun observeRated(): Flow<List<EpisodeEntity>>
 
-    /** How many episodes the user scored; the library header and the profile stats read it. */
+    /**
+     * How many episodes carry a mark; the library header and the profile stats read it, so it
+     * counts exactly the rows [observeRated] lists.
+     */
     @Query(
         """
         SELECT COUNT(*) FROM episodes
-        WHERE userRating IS NOT NULL AND (:mediaType IS NULL OR mediaType = :mediaType)
+        WHERE (userRating IS NOT NULL OR isLiked = 1 OR TRIM(COALESCE(review, '')) <> '')
+          AND (:mediaType IS NULL OR mediaType = :mediaType)
         """
     )
     fun observeRatedCount(mediaType: String? = null): Flow<Int>

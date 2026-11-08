@@ -105,10 +105,10 @@ fun PinnedSort.episodeComparator(): Comparator<RatedEpisode> = when (this) {
 
     PinnedSort.TITLE -> episodeTitleComparator()
 
-    PinnedSort.HIGHEST -> compareByDescending<RatedEpisode> { it.rating }
+    PinnedSort.HIGHEST -> compareByDescending<RatedEpisode> { it.rating ?: 0.0 }
         .thenByDescending { it.date ?: 0L }
 
-    PinnedSort.LOWEST -> compareBy<RatedEpisode> { it.rating }
+    PinnedSort.LOWEST -> compareBy<RatedEpisode> { it.rating ?: 0.0 }
         .thenByDescending { it.date ?: 0L }
 }
 

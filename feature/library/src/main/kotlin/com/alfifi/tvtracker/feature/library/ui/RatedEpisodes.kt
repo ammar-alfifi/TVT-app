@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -115,10 +116,9 @@ private fun RatedEpisodeRow(
         episode.season,
         episode.episode,
     )
-    val ratingDescription = stringResource(
-        R.string.library_rated_episode_rating_desc,
-        oneDecimal(episode.rating),
-    )
+    val ratingDescription = episode.rating?.let { rating ->
+        stringResource(R.string.library_rated_episode_rating_desc, oneDecimal(rating))
+    }
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -166,7 +166,7 @@ private fun EpisodeSummary(
     episode: RatedEpisode,
     showTitle: String,
     episodeCode: String,
-    ratingDescription: String,
+    ratingDescription: String?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -180,6 +180,8 @@ private fun EpisodeSummary(
         )
         EpisodeScore(
             rating = episode.rating,
+            review = episode.review?.takeIf { it.isNotBlank() },
+            liked = episode.isLiked,
             date = episode.date,
             description = ratingDescription,
         )
@@ -216,25 +218,58 @@ private fun EpisodeIdentity(showTitle: String, episodeCode: String, episodeTitle
     }
 }
 
-/** The score as the one five-star run used everywhere, then its number and date. */
+/**
+ * The user's marks: the heart, the five-star run with its number, the review they wrote, then the
+ * date. A row can exist for the review alone (see the DAO), so every mark is drawn only when it
+ * is there — the review is never hidden behind a score that was not given.
+ */
 @Composable
-private fun EpisodeScore(rating: Double, date: Long?, description: String) {
-    Column {
-        Row(
-            modifier = Modifier.padding(top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            StarRatingDisplay(
-                rating = rating,
-                starSize = EPISODE_STAR_SIZE,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-            )
+private fun EpisodeScore(
+    rating: Double?,
+    review: String?,
+    liked: Boolean,
+    date: Long?,
+    description: String?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (liked || rating != null) {
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (liked) {
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = stringResource(R.string.library_meta_liked_desc),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(LIKED_ICON_SIZE),
+                    )
+                }
+                if (rating != null) {
+                    StarRatingDisplay(
+                        rating = rating,
+                        starSize = EPISODE_STAR_SIZE,
+                        modifier = Modifier.clearAndSetSemantics {
+                            description?.let { contentDescription = it }
+                        },
+                    )
+                    Text(
+                        text = oneDecimal(rating),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        review?.let { text ->
             Text(
-                text = oneDecimal(rating),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = REVIEW_MAX_LINES,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         date?.let { stamp ->
@@ -288,7 +323,7 @@ private fun EpisodeMenu(
     showTitle: String,
     season: Int,
     episodeNumber: Int,
-    rating: Double,
+    rating: Double?,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -309,7 +344,11 @@ private fun EpisodeMenu(
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = {
-                    Text(stringResource(R.string.library_item_rate_edit, oneDecimal(rating)))
+                    Text(
+                        text = rating?.let {
+                            stringResource(R.string.library_item_rate_edit, oneDecimal(it))
+                        } ?: stringResource(R.string.library_item_rate),
+                    )
                 },
                 leadingIcon = {
                     Icon(
@@ -406,6 +445,11 @@ internal fun ratedEpisodesCount(count: Int): String =
 private val EPISODE_THUMB_WIDTH = 112.dp
 private const val EPISODE_THUMB_RATIO = 16f / 9f
 private val EPISODE_STAR_SIZE = 15.dp
+
+private val LIKED_ICON_SIZE = 14.dp
+
+/** Two lines: enough for a written verdict, short of turning the row into a wall of text. */
+private const val REVIEW_MAX_LINES = 2
 
 /** Strong enough to keep text legible over any frame, weak enough to still see the frame. */
 private const val STILL_SCRIM_TOP = 0.90f
