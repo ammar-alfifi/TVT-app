@@ -44,6 +44,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // One ViewModel's whole contract; its fakes are private to this file.
 class DetailsViewModelTest {
 
     private val testDispatcher = UnconfinedTestDispatcher()
@@ -186,6 +187,72 @@ class DetailsViewModelTest {
         viewModel.onToggleEpisodeWatch(episode)
 
         assertThat(viewModel.uiState.value.ratingSheetEpisode).isEqualTo(episode)
+    }
+
+    @Test
+    fun `saving an episode rating is confirmed and can be undone`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.episodeEvents.test {
+            viewModel.onSaveEpisodeFeedback(episodeTwo(), rating = 8.5, isLiked = true, review = "جيد")
+            assertThat(awaitItem())
+                .isEqualTo(DetailsViewModel.EpisodeEvent.FeedbackSaved(undoable = true))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(repository.episodeFeedbackCalls)
+            .containsExactly(EpisodeFeedback(1, 2, 8.5, isLiked = true, review = "جيد"))
+
+        viewModel.onUndoEpisodeFeedback()
+
+        // The row had no rating before, so undo clears all three values.
+        assertThat(repository.episodeFeedbackCalls)
+            .containsExactly(
+                EpisodeFeedback(1, 2, 8.5, isLiked = true, review = "جيد"),
+                EpisodeFeedback(1, 2, null, isLiked = false, review = null),
+            ).inOrder()
+    }
+
+    @Test
+    fun `a failing rating save is reported instead of taking the screen down`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            repository.failFeedback = true
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.episodeEvents.test {
+                viewModel.onSaveEpisodeFeedback(episodeTwo(), rating = 9.0, isLiked = false, review = null)
+                assertThat(awaitItem()).isEqualTo(DetailsViewModel.EpisodeEvent.Failed)
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(repository.episodeFeedbackCalls).isEmpty()
+        }
+
+    @Test
+    fun `dismissing the rating prompt still acknowledges the watch`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.onToggleEpisodeWatch(episodeTwo())
+        assertThat(viewModel.uiState.value.ratingSheetEpisode).isNotNull()
+
+        viewModel.episodeEvents.test {
+            viewModel.onDismissRatingSheet()
+            assertThat(awaitItem()).isEqualTo(
+                DetailsViewModel.EpisodeEvent.Changed(
+                    season = 1,
+                    episode = 2,
+                    count = 1,
+                    watched = true,
+                    undoable = true,
+                ),
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
@@ -928,6 +995,9 @@ private class FakeDetailsRepository : DetailsRepository {
 
     val episodeFeedbackCalls = mutableListOf<EpisodeFeedback>()
 
+    /** Makes the feedback write fail, the way a broken database would. */
+    var failFeedback = false
+
     override suspend fun setEpisodeFeedback(
         showId: Long,
         mediaType: String,
@@ -939,6 +1009,7 @@ private class FakeDetailsRepository : DetailsRepository {
         isLiked: Boolean,
         review: String?,
     ) {
+        if (failFeedback) error("feedback write failed")
         episodeFeedbackCalls += EpisodeFeedback(seasonNumber, episodeNumber, rating, isLiked, review)
     }
 

@@ -41,6 +41,7 @@ fun RatingsMatrix(
     onEpisodeClick: (seasonNumber: Int, episodeNumber: Int) -> Unit,
     modifier: Modifier = Modifier,
     buckets: List<RatingBucket> = defaultRatingBuckets(),
+    myRatings: Map<Int, Map<Int, Double?>> = emptyMap(),
 ) {
     val columns = seasons.filter { it.seasonNumber > 0 }.sortedBy { it.seasonNumber }
     if (columns.isEmpty()) return
@@ -69,6 +70,7 @@ fun RatingsMatrix(
                         season = season,
                         rows = rows,
                         ratings = ratings[season.seasonNumber].orEmpty(),
+                        myRatings = myRatings[season.seasonNumber].orEmpty(),
                         buckets = buckets,
                         onSeasonClick = onSeasonClick,
                         onEpisodeClick = onEpisodeClick,
@@ -84,6 +86,7 @@ private fun SeasonColumn(
     season: SeasonSummary,
     rows: Int,
     ratings: Map<Int, RatingValue>,
+    myRatings: Map<Int, Double?>,
     buckets: List<RatingBucket>,
     onSeasonClick: (Int) -> Unit,
     onEpisodeClick: (seasonNumber: Int, episodeNumber: Int) -> Unit,
@@ -117,6 +120,7 @@ private fun SeasonColumn(
                     onClick = { onEpisodeClick(season.seasonNumber, episode) },
                     scoreStyle = MaterialTheme.typography.titleMedium,
                     buckets = buckets,
+                    myRating = myRatings[episode],
                 )
             } else {
                 // Shorter seasons keep their column aligned with the others.

@@ -32,6 +32,7 @@ fun SeasonRatingsStrip(
     ratings: Map<Int, RatingValue>,
     onOpenEpisode: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    myRatings: Map<Int, Double?> = emptyMap(),
 ) {
     val summary = remember(ratings) { DetailsInsights.seasonRatingSummary(ratings) }
     val episodeCount = maxOf(season.episodeCount, ratings.keys.maxOrNull() ?: 0)
@@ -69,6 +70,7 @@ fun SeasonRatingsStrip(
         }
         RatingsGrid(
             ratings = ratings,
+            myRatings = myRatings,
             seasonNumber = season.seasonNumber,
             episodeCount = episodeCount,
             onOpenEpisode = onOpenEpisode,
@@ -79,6 +81,7 @@ fun SeasonRatingsStrip(
 @Composable
 private fun RatingsGrid(
     ratings: Map<Int, RatingValue>,
+    myRatings: Map<Int, Double?>,
     seasonNumber: Int,
     episodeCount: Int,
     onOpenEpisode: (Int) -> Unit,
@@ -110,6 +113,7 @@ private fun RatingsGrid(
                                 height = STRIP_CELL_HEIGHT,
                                 cornerRadius = STRIP_CELL_RADIUS,
                                 showEpisodeLabel = true,
+                                myRating = myRatings[episode],
                             )
                         }
                     }

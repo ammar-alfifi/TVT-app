@@ -128,7 +128,7 @@
     <string name="details_my_rating">Your rating</string>
     <string name="details_fmt_compact_votes">%1$s votes</string>
     <string name="details_episode_distribution">Episode rating distribution (IMDb)</string>
-    <string name="details_episodes_rated">%1$s episodes rated</string>
+    <string name="details_episodes_rated">%1$s episodes with an IMDb score</string>
     <string name="details_all_seasons">All seasons</string>
     <string name="details_season_with_average">%1$s (avg %2$s)</string>
     <string name="details_no_season_ratings">No episode ratings for this season yet.</string>
@@ -191,7 +191,7 @@
     <string name="details_season_overview">Season summary</string>
     <string name="details_season_air_date">Aired: %1$s</string>
     <string name="details_season_episodes_count">%1$s eps.</string>
-    <string name="details_season_avg_rating">Average episode rating: %1$s</string>
+    <string name="details_season_avg_rating">IMDb episode average: %1$s</string>
     <plurals name="details_duration_hours_part">
         <item quantity="one">%1$d hour</item>
         <item quantity="other">%1$d hours</item>
@@ -241,6 +241,10 @@
     <string name="details_parental_frightening">Frightening and intense scenes</string>
     <string name="details_undo">Undo</string>
     <string name="details_episode_upcoming">Not aired yet</string>
+    <string name="details_feedback_saved">Your rating was saved</string>
+    <string name="details_season_my_average">Your average: %1$s</string>
+    <string name="details_my_episode_ratings">Your episode ratings: %1$s</string>
+    <string name="details_ratings_cell_yours">Rated by you</string>
     <string name="details_episode_marked">Marked S%1$dE%2$d</string>
     <string name="details_episode_unmarked">Cleared S%1$dE%2$d</string>
     <string name="details_write_failed">Could not save the change. Try again.</string>

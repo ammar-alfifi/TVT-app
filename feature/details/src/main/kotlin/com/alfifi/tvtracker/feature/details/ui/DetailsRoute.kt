@@ -87,6 +87,7 @@ fun DetailsRoute(
     val undoLabel = stringResource(R.string.details_undo)
     val writeFailedMessage = stringResource(R.string.details_write_failed)
     val offlineMessage = stringResource(R.string.details_episode_offline)
+    val feedbackSavedMessage = stringResource(R.string.details_feedback_saved)
 
     LaunchedEffect(viewModel) {
         viewModel.posterEvents.collect { event ->
@@ -138,6 +139,15 @@ fun DetailsRoute(
                         duration = SnackbarDuration.Short,
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.onUndoEpisodeWrite()
+                }
+
+                is DetailsViewModel.EpisodeEvent.FeedbackSaved -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = feedbackSavedMessage,
+                        actionLabel = if (event.undoable) undoLabel else null,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.onUndoEpisodeFeedback()
                 }
 
                 DetailsViewModel.EpisodeEvent.Failed ->

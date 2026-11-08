@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
@@ -60,6 +61,11 @@ fun DetailsRatingsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val histogram = DetailsInsights.ratingHistogram(state.episodeRatings)
     val ratedEpisodes = histogram.sum()
+    // Your own scores live in the same rows as the watched flags, so this needs no new query.
+    val myRated = state.episodeStates.values
+        .flatMap { it.values }
+        .filter { it.userRating != null }
+        .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
     val seasonPoints = DetailsInsights.seasonRatingAverages(details.seasons, state.episodeRatings)
 
     ModalBottomSheet(
@@ -85,6 +91,39 @@ fun DetailsRatingsSheet(
             }
             item {
                 HeadlineRatingCard(details = details, userRating = state.userRating)
+            }
+            if (details.isSeries && myRated.isNotEmpty()) {
+                item {
+                    SectionHeading(
+                        text = stringResource(
+                            R.string.details_my_episode_ratings,
+                            myRated.size.toString(),
+                        ),
+                    )
+                }
+                items(myRated, key = { "${it.seasonNumber}-${it.episodeNumber}" }) { episode ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.details_rating_prompt_episode,
+                                episode.seasonNumber,
+                                episode.episodeNumber,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = formatScore(episode.userRating ?: 0.0),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
             if (details.isSeries && ratedEpisodes > 0) {
                 item {

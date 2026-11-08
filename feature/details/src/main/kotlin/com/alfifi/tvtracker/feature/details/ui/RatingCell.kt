@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,8 +44,13 @@ internal fun EpisodeRatingCell(
     height: Dp = 38.dp,
     cornerRadius: Dp = 8.dp,
     showEpisodeLabel: Boolean = false,
+    myRating: Double? = null,
 ) {
     val value = rating?.value?.takeIf { it > 0.0 }
+    val mine = myRating != null
+    // A cell with no community score still shows the score you gave it: "—" next to your own star
+    // would claim the episode is unrated.
+    val shown = value ?: myRating
     val bucket = bucketFor(value, buckets)
     val contentColor = bucket?.contentColor ?: MaterialTheme.colorScheme.onSurfaceVariant
     val description = stringResource(
@@ -53,8 +61,8 @@ internal fun EpisodeRatingCell(
         },
         seasonNumber.toString(),
         episodeNumber.toString(),
-        formatScore(value ?: 0.0),
-    )
+        formatScore(shown ?: 0.0),
+    ) + if (mine) ARABIC_COMMA + stringResource(R.string.details_ratings_cell_yours) else ""
 
     Surface(
         onClick = onClick,
@@ -77,7 +85,7 @@ internal fun EpisodeRatingCell(
                 )
             }
             Text(
-                text = value?.let { formatScore(it) }
+                text = shown?.let { formatScore(it) }
                     ?: stringResource(R.string.details_ratings_unrated_short),
                 style = scoreStyle,
                 fontWeight = FontWeight.Bold,
@@ -85,9 +93,28 @@ internal fun EpisodeRatingCell(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.Center),
             )
+            // The cell's colour and score are IMDb's; this star is the only sign the row is also
+            // yours, so it stays visible on every band.
+            if (mine) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = 4.dp, top = 4.dp)
+                        .size(MINE_STAR_SIZE),
+                )
+            }
         }
     }
 }
+
+/** Separates the cell's announcement from the "yours" addendum. */
+private const val ARABIC_COMMA = "، "
+
+/** Small enough to sit in a cell's corner without touching the score. */
+private val MINE_STAR_SIZE = 10.dp
 
 /** Western digits everywhere (MODIFICATIONS §4.5) — e.g. `8.25`, `9.0`. */
 internal fun formatScore(value: Double): String = String.format(Locale.US, "%.1f", value)

@@ -105,6 +105,12 @@ fun SeasonSection(
     val episodes = season?.episodes.orEmpty()
     val summary = seasons.firstOrNull { it.seasonNumber == selectedSeason }
 
+    // Your own scores, season → episode → value: the ratings views colour by IMDb, and this is
+    // what marks the cells that are also yours.
+    val myRatings = remember(episodeStates) {
+        episodeStates.mapValues { (_, states) -> states.mapValues { entry -> entry.value.userRating } }
+    }
+
     /** A specific-season choice applies everywhere; "All seasons" only narrows the ratings view. */
     val selectSeason: (Int) -> Unit = { seasonNumber ->
         ratingsAll = false
@@ -146,11 +152,13 @@ fun SeasonSection(
                         tab = SeasonTab.Episodes
                         focusEpisode = episodeNumber
                     },
+                    myRatings = myRatings[selectedSeason].orEmpty(),
                 )
             } else {
                 RatingsMatrixBlock(
                     seasons = seasons,
                     ratings = ratings,
+                    myRatings = myRatings,
                     onSeasonClick = selectSeason,
                     onEpisodeClick = { seasonNumber, episodeNumber ->
                         selectSeason(seasonNumber)
@@ -190,6 +198,7 @@ fun SeasonSection(
                 summary = summary,
                 season = season,
                 ratings = selectedSeason?.let { ratings[it] }.orEmpty(),
+                myRatings = selectedSeason?.let { myRatings[it] }.orEmpty(),
             )
         }
     }
@@ -224,6 +233,7 @@ private fun SeasonViewTabs(tab: SeasonTab, onTab: (SeasonTab) -> Unit, modifier:
 private fun RatingsMatrixBlock(
     seasons: List<SeasonSummary>,
     ratings: Map<Int, Map<Int, RatingValue>>,
+    myRatings: Map<Int, Map<Int, Double?>>,
     onSeasonClick: (Int) -> Unit,
     onEpisodeClick: (seasonNumber: Int, episodeNumber: Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -237,6 +247,7 @@ private fun RatingsMatrixBlock(
         RatingsMatrix(
             seasons = seasons,
             ratings = ratings,
+            myRatings = myRatings,
             onSeasonClick = onSeasonClick,
             onEpisodeClick = onEpisodeClick,
         )
@@ -498,9 +509,11 @@ private fun SeasonInfo(
     season: SeasonDetails?,
     ratings: Map<Int, RatingValue?>,
     modifier: Modifier = Modifier,
+    myRatings: Map<Int, Double?> = emptyMap(),
 ) {
     val overview = season?.overview ?: summary?.overview
     val average = ratings.values.mapNotNull { it?.value }.takeIf { it.isNotEmpty() }?.average()
+    val myAverage = myRatings.values.filterNotNull().takeIf { it.isNotEmpty() }?.average()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -540,6 +553,17 @@ private fun SeasonInfo(
                 ),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        myAverage?.let { value ->
+            Text(
+                text = stringResource(
+                    R.string.details_season_my_average,
+                    DetailsInsights.formatSeasonAverage(value),
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }

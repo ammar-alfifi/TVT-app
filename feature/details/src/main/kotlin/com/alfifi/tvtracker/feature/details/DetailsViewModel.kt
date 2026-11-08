@@ -75,7 +75,21 @@ class DetailsViewModel @Inject constructor(
 
         /** The episode is not cached and the season could not be fetched. */
         data object Offline : EpisodeEvent
+
+        /** The episode's rating/like/review was stored — the sheet closes silently otherwise. */
+        data class FeedbackSaved(val undoable: Boolean) : EpisodeEvent
     }
+
+    /** One episode's feedback, plus what it replaced so «تراجع» can put it back. */
+    private class EpisodeFeedback(
+        val episode: EpisodeItem,
+        val rating: Double?,
+        val isLiked: Boolean,
+        val review: String?,
+        val previousRating: Double?,
+        val previousLiked: Boolean,
+        val previousReview: String?,
+    )
 
     /** The last reversible write, kept for the snackbar's undo action. */
     private class EpisodeWrite(val marks: List<EpisodeMark>, val watched: Boolean)
@@ -93,6 +107,14 @@ class DetailsViewModel @Inject constructor(
     val episodeEvents: SharedFlow<EpisodeEvent> = _episodeEvents.asSharedFlow()
 
     private var lastWrite: EpisodeWrite? = null
+
+    private var lastFeedback: EpisodeFeedback? = null
+
+    /**
+     * A watch write whose toast was suppressed because the rating sheet became its acknowledgement.
+     * Dismissing that sheet without saving must not leave the mark unacknowledged.
+     */
+    private var pendingAcknowledgment: List<EpisodeMark>? = null
 
     private var loadJob: Job? = null
     private var bulkJob: Job? = null
@@ -150,9 +172,12 @@ class DetailsViewModel @Inject constructor(
         val media = details.toSummary()
         _uiState.update { it.copy(titleRatingOpen = false) }
         viewModelScope.launch {
-            repository.setRating(media, rating)
-            repository.setLiked(media, isLiked)
-            repository.setReview(media, review)
+            // Three columns of one row: a failure is reported instead of taking the screen down.
+            runCatching {
+                repository.setRating(media, rating)
+                repository.setLiked(media, isLiked)
+                repository.setReview(media, review)
+            }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
         }
     }
 
@@ -455,6 +480,7 @@ class DetailsViewModel @Inject constructor(
             val prompting = promptForEpisodeRating(
                 episode,
                 alreadyRated = previous?.userRating != null,
+                marks = marks,
             )
             // The sheet is the acknowledgement when it opens; otherwise the row needs a reply
             // (and a way back) or the tap feels like it did nothing.
@@ -467,8 +493,13 @@ class DetailsViewModel @Inject constructor(
      * already. Bulk writes (season/series) never trigger it: a prompt per episode belongs to the
      * single-episode action, not to a backfill.
      */
-    private suspend fun promptForEpisodeRating(episode: EpisodeItem, alreadyRated: Boolean): Boolean {
+    private suspend fun promptForEpisodeRating(
+        episode: EpisodeItem,
+        alreadyRated: Boolean,
+        marks: List<EpisodeMark> = emptyList(),
+    ): Boolean {
         if (alreadyRated || !ratingPromptSettings.isPromptEnabled()) return false
+        pendingAcknowledgment = marks.takeIf { it.isNotEmpty() }
         _uiState.update { it.copy(ratingSheetEpisode = episode) }
         return true
     }
@@ -478,9 +509,16 @@ class DetailsViewModel @Inject constructor(
         _uiState.update { it.copy(ratingSheetEpisode = episode) }
     }
 
-    /** Closes the sheet without writing; the next watch may ask again. */
+    /**
+     * Closes the sheet without writing; the next watch may ask again. If the sheet was standing in
+     * for a watch write's confirmation, that write gets its toast now — dismissing a question must
+     * not erase the only sign that the tap did something.
+     */
     fun onDismissRatingSheet() {
+        val pending = pendingAcknowledgment
+        pendingAcknowledgment = null
         _uiState.update { it.copy(ratingSheetEpisode = null) }
+        if (pending != null) recordWrite(pending, watched = true)
     }
 
     /** Saves the episode sheet's whole record and closes the prompt. */
@@ -490,6 +528,8 @@ class DetailsViewModel @Inject constructor(
         isLiked: Boolean,
         review: String?,
     ) {
+        // The saved-toast answers for the watch write the sheet was standing in for.
+        pendingAcknowledgment = null
         _uiState.update { it.copy(ratingSheetEpisode = null) }
         writeEpisodeFeedback(episode, rating, isLiked, review)
     }
@@ -501,21 +541,61 @@ class DetailsViewModel @Inject constructor(
         review: String?,
     ) {
         val details = _uiState.value.details ?: return
+        val previous = _uiState.value.episodeStates[episode.seasonNumber]?.get(episode.episodeNumber)
         viewModelScope.launch {
-            // The show's title and artwork make a rated (or liked, or reviewed) episode legible
-            // outside this screen: «تقييماتي» reads them from the library row, which may not exist.
-            repository.rememberTitle(details.toSummary())
-            repository.setEpisodeFeedback(
-                showId = details.mediaId,
-                mediaType = details.mediaType,
-                seasonNumber = episode.seasonNumber,
-                episodeNumber = episode.episodeNumber,
-                episodeId = episode.episodeId,
-                title = episode.name,
-                rating = rating,
-                isLiked = isLiked,
-                review = review,
-            )
+            runCatching {
+                // The show's title and artwork make a rated (or liked, or reviewed) episode legible
+                // outside this screen: «تقييماتي» reads them from the library row, which may not exist.
+                repository.rememberTitle(details.toSummary())
+                writeFeedback(details, episode, rating, isLiked, review)
+            }.onSuccess {
+                lastFeedback = EpisodeFeedback(
+                    episode = episode,
+                    rating = rating,
+                    isLiked = isLiked,
+                    review = review,
+                    previousRating = previous?.userRating,
+                    previousLiked = previous?.isLiked == true,
+                    previousReview = previous?.review,
+                )
+                _episodeEvents.emit(EpisodeEvent.FeedbackSaved(undoable = true))
+            }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
+        }
+    }
+
+    private suspend fun writeFeedback(
+        details: MediaDetails,
+        episode: EpisodeItem,
+        rating: Double?,
+        isLiked: Boolean,
+        review: String?,
+    ) = repository.setEpisodeFeedback(
+        showId = details.mediaId,
+        mediaType = details.mediaType,
+        seasonNumber = episode.seasonNumber,
+        episodeNumber = episode.episodeNumber,
+        episodeId = episode.episodeId,
+        title = episode.name,
+        rating = rating,
+        isLiked = isLiked,
+        review = review,
+    )
+
+    /** Puts the previous rating, like and review back — the snackbar's undo action. */
+    fun onUndoEpisodeFeedback() {
+        val write = lastFeedback ?: return
+        val details = _uiState.value.details ?: return
+        lastFeedback = null
+        viewModelScope.launch {
+            runCatching {
+                writeFeedback(
+                    details = details,
+                    episode = write.episode,
+                    rating = write.previousRating,
+                    isLiked = write.previousLiked,
+                    review = write.previousReview,
+                )
+            }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
         }
     }
 
@@ -583,7 +663,7 @@ class DetailsViewModel @Inject constructor(
             val alreadyRated = _uiState.value.episodeStates[episode.seasonNumber]
                 ?.get(episode.episodeNumber)
                 ?.userRating != null
-            if (!promptForEpisodeRating(episode, alreadyRated)) {
+            if (!promptForEpisodeRating(episode, alreadyRated, marks)) {
                 recordWrite(marks, watched = true)
             }
         }
