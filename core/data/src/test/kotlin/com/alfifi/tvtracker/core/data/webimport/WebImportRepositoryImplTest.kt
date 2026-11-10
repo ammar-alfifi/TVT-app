@@ -36,6 +36,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Test
 
 /**
@@ -477,6 +479,46 @@ class WebImportRepositoryImplTest {
         )
         // The season lookup that would name the rows is tolerated when it fails.
         assertThat(detailsRepo.seasonCalls).containsExactly(1396L to 1)
+    }
+
+    @Test
+    fun `episode progress restores watched rows with their date`() = runTest {
+        val progress = """{"tv:1396":[{"s":2,"e":5,"w":true,"at":1700000000000,"st":10}]}"""
+        val payload = buildJsonObject {
+            put("personalRatingScale", "10")
+            put("episodeProgress", progress)
+        }.toString()
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        val row = episodeDao.rows.value.single()
+        assertThat(row.showId).isEqualTo(1396)
+        assertThat(row.mediaType).isEqualTo("tv")
+        assertThat(row.season).isEqualTo(2)
+        assertThat(row.episode).isEqualTo(5)
+        assertThat(row.isWatched).isTrue()
+        assertThat(row.watchedAt).isEqualTo(1_700_000_000_000L)
+        assertThat(row.seasonTotal).isEqualTo(10)
+    }
+
+    @Test
+    fun `episode progress carries the episode's own rating and review`() = runTest {
+        val progress = """{"tv:1396":[{"s":1,"e":2,"r":8.5,"ra":1700000001000,"l":true,"rv":"جيدة"}]}"""
+        val payload = buildJsonObject {
+            put("personalRatingScale", "10")
+            put("episodeProgress", progress)
+        }.toString()
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        val row = episodeDao.rows.value.single()
+        assertThat(row.isWatched).isFalse()
+        assertThat(row.userRating).isEqualTo(8.5)
+        assertThat(row.ratedAt).isEqualTo(1_700_000_001_000L)
+        assertThat(row.isLiked).isTrue()
+        assertThat(row.review).isEqualTo("جيدة")
     }
 
     @Test
@@ -1032,6 +1074,11 @@ private class ImportEpisodeDao : EpisodeDao {
 
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
         rows.value.firstOrNull { it.showId == showId && it.season == season && it.episode == episode }
+
+    override suspend fun allWithUserData(): List<EpisodeEntity> =
+        rows.value.filter {
+            it.isWatched || it.userRating != null || it.isLiked || !it.review.isNullOrBlank()
+        }
 
     override suspend fun upsertAll(shown: List<EpisodeEntity>) {
         upsertBatches += shown

@@ -35,6 +35,21 @@ interface EpisodeDao {
     @Query("SELECT * FROM episodes WHERE showId = :showId AND isWatched = 1")
     suspend fun watchedFor(showId: Long): List<EpisodeEntity>
 
+    /**
+     * Every episode carrying anything of the user's — a viewing, a score, the heart, a review.
+     *
+     * The cloud backup reads this: watched episodes are the one thing a payload cannot reconstruct
+     * from the series-level keys, so they travel as their own block.
+     */
+    @Query(
+        """
+        SELECT * FROM episodes
+        WHERE isWatched = 1 OR userRating IS NOT NULL OR isLiked = 1 OR TRIM(COALESCE(review, '')) <> ''
+        ORDER BY showId ASC, season ASC, episode ASC
+        """,
+    )
+    suspend fun allWithUserData(): List<EpisodeEntity>
+
     @Query("SELECT * FROM episodes WHERE isWatched = 1 ORDER BY watchedAt DESC")
     fun observeWatched(): Flow<List<EpisodeEntity>>
 

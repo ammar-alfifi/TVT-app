@@ -85,4 +85,32 @@ internal object WebWire {
 
     private fun workIds(raw: String): JsonArray =
         runCatching { json.parseToJsonElement(raw) as? JsonArray }.getOrNull() ?: JsonArray(emptyList())
+
+    /**
+     * The app's `episodeProgress` block: one array per title, in the order the rows were read.
+     *
+     * Only non-default fields are written, so a plain watched episode costs `{"s":2,"e":5,"w":true}`
+     * rather than a full record — a library of thousands of episodes stays a few hundred kilobytes.
+     * Both writers go through here, which is what keeps an export and a relayed payload byte-equal.
+     */
+    fun episodeProgressJson(records: List<WebEpisodeRecord>): String {
+        val byTitle = records.groupBy { record -> "${record.mediaType}:${record.showId}" }
+        return JsonObject(
+            byTitle.mapValues { (_, episodes) ->
+                JsonArray(episodes.map(::episodeJson))
+            },
+        ).toString()
+    }
+
+    private fun episodeJson(record: WebEpisodeRecord): JsonObject = buildJsonObject {
+        put("s", record.season)
+        put("e", record.episode)
+        if (record.isWatched) put("w", true)
+        record.watchedAt?.let { put("at", it) }
+        record.userRating?.let { put("r", it) }
+        record.ratedAt?.let { put("ra", it) }
+        if (record.isLiked) put("l", true)
+        record.review?.takeIf { it.isNotBlank() }?.let { put("rv", it) }
+        record.seasonTotal?.let { put("st", it) }
+    }
 }

@@ -68,6 +68,7 @@ object WebPayloadRules {
         key == KEY_INDEX_SCALE ||
         key == KEY_FAVORITE_PEOPLE ||
         key == KEY_SUBSCRIPTIONS ||
+        key == KEY_EPISODE_PROGRESS ||
         key == KEY_WATCHLIST_MOVIES ||
         key == KEY_WATCHLIST_SERIES ||
         key.startsWith(KEY_ITEMS_PREFIX) ||
@@ -81,6 +82,17 @@ object WebPayloadRules {
     const val KEY_INDEX_SCALE: String = "personalRatingScale"
     const val KEY_FAVORITE_PEOPLE: String = "favorite_people"
     const val KEY_SUBSCRIPTIONS: String = "notification_subscriptions"
+
+    /**
+     * Per-episode state of the app — the one block the web has no equivalent for.
+     *
+     * The web only ever tracked a series as a whole (`watched_tv_<id>`), so episode progress lived
+     * nowhere in a cloud payload and a restore on another device came back with every show
+     * untouched at episode level. The key is app-owned: the web stores it verbatim like any other
+     * unknown key, and this app is the only reader, so both sides keep working.
+     */
+    const val KEY_EPISODE_PROGRESS: String = "episodeProgress"
+
     const val KEY_WATCHLIST_MOVIES: String = "mlate"
     const val KEY_WATCHLIST_SERIES: String = "tvlate"
     const val KEY_PROFILE: String = "_profile"

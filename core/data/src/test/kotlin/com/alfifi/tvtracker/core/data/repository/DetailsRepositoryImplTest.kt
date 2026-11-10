@@ -619,6 +619,8 @@ private class FakeEpisodeDao : EpisodeDao {
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
         rows[key(showId, season, episode)]
 
+    override suspend fun allWithUserData(): List<EpisodeEntity> = error("not used by the details repository")
+
     override suspend fun upsertAll(shown: List<EpisodeEntity>) {
         shown.forEach { rows[key(it.showId, it.season, it.episode)] = it }
     }

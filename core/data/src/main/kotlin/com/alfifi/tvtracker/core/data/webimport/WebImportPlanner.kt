@@ -84,7 +84,7 @@ internal data class PlannedSubscription(
     val createdAt: Long?,
 )
 
-/** One `episodes` row the web's per-episode personal state implies. */
+/** One `episodes` row the payload implies — from a web rating record or the app's own progress block. */
 internal data class PlannedEpisode(
     val showId: Long,
     val season: Int,
@@ -93,6 +93,12 @@ internal data class PlannedEpisode(
     val watchedAt: Long?,
     val isLiked: Boolean = false,
     val review: String? = null,
+    /** True when the payload actually says the episode was viewed, not merely rated. */
+    val isWatched: Boolean = false,
+    /** When the score was set; the app dates an episode by it, the web has no such field. */
+    val ratedAt: Long? = null,
+    /** Episode count of the season when it was last touched. */
+    val seasonTotal: Int? = null,
 )
 
 /** One regular-series episode implied by a completed series (`watched_tv_<id>`). */
@@ -214,39 +220,24 @@ internal object WebImportPlanner {
     }
 
     /**
-     * The web has no per-episode watched key: an episode is tracked through the list's
-     * `personalRating_<list>_tv:<show>:s<season>:e<episode>` record. A record exists only after the
-     * user rated/liked/reviewed that episode, which is **not** the same as marking it watched — the
-     * details page's watched toggle only exists at series level (`watched_tv_<id>`). These rows carry
-     * the rating; the import must not turn them into watched-episode counts. One row per episode;
-     * the list-scoped record wins over the global fallback.
+     * Every episode the payload carries a decision for.
+     *
+     * Two sources, merged: the web's per-episode `personalRating_*` records (a rating/like/review,
+     * which is **not** a viewing — the web only ever had a series-level watched toggle) and the
+     * app's own `episodeProgress` block, which is the only place a watched flag and its date exist.
+     * A record from the app block wins where both speak, and its watched flag is what marks the row
+     * watched; a web rating alone still leaves the row unwatched.
      */
     private fun episodesOf(backup: WebBackup): List<PlannedEpisode> {
         val episodes = LinkedHashMap<Triple<Long, Int, Int>, PlannedEpisode>()
-        fun add(key: String, personal: WebPersonalRecord?) {
-            val record = personal?.takeIf { entry ->
-                listOf(
-                    entry.rating != null,
-                    entry.liked,
-                    entry.review != null,
-                    entry.reviewed,
-                    entry.watchedDate != null,
-                ).any { it }
-            } ?: return
-            val ref = parseListItemKey(key) as? ListItemRef.Episode ?: return
-            val id = Triple(ref.showId, ref.seasonNumber, ref.episodeNumber)
-            episodes[id] = PlannedEpisode(
-                showId = ref.showId,
-                season = ref.seasonNumber,
-                episode = ref.episodeNumber,
-                userRating = RatingScale.fromWeb(record.rating, backup.ratingScale),
-                isLiked = record.liked,
-                review = record.review?.take(MAX_REVIEW_LENGTH),
-                watchedAt = record.watchedDate,
-            )
+        backup.globalPersonal.forEach { (key, personal) -> addWebRecord(episodes, backup, key, personal) }
+        backup.listPersonal.forEach { (scoped, personal) ->
+            addWebRecord(episodes, backup, scoped.substringAfter('|'), personal)
         }
-        backup.globalPersonal.forEach { (key, personal) -> add(key, personal) }
-        backup.listPersonal.forEach { (scoped, personal) -> add(scoped.substringAfter('|'), personal) }
+        backup.episodes.forEach { record ->
+            val key = Triple(record.showId, record.season, record.episode)
+            episodes[key] = record.mergedWith(episodes[key])
+        }
         return episodes.values.toList()
     }
 
@@ -412,3 +403,44 @@ internal object WebImportPlanner {
     private fun List<PlannedItem>.withPositions(): List<PlannedItem> =
         mapIndexed { index, item -> item.copy(position = index) }
 }
+
+/** One `personalRating_*` record, kept only when it carries a decision and names an episode. */
+private fun addWebRecord(
+    target: MutableMap<Triple<Long, Int, Int>, PlannedEpisode>,
+    backup: WebBackup,
+    key: String,
+    personal: WebPersonalRecord?,
+) {
+    val record = personal?.takeIf { it.hasDecision } ?: return
+    val ref = parseListItemKey(key) as? ListItemRef.Episode ?: return
+    target[Triple(ref.showId, ref.seasonNumber, ref.episodeNumber)] = PlannedEpisode(
+        showId = ref.showId,
+        season = ref.seasonNumber,
+        episode = ref.episodeNumber,
+        userRating = RatingScale.fromWeb(record.rating, backup.ratingScale),
+        isLiked = record.liked,
+        review = record.review?.take(EPISODE_REVIEW_LIMIT),
+        watchedAt = record.watchedDate,
+        isWatched = record.watchedDate != null,
+    )
+}
+
+/** The app's own record wins where both stores describe the same episode. */
+private fun WebEpisodeRecord.mergedWith(previous: PlannedEpisode?): PlannedEpisode = PlannedEpisode(
+    showId = showId,
+    season = season,
+    episode = episode,
+    userRating = userRating ?: previous?.userRating,
+    isLiked = isLiked || previous?.isLiked == true,
+    review = review?.take(EPISODE_REVIEW_LIMIT) ?: previous?.review,
+    watchedAt = watchedAt ?: previous?.watchedAt,
+    isWatched = isWatched || watchedAt != null || previous?.isWatched == true,
+    ratedAt = ratedAt ?: previous?.ratedAt,
+    seasonTotal = seasonTotal ?: previous?.seasonTotal,
+)
+
+private val WebPersonalRecord.hasDecision: Boolean
+    get() = rating != null || liked || review != null || reviewed || watchedDate != null
+
+/** Same 500-character budget an episode review has everywhere else in the app. */
+private const val EPISODE_REVIEW_LIMIT = 500

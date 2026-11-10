@@ -1,12 +1,14 @@
 package com.alfifi.tvtracker.core.data.webimport
 
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
+import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
@@ -33,6 +35,7 @@ class WebExportRepositoryImpl @Inject constructor(
     private val customListDao: CustomListDao,
     private val listFolderDao: ListFolderDao,
     private val userMediaDao: UserMediaDao,
+    private val episodeDao: EpisodeDao,
     private val favoritePersonDao: FavoritePersonDao,
     private val notificationSubscriptionDao: NotificationSubscriptionDao,
     private val customPosters: CustomPosterRepository,
@@ -43,16 +46,18 @@ class WebExportRepositoryImpl @Inject constructor(
         // Metadata-only rows exist for shows whose episodes were logged; they carry no decision
         // and must not turn an otherwise empty backup into a non-empty one.
         val titles = userMediaDao.observeAllRows().first().filter { it.hasPersonalData() }
+        val episodes = episodeDao.allWithUserData()
         val people = favoritePersonDao.all()
         val subscriptions = notificationSubscriptionDao.all()
         val titlePosters = customPosters.cloudSources()
-        val hasLibrary = listOf(summaries, titles, people, subscriptions).any { it.isNotEmpty() }
+        val hasLibrary = listOf(summaries, titles, people, subscriptions, episodes).any { it.isNotEmpty() }
         if (!hasLibrary && titlePosters.isEmpty()) return null
         return write(
             folders = listFolderDao.all(),
             lists = summaries,
             items = summaries.flatMap { summary -> itemsOf(summary.id) },
             titles = titles.map { it.toRow() },
+            episodes = episodes.map { it.toRow() },
             favoritePeople = people.map { it.toRow() },
             subscriptions = subscriptions.map { it.toRow() },
             titlePosters = titlePosters,
@@ -82,6 +87,7 @@ class WebExportRepositoryImpl @Inject constructor(
         lists: List<CustomListSummary>,
         items: List<WebItemRow>,
         titles: List<WebTitleRow> = emptyList(),
+        episodes: List<WebEpisodeRecord> = emptyList(),
         favoritePeople: List<WebFavoritePersonRow> = emptyList(),
         subscriptions: List<WebSubscriptionRow> = emptyList(),
         titlePosters: Map<String, String> = emptyMap(),
@@ -91,6 +97,7 @@ class WebExportRepositoryImpl @Inject constructor(
         lists = lists.map { it.toRow() },
         items = items,
         titles = titles,
+        episodes = episodes,
         favoritePeople = favoritePeople,
         subscriptions = subscriptions,
         titlePosters = titlePosters,
@@ -140,6 +147,20 @@ class WebExportRepositoryImpl @Inject constructor(
         isWatched = isWatched,
         watchedAt = watchedAt,
         isInWatchlist = isInWatchlist,
+    )
+
+    private fun EpisodeEntity.toRow() = WebEpisodeRecord(
+        showId = showId,
+        mediaType = mediaType,
+        season = season,
+        episode = episode,
+        isWatched = isWatched,
+        watchedAt = watchedAt,
+        userRating = userRating,
+        ratedAt = ratedAt,
+        isLiked = isLiked,
+        review = review,
+        seasonTotal = seasonTotal,
     )
 
     private fun FavoritePersonEntity.toRow() = WebFavoritePersonRow(

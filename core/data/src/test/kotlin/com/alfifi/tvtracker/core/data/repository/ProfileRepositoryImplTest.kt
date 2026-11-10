@@ -457,6 +457,7 @@ private class ProfileEpisodeDao : EpisodeDao {
     override fun observeRatedCount(mediaType: String?): Flow<Int> = ratedEpisodes
     override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = unused()
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? = unused()
+    override suspend fun allWithUserData(): List<EpisodeEntity> = unused()
     override suspend fun upsertAll(shown: List<EpisodeEntity>) = unused()
     override suspend fun countWatched(showId: Long): Int = unused()
 

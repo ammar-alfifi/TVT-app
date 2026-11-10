@@ -103,6 +103,28 @@ internal data class WebSubscription(
     val subscribedAt: String?,
 )
 
+/**
+ * One episode the app tracks: its watched state, its own rating/like/review, and the season size it
+ * was seen against.
+ *
+ * The web has no block for this — a series is watched or not, never at episode level — so
+ * [WebPayloadRules.KEY_EPISODE_PROGRESS] is the app's own key inside the same payload. That keeps
+ * one cloud document, and the web stores the unknown key verbatim like any other it does not model.
+ */
+internal data class WebEpisodeRecord(
+    val showId: Long,
+    val mediaType: String,
+    val season: Int,
+    val episode: Int,
+    val isWatched: Boolean = false,
+    val watchedAt: Long? = null,
+    val userRating: Double? = null,
+    val ratedAt: Long? = null,
+    val isLiked: Boolean = false,
+    val review: String? = null,
+    val seasonTotal: Int? = null,
+)
+
 /** Everything one payload carries, before any of it is written. */
 internal data class WebBackup(
     val lists: List<WebListRecord>,
@@ -122,6 +144,8 @@ internal data class WebBackup(
     val watchlistMovieIds: Set<Long> = emptySet(),
     /** `tvlate` — series ids the web keeps in «المشاهدة لاحقاً». */
     val watchlistSeriesIds: Set<Long> = emptySet(),
+    /** Per-episode progress, from the app-owned [WebPayloadRules.KEY_EPISODE_PROGRESS] block. */
+    val episodes: List<WebEpisodeRecord> = emptyList(),
     /**
      * Every payload key the codec does not model — settings, badges, notification history,
      * `_profile`, and keys a future web version adds — kept as the exact JSON element that arrived.
@@ -310,6 +334,7 @@ internal object WebBackupReader {
             ratingScale = values[KEY_RATING_SCALE]?.toIntOrNull() ?: 5,
             watchlistMovieIds = parseIdList(values[KEY_WATCHLIST_MOVIES]),
             watchlistSeriesIds = parseIdList(values[KEY_WATCHLIST_SERIES]),
+            episodes = parseEpisodes(values[WebPayloadRules.KEY_EPISODE_PROGRESS], warnings),
             raw = root.filterKeys { key -> !WebPayloadRules.isModelled(key) },
             warnings = warnings,
         )
@@ -397,6 +422,57 @@ internal object WebBackupReader {
         }
         return array.mapNotNull { it.stringValue()?.takeIf { key -> key.isNotBlank() } }
     }
+
+    /**
+     * The app-owned `episodeProgress` block: `{ "tv:1396": [ {s,e,w,at,r,ra,l,rv,st} ] }`.
+     *
+     * Reading is deliberately forgiving — one broken entry must not cost the whole history, so an
+     * unreadable block is reported and skipped, and an entry without a season/episode pair (the two
+     * keys that identify the row) is dropped.
+     */
+    private fun parseEpisodes(raw: String?, warnings: MutableList<String>): List<WebEpisodeRecord> {
+        val text = raw?.takeIf { it.isNotBlank() }
+        val root = text?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        if (root == null) {
+            if (text != null) warnings += "تعذّرت قراءة سجل الحلقات."
+            return emptyList()
+        }
+        return root.flatMap { (key, element) -> parseEpisodeSeries(key, element) }
+    }
+
+    /** One `"tv:1396": [...]` entry of the block. */
+    private fun parseEpisodeSeries(key: String, element: JsonElement): List<WebEpisodeRecord> {
+        val separator = key.indexOf(':')
+        val showId = if (separator > 0) key.substring(separator + 1).toLongOrNull() else null
+        val entries = element as? JsonArray
+        if (separator <= 0 || showId == null || entries == null) return emptyList()
+        val mediaType = key.substring(0, separator)
+        return entries.mapNotNull { entry -> parseEpisode(showId, mediaType, entry) }
+    }
+
+    /** One episode of the block; null when it lacks the season/episode pair that identifies it. */
+    private fun parseEpisode(showId: Long, mediaType: String, entry: JsonElement): WebEpisodeRecord? =
+        (entry as? JsonObject)?.let { obj ->
+            val season = obj["s"]?.jsonPrimitive?.intOrNull
+            val episode = obj["e"]?.jsonPrimitive?.intOrNull
+            if (season == null || episode == null) {
+                null
+            } else {
+                WebEpisodeRecord(
+                    showId = showId,
+                    mediaType = mediaType,
+                    season = season,
+                    episode = episode,
+                    isWatched = obj["w"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    watchedAt = obj["at"]?.jsonPrimitive?.longOrNull,
+                    userRating = obj["r"]?.jsonPrimitive?.doubleOrNull,
+                    ratedAt = obj["ra"]?.jsonPrimitive?.longOrNull,
+                    isLiked = obj["l"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    review = obj["rv"]?.stringValue()?.takeIf { it.isNotBlank() },
+                    seasonTotal = obj["st"]?.jsonPrimitive?.intOrNull,
+                )
+            }
+        }
 
     /** Splits `personalRating_*` keys into the list-scoped map and the global fallback map. */
     private fun parsePersonalKeys(

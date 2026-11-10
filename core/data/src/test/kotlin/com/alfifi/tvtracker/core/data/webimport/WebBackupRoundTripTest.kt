@@ -125,4 +125,71 @@ class WebBackupRoundTripTest {
         assertThat(backup.images).isEmpty()
         assertThat(backup.ratingScale).isEqualTo(10)
     }
+
+    @Test
+    fun `episode progress survives an export and reaches the plan`() {
+        val payload = WebBackupWriter.write(
+            folders = emptyList(),
+            lists = emptyList(),
+            items = emptyList(),
+            episodes = listOf(
+                WebEpisodeRecord(
+                    showId = 1396,
+                    mediaType = "tv",
+                    season = 2,
+                    episode = 5,
+                    isWatched = true,
+                    watchedAt = 1_700_000_000_000L,
+                    userRating = 9.0,
+                    ratedAt = 1_700_000_100_000L,
+                    isLiked = true,
+                    review = "ممتازة",
+                    seasonTotal = 10,
+                ),
+            ),
+        )
+
+        val plan = WebImportPlanner.plan(WebBackupReader.read(payload)!!)
+
+        val episode = plan.episodes.single()
+        assertThat(episode.showId).isEqualTo(1396)
+        assertThat(episode.season).isEqualTo(2)
+        assertThat(episode.episode).isEqualTo(5)
+        assertThat(episode.isWatched).isTrue()
+        assertThat(episode.watchedAt).isEqualTo(1_700_000_000_000L)
+        assertThat(episode.userRating).isEqualTo(9.0)
+        assertThat(episode.ratedAt).isEqualTo(1_700_000_100_000L)
+        assertThat(episode.isLiked).isTrue()
+        assertThat(episode.review).isEqualTo("ممتازة")
+        assertThat(episode.seasonTotal).isEqualTo(10)
+    }
+
+    @Test
+    fun `relaying an app backup keeps the episode block intact`() {
+        val payload = WebBackupWriter.write(
+            folders = emptyList(),
+            lists = emptyList(),
+            items = emptyList(),
+            episodes = listOf(
+                WebEpisodeRecord(
+                    showId = 1396,
+                    mediaType = "tv",
+                    season = 1,
+                    episode = 3,
+                    isWatched = true,
+                    watchedAt = 1_700_000_000_000L,
+                    seasonTotal = 8,
+                ),
+            ),
+        )
+
+        // The cloud document is read, re-encoded and written again; the watched flag must survive.
+        val relayed = WebBackupEncoder.encode(WebBackupReader.read(payload)!!)
+        val plan = WebImportPlanner.plan(WebBackupReader.read(relayed)!!)
+
+        val episode = plan.episodes.single()
+        assertThat(episode.isWatched).isTrue()
+        assertThat(episode.watchedAt).isEqualTo(1_700_000_000_000L)
+        assertThat(episode.seasonTotal).isEqualTo(8)
+    }
 }

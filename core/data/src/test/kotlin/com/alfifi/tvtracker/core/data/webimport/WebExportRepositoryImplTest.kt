@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.data.webimport
 
 import com.alfifi.tvtracker.core.data.mapper.ListFieldsCodec
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
@@ -9,6 +10,7 @@ import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
+import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
@@ -277,6 +279,41 @@ class WebExportRepositoryImplTest {
         assertThat(fixture.listDao.itemsOfCalls).containsExactly(1L)
         assertThat(fixture.folderDao.getCalls).containsExactly(2L)
     }
+
+    @Test
+    fun `watched episodes travel in the app-owned progress block`() = runTest {
+        val watched = EpisodeEntity(
+            episodeId = 7L,
+            showId = 1396,
+            mediaType = "tv",
+            season = 2,
+            episode = 5,
+            title = "الحلقة",
+            isWatched = true,
+            watchedAt = 1_700_000_000_000L,
+            userRating = 9.0,
+            ratedAt = 1_700_000_100_000L,
+            isLiked = true,
+            review = "ممتازة",
+            seasonTotal = 10,
+        )
+
+        // A library of watched episodes alone is a library: the backup must not come back empty.
+        val payload = fixture(episodes = listOf(watched)).repository.exportBackup()
+            ?: error("a library with episode progress exported nothing")
+
+        val progress = Json.parseToJsonElement(payloadMap(payload).getValue("episodeProgress")).jsonObject
+        val episode = progress.getValue("tv:1396").jsonArray.single().jsonObject
+        assertThat(episode.getValue("s").jsonPrimitive.int).isEqualTo(2)
+        assertThat(episode.getValue("e").jsonPrimitive.int).isEqualTo(5)
+        assertThat(episode.getValue("w").jsonPrimitive.boolean).isTrue()
+        assertThat(episode.getValue("at").jsonPrimitive.long).isEqualTo(1_700_000_000_000L)
+        assertThat(episode.getValue("r").jsonPrimitive.double).isEqualTo(9.0)
+        assertThat(episode.getValue("ra").jsonPrimitive.long).isEqualTo(1_700_000_100_000L)
+        assertThat(episode.getValue("l").jsonPrimitive.boolean).isTrue()
+        assertThat(episode.getValue("rv").jsonPrimitive.content).isEqualTo("ممتازة")
+        assertThat(episode.getValue("st").jsonPrimitive.int).isEqualTo(10)
+    }
 }
 
 // ---- Fixed instants, so the date assertions are reproducible on any machine ----
@@ -307,6 +344,7 @@ private fun fixture(
     items: Map<Long, List<CustomListItemEntity>> = emptyMap(),
     folders: List<ListFolderEntity> = emptyList(),
     titles: List<UserMediaEntity> = emptyList(),
+    episodes: List<EpisodeEntity> = emptyList(),
     people: List<FavoritePersonEntity> = emptyList(),
     subscriptions: List<NotificationSubscriptionEntity> = emptyList(),
     posters: Map<String, String> = emptyMap(),
@@ -318,6 +356,7 @@ private fun fixture(
             customListDao = listDao,
             listFolderDao = folderDao,
             userMediaDao = ExportUserMediaDao(titles),
+            episodeDao = ExportEpisodeDao(episodes),
             favoritePersonDao = ExportPersonDao(people),
             notificationSubscriptionDao = ExportSubscriptionDao(subscriptions),
             customPosters = ExportPosters(posters),
@@ -747,6 +786,38 @@ private class ExportPosters(
 
     override suspend fun setPoster(mediaType: String, mediaId: Long, url: String): String? = unused()
     override suspend fun clearPoster(mediaType: String, mediaId: Long): String? = unused()
+}
+
+/** Read-only episode fixture: the export only ever asks for the rows that carry user data. */
+private class ExportEpisodeDao(private val rows: List<EpisodeEntity>) : EpisodeDao {
+
+    override suspend fun allWithUserData(): List<EpisodeEntity> = rows
+
+    override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = unused()
+
+    override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> = unused()
+
+    override suspend fun watchedFor(showId: Long): List<EpisodeEntity> = unused()
+
+    override fun observeWatched(): Flow<List<EpisodeEntity>> = unused()
+
+    override fun observeRated(): Flow<List<EpisodeEntity>> = unused()
+
+    override fun observeRatedCount(mediaType: String?): Flow<Int> = unused()
+
+    override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? = unused()
+
+    override suspend fun upsertAll(shown: List<EpisodeEntity>) = unused()
+
+    override suspend fun countWatched(showId: Long): Int = unused()
+
+    override fun observeWatchedCount(mediaType: String?): Flow<Int> = unused()
+
+    override fun observeWatchedShowsCount(): Flow<Int> = unused()
+
+    override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = unused()
+
+    override suspend fun countWatchedSince(since: Long): Int = unused()
 }
 
 private fun unused(): Nothing = error("not used by WebExportRepositoryImplTest")

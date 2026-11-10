@@ -113,6 +113,8 @@ internal object WebBackupWriter {
         raw: Map<String, JsonElement> = emptyMap(),
         /** `movie_<id>` / `tv_<id>` → web-ready artwork, including empty clear tombstones. */
         titlePosters: Map<String, String> = emptyMap(),
+        /** Per-episode progress; the app-owned key the web has no equivalent for. */
+        episodes: List<WebEpisodeRecord> = emptyList(),
         /** A full backup owns both watchlist arrays; a single-list web copy must not clear them. */
         includeWatchlist: Boolean = true,
     ): String {
@@ -142,6 +144,9 @@ internal object WebBackupWriter {
             }
             if (subscriptions.isNotEmpty()) {
                 put(WebPayloadRules.KEY_SUBSCRIPTIONS, subscriptionsJson(subscriptions).toString())
+            }
+            if (episodes.isNotEmpty()) {
+                put(WebPayloadRules.KEY_EPISODE_PROGRESS, WebWire.episodeProgressJson(episodes))
             }
         }
 

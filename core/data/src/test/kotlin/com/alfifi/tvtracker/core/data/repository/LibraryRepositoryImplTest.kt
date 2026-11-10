@@ -862,6 +862,8 @@ private class StubEpisodeDao : EpisodeDao {
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
         rows.value.firstOrNull { it.showId == showId && it.season == season && it.episode == episode }
 
+    override suspend fun allWithUserData(): List<EpisodeEntity> = error("not used by the library repository")
+
     override suspend fun upsertAll(shown: List<EpisodeEntity>) {
         shown.forEach { entity ->
             rows.value = rows.value.filterNot {

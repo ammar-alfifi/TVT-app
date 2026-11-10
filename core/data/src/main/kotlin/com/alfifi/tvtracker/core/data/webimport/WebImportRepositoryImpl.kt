@@ -181,16 +181,12 @@ class WebImportRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Materializes the web's per-episode personal state as `episodes` rows **without** marking them
-     * watched.
+     * Materializes every episode the payload carries as an `episodes` row.
      *
-     * The web never stored a watched-episode flag; its only episode-level evidence is the
-     * `personalRating_*` record written when the user rated, liked or reviewed an episode in a list.
-     * That is a rating decision, not a viewing decision, so treating it as watched (as the first
-     * version of this import did) inflated the profile's episode count. A row is watched only when
-     * the web record actually carried a `watchedDate` or the app already had it watched; otherwise
-     * the rating is kept and `isWatched` stays false. An existing row (perhaps already opened from
-     * the details screen) keeps its real TMDB id, title and season size.
+     * A row is watched when the payload says so — the `episodeProgress` block is explicit about it,
+     * and a web rating record counts only when it carried a `watchedDate`. An existing row (perhaps
+     * already opened from the details screen) keeps its real TMDB id, title and season size, and no
+     * stored flag is ever cleared by an import that does not mention it.
      */
     private suspend fun importEpisodes(episodes: List<PlannedEpisode>) {
         episodes.forEach { planned ->
@@ -201,16 +197,17 @@ class WebImportRepositoryImpl @Inject constructor(
                         episodeId = existing?.episodeId
                             ?: syntheticEpisodeId(planned.showId, planned.season, planned.episode),
                         showId = planned.showId,
-                        mediaType = "tv",
+                        mediaType = existing?.mediaType ?: "tv",
                         season = planned.season,
                         episode = planned.episode,
                         title = existing?.title,
-                        isWatched = planned.watchedAt != null || existing?.isWatched == true,
+                        isWatched = planned.isWatched || existing?.isWatched == true,
                         watchedAt = planned.watchedAt ?: existing?.watchedAt,
                         userRating = planned.userRating ?: existing?.userRating,
+                        ratedAt = planned.ratedAt ?: existing?.ratedAt,
                         isLiked = planned.isLiked || existing?.isLiked == true,
                         review = planned.review ?: existing?.review,
-                        seasonTotal = existing?.seasonTotal,
+                        seasonTotal = planned.seasonTotal ?: existing?.seasonTotal,
                     ),
                 ),
             )

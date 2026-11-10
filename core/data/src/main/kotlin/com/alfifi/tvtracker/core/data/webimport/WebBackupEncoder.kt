@@ -59,6 +59,9 @@ internal object WebBackupEncoder {
         if (backup.subscriptions.isNotEmpty()) {
             generated[WebPayloadRules.KEY_SUBSCRIPTIONS] = subscriptionsJson(backup)
         }
+        if (backup.episodes.isNotEmpty()) {
+            generated[WebPayloadRules.KEY_EPISODE_PROGRESS] = WebWire.episodeProgressJson(backup.episodes)
+        }
 
         return buildJsonObject {
             backup.raw.filterKeys { key -> !WebPayloadRules.isModelled(key) }
