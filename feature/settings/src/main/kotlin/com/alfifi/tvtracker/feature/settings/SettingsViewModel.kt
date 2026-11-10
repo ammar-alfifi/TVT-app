@@ -199,6 +199,6 @@ class SettingsViewModel @Inject constructor(
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
-        const val CLIP_LABEL = "TVTracker backup"
+        const val CLIP_LABEL = "Mawsim backup"
     }
 }

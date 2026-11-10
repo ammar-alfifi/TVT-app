@@ -63,7 +63,7 @@ internal suspend fun storeRemoteImage(context: Context, url: String): StoredImag
             val connection = URL(url).openConnection().apply {
                 connectTimeout = REMOTE_TIMEOUT_MILLIS
                 readTimeout = REMOTE_TIMEOUT_MILLIS
-                setRequestProperty("User-Agent", "TVTracker/1.0")
+                setRequestProperty("User-Agent", "Mawsim/1.0")
             }
             val directory = File(context.filesDir, IMAGE_DIRECTORY).apply { if (!exists()) mkdirs() }
             val extension = remoteExtension(connection.contentType, url)
