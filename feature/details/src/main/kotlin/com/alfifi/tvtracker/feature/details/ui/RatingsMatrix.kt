@@ -120,6 +120,8 @@ private fun SeasonColumn(
                     onClick = { onEpisodeClick(season.seasonNumber, episode) },
                     scoreStyle = MaterialTheme.typography.titleMedium,
                     buckets = buckets,
+                    width = CELL_WIDTH,
+                    height = CELL_HEIGHT,
                     myRating = myRatings[episode],
                 )
             } else {
@@ -146,9 +148,10 @@ private fun EpisodeLabel(episode: Int, modifier: Modifier = Modifier) {
     }
 }
 
-// 48dp cells: a mis-tap here lands on another season's episode, not just the neighbour.
-private val CELL_WIDTH = 48.dp
-private val CELL_HEIGHT = 48.dp
+// Cells, the episode labels and the empty cells of shorter seasons all take these two values, so a
+// label always sits level with its row: one row is exactly CELL_HEIGHT + CELL_SPACING tall.
+private val CELL_WIDTH = 46.dp
+private val CELL_HEIGHT = 38.dp
 private val CELL_SPACING = 6.dp
 private val LABEL_WIDTH = 28.dp
 private val HEADER_HEIGHT = 24.dp
