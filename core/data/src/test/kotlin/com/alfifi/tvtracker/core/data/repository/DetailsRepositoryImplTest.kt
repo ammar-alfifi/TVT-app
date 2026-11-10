@@ -358,10 +358,10 @@ private class StubTmdbApi : TmdbApi {
         airYear: Int?,
         releaseDateGte: String?,
         firstAirDateGte: String?,
-    voteCountGte: Int?,
+        voteCountGte: Int?,
     ): TmdbPagedResponse = TmdbPagedResponse()
 
-        override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
+    override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
     override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
@@ -373,7 +373,7 @@ private class StubTmdbApi : TmdbApi {
     override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
-override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
+    override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
     override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
@@ -403,7 +403,10 @@ override suspend fun trendingMovies(language: String, page: Int): TmdbPagedRespo
 
     override suspend fun externalIds(kind: String, id: Long): TmdbExternalIdsDto =
         TmdbExternalIdsDto(imdbId = null)
-    override suspend fun movieImages(id: Long, languages: String): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+    override suspend fun movieImages(
+        id: Long,
+        languages: String
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
         com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
 
     override suspend fun tvImages(id: Long, languages: String): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
@@ -426,7 +429,6 @@ override suspend fun trendingMovies(language: String, page: Int): TmdbPagedRespo
 
     override suspend fun personImages(id: Long): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
         com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
-
 }
 
 private class StubImdbRatingApi : ImdbRatingApi {

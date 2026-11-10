@@ -8,12 +8,12 @@ import com.alfifi.tvtracker.core.domain.model.WebImportReport
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /** What the import dialog is showing right now. */
 data class ImportWebListUiState(

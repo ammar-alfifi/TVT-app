@@ -27,7 +27,11 @@ import com.alfifi.tvtracker.feature.library.R
  * The scale is 4/8/12/16/24 — the same steps as the Material 3 spacing conventions — so a sheet, a
  * card and a grid row never drift apart. Radii come from [MaterialTheme.shapes] instead of local
  * numbers, and every tappable target uses [MinTouchTarget].
+ *
+ * The file carries the feature name rather than the object's: it is the library screen's whole
+ * shared UI vocabulary, and only one of its declarations is a type.
  */
+@Suppress("MatchingDeclarationName")
 internal object LibrarySpacing {
     val Screen = 16.dp
     val Section = 12.dp

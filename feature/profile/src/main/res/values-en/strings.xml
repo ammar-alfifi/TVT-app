@@ -95,7 +95,6 @@
         <item quantity="one">point</item>
         <item quantity="other">points</item>
     </plurals>
-    <string name="badges_unlocked_of">%1$d of %2$d badges unlocked</string>
     <string name="badges_unlocked_label">badges unlocked</string>
     <string name="badges_category_all">All</string>
     <string name="badges_category_watching">Watching</string>

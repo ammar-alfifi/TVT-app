@@ -55,7 +55,7 @@ object DatabaseModule {
         context,
         TvDatabase::class.java,
         DB_NAME,
-    // No destructive fallback: a missing migration must fail loudly instead of wiping user lists.
+        // No destructive fallback: a missing migration must fail loudly instead of wiping user lists.
     ).addMigrations(
         MIGRATION_10_11,
         MIGRATION_11_12,

@@ -190,12 +190,14 @@ data class CustomList(
 enum class ListField(val raw: String, val webFlag: Boolean) {
     /** App-only: show the item's image column. */
     IMAGE("image", false),
+
     /**
      * App-only: show the descriptive line under the title. Only a person still has one (the
      * department TMDB reports); a title's year, season and episode numbers are chips, because that
      * is where the web puts them.
      */
     SUBTITLE("subtitle", false),
+
     /** App-only: show «في: <العمل>» for seasons, episodes and characters. */
     WORK_TITLE("workTitle", false),
     TITLE("title", true),
@@ -203,9 +205,11 @@ enum class ListField(val raw: String, val webFlag: Boolean) {
     CHARACTER_WORK_NAME("characterWorkName", true),
     ACTOR_NAME("actorName", true),
     SUMMARY("summary", true),
+
     /** The public rating (IMDb/TMDB). */
     RATING("rating", true),
     DURATION("duration", true),
+
     /** The user's own rating — the app's `RatingChip`. */
     PERSONAL_RATING("personalRating", true),
     DATE("date", true),

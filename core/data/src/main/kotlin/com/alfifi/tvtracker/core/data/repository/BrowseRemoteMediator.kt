@@ -13,10 +13,10 @@ import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
-import com.alfifi.tvtracker.core.domain.model.RankBy
-import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.RankBy
+import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.domain.model.rankBy

@@ -1,9 +1,8 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import androidx.sqlite.db.SupportSQLiteQuery
-import com.alfifi.tvtracker.core.database.dao.CustomListExclusionDao
-import com.alfifi.tvtracker.core.database.entity.CustomListExclusionEntity
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.CustomListExclusionDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
@@ -12,34 +11,35 @@ import com.alfifi.tvtracker.core.database.dao.SmartListPreviewRow
 import com.alfifi.tvtracker.core.database.dao.SmartListQueryParams
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
+import com.alfifi.tvtracker.core.database.entity.CustomListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
-import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.SmartListStatus
-import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class LibraryRepositoryImplTest {

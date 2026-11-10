@@ -11,11 +11,8 @@
     <!-- Stats -->
     <string name="details_rating_votes">الأصوات: %1$s</string>
     <string name="details_seasons_count">المواسم: %1$s</string>
-    <string name="details_episodes_count">الحلقات: %1$s</string>
     <string name="details_watched_progress">المشاهدات %1$s من %2$s</string>
     <string name="details_status">الحالة</string>
-    <string name="details_release">الإصدار</string>
-
     <!-- Actions -->
     <string name="details_watchlist_add">قائمة المشاهدة</string>
     <string name="details_watchlist_remove">قائمة المشاهدة</string>
@@ -62,8 +59,6 @@
     <!-- Sections -->
     <string name="details_overview">القصة</string>
     <string name="details_cast">طاقم التمثيل</string>
-    <string name="details_videos">المقاطع</string>
-    <string name="details_gallery">الصور</string>
     <string name="details_recommendations">توصيات</string>
     <string name="details_seasons">المواسم</string>
     <string name="details_providers">منصات المشاهدة</string>
@@ -73,8 +68,6 @@
     <string name="details_providers_rent">إيجار</string>
     <string name="details_providers_buy">شراء</string>
     <string name="details_season_label">الموسم %1$s</string>
-    <string name="details_ratings_view_grid">شبكة</string>
-    <string name="details_ratings_view_list">قائمة</string>
     <string name="details_ratings_matrix_cell">الموسم %1$s، الحلقة %2$s، التقييم %3$s</string>
     <string name="details_ratings_matrix_cell_unrated">الموسم %1$s، الحلقة %2$s، بلا تقييم</string>
     <string name="details_ratings_unrated_short">—</string>
@@ -98,7 +91,6 @@
     <string name="details_rating_none">بدون تقييم</string>
 
     <!-- Age rating & parental guidance -->
-    <string name="details_age_rating">التصنيف العمري</string>
     <string name="details_parental_guide">دليل الآباء</string>
     <string name="details_parental_expand">عرض/إخفاء تفاصيل دليل الآباء</string>
     <string name="details_parental_guide_imdb">عرض دليل الآباء على IMDb</string>
@@ -132,7 +124,6 @@
     <string name="details_quality_over_time">الجودة عبر المواسم</string>
     <string name="details_quality_peak">الأعلى: %1$s (%2$s)</string>
     <string name="details_quality_low">الأدنى: %1$s (%2$s)</string>
-    <string name="details_season_average">الموسم %1$s · %2$s</string>
     <string name="details_open_ratings">عرض كل التقييمات</string>
 
     <!-- Details info sheet -->
@@ -148,7 +139,6 @@
     <string name="details_info_studio">الاستوديو</string>
     <string name="details_info_genres">التصنيفات</string>
     <string name="details_info_links">روابط رسمية</string>
-    <string name="details_info_other_links">روابط أخرى</string>
     <string name="details_info_homepage">الموقع الرسمي</string>
     <string name="details_info_facebook">فيسبوك</string>
     <string name="details_info_instagram">إنستغرام</string>

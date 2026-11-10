@@ -11,11 +11,8 @@
     <!-- Stats -->
     <string name="details_rating_votes">%1$s votes</string>
     <string name="details_seasons_count">%1$s seasons</string>
-    <string name="details_episodes_count">%1$s episodes</string>
     <string name="details_watched_progress">%1$s/%2$s watched</string>
     <string name="details_status">Status</string>
-    <string name="details_release">Released</string>
-
     <!-- Actions -->
     <string name="details_watchlist_add">Watchlist</string>
     <string name="details_watchlist_remove">Watchlist</string>
@@ -62,8 +59,6 @@
     <!-- Sections -->
     <string name="details_overview">Overview</string>
     <string name="details_cast">Cast</string>
-    <string name="details_videos">Videos</string>
-    <string name="details_gallery">Images</string>
     <string name="details_recommendations">Recommendations</string>
     <string name="details_seasons">Seasons</string>
     <string name="details_providers">Where to watch</string>
@@ -73,8 +68,6 @@
     <string name="details_providers_rent">Rent</string>
     <string name="details_providers_buy">Buy</string>
     <string name="details_season_label">Season %1$s</string>
-    <string name="details_ratings_view_grid">Grid</string>
-    <string name="details_ratings_view_list">List</string>
     <string name="details_ratings_matrix_cell">Season %1$s, episode %2$s, rated %3$s</string>
     <string name="details_ratings_matrix_cell_unrated">Season %1$s, episode %2$s, not rated</string>
     <string name="details_ratings_unrated_short">—</string>
@@ -100,7 +93,6 @@
 
     <!-- Rating & age -->
     <string name="details_rating_none">No rating</string>
-    <string name="details_age_rating">Age rating</string>
     <string name="details_parental_guide">Parents guide</string>
     <string name="details_parental_expand">Show or hide parents guide details</string>
     <string name="details_parental_guide_imdb">View the IMDb parents guide</string>
@@ -136,7 +128,6 @@
     <string name="details_quality_over_time">Quality over time</string>
     <string name="details_quality_peak">Peak %1$s (%2$s)</string>
     <string name="details_quality_low">Low %1$s (%2$s)</string>
-    <string name="details_season_average">Season %1$s · %2$s</string>
     <string name="details_open_ratings">See all ratings</string>
 
     <!-- Details info sheet -->
@@ -152,7 +143,6 @@
     <string name="details_info_studio">Studio</string>
     <string name="details_info_genres">Genres</string>
     <string name="details_info_links">Official links</string>
-    <string name="details_info_other_links">Other links</string>
     <string name="details_info_homepage">Official site</string>
     <string name="details_info_facebook">Facebook</string>
     <string name="details_info_instagram">Instagram</string>

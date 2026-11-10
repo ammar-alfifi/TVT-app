@@ -3,11 +3,6 @@
     <!-- Screen -->
     <string name="explore_title">Explore</string>
     <string name="explore_hero_kicker">Trending this week</string>
-    <string name="explore_filter_title">Explore options</string>
-    <string name="explore_kind_label">Type</string>
-    <string name="explore_movies">Movies</string>
-    <string name="explore_series">Series</string>
-
     <!-- Sections: most section titles are shared with core/ui -->
     <string name="explore_section_empty">Nothing in this section</string>
 
@@ -19,5 +14,4 @@
 
     <!-- States -->
     <string name="explore_error">Could not load Explore. Check your connection.</string>
-    <string name="explore_section_popular">Most popular</string>
 </resources>

@@ -1,17 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Navigation -->
-    <string name="content_description_back">رجوع</string>
-    <string name="content_description_theme">المظهر</string>
-
     <!-- Common UI -->
     <string name="try_again">إعادة المحاولة</string>
 
     <!-- Accessibility -->
     <string name="content_description_loading">جارٍ التحميل</string>
-    <string name="content_description_loading_image">جارٍ تحميل الصورة</string>
     <string name="content_description_error_animation">خطأ</string>
-    <string name="content_description_choose_animation">اختيار</string>
     <string name="state_error_title">تعذّر التحميل</string>
     <string name="state_error_fallback">تأكد من اتصالك ثم أعد المحاولة</string>
     <string name="state_retry">إعادة المحاولة</string>
@@ -25,7 +20,6 @@
     <string name="card_rating_desc">تقييمك %1$s من 10</string>
 
     <!-- Ratings -->
-    <string name="rating_source_imdb">تقييم IMDb</string>
     <string name="rating_label_imdb">IMDb</string>
     <!-- Content kind switch -->
     <string name="explore_airs_today">حلقة اليوم</string>

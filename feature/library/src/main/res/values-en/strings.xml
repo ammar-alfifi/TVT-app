@@ -272,7 +272,6 @@
     <string name="library_add_to_list_member">Added</string>
     <string name="library_add_to_list_close">Close</string>
 
-
     <string name="library_meta_liked_desc">In Liked</string>
 
     <!-- "Episodes & seasons": the replacement for the old per-item "Expand" action -->
@@ -413,7 +412,6 @@
     <string name="library_smart_choice_plain_desc">You add its items yourself</string>
     <string name="library_smart_choice_smart">Smart list</string>
     <string name="library_smart_choice_smart_desc">Filled automatically from the rules you set</string>
-    <string name="library_smart_badge">Smart</string>
     <string name="library_smart_new_title">New smart list</string>
     <string name="library_smart_edit_title">Edit smart list</string>
     <string name="library_smart_name_label">List name</string>

@@ -231,7 +231,7 @@ class WebImportPlanTest {
           "theme": "dark",
           "personalRatingScale": "5",
           "customTabs": ${quoted(tabsJson())},
-          "customTabItems_$LIST_ID": ${quoted(itemsJson())},
+          "customTabItems_$LIST_ID": ${quoted(itemsJson)},
           "customTabItems_$OTHER_LIST_ID": ${quoted("[]")},
           "personalRating_${LIST_ID}_movie:603": ${quoted("""{"rating":4.5,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}""")},
           "personalRating_tv:1396": ${quoted("""{"rating":2,"reviewed":false,"liked":false,"review":"","watchedDate":null}""")},
@@ -253,7 +253,7 @@ class WebImportPlanTest {
         ]
     """.trimIndent()
 
-    private fun itemsJson(): String =
+    private val itemsJson =
         """["movie:603","tv:1396","tv:1396:s2","tv:1396:s2:e5","person:123","not-a-key"]"""
 
     private fun quoted(value: String): String = "\"" + value

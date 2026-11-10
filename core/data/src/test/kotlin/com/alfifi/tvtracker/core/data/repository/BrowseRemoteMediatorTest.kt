@@ -22,13 +22,13 @@ import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.domain.repository.RankRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.api.TmdbApi
-import com.alfifi.tvtracker.core.network.model.TmdbReviewsDto
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
 import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbReviewsDto
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
@@ -425,7 +425,7 @@ private class FakeTmdbApi : TmdbApi {
         airYear: Int?,
         releaseDateGte: String?,
         firstAirDateGte: String?,
-    voteCountGte: Int?,
+        voteCountGte: Int?,
     ): TmdbPagedResponse {
         discoverRequests += DiscoverRequest(
             kind = kind,
@@ -440,7 +440,7 @@ private class FakeTmdbApi : TmdbApi {
         return respond(page)
     }
 
-        override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
+    override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
     override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
@@ -452,7 +452,7 @@ private class FakeTmdbApi : TmdbApi {
     override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
-override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse {
+    override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse {
         trendingRequests += "movie"
         return respond(page)
     }
@@ -511,7 +511,10 @@ override suspend fun trendingMovies(language: String, page: Int): TmdbPagedRespo
         kind: String,
         id: Long,
     ): TmdbTitleWatchProvidersResponse = TmdbTitleWatchProvidersResponse()
-    override suspend fun movieImages(id: Long, languages: String): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+    override suspend fun movieImages(
+        id: Long,
+        languages: String
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
         com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
 
     override suspend fun tvImages(id: Long, languages: String): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
@@ -534,7 +537,6 @@ override suspend fun trendingMovies(language: String, page: Int): TmdbPagedRespo
 
     override suspend fun personImages(id: Long): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
         com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
-
 }
 
 private data class DiscoverRequest(

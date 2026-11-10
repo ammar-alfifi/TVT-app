@@ -86,5 +86,4 @@
     <string name="settings_cache_cleared">مُسحت البيانات المؤقتة.</string>
     <string name="settings_wiped">مُسحت كل البيانات.</string>
     <string name="settings_failed">تعذّر تنفيذ العملية. أعد المحاولة.</string>
-    <string name="settings_busy">جارٍ التنفيذ…</string>
 </resources>

@@ -3,11 +3,6 @@
     <!-- Screen -->
     <string name="explore_title">استكشف</string>
     <string name="explore_hero_kicker">الأكثر رواجاً هذا الأسبوع</string>
-    <string name="explore_filter_title">خيارات الاستكشاف</string>
-    <string name="explore_kind_label">النوع</string>
-    <string name="explore_movies">أفلام</string>
-    <string name="explore_series">مسلسلات</string>
-
     <!-- Sections: most section titles are shared with core/ui -->
     <string name="explore_section_empty">لا يوجد محتوى في هذا القسم</string>
 
@@ -19,5 +14,4 @@
 
     <!-- States -->
     <string name="explore_error">تعذّر تحميل الاستكشاف. تحقّق من اتصالك.</string>
-    <string name="explore_section_popular">الأشهر</string>
 </resources>

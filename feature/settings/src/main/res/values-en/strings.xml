@@ -86,5 +86,4 @@
     <string name="settings_cache_cleared">Temporary data cleared.</string>
     <string name="settings_wiped">All data was cleared.</string>
     <string name="settings_failed">The operation failed. Try again.</string>
-    <string name="settings_busy">Working…</string>
 </resources>

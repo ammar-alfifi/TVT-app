@@ -138,7 +138,7 @@ fun AddItemsSheet(
                         onSelectAll = episodesViewModel::onSelectAll,
                         onBack = episodesViewModel::onBack,
                         onRetry = episodesViewModel::onRetry,
-                        onMessageShown = episodesViewModel::onMessageShown,
+                        onDismissMessage = episodesViewModel::onMessageShown,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (episodesState.step == EpisodePickerStep.EPISODES) {

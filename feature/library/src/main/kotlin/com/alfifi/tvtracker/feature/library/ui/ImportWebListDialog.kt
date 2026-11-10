@@ -276,40 +276,47 @@ private fun ImportSourceStep(
     onPickFile: () -> Unit,
     onCheckPaste: () -> Unit,
 ) {
-    Text(
-        text = stringResource(R.string.library_import_intro),
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    OutlinedButton(
-        onClick = onPickFile,
-        enabled = !busy,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = MinTouchTarget),
-    ) {
-        Icon(
-            imageVector = Icons.Filled.FileOpen,
-            contentDescription = stringResource(R.string.library_import_pick_file_desc),
-        )
-        Text(
-            text = stringResource(R.string.library_import_pick_file),
-            modifier = Modifier.padding(start = LibrarySpacing.Item),
-        )
-    }
-    OutlinedTextField(
-        value = paste,
-        onValueChange = onPasteChange,
+    // The sheet's column spaces its children by Item; this step keeps that rhythm inside its own
+    // container so it has one emitter at the top level.
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        minLines = 3,
-        maxLines = 5,
-        label = { Text(text = stringResource(R.string.library_import_paste_label)) },
-    )
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        Button(
-            onClick = onCheckPaste,
-            enabled = paste.isNotBlank() && !busy,
-            modifier = Modifier.heightIn(min = MinTouchTarget),
-        ) { Text(text = stringResource(R.string.library_import_check)) }
+        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+    ) {
+        Text(
+            text = stringResource(R.string.library_import_intro),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        OutlinedButton(
+            onClick = onPickFile,
+            enabled = !busy,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = MinTouchTarget),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.FileOpen,
+                contentDescription = stringResource(R.string.library_import_pick_file_desc),
+            )
+            Text(
+                text = stringResource(R.string.library_import_pick_file),
+                modifier = Modifier.padding(start = LibrarySpacing.Item),
+            )
+        }
+        OutlinedTextField(
+            value = paste,
+            onValueChange = onPasteChange,
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 3,
+            maxLines = 5,
+            label = { Text(text = stringResource(R.string.library_import_paste_label)) },
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Button(
+                onClick = onCheckPaste,
+                enabled = paste.isNotBlank() && !busy,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) { Text(text = stringResource(R.string.library_import_check)) }
+        }
     }
 }
 

@@ -175,7 +175,10 @@ interface CustomListDao {
     @Upsert
     suspend fun upsertList(entity: CustomListEntity): Long
 
-    @Query("UPDATE custom_lists SET name = :name, description = :description, coverUrl = :coverUrl, updatedAt = :updatedAt WHERE id = :id")
+    @Query(
+        "UPDATE custom_lists SET name = :name, description = :description, coverUrl = :coverUrl, " +
+            "updatedAt = :updatedAt WHERE id = :id",
+    )
     suspend fun updateListFields(id: Long, name: String, description: String?, coverUrl: String?, updatedAt: Long)
 
     @Query("UPDATE custom_lists SET name = :name, updatedAt = :updatedAt WHERE id = :id")

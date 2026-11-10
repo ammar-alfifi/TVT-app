@@ -470,7 +470,6 @@
     <string name="library_smart_choice_plain_desc">تضيف عناصرها بيدك</string>
     <string name="library_smart_choice_smart">قائمة ذكية</string>
     <string name="library_smart_choice_smart_desc">تُملأ آلياً بالشروط التي تحددها</string>
-    <string name="library_smart_badge">ذكية</string>
     <string name="library_smart_new_title">قائمة ذكية جديدة</string>
     <string name="library_smart_edit_title">تعديل القائمة الذكية</string>
     <string name="library_smart_name_label">اسم القائمة</string>

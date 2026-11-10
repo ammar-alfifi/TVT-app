@@ -441,8 +441,8 @@ private fun MenuLikeItem(item: ListItem, onLike: () -> Unit, onDismiss: () -> Un
 @Composable
 internal fun PersonalRatingLine(
     item: ListItem,
-    publicRating: Double? = null,
     modifier: Modifier = Modifier,
+    publicRating: Double? = null,
 ) {
     val rating = item.personalRating?.takeIf { it > 0.0 }
     val public = publicRating?.takeIf { it > 0.0 }

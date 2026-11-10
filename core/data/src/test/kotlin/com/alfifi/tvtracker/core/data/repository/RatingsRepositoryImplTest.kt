@@ -13,7 +13,6 @@ import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.ImdbShardApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
-import com.alfifi.tvtracker.core.network.model.TmdbReviewsDto
 import com.alfifi.tvtracker.core.network.model.CinemetaMeta
 import com.alfifi.tvtracker.core.network.model.CinemetaResponse
 import com.alfifi.tvtracker.core.network.model.CinemetaVideoDto
@@ -31,6 +30,7 @@ import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbReviewsDto
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
@@ -813,12 +813,12 @@ class RatingsRepositoryImplTest {
 
     private class StubTmdbApi : TmdbApi {
 
-    override suspend fun reviews(
-        kind: String,
-        id: Long,
-        language: String,
-        page: Int,
-    ): TmdbReviewsDto = TmdbReviewsDto()
+        override suspend fun reviews(
+            kind: String,
+            id: Long,
+            language: String,
+            page: Int,
+        ): TmdbReviewsDto = TmdbReviewsDto()
         var imdbId: String? = null
         var imdbIdsById = mutableMapOf<Long, String?>()
         var externalIdsCalls = 0
@@ -880,22 +880,22 @@ class RatingsRepositoryImplTest {
             airYear: Int?,
             releaseDateGte: String?,
             firstAirDateGte: String?,
-        voteCountGte: Int?,
+            voteCountGte: Int?,
         ): TmdbPagedResponse = error("not stubbed")
 
-            override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
+        override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
+            TmdbPagedResponse()
 
-    override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
+        override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
+            TmdbPagedResponse()
 
-    override suspend fun airingTodaySeries(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
+        override suspend fun airingTodaySeries(language: String, page: Int): TmdbPagedResponse =
+            TmdbPagedResponse()
 
-    override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
+        override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =
+            TmdbPagedResponse()
 
-override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
+        override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
             error("not stubbed")
 
         override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
@@ -922,31 +922,36 @@ override suspend fun trendingMovies(language: String, page: Int): TmdbPagedRespo
             language: String,
             appendToResponse: String,
         ): TmdbPersonResponse = error("not stubbed")
-        override suspend fun movieImages(id: Long, languages: String): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
-        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+        override suspend fun movieImages(
+            id: Long,
+            languages: String
+        ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+            com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
 
-    override suspend fun tvImages(id: Long, languages: String): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
-        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+        override suspend fun tvImages(
+            id: Long,
+            languages: String,
+        ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+            com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
 
-    override suspend fun seasonImages(
-        id: Long,
-        season: Int,
-        languages: String,
-    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
-        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+        override suspend fun seasonImages(
+            id: Long,
+            season: Int,
+            languages: String,
+        ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+            com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
 
-    override suspend fun episodeImages(
-        id: Long,
-        season: Int,
-        episode: Int,
-        languages: String,
-    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
-        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+        override suspend fun episodeImages(
+            id: Long,
+            season: Int,
+            episode: Int,
+            languages: String,
+        ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+            com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
 
-    override suspend fun personImages(id: Long): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
-        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
-
-}
+        override suspend fun personImages(id: Long): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+            com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+    }
 
     private companion object {
         const val IMDB_ID = "tt0111161"

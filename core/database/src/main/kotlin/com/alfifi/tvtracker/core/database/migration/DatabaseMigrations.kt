@@ -295,7 +295,13 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
     )
 
     private val FOLDER_COLUMNS = listOf(
-        "id", "name", "parentId", "sortOrder", "sourceId", "createdAt", "updatedAt",
+        "id",
+        "name",
+        "parentId",
+        "sortOrder",
+        "sourceId",
+        "createdAt",
+        "updatedAt",
     )
 }
 

@@ -4,15 +4,15 @@ import android.content.Context
 import android.net.Uri
 import com.alfifi.tvtracker.core.data.webimport.WebImageStore.StoreResult
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import timber.log.Timber
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import timber.log.Timber
 
 /**
  * Keeps the web's posters as real local files, and keeps the web's original value next to them.

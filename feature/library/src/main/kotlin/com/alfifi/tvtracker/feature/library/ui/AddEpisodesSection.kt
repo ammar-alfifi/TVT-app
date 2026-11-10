@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,14 +61,15 @@ internal fun AddEpisodesSection(
     onSelectAll: () -> Unit,
     onBack: () -> Unit,
     onRetry: () -> Unit,
-    onMessageShown: () -> Unit,
+    onDismissMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         state.message?.let { message ->
+            val dismiss = rememberUpdatedState(onDismissMessage)
             LaunchedEffect(message) {
                 delay(MESSAGE_VISIBLE_MS)
-                onMessageShown()
+                dismiss.value()
             }
             MessageBanner(text = message)
         }
