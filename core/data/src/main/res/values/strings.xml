@@ -19,6 +19,6 @@
     <string name="notif_body_favorite_work">%1$s يشارك في «%2$s».</string>
     <string name="notif_body_achievement">فتحت شارة %1$s (%2$s).</string>
     <string name="notif_body_weekly_digest">هذا الأسبوع شاهدت %1$d من الحلقات و%2$d من الأفلام.</string>
-    <string name="notif_body_test">هذا إشعار تجريبي من مُتتبِّع المسلسلات. كل شيء يعمل.</string>
+    <string name="notif_body_test">هذا إشعار تجريبي من سيريو. كل شيء يعمل.</string>
     <string name="notif_episode_code">الموسم %1$d · الحلقة %2$d</string>
 </resources>

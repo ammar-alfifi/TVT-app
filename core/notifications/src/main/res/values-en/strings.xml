@@ -6,7 +6,7 @@
     <string name="notification_channel_reminders_description">Episodes you missed and the weekly digest.</string>
     <string name="notification_channel_updates_name">News from titles you follow</string>
     <string name="notification_channel_updates_description">Work from actors you follow and new badges. Silent.</string>
-    <string name="notification_summary_title">Series Tracker notifications</string>
+    <string name="notification_summary_title">Seryo notifications</string>
     <string name="notification_action_watched">Watched</string>
     <string name="notification_action_snooze">Remind me later</string>
 </resources>

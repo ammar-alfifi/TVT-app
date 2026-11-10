@@ -515,4 +515,4 @@ private val STAR_COLOR = Color(0xFFFFB300)
 private val CARD_TOP = Color(0xFF111111)
 private val CARD_BOTTOM = Color(0xFF1B1430)
 private const val MEDIA_SHARE_FILE = "media-card.png"
-private const val CARD_CLIP_LABEL = "Series Tracker"
+private const val CARD_CLIP_LABEL = "Seryo"

@@ -224,7 +224,7 @@
     <string name="details_share_failed">Couldn\'t share</string>
     <string name="details_share_note">Share the episode ratings chart.</string>
     <string name="details_share_note_plain">Share a poster card with your rating and review.</string>
-    <string name="details_share_card_footer">Series Tracker</string>
+    <string name="details_share_card_footer">Seryo</string>
     <string name="details_share_type_movie">Movie</string>
     <string name="details_share_type_series">Series</string>
     <string name="details_share_watched_badge">Watched</string>

@@ -254,7 +254,7 @@
     <string name="details_share_failed">تعذّرت المشاركة</string>
     <string name="details_share_note">شارك مخطط تقييمات الحلقات.</string>
     <string name="details_share_note_plain">شارك بطاقة الغلاف مع تقييمك ومراجعتك.</string>
-    <string name="details_share_card_footer">مُتتبِّع المسلسلات</string>
+    <string name="details_share_card_footer">سيريو</string>
     <string name="details_share_type_movie">فيلم</string>
     <string name="details_share_type_series">مسلسل</string>
     <string name="details_share_watched_badge">تمت المشاهدة</string>

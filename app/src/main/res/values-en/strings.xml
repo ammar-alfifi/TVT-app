@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Series Tracker</string>
+    <string name="app_name">Seryo</string>
 
     <string name="nav_browse">Explore</string>
     <string name="nav_library">My library</string>

@@ -6,7 +6,7 @@
     <string name="notification_channel_reminders_description">الحلقات الفائتة والملخص الأسبوعي.</string>
     <string name="notification_channel_updates_name">جديد من تتابعه</string>
     <string name="notification_channel_updates_description">أعمال لممثلين تتابعهم والشارات الجديدة. صامتة.</string>
-    <string name="notification_summary_title">إشعارات مُتتبِّع المسلسلات</string>
+    <string name="notification_summary_title">إشعارات سيريو</string>
     <string name="notification_action_watched">تمت المشاهدة</string>
     <string name="notification_action_snooze">ذكّرني لاحقاً</string>
 </resources>

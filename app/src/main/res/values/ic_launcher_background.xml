@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- M3 primary of the default OceanBlue family; the white glyph keeps ~7:1 contrast. -->
-    <color name="ic_launcher_background">#3A4F87</color>
-</resources>
