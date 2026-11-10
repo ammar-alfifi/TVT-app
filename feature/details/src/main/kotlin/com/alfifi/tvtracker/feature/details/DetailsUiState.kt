@@ -72,6 +72,17 @@ data class DetailsUiState(
     val watchedEpisodes: Int get() = episodeStates.values.sumOf { season -> season.values.count { it.isWatched } }
 
     /**
+     * The episode to offer next. Null for a series nobody started (its first season is already the
+     * obvious place), and for a finished or not-yet-loaded one.
+     */
+    val nextUp: NextUp?
+        get() = if (isSeries && watchedEpisodes > 0) {
+            details?.let { EpisodeResume.nextUp(it.seasons, episodeStates, seasons) }
+        } else {
+            null
+        }
+
+    /**
      * A series whose every episode is watched is watched even if its own flag was never written
      * (an import or a seed can produce that). The header action then agrees with the progress.
      */

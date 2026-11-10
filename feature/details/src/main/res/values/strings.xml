@@ -83,6 +83,7 @@
     <string name="details_mark_unwatched">إلغاء المشاهدة</string>
     <string name="details_episode_rating">تقييم الحلقة</string>
     <string name="details_episode_rating_value">تقييمك: %1$s من 10</string>
+    <string name="details_episode_rate">قيّم الحلقة</string>
     <string name="details_rating_prompt_episode">الموسم %1$s · الحلقة %2$s</string>
     <string name="details_trailer_play">تشغيل المقطع</string>
     <string name="details_media">الصور والمقاطع</string>
@@ -124,7 +125,7 @@
     <string name="details_my_rating">تقييمك</string>
     <string name="details_fmt_compact_votes">الأصوات %1$s</string>
     <string name="details_episode_distribution">توزيع تقييمات الحلقات (IMDb)</string>
-    <string name="details_episodes_rated">الحلقات المُقيَّمة: %1$s</string>
+    <string name="details_episodes_rated">حلقات بتقييم IMDb: %1$s</string>
     <string name="details_all_seasons">كل المواسم</string>
     <string name="details_season_with_average">%1$s (متوسط %2$s)</string>
     <string name="details_no_season_ratings">لا توجد تقييمات لحلقات هذا الموسم بعد.</string>
@@ -181,12 +182,13 @@
     <string name="details_season_progress">تقدّم الموسم %1$s</string>
     <string name="details_season_progress_count">الحلقات %1$s من %2$s</string>
     <string name="details_season_progress_left">متبقٍ %1$s</string>
+    <string name="details_season_progress_left_approx">متبقٍ ≈%1$s</string>
     <string name="details_season_not_started">لم يبدأ</string>
     <string name="details_season_complete">مكتمل</string>
     <string name="details_season_overview">ملخص الموسم</string>
     <string name="details_season_air_date">تاريخ العرض: %1$s</string>
     <string name="details_season_episodes_count">الحلقات: %1$s</string>
-    <string name="details_season_avg_rating">متوسط تقييم الحلقات: %1$s</string>
+    <string name="details_season_avg_rating">متوسط IMDb للحلقات: %1$s</string>
     <plurals name="details_duration_hours_part">
         <item quantity="one">ساعة واحدة</item>
         <item quantity="two">ساعتان</item>
@@ -206,6 +208,34 @@
     <string name="details_count_thousand">%1$s ألف</string>
     <string name="details_episode_actions">خيارات الحلقة</string>
     <string name="details_watch_until_here">علّم ما حتى هنا</string>
+    <string name="details_undo">تراجع</string>
+    <string name="details_episode_upcoming">لم تُعرض بعد</string>
+    <string name="details_feedback_saved">تم حفظ تقييمك</string>
+    <string name="details_season_my_average">متوسط تقييمك: %1$s</string>
+    <string name="details_my_episode_ratings">تقييماتك للحلقات: %1$s</string>
+    <string name="details_ratings_cell_yours">قيّمتها</string>
+    <string name="details_episode_marked">علّمت الموسم %1$d · الحلقة %2$d</string>
+    <string name="details_episode_unmarked">ألغيت مشاهدة الموسم %1$d · الحلقة %2$d</string>
+    <string name="details_write_failed">تعذّر حفظ التغيير، حاول مجدداً.</string>
+    <string name="details_episode_offline">تعذّر جلب الحلقة، تحقّق من الاتصال.</string>
+    <string name="details_next_up">متابعة المشاهدة</string>
+    <string name="details_next_up_position">الموسم %1$d · الحلقة %2$d</string>
+    <string name="details_next_up_mark">شاهدتها</string>
+    <string name="details_season_backfill">تاريخ سابق</string>
+    <plurals name="details_season_marked">
+        <item quantity="one">علّمت حلقة واحدة في الموسم %2$d</item>
+        <item quantity="two">علّمت حلقتين في الموسم %2$d</item>
+        <item quantity="few">علّمت %1$d حلقات في الموسم %2$d</item>
+        <item quantity="many">علّمت %1$d حلقة في الموسم %2$d</item>
+        <item quantity="other">علّمت %1$d حلقة في الموسم %2$d</item>
+    </plurals>
+    <plurals name="details_season_unmarked">
+        <item quantity="one">ألغيت مشاهدة حلقة واحدة في الموسم %2$d</item>
+        <item quantity="two">ألغيت مشاهدة حلقتين في الموسم %2$d</item>
+        <item quantity="few">ألغيت مشاهدة %1$d حلقات في الموسم %2$d</item>
+        <item quantity="many">ألغيت مشاهدة %1$d حلقة في الموسم %2$d</item>
+        <item quantity="other">ألغيت مشاهدة %1$d حلقة في الموسم %2$d</item>
+    </plurals>
 
     <!-- Media filters -->
     <string name="details_media_all">الكل</string>

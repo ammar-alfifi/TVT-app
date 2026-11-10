@@ -20,6 +20,8 @@ import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.domain.notification.NotificationPriority
 import com.alfifi.tvtracker.core.domain.notification.NotificationRules
 import com.alfifi.tvtracker.core.domain.notification.NotificationScanSummary
+import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.ShowEvaluation
 import com.alfifi.tvtracker.core.domain.notification.ShowSnapshot
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import kotlinx.coroutines.flow.first
@@ -103,13 +105,7 @@ internal class NotificationEngine(
                 row.nextAirAt?.takeIf { it > now }?.let { nextAirAt = earliest(nextAirAt, it) }
                 continue
             }
-            val evaluation = NotificationRules.evaluateShow(
-                subscription = row.toDomain(),
-                show = show,
-                now = now,
-                zone = clock.zone,
-                text = text,
-            )
+            val evaluation = evaluateWithoutWatched(row.toDomain(), show, now)
             subscriptionDao.upsert(evaluation.subscription.toEntity(row))
             evaluation.subscription.nextAirAt?.takeIf { it > now }?.let {
                 nextAirAt = earliest(nextAirAt, it)
@@ -117,6 +113,27 @@ internal class NotificationEngine(
             drafts += evaluation.drafts
         }
         return SourceResult(drafts, failures, nextAirAt)
+    }
+
+    /**
+     * The pure rules know air dates, not the user's history. Drop the drafts for episodes already
+     * marked watched here, and move the subscription's baseline past them — otherwise the next
+     * scan announces an episode the user watched minutes ago.
+     */
+    private suspend fun evaluateWithoutWatched(
+        subscription: NotificationSubscription,
+        show: ShowSnapshot,
+        now: Long,
+    ): ShowEvaluation {
+        val evaluation = NotificationRules.evaluateShow(
+            subscription = subscription,
+            show = show,
+            now = now,
+            zone = clock.zone,
+            text = text,
+        )
+        val watched = episodeDao.watchedFor(subscription.mediaId).map { it.season to it.episode }
+        return NotificationRules.skipWatched(evaluation, watched)
     }
 
     @Suppress("LoopWithTooManyJumpStatements") // a failed person fetch must not block the rest.

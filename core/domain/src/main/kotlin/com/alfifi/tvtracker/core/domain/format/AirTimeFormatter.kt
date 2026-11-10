@@ -34,6 +34,13 @@ object AirTimeFormatter {
         }
     }
 
+    /**
+     * True when the episode exists for the user to watch: aired already, or undated (TMDB leaves
+     * `air_date` null for announced episodes, so "no date" must not hide a real episode).
+     */
+    fun hasAired(airDate: String?, now: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean =
+        parseAirdate(airDate, zone)?.let { it <= now } ?: true
+
     /** `yyyy-MM-dd` → date, or `null` for anything else (including full timestamps). */
     fun parseLocalDate(airDate: String?): LocalDate? =
         airDate?.let { value -> runCatching { LocalDate.parse(value) }.getOrNull() }

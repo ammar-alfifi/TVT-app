@@ -27,8 +27,8 @@
     <string name="profile_unit_movies">الأفلام</string>
 
     <!-- Favorites -->
-    <string name="profile_favorites_title">المفضلة</string>
-    <string name="profile_empty_favorites">لا مفضلة بعد — العمل الذي تحفظه سيظهر هنا.</string>
+    <string name="profile_favorites_title">أعجبني</string>
+    <string name="profile_empty_favorites">لا شيء في أعجبني بعد — العمل الذي تضيفه سيظهر هنا.</string>
 
     <!-- Screen time -->
     <string name="profile_screen_time_title">وقت المشاهدة</string>
@@ -47,7 +47,6 @@
     <!-- History -->
     <string name="profile_history_title">سجل المشاهدة</string>
     <string name="profile_empty_history">لا سجل مشاهدة بعد.</string>
-    <string name="profile_episodes_title">الحلقات</string>
     <string name="profile_episode_code">الموسم %1$d · الحلقة %2$d</string>
 
     <!-- Activity -->
@@ -77,7 +76,7 @@
     <string name="profile_stat_watched">المشاهدات</string>
     <string name="profile_stat_rated">التقييمات</string>
     <string name="profile_stat_watchlist">قائمة المشاهدة</string>
-    <string name="profile_stat_liked">المفضلة</string>
+    <string name="profile_stat_liked">أعجبني</string>
     <string name="profile_stat_badges">شارات</string>
 
     <!-- Achievements -->
@@ -107,7 +106,7 @@
     <string name="badges_category_all">الكل</string>
     <string name="badges_category_watching">المشاهدة</string>
     <string name="badges_category_rating">التقييم</string>
-    <string name="badges_category_liking">المفضلة</string>
+    <string name="badges_category_liking">أعجبني</string>
     <string name="badges_category_lists">القوائم</string>
     <string name="badges_category_special">خاص</string>
     <string name="badges_unlocked_message">تم فتح شارة جديدة: %1$s</string>
@@ -120,7 +119,7 @@
     <string name="share_copied">نُسخ الرابط.</string>
     <string name="share_failed">تعذّرت المشاركة.</string>
     <string name="share_note">رابط يعمل داخل التطبيق بلا إنترنت، ويعرض بطاقةً مختصرة. سجّل الدخول لتحفظ نسختك وتشارك تقييماتك وقوائمك.</string>
-    <string name="share_note_cloud">الرابط يفتح ملفك الشخصي على أي جهاز: تقييماتك، الأعمال في مفضلتك، وقوائمك.</string>
+    <string name="share_note_cloud">الرابط يفتح ملفك الشخصي على أي جهاز: تقييماتك، الأعمال في أعجبني، وقوائمك.</string>
     <string name="share_stats_line">الأعمال المشاهدة: %1$d · التقييمات: %2$d · الشارات: %3$d</string>
 
     <!-- Shared profile -->

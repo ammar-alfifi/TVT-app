@@ -51,6 +51,42 @@ object NotificationRules {
 
     fun episodeCode(season: Int, episode: Int): String = "S${season}E$episode"
 
+    /**
+     * Drops the drafts for episodes the user already marked watched, and moves the baseline past
+     * them.
+     *
+     * The evaluate pass only knows air dates: an episode can air and be watched before the scan
+     * that would announce it. Announcing it then is noise, and leaving the baseline behind it
+     * repeats the noise on every following scan.
+     */
+    fun skipWatched(
+        evaluation: ShowEvaluation,
+        watched: Collection<Pair<Int, Int>>,
+    ): ShowEvaluation {
+        if (watched.isEmpty()) return evaluation
+        val codes = watched.toHashSet()
+        val highest = watched.maxWithOrNull(compareBy({ it.first }, { it.second }))
+        val advanced = highest != null && isAfter(
+            season = highest.first,
+            episode = highest.second,
+            lastSeason = evaluation.subscription.lastSeenSeason,
+            lastEpisode = evaluation.subscription.lastSeenEpisode,
+        )
+        return ShowEvaluation(
+            drafts = evaluation.drafts.filterNot { draft ->
+                draft.episode?.let { (it.season to it.number) in codes } == true
+            },
+            subscription = if (advanced) {
+                evaluation.subscription.copy(
+                    lastSeenSeason = highest.first,
+                    lastSeenEpisode = highest.second,
+                )
+            } else {
+                evaluation.subscription
+            },
+        )
+    }
+
     fun isAfter(
         season: Int,
         episode: Int,

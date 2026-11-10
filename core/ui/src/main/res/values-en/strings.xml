@@ -68,16 +68,17 @@
     <string name="genre_10768">War &amp; Politics</string>
 
     <!-- Personal feedback sheet (title, episode or list item) -->
-    <string name="rating_sheet_liked">Favorites</string>
-    <string name="rating_sheet_like_toggle">Add to or remove from favorites</string>
+    <string name="rating_sheet_liked">Liked</string>
+    <string name="rating_sheet_like_toggle">Add to or remove from Liked</string>
     <string name="rating_sheet_value">Your rating: %1$s of 10</string>
+    <string name="rating_sheet_none">No rating</string>
     <string name="rating_sheet_increase">Increase by half a point</string>
     <string name="rating_sheet_decrease">Decrease by half a point</string>
     <string name="rating_sheet_review_hint">Your review (optional)</string>
     <string name="rating_sheet_review_counter">%1$d/%2$d</string>
     <string name="rating_sheet_clear">Remove rating</string>
     <string name="rating_sheet_clear_title">Remove the rating?</string>
-    <string name="rating_sheet_clear_text">The rating and review are removed; it stays in favorites.</string>
+    <string name="rating_sheet_clear_text">The rating and review are removed; it stays in Liked.</string>
     <string name="rating_sheet_save">Save</string>
     <string name="rating_sheet_cancel">Cancel</string>
 </resources>

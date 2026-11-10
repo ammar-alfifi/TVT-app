@@ -192,7 +192,7 @@ internal fun EpisodeEntity.toRatedEpisode(show: UserMediaEntity?): RatedEpisode 
     episode = episode,
     episodeTitle = title,
     stillPath = stillPath,
-    rating = userRating ?: 0.0,
+    rating = userRating,
     isLiked = isLiked,
     review = review,
     ratedAt = ratedAt,

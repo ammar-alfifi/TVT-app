@@ -170,9 +170,9 @@ private fun ContinueCard(
                 )
                 ContinueFact(
                     text = stringResource(
-                        R.string.library_continue_last,
-                        show.lastSeason,
-                        show.lastEpisode,
+                        R.string.library_continue_next,
+                        show.nextSeason,
+                        show.nextEpisode,
                     ),
                 )
                 ContinueFact(

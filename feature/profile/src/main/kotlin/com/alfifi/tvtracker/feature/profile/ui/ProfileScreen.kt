@@ -79,8 +79,10 @@ import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.libraryKey
+import com.alfifi.tvtracker.core.ui.component.ArtBackdrop
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
+import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ProfileSections
 import com.alfifi.tvtracker.feature.profile.ProfileUiState
@@ -243,18 +245,6 @@ private fun LazyListScope.collectionItems(
             onMediaClick = actions.onMediaClick,
             onOpenWatchLog = actions.onOpenWatchLog,
         )
-    }
-    // Episodes are their own rail: a completed series is one log entry, so without this the
-    // account tab could never show an episode's still.
-    if (sections.episodes.isNotEmpty()) {
-        item(key = "episodes") {
-            EpisodesSection(
-                sections = sections,
-                coverLogos = coverLogos,
-                onMediaClick = actions.onMediaClick,
-                onOpenWatchLog = actions.onOpenWatchLog,
-            )
-        }
     }
     item(key = "activity") {
         ActivitySection(
@@ -794,43 +784,6 @@ private fun HistoryCard(
     )
 }
 
-/**
- * The episode rail: still first, show title below, season/episode code on the art. It is the only
- * place the account tab can show an episode, because a completed series collapses into one log row.
- */
-@Composable
-private fun EpisodesSection(
-    sections: ProfileSections,
-    coverLogos: Map<String, String>,
-    onMediaClick: (MediaSummary) -> Unit,
-    onOpenWatchLog: () -> Unit,
-) {
-    ProfileSection(
-        title = stringResource(R.string.profile_episodes_title),
-        actionLabel = stringResource(R.string.profile_see_all),
-        onAction = onOpenWatchLog,
-    ) {
-        ProfileRail(
-            items = sections.episodes.take(MAX_RAIL_ITEMS),
-            key = { it.key },
-        ) { episode ->
-            ProfileMediaCard(
-                media = episode.toSummary(),
-                caption = episode.episodeTitle,
-                rating = episode.userRating,
-                bottomBadge = stringResource(
-                    R.string.profile_episode_code,
-                    episode.season,
-                    episode.episode,
-                ),
-                stillPath = episode.stillPath,
-                logoPath = coverLogos.logoOf(episode.mediaType, episode.showId),
-                onClick = { onMediaClick(episode.toSummary()) },
-            )
-        }
-    }
-}
-
 @Composable
 private fun ActivitySection(
     sections: ProfileSections,
@@ -1070,65 +1023,72 @@ private fun ReviewCard(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Row(
-            modifier = Modifier.padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(124.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+        Box {
+            // A review card carries the work's own art behind it, veiled by the app's scrim.
+            ArtBackdrop(
+                path = entry.backdropPath ?: entry.posterPath,
+                url = TmdbImages::backdrop,
+            )
+            Row(
+                modifier = Modifier.padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                WideImageWithFallback(
-                    title = entry.title,
-                    backdropPath = entry.backdropPath,
-                    posterPath = entry.posterPath,
-                    logoPath = logoPath,
-                    mediaType = entry.mediaType,
-                    mediaId = entry.mediaId,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                entry.userRating?.let { rating ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Star,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            text = formatRating(rating),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .width(124.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    WideImageWithFallback(
+                        title = entry.title,
+                        backdropPath = entry.backdropPath,
+                        posterPath = entry.posterPath,
+                        logoPath = logoPath,
+                        mediaType = entry.mediaType,
+                        mediaId = entry.mediaId,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
-                Text(
-                    text = entry.review.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = entry.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    entry.userRating?.let { rating ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = formatRating(rating),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    Text(
+                        text = entry.review.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

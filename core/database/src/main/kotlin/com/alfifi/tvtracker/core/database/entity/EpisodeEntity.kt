@@ -3,10 +3,16 @@ package com.alfifi.tvtracker.core.database.entity
 import androidx.room.Entity
 import androidx.room.Index
 
-/** Tracked episode of a tracked series. */
+/**
+ * Tracked episode of a tracked series.
+ *
+ * Identity is the (show, season, episode) triple, never TMDB's [episodeId]: TMDB renumbers and
+ * occasionally re-issues episode ids, and a row addressed by the season/episode the user actually
+ * ticked must never split into a duplicate. [episodeId] is metadata that follows the listing.
+ */
 @Entity(
     tableName = "episodes",
-    primaryKeys = ["episodeId", "showId", "mediaType"],
+    primaryKeys = ["showId", "mediaType", "season", "episode"],
     indices = [Index("watchedAt"), Index("showId")],
 )
 data class EpisodeEntity(

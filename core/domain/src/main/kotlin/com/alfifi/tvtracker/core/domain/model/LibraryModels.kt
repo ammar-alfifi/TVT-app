@@ -362,7 +362,8 @@ data class RatedEpisode(
     val episode: Int,
     val episodeTitle: String?,
     val stillPath: String?,
-    val rating: Double,
+    /** The user's own score; null when only a <heart> or a review was written. */
+    val rating: Double? = null,
     val isLiked: Boolean = false,
     val review: String? = null,
     /** When the score was last written; null for rows that predate the column. */
@@ -461,7 +462,14 @@ data class ContinueWatchingShow(
     val watchedEpisodes: Int,
     val lastSeason: Int,
     val lastEpisode: Int,
-    val lastWatchedAt: Long,
+    /**
+     * Where to resume: the first episode of the run that is still unwatched — the hole the user
+     * left behind, or the one after the latest viewing. Not [lastSeason]/[lastEpisode], which only
+     * say where the user stopped.
+     */
+    val nextSeason: Int = lastSeason,
+    val nextEpisode: Int = lastEpisode,
+    val lastWatchedAt: Long = 0L,
 ) {
     fun toSummary(): MediaSummary = MediaSummary(
         mediaId = mediaId,

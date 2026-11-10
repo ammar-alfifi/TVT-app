@@ -461,7 +461,9 @@ private class ProfileEpisodeDao : EpisodeDao {
     override suspend fun countWatched(showId: Long): Int = unused()
 
     override suspend fun countWatchedSince(since: Long): Int = 0
-    override suspend fun deleteForShow(showId: Long, mediaType: String) = unused()
+
+    override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> = unused()
+    override suspend fun watchedFor(showId: Long): List<EpisodeEntity> = unused()
 }
 
 private class ProfileCustomListDao : CustomListDao {

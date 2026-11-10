@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.domain.model.CastMember
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.ExternalIds
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
@@ -251,6 +252,16 @@ class CharacterCastRepositoryImplTest {
         override suspend fun setFavoritePerson(person: PersonSummary, favorite: Boolean) = error("unused")
 
         override suspend fun parentsGuide(imdbId: String): ParentsGuide? = error("unused")
+
+        override suspend fun setEpisodesWatched(
+            showId: Long,
+            mediaType: String,
+            episodes: List<EpisodeMark>,
+            watched: Boolean,
+            watchedAt: Long?,
+        ) = error("unused")
+
+        override suspend fun watchedEpisodeCount(showId: Long): Int = error("unused")
     }
 
     private class FakeTvMazeApi : TvMazeApi {

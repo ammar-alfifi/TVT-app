@@ -156,6 +156,21 @@ data class UserMediaState(
     val watchedAt: Long? = null,
 )
 
+/**
+ * One episode to write as watched/unwatched in a batch.
+ *
+ * [seasonTotal] travels per episode because a bulk write spans seasons of different sizes; the
+ * library reads it to tell a finished season from a half-watched one.
+ */
+data class EpisodeMark(
+    val season: Int,
+    val number: Int,
+    val episodeId: Long = 0L,
+    val title: String? = null,
+    val seasonTotal: Int? = null,
+    val stillPath: String? = null,
+)
+
 /** Watch/rating state of one episode for the tracked series. */
 data class EpisodeWatchState(
     val seasonNumber: Int,

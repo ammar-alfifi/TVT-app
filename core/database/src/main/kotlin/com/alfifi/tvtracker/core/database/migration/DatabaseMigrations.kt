@@ -572,3 +572,44 @@ val MIGRATION_23_24 = object : Migration(23, 24) {
         db.execSQL("ALTER TABLE `episodes` ADD COLUMN `ratedAt` INTEGER")
     }
 }
+
+/**
+ * Version 24 → 25 makes an episode's identity its season/episode pair.
+ *
+ * Rows used to be keyed by TMDB's `episodeId`, while every read looked them up by
+ * (show, season, episode). When TMDB reissued an id the same episode could exist twice, and a
+ * write that arrived without an id (bulk un-checking, import) collided with itself. The primary
+ * key now matches how the app addresses an episode; `episodeId` stays a plain column.
+ *
+ * Duplicates are collapsed onto the row carrying the most personal state: watched, then the newest
+ * date, then a rating — so nothing the user recorded is dropped by the merge.
+ */
+val MIGRATION_24_25 = object : Migration(24, 25) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `episodes_new` (`episodeId` INTEGER NOT NULL, " +
+                "`showId` INTEGER NOT NULL, `mediaType` TEXT NOT NULL, " +
+                "`season` INTEGER NOT NULL, `episode` INTEGER NOT NULL, `title` TEXT, " +
+                "`isWatched` INTEGER NOT NULL, `watchedAt` INTEGER, `userRating` REAL, " +
+                "`ratedAt` INTEGER, `isLiked` INTEGER NOT NULL, `review` TEXT, " +
+                "`seasonTotal` INTEGER, `stillPath` TEXT, " +
+                "PRIMARY KEY(`showId`, `mediaType`, `season`, `episode`))",
+        )
+        db.execSQL(
+            "INSERT OR REPLACE INTO `episodes_new` (`episodeId`, `showId`, `mediaType`, `season`, " +
+                "`episode`, `title`, `isWatched`, `watchedAt`, `userRating`, `ratedAt`, `isLiked`, " +
+                "`review`, `seasonTotal`, `stillPath`) " +
+                "SELECT `episodeId`, `showId`, `mediaType`, `season`, `episode`, `title`, " +
+                "`isWatched`, `watchedAt`, `userRating`, `ratedAt`, `isLiked`, `review`, " +
+                "`seasonTotal`, `stillPath` FROM `episodes` " +
+                // Ascending: the row inserted last wins, so the richest one survives.
+                "ORDER BY `isWatched` ASC, `watchedAt` ASC, `ratedAt` ASC",
+        )
+        db.execSQL("DROP TABLE `episodes`")
+        db.execSQL("ALTER TABLE `episodes_new` RENAME TO `episodes`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_episodes_watchedAt` ON `episodes` (`watchedAt`)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_episodes_showId` ON `episodes` (`showId`)")
+    }
+}

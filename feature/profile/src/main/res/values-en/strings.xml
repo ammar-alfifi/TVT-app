@@ -27,8 +27,8 @@
     <string name="profile_unit_movies">Movies</string>
 
     <!-- Favorites -->
-    <string name="profile_favorites_title">Favorites</string>
-    <string name="profile_empty_favorites">No favorites yet — titles you save will appear here.</string>
+    <string name="profile_favorites_title">Liked</string>
+    <string name="profile_empty_favorites">Nothing liked yet — titles you like will appear here.</string>
 
     <!-- Screen time -->
     <string name="profile_screen_time_title">Screen time</string>
@@ -44,7 +44,6 @@
     <!-- History -->
     <string name="profile_history_title">Watch log</string>
     <string name="profile_empty_history">No watch history yet.</string>
-    <string name="profile_episodes_title">Episodes</string>
     <string name="profile_episode_code">Season %1$d · Episode %2$d</string>
 
     <!-- Activity -->
@@ -74,7 +73,7 @@
     <string name="profile_stat_watched">Watched</string>
     <string name="profile_stat_rated">Ratings</string>
     <string name="profile_stat_watchlist">Watchlist</string>
-    <string name="profile_stat_liked">Favorites</string>
+    <string name="profile_stat_liked">Liked</string>
     <string name="profile_stat_badges">Badges</string>
 
     <!-- Achievements -->
@@ -101,7 +100,7 @@
     <string name="badges_category_all">All</string>
     <string name="badges_category_watching">Watching</string>
     <string name="badges_category_rating">Rating</string>
-    <string name="badges_category_liking">Favorites</string>
+    <string name="badges_category_liking">Liked</string>
     <string name="badges_category_lists">Lists</string>
     <string name="badges_category_special">Special</string>
     <string name="badges_unlocked_message">New badge unlocked: %1$s</string>
@@ -114,7 +113,7 @@
     <string name="share_copied">Link copied.</string>
     <string name="share_failed">Could not share.</string>
     <string name="share_note">A link that works offline in the app and shows a short card. Sign in to keep your own copy and share your ratings and lists.</string>
-    <string name="share_note_cloud">The link opens your profile on any device: your ratings, the titles in your favorites, and your lists.</string>
+    <string name="share_note_cloud">The link opens your profile on any device: your ratings, the titles you liked, and your lists.</string>
     <string name="share_stats_line">Titles watched: %1$d · Ratings: %2$d · Badges: %3$d</string>
 
     <!-- Shared profile -->

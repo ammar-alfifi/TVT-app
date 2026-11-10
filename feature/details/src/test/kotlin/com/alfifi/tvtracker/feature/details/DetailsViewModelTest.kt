@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.feature.details
 import app.cash.turbine.test
 import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.ExternalIds
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
@@ -38,8 +39,12 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // One ViewModel's whole contract; its fakes are private to this file.
 class DetailsViewModelTest {
 
     private val testDispatcher = UnconfinedTestDispatcher()
@@ -65,6 +70,8 @@ class DetailsViewModelTest {
         posterFiles,
         imageChoices,
         ratingPrompts,
+        // A fixed clock: aired-date filtering must be a decision of the test, not of today.
+        Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
     )
 
     @Test
@@ -180,6 +187,224 @@ class DetailsViewModelTest {
         viewModel.onToggleEpisodeWatch(episode)
 
         assertThat(viewModel.uiState.value.ratingSheetEpisode).isEqualTo(episode)
+    }
+
+    @Test
+    fun `saving an episode rating is confirmed and can be undone`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.episodeEvents.test {
+            viewModel.onSaveEpisodeFeedback(episodeTwo(), rating = 8.5, isLiked = true, review = "جيد")
+            assertThat(awaitItem())
+                .isEqualTo(DetailsViewModel.EpisodeEvent.FeedbackSaved(undoable = true))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(repository.episodeFeedbackCalls)
+            .containsExactly(EpisodeFeedback(1, 2, 8.5, isLiked = true, review = "جيد"))
+
+        viewModel.onUndoEpisodeFeedback()
+
+        // The row had no rating before, so undo clears all three values.
+        assertThat(repository.episodeFeedbackCalls)
+            .containsExactly(
+                EpisodeFeedback(1, 2, 8.5, isLiked = true, review = "جيد"),
+                EpisodeFeedback(1, 2, null, isLiked = false, review = null),
+            ).inOrder()
+    }
+
+    @Test
+    fun `a failing rating save is reported instead of taking the screen down`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            repository.failFeedback = true
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.episodeEvents.test {
+                viewModel.onSaveEpisodeFeedback(episodeTwo(), rating = 9.0, isLiked = false, review = null)
+                assertThat(awaitItem()).isEqualTo(DetailsViewModel.EpisodeEvent.Failed)
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(repository.episodeFeedbackCalls).isEmpty()
+        }
+
+    @Test
+    fun `dismissing the rating prompt still acknowledges the watch`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.onToggleEpisodeWatch(episodeTwo())
+        assertThat(viewModel.uiState.value.ratingSheetEpisode).isNotNull()
+
+        viewModel.episodeEvents.test {
+            viewModel.onDismissRatingSheet()
+            assertThat(awaitItem()).isEqualTo(
+                DetailsViewModel.EpisodeEvent.Changed(
+                    season = 1,
+                    episode = 2,
+                    count = 1,
+                    watched = true,
+                    undoable = true,
+                ),
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `an episode write can be undone from the snackbar`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        ratingPrompts.enabled = false
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.episodeEvents.test {
+            viewModel.onToggleEpisodeWatch(episodeTwo())
+            assertThat(awaitItem()).isEqualTo(
+                DetailsViewModel.EpisodeEvent.Changed(
+                    season = 1,
+                    episode = 2,
+                    count = 1,
+                    watched = true,
+                    undoable = true,
+                ),
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        viewModel.onUndoEpisodeWrite()
+
+        assertThat(repository.episodeWatchedCalls)
+            .containsExactly(Triple(1, 2, true), Triple(1, 2, false))
+            .inOrder()
+    }
+
+    @Test
+    fun `the rating sheet is the acknowledgement, so no snackbar competes with it`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.episodeEvents.test {
+                viewModel.onToggleEpisodeWatch(episodeTwo())
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(viewModel.uiState.value.ratingSheetEpisode).isEqualTo(episodeTwo())
+        }
+
+    @Test
+    fun `a failing episode write is reported and the screen stays up`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.failWrites = true
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.episodeEvents.test {
+            viewModel.onToggleEpisodeWatch(episodeTwo())
+            assertThat(awaitItem()).isEqualTo(DetailsViewModel.EpisodeEvent.Failed)
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(repository.episodeWatchedCalls).isEmpty()
+        assertThat(viewModel.uiState.value.ratingSheetEpisode).isNull()
+    }
+
+    @Test
+    fun `no next-up card for a series nobody started`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        // Season 1 is already on screen; offering its first episode would say nothing new.
+        assertThat(viewModel.uiState.value.nextUp).isNull()
+    }
+
+    @Test
+    fun `the next-up card names the episode after the last one watched`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            repository.episodeStates.value = listOf(
+                EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+            )
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            assertThat(viewModel.uiState.value.nextUp).isEqualTo(
+                NextUp(seasonNumber = 1, episodeNumber = 2, episodeName = "Episode 2"),
+            )
+        }
+
+    @Test
+    fun `the next-up card resumes at the hole the user left`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.episodeStates.value = listOf(
+            EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+            EpisodeWatchState(1, 2, isWatched = true, userRating = null),
+        )
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        assertThat(viewModel.uiState.value.nextUp?.episodeNumber).isEqualTo(3)
+    }
+
+    @Test
+    fun `marking the next episode writes that episode alone`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.episodeStates.value = listOf(
+            EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+        )
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.onMarkNextEpisode()
+
+        assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 2, true))
+    }
+
+    @Test
+    fun `marking the next episode asks for a rating like the row does`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.episodeStates.value = listOf(
+            EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+        )
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.onMarkNextEpisode()
+
+        // The card is a shortcut for the tap, not for the judgement that follows it.
+        assertThat(viewModel.uiState.value.ratingSheetEpisode?.episodeNumber).isEqualTo(2)
+    }
+
+    @Test
+    fun `watching up to the finale completes the series`() = runTest(testDispatcher) {
+        // Four episodes in the show, so the finale is the last of them.
+        repository.refreshResult = seriesDetails().copy(numberOfEpisodes = SEASON_EPISODE_COUNT * 2)
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.onWatchUntil(
+            EpisodeItem(
+                episodeId = 202,
+                seasonNumber = 2,
+                episodeNumber = 2,
+                name = "Episode 2",
+                overview = null,
+                stillPath = null,
+                airDate = null,
+                runtime = null,
+            ),
+        )
+
+        assertThat(repository.episodeWatchedCalls).hasSize(4)
+        assertThat(repository.watchedCalls).containsExactly(MEDIA_ID to true)
     }
 
     @Test
@@ -348,6 +573,37 @@ class DetailsViewModelTest {
         viewModel.onToggleEpisodeWatch(last)
 
         assertThat(repository.watchedCalls).containsExactly(MEDIA_ID to true)
+    }
+
+    @Test
+    fun `marking one season never completes a series with another season left`() =
+        runTest(testDispatcher) {
+            // The stored history already holds one episode; this season adds two more, so the
+            // series sits at three of four. Counting the batch twice would complete it.
+            repository.refreshResult = seriesDetails().copy(numberOfEpisodes = SEASON_EPISODE_COUNT * 2)
+            repository.episodeStates.value = listOf(
+                EpisodeWatchState(2, 1, isWatched = true, userRating = null),
+            )
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.onMarkSeasonWatched(1, COMPLETION_DATE)
+
+            assertThat(repository.episodeWatchedCalls).hasSize(SEASON_EPISODE_COUNT)
+            assertThat(repository.watchedCalls).isEmpty()
+        }
+
+    @Test
+    fun `a season's marking skips episodes that have not aired yet`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.futureEpisodes = setOf(1 to 2)
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.onMarkSeasonWatched(1, COMPLETION_DATE)
+
+        // Only the aired half of the season lands; an announced episode is not a viewing.
+        assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 1, true))
     }
 
     @Test
@@ -545,6 +801,7 @@ class DetailsViewModelTest {
 private const val SEASON_EPISODE_COUNT = 2
 private const val SERIES_SEASON_COUNT = 2
 private const val COMPLETION_DATE = 1_700_000_000_000L
+private const val FUTURE_AIR_DATE = "2030-01-01"
 
 private fun episodeTwo() = EpisodeItem(
     episodeId = 102,
@@ -564,6 +821,13 @@ private class FakeDetailsRepository : DetailsRepository {
     val episodeStates = MutableStateFlow<List<EpisodeWatchState>>(emptyList())
 
     var refreshResult: MediaDetails? = null
+
+    /** Episodes TMDB has announced but not aired — the calendar of the fake. */
+    var futureEpisodes: Set<Pair<Int, Int>> = emptySet()
+
+    /** Makes every episode write fail, the way a broken database would. */
+    var failWrites = false
+
     val watchlistCalls = mutableListOf<Pair<Long, Boolean>>()
     val watchedCalls = mutableListOf<Pair<Long, Boolean>>()
     val watchedAtCalls = mutableListOf<Long?>()
@@ -607,7 +871,11 @@ private class FakeDetailsRepository : DetailsRepository {
                     name = "Episode $number",
                     overview = null,
                     stillPath = null,
-                    airDate = null,
+                    airDate = if ((seasonNumber to number) in futureEpisodes) {
+                        FUTURE_AIR_DATE
+                    } else {
+                        null
+                    },
                     runtime = null,
                 )
             },
@@ -671,7 +939,64 @@ private class FakeDetailsRepository : DetailsRepository {
 
     val episodeStillCalls = mutableListOf<String?>()
 
+    /** Mirrors a transaction: every mark lands exactly as one single-episode write would. */
+    override suspend fun setEpisodesWatched(
+        showId: Long,
+        mediaType: String,
+        episodes: List<EpisodeMark>,
+        watched: Boolean,
+        watchedAt: Long?,
+    ) {
+        if (failWrites) error("write failed")
+        seed()
+        episodes.forEach { mark ->
+            setEpisodeWatched(
+                showId = showId,
+                mediaType = mediaType,
+                seasonNumber = mark.season,
+                episodeNumber = mark.number,
+                episodeId = mark.episodeId,
+                title = mark.title,
+                watched = watched,
+                seasonTotal = mark.seasonTotal,
+                watchedAt = watchedAt,
+                stillPath = mark.stillPath,
+            )
+            watchedEpisodes[mark.season to mark.number] = watched
+        }
+        // Room would re-emit the show's states right after the write; mirror that so a test can
+        // see a screen whose state is already ahead of its own bookkeeping.
+        episodeStates.value = watchedEpisodes.map { (position, isWatched) ->
+            EpisodeWatchState(
+                seasonNumber = position.first,
+                episodeNumber = position.second,
+                isWatched = isWatched,
+                userRating = null,
+            )
+        }
+    }
+
+    /** The stored history, seeded once from [episodeStates] the way Room would answer. */
+    private val watchedEpisodes = mutableMapOf<Pair<Int, Int>, Boolean>()
+    private var seeded = false
+
+    override suspend fun watchedEpisodeCount(showId: Long): Int {
+        seed()
+        return watchedEpisodes.values.count { it }
+    }
+
+    private fun seed() {
+        if (seeded) return
+        seeded = true
+        episodeStates.value.forEach {
+            watchedEpisodes[it.seasonNumber to it.episodeNumber] = it.isWatched
+        }
+    }
+
     val episodeFeedbackCalls = mutableListOf<EpisodeFeedback>()
+
+    /** Makes the feedback write fail, the way a broken database would. */
+    var failFeedback = false
 
     override suspend fun setEpisodeFeedback(
         showId: Long,
@@ -684,6 +1009,7 @@ private class FakeDetailsRepository : DetailsRepository {
         isLiked: Boolean,
         review: String?,
     ) {
+        if (failFeedback) error("feedback write failed")
         episodeFeedbackCalls += EpisodeFeedback(seasonNumber, episodeNumber, rating, isLiked, review)
     }
 

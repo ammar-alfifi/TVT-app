@@ -571,6 +571,59 @@ class LibraryRepositoryImplTest {
         assertThat(watching.single().backdropPath).isEqualTo("/b9.jpg")
         // "Continue watching" is about the last episode: its still is the card's image.
         assertThat(watching.single().lastEpisodeStillPath).isEqualTo("/s22.jpg")
+        // …but the card tells the user where to resume, which is the next episode.
+        assertThat(watching.single().nextSeason).isEqualTo(1)
+        assertThat(watching.single().nextEpisode).isEqualTo(3)
+    }
+
+    @Test
+    fun `continue watching resumes at the hole the user left, not after it`() = runTest {
+        userMediaDao.upsert(userRow(mediaId = SHOW_ID, mediaType = "tv", watchlist = true))
+        episodeDao.upsertAll(
+            listOf(
+                episodeRow(episodeId = 21, season = 2, episode = 1, watched = true, seasonTotal = 6)
+                    .copy(watchedAt = 100L),
+                episodeRow(episodeId = 23, season = 2, episode = 3, watched = true, seasonTotal = 6)
+                    .copy(watchedAt = 200L),
+            ),
+        )
+
+        val watching = repository.observeContinueWatching().first().single()
+
+        // Episode 2 was skipped; that is what to watch next, not episode 4.
+        assertThat(watching.nextSeason).isEqualTo(2)
+        assertThat(watching.nextEpisode).isEqualTo(2)
+    }
+
+    @Test
+    fun `continue watching rolls into the next season once the current one is done`() = runTest {
+        userMediaDao.upsert(userRow(mediaId = SHOW_ID, mediaType = "tv", watchlist = true))
+        episodeDao.upsertAll(
+            listOf(
+                episodeRow(episodeId = 21, season = 1, episode = 1, watched = true, seasonTotal = 2)
+                    .copy(watchedAt = 100L),
+                episodeRow(episodeId = 22, season = 1, episode = 2, watched = true, seasonTotal = 2)
+                    .copy(watchedAt = 200L),
+            ),
+        )
+
+        val watching = repository.observeContinueWatching().first().single()
+
+        assertThat(watching.nextSeason).isEqualTo(2)
+        assertThat(watching.nextEpisode).isEqualTo(1)
+    }
+
+    @Test
+    fun `continue watching drops a show it cannot name`() = runTest {
+        // Episode rows without a library row: the rail has no title or artwork to draw.
+        episodeDao.upsertAll(
+            listOf(
+                episodeRow(episodeId = 21, season = 1, episode = 1, watched = true, seasonTotal = 8)
+                    .copy(watchedAt = 100L),
+            ),
+        )
+
+        assertThat(repository.observeContinueWatching().first()).isEmpty()
     }
 
     @Test
@@ -822,6 +875,12 @@ private class StubEpisodeDao : EpisodeDao {
 
     override suspend fun countWatchedSince(since: Long): Int = 0
 
+    override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> =
+        rows.value.filter { it.showId == showId && it.mediaType == mediaType }
+
+    override suspend fun watchedFor(showId: Long): List<EpisodeEntity> =
+        rows.value.filter { it.showId == showId && it.isWatched }
+
     override fun observeWatchedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.isWatched && it.matches(mediaType) } }
 
@@ -832,10 +891,6 @@ private class StubEpisodeDao : EpisodeDao {
         all.filter { it.isWatched && it.seasonTotal != null && it.matches(mediaType) }
             .groupBy { it.showId to it.season }
             .count { (_, episodes) -> episodes.size >= episodes.maxOf { it.seasonTotal ?: 0 } }
-    }
-
-    override suspend fun deleteForShow(showId: Long, mediaType: String) {
-        rows.value = rows.value.filterNot { it.showId == showId && it.mediaType == mediaType }
     }
 }
 

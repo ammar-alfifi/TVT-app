@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
+import com.alfifi.tvtracker.core.domain.format.AirTimeFormatter
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.customPosterKey
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Clock
 import javax.inject.Inject
 
 /**
@@ -43,6 +46,7 @@ class DetailsViewModel @Inject constructor(
     private val posterFiles: PosterFileStore,
     private val imageChoices: ImageChoicesRepository,
     private val ratingPromptSettings: EpisodeRatingPromptSettings,
+    private val clock: Clock,
 ) : ViewModel() {
 
     /** Outcome of the artwork picker, consumed once by the screen's snackbar. */
@@ -50,6 +54,45 @@ class DetailsViewModel @Inject constructor(
 
     /** Outcome of a whole-series completion/undo, consumed once by the screen's snackbar. */
     enum class SeriesEvent { Completed, Uncompleted, Failed }
+
+    /**
+     * Outcome of an episode write, consumed once by the screen's snackbar.
+     *
+     * [count] is the number of episodes in the write, [season]/[episode] the first of them, and
+     * [undoable] says whether the change can be reversed exactly: a mark can (clear it again), an
+     * unmark cannot — its original dates are gone, so a reverse write would stamp today.
+     */
+    sealed interface EpisodeEvent {
+        data class Changed(
+            val season: Int,
+            val episode: Int,
+            val count: Int,
+            val watched: Boolean,
+            val undoable: Boolean,
+        ) : EpisodeEvent
+
+        data object Failed : EpisodeEvent
+
+        /** The episode is not cached and the season could not be fetched. */
+        data object Offline : EpisodeEvent
+
+        /** The episode's rating/like/review was stored — the sheet closes silently otherwise. */
+        data class FeedbackSaved(val undoable: Boolean) : EpisodeEvent
+    }
+
+    /** One episode's feedback, plus what it replaced so «تراجع» can put it back. */
+    private class EpisodeFeedback(
+        val episode: EpisodeItem,
+        val rating: Double?,
+        val isLiked: Boolean,
+        val review: String?,
+        val previousRating: Double?,
+        val previousLiked: Boolean,
+        val previousReview: String?,
+    )
+
+    /** The last reversible write, kept for the snackbar's undo action. */
+    private class EpisodeWrite(val marks: List<EpisodeMark>, val watched: Boolean)
 
     private val _uiState = MutableStateFlow(DetailsUiState())
     val uiState: StateFlow<DetailsUiState> = _uiState.asStateFlow()
@@ -59,6 +102,19 @@ class DetailsViewModel @Inject constructor(
 
     private val _seriesEvents = MutableSharedFlow<SeriesEvent>(extraBufferCapacity = 1)
     val seriesEvents: SharedFlow<SeriesEvent> = _seriesEvents.asSharedFlow()
+
+    private val _episodeEvents = MutableSharedFlow<EpisodeEvent>(extraBufferCapacity = 1)
+    val episodeEvents: SharedFlow<EpisodeEvent> = _episodeEvents.asSharedFlow()
+
+    private var lastWrite: EpisodeWrite? = null
+
+    private var lastFeedback: EpisodeFeedback? = null
+
+    /**
+     * A watch write whose toast was suppressed because the rating sheet became its acknowledgement.
+     * Dismissing that sheet without saving must not leave the mark unacknowledged.
+     */
+    private var pendingAcknowledgment: List<EpisodeMark>? = null
 
     private var loadJob: Job? = null
     private var bulkJob: Job? = null
@@ -116,9 +172,12 @@ class DetailsViewModel @Inject constructor(
         val media = details.toSummary()
         _uiState.update { it.copy(titleRatingOpen = false) }
         viewModelScope.launch {
-            repository.setRating(media, rating)
-            repository.setLiked(media, isLiked)
-            repository.setReview(media, review)
+            // Three columns of one row: a failure is reported instead of taking the screen down.
+            runCatching {
+                repository.setRating(media, rating)
+                repository.setLiked(media, isLiked)
+                repository.setReview(media, review)
+            }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
         }
     }
 
@@ -148,31 +207,26 @@ class DetailsViewModel @Inject constructor(
             }
             try {
                 repository.rememberTitle(details.toSummary())
+                val marks = mutableListOf<EpisodeMark>()
                 seasons.forEachIndexed { index, summary ->
                     val season = _uiState.value.seasons[summary.seasonNumber]
                         ?: repository.season(details.mediaId, summary.seasonNumber)
-                    val seasonTotal = season.episodes.size
                     val states = _uiState.value.episodeStates[summary.seasonNumber].orEmpty()
                     // Episodes watched earlier keep their own date; only the gaps take the
                     // completion date. Finishing a series must not rewrite its history.
-                    season.episodes
+                    marks += season.aired()
                         .filter { states[it.episodeNumber]?.isWatched != true }
-                        .forEach { episode ->
-                            repository.setEpisodeWatched(
-                                showId = details.mediaId,
-                                mediaType = details.mediaType,
-                                seasonNumber = episode.seasonNumber,
-                                episodeNumber = episode.episodeNumber,
-                                episodeId = episode.episodeId,
-                                title = episode.name,
-                                watched = true,
-                                seasonTotal = seasonTotal,
-                                watchedAt = watchedAt,
-                                stillPath = episode.stillPath,
-                            )
-                        }
+                        .map { it.toMark(season.episodes.size) }
                     _uiState.update { it.copy(bulkDone = index + 1) }
                 }
+                // One transaction for the whole history: a failure leaves no half-finished series.
+                repository.setEpisodesWatched(
+                    showId = details.mediaId,
+                    mediaType = details.mediaType,
+                    episodes = marks,
+                    watched = true,
+                    watchedAt = watchedAt,
+                )
                 repository.setWatched(details.toSummary(), watched = true, watchedAt = watchedAt)
                 _seriesEvents.emit(SeriesEvent.Completed)
             } catch (error: CancellationException) {
@@ -202,18 +256,15 @@ class DetailsViewModel @Inject constructor(
                 )
             }
             try {
-                watched.forEach { episode ->
-                    repository.setEpisodeWatched(
-                        showId = details.mediaId,
-                        mediaType = details.mediaType,
-                        seasonNumber = episode.seasonNumber,
-                        episodeNumber = episode.episodeNumber,
-                        episodeId = 0L,
-                        title = null,
-                        watched = false,
-                    )
-                    _uiState.update { it.copy(bulkDone = it.bulkDone + 1) }
-                }
+                repository.setEpisodesWatched(
+                    showId = details.mediaId,
+                    mediaType = details.mediaType,
+                    episodes = watched.map {
+                        EpisodeMark(season = it.seasonNumber, number = it.episodeNumber)
+                    },
+                    watched = false,
+                )
+                _uiState.update { it.copy(bulkDone = watched.size) }
                 repository.setWatched(details.toSummary(), watched = false)
                 _seriesEvents.emit(SeriesEvent.Uncompleted)
             } catch (error: CancellationException) {
@@ -226,11 +277,27 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    /** Marks the season with today's date — the everyday action, without asking for a date. */
+    fun onMarkSeasonWatchedToday(seasonNumber: Int) {
+        onMarkSeasonWatched(seasonNumber, clock.millis())
+    }
+
     /** Marks the season's still-unwatched episodes with [watchedAt] (today or a past date). */
     fun onMarkSeasonWatched(seasonNumber: Int, watchedAt: Long) {
         val details = _uiState.value.details ?: return
-        val season = _uiState.value.seasons[seasonNumber] ?: return
-        markSeason(details, season, seasonNumber, watchedAt)
+        val cached = _uiState.value.seasons[seasonNumber]
+        if (cached != null) {
+            markSeason(details, cached, seasonNumber, watchedAt)
+            return
+        }
+        // The action can arrive for a season this screen never opened; load it instead of
+        // silently doing nothing.
+        viewModelScope.launch {
+            val season = runCatching { repository.season(details.mediaId, seasonNumber) }
+                .getOrNull() ?: return@launch
+            _uiState.update { it.copy(seasons = it.seasons + (seasonNumber to season)) }
+            markSeason(details, season, seasonNumber, watchedAt)
+        }
     }
 
     /** Clears every watched episode of the season; ratings are preserved. */
@@ -247,28 +314,20 @@ class DetailsViewModel @Inject constructor(
         watchedAt: Long,
     ) {
         val states = _uiState.value.episodeStates[seasonNumber].orEmpty()
-        val targets = season.episodes.filter { states[it.episodeNumber]?.isWatched != true }
+        // Unaired episodes are not viewings: a season caught up with broadcast still ends at the
+        // last broadcast episode, and the progress card says so.
+        val targets = season.aired().filter { states[it.episodeNumber]?.isWatched != true }
         if (targets.isEmpty()) return
         viewModelScope.launch {
-            repository.rememberTitle(details.toSummary())
-            targets.forEach { episode ->
-                repository.setEpisodeWatched(
-                    showId = details.mediaId,
-                    mediaType = details.mediaType,
-                    seasonNumber = episode.seasonNumber,
-                    episodeNumber = episode.episodeNumber,
-                    episodeId = episode.episodeId,
-                    title = episode.name,
-                    watched = true,
-                    seasonTotal = season.episodes.size,
-                    watchedAt = watchedAt,
-                    stillPath = episode.stillPath,
-                )
+            val marks = targets.map { it.toMark(season.episodes.size) }
+            if (writeEpisodes(details, marks, watched = true, watchedAt = watchedAt, rememberTitle = true)) {
+                recordWrite(marks, watched = true)
+                completeIfAllWatched(details)
             }
-            completeIfAllWatched(details, added = targets.size)
         }
     }
 
+    /** Clears the season's watched episodes. Not undoable: their original dates are gone. */
     private fun unmarkSeason(
         details: MediaDetails,
         season: SeasonDetails,
@@ -278,17 +337,9 @@ class DetailsViewModel @Inject constructor(
         val targets = season.episodes.filter { states[it.episodeNumber]?.isWatched == true }
         if (targets.isEmpty()) return
         viewModelScope.launch {
-            targets.forEach { episode ->
-                repository.setEpisodeWatched(
-                    showId = details.mediaId,
-                    mediaType = details.mediaType,
-                    seasonNumber = episode.seasonNumber,
-                    episodeNumber = episode.episodeNumber,
-                    episodeId = episode.episodeId,
-                    title = episode.name,
-                    watched = false,
-                    seasonTotal = season.episodes.size,
-                )
+            val marks = targets.map { it.toMark(season.episodes.size) }
+            if (writeEpisodes(details, marks, watched = false)) {
+                recordWrite(marks, watched = false, undoable = false)
             }
         }
     }
@@ -297,13 +348,17 @@ class DetailsViewModel @Inject constructor(
      * Marking the final unwatched episode completes the series without a second action. The
      * completion date is today; the explicit "finish series" action remains the way to choose a
      * different date. A series already completed is left untouched.
+     *
+     * The count comes from Room, not from [DetailsUiState.watchedEpisodes]: that state is fed by a
+     * flow which may or may not have caught up with the batch just written, and adding a guess on
+     * top of it completes a series one episode early.
      */
-    private suspend fun completeIfAllWatched(details: MediaDetails, added: Int) {
-        val total = details.numberOfEpisodes?.takeIf { it > 0 }
-        val reached = total != null &&
-            !_uiState.value.watched &&
-            _uiState.value.watchedEpisodes + added >= total
-        if (reached) repository.setWatched(details.toSummary(), watched = true)
+    private suspend fun completeIfAllWatched(details: MediaDetails) {
+        val total = details.numberOfEpisodes?.takeIf { it > 0 } ?: return
+        if (_uiState.value.watched) return
+        if (repository.watchedEpisodeCount(details.mediaId) >= total) {
+            repository.setWatched(details.toSummary(), watched = true)
+        }
     }
 
     /** Subscribes/unsubscribes this title for season and episode notifications. */
@@ -412,22 +467,24 @@ class DetailsViewModel @Inject constructor(
         val watched = previous?.isWatched ?: false
         val seasonTotal = _uiState.value.seasons[episode.seasonNumber]?.episodes?.size
         viewModelScope.launch {
-            if (!watched) repository.rememberTitle(details.toSummary())
-            repository.setEpisodeWatched(
-                showId = details.mediaId,
-                mediaType = details.mediaType,
-                seasonNumber = episode.seasonNumber,
-                episodeNumber = episode.episodeNumber,
-                episodeId = episode.episodeId,
-                title = episode.name,
-                watched = !watched,
-                seasonTotal = seasonTotal,
-                stillPath = episode.stillPath,
-            )
-            if (!watched) {
-                completeIfAllWatched(details, added = 1)
-                promptForEpisodeRating(episode, alreadyRated = previous?.userRating != null)
+            val marks = listOf(episode.toMark(seasonTotal))
+            if (!writeEpisodes(details, marks, watched = !watched, rememberTitle = !watched)) {
+                return@launch
             }
+            if (watched) {
+                // Reversing an unmark would have to invent a date; offer the message, no undo.
+                recordWrite(marks, watched = false, undoable = false)
+                return@launch
+            }
+            completeIfAllWatched(details)
+            val prompting = promptForEpisodeRating(
+                episode,
+                alreadyRated = previous?.userRating != null,
+                marks = marks,
+            )
+            // The sheet is the acknowledgement when it opens; otherwise the row needs a reply
+            // (and a way back) or the tap feels like it did nothing.
+            if (!prompting) recordWrite(marks, watched = true)
         }
     }
 
@@ -436,9 +493,15 @@ class DetailsViewModel @Inject constructor(
      * already. Bulk writes (season/series) never trigger it: a prompt per episode belongs to the
      * single-episode action, not to a backfill.
      */
-    private suspend fun promptForEpisodeRating(episode: EpisodeItem, alreadyRated: Boolean) {
-        if (alreadyRated || !ratingPromptSettings.isPromptEnabled()) return
+    private suspend fun promptForEpisodeRating(
+        episode: EpisodeItem,
+        alreadyRated: Boolean,
+        marks: List<EpisodeMark> = emptyList(),
+    ): Boolean {
+        if (alreadyRated || !ratingPromptSettings.isPromptEnabled()) return false
+        pendingAcknowledgment = marks.takeIf { it.isNotEmpty() }
         _uiState.update { it.copy(ratingSheetEpisode = episode) }
+        return true
     }
 
     /** Opens the episode's sheet from the row menu, whether or not the prompt is enabled. */
@@ -446,9 +509,16 @@ class DetailsViewModel @Inject constructor(
         _uiState.update { it.copy(ratingSheetEpisode = episode) }
     }
 
-    /** Closes the sheet without writing; the next watch may ask again. */
+    /**
+     * Closes the sheet without writing; the next watch may ask again. If the sheet was standing in
+     * for a watch write's confirmation, that write gets its toast now — dismissing a question must
+     * not erase the only sign that the tap did something.
+     */
     fun onDismissRatingSheet() {
+        val pending = pendingAcknowledgment
+        pendingAcknowledgment = null
         _uiState.update { it.copy(ratingSheetEpisode = null) }
+        if (pending != null) recordWrite(pending, watched = true)
     }
 
     /** Saves the episode sheet's whole record and closes the prompt. */
@@ -458,6 +528,8 @@ class DetailsViewModel @Inject constructor(
         isLiked: Boolean,
         review: String?,
     ) {
+        // The saved-toast answers for the watch write the sheet was standing in for.
+        pendingAcknowledgment = null
         _uiState.update { it.copy(ratingSheetEpisode = null) }
         writeEpisodeFeedback(episode, rating, isLiked, review)
     }
@@ -469,55 +541,199 @@ class DetailsViewModel @Inject constructor(
         review: String?,
     ) {
         val details = _uiState.value.details ?: return
+        val previous = _uiState.value.episodeStates[episode.seasonNumber]?.get(episode.episodeNumber)
         viewModelScope.launch {
-            // The show's title and artwork make a rated episode legible outside this screen:
-            // «تقييماتي» reads them from the library row, which may not exist yet.
-            if (rating != null) repository.rememberTitle(details.toSummary())
-            repository.setEpisodeFeedback(
-                showId = details.mediaId,
-                mediaType = details.mediaType,
-                seasonNumber = episode.seasonNumber,
-                episodeNumber = episode.episodeNumber,
-                episodeId = episode.episodeId,
-                title = episode.name,
-                rating = rating,
-                isLiked = isLiked,
-                review = review,
-            )
+            runCatching {
+                // The show's title and artwork make a rated (or liked, or reviewed) episode legible
+                // outside this screen: «تقييماتي» reads them from the library row, which may not exist.
+                repository.rememberTitle(details.toSummary())
+                writeFeedback(details, episode, rating, isLiked, review)
+            }.onSuccess {
+                lastFeedback = EpisodeFeedback(
+                    episode = episode,
+                    rating = rating,
+                    isLiked = isLiked,
+                    review = review,
+                    previousRating = previous?.userRating,
+                    previousLiked = previous?.isLiked == true,
+                    previousReview = previous?.review,
+                )
+                _episodeEvents.emit(EpisodeEvent.FeedbackSaved(undoable = true))
+            }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
+        }
+    }
+
+    private suspend fun writeFeedback(
+        details: MediaDetails,
+        episode: EpisodeItem,
+        rating: Double?,
+        isLiked: Boolean,
+        review: String?,
+    ) = repository.setEpisodeFeedback(
+        showId = details.mediaId,
+        mediaType = details.mediaType,
+        seasonNumber = episode.seasonNumber,
+        episodeNumber = episode.episodeNumber,
+        episodeId = episode.episodeId,
+        title = episode.name,
+        rating = rating,
+        isLiked = isLiked,
+        review = review,
+    )
+
+    /** Puts the previous rating, like and review back — the snackbar's undo action. */
+    fun onUndoEpisodeFeedback() {
+        val write = lastFeedback ?: return
+        val details = _uiState.value.details ?: return
+        lastFeedback = null
+        viewModelScope.launch {
+            runCatching {
+                writeFeedback(
+                    details = details,
+                    episode = write.episode,
+                    rating = write.previousRating,
+                    isLiked = write.previousLiked,
+                    review = write.previousReview,
+                )
+            }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
         }
     }
 
     /**
      * Marks every episode up to and including [episode] as watched (Trakt's "Watched until here").
-     * The loop is sequential on purpose: each write must observe the previous one so a failure
-     * leaves the earlier episodes marked instead of losing the whole batch.
+     *
+     * The marks are collected first — a season this screen never opened is fetched, not skipped —
+     * and written in one transaction, so a mid-way failure leaves the history untouched instead of
+     * half-marked.
      */
     fun onWatchUntil(episode: EpisodeItem) {
         val state = _uiState.value
         val details = state.details ?: return
-        val season = state.seasons[episode.seasonNumber] ?: return
-        val alreadyWatched = state.episodeStates[episode.seasonNumber].orEmpty()
-        val seasonTotal = season.episodes.size
         viewModelScope.launch {
-            val targets = season.episodes
-                .filter { it.episodeNumber <= episode.episodeNumber }
-                .filter { alreadyWatched[it.episodeNumber]?.isWatched != true }
-            if (targets.isEmpty()) return@launch
-            repository.rememberTitle(details.toSummary())
-            targets.forEach { target ->
-                repository.setEpisodeWatched(
-                    showId = details.mediaId,
-                    mediaType = details.mediaType,
-                    seasonNumber = target.seasonNumber,
-                    episodeNumber = target.episodeNumber,
-                    episodeId = target.episodeId,
-                    title = target.name,
-                    watched = true,
-                    seasonTotal = seasonTotal,
-                    stillPath = target.stillPath,
-                )
+            // Trakt's meaning: everything before this episode, not just this season's rows.
+            val seasons = details.seasons
+                .filter { it.seasonNumber > 0 && it.seasonNumber <= episode.seasonNumber }
+                .sortedBy { it.seasonNumber }
+            val marks = mutableListOf<EpisodeMark>()
+            seasons.forEach { summary ->
+                val season = state.seasons[summary.seasonNumber]
+                    ?: repository.season(details.mediaId, summary.seasonNumber)
+                val watchedStates = _uiState.value.episodeStates[summary.seasonNumber].orEmpty()
+                season.aired()
+                    .filter {
+                        summary.seasonNumber < episode.seasonNumber ||
+                            it.episodeNumber <= episode.episodeNumber
+                    }
+                    .filter { watchedStates[it.episodeNumber]?.isWatched != true }
+                    .forEach { marks += it.toMark(season.episodes.size) }
+            }
+            if (marks.isEmpty()) return@launch
+            if (writeEpisodes(details, marks, watched = true, rememberTitle = true)) {
+                recordWrite(marks, watched = true)
+                // Reaching the last aired episode this way finishes the series, exactly like
+                // marking it by hand does.
+                completeIfAllWatched(details)
             }
         }
+    }
+
+    /** One tap on the next-up card: marks the episode the card names. */
+    fun onMarkNextEpisode() {
+        val details = _uiState.value.details ?: return
+        val next = _uiState.value.nextUp ?: return
+        viewModelScope.launch {
+            // The card can name an episode of a season that was never opened; fetch it instead of
+            // silently doing nothing.
+            val season = _uiState.value.seasons[next.seasonNumber]
+                ?: runCatching { repository.season(details.mediaId, next.seasonNumber) }
+                    .onSuccess { loaded ->
+                        _uiState.update { it.copy(seasons = it.seasons + (next.seasonNumber to loaded)) }
+                    }
+                    .getOrNull()
+            val episode = season?.episodes?.firstOrNull { it.episodeNumber == next.episodeNumber }
+            if (episode == null) {
+                _episodeEvents.emit(EpisodeEvent.Offline)
+                return@launch
+            }
+            val marks = listOf(episode.toMark(season.episodes.size))
+            if (!writeEpisodes(details, marks, watched = true, rememberTitle = true)) return@launch
+            completeIfAllWatched(details)
+            // Watching an episode is also the moment to say what you thought of it — the same
+            // invitation the row gives, because the card must not be a shortcut past it.
+            val alreadyRated = _uiState.value.episodeStates[episode.seasonNumber]
+                ?.get(episode.episodeNumber)
+                ?.userRating != null
+            if (!promptForEpisodeRating(episode, alreadyRated, marks)) {
+                recordWrite(marks, watched = true)
+            }
+        }
+    }
+
+    /** Reverses the last reversible episode write; the snackbar's undo action calls this. */
+    fun onUndoEpisodeWrite() {
+        val write = lastWrite ?: return
+        val details = _uiState.value.details ?: return
+        lastWrite = null
+        viewModelScope.launch {
+            runCatching {
+                repository.setEpisodesWatched(
+                    showId = details.mediaId,
+                    mediaType = details.mediaType,
+                    episodes = write.marks,
+                    watched = !write.watched,
+                )
+            }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
+            // A mark that finished the series also wrote the title's flag; taking the mark back
+            // must not leave the show looking complete.
+            if (write.watched && completionLost(details)) {
+                repository.setWatched(details.toSummary(), watched = false)
+            }
+        }
+    }
+
+    /** True when the title is flagged watched but the stored episodes no longer reach the end. */
+    private suspend fun completionLost(details: MediaDetails): Boolean {
+        val total = details.numberOfEpisodes?.takeIf { it > 0 } ?: 0
+        return total > 0 &&
+            _uiState.value.watched &&
+            repository.watchedEpisodeCount(details.mediaId) < total
+    }
+
+    /**
+     * One episode write, reported instead of thrown: a failed write must not take the screen down,
+     * and the user has to hear about it either way.
+     */
+    private suspend fun writeEpisodes(
+        details: MediaDetails,
+        marks: List<EpisodeMark>,
+        watched: Boolean,
+        watchedAt: Long? = null,
+        rememberTitle: Boolean = false,
+    ): Boolean = runCatching {
+        if (rememberTitle) repository.rememberTitle(details.toSummary())
+        repository.setEpisodesWatched(
+            showId = details.mediaId,
+            mediaType = details.mediaType,
+            episodes = marks,
+            watched = watched,
+            watchedAt = watchedAt,
+        )
+    }.onFailure {
+        _episodeEvents.emit(EpisodeEvent.Failed)
+    }.isSuccess
+
+    private fun recordWrite(marks: List<EpisodeMark>, watched: Boolean, undoable: Boolean = true) {
+        val first = marks.firstOrNull() ?: return
+        lastWrite = if (undoable) EpisodeWrite(marks, watched) else null
+        _episodeEvents.tryEmit(
+            EpisodeEvent.Changed(
+                season = first.season,
+                episode = first.number,
+                count = marks.size,
+                watched = watched,
+                undoable = undoable,
+            ),
+        )
     }
 
     private suspend fun observeDetails(mediaType: String, mediaId: Long) {
@@ -574,7 +790,7 @@ class DetailsViewModel @Inject constructor(
                 ?: details.seasons.firstOrNull()?.seasonNumber
             if (season != null) {
                 _uiState.update { it.copy(selectedSeason = season) }
-                loadSeason(details.mediaId, season)
+                loadSeason(details.mediaId, season, force = force)
             }
             loadMatrixRatings(details)
         }
@@ -587,10 +803,14 @@ class DetailsViewModel @Inject constructor(
         _uiState.update { it.copy(parentsGuide = guide) }
     }
 
-    private suspend fun loadSeason(mediaId: Long, seasonNumber: Int) {
-        if (_uiState.value.seasons.containsKey(seasonNumber)) return
+    /**
+     * Loads a season once per screen visit; [force] is the explicit refresh path, so a season TMDB
+     * extended since the cache was written can be brought up to date without leaving the screen.
+     */
+    private suspend fun loadSeason(mediaId: Long, seasonNumber: Int, force: Boolean = false) {
+        if (!force && _uiState.value.seasons.containsKey(seasonNumber)) return
         _uiState.update { it.copy(seasonLoading = true) }
-        runCatching { repository.season(mediaId, seasonNumber) }
+        runCatching { repository.season(mediaId, seasonNumber, force) }
             .onSuccess { season ->
                 _uiState.update {
                     it.copy(seasons = it.seasons + (seasonNumber to season), seasonLoading = false)
@@ -632,6 +852,24 @@ class DetailsViewModel @Inject constructor(
             it.copy(episodeRatings = it.episodeRatings + (seasonNumber to ratingsMap))
         }
     }
+
+    /**
+     * Episodes the user can actually have watched. TMDB lists announced episodes with a future
+     * `air_date`; marking those would write a viewing that has not happened.
+     */
+    private fun SeasonDetails.aired(): List<EpisodeItem> {
+        val now = clock.millis()
+        return episodes.filter { AirTimeFormatter.hasAired(it.airDate, now, clock.zone) }
+    }
+
+    private fun EpisodeItem.toMark(seasonTotal: Int?) = EpisodeMark(
+        season = seasonNumber,
+        number = episodeNumber,
+        episodeId = episodeId,
+        title = name,
+        seasonTotal = seasonTotal,
+        stillPath = stillPath,
+    )
 
     private suspend fun observeSubscription(mediaId: Long, mediaType: String) {
         notifications.observeSubscription(mediaId, mediaType).collect { subscription ->

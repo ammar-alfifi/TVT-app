@@ -21,6 +21,7 @@ import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
+import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
@@ -118,19 +119,24 @@ class LibraryRepositoryImpl @Inject constructor(
                 .groupBy { it.showId to it.mediaType }
                 .mapNotNull { (key, watched) ->
                     val show = showsById[key]
-                    if (show?.isWatched == true) return@mapNotNull null
+                    if (show == null || show.isWatched) return@mapNotNull null
                     val last = watched.maxWithOrNull(
                         compareBy({ it.watchedAt ?: 0L }, { it.season }, { it.episode }),
                     ) ?: return@mapNotNull null
+                    val next = resumePoint(watched, last.season)
                     ContinueWatchingShow(
                         mediaId = key.first,
-                        title = show?.title.orEmpty(),
-                        posterPath = show?.posterPath,
-                        backdropPath = show?.backdropPath,
+                        // A row without a title cannot be drawn: the rail shows name and artwork,
+                        // and an empty card is worse than no card.
+                        title = show.title.ifBlank { return@mapNotNull null },
+                        posterPath = show.posterPath,
+                        backdropPath = show.backdropPath,
                         lastEpisodeStillPath = last.stillPath,
                         watchedEpisodes = watched.size,
                         lastSeason = last.season,
                         lastEpisode = last.episode,
+                        nextSeason = next.first,
+                        nextEpisode = next.second,
                         lastWatchedAt = last.watchedAt ?: 0L,
                     )
                 }
@@ -610,6 +616,24 @@ class LibraryRepositoryImpl @Inject constructor(
         } else {
             userMediaDao.observeWatched(mediaType)
         }
+
+    /**
+     * Where the user should resume, from the season they last touched: the lowest numbered hole
+     * below their latest viewing, else the episode right after it, rolling into the next season
+     * once the known season size is reached.
+     */
+    private fun resumePoint(watched: List<EpisodeEntity>, lastSeason: Int): Pair<Int, Int> {
+        val inSeason = watched.filter { it.season == lastSeason }
+        val seen = inSeason.mapTo(HashSet()) { it.episode }
+        val highest = seen.maxOrNull() ?: return lastSeason to 1
+        val total = inSeason.mapNotNull { it.seasonTotal }.maxOrNull()
+        val hole = (1..highest).firstOrNull { it !in seen }
+        return when {
+            hole != null -> lastSeason to hole
+            total != null && highest >= total -> lastSeason + 1 to 1
+            else -> lastSeason to highest + 1
+        }
+    }
 
     private fun now(): Long = System.currentTimeMillis()
 

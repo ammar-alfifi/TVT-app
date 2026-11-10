@@ -4,13 +4,16 @@ package com.alfifi.tvtracker.feature.details.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -18,10 +21,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,12 +48,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,9 +67,11 @@ import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.details.DetailsInsights
+import com.alfifi.tvtracker.feature.details.NextUp
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonProgress
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 import java.util.Locale
 
 /** The three season views; mirrors Trakt's Episodes / Info / Ratings split. */
@@ -80,9 +90,13 @@ fun SeasonSection(
     onToggleWatch: (EpisodeItem) -> Unit,
     onWatchUntil: (EpisodeItem) -> Unit,
     onMarkSeason: (Int, Long) -> Unit,
+    onMarkSeasonToday: (Int) -> Unit,
+    onMarkNext: () -> Unit,
     onUnmarkSeason: (Int) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
     modifier: Modifier = Modifier,
+    nextUp: NextUp? = null,
+    onOpenNext: () -> Unit = {},
     ratings: Map<Int, Map<Int, RatingValue>> = emptyMap(),
 ) {
     val selectedIndex = seasons.indexOfFirst { it.seasonNumber == selectedSeason }.coerceAtLeast(0)
@@ -97,6 +111,12 @@ fun SeasonSection(
     val episodes = season?.episodes.orEmpty()
     val summary = seasons.firstOrNull { it.seasonNumber == selectedSeason }
 
+    // Your own scores, season → episode → value: the ratings views colour by IMDb, and this is
+    // what marks the cells that are also yours.
+    val myRatings = remember(episodeStates) {
+        episodeStates.mapValues { (_, states) -> states.mapValues { entry -> entry.value.userRating } }
+    }
+
     /** A specific-season choice applies everywhere; "All seasons" only narrows the ratings view. */
     val selectSeason: (Int) -> Unit = { seasonNumber ->
         ratingsAll = false
@@ -104,6 +124,15 @@ fun SeasonSection(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
+        // The everyday question ("what's next?") answered before the season tabs, not after them.
+        nextUp?.let { next ->
+            NextUpCard(
+                nextUp = next,
+                onMark = onMarkNext,
+                onOpenSeason = onOpenNext,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
         SectionTitle(
             text = stringResource(R.string.details_seasons),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -129,11 +158,13 @@ fun SeasonSection(
                         tab = SeasonTab.Episodes
                         focusEpisode = episodeNumber
                     },
+                    myRatings = myRatings[selectedSeason].orEmpty(),
                 )
             } else {
                 RatingsMatrixBlock(
                     seasons = seasons,
                     ratings = ratings,
+                    myRatings = myRatings,
                     onSeasonClick = selectSeason,
                     onEpisodeClick = { seasonNumber, episodeNumber ->
                         selectSeason(seasonNumber)
@@ -152,7 +183,8 @@ fun SeasonSection(
                             states = episodeStates,
                             seasonNumber = selectedSeason,
                         ),
-                        onMarkSeason = { date -> onMarkSeason(selectedSeason, date) },
+                        onMarkToday = { onMarkSeasonToday(selectedSeason) },
+                        onPickDate = { date -> onMarkSeason(selectedSeason, date) },
                         onUnmarkSeason = { onUnmarkSeason(selectedSeason) },
                     )
                 }
@@ -172,6 +204,7 @@ fun SeasonSection(
                 summary = summary,
                 season = season,
                 ratings = selectedSeason?.let { ratings[it] }.orEmpty(),
+                myRatings = selectedSeason?.let { myRatings[it] }.orEmpty(),
             )
         }
     }
@@ -206,6 +239,7 @@ private fun SeasonViewTabs(tab: SeasonTab, onTab: (SeasonTab) -> Unit, modifier:
 private fun RatingsMatrixBlock(
     seasons: List<SeasonSummary>,
     ratings: Map<Int, Map<Int, RatingValue>>,
+    myRatings: Map<Int, Map<Int, Double?>>,
     onSeasonClick: (Int) -> Unit,
     onEpisodeClick: (seasonNumber: Int, episodeNumber: Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -219,6 +253,7 @@ private fun RatingsMatrixBlock(
         RatingsMatrix(
             seasons = seasons,
             ratings = ratings,
+            myRatings = myRatings,
             onSeasonClick = onSeasonClick,
             onEpisodeClick = onEpisodeClick,
         )
@@ -285,7 +320,8 @@ private fun SeasonTabs(
 private fun SeasonProgressCard(
     seasonNumber: Int,
     progress: SeasonProgress,
-    onMarkSeason: (Long) -> Unit,
+    onMarkToday: () -> Unit,
+    onPickDate: (Long) -> Unit,
     onUnmarkSeason: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -294,7 +330,8 @@ private fun SeasonProgressCard(
         SeasonProgressBody(
             seasonNumber = seasonNumber,
             progress = progress,
-            onMarkSeason = { dateOpen = true },
+            onMarkToday = onMarkToday,
+            onPickDate = { dateOpen = true },
             onUnmarkSeason = onUnmarkSeason,
         )
         if (dateOpen) {
@@ -305,7 +342,7 @@ private fun SeasonProgressCard(
                 onDismiss = { dateOpen = false },
                 onConfirm = { date ->
                     dateOpen = false
-                    onMarkSeason(date)
+                    onPickDate(date)
                 },
             )
         }
@@ -316,7 +353,8 @@ private fun SeasonProgressCard(
 private fun SeasonProgressBody(
     seasonNumber: Int,
     progress: SeasonProgress,
-    onMarkSeason: () -> Unit,
+    onMarkToday: () -> Unit,
+    onPickDate: () -> Unit,
     onUnmarkSeason: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -357,9 +395,10 @@ private fun SeasonProgressBody(
             )
             SeasonProgressFooter(progress = progress)
             if (progress.total > 0) {
-                SeasonCompletionButton(
+                SeasonCompletionRow(
                     progress = progress,
-                    onMarkSeason = onMarkSeason,
+                    onMarkToday = onMarkToday,
+                    onPickDate = onPickDate,
                     onUnmarkSeason = onUnmarkSeason,
                 )
             }
@@ -372,7 +411,11 @@ private fun SeasonProgressFooter(progress: SeasonProgress) {
     if (progress.minutesLeft > 0) {
         Text(
             text = stringResource(
-                R.string.details_season_progress_left,
+                if (progress.partial) {
+                    R.string.details_season_progress_left_approx
+                } else {
+                    R.string.details_season_progress_left
+                },
                 formatDuration(progress.minutesLeft),
             ),
             style = MaterialTheme.typography.labelSmall,
@@ -387,24 +430,82 @@ private fun SeasonProgressFooter(progress: SeasonProgress) {
     }
 }
 
+/**
+ * The season action, with the date as a side door: marking is the everyday move and happens in one
+ * tap, while backfilling an old viewing is a separate, deliberate choice.
+ */
 @Composable
-private fun SeasonCompletionButton(
+private fun SeasonCompletionRow(
     progress: SeasonProgress,
-    onMarkSeason: () -> Unit,
+    onMarkToday: () -> Unit,
+    onPickDate: () -> Unit,
     onUnmarkSeason: () -> Unit,
 ) {
-    TextButton(
-        onClick = if (progress.watched == progress.total) onUnmarkSeason else onMarkSeason,
+    val complete = progress.watched == progress.total
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = if (complete) onUnmarkSeason else onMarkToday) {
+            Text(
+                text = stringResource(
+                    if (complete) R.string.details_season_unmark_all else R.string.details_season_mark_all,
+                ),
+            )
+        }
+        if (!complete) {
+            // Labelled, not an icon: a bare calendar glyph never said "record a past viewing".
+            TextButton(onClick = onPickDate) {
+                Text(text = stringResource(R.string.details_season_backfill))
+            }
+        }
+    }
+}
+
+/**
+ * "Continue watching" for one show: the next episode and a way to mark it without hunting for the
+ * season tab. Tapping the card opens that season; the button marks just that episode.
+ */
+@Composable
+private fun NextUpCard(
+    nextUp: NextUp,
+    onMark: () -> Unit,
+    onOpenSeason: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onOpenSeason,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = stringResource(
-                if (progress.watched == progress.total) {
-                    R.string.details_season_unmark_all
-                } else {
-                    R.string.details_season_mark_all
-                },
-            ),
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.details_next_up),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.details_next_up_position,
+                        nextUp.seasonNumber,
+                        nextUp.episodeNumber,
+                    ) + nextUp.episodeName?.let { " · $it" }.orEmpty(),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FilledTonalButton(onClick = onMark) {
+                Text(text = stringResource(R.string.details_next_up_mark))
+            }
+        }
     }
 }
 
@@ -414,9 +515,11 @@ private fun SeasonInfo(
     season: SeasonDetails?,
     ratings: Map<Int, RatingValue?>,
     modifier: Modifier = Modifier,
+    myRatings: Map<Int, Double?> = emptyMap(),
 ) {
     val overview = season?.overview ?: summary?.overview
     val average = ratings.values.mapNotNull { it?.value }.takeIf { it.isNotEmpty() }?.average()
+    val myAverage = myRatings.values.filterNotNull().takeIf { it.isNotEmpty() }?.average()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -456,6 +559,17 @@ private fun SeasonInfo(
                 ),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        myAverage?.let { value ->
+            Text(
+                text = stringResource(
+                    R.string.details_season_my_average,
+                    DetailsInsights.formatSeasonAverage(value),
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }
@@ -590,6 +704,7 @@ private fun EpisodeHeader(
             episode = episode,
             rating = rating,
             communityRating = communityRating,
+            onEditRating = onEditRating,
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onToggleWatch) {
@@ -654,8 +769,12 @@ private fun EpisodeInfo(
     episode: EpisodeItem,
     rating: Double?,
     communityRating: RatingValue?,
+    onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // An aired-date in the future is the one fact that changes what the row means.
+    val today = remember { LocalDate.now().toString() }
+    val upcoming = episode.airDate?.let { it > today } == true
     Column(modifier = modifier) {
         Text(
             text = stringResource(
@@ -668,23 +787,71 @@ private fun EpisodeInfo(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        val meta = episode.metaLine(communityRating, rememberIsoDate(episode.airDate))
+        val metaLine = if (!upcoming) {
+            meta
+        } else {
+            buildList {
+                add(stringResource(R.string.details_episode_upcoming))
+                if (meta.isNotBlank()) add(meta)
+            }.joinToString(SEPARATOR)
+        }
         Text(
-            text = episode.metaLine(communityRating, rememberIsoDate(episode.airDate)),
+            text = metaLine,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (upcoming) {
+                MaterialTheme.colorScheme.secondary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        rating?.let { value ->
-            Text(
-                text = stringResource(
+        EpisodeRatingLine(rating = rating, onEditRating = onEditRating)
+    }
+}
+
+/**
+ * The row's own rating entry, always present: the sheet was reachable only from the overflow menu,
+ * so nothing on screen told anyone that an episode can be rated.
+ */
+@Composable
+private fun EpisodeRatingLine(
+    rating: Double?,
+    onEditRating: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tint = if (rating != null) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = modifier
+            .heightIn(min = RATING_LINE_MIN_HEIGHT)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onEditRating),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = if (rating != null) Icons.Filled.Star else Icons.Outlined.StarOutline,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(RATING_ICON_SIZE),
+        )
+        Text(
+            text = if (rating != null) {
+                stringResource(
                     R.string.details_episode_rating_value,
-                    String.format(Locale.US, "%.1f", value),
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+                    String.format(Locale.US, "%.1f", rating),
+                )
+            } else {
+                stringResource(R.string.details_episode_rate)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+        )
     }
 }
 
@@ -696,8 +863,15 @@ private fun EpisodeItem.metaLine(community: RatingValue?, formattedDate: String?
     community?.let { add("IMDb " + String.format(Locale.US, "%.1f", it.value)) }
 }.joinToString(" · ")
 
+private const val SEPARATOR = " · "
+
 private val STILL_WIDTH = 104.dp
 private const val MINUTES_PER_HOUR = 60
+
+/** Dense list: 40dp keeps the target usable without turning every row into a card. */
+private val RATING_LINE_MIN_HEIGHT = 40.dp
+
+private val RATING_ICON_SIZE = 14.dp
 
 /** Lines of episode summary shown before the "show more" toggle appears. */
 private const val EPISODE_OVERVIEW_LINES = 3

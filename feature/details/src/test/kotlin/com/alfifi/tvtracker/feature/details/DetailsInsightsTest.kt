@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.RatingValue
+import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -164,6 +165,67 @@ class DetailsInsightsTest {
     }
 
     private fun rating(value: Double) = RatingValue(value = value, source = RatingSource.IMDB)
+
+    @Test
+    fun `next up starts at the first episode of the first unfinished season`() {
+        val seasons = listOf(summary(1), summary(2))
+
+        val next = EpisodeResume.nextUp(seasons, states = emptyMap())
+
+        assertThat(next).isEqualTo(NextUp(seasonNumber = 1, episodeNumber = 1, episodeName = null))
+    }
+
+    @Test
+    fun `next up skips a finished season and resumes at the hole`() {
+        val seasons = listOf(summary(1), summary(2))
+        val states = mapOf(
+            1 to mapOf(1 to watched(1), 2 to watched(2)),
+            2 to mapOf(1 to watched(1)),
+        )
+
+        val next = EpisodeResume.nextUp(seasons, states)
+
+        // Season 1 is done; season 2 stopped at its first episode.
+        assertThat(next?.seasonNumber).isEqualTo(2)
+        assertThat(next?.episodeNumber).isEqualTo(2)
+    }
+
+    @Test
+    fun `next up is nothing once every season is watched`() {
+        val seasons = listOf(summary(1), summary(2))
+        val states = mapOf(
+            1 to mapOf(1 to watched(1), 2 to watched(2)),
+            2 to mapOf(1 to watched(1), 2 to watched(2)),
+        )
+
+        assertThat(EpisodeResume.nextUp(seasons, states)).isNull()
+    }
+
+    @Test
+    fun `next up ignores specials and takes the episode name when the season is loaded`() {
+        val seasons = listOf(summary(0), summary(1))
+        val loaded = mapOf(
+            1 to SeasonDetails(
+                seasonNumber = 1,
+                name = null,
+                overview = null,
+                posterPath = null,
+                episodes = listOf(episode(1, runtime = null), episode(2, runtime = null)),
+            ),
+        )
+
+        val next = EpisodeResume.nextUp(seasons, states = emptyMap(), loadedEpisodes = loaded)
+
+        assertThat(next?.seasonNumber).isEqualTo(1)
+        assertThat(next?.episodeNumber).isEqualTo(1)
+    }
+
+    private fun watched(number: Int) = EpisodeWatchState(
+        seasonNumber = 1,
+        episodeNumber = number,
+        isWatched = true,
+        userRating = null,
+    )
 
     private fun summary(number: Int) = SeasonSummary(
         seasonNumber = number,

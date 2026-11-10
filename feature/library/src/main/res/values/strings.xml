@@ -5,7 +5,7 @@
     <string name="library_tab_watchlist">قائمة المشاهدة</string>
     <string name="library_tab_watched">تمت المشاهدة</string>
     <string name="library_tab_rated">تقييماتي</string>
-    <string name="library_tab_liked">المفضلة</string>
+    <string name="library_tab_liked">أعجبني</string>
     <string name="library_tab_count_desc">%1$s، %2$d</string>
 
     <!-- Screen-level actions -->
@@ -88,8 +88,8 @@
         <item quantity="many">%1$d حلقة مقيّمة</item>
         <item quantity="other">%1$d حلقة مقيّمة</item>
     </plurals>
-    <string name="library_empty_liked_title">لا مفضلة بعد</string>
-    <string name="library_empty_liked_desc">أضف أعمالاً إلى المفضلة من شاشة التفاصيل لتظهر هنا.</string>
+    <string name="library_empty_liked_title">لا شيء في أعجبني بعد</string>
+    <string name="library_empty_liked_desc">أضف أعمالاً إلى أعجبني من شاشة التفاصيل لتظهر هنا.</string>
     <string name="library_empty_filtered_title">لا نتائج بهذه التصفية</string>
     <string name="library_empty_filtered_desc">غيّر النوع أو ارجع إلى «الكل» لعرض ما لديك.</string>
     <string name="library_empty_filtered_action">عرض الكل</string>
@@ -103,6 +103,7 @@
     <string name="library_continue_undo">تراجع</string>
     <string name="library_continue_untitled">مسلسل</string>
     <string name="library_continue_last">الموسم %1$d · الحلقة %2$d</string>
+    <string name="library_continue_next">التالي: الموسم %1$d · الحلقة %2$d</string>
     <plurals name="library_continue_episodes">
         <item quantity="zero">لا حلقات</item>
         <item quantity="one">حلقة واحدة</item>
@@ -130,12 +131,12 @@
         <item quantity="other">%1$d قائمة</item>
     </plurals>
     <plurals name="library_likes_count">
-        <item quantity="zero">لا شيء في المفضلة</item>
-        <item quantity="one">عنصر واحد في المفضلة</item>
-        <item quantity="two">عنصران في المفضلة</item>
-        <item quantity="few">%1$d عناصر في المفضلة</item>
-        <item quantity="many">%1$d عنصراً في المفضلة</item>
-        <item quantity="other">%1$d عنصر في المفضلة</item>
+        <item quantity="zero">لا شيء في أعجبني</item>
+        <item quantity="one">عنصر واحد في أعجبني</item>
+        <item quantity="two">عنصران في أعجبني</item>
+        <item quantity="few">%1$d عناصر في أعجبني</item>
+        <item quantity="many">%1$d عنصراً في أعجبني</item>
+        <item quantity="other">%1$d عنصر في أعجبني</item>
     </plurals>
     <plurals name="library_folders_count">
         <item quantity="zero">لا مجلدات</item>
@@ -249,8 +250,8 @@
     <string name="library_move_up">نقل لأعلى</string>
     <string name="library_move_down">نقل لأسفل</string>
     <string name="library_item_more_named">خيارات %1$s</string>
-    <string name="library_item_like">إضافة إلى المفضلة</string>
-    <string name="library_item_unlike">إزالة من المفضلة</string>
+    <string name="library_item_like">إضافة إلى أعجبني</string>
+    <string name="library_item_unlike">إزالة من أعجبني</string>
     <string name="library_item_rate">أضف تقييماً</string>
     <string name="library_item_rate_edit">تعديل التقييم (%1$s)</string>
     <string name="library_add_items_title">إضافة عناصر</string>
@@ -314,7 +315,7 @@
     <string name="library_editor_loading">جارٍ تحميل القائمة…</string>
 
     <!-- Card chips: the values the web fills from TMDB/OMDb at render time -->
-    <string name="library_meta_liked_desc">في المفضلة</string>
+    <string name="library_meta_liked_desc">في أعجبني</string>
     <string name="library_editor_save">حفظ</string>
     <string name="library_editor_back">رجوع</string>
     <string name="library_editor_name_required">الاسم مطلوب.</string>
@@ -492,7 +493,7 @@
     <string name="library_smart_status_unwatched">لم أشاهدها</string>
     <string name="library_smart_status_watched">شاهدتها</string>
     <string name="library_smart_status_watchlist">في قائمة المشاهدة</string>
-    <string name="library_smart_status_liked">في المفضلة</string>
+    <string name="library_smart_status_liked">في أعجبني</string>
     <string name="library_smart_save">حفظ القائمة</string>
     <string name="library_smart_save_failed">تعذّر حفظ القائمة الذكية.</string>
     <string name="library_smart_empty_title">لا شيء يطابق الشروط</string>
@@ -521,6 +522,6 @@
     <string name="library_pinned_remove_watchlist">سيبقى العمل في مكتبتك، لكنه لن يظهر في قائمة المشاهدة.</string>
     <string name="library_pinned_remove_watched">ستُلغى مشاهدة العمل، وسيختفي من سجل المشاهدة أيضاً.</string>
     <string name="library_pinned_remove_rated">سيُحذف تقييمك لهذا العمل، وتبقى مراجعتك.</string>
-    <string name="library_pinned_remove_liked">سيبقى العمل في مكتبتك، لكنه لن يظهر في المفضلة.</string>
+    <string name="library_pinned_remove_liked">سيبقى العمل في مكتبتك، لكنه لن يظهر في أعجبني.</string>
     <string name="library_pinned_removed">أُزيل «%1$s»</string>
 </resources>

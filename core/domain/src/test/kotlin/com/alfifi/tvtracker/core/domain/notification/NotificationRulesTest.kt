@@ -48,6 +48,28 @@ class NotificationRulesTest {
     }
 
     @Test
+    fun `an episode the user already watched is not announced`() {
+        val evaluated = evaluate(show = show(last = episode(1, 3)))
+
+        val result = NotificationRules.skipWatched(evaluated, watched = listOf(1 to 3))
+
+        assertThat(evaluated.drafts).hasSize(1)
+        assertThat(result.drafts).isEmpty()
+        // The baseline moved with the viewing, so the next scan stays quiet too.
+        assertThat(result.subscription.lastSeenEpisode).isEqualTo(3)
+    }
+
+    @Test
+    fun `a watched episode older than the baseline leaves the next episode's news alone`() {
+        val evaluated = evaluate(show = show(last = episode(1, 5)))
+
+        val result = NotificationRules.skipWatched(evaluated, watched = listOf(1 to 2))
+
+        assertThat(result.drafts).hasSize(1)
+        assertThat(result.subscription.lastSeenEpisode).isEqualTo(5)
+    }
+
+    @Test
     fun `the same episode is not announced again`() {
         val result = evaluate(
             subscription = subscription.copy(lastSeenEpisode = 3),
