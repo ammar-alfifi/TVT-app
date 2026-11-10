@@ -22,16 +22,20 @@ import androidx.compose.ui.graphics.Brush
  */
 @Composable
 fun ShimmerBox(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = SHIMMER_LABEL)
-    val sweep by transition.animateFloat(
-        initialValue = -SHIMMER_SPAN,
-        targetValue = SHIMMER_SPAN,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = SHIMMER_DURATION_MILLIS, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = SHIMMER_PROGRESS_LABEL,
-    )
+    ShimmerBox(progress = null, modifier = modifier)
+}
+
+/**
+ * The same placeholder, driven by a sweep obtained from [rememberShimmerSweep] instead of an
+ * animation of its own.
+ *
+ * A screen with a dozen skeletons should glint as one wave: give the whole screen a single sweep
+ * and pass it down, otherwise every box starts its own clock and the placeholders shimmer out of
+ * phase, which reads as noise rather than as «loading».
+ */
+@Composable
+fun ShimmerBox(progress: Float?, modifier: Modifier = Modifier) {
+    val sweep = progress ?: rememberShimmerSweep()
     val base = MaterialTheme.colorScheme.surfaceVariant
     val highlight = MaterialTheme.colorScheme.surface
     Box(
@@ -43,6 +47,25 @@ fun ShimmerBox(modifier: Modifier = Modifier) {
             ),
         ),
     )
+}
+
+/**
+ * One looping sweep that several [ShimmerBox] placeholders can share, so the whole screen lights
+ * up in a single pass. Hoist it in the composable that owns the loading layout.
+ */
+@Composable
+fun rememberShimmerSweep(): Float {
+    val transition = rememberInfiniteTransition(label = SHIMMER_LABEL)
+    val sweep by transition.animateFloat(
+        initialValue = -SHIMMER_SPAN,
+        targetValue = SHIMMER_SPAN,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = SHIMMER_DURATION_MILLIS, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = SHIMMER_PROGRESS_LABEL,
+    )
+    return sweep
 }
 
 private const val SHIMMER_DURATION_MILLIS = 1_200

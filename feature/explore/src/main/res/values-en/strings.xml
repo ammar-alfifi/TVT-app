@@ -5,13 +5,16 @@
     <string name="explore_hero_kicker">Trending this week</string>
     <!-- Sections: most section titles are shared with core/ui -->
     <string name="explore_section_empty">Nothing in this section</string>
+    <string name="explore_section_failed">This section could not be loaded</string>
 
     <!-- Actions -->
     <string name="explore_see_all">See all</string>
     <string name="explore_search">Search</string>
     <string name="explore_collapse_section">Collapse section</string>
     <string name="explore_expand_section">Expand section</string>
+    <string name="explore_retry">Try again</string>
 
     <!-- States -->
     <string name="explore_error">Could not load Explore. Check your connection.</string>
+    <string name="explore_refresh_failed">Could not refresh Explore. Check your connection.</string>
 </resources>

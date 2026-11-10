@@ -1,0 +1,195 @@
+package com.alfifi.tvtracker.feature.explore
+
+import com.alfifi.tvtracker.core.common.preference.AppPreferences
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
+import com.alfifi.tvtracker.core.domain.model.ExploreSection
+import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
+import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
+import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+import java.io.IOException
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ExploreViewModelTest {
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @get:Rule
+    val dispatcherRule = TestDispatcherRule(testDispatcher)
+
+    private val repository = FakeExploreRepository()
+
+    private fun viewModel() = ExploreViewModel(repository, FakeAppPreferencesSource())
+
+    @Test
+    fun `the first load shows skeletons until the whole feed arrives`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+
+        assertThat(viewModel.uiState.value.loading).isTrue()
+        assertThat(viewModel.uiState.value.sections).isEmpty()
+
+        repository.publish(MediaKind.MOVIE, feed())
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertThat(state.loading).isFalse()
+        assertThat(state.refreshing).isFalse()
+        assertThat(state.sections).hasSize(ExploreSectionType.entries.size)
+        assertThat(state.hero).isNotNull()
+    }
+
+    @Test
+    fun `switching back to a loaded kind shows its rows instead of a skeleton`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        val movies = feed()
+        repository.publish(MediaKind.MOVIE, movies)
+        runCurrent()
+
+        viewModel.onKindSelected(MediaKind.SERIES)
+        assertThat(viewModel.uiState.value.loading).isTrue()
+
+        repository.publish(MediaKind.SERIES, feed())
+        runCurrent()
+        assertThat(viewModel.uiState.value.loading).isFalse()
+
+        viewModel.onKindSelected(MediaKind.MOVIE)
+
+        val cached = viewModel.uiState.value
+        assertThat(cached.kind).isEqualTo(MediaKind.MOVIE)
+        assertThat(cached.loading).isFalse()
+        assertThat(cached.sections.first().items).isEqualTo(movies.first().items)
+        // The rows are on screen while the reload runs behind them.
+        assertThat(cached.refreshing).isTrue()
+    }
+
+    @Test
+    fun `a refresh keeps the rows and raises the pull indicator`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        repository.publish(MediaKind.MOVIE, feed())
+        runCurrent()
+
+        viewModel.refresh()
+
+        val refreshing = viewModel.uiState.value
+        assertThat(refreshing.loading).isFalse()
+        assertThat(refreshing.refreshing).isTrue()
+        assertThat(refreshing.sections).isNotEmpty()
+
+        repository.publish(MediaKind.MOVIE, feed())
+        runCurrent()
+        assertThat(viewModel.uiState.value.refreshing).isFalse()
+    }
+
+    @Test
+    fun `a failed refresh keeps the rows and asks for a message`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        repository.publish(MediaKind.MOVIE, feed())
+        runCurrent()
+
+        repository.failure = IOException("offline")
+        viewModel.refresh()
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertThat(state.sections).isNotEmpty()
+        assertThat(state.failed).isFalse()
+        assertThat(state.refreshing).isFalse()
+        assertThat(state.refreshFailed).isTrue()
+
+        viewModel.onRefreshFailureDismissed()
+        assertThat(viewModel.uiState.value.refreshFailed).isFalse()
+    }
+
+    @Test
+    fun `a failed first load shows the retry state`() = runTest(testDispatcher) {
+        repository.failure = IOException("offline")
+
+        val viewModel = viewModel()
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertThat(state.loading).isFalse()
+        assertThat(state.failed).isTrue()
+        assertThat(state.sections).isEmpty()
+        assertThat(state.refreshFailed).isFalse()
+    }
+
+    @Test
+    fun `a section the feed skipped is marked failed, not empty`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+
+        repository.publish(MediaKind.MOVIE, feed().take(DELIVERED_SECTIONS))
+        runCurrent()
+
+        val sections = viewModel.uiState.value.sections
+        assertThat(sections).hasSize(ExploreSectionType.entries.size)
+        assertThat(sections.count { it.failed }).isEqualTo(ExploreSectionType.entries.size - DELIVERED_SECTIONS)
+        assertThat(sections.filter { it.failed }.all { it.items.isEmpty() }).isTrue()
+        assertThat(viewModel.uiState.value.failed).isFalse()
+    }
+
+    /** One row per section, with distinct ids so the feed's de-duplication keeps every item. */
+    private fun feed(): List<ExploreSection> = ExploreSectionType.entries.mapIndexed { index, type ->
+        ExploreSection(
+            type = type,
+            items = (FIRST_ID..LAST_ID).map { offset -> media(index * IDS_PER_SECTION + offset.toLong()) },
+        )
+    }
+
+    private fun media(id: Long) = MediaSummary(
+        mediaId = id,
+        mediaType = "movie",
+        title = "T$id",
+        originalTitle = null,
+        posterPath = null,
+        backdropPath = null,
+        overview = null,
+        releaseDate = "2024-01-01",
+    )
+
+    private companion object {
+        const val DELIVERED_SECTIONS = 2
+        const val IDS_PER_SECTION = 10
+        const val FIRST_ID = 1
+        const val LAST_ID = 3
+    }
+}
+
+private class FakeExploreRepository : ExploreRepository {
+
+    private val streams = mutableMapOf<MediaKind, MutableSharedFlow<List<ExploreSection>>>()
+
+    /** When set, the next collection fails at once — the shape of a dead connection. */
+    var failure: Throwable? = null
+
+    override fun feed(kind: MediaKind): Flow<List<ExploreSection>> = flow {
+        failure?.let { throw it }
+        emitAll(stream(kind))
+    }
+
+    suspend fun publish(kind: MediaKind, sections: List<ExploreSection>) {
+        stream(kind).emit(sections)
+    }
+
+    private fun stream(kind: MediaKind): MutableSharedFlow<List<ExploreSection>> =
+        streams.getOrPut(kind) { MutableSharedFlow(extraBufferCapacity = STREAM_BUFFER) }
+}
+
+private class FakeAppPreferencesSource : AppPreferencesSource {
+    override val preferences: Flow<AppPreferences> = MutableStateFlow(AppPreferences())
+}
+
+private const val STREAM_BUFFER = 8

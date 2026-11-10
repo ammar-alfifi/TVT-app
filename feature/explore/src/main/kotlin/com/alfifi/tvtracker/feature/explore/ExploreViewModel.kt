@@ -8,6 +8,7 @@ import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +36,15 @@ class ExploreViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ExploreUiState())
     val uiState: StateFlow<ExploreUiState> = _uiState.asStateFlow()
 
+    /**
+     * The last feed every kind produced, kept for the session.
+     *
+     * Switching movies → series → movies is common while browsing, and a feed that was just on
+     * screen should not cost a skeleton again: the cached rows are shown at once and the reload
+     * runs behind them.
+     */
+    private val feedCache = mutableMapOf<MediaKind, List<ExploreSectionState>>()
+
     init {
         load(MediaKind.MOVIE)
         // Both languages shape the rows: the titles and, when they differ, the posters. A change
@@ -51,7 +61,17 @@ class ExploreViewModel @Inject constructor(
     /** Switches the whole feed between movies and series. */
     fun onKindSelected(kind: MediaKind) {
         if (kind == _uiState.value.kind) return
-        _uiState.update { it.copy(kind = kind, sections = emptyList(), loading = true, failed = false) }
+        val cached = feedCache[kind]
+        _uiState.update {
+            it.copy(
+                kind = kind,
+                sections = cached.orEmpty(),
+                loading = cached == null,
+                refreshing = false,
+                failed = false,
+                refreshFailed = false,
+            )
+        }
         load(kind)
     }
 
@@ -66,9 +86,14 @@ class ExploreViewModel @Inject constructor(
         }
     }
 
-    /** Reloads the feed for the current kind. */
+    /** Reloads the feed for the current kind, keeping whatever is on screen until it lands. */
     fun refresh() {
         load(_uiState.value.kind)
+    }
+
+    /** The failure snackbar was shown; the next one needs a new failure to fire. */
+    fun onRefreshFailureDismissed() {
+        _uiState.update { it.copy(refreshFailed = false) }
     }
 
     private var loadJob: Job? = null
@@ -76,11 +101,29 @@ class ExploreViewModel @Inject constructor(
     private fun load(kind: MediaKind) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _uiState.update { it.copy(kind = kind, loading = it.sections.isEmpty(), failed = false) }
+            _uiState.update { state ->
+                val hasRows = state.sections.any { it.items.isNotEmpty() }
+                state.copy(
+                    kind = kind,
+                    loading = !hasRows,
+                    refreshing = hasRows,
+                    failed = false,
+                    refreshFailed = false,
+                )
+            }
             repository.feed(kind)
-                .catch {
-                    // A failing feed degrades to the retry state; nothing is blanked otherwise.
-                    _uiState.update { it.copy(loading = false, failed = true) }
+                .catch { throwable ->
+                    // A cancelled load is the previous job stepping aside, not a failure to report.
+                    if (throwable is CancellationException) throw throwable
+                    _uiState.update { state ->
+                        val hasRows = state.sections.any { it.items.isNotEmpty() }
+                        state.copy(
+                            loading = false,
+                            refreshing = false,
+                            failed = !hasRows,
+                            refreshFailed = hasRows,
+                        )
+                    }
                 }
                 .collect { sections -> applySections(kind, sections) }
         }
@@ -89,35 +132,41 @@ class ExploreViewModel @Inject constructor(
     /**
      * The repository may emit twice (rows as published, then rows with localized posters), so the
      * state is updated in place: the rows already on screen stay, the collapsed flags survive, and
-     * the loading flag only clears once real rows arrive.
+     * the loading flags only clear once real rows arrive.
      */
     private fun applySections(kind: MediaKind, sections: List<ExploreSection>) {
         val byType = sections.associateBy { it.type }
-        _uiState.update { state ->
-            val collapsed = state.sections.associate { it.type to it.collapsed }
-            // The same title is often both trending and newly released; show it once, in the
-            // first section that carries it, instead of repeating it down the feed.
-            val seen = mutableSetOf<String>()
-            val rows = ExploreSectionType.entries.map { type ->
-                val section = byType[type]
-                val items = section?.items.orEmpty().filter { item ->
-                    seen.add(item.mediaType + ":" + item.mediaId)
-                }
-                ExploreSectionState(
-                    type = type,
-                    items = items,
-                    loading = false,
-                    failed = section == null,
-                    collapsed = collapsed[type] ?: false,
-                    airsToday = type == ExploreSectionType.NEW_RELEASES &&
-                        kind == MediaKind.SERIES,
-                )
+        val collapsed = _uiState.value.sections.associate { it.type to it.collapsed }
+        // The same title is often both trending and newly released; show it once, in the
+        // first section that carries it, instead of repeating it down the feed.
+        val seen = mutableSetOf<String>()
+        val rows = ExploreSectionType.entries.map { type ->
+            val section = byType[type]
+            val items = section?.items.orEmpty().filter { item ->
+                seen.add(item.mediaType + ":" + item.mediaId)
             }
+            ExploreSectionState(
+                type = type,
+                items = items,
+                loading = false,
+                failed = section == null,
+                collapsed = collapsed[type] ?: false,
+                airsToday = type == ExploreSectionType.NEW_RELEASES &&
+                    kind == MediaKind.SERIES,
+            )
+        }
+        val failed = sections.isEmpty() || sections.all { it.items.isEmpty() }
+        // Never keep an empty feed in the cache: it would show as «loaded but blank» next time.
+        if (!failed) feedCache[kind] = rows
+        _uiState.update { state ->
+            if (state.kind != kind) return@update state
             state.copy(
                 kind = kind,
                 sections = rows,
                 loading = false,
-                failed = sections.isEmpty() || sections.all { it.items.isEmpty() },
+                refreshing = false,
+                failed = failed,
+                refreshFailed = false,
             )
         }
     }

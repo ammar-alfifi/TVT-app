@@ -43,6 +43,7 @@ fun ExploreRoute(
         onSeeAllSection = { section -> onSeeAllSection(section, state.kind) },
         onSearchClick = { onSearchClick(state.kind) },
         onRefresh = viewModel::refresh,
+        onDismissRefreshFailure = viewModel::onRefreshFailureDismissed,
         onMediaClick = onMediaClick,
         onMediaLongClick = onAddToList,
         modifier = modifier,

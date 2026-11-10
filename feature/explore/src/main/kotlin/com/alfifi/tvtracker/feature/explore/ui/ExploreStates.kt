@@ -1,57 +1,80 @@
 package com.alfifi.tvtracker.feature.explore.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.feature.explore.R
 
-/** The skeleton of the whole feed, shown during the very first load. */
+/** Height of the hero header, shared by the real backdrop and its placeholder. */
+internal val ExploreHeroHeight = 220.dp
+
+/**
+ * The hero placeholder: the same box, scrim and text block as [ExploreHero], painted with one
+ * shimmer instead of a backdrop — so the first frame of the screen already has the final layout
+ * and nothing moves when the image and the title arrive.
+ */
 @Composable
-internal fun ExploreLoadingState(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(28.dp),
+internal fun ExploreHeroSkeleton(sweep: Float, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(ExploreHeroHeight),
     ) {
-        ShimmerBox(
+        ShimmerBox(progress = sweep, modifier = Modifier.fillMaxSize())
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(HERO_HEIGHT),
+                .fillMaxSize()
+                .background(exploreHeroScrim(MaterialTheme.colorScheme.background)),
         )
-        repeat(LOADING_SECTION_COUNT) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(TITLE_FRACTION)
-                        .height(22.dp),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    repeat(LOADING_POSTER_COUNT) {
-                        Box(
-                            modifier = Modifier.size(width = POSTER_WIDTH, height = POSTER_HEIGHT),
-                        ) {
-                            ShimmerBox(modifier = Modifier.fillMaxSize())
-                        }
-                    }
-                }
-            }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SkeletonBar(modifier = Modifier.width(120.dp).height(12.dp))
+            SkeletonBar(modifier = Modifier.fillMaxWidth(0.6f).height(24.dp))
         }
     }
+}
+
+/** The scrim the hero paints over its backdrop — the placeholder keeps the same gradient. */
+internal fun exploreHeroScrim(background: Color): Brush = Brush.verticalGradient(
+    0f to Color.Transparent,
+    0.4f to background.copy(alpha = 0.45f),
+    0.72f to background.copy(alpha = 0.88f),
+    1f to background,
+)
+
+/**
+ * A text line placeholder. It is a flat tint rather than a shimmer: it sits over the shimmering
+ * hero, and two gradients on top of each other cancel out and disappear.
+ */
+@Composable
+private fun SkeletonBar(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.background(
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+            shape = RoundedCornerShape(4.dp),
+        ),
+    )
 }
 
 /** The failure state of the whole feed. */
@@ -67,10 +90,3 @@ internal fun ExploreErrorState(onRetry: () -> Unit, modifier: Modifier = Modifie
         )
     }
 }
-
-private val HERO_HEIGHT = 220.dp
-private const val LOADING_SECTION_COUNT = 2
-private const val LOADING_POSTER_COUNT = 4
-private const val TITLE_FRACTION = 0.45f
-private val POSTER_WIDTH = 124.dp
-private val POSTER_HEIGHT = 186.dp

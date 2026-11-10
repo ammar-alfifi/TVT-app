@@ -5,13 +5,16 @@
     <string name="explore_hero_kicker">الأكثر رواجاً هذا الأسبوع</string>
     <!-- Sections: most section titles are shared with core/ui -->
     <string name="explore_section_empty">لا يوجد محتوى في هذا القسم</string>
+    <string name="explore_section_failed">تعذّر تحميل هذا القسم</string>
 
     <!-- Actions -->
     <string name="explore_see_all">عرض الكل</string>
     <string name="explore_search">بحث</string>
     <string name="explore_collapse_section">طيّ القسم</string>
     <string name="explore_expand_section">توسيع القسم</string>
+    <string name="explore_retry">إعادة المحاولة</string>
 
     <!-- States -->
     <string name="explore_error">تعذّر تحميل الاستكشاف. تحقّق من اتصالك.</string>
+    <string name="explore_refresh_failed">تعذّر تحديث الاستكشاف. تحقّق من اتصالك.</string>
 </resources>

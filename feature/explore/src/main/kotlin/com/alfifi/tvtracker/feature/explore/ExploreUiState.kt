@@ -16,10 +16,19 @@ import com.alfifi.tvtracker.core.domain.model.MediaSummary
 data class ExploreUiState(
     val kind: MediaKind = MediaKind.MOVIE,
     val sections: List<ExploreSectionState> = emptyList(),
-    /** True while the very first load of the current kind is running. */
+    /** True while the first feed of the current kind is loading — the screen shows skeletons. */
     val loading: Boolean = true,
+    /**
+     * True while a reload runs behind rows that are already on screen: a pull-to-refresh, or a
+     * switch into a kind that was loaded before. Kept apart from [loading] so the two states never
+     * fight over the same flag — the skeleton only belongs to the first load, the spinner to the
+     * one that has something to keep showing.
+     */
+    val refreshing: Boolean = false,
     /** True when every section failed — the screen then shows the retry state. */
     val failed: Boolean = false,
+    /** One-shot: a reload failed while rows were on screen, so they stayed and the bar reports it. */
+    val refreshFailed: Boolean = false,
 ) {
     /** The trending row, used for the header backdrop. */
     val hero: MediaSummary?

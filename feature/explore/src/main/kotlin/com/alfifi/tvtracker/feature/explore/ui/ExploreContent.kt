@@ -31,12 +31,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +46,8 @@ import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.TvKindSwitch
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.component.rememberShimmerSweep
+import com.alfifi.tvtracker.core.ui.component.title
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.explore.ExploreUiState
 import com.alfifi.tvtracker.feature.explore.R
@@ -55,8 +57,10 @@ import com.alfifi.tvtracker.feature.explore.R
  *
  * It is the Material 3 translation of Trakt's «Discover» feed: a hero header over the trending
  * backdrop, then one collapsible section per row of posters (trending, new releases, anticipated,
- * popular). The media kind (movies / series) is switched from the chip in the top bar, exactly the
- * role the filter button plays in the original app.
+ * …). The media kind (movies / series) is switched from the chips under the top bar.
+ *
+ * The chips live outside the state branches on purpose: they are the one control that must stay
+ * reachable while a feed loads, and unmounting them made the whole bar jump on every kind switch.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,11 +72,23 @@ internal fun ExploreContent(
     onSeeAllSection: (ExploreSectionType) -> Unit,
     onSearchClick: () -> Unit,
     onRefresh: () -> Unit,
+    onDismissRefreshFailure: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val refreshFailedMessage = stringResource(R.string.explore_refresh_failed)
+    val dismissFailure by rememberUpdatedState(onDismissRefreshFailure)
+
+    // A refresh that fails while rows are on screen keeps the rows; the bar reports it instead of
+    // blanking the feed the user is reading.
+    LaunchedEffect(state.refreshFailed) {
+        if (state.refreshFailed) {
+            snackbarHostState.showSnackbar(refreshFailedMessage)
+            dismissFailure()
+        }
+    }
 
     Scaffold(
         modifier = modifier,
@@ -83,26 +99,33 @@ internal fun ExploreContent(
         },
     ) { padding ->
         PullToRefreshBox(
-            isRefreshing = state.loading && state.sections.isNotEmpty(),
+            isRefreshing = state.refreshing,
             onRefresh = onRefresh,
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize(),
         ) {
-            when {
-                state.loading && state.sections.isEmpty() -> ExploreLoadingState()
-
-                state.failed -> ExploreErrorState(onRetry = onRefresh)
-
-                else -> Column(modifier = Modifier.fillMaxSize()) {
-                    TvKindSwitch(kind = state.kind, onKindSelect = onKindSelect)
-                    ExploreFeed(
+            Column(modifier = Modifier.fillMaxSize()) {
+                TvKindSwitch(kind = state.kind, onKindSelect = onKindSelect)
+                when {
+                    state.sections.isNotEmpty() -> ExploreFeed(
                         state = state,
                         listState = listState,
                         onToggleSection = onToggleSection,
                         onSeeAll = onSeeAllSection,
+                        onRetry = onRefresh,
                         onMediaClick = onMediaClick,
                         onMediaLongClick = onMediaLongClick,
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    state.loading -> ExploreSkeletonFeed(
+                        onSeeAll = onSeeAllSection,
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    else -> ExploreErrorState(
+                        onRetry = onRefresh,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -118,6 +141,7 @@ private fun ExploreFeed(
     listState: LazyListState,
     onToggleSection: (ExploreSectionType) -> Unit,
     onSeeAll: (ExploreSectionType) -> Unit,
+    onRetry: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
@@ -125,8 +149,8 @@ private fun ExploreFeed(
     LazyColumn(
         modifier = modifier,
         state = listState,
-        verticalArrangement = Arrangement.spacedBy(28.dp),
-        contentPadding = PaddingValues(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(FEED_SPACING),
+        contentPadding = PaddingValues(bottom = FEED_BOTTOM_PADDING),
     ) {
         item(key = HERO_KEY) {
             ExploreHero(hero = state.hero)
@@ -136,9 +160,44 @@ private fun ExploreFeed(
                 section = section,
                 onToggleCollapse = onToggleSection,
                 onSeeAll = onSeeAll,
+                onRetry = onRetry,
                 onMediaClick = onMediaClick,
                 onMediaLongClick = onMediaLongClick,
             )
+        }
+    }
+}
+
+/**
+ * The first-load feed: the same skeleton the sections use, with the real headers already in place.
+ *
+ * The headers are static strings, so there is no reason to hide them while the rows load — showing
+ * them keeps the screen recognisable from the first frame and leaves only the posters to shimmer.
+ * Everything shares one sweep, so the feed glints as a single wave.
+ */
+@Composable
+private fun ExploreSkeletonFeed(onSeeAll: (ExploreSectionType) -> Unit, modifier: Modifier = Modifier) {
+    val sweep = rememberShimmerSweep()
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(FEED_SPACING),
+        contentPadding = PaddingValues(bottom = FEED_BOTTOM_PADDING),
+    ) {
+        item(key = HERO_KEY) {
+            ExploreHeroSkeleton(sweep = sweep)
+        }
+        items(items = ExploreSectionType.entries, key = { it.name }) { type ->
+            Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
+                ExploreSectionHeader(
+                    title = type.title(),
+                    collapsed = false,
+                    // The header opens the full grid behind the section even before its preview
+                    // arrives, so it stays a live control while the posters shimmer.
+                    onSeeAll = { onSeeAll(type) },
+                    onToggleCollapse = {},
+                )
+                ExploreSectionSkeleton(sweep = sweep)
+            }
         }
     }
 }
@@ -180,7 +239,7 @@ private fun ExploreHero(hero: MediaSummary?, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(HERO_HEIGHT),
+            .height(ExploreHeroHeight),
     ) {
         val backdrop = hero?.backdropPath
         if (!backdrop.isNullOrBlank()) {
@@ -193,14 +252,7 @@ private fun ExploreHero(hero: MediaSummary?, modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.4f to MaterialTheme.colorScheme.background.copy(alpha = 0.45f),
-                        0.72f to MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
-                        1f to MaterialTheme.colorScheme.background,
-                    ),
-                ),
+                .background(exploreHeroScrim(MaterialTheme.colorScheme.background)),
         )
         if (hero != null) {
             Column(
@@ -227,5 +279,6 @@ private fun ExploreHero(hero: MediaSummary?, modifier: Modifier = Modifier) {
 }
 
 private const val HERO_KEY = "hero"
-private val HERO_HEIGHT = 220.dp
-private const val KIND_COUNT = 2
+private val FEED_SPACING = 28.dp
+private val SECTION_GAP = 12.dp
+private val FEED_BOTTOM_PADDING = 32.dp
