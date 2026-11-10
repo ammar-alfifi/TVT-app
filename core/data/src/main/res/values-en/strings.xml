@@ -19,6 +19,6 @@
     <string name="notif_body_favorite_work">%1$s appears in “%2$s”.</string>
     <string name="notif_body_achievement">You unlocked the %1$s badge (%2$s).</string>
     <string name="notif_body_weekly_digest">This week you watched %1$d episodes and %2$d movies.</string>
-    <string name="notif_body_test">This is a test notification from Mawsim. Everything works.</string>
+    <string name="notif_body_test">This is a test notification from Series Tracker. Everything works.</string>
     <string name="notif_episode_code">Season %1$d · Episode %2$d</string>
 </resources>
