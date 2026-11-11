@@ -826,7 +826,7 @@ class DetailsViewModel @Inject constructor(
                     it.copy(seasons = it.seasons + (seasonNumber to season), seasonLoading = false)
                 }
                 _uiState.value.details?.externalIds?.imdbId?.let { imdbId ->
-                    loadEpisodeRatings(imdbId, seasonNumber)
+                    loadEpisodeRatings(imdbId, seasonNumber, mediaId)
                 }
             }
             .onFailure { _uiState.update { it.copy(seasonLoading = false) } }
@@ -867,20 +867,24 @@ class DetailsViewModel @Inject constructor(
             val gate = Semaphore(MATRIX_CONCURRENCY)
             coroutineScope {
                 seasons.forEach { seasonNumber ->
-                    launch { gate.withPermit { loadEpisodeRatings(imdbId, seasonNumber) } }
+                    launch { gate.withPermit { loadEpisodeRatings(imdbId, seasonNumber, details.mediaId) } }
                 }
             }
         }
     }
 
     /**
-     * IMDb episode ratings for a season (falls back to TMDB when the shard has no entry).
+     * IMDb episode ratings for a season.
      *
      * Stored ratings are published first, then the network answer replaces them: a cached season
-     * paints with the row it belongs to. The call is also bounded by [RATINGS_TIMEOUT_MS] so one
-     * unresponsive season ends as a miss instead of pinning a coroutine forever.
+     * paints with the row it belongs to. [RATINGS_TIMEOUT_MS] bounds a cold season, which also covers
+     * the TMDB episode-id bridge that runs when the stats store has no index for the show.
+     *
+     * One request per season per visit: the selected season is loaded by [loadSeason] and the matrix
+     * asks for every season, so the guard is what keeps that from going out twice. An explicit
+     * refresh clears it, which is the one gesture that means «ask again».
      */
-    private suspend fun loadEpisodeRatings(imdbId: String, seasonNumber: Int) {
+    private suspend fun loadEpisodeRatings(imdbId: String, seasonNumber: Int, mediaId: Long) {
         if (!ratingsRequested.add(seasonNumber)) return
         val cached = runCatching { ratings.cachedEpisodeRatings(imdbId, seasonNumber) }
             .getOrDefault(emptyMap())
@@ -888,10 +892,10 @@ class DetailsViewModel @Inject constructor(
             publishRatings(seasonNumber, cached)
         }
         val fresh = runCatching {
-            withTimeout(RATINGS_TIMEOUT_MS) { ratings.episodeRatings(imdbId, seasonNumber) }
+            withTimeout(RATINGS_TIMEOUT_MS) { ratings.episodeRatings(imdbId, seasonNumber, mediaId) }
         }.getOrNull()
         // Merged, not replaced: an answer that covers fewer episodes must not erase stored ones.
-        if (fresh != null) publishRatings(seasonNumber, cached + fresh)
+        if (!fresh.isNullOrEmpty()) publishRatings(seasonNumber, cached + fresh)
     }
 
     private fun publishRatings(seasonNumber: Int, ratingsMap: Map<Int, RatingValue>) {
@@ -928,7 +932,10 @@ class DetailsViewModel @Inject constructor(
         /** Season requests in flight at once: the whole matrix lands in one round-trip each. */
         const val MATRIX_CONCURRENCY = 5
 
-        /** A season the store does not answer is a miss, not a reason to hold the screen. */
-        const val RATINGS_TIMEOUT_MS = 5_000L
+        /**
+         * A cold season needs the store, the TMDB episode-id bridge and one shard; stored rows paint
+         * before this budget starts, so it only bounds how long the blank cells can stay blank.
+         */
+        const val RATINGS_TIMEOUT_MS = 12_000L
     }
 }

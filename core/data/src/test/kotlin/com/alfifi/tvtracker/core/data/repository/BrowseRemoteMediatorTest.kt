@@ -485,7 +485,13 @@ private class FakeTmdbApi : TmdbApi {
     ): TmdbPersonResponse = TmdbPersonResponse(id = personId, name = "Person")
 
     override suspend fun externalIds(kind: String, id: Long): TmdbExternalIdsDto =
-        TmdbExternalIdsDto(imdbId = null)
+        TmdbExternalIdsDto()
+
+    override suspend fun episodeExternalIds(
+        id: Long,
+        season: Int,
+        episode: Int,
+    ): TmdbExternalIdsDto = TmdbExternalIdsDto()
 
     override suspend fun details(
         kind: String,

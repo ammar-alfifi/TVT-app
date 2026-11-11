@@ -26,6 +26,7 @@ import com.alfifi.tvtracker.core.network.model.DbTopResponse
 import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
 import com.alfifi.tvtracker.core.network.model.RatingsVersionResponse
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
+import com.alfifi.tvtracker.core.network.model.TmdbEpisodeDto
 import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
@@ -493,6 +494,75 @@ class RatingsRepositoryImplTest {
     }
 
     @Test
+    fun `a season the store has no index for is bootstrapped from TMDB episode ids`() = runTest {
+        // The store answers an empty season for a large share of the catalogue (Succession among
+        // them). Before the bridge there was no episode id to look up, so the season stayed blank.
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/1"] = dbSeason(episodes = emptyList())
+        tmdbApi.seasonEpisodes[1] = listOf(1, 2)
+        tmdbApi.episodeIds[1] = "tt0000011"
+        tmdbApi.episodeIds[2] = "tt0000012"
+        shardApi.shards["11"] = mapOf("tt0000011" to listOf(9.4, 100.0))
+        shardApi.shards["12"] = mapOf("tt0000012" to listOf(8.1, 80.0))
+
+        val ratings = repository().episodeRatings(SHOW_ID, 1, TMDB_ID)
+
+        assertThat(ratings[1]?.value).isEqualTo(9.4)
+        assertThat(ratings[2]?.value).isEqualTo(8.1)
+        assertThat(ratingsDao.episodeRatings(SHOW_ID, 1).map { it.imdbId })
+            .containsExactly("tt0000011", "tt0000012")
+        assertThat(tmdbApi.episodeIdCalls).isEqualTo(2)
+        assertThat(dbApi.seasonCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `learning an episode id never clears a rating that is already stored`() = runTest {
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/1"] = dbSeason(episodes = emptyList())
+        // The row already holds a score but no id; the bridge only adds the id.
+        ratingsDao.putEpisodeRatings(
+            listOf(EpisodeRatingEntity(SHOW_ID, 1, 1, imdbId = null, rating = 8.0, fetchedAt = 0L)),
+        )
+        tmdbApi.seasonEpisodes[1] = listOf(1)
+        tmdbApi.episodeIds[1] = "tt0000011"
+        // Neither the folder nor the live proxy can answer: the stored score must survive untouched.
+        shardApi.shards["11"] = emptyMap()
+
+        val ratings = repository().episodeRatings(SHOW_ID, 1, TMDB_ID)
+
+        val stored = ratingsDao.episodeRatings(SHOW_ID, 1).single()
+        assertThat(ratings[1]?.value).isEqualTo(8.0)
+        assertThat(stored.rating).isEqualTo(8.0)
+        assertThat(stored.imdbId).isEqualTo("tt0000011")
+    }
+
+    @Test
+    fun `a store season whose episodes are all unscored falls through to the folder`() = runTest {
+        // An empty mapping is a miss: returning it would end the chain and leave the season blank.
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/1"] = dbSeason(
+            episodes = listOf(
+                dbEpisode(episode = 1, id = "tt0000011", rating = null),
+                dbEpisode(episode = 2, id = "tt0000012", rating = null),
+            ),
+        )
+        ratingsDao.putEpisodeRatings(
+            listOf(
+                EpisodeRatingEntity(SHOW_ID, 1, 1, "tt0000011", rating = null, fetchedAt = 0L),
+                EpisodeRatingEntity(SHOW_ID, 1, 2, "tt0000012", rating = null, fetchedAt = 0L),
+            ),
+        )
+        shardApi.shards["11"] = mapOf("tt0000011" to listOf(9.4, 100.0))
+        shardApi.shards["12"] = mapOf("tt0000012" to listOf(8.0, 50.0))
+
+        val ratings = repository().episodeRatings(SHOW_ID, 1)
+
+        assertThat(ratings[1]?.value).isEqualTo(9.4)
+        assertThat(ratings[2]?.value).isEqualTo(8.0)
+        assertThat(shardApi.shardCalls).isEqualTo(2)
+    }
+
+    @Test
     fun `a provisional season episode honours its short ttl`() = runTest {
         val clock = MutableClock(NOW)
         shardApi.versionError = true // fall back to "now − RATING_TTL" as the freshness threshold
@@ -845,8 +915,29 @@ class RatingsRepositoryImplTest {
             includeImageLanguage: String,
         ): TmdbDetailsResponse = TmdbDetailsResponse(id = id)
 
+        /** Episodes TMDB lists for a season, by season number. Empty = the bridge has nothing to add. */
+        var seasonEpisodes = mutableMapOf<Int, List<Int>>()
+
+        /** The IMDb id TMDB is pretended to answer for an episode, by episode number. */
+        var episodeIds = mutableMapOf<Int, String?>()
+        var episodeIdCalls = 0
+
         override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse =
-            error("season not stubbed")
+            TmdbSeasonResponse(
+                seasonNumber = season,
+                episodes = seasonEpisodes[season].orEmpty().map { number ->
+                    TmdbEpisodeDto(id = number.toLong(), episodeNumber = number)
+                },
+            )
+
+        override suspend fun episodeExternalIds(
+            id: Long,
+            season: Int,
+            episode: Int,
+        ): TmdbExternalIdsDto {
+            episodeIdCalls++
+            return TmdbExternalIdsDto(imdbId = episodeIds[episode])
+        }
 
         override suspend fun titleWatchProviders(
             kind: String,
@@ -956,6 +1047,9 @@ class RatingsRepositoryImplTest {
     private companion object {
         const val IMDB_ID = "tt0111161"
         const val SHOW_ID = "tt0903747"
+
+        /** Succession's TMDB id — the show whose season index the store does not publish. */
+        const val TMDB_ID = 76_331L
         const val LABEL = "trending|movie"
         const val MOVIE = "movie"
         const val NOW = 10_000_000L

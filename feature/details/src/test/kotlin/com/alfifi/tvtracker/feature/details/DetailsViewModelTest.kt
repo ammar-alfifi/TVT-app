@@ -1148,7 +1148,11 @@ private class FakeRatingsRepository : RatingsRepository {
     override suspend fun cachedImdbIds(items: List<MediaSummary>): Map<MediaRef, String> = emptyMap()
     override suspend fun ratingFor(imdbId: String, mediaType: String?): RatingValue? = null
 
-    override suspend fun episodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> {
+    override suspend fun episodeRatings(
+        showImdbId: String,
+        season: Int,
+        mediaId: Long?,
+    ): Map<Int, RatingValue> {
         requestedSeasons += season
         if (season in hangSeasons) awaitCancellation()
         if (season in failSeasons) return emptyMap()

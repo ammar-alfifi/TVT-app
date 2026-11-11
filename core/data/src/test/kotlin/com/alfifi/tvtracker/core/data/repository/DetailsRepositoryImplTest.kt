@@ -403,6 +403,12 @@ private class StubTmdbApi : TmdbApi {
 
     override suspend fun externalIds(kind: String, id: Long): TmdbExternalIdsDto =
         TmdbExternalIdsDto(imdbId = null)
+
+    override suspend fun episodeExternalIds(
+        id: Long,
+        season: Int,
+        episode: Int,
+    ): TmdbExternalIdsDto = TmdbExternalIdsDto(imdbId = null)
     override suspend fun movieImages(
         id: Long,
         languages: String

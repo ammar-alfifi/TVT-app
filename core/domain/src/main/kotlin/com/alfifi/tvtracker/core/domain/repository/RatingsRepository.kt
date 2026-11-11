@@ -70,8 +70,19 @@ interface RatingsRepository {
      */
     suspend fun ratingFor(imdbId: String, mediaType: String? = null): RatingValue?
 
-    /** Per-episode IMDb ratings for one season (empty map when unavailable). */
-    suspend fun episodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue>
+    /**
+     * Per-episode IMDb ratings for one season (empty map when unavailable).
+     *
+     * [mediaId] is the title's TMDB id. It is optional so callers that only know the IMDb id keep
+     * working, but supplying it enables the TMDB episode-id bridge: the stats store's season index
+     * is empty for a large share of the catalogue, and without the bridge no episode id is ever
+     * discovered and the season can never be scored.
+     */
+    suspend fun episodeRatings(
+        showImdbId: String,
+        season: Int,
+        mediaId: Long? = null,
+    ): Map<Int, RatingValue>
 
     /**
      * What is already stored for one season, without touching the network.

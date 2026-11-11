@@ -58,8 +58,11 @@ internal class FakeRatingsRepository(
 
     override suspend fun ratingFor(imdbId: String, mediaType: String?): RatingValue? = folderRating
 
-    override suspend fun episodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> =
-        emptyMap()
+    override suspend fun episodeRatings(
+        showImdbId: String,
+        season: Int,
+        mediaId: Long?,
+    ): Map<Int, RatingValue> = emptyMap()
 
     override suspend fun cachedEpisodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> =
         emptyMap()

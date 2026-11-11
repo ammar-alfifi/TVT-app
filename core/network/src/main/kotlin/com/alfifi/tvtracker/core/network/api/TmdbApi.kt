@@ -152,6 +152,18 @@ interface TmdbApi {
     ): TmdbExternalIdsDto
 
     /**
+     * One episode's external ids — the only bridge from a (series, season, episode) to the episode's
+     * `tt…` id. TMDB exposes them per episode, not in the season payload, so this is called once per
+     * episode and only for a season whose ids are not cached yet.
+     */
+    @GET("tmdb/tv/{id}/season/{season}/episode/{episode}/external_ids")
+    suspend fun episodeExternalIds(
+        @Path("id") id: Long,
+        @Path("season") season: Int,
+        @Path("episode") episode: Int,
+    ): TmdbExternalIdsDto
+
+    /**
      * Full title payload for a movie (`kind = "movie"`) or series (`kind = "tv"`). The append list
      * mirrors the web client (`details.js`) so one round-trip yields credits, media, ratings and
      * external ids.
