@@ -96,7 +96,7 @@ enum class SmartListStatus(val code: Int, val label: String?) {
     ANY(0, null),
     UNWATCHED(1, "لم أشاهدها"),
     WATCHED(2, "شاهدتها"),
-    WATCHLIST(3, "في قائمة المشاهدة"),
+    WATCHLIST(3, "في قائمة الانتظار"),
     LIKED(4, "مفضّلة"),
     ;
 

@@ -18,7 +18,7 @@ data class LibraryEntry(
     val isWatched: Boolean,
     val watchedAt: Long?,
     val updatedAt: Long,
-    /** When the title joined the library — the «قائمة المشاهدة» row dates itself by it. */
+    /** When the title joined the library — the «قائمة الانتظار» row dates itself by it. */
     val createdAt: Long = 0,
     /** When the public rating was last written — the «تقييماتي» row dates itself by it. */
     val ratedAt: Long? = null,

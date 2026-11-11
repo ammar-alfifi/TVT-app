@@ -67,15 +67,15 @@
     <!-- Library -->
     <string name="profile_library_title">مكتبتي</string>
     <string name="profile_library_subtitle">في القائمة %1$d · المشاهدات %2$d</string>
-    <string name="profile_empty_watchlist">قائمة المشاهدة فارغة.</string>
-    <string name="profile_caption_watchlist">قائمة المشاهدة</string>
+    <string name="profile_empty_watchlist">قائمة الانتظار فارغة.</string>
+    <string name="profile_caption_watchlist">قائمة الانتظار</string>
     <string name="profile_type_movie">فيلم</string>
     <string name="profile_type_series">مسلسل</string>
 
     <!-- Quick summary -->
     <string name="profile_stat_watched">المشاهدات</string>
     <string name="profile_stat_rated">التقييمات</string>
-    <string name="profile_stat_watchlist">قائمة المشاهدة</string>
+    <string name="profile_stat_watchlist">قائمة الانتظار</string>
     <string name="profile_stat_liked">أعجبني</string>
     <string name="profile_stat_badges">شارات</string>
 

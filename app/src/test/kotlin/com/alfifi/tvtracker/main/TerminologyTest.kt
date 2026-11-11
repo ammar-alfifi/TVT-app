@@ -242,8 +242,8 @@ class TerminologyTest {
          * two different buttons.
          */
         val TOGGLE_LABELS = mapOf(
-            "details_watchlist_add" to "قائمة المشاهدة",
-            "details_watchlist_remove" to "قائمة المشاهدة",
+            "details_watchlist_add" to "قائمة الانتظار",
+            "details_watchlist_remove" to "قائمة الانتظار",
             "details_watched_add" to "المشاهدة",
             "details_watched_remove" to "المشاهدة",
             "details_notify_add" to "الإشعارات",

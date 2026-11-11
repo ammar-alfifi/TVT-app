@@ -16,7 +16,7 @@ import javax.inject.Inject
 
 /**
  * State holder of the watch log, which lives in the account tab because it is history, while the
- * library holds the current state («قائمة المشاهدة» and «تمت المشاهدة»).
+ * library holds the current state («قائمة الانتظار» and «تمت المشاهدة»).
  *
  * Both corrective actions write through the library repository: changing a date moves the flag's
  * date, and removing an entry clears the same flag the details screen toggles.

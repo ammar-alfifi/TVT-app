@@ -10,7 +10,7 @@ import java.util.Locale
  * The three lists "مكتبتي" pins at the top of its surface.
  *
  * A pinned list is a *view over the existing `user_media` flags and rating*, never a stored list
- * row: adding a title to «قائمة المشاهدة» is the same write the details screen performs, so the
+ * row: adding a title to «قائمة الانتظار» is the same write the details screen performs, so the
  * two screens can never disagree and no migration is needed.
  */
 enum class PinnedListKind {

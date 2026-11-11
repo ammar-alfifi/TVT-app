@@ -14,8 +14,8 @@
     <string name="details_watched_progress">المشاهدات %1$s من %2$s</string>
     <string name="details_status">الحالة</string>
     <!-- Actions -->
-    <string name="details_watchlist_add">قائمة المشاهدة</string>
-    <string name="details_watchlist_remove">قائمة المشاهدة</string>
+    <string name="details_watchlist_add">قائمة الانتظار</string>
+    <string name="details_watchlist_remove">قائمة الانتظار</string>
     <string name="details_watched_add">المشاهدة</string>
     <string name="details_watched_remove">المشاهدة</string>
     <string name="details_series_finish">المشاهدة</string>
