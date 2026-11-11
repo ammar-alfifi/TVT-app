@@ -1,5 +1,10 @@
 package com.alfifi.tvtracker.feature.library.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,21 +12,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,21 +35,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
+import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.library.R
 
 /**
- * In-progress series above the library tabs: the answer to "what am I in the middle of?" that a
- * binary watched grid cannot give. It disappears entirely when nothing is being followed, so it
- * costs no vertical space in a finished library.
+ * In-progress series as a rail of wide cards.
+ *
+ * The card follows the app's own media card (`ProfileMediaCard`): the work's 16:9 still with a
+ * 14dp radius, the title and its caption *under* the art, and any state pill tinted with the theme
+ * surface instead of a black scrim. The library therefore reads as one app instead of a screen
+ * with its own visual language.
  *
  * The header folds the rail into one line (the choice survives relaunches), and every card carries
  * its own dismiss button: a show the user will never continue should not sit in the rail forever.
@@ -66,10 +75,15 @@ internal fun ContinueWatchingRail(
             collapsed = collapsed,
             onToggle = onToggle,
         )
-        if (!collapsed) {
+        AnimatedVisibility(
+            visible = !collapsed,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = LibrarySpacing.Screen),
                 horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+                modifier = Modifier.padding(top = LibrarySpacing.Item),
             ) {
                 items(items = shows, key = { it.mediaId }) { show ->
                     ContinueCard(
@@ -83,159 +97,188 @@ internal fun ContinueWatchingRail(
     }
 }
 
-/** The fold control: title and count stay visible while folded, so the rail is never lost. */
+/**
+ * The section header, matching every collapsible section of the app: a bold title, a quiet count
+ * under it and one chevron on the end.
+ */
 @Composable
 private fun ContinueWatchingHeader(
     count: Int,
     collapsed: Boolean,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val toggleLabel = stringResource(
         if (collapsed) R.string.library_continue_expand else R.string.library_continue_collapse,
     )
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen, vertical = 2.dp)
-            .clip(MaterialTheme.shapes.small)
-            .clickable(onClick = onToggle, onClickLabel = toggleLabel, role = Role.Button)
-            .padding(vertical = 2.dp),
+            .padding(start = LibrarySpacing.Screen, end = LibrarySpacing.Tight),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(
-            imageVector = Icons.Filled.PlayCircle,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = stringResource(R.string.library_continue_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = count.toString(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        Icon(
-            imageVector = if (collapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clickable(onClick = onToggle, onClickLabel = toggleLabel),
+        ) {
+            Text(
+                text = stringResource(R.string.library_continue_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onToggle) {
+            Icon(
+                imageVector = if (collapsed) {
+                    Icons.Filled.KeyboardArrowDown
+                } else {
+                    Icons.Filled.KeyboardArrowUp
+                },
+                contentDescription = toggleLabel,
+            )
+        }
     }
 }
 
 /**
- * One compact card: the poster, the show, the episode it stopped at and the count, on a single
- * 100dp row. The tall poster card cost ~200dp per show and pushed the user's lists off the first
- * screenful; the rail is an entry point, not the page.
+ * One wide card: the episode still, then the show and the two facts the user needs to resume — the
+ * next episode and how far they are.
  */
 @Composable
 private fun ContinueCard(
     show: ContinueWatchingShow,
     onClick: () -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val title = show.title.ifBlank { stringResource(R.string.library_continue_untitled) }
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
+    val watched = pluralStringResource(
+        R.plurals.library_continue_episodes,
+        show.watchedEpisodes,
+        show.watchedEpisodes,
+    )
+    Column(
+        modifier = modifier
             .width(CARD_WIDTH)
-            .height(CARD_HEIGHT),
+            .clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
     ) {
-        Row(
+        ContinueArt(show = show, title = title, onDismiss = onDismiss)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+        Text(
+            text = watched,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+    }
+}
+
+/** The card's art with its two facts: the next episode and the dismiss control. */
+@Composable
+private fun ContinueArt(
+    show: ContinueWatchingShow,
+    title: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(CARD_ART_RATIO)
+            .clip(CARD_SHAPE)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        ContinueArtwork(show = show, modifier = Modifier.fillMaxSize())
+        OverlayPill(
+            shape = RoundedCornerShape(6.dp),
+            contentPadding = 6.dp,
             modifier = Modifier
-                .fillMaxSize()
-                .padding(CARD_PADDING),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+                .align(Alignment.BottomStart)
+                .padding(LibrarySpacing.Item),
         ) {
-            ContinuePoster(show = show, title = title)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                ContinueFact(
-                    text = stringResource(
-                        R.string.library_continue_next,
-                        show.nextSeason,
-                        show.nextEpisode,
-                    ),
-                )
-                ContinueFact(
-                    text = pluralStringResource(
-                        R.plurals.library_continue_episodes,
-                        show.watchedEpisodes,
-                        show.watchedEpisodes,
-                    ),
-                )
-            }
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier.size(MinTouchTarget),
-            ) {
+            Text(
+                text = stringResource(
+                    R.string.library_continue_next,
+                    show.nextSeason,
+                    show.nextEpisode,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        IconButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(LibrarySpacing.Tight),
+        ) {
+            OverlayPill(shape = CircleShape, contentPadding = 5.dp) {
                 Icon(
                     imageVector = Icons.Filled.Close,
                     contentDescription = stringResource(R.string.library_continue_dismiss, title),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(DISMISS_ICON_SIZE),
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
     }
 }
 
-/** One muted fact of the card; both facts share this line height so the rows line up. */
+/**
+ * The state pill the app draws over artwork: a themed surface at 92% instead of a black scrim, so
+ * it stays legible in both themes and never looks pasted on.
+ */
 @Composable
-private fun ContinueFact(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
-/** The poster alone: 56×84 keeps the 2:3 frame without owning the card's height. */
-@Composable
-private fun ContinuePoster(show: ContinueWatchingShow, title: String) {
-    Box(
-        modifier = Modifier
-            .width(POSTER_WIDTH)
-            .aspectRatio(2f / 3f)
-            .clip(MaterialTheme.shapes.small)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        contentAlignment = Alignment.Center,
+private fun OverlayPill(
+    shape: Shape,
+    contentPadding: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = PILL_ALPHA),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier,
     ) {
-        CoilAsyncPoster(
-            path = show.posterPath,
-            contentDescription = title,
-            mediaType = "tv",
-            mediaId = show.mediaId,
-            modifier = Modifier.fillMaxSize(),
-        )
+        Box(modifier = Modifier.padding(contentPadding), contentAlignment = Alignment.Center) {
+            content()
+        }
     }
 }
 
-/** Wide enough for the title plus both facts without ellipsis. */
-private val CARD_WIDTH = 260.dp
+/**
+ * The card's art: the still of the episode the user stopped at, then the show's backdrop, then its
+ * poster. All three are TMDB paths, so they share one wide bucket — a still rendered as a poster
+ * would be cropped to a portrait strip.
+ */
+@Composable
+private fun ContinueArtwork(show: ContinueWatchingShow, modifier: Modifier = Modifier) {
+    val url = TmdbImages.backdrop(show.lastEpisodeStillPath)
+        ?: TmdbImages.backdrop(show.backdropPath)
+        ?: TmdbImages.poster(show.posterPath, TmdbImages.BACKDROP_SIZE)
+    TvRemoteImage(url = url, contentDescription = null, modifier = modifier)
+}
 
-/** Poster 84dp plus the card's own padding: the whole rail card is this one row. */
-private val CARD_HEIGHT = 100.dp
-private val CARD_PADDING = 8.dp
-private val POSTER_WIDTH = 56.dp
-private val DISMISS_ICON_SIZE = 18.dp
+/** Wide enough for a two-line caption under a 16:9 still; the next card always peeks in. */
+private val CARD_WIDTH = 250.dp
+private val CARD_SHAPE = RoundedCornerShape(14.dp)
+
+/** A still is 16:9; the card keeps that ratio so the art is never cropped into a strip. */
+private const val CARD_ART_RATIO = 16f / 9f
+private const val PILL_ALPHA = 0.92f

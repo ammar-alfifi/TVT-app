@@ -1,4 +1,4 @@
-@file:Suppress("TooManyFunctions") // one cohesive screen: header, rail, pinned lists and the hub.
+@file:Suppress("TooManyFunctions") // one screen: its hero, its shelves, its menu and the list tile.
 
 package com.alfifi.tvtracker.feature.library.ui
 
@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
@@ -26,9 +24,9 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,10 +35,8 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,18 +64,16 @@ import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.launch
 
 /**
- * The library screen: one surface for the continue-watching rail, the three pinned lists and the
- * user's own lists.
+ * The library screen: a hero with the user's live counters, the continue-watching rail, the three
+ * shelves (watchlist, watched, ratings) and the lists board — all inside one scroll.
  *
  * Layout decisions that matter:
- * - the pinned lists are rows that open the same rich list surface as a custom list, instead of
- *   five competing tabs — the user sees their library material, not a navigation bar;
- * - the rail stays in the library because it is actionable content, not history;
- * - the hub keeps its own scroll, search and folder navigation;
- * - every surface keeps bottom space for the navigation bar so the last row stays reachable.
+ * - the header is the app's tab-root header — a bold title with one line of facts under it — so
+ *   the screen opens with its numbers without spending a card on them;
+ * - the three shelves are a row of `Card`s, the same container every other card on the app uses;
+ * - every surface keeps bottom space for the navigation bar so the last tile stays reachable.
  */
-@Suppress("LongParameterList", "LongMethod") // one shell: app bar, rail, pinned rows and the hub.
-@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongParameterList") // one screen's wiring: the rail, the shelves, the board and its dialogs.
 @Composable
 internal fun LibraryContent(
     state: LibraryUiState,
@@ -104,211 +98,152 @@ internal fun LibraryContent(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    val continueDismissedMessage = stringResource(R.string.library_continue_dismissed)
-    val continueUndoLabel = stringResource(R.string.library_continue_undo)
-
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            LibraryTopBar(
-                stats = state.stats,
-                canExport = state.lists.isNotEmpty(),
-                onImportClick = onImportClick,
-                onExportWebBackup = onExportWebBackup,
-            )
-        },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize(),
-        ) {
-            when {
-                state.loadError -> LibraryErrorState(onRetry = onRetry)
-                state.loading && state.isEmptyLibrary -> LibraryLoadingState()
-                else -> Column(modifier = Modifier.fillMaxSize()) {
-                    if (state.continueWatching.isNotEmpty()) {
-                        ContinueWatchingRail(
-                            shows = state.continueWatching,
-                            collapsed = state.continueWatchingCollapsed,
-                            onToggle = onContinueWatchingToggle,
-                            onDismissShow = { show ->
-                                onContinueWatchingDismiss(show)
-                                scope.launch {
-                                    val result = snackbarHostState.showSnackbar(
-                                        message = continueDismissedMessage,
-                                        actionLabel = continueUndoLabel,
-                                        duration = SnackbarDuration.Short,
-                                    )
-                                    if (result == SnackbarResult.ActionPerformed) {
-                                        onContinueWatchingUndo(show.mediaId)
-                                    }
-                                }
-                            },
-                            onMediaClick = onMediaClick,
-                        )
-                    }
-                    PinnedListsSection(
-                        stats = state.stats,
-                        onOpen = onPinnedListClick,
-                        modifier = Modifier.padding(top = LibrarySpacing.Item),
+        val contentModifier = Modifier
+            .padding(padding)
+            .fillMaxSize()
+        when {
+            state.loadError -> LibraryErrorState(onRetry = onRetry, modifier = contentModifier)
+            state.loading && state.isEmptyLibrary -> LibraryLoadingState(modifier = contentModifier)
+            else -> LibraryBoard(
+                hub = state.hub,
+                onListClick = onListClick,
+                onEditList = onEditList,
+                onDeleteList = onDeleteList,
+                onCreateFolder = onCreateFolder,
+                onRenameFolder = onRenameFolder,
+                onDeleteFolder = onDeleteFolder,
+                onMoveList = onMoveList,
+                onCreateList = onCreateList,
+                onCreateSmartList = onCreateSmartList,
+                onEditSmartList = onEditSmartList,
+                modifier = contentModifier,
+                rootHeader = {
+                    LibraryRootHeader(
+                        state = state,
+                        snackbarHostState = snackbarHostState,
+                        onContinueWatchingToggle = onContinueWatchingToggle,
+                        onContinueWatchingDismiss = onContinueWatchingDismiss,
+                        onContinueWatchingUndo = onContinueWatchingUndo,
+                        onPinnedListClick = onPinnedListClick,
+                        onMediaClick = onMediaClick,
+                        onImportClick = onImportClick,
+                        onExportWebBackup = onExportWebBackup,
                     )
-                    ListsHubTab(
-                        hub = state.hub,
-                        onListClick = onListClick,
-                        onEditList = onEditList,
-                        onDeleteList = onDeleteList,
-                        onCreateFolder = onCreateFolder,
-                        onRenameFolder = onRenameFolder,
-                        onDeleteFolder = onDeleteFolder,
-                        onMoveList = onMoveList,
-                        onCreateList = onCreateList,
-                        onCreateSmartList = onCreateSmartList,
-                        onEditSmartList = onEditSmartList,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+                },
+            )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Everything above the lists on the root level: the hero, the rail and the shelves.
+ *
+ * It is one surface because all three scroll away together; the board below owns the tiles and
+ * the folder navigation, so a deep level is not pushed down by the root's own blocks.
+ */
+@Suppress("LongParameterList") // one block of the screen: the rail, the shelves and their actions.
 @Composable
-private fun LibraryTopBar(
+private fun LibraryRootHeader(
+    state: LibraryUiState,
+    snackbarHostState: SnackbarHostState,
+    onContinueWatchingToggle: () -> Unit,
+    onContinueWatchingDismiss: (ContinueWatchingShow) -> Unit,
+    onContinueWatchingUndo: (Long) -> Unit,
+    onPinnedListClick: (PinnedListKind) -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    onImportClick: () -> Unit,
+    onExportWebBackup: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val dismissedMessage = stringResource(R.string.library_continue_dismissed)
+    val undoLabel = stringResource(R.string.library_continue_undo)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        LibraryHeader(
+            stats = state.stats,
+            canExport = state.lists.isNotEmpty(),
+            onImportClick = onImportClick,
+            onExportWebBackup = onExportWebBackup,
+            modifier = Modifier.padding(bottom = LibrarySpacing.Item),
+        )
+        if (state.continueWatching.isNotEmpty()) {
+            ContinueWatchingRail(
+                shows = state.continueWatching,
+                collapsed = state.continueWatchingCollapsed,
+                onToggle = onContinueWatchingToggle,
+                onDismissShow = { show ->
+                    onContinueWatchingDismiss(show)
+                    scope.launch {
+                        val result = snackbarHostState.showSnackbar(
+                            message = dismissedMessage,
+                            actionLabel = undoLabel,
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            onContinueWatchingUndo(show.mediaId)
+                        }
+                    }
+                },
+                onMediaClick = onMediaClick,
+                modifier = Modifier.padding(top = HERO_GAP),
+            )
+        }
+        ShelvesRow(
+            stats = state.stats,
+            onOpen = onPinnedListClick,
+            modifier = Modifier.padding(top = HERO_GAP),
+        )
+    }
+}
+
+/**
+ * The screen header, the same shape every other tab root uses: a bold title, one quiet line of
+ * facts under it, and the screen's own actions at the end of the row.
+ *
+ * The counters are the same line they have always been, so the screen opens with its numbers
+ * without spending a whole card on them.
+ */
+@Composable
+private fun LibraryHeader(
     stats: LibraryStats,
     canExport: Boolean,
     onImportClick: () -> Unit,
     onExportWebBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TopAppBar(
-        modifier = modifier,
-        title = {
-            Column {
-                Text(text = stringResource(R.string.library_title))
-                LibraryStatsSummary(stats)
-            }
-        },
-        actions = {
-            LibraryOverflowMenu(
-                canExport = canExport,
-                onImport = onImportClick,
-                onExportAll = onExportWebBackup,
-            )
-        },
-    )
-}
-
-/**
- * The three pinned lists as rows: icon, name, live count and a chevron.
- *
- * They read as the first level of the same thing the hub holds — the same names and counts the
- * old section bar carried, now opening the rich list surface instead of a grid tab.
- */
-@Composable
-private fun PinnedListsSection(
-    stats: LibraryStats,
-    onOpen: (PinnedListKind) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            .padding(start = LibrarySpacing.Screen, end = LibrarySpacing.Tight),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        PinnedListRow(
-            kind = PinnedListKind.WATCHLIST,
-            nameRes = R.string.library_tab_watchlist,
-            count = stats.watchlist,
-            icon = Icons.Filled.Bookmark,
-            onOpen = onOpen,
-        )
-        PinnedListRow(
-            kind = PinnedListKind.WATCHED,
-            nameRes = R.string.library_tab_watched,
-            count = stats.watched,
-            icon = Icons.Filled.CheckCircle,
-            onOpen = onOpen,
-        )
-        PinnedListRow(
-            kind = PinnedListKind.RATED,
-            nameRes = R.string.library_tab_rated,
-            // One place holds both halves, so the counter names both; the screen then splits
-            // them into «الأفلام والمسلسلات» and «الحلقات».
-            count = stats.rated + stats.ratedEpisodes,
-            icon = Icons.Filled.Star,
-            onOpen = onOpen,
-        )
-    }
-}
-
-@Composable
-private fun PinnedListRow(
-    kind: PinnedListKind,
-    nameRes: Int,
-    count: Int,
-    icon: ImageVector,
-    onOpen: (PinnedListKind) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val name = stringResource(nameRes)
-    val description = stringResource(R.string.library_tab_count_desc, name, count)
-    Surface(
-        onClick = { onOpen(kind) },
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = MaterialTheme.shapes.large,
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = description },
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = LibrarySpacing.Section,
-                vertical = LibrarySpacing.Item,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                text = stringResource(R.string.library_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
+            LibraryStatsSummary(stats)
         }
+        LibraryOverflowMenu(
+            canExport = canExport,
+            onImport = onImportClick,
+            onExportAll = onExportWebBackup,
+        )
     }
 }
 
 /**
- * The three library-wide counters, folded into the title as one quiet line.
- *
- * They used to be a full card above every grid; the numbers themselves are worth keeping, the card
- * was not — it pushed the posters down and repeated the section counts right above it.
+ * The library-wide counters, folded into the subtitle as one quiet line: likes, watched episodes
+ * and completed seasons, each only when it is not zero.
  */
 @Composable
 private fun LibraryStatsSummary(stats: LibraryStats, modifier: Modifier = Modifier) {
@@ -327,12 +262,109 @@ private fun LibraryStatsSummary(stats: LibraryStats, modifier: Modifier = Modifi
         } else {
             parts.joinToString(separator)
         },
-        style = MaterialTheme.typography.labelSmall,
+        style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
     )
+}
+
+/**
+ * The three shelves as a row of count cards: watchlist, watched and ratings.
+ *
+ * Each card is the shelf itself — the tap opens the same rich list surface a custom list does —
+ * so the number is the label and the label is the number, instead of a row that repeated both.
+ */
+@Composable
+private fun ShelvesRow(
+    stats: LibraryStats,
+    onOpen: (PinnedListKind) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(SHELF_GAP),
+    ) {
+        ShelfCard(
+            kind = PinnedListKind.WATCHLIST,
+            name = stringResource(R.string.library_tab_watchlist),
+            count = stats.watchlist,
+            icon = Icons.Filled.Bookmark,
+            onOpen = onOpen,
+            modifier = Modifier.weight(1f),
+        )
+        ShelfCard(
+            kind = PinnedListKind.WATCHED,
+            name = stringResource(R.string.library_tab_watched),
+            count = stats.watched,
+            icon = Icons.Filled.CheckCircle,
+            onOpen = onOpen,
+            modifier = Modifier.weight(1f),
+        )
+        ShelfCard(
+            kind = PinnedListKind.RATED,
+            // One place holds both halves, so the counter names both; the screen then splits
+            // them into «الأفلام والمسلسلات» and «الحلقات».
+            name = stringResource(R.string.library_tab_rated),
+            count = stats.rated + stats.ratedEpisodes,
+            icon = Icons.Filled.Star,
+            onOpen = onOpen,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * One shelf: a card in the app's own card language — the default `Card` surface, its glyph, its
+ * count and its name — with no bespoke tint or gradient of its own.
+ */
+@Composable
+private fun ShelfCard(
+    kind: PinnedListKind,
+    name: String,
+    count: Int,
+    icon: ImageVector,
+    onOpen: (PinnedListKind) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val description = stringResource(R.string.library_tab_count_desc, name, count)
+    Card(
+        onClick = { onOpen(kind) },
+        modifier = modifier
+            .heightIn(min = SHELF_HEIGHT)
+            .semantics { contentDescription = description },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(vertical = LibrarySpacing.Section, horizontal = LibrarySpacing.Item),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(SHELF_ICON_SIZE),
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 /** Screen-level transfer actions, available from every section instead of hiding inside the lists. */
@@ -400,8 +432,8 @@ private fun LibraryOverflowMenu(
 /**
  * The compact ordering menu: a chip that names the active order and opens the list of orders.
  *
- * The description is passed in because the library and the lists hub sort different things, and a
- * screen reader should hear which one this chip belongs to.
+ * The description is passed in because the library and the lists board sort different things, and
+ * a screen reader should hear which one this chip belongs to.
  */
 @Composable
 internal fun SortMenu(
@@ -456,9 +488,10 @@ internal fun SortMenu(
 }
 
 /**
- * A list tile in the hub grid: a cover mosaic above a solid footer that carries the name, the
- * item count and the menu. The menu never sits over the artwork, so its contrast is guaranteed in
- * both themes and the name is always readable.
+ * A list tile on the board: the list's own cover art, its name and its count over a scrim.
+ *
+ * A smart list's count comes from its rules, so the tile states it the same way a plain list does:
+ * the number is live, never a placeholder.
  */
 @Composable
 internal fun ListCard(
@@ -472,8 +505,6 @@ internal fun ListCard(
     HubTile(
         name = list.name,
         onClick = onClick,
-        // A smart list's count comes from its rules, so the tile states it the same way a plain
-        // list does: the number is live, never a placeholder.
         subtitle = if (list.isSmart) {
             stringResource(R.string.library_smart_tile_subtitle, itemsCount(list.itemCount))
         } else {
@@ -536,15 +567,12 @@ internal fun ListMenuItems(
 /**
  * The tile's backdrop: the list's own cover art.
  *
- * A custom cover wins and fills the tile alone; otherwise the first four item covers make a
- * mosaic, exactly like a folder does, so a list reads as a board of its own instead of one
- * borrowed poster (docs/LISTS_REFERENCE_PROJECTS.md §3.2). A list that owns no image at all falls
- * back to its initial letter.
+ * A custom cover wins and fills the tile alone; otherwise the first item's poster, then the list's
+ * initial letter on a tinted wash. A collage belongs to a folder — it is what tells four lists
+ * apart from one list.
  */
 @Composable
 private fun ListCover(list: CustomList, modifier: Modifier = Modifier) {
-    // One poster per list: the cover the user set, the one they pinned, or the list's own first
-    // item. A collage belongs to a folder — it is what tells four lists apart from one list.
     val cover = list.effectiveCoverPath?.takeIf { it.isNotBlank() }
     if (cover != null) {
         ListItemImage(path = cover, contentDescription = list.name, modifier = modifier)
@@ -553,7 +581,7 @@ private fun ListCover(list: CustomList, modifier: Modifier = Modifier) {
     }
 }
 
-/** The tile's backdrop when the list owns no image at all: its initial letter. */
+/** The tile's backdrop when the list owns no image at all: its initial letter on a flat surface. */
 @Composable
 private fun ListFallbackCover(list: CustomList, modifier: Modifier = Modifier) {
     Box(
@@ -610,3 +638,9 @@ internal fun DeleteListDialog(
         },
     )
 }
+
+/** Air between the header, the rail and the shelves: they are separate blocks, not one list. */
+private val HERO_GAP = 16.dp
+private val SHELF_GAP = LibrarySpacing.Item
+private val SHELF_HEIGHT = 96.dp
+private val SHELF_ICON_SIZE = 18.dp

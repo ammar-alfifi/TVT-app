@@ -1,4 +1,4 @@
-@file:Suppress("TooManyFunctions") // one screen: the header, the tabs, the toolbar, the tiles and the hub's dialogs.
+@file:Suppress("TooManyFunctions") // one board: its header, its toolbar, its tiles and their dialogs.
 
 package com.alfifi.tvtracker.feature.library.ui
 
@@ -12,13 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -26,29 +25,27 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,7 +59,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -80,21 +76,21 @@ import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.launch
 
 /**
- * The lists hub: a grid of cover tiles you walk *into*.
+ * The library board: the user's shelves and lists as one board of cover tiles you walk *into*.
  *
- * Navigation is explicit — a breadcrumb trail plus a back button at the top of the board — because
- * folders nest arbitrarily deep and a single "back" tile is not enough to know where you are.
- * Creating a folder or a list never requires scrolling to the end of a 100-tile grid: both actions
- * sit in that same top cell.
+ * Everything above the grid (the hero, the continue-watching rail, the pinned shelves) is a slot
+ * the screen passes in, so the board owns one scroll and one mental model: the page above the
+ * tiles scrolls away with them, and the tiles get the whole viewport.
  *
- * That cell also carries the search/sort toolbar. It scrolls with the tiles like the filter row of
- * every other library section, so the grid is the only pinned element on the screen and a long
- * level gets the whole viewport once the header slides away.
+ * Navigation is explicit — a breadcrumb trail plus a back button in the section header — because
+ * folders nest arbitrarily deep. Creating a list or a folder never requires scrolling to the end
+ * of a hundred-tile grid: both live in the section header's own add button.
  */
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongParameterList", "LongMethod") // one board's wiring: state, dialogs and the grid.
 @Composable
-internal fun ListsHubTab(
+internal fun LibraryBoard(
     hub: ListsHubNode,
+    rootHeader: @Composable () -> Unit,
     onListClick: (Long) -> Unit,
     onEditList: (Long) -> Unit,
     onDeleteList: (Long) -> Unit,
@@ -111,7 +107,7 @@ internal fun ListsHubTab(
     var currentFolderId by rememberSaveable { mutableStateOf<Long?>(null) }
     // The query filters while the user types: there is no submit button and nothing is stored.
     var query by rememberSaveable { mutableStateOf("") }
-    // A temporary order over the user's own arrangement — it is never written back, so the hub
+    // A temporary order over the user's own arrangement — it is never written back, so the board
     // always returns to the order the user built.
     var sort by rememberSaveable { mutableStateOf(HubSort.MANUAL) }
 
@@ -168,23 +164,28 @@ internal fun ListsHubTab(
         },
         onDeleteList = onDeleteList,
         onMoveList = { movingList = it },
+        onCreateList = onCreateList,
         modifier = modifier,
-        // The trail, the create buttons and the search/sort toolbar are the first cell of the
-        // board, so the whole level — controls included — scrolls as one surface.
+        // At the root the screen's own hero sits above the section header; inside a folder the
+        // board opens straight on its trail, so a deep level is not pushed down by the root's
+        // counters and rail.
         header = {
-            HubHeader(
+            if (path.size == 1) rootHeader()
+            HubSectionHeader(
                 path = path,
                 listsInLevel = node.lists.size,
                 foldersInLevel = folders.size,
                 onNavigate = { navigateTo(it) },
                 onCreateFolder = { newFolderParent = FolderTarget(openFolderId) },
                 onCreateList = { choosingListKind = true },
+                modifier = Modifier.padding(top = LibrarySpacing.Section),
             )
             HubToolbar(
                 query = query,
                 onQueryChange = { query = it },
                 sort = sort,
                 onSortSelect = { sort = it },
+                modifier = Modifier.padding(top = LibrarySpacing.Item),
             )
         },
     )
@@ -270,87 +271,15 @@ internal fun ListsHubTab(
     }
 }
 
-/** The orders the hub offers on top of the arrangement the user built. */
+/** The orders the board offers on top of the arrangement the user built. */
 private enum class HubSort { MANUAL, NEWEST, NAME }
-
-/**
- * The hub's toolbar: one row that filters the level while the user types, and one menu that
- * reorders it.
- *
- * The search field is always on screen — hiding it behind an icon costs a tap before the user can
- * even start typing, and "find my list" is the first thought of anyone who opens a hub. The sort
- * menu names the order it is currently in, so the grid is never silently reordered.
- */
-@Composable
-private fun HubToolbar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    sort: HubSort,
-    onSortSelect: (HubSort) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = LibrarySpacing.Item),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
-    ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            singleLine = true,
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.library_hub_search_hint),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.library_hub_search_open),
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(
-                            imageVector = Icons.Filled.Clear,
-                            contentDescription = stringResource(R.string.library_hub_search_close),
-                        )
-                    }
-                }
-            },
-            textStyle = MaterialTheme.typography.bodyMedium,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = Modifier.weight(1f),
-        )
-        SortMenu(
-            options = HubSort.entries.map { stringResource(it.labelRes()) },
-            selectedIndex = HubSort.entries.indexOf(sort),
-            onSelect = { onSortSelect(HubSort.entries[it]) },
-            contentDescription = stringResource(R.string.library_hub_sort_menu),
-        )
-    }
-}
-
-@Composable
-private fun HubSort.labelRes(): Int = when (this) {
-    HubSort.MANUAL -> R.string.library_hub_sort_manual
-    HubSort.NEWEST -> R.string.library_hub_sort_newest
-    HubSort.NAME -> R.string.library_hub_sort_name
-}
 
 /**
  * One board for the level: its folders, then its lists.
  *
  * Folders come first because they are the doors of the level — a level with thirty folders would
  * otherwise bury the lists the user came for — and both halves follow the order picked in the
- * toolbar. The tile itself says which is which: a folder carries four covers and a badge, a list
- * carries the single poster it owns.
+ * toolbar. A folder carries four covers and a badge, a list carries the single poster it owns.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -367,6 +296,7 @@ private fun HubGrid(
     onEditList: (Long) -> Unit,
     onDeleteList: (Long) -> Unit,
     onMoveList: (CustomList) -> Unit,
+    onCreateList: () -> Unit,
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit,
 ) {
@@ -380,11 +310,11 @@ private fun HubGrid(
             top = LibrarySpacing.Item,
             bottom = LibrarySpacing.FabInset,
         ),
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
         verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
     ) {
-        item(key = "hub-header", span = { GridItemSpan(maxLineSpan) }) {
-            Column { header() }
+        item(key = "board-header", span = { GridItemSpan(maxLineSpan) }) {
+            Column(modifier = Modifier.padding(bottom = LibrarySpacing.Tight)) { header() }
         }
         items(folders, key = { "folder-${it.folder?.id}" }) { child ->
             val folder = child.folder ?: return@items
@@ -410,21 +340,23 @@ private fun HubGrid(
         }
         if (folders.isEmpty() && lists.isEmpty()) {
             item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                HubEmptyState(searching = searching)
+                // A search that matches nothing must not look like an empty library: the two
+                // states carry different words, and only the empty one offers the first list.
+                OwnerEmptyState(
+                    searching = searching,
+                    onCreateList = onCreateList,
+                )
             }
         }
     }
 }
 
-/**
- * The empty state of the level.
- *
- * A search that matches nothing must not look like an empty library: the two states carry
- * different words, so the user knows whether to create something or to retype the query. The
- * creation buttons sit in the header above, so neither state repeats them.
- */
 @Composable
-private fun HubEmptyState(searching: Boolean, modifier: Modifier = Modifier) {
+private fun OwnerEmptyState(
+    searching: Boolean,
+    onCreateList: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     LibraryEmptyState(
         title = stringResource(
             if (searching) R.string.library_hub_search_empty_title else R.string.library_hub_empty_title,
@@ -432,20 +364,22 @@ private fun HubEmptyState(searching: Boolean, modifier: Modifier = Modifier) {
         description = stringResource(
             if (searching) R.string.library_hub_search_empty_desc else R.string.library_hub_empty_desc,
         ),
-        icon = if (searching) Icons.Filled.Search else Icons.Filled.PlaylistAdd,
+        icon = if (searching) Icons.Filled.Search else Icons.AutoMirrored.Filled.PlaylistAdd,
+        actionLabel = if (searching) null else stringResource(R.string.library_new_list),
+        onAction = if (searching) null else onCreateList,
         modifier = modifier,
     )
 }
 
 /**
- * Breadcrumbs, a one-line summary of the current level and the two creation actions.
+ * The section header: the level's name (or its breadcrumb), its counts and one add button.
  *
- * The whole header stays fixed above the grid: on a folder with a hundred tiles, "create a list"
- * must not be something the user has to scroll to find. Both actions share the width so they read
- * as one action bar instead of two loose buttons.
+ * The add button opens the two things a user can create here, named in the menu. A bare pair of
+ * buttons used to take a whole row above the search field; one «+» with its menu keeps the same
+ * two actions on one 48dp target without pushing the tiles down.
  */
 @Composable
-private fun HubHeader(
+private fun HubSectionHeader(
     path: List<ListsHubNode>,
     listsInLevel: Int,
     foldersInLevel: Int,
@@ -454,121 +388,128 @@ private fun HubHeader(
     onCreateList: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    val inFolder = path.size > 1
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = LibrarySpacing.Tight, bottom = LibrarySpacing.Item),
+            .padding(end = LibrarySpacing.Tight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
     ) {
-        // At the root the section bar above already says "قوائمي": repeating it here cost a
-        // heading, a redundant count and 60dp of the first screenful.
-        if (path.size > 1) {
-            HubBreadcrumb(
-                path = path,
-                listsInLevel = listsInLevel,
-                foldersInLevel = foldersInLevel,
-                onNavigate = onNavigate,
+        if (inFolder) {
+            IconButton(onClick = { onNavigate(path[path.size - 2].folder?.id) }) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.library_hub_back),
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            if (inFolder) {
+                HubBreadcrumb(path = path, onNavigate = onNavigate)
+            } else {
+                Text(
+                    text = stringResource(R.string.library_section_lists),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = stringResource(
+                    R.string.library_folder_summary,
+                    listsCount(listsInLevel),
+                    foldersCount(foldersInLevel),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = LibrarySpacing.Tight),
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        LibraryAddButton(
+            onCreateList = onCreateList,
+            onCreateFolder = onCreateFolder,
+        )
+    }
+}
+
+/**
+ * The level's one creation control: a «+» that names its two actions in a menu.
+ *
+ * Both actions need a name, and both chips side by side took a row that pushed the tiles down; the
+ * button keeps the two actions on one 48dp target and the menu still says what each one makes.
+ */
+@Composable
+private fun LibraryAddButton(
+    onCreateList: () -> Unit,
+    onCreateFolder: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var addOpen by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        IconButton(
+            onClick = { addOpen = true },
+            modifier = Modifier.size(MinTouchTarget),
         ) {
-            Button(
-                onClick = onCreateList,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = MinTouchTarget),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(LibrarySpacing.Item))
-                Text(
-                    text = stringResource(R.string.library_new_list),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            OutlinedButton(
-                onClick = onCreateFolder,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = MinTouchTarget),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.CreateNewFolder,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(LibrarySpacing.Item))
-                Text(
-                    text = stringResource(R.string.library_folder_new),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = stringResource(R.string.library_create_actions),
+            )
+        }
+        DropdownMenu(expanded = addOpen, onDismissRequest = { addOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.library_new_list)) },
+                leadingIcon = {
+                    Icon(imageVector = Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null)
+                },
+                onClick = {
+                    addOpen = false
+                    onCreateList()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.library_folder_new)) },
+                leadingIcon = {
+                    Icon(imageVector = Icons.Filled.CreateNewFolder, contentDescription = null)
+                },
+                onClick = {
+                    addOpen = false
+                    onCreateFolder()
+                },
+            )
         }
     }
 }
 
-/** The way back and the trail of folders the user walked through to reach this level. */
+/** The trail of folders the user walked through to reach this level; the last step is a label. */
 @Composable
 private fun HubBreadcrumb(
     path: List<ListsHubNode>,
-    listsInLevel: Int,
-    foldersInLevel: Int,
     onNavigate: (Long?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onNavigate(path[path.size - 2].folder?.id) }) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.library_hub_back),
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                path.forEachIndexed { index, node ->
-                    if (index > 0) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    val label = node.folder?.name
-                        ?: stringResource(R.string.library_hub_breadcrumb_root)
-                    HubCrumb(
-                        label = label,
-                        isCurrent = index == path.lastIndex,
-                        description = stringResource(R.string.library_hub_breadcrumb_desc, label),
-                        onClick = { onNavigate(node.folder?.id) },
-                    )
-                }
-            }
-            if (listsInLevel > 0 || foldersInLevel > 0) {
-                Text(
-                    text = stringResource(
-                        R.string.library_folder_summary,
-                        listsCount(listsInLevel),
-                        foldersCount(foldersInLevel),
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = LibrarySpacing.Item),
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        path.forEachIndexed { index, node ->
+            if (index > 0) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
                 )
             }
+            val label = node.folder?.name ?: stringResource(R.string.library_hub_breadcrumb_root)
+            HubCrumb(
+                label = label,
+                isCurrent = index == path.lastIndex,
+                description = stringResource(R.string.library_hub_breadcrumb_desc, label),
+                onClick = { onNavigate(node.folder?.id) },
+            )
         }
     }
 }
@@ -611,50 +552,94 @@ private fun HubCrumb(
     }
 }
 
-/** The folder a new folder will be created in (null = the top level). */
-private data class FolderTarget(
-    val parentId: Long?,
-    val initialName: String = "",
-    val id: Long? = null,
-)
-
-/** The chain of nodes from the root down to [folderId]; empty when the folder is gone. */
-private fun pathTo(hub: ListsHubNode, folderId: Long?): List<ListsHubNode> =
-    if (folderId == null) {
-        listOf(hub)
-    } else {
-        hub.childFolders.firstOrNull { it.folder?.id == folderId }?.let { listOf(hub, it) }
-            ?: hub.childFolders.firstNotNullOfOrNull { child ->
-                pathTo(child, folderId).takeIf { it.isNotEmpty() }?.let { listOf(hub) + it }
-            }.orEmpty()
+/**
+ * The board's toolbar: one pill that filters the level while the user types, and one menu that
+ * reorders it.
+ *
+ * The search field is always on screen — hiding it behind an icon costs a tap before the user can
+ * even start typing — and the sort menu names the order it is currently in, so the grid is never
+ * silently reordered.
+ */
+@Composable
+private fun HubToolbar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    sort: HubSort,
+    onSortSelect: (HubSort) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+    ) {
+        LibrarySearchField(
+            query = query,
+            onQueryChange = onQueryChange,
+            modifier = Modifier.weight(1f),
+        )
+        SortMenu(
+            options = HubSort.entries.map { stringResource(it.labelRes()) },
+            selectedIndex = HubSort.entries.indexOf(sort),
+            onSelect = { onSortSelect(HubSort.entries[it]) },
+            contentDescription = stringResource(R.string.library_hub_sort_menu),
+        )
     }
-
-/** The node of one folder, or the root for null. */
-private fun nodeAt(hub: ListsHubNode, folderId: Long?): ListsHubNode? =
-    if (folderId == null) {
-        hub
-    } else {
-        hub.childFolders.firstOrNull { it.folder?.id == folderId }
-            ?: hub.childFolders.firstNotNullOfOrNull { child -> nodeAt(child, folderId) }
-    }
-
-/** Every folder with its depth, for the "move to folder" picker. */
-private fun flattenFolders(hub: ListsHubNode): List<Pair<ListFolder, Int>> {
-    val result = mutableListOf<Pair<ListFolder, Int>>()
-
-    fun visit(node: ListsHubNode, depth: Int) {
-        node.childFolders.forEach { child ->
-            val folder = child.folder ?: return@forEach
-            result += folder to depth
-            visit(child, depth + 1)
-        }
-    }
-
-    visit(hub, 0)
-    return result
 }
 
-/** A folder tile: four covers in a 2×2 preview above the same footer a list tile uses. */
+/**
+ * The search field: the same `OutlinedTextField` the rest of the app filters with, so a field on
+ * this screen is not a different control from a field anywhere else.
+ */
+@Composable
+private fun LibrarySearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        singleLine = true,
+        placeholder = {
+            Text(
+                text = stringResource(R.string.library_hub_search_hint),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Filled.Search,
+                contentDescription = stringResource(R.string.library_hub_search_open),
+                modifier = Modifier.size(20.dp),
+            )
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(
+                        imageVector = Icons.Filled.Clear,
+                        contentDescription = stringResource(R.string.library_hub_search_close),
+                    )
+                }
+            }
+        },
+        textStyle = MaterialTheme.typography.bodyMedium,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = {}),
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun HubSort.labelRes(): Int = when (this) {
+    HubSort.MANUAL -> R.string.library_hub_sort_manual
+    HubSort.NEWEST -> R.string.library_hub_sort_newest
+    HubSort.NAME -> R.string.library_hub_sort_name
+}
+
+/** A folder tile: four covers in a 2×2 preview under the same caption a list tile uses. */
 @Composable
 private fun FolderTile(
     folder: ListFolder,
@@ -700,7 +685,7 @@ private fun FolderTile(
                 FolderPreviewGrid(previews = previews)
             }
             // A folder may preview a single cover, which otherwise looks exactly like a list tile.
-            FolderBadge(modifier = Modifier.align(Alignment.TopStart).padding(LibrarySpacing.Item))
+            FolderBadge(modifier = Modifier.align(Alignment.TopStart).padding(LibrarySpacing.Tight))
         }
     }
 }
@@ -768,13 +753,13 @@ private fun ListKindOption(title: String, description: String, onClick: () -> Un
     }
 }
 
-/** The badge that tells a folder tile apart from a list tile. */
+/** The badge that tells a folder tile apart from a list tile: the app's themed overlay pill. */
 @Composable
 private fun FolderBadge(modifier: Modifier = Modifier) {
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = FOLDER_BADGE_ALPHA),
-        contentColor = MaterialTheme.colorScheme.primary,
-        shape = MaterialTheme.shapes.small,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = RoundedCornerShape(6.dp),
         modifier = modifier,
     ) {
         Row(
@@ -796,22 +781,18 @@ private fun FolderBadge(modifier: Modifier = Modifier) {
     }
 }
 
-private const val FOLDER_BADGE_ALPHA = 0.9f
+private const val FOLDER_BADGE_ALPHA = 0.92f
 
 /**
  * The preview mosaic: one cover fills the tile, two split it into tall columns, three add a wide
  * cover underneath, four make a 2×2.
  *
  * Grouping the covers this way means the artwork always fills the tile — two small posters floating
- * above an empty grey block read as a broken image, not as a preview. Folders and lists share it,
- * because a board of covers is what makes a level look like a board (docs/LISTS_REFERENCE_PROJECTS.md
- * §3.2).
+ * above an empty grey block read as a broken image, not as a preview.
  */
 @Composable
 internal fun FolderPreviewGrid(previews: List<String>, modifier: Modifier = Modifier) {
     when (previews.size) {
-        // One cover reads as the tile's own art; a 2×2 grid with three empty cells looked like a
-        // broken image instead of a preview.
         1 -> ListItemImage(
             path = previews.single(),
             contentDescription = null,
@@ -819,10 +800,8 @@ internal fun FolderPreviewGrid(previews: List<String>, modifier: Modifier = Modi
         )
 
         2 -> Row(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(LibrarySpacing.Tight),
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+            modifier = modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(MOSAIC_GAP),
         ) {
             previews.forEach { preview ->
                 PreviewCell(path = preview, modifier = Modifier.weight(1f).fillMaxSize())
@@ -830,14 +809,12 @@ internal fun FolderPreviewGrid(previews: List<String>, modifier: Modifier = Modi
         }
 
         3 -> Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(LibrarySpacing.Tight),
-            verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+            modifier = modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(MOSAIC_GAP),
         ) {
             Row(
                 modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+                horizontalArrangement = Arrangement.spacedBy(MOSAIC_GAP),
             ) {
                 previews.take(2).forEach { preview ->
                     PreviewCell(path = preview, modifier = Modifier.weight(1f).fillMaxSize())
@@ -852,15 +829,13 @@ internal fun FolderPreviewGrid(previews: List<String>, modifier: Modifier = Modi
         }
 
         else -> Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(LibrarySpacing.Tight),
-            verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+            modifier = modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(MOSAIC_GAP),
         ) {
             previews.chunked(2).forEach { row ->
                 Row(
                     modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+                    horizontalArrangement = Arrangement.spacedBy(MOSAIC_GAP),
                 ) {
                     row.forEach { preview ->
                         PreviewCell(path = preview, modifier = Modifier.weight(1f).fillMaxSize())
@@ -879,9 +854,7 @@ private fun PreviewCell(path: String, modifier: Modifier = Modifier) {
     ListItemImage(
         path = path,
         contentDescription = null,
-        modifier = modifier
-            .clip(MaterialTheme.shapes.small)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest),
     )
 }
 
@@ -945,7 +918,7 @@ private fun FolderNameDialog(
             )
         },
         text = {
-            OutlinedTextField(
+            androidx.compose.material3.OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
@@ -1015,12 +988,15 @@ private fun MoveFolderList(
     }
     Column(modifier = modifier) {
         if (folders.isNotEmpty()) {
-            OutlinedTextField(
+            androidx.compose.material3.OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
                 label = { Text(text = stringResource(R.string.library_move_search_hint)) },
-                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = LibrarySpacing.Item),
             )
         }
         LazyColumn(
@@ -1096,7 +1072,7 @@ private fun MoveTarget(label: String, depth: Int, selected: Boolean, onClick: ()
         ) {
             Icon(
                 imageVector = if (label == stringResource(R.string.library_move_to_root)) {
-                    Icons.Filled.PlaylistAdd
+                    Icons.AutoMirrored.Filled.PlaylistAdd
                 } else {
                     Icons.Filled.Folder
                 },
@@ -1123,21 +1099,22 @@ private fun MoveTarget(label: String, depth: Int, selected: Boolean, onClick: ()
 }
 
 /**
- * The shared tile frame both a folder and a list use: a cover above a solid footer with the name,
- * the subtitle and the menu. Nothing is painted over the artwork, so contrast never depends on the
- * poster and the menu target is a full 48dp.
+ * The shared tile frame both a folder and a list use: the cover art on the app's card surface, a
+ * footer that carries the name and the count, and the menu on the footer's own 48dp target.
+ *
+ * The caption sits *under* the artwork, exactly as the app draws every poster card: the theme's
+ * `onSurface` colors stay readable in both themes, and no black scrim is needed over the art.
  */
 @Composable
 internal fun HubTile(
     name: String,
-    onClick: () -> Unit,
     subtitle: String?,
     menuLabel: String,
+    onClick: () -> Unit,
     menu: @Composable (onDismiss: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     cover: @Composable () -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
     Surface(
         onClick = onClick,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1146,7 +1123,7 @@ internal fun HubTile(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
-            .height(TILE_HEIGHT),
+            .aspectRatio(TILE_ASPECT),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Box(
@@ -1165,20 +1142,7 @@ internal fun HubTile(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HubTileCaption(name = name, subtitle = subtitle, modifier = Modifier.weight(1f))
-                Box {
-                    IconButton(
-                        onClick = { menuOpen = true },
-                        modifier = Modifier.size(MinTouchTarget),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = menuLabel,
-                        )
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        menu { menuOpen = false }
-                    }
-                }
+                TileMenu(menuLabel = menuLabel, menu = menu)
             }
         }
     }
@@ -1207,6 +1171,74 @@ private fun HubTileCaption(name: String, subtitle: String?, modifier: Modifier =
     }
 }
 
+/** The tile's own menu button: a full 48dp target on the footer, sharing the card's own colors. */
+@Composable
+private fun TileMenu(
+    menuLabel: String,
+    menu: @Composable (onDismiss: () -> Unit) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        IconButton(
+            onClick = { menuOpen = true },
+            modifier = Modifier.size(MinTouchTarget),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = menuLabel,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            menu { menuOpen = false }
+        }
+    }
+}
+
+/** The folder a new folder will be created in (null = the top level). */
+private data class FolderTarget(
+    val parentId: Long?,
+    val initialName: String = "",
+    val id: Long? = null,
+)
+
+/** The chain of nodes from the root down to [folderId]; empty when the folder is gone. */
+private fun pathTo(hub: ListsHubNode, folderId: Long?): List<ListsHubNode> =
+    if (folderId == null) {
+        listOf(hub)
+    } else {
+        hub.childFolders.firstOrNull { it.folder?.id == folderId }?.let { listOf(hub, it) }
+            ?: hub.childFolders.firstNotNullOfOrNull { child ->
+                pathTo(child, folderId).takeIf { it.isNotEmpty() }?.let { listOf(hub) + it }
+            }.orEmpty()
+    }
+
+/** The node of one folder, or the root for null. */
+private fun nodeAt(hub: ListsHubNode, folderId: Long?): ListsHubNode? =
+    if (folderId == null) {
+        hub
+    } else {
+        hub.childFolders.firstOrNull { it.folder?.id == folderId }
+            ?: hub.childFolders.firstNotNullOfOrNull { child -> nodeAt(child, folderId) }
+    }
+
+/** Every folder with its depth, for the "move to folder" picker. */
+private fun flattenFolders(hub: ListsHubNode): List<Pair<ListFolder, Int>> {
+    val result = mutableListOf<Pair<ListFolder, Int>>()
+
+    fun visit(node: ListsHubNode, depth: Int) {
+        node.childFolders.forEach { child ->
+            val folder = child.folder ?: return@forEach
+            result += folder to depth
+            visit(child, depth + 1)
+        }
+    }
+
+    visit(hub, 0)
+    return result
+}
+
 /** The order of the lists of a level; [HubSort.MANUAL] is the arrangement the user built. */
 private fun listComparator(sort: HubSort): Comparator<CustomList> = when (sort) {
     HubSort.MANUAL -> compareBy { it.sortOrder }
@@ -1223,8 +1255,12 @@ private fun folderComparator(sort: HubSort): Comparator<ListsHubNode> = when (so
     }
 }
 
-private val TILE_MIN_WIDTH = 152.dp
-private val TILE_HEIGHT = 214.dp
+/** Two tiles per 360dp phone; the adaptive grid grows to three or four on a tablet. */
+private val TILE_MIN_WIDTH = 156.dp
+
+/** Cover art plus the footer caption, taller than wide — the shape of a poster, not of a card. */
+private const val TILE_ASPECT = 0.72f
+private val MOSAIC_GAP = 2.dp
 private val INDENT = 16.dp
 private val MOVE_LIST_MAX_HEIGHT = 320.dp
 

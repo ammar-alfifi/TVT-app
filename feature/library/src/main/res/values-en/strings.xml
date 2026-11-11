@@ -333,6 +333,8 @@
     <string name="library_characters_select_all">Select all characters</string>
 
     <!-- Lists hub: search, sort, folders tab -->
+    <string name="library_section_lists">My lists</string>
+    <string name="library_create_actions">Add a list or a folder</string>
     <string name="library_hub_search_hint">Search for a list or folder</string>
     <string name="library_hub_search_open">Search</string>
     <string name="library_hub_search_close">Close search</string>

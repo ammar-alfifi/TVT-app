@@ -2,7 +2,7 @@
 <resources>
     <!-- Header & tabs -->
     <string name="library_title">مكتبتي</string>
-    <string name="library_tab_watchlist">قائمة المشاهدة</string>
+    <string name="library_tab_watchlist">قائمة الانتظار</string>
     <string name="library_tab_watched">تمت المشاهدة</string>
     <string name="library_tab_rated">تقييماتي</string>
     <string name="library_tab_liked">أعجبني</string>
@@ -40,7 +40,7 @@
     <string name="library_stats_empty">مكتبتك الشخصية</string>
 
     <!-- Empty states -->
-    <string name="library_empty_watchlist_title">قائمة المشاهدة فارغة</string>
+    <string name="library_empty_watchlist_title">قائمة الانتظار فارغة</string>
     <string name="library_empty_watchlist_desc">أضف أعمالاً من شاشة التفاصيل لتظهر هنا.</string>
     <string name="library_empty_watched_title">لا أعمال تمت مشاهدتها</string>
     <string name="library_empty_watched_desc">علّم الأعمال التي شاهدتها لتظهر هنا.</string>
@@ -390,6 +390,8 @@
     <string name="library_characters_select_all">تحديد كل الشخصيات</string>
 
     <!-- Lists hub: search, sort, folders tab -->
+    <string name="library_section_lists">قوائمي</string>
+    <string name="library_create_actions">إضافة قائمة أو مجلد</string>
     <string name="library_hub_search_hint">ابحث عن قائمة أو مجلد</string>
     <string name="library_hub_search_open">بحث</string>
     <string name="library_hub_search_close">إغلاق البحث</string>
@@ -491,7 +493,7 @@
     <string name="library_smart_status_any">كل الأعمال</string>
     <string name="library_smart_status_unwatched">لم أشاهدها</string>
     <string name="library_smart_status_watched">شاهدتها</string>
-    <string name="library_smart_status_watchlist">في قائمة المشاهدة</string>
+    <string name="library_smart_status_watchlist">في قائمة الانتظار</string>
     <string name="library_smart_status_liked">في أعجبني</string>
     <string name="library_smart_save">حفظ القائمة</string>
     <string name="library_smart_save_failed">تعذّر حفظ القائمة الذكية.</string>
@@ -518,7 +520,7 @@
     <string name="library_pinned_view_rows">عرض صفوف</string>
     <string name="library_pinned_view_grid">عرض شبكة</string>
     <string name="library_pinned_remove_title">إزالة «%1$s» من القائمة؟</string>
-    <string name="library_pinned_remove_watchlist">سيبقى العمل في مكتبتك، لكنه لن يظهر في قائمة المشاهدة.</string>
+    <string name="library_pinned_remove_watchlist">سيبقى العمل في مكتبتك، لكنه لن يظهر في قائمة الانتظار.</string>
     <string name="library_pinned_remove_watched">ستُلغى مشاهدة العمل، وسيختفي من سجل المشاهدة أيضاً.</string>
     <string name="library_pinned_remove_rated">سيُحذف تقييمك لهذا العمل، وتبقى مراجعتك.</string>
     <string name="library_pinned_remove_liked">سيبقى العمل في مكتبتك، لكنه لن يظهر في أعجبني.</string>
