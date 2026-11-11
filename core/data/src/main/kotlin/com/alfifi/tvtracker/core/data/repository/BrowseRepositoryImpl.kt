@@ -51,6 +51,7 @@ class BrowseRepositoryImpl @Inject constructor(
     private val json: Json,
     private val ratingsRepository: RatingsRepository,
     private val rankRepository: RankRepository,
+    private val titleArt: TitleArtLocalizer,
     private val clock: Clock,
 ) : BrowseRepository {
 
@@ -67,6 +68,7 @@ class BrowseRepositoryImpl @Inject constructor(
             transactionRunner = transactionRunner,
             ratingsRepository = ratingsRepository,
             rankRepository = rankRepository,
+            titleArt = titleArt,
             clock = clock,
         )
         return Pager(

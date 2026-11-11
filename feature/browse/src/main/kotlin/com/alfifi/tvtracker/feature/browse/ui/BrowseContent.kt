@@ -308,8 +308,6 @@ private fun BrowsePosterGrid(
                         media = media,
                         onClick = { onMediaClick(media) },
                         onLongClick = { onMediaLongClick(media) },
-                        // The explore flow shows titles, not scores.
-                        showRating = false,
                     )
                 } else {
                     PosterPlaceholder()

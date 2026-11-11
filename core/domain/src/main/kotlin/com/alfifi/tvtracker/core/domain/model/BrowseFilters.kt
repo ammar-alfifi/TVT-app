@@ -90,6 +90,9 @@ data class BrowseFilters(
             append("|prov=").append(providerIds.sorted().joinToString(","))
             append("|reg=").append(region)
             append("|lang=").append(language)
+            // The IMDb rows changed shape (localized titles + posters), so a grid cached by an
+            // older build reloads once instead of serving its blank posters and English names.
+            if (mode == BrowseMode.IMDB_RATED || mode == BrowseMode.IMDB_VOTED) append("|v=").append(2)
         }
 
     val hasActiveFilters: Boolean

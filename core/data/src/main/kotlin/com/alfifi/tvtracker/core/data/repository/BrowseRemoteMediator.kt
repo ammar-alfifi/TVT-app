@@ -26,6 +26,9 @@ import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
 import retrofit2.HttpException
 import java.io.IOException
@@ -62,6 +65,7 @@ internal class BrowseRemoteMediator(
     private val transactionRunner: TransactionRunner,
     private val ratingsRepository: RatingsRepository,
     private val rankRepository: RankRepository,
+    private val titleArt: TitleArtLocalizer,
     private val clock: Clock,
 ) : RemoteMediator<Int, BrowseItemEntity>() {
 
@@ -95,27 +99,32 @@ internal class BrowseRemoteMediator(
             limit = RANKING_LIMIT,
         )
         val baseIndex = (page - BrowsePaging.FIRST_PAGE) * BrowsePaging.PAGE_SIZE
-        val items = universe
-            .drop(baseIndex)
-            .take(BrowsePaging.PAGE_SIZE)
-            .mapIndexed { index, entry ->
-                BrowseItemEntity(
-                    label = filters.label,
-                    orderIndex = baseIndex + index,
-                    mediaId = entry.tmdbId ?: 0L,
-                    mediaType = filters.kind.raw,
-                    title = entry.title.orEmpty(),
-                    posterPath = entry.posterPath,
-                    backdropPath = null,
-                    overview = null,
-                    releaseDate = entry.year?.toString(),
-                    imdbRating = entry.rating,
-                    imdbVotes = entry.votes,
-                    ratingSource = RatingSource.IMDB.raw,
-                    isAdult = false,
-                    fetchedAt = clock.millis(),
-                )
-            }
+        val entries = universe.drop(baseIndex).take(BrowsePaging.PAGE_SIZE)
+        // The very resolver the explore row uses. Without it the grid served the raw seed: the IMDb
+        // chart carries an English title and no artwork at all, so the drill-down showed blank
+        // posters under English names while the row above it showed Arabic covers.
+        val cards = coroutineScope {
+            entries.map { entry -> async { titleArt.localize(entry, filters.kind) } }.awaitAll()
+        }
+        val items = entries.mapIndexed { index, entry ->
+            val card = cards[index]
+            BrowseItemEntity(
+                label = filters.label,
+                orderIndex = baseIndex + index,
+                mediaId = card?.mediaId ?: entry.tmdbId ?: 0L,
+                mediaType = filters.kind.raw,
+                title = card?.title ?: entry.title.orEmpty(),
+                posterPath = card?.posterPath ?: entry.posterPath,
+                backdropPath = null,
+                overview = null,
+                releaseDate = entry.year?.toString(),
+                imdbRating = entry.rating,
+                imdbVotes = entry.votes,
+                ratingSource = RatingSource.IMDB.raw,
+                isAdult = false,
+                fetchedAt = clock.millis(),
+            )
+        }
         val endOfPagination = baseIndex + items.size >= universe.size
 
         transactionRunner.run {

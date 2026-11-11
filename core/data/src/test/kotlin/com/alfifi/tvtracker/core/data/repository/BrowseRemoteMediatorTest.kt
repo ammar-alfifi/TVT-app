@@ -25,6 +25,8 @@ import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
 import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
+import com.alfifi.tvtracker.core.network.model.TmdbImageDto
+import com.alfifi.tvtracker.core.network.model.TmdbImagesDto
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
@@ -59,6 +61,7 @@ class BrowseRemoteMediatorTest {
         transactionRunner = TransactionRunner { block -> block() },
         ratingsRepository = FakeRatingsRepository(),
         rankRepository = FakeRankRepository(),
+        titleArt = TitleArtLocalizer(api),
         clock = clock,
     )
 
@@ -288,6 +291,63 @@ class BrowseRemoteMediatorTest {
         assertThat(stored.map { it.imdbVotes }).containsExactly(null, null)
     }
 
+    @Test
+    fun `an expanded ranking grid carries the same title and poster as the row above it`() = runTest {
+        val rated = BrowseFilters(kind = MediaKind.MOVIE, mode = BrowseMode.IMDB_RATED)
+        api.artwork[278L] = TmdbDetailsResponse(
+            id = 278L,
+            title = "الخلاص من شاوشانك",
+            images = TmdbImagesDto(
+                posters = listOf(TmdbImageDto(filePath = "/shawshank.jpg", language = "ar")),
+            ),
+        )
+        val ranks = FakeRankRepository(
+            ranking = listOf(
+                GlobalRankEntry(
+                    imdbId = "tt0111161",
+                    rank = 1,
+                    rating = 9.3,
+                    votes = 3_000_000,
+                    tmdbId = 278L,
+                    title = "The Shawshank Redemption",
+                    year = 1994,
+                ),
+            ),
+        )
+
+        newMediator(FakeRatingsRepository(), rated, ranks).load(LoadType.REFRESH, state())
+
+        // The chart seed has an English title and no artwork; the row shows the TMDB localization,
+        // so the grid has to show that same localization.
+        val row = browseDao.items.single()
+        assertThat(row.title).isEqualTo("الخلاص من شاوشانك")
+        assertThat(row.posterPath).isEqualTo("/shawshank.jpg")
+        assertThat(row.imdbRating).isEqualTo(9.3)
+    }
+
+    @Test
+    fun `a ranking row tmdb knows nothing about keeps the seed values`() = runTest {
+        val rated = BrowseFilters(kind = MediaKind.MOVIE, mode = BrowseMode.IMDB_RATED)
+        val ranks = FakeRankRepository(
+            ranking = listOf(
+                GlobalRankEntry(
+                    imdbId = "tt0111161",
+                    rank = 1,
+                    tmdbId = 278L,
+                    title = "The Shawshank Redemption",
+                    posterPath = "/seed.jpg",
+                    year = 1994,
+                ),
+            ),
+        )
+
+        newMediator(FakeRatingsRepository(), rated, ranks).load(LoadType.REFRESH, state())
+
+        val row = browseDao.items.single()
+        assertThat(row.title).isEqualTo("The Shawshank Redemption")
+        assertThat(row.posterPath).isEqualTo("/seed.jpg")
+    }
+
     private fun newMediator(
         ratings: RatingsRepository,
         filters: BrowseFilters = this.filters,
@@ -300,6 +360,7 @@ class BrowseRemoteMediatorTest {
         transactionRunner = TransactionRunner { block -> block() },
         ratingsRepository = ratings,
         rankRepository = ranks,
+        titleArt = TitleArtLocalizer(api),
         clock = clock,
     )
 
@@ -380,6 +441,9 @@ private class FakeRemoteKeyDao : RemoteKeyDao {
 }
 
 private class FakeTmdbApi : TmdbApi {
+
+    /** The artwork answer per TMDB id; an id that is not here answers a bare title. */
+    val artwork = mutableMapOf<Long, TmdbDetailsResponse>()
 
     override suspend fun reviews(
         kind: String,
@@ -508,7 +572,7 @@ private class FakeTmdbApi : TmdbApi {
         language: String,
         appendToResponse: String,
         includeImageLanguage: String,
-    ): TmdbDetailsResponse = TmdbDetailsResponse(id = id)
+    ): TmdbDetailsResponse = artwork[id] ?: TmdbDetailsResponse(id = id)
 
     override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse =
         TmdbSeasonResponse(seasonNumber = season)

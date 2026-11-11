@@ -29,18 +29,15 @@ import com.alfifi.tvtracker.core.ui.theme.BaseTheme
  * Used across browse/library/detail grids. [onLongClick] opens the quick
  * "add to list" sheet on browse grids.
  *
- * The rating badge shows the IMDb score when known, and nothing at all when it is not — every
- * community statistic in the app is IMDb-sourced (MODIFICATIONS §1).
+ * A poster and its title, nothing else: no score is drawn on the artwork (the owner does not want
+ * a rating badge over a cover anywhere in the app; the score lives on the details screen).
  */
-@Suppress("MagicNumber") // internal rating formatting threshold
 @Composable
 fun TvMediaPosterCard(
     media: MediaSummary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
-    /** The explore feed shows titles, not scores — the badge is opt-out there. */
-    showRating: Boolean = true,
 ) {
     Column(
         modifier = modifier
@@ -73,12 +70,6 @@ fun TvMediaPosterCard(
                     ),
                 ),
             )
-            if (showRating) {
-                RatingBadgeFor(
-                    media = media,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
-                )
-            }
         }
         Text(
             text = media.title,
@@ -86,18 +77,6 @@ fun TvMediaPosterCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp),
-        )
-    }
-}
-
-/** The IMDb badge when known; no badge at all when it is not. */
-@Composable
-private fun RatingBadgeFor(media: MediaSummary, modifier: Modifier = Modifier) {
-    media.imdbRating?.takeIf { it > UNRATED }?.let { imdb ->
-        TvRatingPill(
-            rating = imdb,
-            emphasized = true,
-            modifier = modifier,
         )
     }
 }
@@ -122,6 +101,3 @@ private fun TvMediaPosterCardPreview() {
         )
     }
 }
-
-/** A stored score of zero means the title is not rated yet (unreleased), not a real score. */
-private const val UNRATED = 0.0
