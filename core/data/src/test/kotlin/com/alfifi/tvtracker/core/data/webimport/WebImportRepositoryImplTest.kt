@@ -968,7 +968,8 @@ private class ImportListDao : CustomListDao {
         language: String,
     ): List<CustomListItemEntity> = importUnused()
 
-    override fun observeUnenrichedCount(listId: Long, language: String): Flow<Int> = importUnused()
+    override suspend fun undrawnItems(listId: Long, limit: Int): List<CustomListItemEntity> = importUnused()
+    override fun observeUndrawnCount(listId: Long): Flow<Int> = importUnused()
 }
 
 /** Folder rows with their web UUIDs; records the inserted tree and reuses what already exists. */

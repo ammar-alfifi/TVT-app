@@ -125,6 +125,35 @@ class ListEnrichmentRepositoryImplTest {
         assertThat(repository.observePendingCount(1L).first()).isEqualTo(0)
     }
 
+    /**
+     * The screen must not call a card «loading» when it already draws its title and poster: only a
+     * row with nothing to draw is pending, and only that row may drive the progress banner.
+     */
+    @Test
+    fun `a row the add sheet completed is never counted as pending`() = runTest {
+        dao.seedLegacy("movie:603" to "المصفوفة")
+
+        assertThat(repository.observePendingCount(1L).first()).isEqualTo(0)
+
+        // Its metadata still arrives, but silently: the pass runs, the banner does not.
+        resolver.known("movie:603") { snapshot("المصفوفة", meta = ListMeta(rating = 8.7)) }
+        assertThat(repository.enrichList(listId = 1L)).isEqualTo(1)
+        assertThat(repository.observePendingCount(1L).first()).isEqualTo(0)
+    }
+
+    /** The undrawn pass leaves complete cards alone: it is the banner's work, not a re-resolve. */
+    @Test
+    fun `the undrawn pass fills only rows with nothing to show`() = runTest {
+        dao.seedLegacy("movie:603" to "المصفوفة")
+        dao.seed("tv:1396")
+        resolver.known("tv:1396") { snapshot("Breaking Bad") }
+
+        assertThat(repository.observePendingCount(1L).first()).isEqualTo(1)
+        assertThat(repository.enrichUndrawn(listId = 1L)).isEqualTo(1)
+        assertThat(repository.observePendingCount(1L).first()).isEqualTo(0)
+        assertThat(resolver.calls).containsExactly("tv:1396")
+    }
+
     @Test
     fun `a resolved row with nothing to keep stops being pending`() = runTest {
         dao.seedLegacy("person:1" to "Someone")
@@ -204,6 +233,10 @@ class ListEnrichmentRepositoryImplTest {
                 title == itemKey || metaJson == null || titleLang == null || titleLang != language
                 )
 
+        /** Mirrors the SQL in CustomListDao.undrawnItems. */
+        private fun CustomListItemEntity.isUndrawn(listId: Long) =
+            this.listId == listId && (title == itemKey || title.isBlank())
+
         override suspend fun unenrichedItems(
             listId: Long,
             limit: Int,
@@ -212,8 +245,11 @@ class ListEnrichmentRepositoryImplTest {
             .filter { it.isPending(listId, language) }
             .take(limit)
 
-        override fun observeUnenrichedCount(listId: Long, language: String): Flow<Int> =
-            rows.map { all -> all.count { it.isPending(listId, language) } }
+        override suspend fun undrawnItems(listId: Long, limit: Int): List<CustomListItemEntity> =
+            rows.value.filter { it.isUndrawn(listId) }.take(limit)
+
+        override fun observeUndrawnCount(listId: Long): Flow<Int> =
+            rows.map { all -> all.count { it.isUndrawn(listId) } }
 
         override suspend fun updateItemSnapshot(
             listId: Long,
@@ -345,7 +381,10 @@ class ListEnrichmentRepositoryImplTest {
             language: String,
         ): List<CustomListItemEntity> = unsupported()
 
-        override fun observeUnenrichedCount(listId: Long, language: String): Flow<Int> = unsupported()
+        override suspend fun undrawnItems(listId: Long, limit: Int): List<CustomListItemEntity> =
+            unsupported()
+
+        override fun observeUndrawnCount(listId: Long): Flow<Int> = unsupported()
         override suspend fun deleteList(id: Long) = unsupported()
         override suspend fun deleteItemsOfList(listId: Long) = unsupported()
         override suspend fun deleteItem(listId: Long, itemKey: String) = unsupported()

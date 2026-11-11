@@ -1183,12 +1183,18 @@ private class StubCustomListDao : CustomListDao {
         .filter { it.listId == listId && it.isStale(language) }
         .take(limit)
 
-    override fun observeUnenrichedCount(listId: Long, language: String): Flow<Int> =
-        itemRows.map { rows -> rows.count { it.listId == listId && it.isStale(language) } }
+    override suspend fun undrawnItems(listId: Long, limit: Int): List<CustomListItemEntity> =
+        itemRows.value.filter { it.listId == listId && it.isUndrawn() }.take(limit)
+
+    override fun observeUndrawnCount(listId: Long): Flow<Int> =
+        itemRows.map { rows -> rows.count { it.listId == listId && it.isUndrawn() } }
 
     /** The SQL's staleness test: a bare key, no card chips, or a snapshot from another language. */
     private fun CustomListItemEntity.isStale(language: String): Boolean =
         title == itemKey || metaJson == null || titleLang == null || titleLang != language
+
+    /** The SQL's undrawn test: nothing to show on the card. */
+    private fun CustomListItemEntity.isUndrawn(): Boolean = title == itemKey || title.isBlank()
 }
 
 private class StubListFolderDao : ListFolderDao {

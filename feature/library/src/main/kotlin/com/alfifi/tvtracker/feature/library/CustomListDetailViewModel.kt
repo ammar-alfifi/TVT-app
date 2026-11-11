@@ -93,14 +93,15 @@ class CustomListDetailViewModel @Inject constructor(
                     .catch { fail(it) }
                     .collect { pending -> _uiState.update { it.copy(pendingEnrichment = pending) } }
             }
-            // Imported lists arrive as keys. Keep going through the batches while the screen is
-            // open: a list of seasons must not stop after the first season just because the user
-            // did not tap «متابعة» on the banner.
+            // Imported lists arrive as keys. Two passes, because only one of them is «loading»:
+            // first the rows with nothing to draw — the banner's own count — until none is left,
+            // then one silent pass that fills the cards' metadata for rows already on screen.
             launch {
                 // A smart list stores no rows, so there is nothing to enrich for it.
-                while (_uiState.value.list?.isSmart != true) {
-                    if (enrichment.enrichList(listId) <= 0) break
+                while (_uiState.value.list?.isSmart != true && enrichment.enrichUndrawn(listId) > 0) {
+                    // The rows themselves arrive through the flow as each batch is written.
                 }
+                if (_uiState.value.list?.isSmart != true) enrichment.enrichList(listId)
             }
         }
     }
@@ -116,13 +117,13 @@ class CustomListDetailViewModel @Inject constructor(
         if (rules != null) {
             repository.observeSmartListItems(_uiState.value.listId, rules)
                 .catch { fail(it) }
-                .collect { items -> _uiState.update { it.copy(items = items) } }
+                .collect { items -> _uiState.update { it.copy(items = items, itemsLoaded = true) } }
             return
         }
         repository.observeListItems(_uiState.value.listId)
             .map { items -> items.withSeasonBackdrops() }
             .catch { fail(it) }
-            .collect { items -> _uiState.update { it.copy(items = items) } }
+            .collect { items -> _uiState.update { it.copy(items = items, itemsLoaded = true) } }
     }
 
     /** A smart list's rows are a query, never a table: every row-editing action is a no-op. */
@@ -167,9 +168,12 @@ class CustomListDetailViewModel @Inject constructor(
         _uiState.update { it.copy(loadError = true, loading = false) }
     }
 
-    /** Continues filling the remaining pending items (the banner's action). */
+    /** Continues filling the rows the banner reports (its action). */
     fun onEnrichMore() {
-        viewModelScope.launch { enrichment.enrichList(_uiState.value.listId, ENRICH_BATCH) }
+        viewModelScope.launch {
+            if (enrichment.enrichUndrawn(_uiState.value.listId, ENRICH_BATCH) > 0) return@launch
+            enrichment.enrichList(_uiState.value.listId, ENRICH_BATCH)
+        }
     }
 
     /** The saved order of the list; only the user's own order allows a manual move. */

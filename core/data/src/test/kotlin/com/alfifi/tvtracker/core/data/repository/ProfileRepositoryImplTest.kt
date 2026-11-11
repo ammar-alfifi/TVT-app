@@ -561,7 +561,8 @@ private class ProfileCustomListDao : CustomListDao {
         language: String,
     ): List<CustomListItemEntity> = unused()
 
-    override fun observeUnenrichedCount(listId: Long, language: String): Flow<Int> = unused()
+    override suspend fun undrawnItems(listId: Long, limit: Int): List<CustomListItemEntity> = unused()
+    override fun observeUndrawnCount(listId: Long): Flow<Int> = unused()
 }
 
 private class ProfileFavoritePersonDao : FavoritePersonDao {

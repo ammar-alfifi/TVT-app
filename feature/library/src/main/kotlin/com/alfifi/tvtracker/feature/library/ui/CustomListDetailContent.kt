@@ -3,7 +3,6 @@
 package com.alfifi.tvtracker.feature.library.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,13 +34,13 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -81,6 +80,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListStatus
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
 import com.alfifi.tvtracker.feature.library.R
+import kotlinx.coroutines.delay
 
 /**
  * One custom list: its collapsing header, its items and the toolbar that sorts, filters, selects
@@ -336,13 +336,17 @@ private fun ListScreenBody(
         }
         when {
             state.loadError -> LibraryErrorState(onRetry = onRetry)
-            state.loading -> LibraryLoadingState(label = stringResource(R.string.library_editor_loading))
+            // A deleted list never emits rows, so it must be answered before the rows are waited on.
             state.missing -> LibraryEmptyState(
                 title = stringResource(R.string.library_list_delete_title),
                 description = null,
                 actionLabel = stringResource(R.string.library_hub_back),
                 onAction = onBack,
             )
+            state.loading -> DelayedLoading(label = stringResource(R.string.library_editor_loading))
+            // The list is known but its rows are not: painting «فارغة» here flashed an empty state
+            // over a full list for a frame.
+            !state.itemsLoaded -> DelayedLoading(label = stringResource(R.string.library_editor_loading))
             else -> ListContent(
                 state = state,
                 modes = modes,
@@ -465,16 +469,19 @@ private fun EmptyListBody(content: @Composable ColumnScope.() -> Unit) {
  */
 @Composable
 private fun listMeta(state: CustomListDetailUiState): String {
-    if (state.selectionMode) {
-        return stringResource(R.string.library_list_selected_count, state.selectedCount)
+    // The rows are still on their way: a count of zero here would be a guess, not a fact.
+    if (!state.itemsLoaded) return ""
+    return if (state.selectionMode) {
+        stringResource(R.string.library_list_selected_count, state.selectedCount)
+    } else {
+        val seasons = state.items.count { it.itemType == ListItemType.SEASON }
+        val episodes = state.items.count { it.itemType == ListItemType.EPISODE }
+        listOfNotNull(
+            itemsCount(state.items.size),
+            if (seasons > 0) seasonsCount(seasons) else null,
+            if (episodes > 0) episodesCount(episodes) else null,
+        ).joinToString(META_SEPARATOR)
     }
-    val seasons = state.items.count { it.itemType == ListItemType.SEASON }
-    val episodes = state.items.count { it.itemType == ListItemType.EPISODE }
-    return listOfNotNull(
-        itemsCount(state.items.size),
-        if (seasons > 0) seasonsCount(seasons) else null,
-        if (episodes > 0) episodesCount(episodes) else null,
-    ).joinToString(META_SEPARATOR)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1134,41 +1141,52 @@ private fun SearchField(
 }
 
 /**
+ * The list's first read is a single Room query, so a spinner would flash for a frame or two and
+ * read as the app being slow. It appears only when the read really is slow.
+ */
+@Composable
+private fun DelayedLoading(label: String, modifier: Modifier = Modifier) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(LOADER_DELAY_MS)
+        visible = true
+    }
+    if (visible) LibraryLoadingState(label = label, modifier = modifier)
+}
+
+/**
  * Imported lists arrive as keys, so their snapshots are fetched in batches. The banner says how many
- * are still waiting, shows that work is happening and never blocks the rest of the list.
+ * cards are still blank, shows that work is happening and never blocks the rest of the list.
  */
 @Composable
 private fun EnrichmentBanner(pending: Int, onContinue: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    // One slim line, not a card: the rows below it are already painted, so the banner only has to
+    // say how many cards are still blank — a full-width progress card read as «the list is busy».
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = LibrarySpacing.Screen)
-            .padding(bottom = LibrarySpacing.Item),
+            .padding(bottom = LibrarySpacing.Tight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
     ) {
-        Column(modifier = Modifier.padding(LibrarySpacing.Section)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
-            ) {
-                Text(
-                    text = stringResource(R.string.library_enrich_pending, pending),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    onClick = onContinue,
-                    modifier = Modifier.heightIn(min = MinTouchTarget),
-                ) {
-                    Text(text = stringResource(R.string.library_enrich_more))
-                }
-            }
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        CircularProgressIndicator(
+            strokeWidth = 2.dp,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = stringResource(R.string.library_enrich_pending, pending),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(
+            onClick = onContinue,
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+        ) {
+            Text(text = stringResource(R.string.library_enrich_more))
         }
     }
 }
@@ -1237,4 +1255,7 @@ private fun formatDate(timestamp: Long): String? = formatShortDate(timestamp)
 
 private const val DESCRIPTION_MAX_LINES = 3
 private const val META_SEPARATOR = " · "
+
+/** Long enough that a normal Room read never shows a spinner, short enough to still explain a wait. */
+private const val LOADER_DELAY_MS = 250L
 private val HEADER_COVER_SIZE = 96.dp

@@ -345,7 +345,7 @@ interface CustomListDao {
         WHERE listId = :listId AND (
             title = itemKey OR metaJson IS NULL OR titleLang IS NULL OR titleLang != :language
         )
-        ORDER BY position ASC LIMIT :limit
+        ORDER BY (title = itemKey) DESC, position ASC LIMIT :limit
         """,
     )
     suspend fun unenrichedItems(
@@ -354,16 +354,28 @@ interface CustomListDao {
         language: String,
     ): List<CustomListItemEntity>
 
-    /** How many rows of the list still wait for a resolution pass (see [unenrichedItems]). */
+    /**
+     * Rows that cannot be drawn at all: the title is still the raw key (or empty), so the poster
+     * and the name have nothing to show. These are the only rows a user can call «loading»; a row
+     * that already has a title is complete on screen and only waits for its extra chips.
+     */
+    @Query(
+        """
+        SELECT * FROM custom_list_items
+        WHERE listId = :listId AND (title = itemKey OR title = '')
+        ORDER BY position ASC LIMIT :limit
+        """,
+    )
+    suspend fun undrawnItems(listId: Long, limit: Int): List<CustomListItemEntity>
+
+    /** How many rows of the list still have nothing to draw (see [undrawnItems]). */
     @Query(
         """
         SELECT COUNT(*) FROM custom_list_items
-        WHERE listId = :listId AND (
-            title = itemKey OR metaJson IS NULL OR titleLang IS NULL OR titleLang != :language
-        )
+        WHERE listId = :listId AND (title = itemKey OR title = '')
         """,
     )
-    fun observeUnenrichedCount(listId: Long, language: String): Flow<Int>
+    fun observeUndrawnCount(listId: Long): Flow<Int>
 
     @Query("DELETE FROM custom_lists WHERE id = :id")
     suspend fun deleteList(id: Long)

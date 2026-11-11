@@ -12,6 +12,14 @@ data class CustomListDetailUiState(
     val loading: Boolean = true,
     val list: CustomList? = null,
     val items: List<ListItem> = emptyList(),
+    /**
+     * True once the items flow has delivered its first value.
+     *
+     * The list's metadata and its rows come from two different reads, so for a frame the screen
+     * knows the list but not whether it is empty — long enough to paint «هذه القائمة فارغة» over a
+     * full list. This flag lets the screen wait for the rows instead of guessing.
+     */
+    val itemsLoaded: Boolean = false,
     val export: CustomListExport? = null,
     /** The same list in the web's backup shape, for a user who still keeps a web copy. */
     val webPayload: String? = null,

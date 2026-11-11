@@ -669,7 +669,8 @@ private class ExportListDao(
         limit: Int,
         language: String,
     ): List<CustomListItemEntity> = unused()
-    override fun observeUnenrichedCount(listId: Long, language: String): Flow<Int> = unused()
+    override suspend fun undrawnItems(listId: Long, limit: Int): List<CustomListItemEntity> = unused()
+    override fun observeUndrawnCount(listId: Long): Flow<Int> = unused()
     override suspend fun deleteList(id: Long) = unused()
     override suspend fun deleteItemsOfList(listId: Long) = unused()
     override suspend fun deleteItem(listId: Long, itemKey: String) = unused()
