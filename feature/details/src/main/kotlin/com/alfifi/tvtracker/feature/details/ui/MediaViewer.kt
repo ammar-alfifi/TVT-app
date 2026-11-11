@@ -529,7 +529,7 @@ private const val YOUTUBE_WATCH = "https://www.youtube.com/watch?v="
  */
 private const val YOUTUBE_BASE_URL = "https://com.alfifi.tvtracker"
 private const val PICTURES_DIR = "Pictures"
-private const val ALBUM = "Seryo"
+private const val ALBUM = "WatchTracker"
 private const val MIN_SCALE = 1f
 private const val MAX_SCALE = 5f
 private val THUMB_WIDTH = 220.dp

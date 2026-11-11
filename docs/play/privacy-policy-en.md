@@ -1,9 +1,9 @@
-# Privacy policy — TVTracker
+# Privacy policy — Watch Tracker
 
 Last updated: 2026-10-25
 
 ## In short
-TVTracker collects nothing and sends nothing to the developer. What you write stays on your device; if you link a cloud account, your backup is stored in a Telegram channel you own.
+Watch Tracker collects nothing and sends nothing to the developer. What you write stays on your device; if you link a cloud account, your backup is stored in a Telegram channel you own.
 
 ## Stored on the device
 - Your lists and their items, ratings, reviews and watch history.

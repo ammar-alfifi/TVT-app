@@ -80,7 +80,7 @@ internal fun ShareProfileDialog(
                 TextButton(
                     onClick = {
                         val value = link ?: return@TextButton
-                        copyToClipboard(context, "Seryo", value)
+                        copyToClipboard(context, "WatchTracker", value)
                         onCopySuccess()
                     },
                 ) {

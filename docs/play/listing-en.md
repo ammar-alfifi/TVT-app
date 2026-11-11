@@ -1,13 +1,13 @@
-# TVTracker — Play Store listing (English)
+# Watch Tracker — Play Store listing (English)
 
 ## App name (≤ 30 chars)
-TVTracker — Movies & TV
+Watch Tracker — Movies & TV
 
 ## Short description (≤ 80 chars)
 Track movies and shows: lists, ratings, watched episodes, and a Telegram backup.
 
 ## Full description (≤ 4000 chars)
-TVTracker is a personal tracker for films and series, built around your library rather than around ads.
+Watch Tracker is a personal tracker for films and series, built around your library rather than around ads.
 
 **Your library first**
 - Custom lists with folders, drag-to-reorder and several view modes.

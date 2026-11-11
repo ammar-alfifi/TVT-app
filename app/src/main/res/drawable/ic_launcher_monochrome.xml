@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Composed mark, both outlines taken unmodified from their source and only scaled/positioned:
-     the television body is Material Symbols Rounded "tv" (Apache 2.0, google/material-design-icons)
-     and the S is the glyph from Poppins ExtraBold (SIL OFL 1.1, The Poppins Project Authors),
-     knocked out of the body as a single evenOdd path so the letter survives tinting and small
-     sizes. Content stays inside the 66dp safe zone of the 108x108 adaptive canvas. -->
+<!-- Glyph: Material Symbols Rounded "bookmarks" (Apache 2.0, google/material-design-icons). Fitted to 50dp and centred on the 108x108 canvas, inside the 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FF000000"
-        android:fillType="evenOdd"
-        android:pathData="M 30.8 74.3 q -2.392 0 -4.096 -1.704 T 25 68.5 v -34.8 q 0 -2.392 1.704 -4.096 T 30.8 27.9 h 46.4 q 2.392 0 4.096 1.704 T 83 33.7 v 34.8 q 0 2.392 -1.704 4.096 T 77.2 74.3 H 65.6 v 2.9 q 0 1.232 -0.834 2.066 T 62.7 80.1 H 45.3 q -1.232 0 -2.066 -0.834 T 42.4 77.2 v -2.9 H 30.8 Z M 40.307 58.747 H 50.714 Q 50.863 60.589 51.809 61.436 Q 52.755 62.282 54.249 62.282 Q 55.593 62.282 56.465 61.61 Q 57.336 60.938 57.336 59.743 Q 57.336 58.199 55.892 57.353 Q 54.448 56.506 51.212 55.461 Q 47.776 54.315 45.66 53.245 Q 43.544 52.174 41.975 50.108 Q 40.407 48.041 40.407 44.705 Q 40.407 41.32 42.1 38.905 Q 43.793 36.49 46.78 35.245 Q 49.768 34 53.552 34 Q 59.676 34 63.336 36.863 Q 66.996 39.726 67.245 44.905 H 56.639 Q 56.589 43.311 55.668 42.515 Q 54.747 41.718 53.303 41.718 Q 52.207 41.718 51.51 42.365 Q 50.813 43.012 50.813 44.207 Q 50.813 45.203 51.585 45.925 Q 52.357 46.647 53.502 47.17 Q 54.647 47.693 56.888 48.49 Q 60.224 49.635 62.39 50.755 Q 64.556 51.876 66.124 53.892 Q 67.693 55.909 67.693 58.996 Q 67.693 62.133 66.124 64.622 Q 64.556 67.112 61.593 68.556 Q 58.631 70 54.598 70 Q 48.473 70 44.539 67.087 Q 40.606 64.174 40.307 58.747 Z" />
+    <group
+        android:scaleX="0.0595"
+        android:scaleY="0.0595"
+        android:translateX="25.4286"
+        android:translateY="83.7619">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M400-160 232-88q-40 17-76-6.5T120-161v-519q0-33 23.5-56.5T200-760h400q33 0 56.5 23.5T680-680v519q0 43-36 66.5T568-88l-168-72Zm400 0q-17 0-28.5-11.5T760-200v-640H280q-17 0-28.5-11.5T240-880q0-17 11.5-28.5T280-920h480q33 0 56.5 23.5T840-840v640q0 17-11.5 28.5T800-160Z" />
+    </group>
 </vector>

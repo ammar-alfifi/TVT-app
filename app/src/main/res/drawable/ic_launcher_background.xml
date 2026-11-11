@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Flat brand teal: the white mark keeps ~8.6:1 contrast. -->
+<!-- Material 3 Ocean Blue primary (the app's default KMPalette family), flat by design:
+     M3 adaptive icons use a solid tonal background, not a gradient. White glyph = onPrimary,
+     contrast 6.5:1 on #006493. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#0E5A55" />
+    <solid android:color="#006493" />
 </shape>
