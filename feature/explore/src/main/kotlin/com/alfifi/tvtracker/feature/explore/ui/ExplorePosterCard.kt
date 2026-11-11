@@ -8,16 +8,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
+import com.alfifi.tvtracker.core.ui.component.TvRatingPill
 import com.alfifi.tvtracker.core.ui.component.currentCustomPosterUrl
 
 /**
@@ -59,6 +62,16 @@ internal fun ExplorePosterCard(
                     mediaId = media.mediaId,
                 )
             }
+            // The IMDb score is the whole point of a ranked row; without it «الأعلى تقييماً» was a
+            // list of posters whose rating the user had to open each title to see.
+            media.imdbRating?.takeIf { it > UNRATED }?.let { imdb ->
+                TvRatingPill(
+                    rating = imdb,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(PILL_INSET),
+                )
+            }
         }
         Text(
             text = media.title,
@@ -82,3 +95,8 @@ internal fun ExplorePosterCard(
 /** Width of one poster in a horizontal row — the same density Trakt uses on its discover rows. */
 private val POSTER_WIDTH = 124.dp
 private const val YEAR_LENGTH = 4
+
+/** No IMDb score yet — the pill stays hidden rather than showing «0.0». */
+private const val UNRATED = 0.0
+
+private val PILL_INSET = 6.dp

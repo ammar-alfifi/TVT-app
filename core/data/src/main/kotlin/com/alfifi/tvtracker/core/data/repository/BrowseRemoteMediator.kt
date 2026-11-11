@@ -316,8 +316,11 @@ private fun BrowseMode.rankByForImdb(): RankBy = when (this) {
     else -> RankBy.VOTES
 }
 
-/** How many titles of the local universe the grid may page through. */
-private const val RANKING_LIMIT = 200
+/**
+ * How many ranked rows the grid can page through: the IMDb chart is 250 deep, and the vote seed is
+ * ~200 per kind — a smaller cap made the last 50 chart positions unreachable behind «عرض الكل».
+ */
+private const val RANKING_LIMIT = 250
 
 private fun Set<Int>.joinedOrNull(): String? =
     takeIf { it.isNotEmpty() }?.sorted()?.joinToString(",")

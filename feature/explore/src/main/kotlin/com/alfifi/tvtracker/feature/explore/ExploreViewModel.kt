@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.isRanked
 import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -138,16 +139,21 @@ class ExploreViewModel @Inject constructor(
         val byType = sections.associateBy { it.type }
         val collapsed = _uiState.value.sections.associate { it.type to it.collapsed }
         // The same title is often both trending and newly released; show it once, in the
-        // first section that carries it, instead of repeating it down the feed.
+        // first section that carries it, instead of repeating it down the feed. The two rankings
+        // are exempt: there the position is the content, and a title missing from the top of the
+        // chart is a wrong chart (8 of IMDb's first 14 films disappeared this way).
         val seen = mutableSetOf<String>()
         val rows = ExploreSectionType.entries.map { type ->
             val section = byType[type]
-            val items = section?.items.orEmpty().filter { item ->
-                seen.add(item.mediaType + ":" + item.mediaId)
+            val items = section?.items.orEmpty()
+            val visible = if (type.isRanked) {
+                items
+            } else {
+                items.filter { item -> seen.add(item.mediaType + ":" + item.mediaId) }
             }
             ExploreSectionState(
                 type = type,
-                items = items,
+                items = visible,
                 loading = false,
                 failed = section == null,
                 collapsed = collapsed[type] ?: false,

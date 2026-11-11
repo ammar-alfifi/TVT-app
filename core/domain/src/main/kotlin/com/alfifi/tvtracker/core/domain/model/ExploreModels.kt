@@ -72,3 +72,13 @@ data class ExploreSection(
     val type: ExploreSectionType,
     val items: List<MediaSummary>,
 )
+
+/**
+ * The two sections whose content *is* an ordering.
+ *
+ * Their first card has to be the list's first title: de-duplicating them against the sections above
+ * erased 8 of the IMDb chart's first 14 films (including #1, #2 and #3) and left the row starting at
+ * #4, which reads as a random selection rather than a ranking.
+ */
+val ExploreSectionType.isRanked: Boolean
+    get() = this == ExploreSectionType.TOP_VOTED || this == ExploreSectionType.TOP_RATED

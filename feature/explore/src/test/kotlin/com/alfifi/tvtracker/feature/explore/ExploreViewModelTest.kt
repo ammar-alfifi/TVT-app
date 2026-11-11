@@ -141,6 +141,48 @@ class ExploreViewModelTest {
         assertThat(viewModel.uiState.value.failed).isFalse()
     }
 
+    @Test
+    fun `a ranking keeps its own order even when the same titles appear higher up`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        // «أشهر الأعمال» and «الأعلى تقييماً» are two orderings of the same universe: the position
+        // is the information, so neither may be trimmed against the other.
+        val shared = listOf(media(1), media(2), media(3))
+        repository.publish(
+            MediaKind.MOVIE,
+            listOf(
+                ExploreSection(ExploreSectionType.TOP_VOTED, shared),
+                ExploreSection(ExploreSectionType.TOP_RATED, shared.reversed()),
+            ),
+        )
+        runCurrent()
+
+        val sections = viewModel.uiState.value.sections.associateBy { it.type }
+        assertThat(sections.getValue(ExploreSectionType.TOP_VOTED).items.map { it.mediaId })
+            .containsExactly(1L, 2L, 3L).inOrder()
+        assertThat(sections.getValue(ExploreSectionType.TOP_RATED).items.map { it.mediaId })
+            .containsExactly(3L, 2L, 1L).inOrder()
+    }
+
+    @Test
+    fun `the editorial sections still show a title only once`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        val repeated = media(9)
+        repository.publish(
+            MediaKind.MOVIE,
+            listOf(
+                ExploreSection(ExploreSectionType.TRENDING, listOf(repeated, media(10))),
+                ExploreSection(ExploreSectionType.NEW_RELEASES, listOf(repeated, media(11))),
+            ),
+        )
+        runCurrent()
+
+        val sections = viewModel.uiState.value.sections.associateBy { it.type }
+        assertThat(sections.getValue(ExploreSectionType.TRENDING).items.map { it.mediaId })
+            .containsExactly(9L, 10L).inOrder()
+        assertThat(sections.getValue(ExploreSectionType.NEW_RELEASES).items.map { it.mediaId })
+            .containsExactly(11L)
+    }
+
     /** One row per section, with distinct ids so the feed's de-duplication keeps every item. */
     private fun feed(): List<ExploreSection> = ExploreSectionType.entries.mapIndexed { index, type ->
         ExploreSection(
