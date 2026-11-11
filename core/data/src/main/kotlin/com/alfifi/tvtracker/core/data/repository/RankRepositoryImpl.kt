@@ -30,6 +30,9 @@ class RankRepositoryImpl @Inject constructor(
     private val json: Json,
 ) : RankRepository {
 
+    /** Parsed `imdb-top-seed.json` per kind, once per process. */
+    private var topCharts: Map<String, List<GlobalRankEntry>>? = null
+
     override suspend fun ranking(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry> =
         cached(by, minImdbVotes) ?: seedRanking() ?: emptyList()
 
@@ -37,11 +40,21 @@ class RankRepositoryImpl @Inject constructor(
      * The app's IMDb universe for one kind, ordered by [by].
      *
      * The bundled seed carries the artwork (title, poster, year) *and* the IMDb score of every
-     * title the app knows, so the rows render without a single network call. The order is the IMDb
-     * one: the votes ranking is the seed's own rank order — refined by the live `/top` answer when
-     * the cache holds one — and the rating ranking sorts the same universe by its IMDb score.
+     * title the app knows, so the rows render without a single network call. The votes ranking is
+     * the seed's own rank order, refined by the live `/top` answer when the cache holds one; the
+     * rating ranking is IMDb's published Top 250 chart (`imdb-top-seed.json`) taken as-is, with the
+     * seed's average-rating sort only as the fallback when that asset is missing.
      */
     override suspend fun works(by: RankBy, kind: MediaKind, limit: Int): List<GlobalRankEntry> {
+        // «الأعلى تقييماً» is IMDb's own chart, in IMDb's published order. Sorting the vote seed by
+        // its average rating does not reproduce that list: a title with a 9.1 average and four
+        // thousand votes outranks the canonical Top 250, and everything outside the seed is missing.
+        val chart = if (by == RankBy.RATING) topChart(kind) else null
+        return chart?.take(limit) ?: seedWorks(by, kind, limit)
+    }
+
+    /** The seed's own ordering, used for votes and as the fallback when the chart is missing. */
+    private suspend fun seedWorks(by: RankBy, kind: MediaKind, limit: Int): List<GlobalRankEntry> {
         val universe = seedRanking()
             ?.filter { it.kind == kind.raw && it.tmdbId != null && it.title != null }
             .orEmpty()
@@ -85,6 +98,18 @@ class RankRepositoryImpl @Inject constructor(
             json.decodeFromString(DbTopResponse.serializer(), entity.payload)
         }.getOrNull()
         return decoded?.toEntries()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** The IMDb chart of one kind, parsed once per process (the asset never changes at runtime). */
+    private fun topChart(kind: MediaKind): List<GlobalRankEntry>? {
+        val charts = topCharts ?: run {
+            val parsed = seedSource.readTop()
+                ?.let { raw -> RankTopParser.parse(raw, json) }
+                .orEmpty()
+            topCharts = parsed
+            parsed
+        }
+        return charts[kind.raw]?.takeIf { it.isNotEmpty() }
     }
 
     private fun seedRanking(): List<GlobalRankEntry>? =

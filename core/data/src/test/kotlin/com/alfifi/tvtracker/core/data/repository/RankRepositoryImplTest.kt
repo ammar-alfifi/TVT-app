@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
 import com.alfifi.tvtracker.core.database.entity.ApiCacheEntity
+import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RankBy
 import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.model.DbEpisodeItem
@@ -125,6 +126,59 @@ class RankRepositoryImplTest {
             .containsExactly("tt0000102")
     }
 
+    @Test
+    fun `the rating ranking is the IMDb chart order, not a re-sort of the seed`() = runTest {
+        // The seed ranks «One» first; IMDb's chart puts «Chart One» there. The chart must win, and
+        // the row keeps the chart's own rank and TMDB bridge.
+        seed.raw = seedJson()
+        seed.topRaw = topJson()
+
+        val works = repository.works(RankBy.RATING, MediaKind.MOVIE, limit = 2)
+
+        assertThat(works.map { it.imdbId }).containsExactly("tt0000201", "tt0000202").inOrder()
+        assertThat(works.map { it.rank }).containsExactly(1, 2).inOrder()
+        assertThat(works.first().tmdbId).isEqualTo(201)
+    }
+
+    @Test
+    fun `the chart only serves its own kind`() = runTest {
+        seed.raw = seedJson()
+        seed.topRaw = topJson()
+
+        val series = repository.works(RankBy.RATING, MediaKind.SERIES, limit = 5)
+
+        assertThat(series.map { it.imdbId }).containsExactly("tt0000203")
+    }
+
+    @Test
+    fun `the vote ranking still comes from the seed, not the chart`() = runTest {
+        seed.raw = seedJson()
+        seed.topRaw = topJson()
+
+        val works = repository.works(RankBy.VOTES, MediaKind.MOVIE, limit = 5)
+
+        assertThat(works.map { it.imdbId }).containsExactly("tt0000101")
+    }
+
+    @Test
+    fun `a missing chart falls back to the seed's rating order`() = runTest {
+        seed.raw = seedJson()
+        seed.topRaw = null
+
+        val works = repository.works(RankBy.RATING, MediaKind.MOVIE, limit = 5)
+
+        assertThat(works.map { it.imdbId }).containsExactly("tt0000101")
+    }
+
+    private fun topJson(): String = """{"asOf":"2026-11-11","lists":{""" +
+        """"movies":[""" +
+        """{"rank":1,"imdbId":"tt0000201","tmdbId":201,"kind":"movie","title":"Chart One",""" +
+        """"rating":9.0,"votes":1000},""" +
+        """{"rank":2,"imdbId":"tt0000202","tmdbId":202,"kind":"movie","title":"Chart Two",""" +
+        """"rating":8.9,"votes":900}],""" +
+        """"tv":[{"rank":1,"imdbId":"tt0000203","tmdbId":203,"kind":"tv","title":"Chart Show",""" +
+        """"rating":9.2,"votes":800}]}}"""
+
     private fun seedJson(other: Boolean = false): String = if (other) {
         """{"items":[{"imdbId":"tt0000999","rank":1}]}"""
     } else {
@@ -137,8 +191,11 @@ class RankRepositoryImplTest {
 private class RankSeedSourceStub : RankSeedSource {
 
     var raw: String? = null
+    var topRaw: String? = null
 
     override fun read(): String? = raw
+
+    override fun readTop(): String? = topRaw
 }
 
 private class RankApiCacheDaoStub : ApiCacheDao {
