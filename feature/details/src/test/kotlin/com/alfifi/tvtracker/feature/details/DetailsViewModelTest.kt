@@ -31,11 +31,13 @@ import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -651,6 +653,55 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun `a season the cache already holds paints without waiting for the network`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails().copy(
+                externalIds = ExternalIds(imdbId = "tt0903747"),
+            )
+            ratings.cachedBySeason = mapOf(
+                2 to mapOf(1 to RatingValue(value = 8.4, source = RatingSource.IMDB)),
+            )
+            // The network has nothing to add: what is shown comes from the stored season alone.
+            ratings.episodeRatingsBySeason = emptyMap()
+            ratings.failSeasons = setOf(2)
+
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            assertThat(viewModel.uiState.value.episodeRatings[2]?.get(1)?.value).isEqualTo(8.4)
+        }
+
+    @Test
+    fun `the selected season is asked for once, not twice`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails().copy(
+            externalIds = ExternalIds(imdbId = "tt0903747"),
+        )
+
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        assertThat(ratings.requestedSeasons).containsExactly(1, 2)
+    }
+
+    @Test
+    fun `one unresponsive season does not hold the other seasons`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails().copy(
+            externalIds = ExternalIds(imdbId = "tt0903747"),
+        )
+        ratings.episodeRatingsBySeason = mapOf(
+            2 to mapOf(1 to RatingValue(value = 9.2, source = RatingSource.IMDB)),
+        )
+        ratings.hangSeasons = setOf(1)
+
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+        // The hung season ends as a timeout; the other season must already be on screen.
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.episodeRatings[2]?.get(1)?.value).isEqualTo(9.2)
+    }
+
+    @Test
     fun `episode progress is exposed for the header stats`() = runTest(testDispatcher) {
         repository.refreshResult = seriesDetails()
         repository.episodeStates.value = listOf(
@@ -1072,6 +1123,15 @@ private class FakeRatingsRepository : RatingsRepository {
     val requestedSeasons = mutableListOf<Int>()
     var episodeRatingsBySeason: Map<Int, Map<Int, RatingValue>> = emptyMap()
 
+    /** What Room already holds, published before the network answer. */
+    var cachedBySeason: Map<Int, Map<Int, RatingValue>> = emptyMap()
+
+    /** Seasons whose answer never arrives, to prove the matrix does not wait on one of them. */
+    var hangSeasons: Set<Int> = emptySet()
+
+    /** Seasons the network cannot answer at all. */
+    var failSeasons: Set<Int> = emptySet()
+
     override suspend fun enrichBrowse(label: String, items: List<MediaSummary>) = Unit
     override suspend fun resolveBrowse(items: List<MediaSummary>): Map<MediaRef, RatingValue?> = emptyMap()
     override suspend fun enrichLibrary(entries: List<LibraryEntry>) = Unit
@@ -1087,10 +1147,16 @@ private class FakeRatingsRepository : RatingsRepository {
     override suspend fun imdbIdFor(mediaType: String, mediaId: Long): String? = null
     override suspend fun cachedImdbIds(items: List<MediaSummary>): Map<MediaRef, String> = emptyMap()
     override suspend fun ratingFor(imdbId: String, mediaType: String?): RatingValue? = null
+
     override suspend fun episodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> {
         requestedSeasons += season
+        if (season in hangSeasons) awaitCancellation()
+        if (season in failSeasons) return emptyMap()
         return episodeRatingsBySeason[season].orEmpty()
     }
+
+    override suspend fun cachedEpisodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> =
+        cachedBySeason[season].orEmpty()
 }
 
 private class FakeCustomPosterRepository : CustomPosterRepository {

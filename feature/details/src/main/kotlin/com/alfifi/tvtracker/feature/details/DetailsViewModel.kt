@@ -8,6 +8,7 @@ import com.alfifi.tvtracker.core.domain.format.AirTimeFormatter
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.customPosterKey
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
@@ -19,6 +20,7 @@ import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,7 +30,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
 import java.time.Clock
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 /**
@@ -767,6 +773,8 @@ class DetailsViewModel @Inject constructor(
     }
 
     private suspend fun refresh(force: Boolean) {
+        // An explicit refresh is the only gesture that may ask the store again for a season.
+        if (force) ratingsRequested.clear()
         _uiState.update { it.copy(refreshing = true) }
         val state = _uiState.value
         val details = repository.refreshDetails(state.mediaType, state.mediaId, force = force)
@@ -782,17 +790,19 @@ class DetailsViewModel @Inject constructor(
                 error = details == null,
             )
         }
+        // Three independent blocks, three coroutines. They used to share one: a slow parents-guide
+        // answer held the season and the whole ratings matrix behind it for as long as it took.
         if (details != null) {
-            loadParentsGuide(details.externalIds?.imdbId)
-        }
-        if (details != null && details.isSeries) {
-            val season = _uiState.value.selectedSeason
-                ?: details.seasons.firstOrNull()?.seasonNumber
-            if (season != null) {
-                _uiState.update { it.copy(selectedSeason = season) }
-                loadSeason(details.mediaId, season, force = force)
+            viewModelScope.launch { loadParentsGuide(details.externalIds?.imdbId) }
+            if (details.isSeries) {
+                val season = _uiState.value.selectedSeason
+                    ?: details.seasons.firstOrNull()?.seasonNumber
+                if (season != null) {
+                    _uiState.update { it.copy(selectedSeason = season) }
+                    viewModelScope.launch { loadSeason(details.mediaId, season, force = force) }
+                }
+                loadMatrixRatings(details)
             }
-            loadMatrixRatings(details)
         }
     }
 
@@ -829,25 +839,62 @@ class DetailsViewModel @Inject constructor(
      */
     private var matrixRatingsJob: Job? = null
 
+    /**
+     * Seasons whose ratings were already asked for while this screen is open.
+     *
+     * The selected season is loaded by [loadSeason] and the matrix asks for every season, so without
+     * this the same season went out twice. It is cleared on an explicit refresh, which is the one
+     * gesture that means «ask again».
+     */
+    private val ratingsRequested = ConcurrentHashMap.newKeySet<Int>()
+
+    /**
+     * Fills the matrix for every season at once.
+     *
+     * Each season is its own request, so they run [MATRIX_CONCURRENCY] at a time instead of one
+     * after another: an eight-season show takes the length of its slowest season, not their sum,
+     * and a season the store cannot answer no longer holds the rest back.
+     */
     private fun loadMatrixRatings(details: MediaDetails) {
         val imdbId = details.externalIds?.imdbId ?: return
         if (matrixRatingsJob?.isActive == true) return
         matrixRatingsJob = viewModelScope.launch {
-            details.seasons
+            val seasons = details.seasons
                 .filter { it.seasonNumber > 0 }
-                .sortedBy { it.seasonNumber }
-                .forEach { season ->
-                    if (_uiState.value.episodeRatings[season.seasonNumber] == null) {
-                        loadEpisodeRatings(imdbId, season.seasonNumber)
-                    }
+                .map { it.seasonNumber }
+                .sorted()
+                .filter { _uiState.value.episodeRatings[it] == null }
+            val gate = Semaphore(MATRIX_CONCURRENCY)
+            coroutineScope {
+                seasons.forEach { seasonNumber ->
+                    launch { gate.withPermit { loadEpisodeRatings(imdbId, seasonNumber) } }
                 }
+            }
         }
     }
 
-    /** IMDb episode ratings for a season (falls back to TMDB when the shard has no entry). */
+    /**
+     * IMDb episode ratings for a season (falls back to TMDB when the shard has no entry).
+     *
+     * Stored ratings are published first, then the network answer replaces them: a cached season
+     * paints with the row it belongs to. The call is also bounded by [RATINGS_TIMEOUT_MS] so one
+     * unresponsive season ends as a miss instead of pinning a coroutine forever.
+     */
     private suspend fun loadEpisodeRatings(imdbId: String, seasonNumber: Int) {
-        val ratingsMap = runCatching { ratings.episodeRatings(imdbId, seasonNumber) }
+        if (!ratingsRequested.add(seasonNumber)) return
+        val cached = runCatching { ratings.cachedEpisodeRatings(imdbId, seasonNumber) }
             .getOrDefault(emptyMap())
+        if (cached.isNotEmpty() && _uiState.value.episodeRatings[seasonNumber] == null) {
+            publishRatings(seasonNumber, cached)
+        }
+        val fresh = runCatching {
+            withTimeout(RATINGS_TIMEOUT_MS) { ratings.episodeRatings(imdbId, seasonNumber) }
+        }.getOrNull()
+        // Merged, not replaced: an answer that covers fewer episodes must not erase stored ones.
+        if (fresh != null) publishRatings(seasonNumber, cached + fresh)
+    }
+
+    private fun publishRatings(seasonNumber: Int, ratingsMap: Map<Int, RatingValue>) {
         _uiState.update {
             it.copy(episodeRatings = it.episodeRatings + (seasonNumber to ratingsMap))
         }
@@ -875,5 +922,13 @@ class DetailsViewModel @Inject constructor(
         notifications.observeSubscription(mediaId, mediaType).collect { subscription ->
             _uiState.update { it.copy(subscriptionSubscribed = subscription != null) }
         }
+    }
+
+    private companion object {
+        /** Season requests in flight at once: the whole matrix lands in one round-trip each. */
+        const val MATRIX_CONCURRENCY = 5
+
+        /** A season the store does not answer is a miss, not a reason to hold the screen. */
+        const val RATINGS_TIMEOUT_MS = 5_000L
     }
 }

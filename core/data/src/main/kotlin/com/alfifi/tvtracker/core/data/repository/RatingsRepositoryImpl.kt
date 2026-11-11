@@ -197,6 +197,11 @@ class RatingsRepositoryImpl @Inject constructor(
         return (cached + fetched.orEmpty()).toRatingMap()
     }
 
+    override suspend fun cachedEpisodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> =
+        runCatching { ratingsDao.episodeRatings(showImdbId, season) }
+            .getOrDefault(emptyList())
+            .toRatingMap()
+
     /** Enrichment is fire-and-forget from the paging/library layers. */
     override fun enrichBrowseInBackground(label: String, items: List<MediaSummary>) {
         if (items.isEmpty()) return

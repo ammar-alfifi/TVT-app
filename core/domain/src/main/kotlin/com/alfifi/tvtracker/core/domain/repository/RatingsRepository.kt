@@ -72,4 +72,12 @@ interface RatingsRepository {
 
     /** Per-episode IMDb ratings for one season (empty map when unavailable). */
     suspend fun episodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue>
+
+    /**
+     * What is already stored for one season, without touching the network.
+     *
+     * The screen paints this first and lets [episodeRatings] refresh it: a stored season shows its
+     * ratings in the same frame the row appears instead of waiting on a round-trip.
+     */
+    suspend fun cachedEpisodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue>
 }
