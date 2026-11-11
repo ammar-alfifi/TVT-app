@@ -6,13 +6,16 @@ import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.feature.browse.data.BrowsePreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -45,12 +48,21 @@ class SearchViewModel @Inject constructor(
             queryFlow
                 .debounce(DEBOUNCE_MILLIS)
                 .distinctUntilChanged()
-                .collect { query -> execute(query) }
+                // A newer query cancels the answer still in flight, so a slow reply for «bre» can
+                // never land under «breaking».
+                .collectLatest { query -> execute(query) }
         }
     }
 
+    /**
+     * The field owns its text: this and [onHistorySelected] are the only places the query moves.
+     *
+     * Writing the query back from an answer (or from the debounced flow) is what used to delete
+     * characters mid-word: the reply carried the text from 350 ms earlier — trimmed, so a trailing
+     * space vanished — and the caret jumped to the end of it.
+     */
     fun onQueryChange(query: String) {
-        mutableState.value = mutableState.value.copy(query = query)
+        mutableState.update { it.copy(query = query) }
         queryFlow.value = query.trim()
     }
 
@@ -62,24 +74,32 @@ class SearchViewModel @Inject constructor(
     }
 
     fun onHistorySelected(term: String) {
-        mutableState.value = mutableState.value.copy(query = term)
+        mutableState.update { it.copy(query = term) }
         queryFlow.value = term
     }
 
+    /**
+     * Runs one search and writes back the *answer* only.
+     *
+     * The query is never written here: the text on screen is whatever the user has typed by now, and
+     * a reply that overwrote it would move the caret and drop characters. Cancellation is rethrown
+     * so [collectLatest] can discard a reply the user has already typed past.
+     */
     private suspend fun execute(raw: String) {
         val query = raw.trim()
         if (query.length < MIN_QUERY_LENGTH) {
-            mutableState.value = SearchUiState(query = raw)
+            mutableState.update { it.copy(loading = false, searched = false, results = emptyList()) }
             return
         }
-        mutableState.value = mutableState.value.copy(query = raw, loading = true, searched = true)
-        val results = runCatching { repository.search(query) }.getOrDefault(emptyList())
-        mutableState.value = SearchUiState(
-            query = raw,
-            loading = false,
-            searched = true,
-            results = results,
-        )
+        mutableState.update { it.copy(loading = true, searched = true) }
+        val results = try {
+            repository.search(query)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        mutableState.update { it.copy(loading = false, searched = true, results = results) }
     }
 
     private companion object {

@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -40,7 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -97,6 +101,7 @@ fun SearchRoute(
             SearchField(
                 query = state.query,
                 onQueryChange = viewModel::onQueryChange,
+                onSubmit = viewModel::onSubmit,
                 focusRequester = focusRequester,
             )
             SearchBody(
@@ -136,7 +141,17 @@ private fun SearchBody(
                 contentPadding = PaddingValues(vertical = 8.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(items = state.results, key = { result -> result.id }) { result ->
+                items(
+                    items = state.results,
+                    // TMDB person ids and title ids share a numeric space (a person 1399 and a show
+                    // 1399 both exist), so a bare id would duplicate a key and kill the list.
+                    key = { result ->
+                        when (result) {
+                            is SearchResult.Person -> "person-${result.id}"
+                            is SearchResult.Media -> "media-${result.id}"
+                        }
+                    },
+                ) { result ->
                     when (result) {
                         is SearchResult.Person -> SearchPersonRow(
                             result = result,
@@ -293,9 +308,11 @@ private fun SearchPersonRow(
 private fun SearchField(
     query: String,
     onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -314,6 +331,15 @@ private fun SearchField(
             }
         },
         singleLine = true,
+        // The IME action is what commits a term to the recent searches (SearchViewModel.onSubmit);
+        // without it the history stayed empty forever.
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                onSubmit()
+                keyboard?.hide()
+            },
+        ),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
