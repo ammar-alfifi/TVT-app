@@ -581,6 +581,8 @@ private class FakeUserMediaDao : UserMediaDao {
         posterPath: String?,
         backdropPath: String?,
         language: String,
+        releaseDate: String?,
+        runtimeMinutes: Int?,
     ) {
         rows[key(mediaId, mediaType)]?.let { row ->
             rows[key(mediaId, mediaType)] = row.copy(

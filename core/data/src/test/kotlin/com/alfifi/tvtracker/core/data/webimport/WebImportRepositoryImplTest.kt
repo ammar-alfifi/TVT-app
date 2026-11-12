@@ -1236,6 +1236,8 @@ private class ImportUserMediaDao : UserMediaDao {
         posterPath: String?,
         backdropPath: String?,
         language: String,
+        releaseDate: String?,
+        runtimeMinutes: Int?,
     ) = importUnused()
 
     override suspend fun delete(mediaId: Long, mediaType: String) = importUnused()

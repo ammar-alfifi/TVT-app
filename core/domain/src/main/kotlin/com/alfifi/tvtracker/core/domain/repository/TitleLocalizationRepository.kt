@@ -21,8 +21,12 @@ interface TitleLocalizationRepository {
         /** One pass stays bounded: the cache path is a single details request per row. */
         const val DEFAULT_BATCH = 200
 
-        /** The first screen must not wait for the whole library; startup refreshes a slice. */
-        const val STARTUP_BATCH = 20
+        /**
+         * A restore writes dozens of rows before their names are known, and an interrupted import
+         * leaves them that way. One launch must be able to repair a whole library, not a corner of
+         * it — 120 covers a big one and still stops on its own.
+         */
+        const val STARTUP_BATCH = 120
     }
 }
 
@@ -31,6 +35,9 @@ data class TitleSnapshot(
     val title: String,
     val posterPath: String?,
     val backdropPath: String?,
+    /** Filled so a repaired row also feeds the watch-time totals; null when TMDB has none. */
+    val runtimeMinutes: Int? = null,
+    val releaseDate: String? = null,
 )
 
 /** The read side of the language pass: the title as TMDB knows it in the current language. */
@@ -65,5 +72,7 @@ interface LibrarySnapshotStore {
         posterPath: String?,
         backdropPath: String?,
         language: String,
+        releaseDate: String? = null,
+        runtimeMinutes: Int? = null,
     )
 }

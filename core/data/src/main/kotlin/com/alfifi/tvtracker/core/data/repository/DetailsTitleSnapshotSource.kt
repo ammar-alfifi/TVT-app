@@ -21,6 +21,8 @@ class DetailsTitleSnapshotSource @Inject constructor(
             title = details.title,
             posterPath = details.posterPath,
             backdropPath = details.backdropPath,
+            runtimeMinutes = details.runtime,
+            releaseDate = details.releaseDate,
         )
     }
 }

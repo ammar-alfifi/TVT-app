@@ -74,7 +74,10 @@ interface UserMediaDao {
     @Query(
         """
         UPDATE user_media
-        SET title = :title, posterPath = :posterPath, backdropPath = :backdropPath, lang = :language
+        SET title = :title, posterPath = :posterPath, backdropPath = :backdropPath,
+            releaseDate = COALESCE(:releaseDate, releaseDate),
+            runtimeMinutes = COALESCE(:runtimeMinutes, runtimeMinutes),
+            lang = :language
         WHERE mediaId = :mediaId AND mediaType = :mediaType
         """,
     )
@@ -85,6 +88,8 @@ interface UserMediaDao {
         posterPath: String?,
         backdropPath: String?,
         language: String,
+        releaseDate: String? = null,
+        runtimeMinutes: Int? = null,
     )
 
     @Query("DELETE FROM user_media WHERE mediaId = :mediaId AND mediaType = :mediaType")

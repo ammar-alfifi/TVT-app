@@ -30,6 +30,8 @@ class RoomLibrarySnapshotStore @Inject constructor(
         posterPath: String?,
         backdropPath: String?,
         language: String,
+        releaseDate: String?,
+        runtimeMinutes: Int?,
     ) = userMediaDao.updateLocalized(
         mediaId = mediaId,
         mediaType = mediaType,
@@ -37,5 +39,7 @@ class RoomLibrarySnapshotStore @Inject constructor(
         posterPath = posterPath,
         backdropPath = backdropPath,
         language = language,
+        releaseDate = releaseDate,
+        runtimeMinutes = runtimeMinutes,
     )
 }

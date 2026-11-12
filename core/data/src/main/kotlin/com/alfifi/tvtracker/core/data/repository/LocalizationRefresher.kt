@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.domain.repository.LibrarySnapshotStore
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.domain.repository.TitleSnapshotSource
@@ -24,13 +25,12 @@ class LocalizationRefresher @Inject constructor(
     override suspend fun refreshLibrary(limit: Int): Int {
         val language = TmdbLanguage.title
         val stale = store.staleRows(language, limit.coerceAtLeast(1))
-        var refreshed = 0
-        stale.forEach { row ->
+        val results = stale.mapParallel(REFRESH_CONCURRENCY) { row ->
             val snapshot = runCatching {
                 snapshots.snapshot(row.mediaType, row.mediaId)
-            }.getOrNull() ?: return@forEach
+            }.getOrNull() ?: return@mapParallel false
             val title = snapshot.title.takeIf { it.isNotBlank() && it != UNKNOWN_TITLE }
-                ?: return@forEach
+                ?: return@mapParallel false
             runCatching {
                 store.updateLocalized(
                     mediaId = row.mediaId,
@@ -39,15 +39,23 @@ class LocalizationRefresher @Inject constructor(
                     posterPath = snapshot.posterPath,
                     backdropPath = snapshot.backdropPath,
                     language = language,
+                    releaseDate = snapshot.releaseDate,
+                    runtimeMinutes = snapshot.runtimeMinutes,
                 )
             }.onFailure { Timber.w(it, "تعذّر تحديث لغة المكتبة للعنوان %s", row.mediaId) }
-                .onSuccess { refreshed++ }
+                .isSuccess
         }
-        return refreshed
+        return results.count { it }
     }
 
     private companion object {
         /** The mapper's placeholder when TMDB has no name at all — never write it to a row. */
         const val UNKNOWN_TITLE = "—"
+
+        /**
+         * Rows fetched at once. One at a time took 53s to repair the 58 rows a restore leaves
+         * unnamed on the emulator; the rows are independent, so they go out together.
+         */
+        const val REFRESH_CONCURRENCY = 6
     }
 }

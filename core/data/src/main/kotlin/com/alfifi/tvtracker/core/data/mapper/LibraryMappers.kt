@@ -27,7 +27,7 @@ import com.alfifi.tvtracker.core.network.TmdbLanguage
 internal fun UserMediaEntity.toLibraryEntry(): LibraryEntry = LibraryEntry(
     mediaId = mediaId,
     mediaType = mediaType,
-    title = title,
+    title = title.webTitleOrEmpty(),
     posterPath = posterPath,
     backdropPath = backdropPath,
     userRating = userRating,
@@ -185,7 +185,7 @@ internal fun EpisodeEntity.toRatedEpisode(show: UserMediaEntity?): RatedEpisode 
     episodeId = episodeId,
     showId = showId,
     mediaType = mediaType,
-    showTitle = show?.title.orEmpty(),
+    showTitle = show?.title.webTitleOrEmpty(),
     posterPath = show?.posterPath,
     backdropPath = show?.backdropPath,
     season = season,
@@ -198,3 +198,13 @@ internal fun EpisodeEntity.toRatedEpisode(show: UserMediaEntity?): RatedEpisode 
     ratedAt = ratedAt,
     watchedAt = watchedAt,
 )
+
+/**
+ * A web key («tv:60059», «movie:475557») is the placeholder an import writes before the real name
+ * is known. A card must never draw it as a title: an empty line beside the artwork is honest,
+ * «tv:60059» looks like a broken library.
+ */
+internal fun String?.webTitleOrEmpty(): String =
+    orEmpty().takeUnless { WEB_KEY.matches(it) }.orEmpty()
+
+private val WEB_KEY = Regex("^(tv|movie):\\d{1,12}$")

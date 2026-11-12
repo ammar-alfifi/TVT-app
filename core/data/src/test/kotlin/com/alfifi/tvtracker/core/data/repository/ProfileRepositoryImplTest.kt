@@ -437,6 +437,8 @@ private class ProfileUserMediaDao : UserMediaDao {
         posterPath: String?,
         backdropPath: String?,
         language: String,
+        releaseDate: String?,
+        runtimeMinutes: Int?,
     ) = unused()
 }
 

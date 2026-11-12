@@ -16,6 +16,7 @@ import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
+import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
@@ -51,6 +52,7 @@ class SettingsViewModel @Inject constructor(
     private val backups: CloudBackupRepository,
     private val exporter: WebExportRepository,
     private val importer: WebImportRepository,
+    private val localizer: TitleLocalizationRepository,
     private val database: TvDatabase,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -149,16 +151,20 @@ class SettingsViewModel @Inject constructor(
      */
     fun importJson(payload: String) = perform {
         val report = importer.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+        if (report == null) {
+            finish(SettingsMessage.ImportInvalid)
+            return@perform
+        }
+        // The import names what it can reach; a rate-limited or interrupted pass leaves rows still
+        // holding their raw web key («tv:1396»), which the cards would draw as-is. One bounded
+        // sweep finishes the naming now, inside this same session.
+        runCatching { localizer.refreshLibrary() }
         finish(
-            if (report == null) {
-                SettingsMessage.ImportInvalid
-            } else {
-                SettingsMessage.Imported(
-                    lists = report.listsCreated + report.listsMerged,
-                    items = report.itemsImported,
-                    ratings = report.ratingsImported,
-                )
-            },
+            SettingsMessage.Imported(
+                lists = report.listsCreated + report.listsMerged,
+                items = report.itemsImported,
+                ratings = report.ratingsImported,
+            ),
         )
     }
 

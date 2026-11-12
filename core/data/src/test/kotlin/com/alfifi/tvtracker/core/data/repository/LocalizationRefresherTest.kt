@@ -107,6 +107,8 @@ class LocalizationRefresherTest {
             posterPath: String?,
             backdropPath: String?,
             language: String,
+            releaseDate: String?,
+            runtimeMinutes: Int?,
         ) {
             backing.firstOrNull { it.mediaId == mediaId }?.let { row ->
                 row.title = title

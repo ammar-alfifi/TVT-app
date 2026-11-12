@@ -10,6 +10,7 @@ import com.alfifi.tvtracker.core.data.mapper.toListItem
 import com.alfifi.tvtracker.core.data.mapper.toListItemEntity
 import com.alfifi.tvtracker.core.data.mapper.toRatedEpisode
 import com.alfifi.tvtracker.core.data.mapper.toWatchedEpisode
+import com.alfifi.tvtracker.core.data.mapper.webTitleOrEmpty
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.CustomListExclusionDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
@@ -129,8 +130,8 @@ class LibraryRepositoryImpl @Inject constructor(
                     ContinueWatchingShow(
                         mediaId = key.first,
                         // A row without a title cannot be drawn: the rail shows name and artwork,
-                        // and an empty card is worse than no card.
-                        title = show.title.ifBlank { return@mapNotNull null },
+                        // and an empty card is worse than no card. A raw web key is not a name.
+                        title = show.title.webTitleOrEmpty().ifBlank { return@mapNotNull null },
                         posterPath = show.posterPath,
                         backdropPath = show.backdropPath,
                         lastEpisodeStillPath = last.stillPath,

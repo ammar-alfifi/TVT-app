@@ -731,6 +731,8 @@ private class ExportUserMediaDao(
         posterPath: String?,
         backdropPath: String?,
         language: String,
+        releaseDate: String?,
+        runtimeMinutes: Int?,
     ) = unused()
     override fun observeRatedCount(mediaType: String?): Flow<Int> = unused()
     override fun observeWatchlistCount(mediaType: String?): Flow<Int> = unused()

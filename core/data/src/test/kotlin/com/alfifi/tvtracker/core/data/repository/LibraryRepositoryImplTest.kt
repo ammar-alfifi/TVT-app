@@ -827,6 +827,8 @@ private class StubUserMediaDao : UserMediaDao {
         posterPath: String?,
         backdropPath: String?,
         language: String,
+        releaseDate: String?,
+        runtimeMinutes: Int?,
     ) {
         val id = key(mediaId, mediaType)
         rows.value = rows.value.map { row ->
