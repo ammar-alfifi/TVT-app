@@ -25,6 +25,7 @@ import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
+import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.model.WebImportMode
@@ -51,6 +52,7 @@ import org.junit.Test
  * (see [uninitializedImageStore]); the only sources these payloads hand it are `data:` URIs, which
  * every test asserts fail into the report's image counters instead of reaching the network.
  */
+@Suppress("LargeClass") // one orchestration under test; its fakes are file-private.
 class WebImportRepositoryImplTest {
 
     private val listDao = ImportListDao()
@@ -522,6 +524,55 @@ class WebImportRepositoryImplTest {
     }
 
     @Test
+    fun `a completed series keeps the personal state its own episodes arrived with`() = runTest {
+        val payload = buildJsonObject {
+            put("personalRatingScale", "10")
+            put("customTabs", """[{"id":"$LIST_A","type":"list","tabName":"قائمة"}]""")
+            put("customTabItems_$LIST_A", """["tv:1396"]""")
+            put("personalRating_tv:1396", """{"watchedDate":1700000000000}""")
+            put(
+                "personalRating_${LIST_A}_tv:1396:s1:e2",
+                """{"rating":9,"liked":true,"review":"رائعة"}""",
+            )
+        }.toString()
+        detailsRepo.onRefresh = { _, _ ->
+            details(
+                title = "Breaking Bad",
+                posterPath = "/poster.jpg",
+                releaseDate = "2008-01-20",
+                runtime = 47,
+                genres = emptyList(),
+                imdbRating = null,
+                seasons = listOf(
+                    SeasonSummary(
+                        seasonNumber = 1,
+                        name = null,
+                        overview = null,
+                        posterPath = null,
+                        airDate = null,
+                        episodeCount = 3,
+                    ),
+                ),
+            )
+        }
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        // Completion expands the season to every episode…
+        val rows = episodeDao.rows.value.filter { it.season == 1 }.sortedBy { it.episode }
+        assertThat(rows.map { it.episode }).containsExactly(1, 2, 3).inOrder()
+        assertThat(rows.all { it.isWatched }).isTrue()
+        assertThat(rows.all { it.watchedAt == 1_700_000_000_000L }).isTrue()
+        // …without rebuilding the one the payload had already written: extending the show to
+        // "watched" must not delete a rating, a like or a review the user recorded per episode.
+        val rated = rows.single { it.episode == 2 }
+        assertThat(rated.userRating).isEqualTo(9.0)
+        assertThat(rated.isLiked).isTrue()
+        assertThat(rated.review).isEqualTo("رائعة")
+    }
+
+    @Test
     fun `subscriptions keep the web timestamp and start from a neutral baseline`() = runTest {
         val payload = """
             {
@@ -660,6 +711,7 @@ class WebImportRepositoryImplTest {
         runtime: Int?,
         genres: List<Genre>,
         imdbRating: ImdbRating?,
+        seasons: List<SeasonSummary> = emptyList(),
     ) = MediaDetails(
         mediaId = 1396,
         mediaType = "tv",
@@ -678,7 +730,7 @@ class WebImportRepositoryImplTest {
         imdbRating = imdbRating,
         numberOfSeasons = null,
         numberOfEpisodes = null,
-        seasons = emptyList(),
+        seasons = seasons,
         cast = emptyList(),
         crew = emptyList(),
         videos = emptyList(),

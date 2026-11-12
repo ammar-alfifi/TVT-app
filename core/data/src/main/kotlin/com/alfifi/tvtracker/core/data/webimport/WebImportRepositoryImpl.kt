@@ -27,6 +27,8 @@ import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -58,8 +60,13 @@ class WebImportRepositoryImpl @Inject constructor(
 ) : WebImportRepository {
 
     override suspend fun inspect(payload: String): WebImportPreview? {
-        val backup = WebBackupReader.read(payload) ?: return null
-        val plan = WebImportPlanner.plan(backup)
+        // Parsing a multi-MB backup builds a JSON tree roughly ten times the payload, and planning
+        // walks the whole library: on the caller's Main dispatcher that is a frozen spinner.
+        val parsed = withContext(Dispatchers.Default) {
+            WebBackupReader.read(payload)?.let { backup -> backup to WebImportPlanner.plan(backup) }
+        } ?: return null
+        val backup = parsed.first
+        val plan = parsed.second
         if (listOf(plan.lists, plan.folders, plan.userMedia, plan.episodes).all { it.isEmpty() } &&
             backup.images.isEmpty()
         ) {
@@ -84,8 +91,11 @@ class WebImportRepositoryImpl @Inject constructor(
         source: WebImportSource,
         mode: WebImportMode,
     ): WebImportReport? {
-        val backup = WebBackupReader.read(payload) ?: return null
-        val plan = WebImportPlanner.plan(backup)
+        val parsed = withContext(Dispatchers.Default) {
+            WebBackupReader.read(payload)?.let { backup -> backup to WebImportPlanner.plan(backup) }
+        } ?: return null
+        val backup = parsed.first
+        val plan = parsed.second
         if (listOf(plan.lists, plan.folders, plan.userMedia, plan.episodes).all { it.isEmpty() } &&
             backup.images.isEmpty()
         ) {
@@ -208,6 +218,9 @@ class WebImportRepositoryImpl @Inject constructor(
                         isLiked = planned.isLiked || existing?.isLiked == true,
                         review = planned.review ?: existing?.review,
                         seasonTotal = planned.seasonTotal ?: existing?.seasonTotal,
+                        // The episode's own artwork is captured when it is marked, not carried by
+                        // the web payload; a re-import must not blank the watch log's stills.
+                        stillPath = existing?.stillPath,
                     ),
                 ),
             )
@@ -218,25 +231,34 @@ class WebImportRepositoryImpl @Inject constructor(
      * Marks every regular episode of a completed series watched.
      *
      * Runs after the title details arrive, not inside the import transaction: the season sizes come
-     * from TMDB, and a network failure must not hold the database. Existing rows keep their own
-     * watched date and rating; only the gaps take the series' completion date.
+     * from TMDB, and a network failure must not hold the database. The plan carries nothing but the
+     * completion date, so an existing row is updated in place — rebuilding it from a fresh
+     * constructor would reset the like, the review, the rating date and the still this same import
+     * just wrote in [importEpisodes].
      */
     private suspend fun importCompletedSeries(episodes: List<PlannedCompletedEpisode>) {
         episodes.groupBy { it.season }.forEach { (_, seasonEpisodes) ->
             val rows = seasonEpisodes.map { planned ->
                 val existing = episodeDao.get(planned.showId, planned.season, planned.episode)
-                EpisodeEntity(
-                    episodeId = existing?.episodeId
-                        ?: syntheticEpisodeId(planned.showId, planned.season, planned.episode),
-                    showId = planned.showId,
-                    mediaType = "tv",
-                    season = planned.season,
-                    episode = planned.episode,
-                    title = existing?.title,
+                    ?: EpisodeEntity(
+                        episodeId = syntheticEpisodeId(
+                            planned.showId,
+                            planned.season,
+                            planned.episode,
+                        ),
+                        showId = planned.showId,
+                        mediaType = "tv",
+                        season = planned.season,
+                        episode = planned.episode,
+                        title = null,
+                        isWatched = false,
+                        watchedAt = null,
+                        userRating = null,
+                    )
+                existing.copy(
                     isWatched = true,
-                    watchedAt = existing?.watchedAt ?: planned.watchedAt,
-                    userRating = existing?.userRating,
-                    seasonTotal = planned.seasonTotal,
+                    watchedAt = existing.watchedAt ?: planned.watchedAt,
+                    seasonTotal = planned.seasonTotal ?: existing.seasonTotal,
                 )
             }
             episodeDao.upsertAll(rows)

@@ -20,9 +20,9 @@ import org.junit.runner.RunWith
  * The upgrade that makes an episode's identity its season/episode pair.
  *
  * Version 25 keys `episodes` by (show, mediaType, season, episode) instead of TMDB's `episodeId`,
- * which every read had ignored anyway. The rows the user built must survive untouched; the one
- * thing the migration decides is which row wins when the old key allowed a duplicate — the one
- * carrying the most personal state.
+ * which every read had ignored anyway. The rows the user built must survive untouched; when the old
+ * key allowed a duplicate, the two rows are merged field by field, because one may carry the watched
+ * tick while the other carries the rating, the like, the review or the still.
  */
 @RunWith(AndroidJUnit4::class)
 class EpisodeIdentityMigration24To25Test {
@@ -74,19 +74,51 @@ class EpisodeIdentityMigration24To25Test {
     }
 
     @Test
-    fun duplicateSeasonEpisodeRowsCollapseOntoTheWatchedOne() {
+    fun duplicateSeasonEpisodeRowsMergeEveryFieldTheUserRecorded() {
         helper.createDatabase(TEST_DB, 24).use { db ->
             // Two TMDB ids for the same episode: the row the old key allowed, the new one forbids.
-            db.execSQL(insert(episodeId = 21, watched = 0, watchedAt = 0, rating = null, ratedAt = null))
-            db.execSQL(insert(episodeId = 22, watched = 1, watchedAt = WATCHED_AT, rating = 8.0, ratedAt = RATED_AT))
+            // The personal state is split across them — a score can be written without watching —
+            // so picking either row whole would delete what the other one carried.
+            db.execSQL(
+                insert(
+                    episodeId = 21,
+                    watched = 0,
+                    watchedAt = 0,
+                    rating = 8.0,
+                    ratedAt = RATED_AT,
+                    liked = 1,
+                    review = "مراجعة",
+                    still = "/still-2x4.jpg",
+                ),
+            )
+            db.execSQL(
+                insert(
+                    episodeId = 22,
+                    watched = 1,
+                    watchedAt = WATCHED_AT,
+                    rating = null,
+                    ratedAt = null,
+                    liked = 0,
+                    review = null,
+                    still = null,
+                ),
+            )
         }
 
         helper.runMigrationsAndValidate(TEST_DB, 25, true, MIGRATION_24_25).use { db ->
             assertEquals(1, count(db))
-            db.query("SELECT `isWatched`, `watchedAt` FROM `episodes`").use { cursor ->
+            db.query(
+                "SELECT `isWatched`, `watchedAt`, `userRating`, `ratedAt`, `isLiked`, `review`, " +
+                    "`stillPath` FROM `episodes`",
+            ).use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals(1, cursor.getInt(0))
                 assertEquals(WATCHED_AT, cursor.getLong(1))
+                assertEquals(8.0, cursor.getDouble(2), 0.0)
+                assertEquals(RATED_AT, cursor.getLong(3))
+                assertEquals(1, cursor.getInt(4))
+                assertEquals("مراجعة", cursor.getString(5))
+                assertEquals("/still-2x4.jpg", cursor.getString(6))
             }
         }
     }
@@ -117,11 +149,15 @@ class EpisodeIdentityMigration24To25Test {
         watchedAt: Long = WATCHED_AT,
         rating: Double? = 8.0,
         ratedAt: Long? = RATED_AT,
+        liked: Int = 1,
+        review: String? = "A note",
+        still: String? = "/still-2x4.jpg",
     ): String = "INSERT INTO `episodes` (`episodeId`, `showId`, `mediaType`, `season`, " +
         "`episode`, `title`, `isWatched`, `watchedAt`, `userRating`, `ratedAt`, `isLiked`, " +
         "`review`, `seasonTotal`, `stillPath`) VALUES ($episodeId, 9, 'tv', 2, $episode, " +
-        "'Episode $episode', $watched, $watchedAt, ${rating ?: "NULL"}, ${ratedAt ?: "NULL"}, 1, " +
-        "'A note', 10, '/still-2x4.jpg')"
+        "'Episode $episode', $watched, $watchedAt, ${rating ?: "NULL"}, ${ratedAt ?: "NULL"}, " +
+        "$liked, ${review?.let { "'$it'" } ?: "NULL"}, 10, " +
+        "${still?.let { "'$it'" } ?: "NULL"})"
 
     private companion object {
         const val TEST_DB = "episode-identity-migration-24-25.db"

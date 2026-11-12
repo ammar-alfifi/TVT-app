@@ -587,8 +587,10 @@ val MIGRATION_23_24 = object : Migration(23, 24) {
  * write that arrived without an id (bulk un-checking, import) collided with itself. The primary
  * key now matches how the app addresses an episode; `episodeId` stays a plain column.
  *
- * Duplicates are collapsed onto the row carrying the most personal state: watched, then the newest
- * date, then a rating — so nothing the user recorded is dropped by the merge.
+ * Duplicates are merged column by column rather than picked: one row may carry the watched tick and
+ * the other the rating, the review, the like or the still (a score can be written without watching).
+ * Each field keeps its surviving value, so nothing the user recorded is dropped by the merge. A row
+ * with no duplicate comes through unchanged — `MAX` over one value is that value.
  */
 val MIGRATION_24_25 = object : Migration(24, 25) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -605,11 +607,13 @@ val MIGRATION_24_25 = object : Migration(24, 25) {
             "INSERT OR REPLACE INTO `episodes_new` (`episodeId`, `showId`, `mediaType`, `season`, " +
                 "`episode`, `title`, `isWatched`, `watchedAt`, `userRating`, `ratedAt`, `isLiked`, " +
                 "`review`, `seasonTotal`, `stillPath`) " +
-                "SELECT `episodeId`, `showId`, `mediaType`, `season`, `episode`, `title`, " +
-                "`isWatched`, `watchedAt`, `userRating`, `ratedAt`, `isLiked`, `review`, " +
-                "`seasonTotal`, `stillPath` FROM `episodes` " +
-                // Ascending: the row inserted last wins, so the richest one survives.
-                "ORDER BY `isWatched` ASC, `watchedAt` ASC, `ratedAt` ASC",
+                // One row per identity; `MAX` over a column takes the non-null value whichever
+                // duplicate carried it. `INSERT OR REPLACE` then has nothing left to collide with.
+                "SELECT MAX(`episodeId`), `showId`, `mediaType`, `season`, `episode`, " +
+                "MAX(`title`), MAX(`isWatched`), MAX(`watchedAt`), MAX(`userRating`), " +
+                "MAX(`ratedAt`), MAX(`isLiked`), MAX(`review`), MAX(`seasonTotal`), MAX(`stillPath`) " +
+                "FROM `episodes` " +
+                "GROUP BY `showId`, `mediaType`, `season`, `episode`",
         )
         db.execSQL("DROP TABLE `episodes`")
         db.execSQL("ALTER TABLE `episodes_new` RENAME TO `episodes`")

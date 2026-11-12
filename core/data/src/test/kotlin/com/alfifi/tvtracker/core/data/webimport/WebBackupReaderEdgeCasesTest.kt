@@ -1,6 +1,8 @@
 package com.alfifi.tvtracker.core.data.webimport
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Test
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -298,5 +300,32 @@ class WebBackupReaderEdgeCasesTest {
                 "movie:603",
             ),
         ).isEqualTo("custom")
+    }
+
+    @Test
+    fun `a value of the wrong JSON type is ignored instead of crashing the read`() {
+        // The cloud path parses a document the server holds and has no handler around the reader:
+        // an object where a number belongs used to throw ClassCastException out of sign-in.
+        val payload = buildJsonObject {
+            put(
+                "customTabs",
+                """[{"id":"l1","type":"list","tabName":"قائمة","createdAt":{}}]""",
+            )
+            put("customTabItems_l1", """["movie:603"]""")
+            put(
+                "personalRating_l1_movie:603",
+                """{"rating":{"v":8},"liked":[true],"watchedDate":{}}""",
+            )
+            put(
+                "notification_subscriptions",
+                """{"tv_9":{"id":9,"type":"tv","name":"مسلسل","last_known_season":[]}}""",
+            )
+        }.toString()
+
+        val backup = WebBackupReader.read(payload)
+
+        assertThat(backup).isNotNull()
+        assertThat(backup?.lists?.map { it.name }).containsExactly("قائمة")
+        assertThat(backup?.subscriptions?.single()?.lastKnownSeason).isNull()
     }
 }

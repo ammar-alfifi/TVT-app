@@ -12,7 +12,6 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -408,7 +407,7 @@ internal object WebBackupReader {
                 viewType = obj["viewType"].stringValue() ?: "cards",
                 contentType = obj["contentType"].stringValue(),
                 details = obj["details"] as? JsonObject,
-                createdAt = obj["createdAt"]?.jsonPrimitive?.longOrNull ?: 0L,
+                createdAt = obj["createdAt"].longValue() ?: 0L,
             )
         }
     }
@@ -453,8 +452,8 @@ internal object WebBackupReader {
     /** One episode of the block; null when it lacks the season/episode pair that identifies it. */
     private fun parseEpisode(showId: Long, mediaType: String, entry: JsonElement): WebEpisodeRecord? =
         (entry as? JsonObject)?.let { obj ->
-            val season = obj["s"]?.jsonPrimitive?.intOrNull
-            val episode = obj["e"]?.jsonPrimitive?.intOrNull
+            val season = obj["s"].intValue()
+            val episode = obj["e"].intValue()
             if (season == null || episode == null) {
                 null
             } else {
@@ -463,13 +462,13 @@ internal object WebBackupReader {
                     mediaType = mediaType,
                     season = season,
                     episode = episode,
-                    isWatched = obj["w"]?.jsonPrimitive?.booleanOrNull ?: false,
-                    watchedAt = obj["at"]?.jsonPrimitive?.longOrNull,
-                    userRating = obj["r"]?.jsonPrimitive?.doubleOrNull,
-                    ratedAt = obj["ra"]?.jsonPrimitive?.longOrNull,
-                    isLiked = obj["l"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    isWatched = obj["w"].booleanValue() ?: false,
+                    watchedAt = obj["at"].longValue(),
+                    userRating = obj["r"].doubleValue(),
+                    ratedAt = obj["ra"].longValue(),
+                    isLiked = obj["l"].booleanValue() ?: false,
                     review = obj["rv"]?.stringValue()?.takeIf { it.isNotBlank() },
-                    seasonTotal = obj["st"]?.jsonPrimitive?.intOrNull,
+                    seasonTotal = obj["st"].intValue(),
                 )
             }
         }
@@ -510,13 +509,13 @@ internal object WebBackupReader {
 
     private fun parsePersonal(raw: String): WebPersonalRecord? {
         val obj = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
-        val rating = obj["rating"]?.jsonPrimitive?.doubleOrNull
+        val rating = obj["rating"].doubleValue()
         return WebPersonalRecord(
             rating = rating?.takeIf { it > 0.0 && it.isFinite() },
-            liked = obj["liked"]?.jsonPrimitive?.booleanOrNull ?: false,
+            liked = obj["liked"].booleanValue() ?: false,
             review = obj["review"].stringValue()?.takeIf { it.isNotBlank() },
-            reviewed = obj["reviewed"]?.jsonPrimitive?.booleanOrNull ?: false,
-            watchedDate = obj["watchedDate"]?.jsonPrimitive?.longOrNull,
+            reviewed = obj["reviewed"].booleanValue() ?: false,
+            watchedDate = obj["watchedDate"].longValue(),
         )
     }
 
@@ -581,7 +580,7 @@ internal object WebBackupReader {
         val array = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull() ?: return emptyList()
         return array.mapNotNull { element ->
             val obj = element as? JsonObject ?: return@mapNotNull null
-            val id = obj["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+            val id = obj["id"].longValue() ?: return@mapNotNull null
             val name = obj["name"].stringValue()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             WebFavoritePerson(
                 personId = id,
@@ -607,11 +606,11 @@ internal object WebBackupReader {
                 mediaType = type,
                 title = name,
                 posterPath = entry["poster_path"].stringValue()?.takeIf { it.isNotBlank() },
-                lastKnownSeason = entry["last_known_season"]?.jsonPrimitive?.intOrNull,
+                lastKnownSeason = entry["last_known_season"].intValue(),
                 lastKnownEpisode = entry["last_known_episode"].stringValue()?.takeIf { it.isNotBlank() },
-                lastAnnouncedSeason = entry["last_announced_season"]?.jsonPrimitive?.intOrNull,
-                notifyNewSeason = entry["notify_new_season"]?.jsonPrimitive?.booleanOrNull ?: true,
-                notifyNewEpisodes = entry["notify_new_episodes"]?.jsonPrimitive?.booleanOrNull ?: true,
+                lastAnnouncedSeason = entry["last_announced_season"].intValue(),
+                notifyNewSeason = entry["notify_new_season"].booleanValue() ?: true,
+                notifyNewEpisodes = entry["notify_new_episodes"].booleanValue() ?: true,
                 subscribedAt = entry["subscribed_at"].stringValue()?.takeIf { it.isNotBlank() },
             )
         }
@@ -645,6 +644,17 @@ internal object WebBackupReader {
         is JsonPrimitive -> if (isString) content else content.takeIf { it != "null" }
         else -> null
     }
+
+    // `JsonElement.jsonPrimitive` is an unchecked cast: a web value that arrived as an object or an
+    // array would throw ClassCastException out of the reader. The cloud path (sign-in → restore)
+    // has no handler, so one malformed field in the stored document used to crash the app.
+    private fun JsonElement?.longValue(): Long? = (this as? JsonPrimitive)?.longOrNull
+
+    private fun JsonElement?.intValue(): Int? = (this as? JsonPrimitive)?.intOrNull
+
+    private fun JsonElement?.doubleValue(): Double? = (this as? JsonPrimitive)?.doubleOrNull
+
+    private fun JsonElement?.booleanValue(): Boolean? = (this as? JsonPrimitive)?.booleanOrNull
 
     private data class TabRecord(
         val id: String?,
