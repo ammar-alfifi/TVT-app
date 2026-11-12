@@ -46,12 +46,14 @@ import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import javax.inject.Inject
@@ -193,6 +195,9 @@ class LibraryRepositoryImpl @Inject constructor(
                 compareByDescending<WatchLogEntry> { it.watchedAt }.thenByDescending { it.key },
             )
         }
+            // Collectors live in `viewModelScope` (Main): a history of a few thousand rows must not
+            // be rebuilt and sorted on the frame thread on every write.
+            .flowOn(Dispatchers.Default)
 
     override suspend fun setWatchLogDate(entry: WatchLogEntry, watchedAt: Long) {
         if (entry.isEpisode) setEpisodeLogDate(entry, watchedAt) else setTitleLogDate(entry, watchedAt)
@@ -226,16 +231,18 @@ class LibraryRepositoryImpl @Inject constructor(
     }
 
     private suspend fun removeTitleLogEntry(entry: WatchLogEntry) {
-        val row = userMediaDao.get(entry.mediaId, entry.mediaType) ?: return
-        userMediaDao.upsert(row.copy(isWatched = false, watchedAt = null, updatedAt = now()))
-        if (entry.mediaType == "tv") {
-            episodeDao.observeForShow(entry.mediaId).first()
-                .filter { it.isWatched }
-                .forEach { episode ->
-                    episodeDao.upsertAll(
-                        listOf(episode.copy(isWatched = false, watchedAt = null)),
-                    )
-                }
+        // One transaction over the series row and its episodes: a back-press cancels the caller's
+        // ViewModel scope mid-loop, and committing the series row alone would leave the episodes
+        // watched — the log would then show them as fresh entries the user never added.
+        transactionRunner.run {
+            val row = userMediaDao.get(entry.mediaId, entry.mediaType) ?: return@run
+            val watched = if (entry.mediaType == "tv") {
+                episodeDao.observeForShow(entry.mediaId).first().filter { it.isWatched }
+            } else {
+                emptyList()
+            }
+            userMediaDao.upsert(row.copy(isWatched = false, watchedAt = null, updatedAt = now()))
+            episodeDao.upsertAll(watched.map { it.copy(isWatched = false, watchedAt = null) })
         }
     }
 

@@ -192,7 +192,9 @@ private fun PersonContent(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
-        items(items = detail.credits, key = { credit -> credit.mediaId }) { credit ->
+        // Credits are deduped by mediaType + id, so a movie and a series that share one TMDB id
+        // both reach this grid; a bare id would duplicate a key and kill the list.
+        items(items = detail.credits, key = { credit -> "${credit.mediaType}-${credit.mediaId}" }) { credit ->
             TvMediaPosterCard(
                 media = credit,
                 onClick = { onMediaClick(credit) },

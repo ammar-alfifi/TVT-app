@@ -13,7 +13,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -53,10 +55,12 @@ class ListEnrichmentRepositoryImpl @Inject constructor(
     override fun observePendingCount(listId: Long): Flow<Int> = customListDao.observeUndrawnCount(listId)
 
     /**
-     * Resolves [rows] concurrently, then writes the snapshots one by one on the IO dispatcher.
+     * Resolves [rows] concurrently, then writes the snapshots one at a time.
      *
-     * The write stays sequential on purpose: Room serialises it anyway, and keeping the insert
-     * order equal to the stored order means a half-finished batch never reshuffles the list.
+     * Resolution is what benefits from parallelism (it is network-bound); the write is serialized
+     * with a lock because `updateItemSnapshot` is a read-modify-write on the row, and two writes
+     * landing together would drop one another's snapshot. Room serializes writes in production, but
+     * the order still is not yours — and a batched write that loses a row leaves it pending forever.
      */
     private suspend fun fill(
         listId: Long,
@@ -66,6 +70,7 @@ class ListEnrichmentRepositoryImpl @Inject constructor(
         val pending = rows()
         if (pending.isEmpty()) return 0
         val gate = Semaphore(ListEnrichmentRepository.RESOLVE_CONCURRENCY)
+        val writeLock = Mutex()
         val filled = AtomicInteger(0)
         coroutineScope {
             pending.forEach { entity ->
@@ -74,17 +79,19 @@ class ListEnrichmentRepositoryImpl @Inject constructor(
                     val snapshot = gate.withPermit { resolver.resolve(ref) } ?: return@launch
                     // Written the moment it lands, not after the whole batch: the card appears
                     // (and the banner's count drops) while the rest are still in flight.
-                    customListDao.updateItemSnapshot(
-                        listId = listId,
-                        itemKey = entity.itemKey,
-                        title = snapshot.title,
-                        subtitle = snapshot.subtitle,
-                        workTitle = snapshot.workTitle,
-                        imagePath = snapshot.imagePath,
-                        imageKind = snapshot.imageKind.name,
-                        metaJson = ListMetaCodec.encode(snapshot.meta),
-                        titleLang = language,
-                    )
+                    writeLock.withLock {
+                        customListDao.updateItemSnapshot(
+                            listId = listId,
+                            itemKey = entity.itemKey,
+                            title = snapshot.title,
+                            subtitle = snapshot.subtitle,
+                            workTitle = snapshot.workTitle,
+                            imagePath = snapshot.imagePath,
+                            imageKind = snapshot.imageKind.name,
+                            metaJson = ListMetaCodec.encode(snapshot.meta),
+                            titleLang = language,
+                        )
+                    }
                     filled.incrementAndGet()
                 }
             }

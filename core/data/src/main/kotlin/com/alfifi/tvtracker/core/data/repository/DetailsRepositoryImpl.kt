@@ -151,8 +151,16 @@ class DetailsRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setRating(media: MediaSummary, rating: Double?) =
-        updateUserMedia(media) {
-            it.copy(userRating = rating, ratedAt = if (rating != null) now() else null)
+        updateUserMedia(media) { existing ->
+            // A score keeps the date it was first written; saving the sheet to edit the like or the
+            // review of an already-scored title must not move it to «هذا الشهر». Mirrors the
+            // episode rule in setEpisodeFeedback.
+            val ratedAt = when {
+                rating == null -> null
+                existing.userRating == rating -> existing.ratedAt ?: now()
+                else -> now()
+            }
+            existing.copy(userRating = rating, ratedAt = ratedAt)
         }
 
     override suspend fun setReview(media: MediaSummary, review: String?) =
@@ -381,10 +389,18 @@ class DetailsRepositoryImpl @Inject constructor(
         return runCatching { imdbRatingApi.rating(imdbId) }.getOrNull()
     }
 
+    /**
+     * Applies [transform] to the title's personal row.
+     *
+     * The read and the write are one transaction: `upsert` writes every column, so a second writer
+     * that read the same snapshot before this one committed would otherwise put its own stale copy
+     * back and silently drop the first field. Called from separate `viewModelScope` jobs (the heart,
+     * the sheet's rating/like/review trio), so the window is real.
+     */
     private suspend fun updateUserMedia(
         media: MediaSummary,
         transform: (UserMediaEntity) -> UserMediaEntity,
-    ) {
+    ) = transactionRunner.run {
         val existing = userMediaDao.get(media.mediaId, media.mediaType) ?: UserMediaEntity(
             mediaId = media.mediaId,
             mediaType = media.mediaType,

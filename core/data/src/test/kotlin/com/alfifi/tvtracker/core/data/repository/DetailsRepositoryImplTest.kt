@@ -203,6 +203,28 @@ class DetailsRepositoryImplTest {
     }
 
     @Test
+    fun `saving an unchanged score keeps its original rating date`() = runTest {
+        val media = summary()
+        repository.setRating(media, rating = 8.0)
+        // Backdate the write, the way a score recorded years ago would look.
+        val backdated = userMediaDao.get(MEDIA_ID, MEDIA_TYPE)
+            ?.copy(ratedAt = ORIGINAL_RATING_DATE)
+            ?: error("the rating write left no row")
+        userMediaDao.upsert(backdated)
+
+        // The sheet saves the score again unchanged after the user edits only the review.
+        repository.setRating(media, rating = 8.0)
+
+        // «تقييماتي» dates the title by this value: re-saving must not move it to today.
+        assertThat(userMediaDao.get(MEDIA_ID, MEDIA_TYPE)?.ratedAt).isEqualTo(ORIGINAL_RATING_DATE)
+
+        // A genuinely new score does carry the new date.
+        repository.setRating(media, rating = 9.0)
+        assertThat(userMediaDao.get(MEDIA_ID, MEDIA_TYPE)?.ratedAt)
+            .isNotEqualTo(ORIGINAL_RATING_DATE)
+    }
+
+    @Test
     fun `rememberTitle stores metadata without any tracking flag`() = runTest {
         repository.rememberTitle(
             summary().copy(mediaType = "tv", title = "Show", posterPath = "/show.jpg"),
@@ -284,6 +306,9 @@ class DetailsRepositoryImplTest {
         const val MEDIA_ID = 278L
         const val MEDIA_TYPE = "movie"
         const val REGION_LINK = "https://www.themoviedb.org/movie/278/watch?locale=SA"
+
+        /** 2020-09-13T12:26:40Z — a date «تقييماتي» would show for an old score. */
+        const val ORIGINAL_RATING_DATE = 1_600_000_000_000L
     }
 }
 

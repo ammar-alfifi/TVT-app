@@ -138,7 +138,9 @@ class ProfileRepositoryImpl @Inject constructor(
         val watched = rows.filter { it.isWatched }
         val rated = rows.filter { it.userRating != null }
         // One lookup table instead of a linear scan per episode (was O(episodes × rows)).
-        val rowsByMediaId = rows.associateBy { it.mediaId }
+        // `user_media` is keyed by (mediaId, mediaType): a movie and a show may share a numeric id,
+        // so the key must carry the type or the later row would answer for the earlier one.
+        val rowsByKey = rows.associateBy { libraryKey(it.mediaType, it.mediaId) }
 
         val movieMinutes = watched
             .filter { it.mediaType == "movie" }
@@ -171,7 +173,7 @@ class ProfileRepositoryImpl @Inject constructor(
         val episodeMinutes = episodes.sumOf { episode ->
             val showKey = libraryKey(episode.mediaType, episode.showId)
             val minutes = cached.episodeRuntime["$showKey|${episode.season}|${episode.episode}"]
-                ?: rowsByMediaId[episode.showId]?.runtimeMinutes
+                ?: rowsByKey[showKey]?.runtimeMinutes
             minutes?.toLong() ?: 0L
         }
         val monthShows = episodes
