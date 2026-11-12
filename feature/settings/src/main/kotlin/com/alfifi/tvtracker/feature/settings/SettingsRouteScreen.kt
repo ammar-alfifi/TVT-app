@@ -1,5 +1,9 @@
 package com.alfifi.tvtracker.feature.settings
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -22,13 +26,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 /** Entry point: binds the state holder to the screen. */
 @Composable
@@ -42,6 +52,17 @@ fun SettingsRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showThemePicker by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Reading happens off the main thread: a backup with embedded posters can be a few megabytes.
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val payload = withContext(Dispatchers.IO) { readBackup(context, uri) }
+                if (payload == null) viewModel.importUnreadable() else viewModel.importJson(payload)
+            }
+        }
+    }
     val actions = remember(viewModel, onOpenNotifications) {
         SettingsActions(
             onBack = onBack,
@@ -57,6 +78,7 @@ fun SettingsRoute(
             onRestore = viewModel::restore,
             onSignOut = viewModel::signOut,
             onExport = viewModel::exportJson,
+            onImport = { importPicker.launch(BACKUP_MIME_TYPES) },
             onClearCache = viewModel::clearImageCache,
             onRequestWipe = viewModel::requestWipe,
             onCancelWipe = viewModel::cancelWipe,
@@ -87,6 +109,7 @@ class SettingsActions(
     val onRestore: () -> Unit,
     val onSignOut: () -> Unit,
     val onExport: () -> Unit,
+    val onImport: () -> Unit,
     val onClearCache: () -> Unit,
     val onRequestWipe: () -> Unit,
     val onCancelWipe: () -> Unit,
@@ -187,6 +210,14 @@ private fun WipeDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
 private fun messageText(message: SettingsMessage?): String? = when (message) {
     SettingsMessage.Exported -> stringResource(R.string.settings_exported)
     SettingsMessage.ExportEmpty -> stringResource(R.string.settings_export_empty)
+    SettingsMessage.ImportInvalid -> stringResource(R.string.settings_import_invalid)
+    SettingsMessage.ImportUnreadable -> stringResource(R.string.settings_import_unreadable)
+    is SettingsMessage.Imported -> stringResource(
+        R.string.settings_imported,
+        message.lists,
+        message.items,
+        message.ratings,
+    )
     SettingsMessage.BackedUp -> stringResource(R.string.settings_backed_up)
     SettingsMessage.CacheCleared -> stringResource(R.string.settings_cache_cleared)
     SettingsMessage.Wiped -> stringResource(R.string.settings_wiped)
@@ -197,3 +228,30 @@ private fun messageText(message: SettingsMessage?): String? = when (message) {
 
     null -> null
 }
+
+/** The app's own export, plus anything a file manager reports as text. */
+private val BACKUP_MIME_TYPES = arrayOf("application/json", "text/plain", "*/*")
+
+/**
+ * Reads a picked backup, refusing anything over [MAX_BACKUP_BYTES] instead of quietly truncating
+ * it into "not a backup". Returns null for every unreadable outcome so the screen can say so.
+ */
+private fun readBackup(context: Context, uri: Uri): String? = runCatching {
+    context.contentResolver.openInputStream(uri)?.use { stream ->
+        val buffer = ByteArrayOutputStream()
+        val chunk = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0
+        var overflow = false
+        while (!overflow) {
+            val read = stream.read(chunk)
+            if (read <= 0) break
+            total += read
+            overflow = total > MAX_BACKUP_BYTES
+            if (!overflow) buffer.write(chunk, 0, read)
+        }
+        buffer.toString(Charsets.UTF_8.name()).takeIf { !overflow }
+    }
+}.getOrNull()?.takeIf { it.isNotBlank() }
+
+/** Matches the import reader's own cap: a backup with embedded posters can be a few megabytes. */
+private const val MAX_BACKUP_BYTES = 32 * 1024 * 1024

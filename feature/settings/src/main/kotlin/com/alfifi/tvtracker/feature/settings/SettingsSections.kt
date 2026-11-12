@@ -150,6 +150,11 @@ internal fun DataSection(actions: SettingsActions) {
             onClick = actions.onExport,
         )
         NavigationRow(
+            title = stringResource(R.string.settings_import),
+            subtitle = stringResource(R.string.settings_import_hint),
+            onClick = actions.onImport,
+        )
+        NavigationRow(
             title = stringResource(R.string.settings_clear_cache),
             subtitle = null,
             onClick = actions.onClearCache,

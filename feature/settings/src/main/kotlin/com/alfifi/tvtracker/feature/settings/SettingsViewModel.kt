@@ -12,9 +12,12 @@ import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.database.TvDatabase
 import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.WebImportMode
+import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
+import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.zaki.dynamic.core.controller.ThemeController
 import com.zaki.dynamic.core.model.ThemeMode
@@ -47,6 +50,7 @@ class SettingsViewModel @Inject constructor(
     private val accounts: CloudAccountRepository,
     private val backups: CloudBackupRepository,
     private val exporter: WebExportRepository,
+    private val importer: WebImportRepository,
     private val database: TvDatabase,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -135,6 +139,31 @@ class SettingsViewModel @Inject constructor(
         clipboard?.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, payload))
         finish(SettingsMessage.Exported)
     }
+
+    /**
+     * "استيراد نسخة": applies a backup file the user picked, the counterpart of [exportJson].
+     *
+     * `SKIP_EXISTING` is deliberate: an import may add and fill in, never delete what the device
+     * already holds. Episode ratings and the personal library ride in the payload, so a backup
+     * taken on another install lands in the ratings screens without disturbing anything here.
+     */
+    fun importJson(payload: String) = perform {
+        val report = importer.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+        finish(
+            if (report == null) {
+                SettingsMessage.ImportInvalid
+            } else {
+                SettingsMessage.Imported(
+                    lists = report.listsCreated + report.listsMerged,
+                    items = report.itemsImported,
+                    ratings = report.ratingsImported,
+                )
+            },
+        )
+    }
+
+    /** The picked file never reached the parser: missing, unreadable, or over the size cap. */
+    fun importUnreadable() = finish(SettingsMessage.ImportUnreadable)
 
     fun clearImageCache() = launch {
         Coil.imageLoader(context).apply {
