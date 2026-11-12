@@ -7,6 +7,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
@@ -16,19 +18,26 @@ import java.io.FileOutputStream
  */
 object ShareImageWriter {
 
-    /** Persists [bitmap] and returns a readable content URI, or `null` when the write fails. */
-    fun write(
+    /**
+     * Persists [bitmap] and returns a readable content URI, or `null` when the write fails.
+     *
+     * The PNG encode and the file write are disk work: they run on [Dispatchers.IO] so the dialog
+     * that triggered the share does not freeze for the duration of a lossless encode.
+     */
+    suspend fun write(
         context: Context,
         bitmap: Bitmap,
         fileName: String = DEFAULT_FILE_NAME,
-    ): Uri? = runCatching {
-        val directory = File(context.cacheDir, SHARE_DIRECTORY).apply { mkdirs() }
-        val file = File(directory, fileName)
-        FileOutputStream(file).use { output ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output)
-        }
-        FileProvider.getUriForFile(context, "${context.packageName}$AUTHORITY_SUFFIX", file)
-    }.getOrNull()
+    ): Uri? = withContext(Dispatchers.IO) {
+        runCatching {
+            val directory = File(context.cacheDir, SHARE_DIRECTORY).apply { mkdirs() }
+            val file = File(directory, fileName)
+            FileOutputStream(file).use { output ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output)
+            }
+            FileProvider.getUriForFile(context, "${context.packageName}$AUTHORITY_SUFFIX", file)
+        }.getOrNull()
+    }
 
     private const val SHARE_DIRECTORY = "share"
     private const val DEFAULT_FILE_NAME = "profile-card.png"

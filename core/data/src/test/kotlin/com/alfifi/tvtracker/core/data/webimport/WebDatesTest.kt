@@ -21,9 +21,15 @@ class WebDatesTest {
 
     private val webDayFormat = Regex("""\d{4}-\d{2}-\d{2}""")
 
-    /** Midnight of [date] in the device zone, derived without going through [WebDates]. */
+    /**
+     * Local noon of [date], derived without going through [WebDates].
+     *
+     * Noon is the app's date-only convention (`WatchDateDialog`, `WatchLogScreen`): a midnight
+     * anchor is only correct in the zone it was written in, so it would land on the previous
+     * calendar day after a zone change and be exported back as that earlier date.
+     */
     private fun dayStart(date: LocalDate): Long =
-        LocalDateTime.of(date, LocalTime.MIDNIGHT).atZone(zone).toInstant().toEpochMilli()
+        LocalDateTime.of(date, LocalTime.NOON).atZone(zone).toInstant().toEpochMilli()
 
     // ---- parseDay ----
 
@@ -45,7 +51,7 @@ class WebDatesTest {
         assertThat(day).isEqualTo(dayStart(LocalDate.of(2025, 8, 13)))
         val local = Instant.ofEpochMilli(day).atZone(zone)
         assertThat(local.toLocalDate()).isEqualTo(LocalDate.of(2025, 8, 13))
-        assertThat(local.toLocalTime()).isEqualTo(LocalTime.MIDNIGHT)
+        assertThat(local.toLocalTime()).isEqualTo(LocalTime.NOON)
     }
 
     @Test
@@ -77,7 +83,7 @@ class WebDatesTest {
             val parsed = requireNotNull(WebDates.parseDay(day))
             val local = Instant.ofEpochMilli(parsed).atZone(zone)
             assertThat(local.toLocalDate().toString()).isEqualTo(day)
-            assertThat(local.toLocalTime()).isEqualTo(LocalTime.MIDNIGHT)
+            assertThat(local.toLocalTime()).isEqualTo(LocalTime.NOON)
         }
     }
 

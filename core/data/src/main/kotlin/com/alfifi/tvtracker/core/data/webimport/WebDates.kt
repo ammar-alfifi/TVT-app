@@ -9,19 +9,27 @@ import java.time.ZoneId
  * `watch_date_<id>` both come from an `input[type=date]` — while the app keeps epoch millis
  * everywhere. One conversion in each direction is what lets the same decision survive the trip.
  *
- * A bare date has no time and no zone of its own, so it is anchored to the device's zone: that is
- * the day the user meant when they picked it. Unreadable text becomes `null` rather than an epoch
- * accident, because a wrong watched-date would move a streak.
+ * A bare date has no time and no zone of its own, so it is anchored to the device's zone at local
+ * noon — the same convention every other date-only path in the app uses (`WatchDateDialog`,
+ * `WatchLogScreen`). Noon survives a zone change and DST: a midnight anchor moved west lands on the
+ * previous calendar day, which would shift the user's streak and be written back on the next export.
+ * Unreadable text becomes `null` rather than an epoch accident, because a wrong watched-date would
+ * move a streak.
  */
 internal object WebDates {
 
-    private val ZONE: ZoneId = ZoneId.systemDefault()
+    /** Read at call time: a device that changes zone must not keep the old one for the process. */
+    private fun zone(): ZoneId = ZoneId.systemDefault()
 
-    /** `'2025-08-13'` (or an ISO timestamp) → that day's start in millis; null when unreadable. */
+    /** `'2025-08-13'` (or an ISO timestamp) → that day at local noon; null when unreadable. */
     fun parseDay(raw: String?): Long? {
         val text = raw?.trim()?.takeIf { it.length >= DAY_LENGTH } ?: return null
         return runCatching {
-            LocalDate.parse(text.take(DAY_LENGTH)).atStartOfDay(ZONE).toInstant().toEpochMilli()
+            LocalDate.parse(text.take(DAY_LENGTH))
+                .atTime(NOON_HOUR, 0)
+                .atZone(zone())
+                .toInstant()
+                .toEpochMilli()
         }.getOrNull()
     }
 
@@ -38,7 +46,8 @@ internal object WebDates {
 
     /** Millis → `'2025-08-13'`, the shape the web's date input reads back. */
     fun formatDay(millis: Long?): String? =
-        millis?.let { Instant.ofEpochMilli(it).atZone(ZONE).toLocalDate().toString() }
+        millis?.let { Instant.ofEpochMilli(it).atZone(zone()).toLocalDate().toString() }
 
     private const val DAY_LENGTH = 10
+    private const val NOON_HOUR = 12
 }
