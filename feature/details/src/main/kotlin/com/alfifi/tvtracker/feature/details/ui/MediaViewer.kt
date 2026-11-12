@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -378,6 +379,19 @@ private fun ZoomableImage(item: ImageItem, modifier: Modifier = Modifier) {
 
 @Composable
 private fun VideoPlayer(item: VideoItem, modifier: Modifier = Modifier) {
+    val webViewHolder = remember { mutableStateOf<WebView?>(null) }
+    // A WebView is not a view that detaches quietly: left alive it keeps its renderer, its JS timers
+    // and the autoplaying audio after the sheet closes, once per trailer opened in the session.
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewHolder.value?.run {
+                stopLoading()
+                loadUrl("about:blank")
+                destroy()
+            }
+            webViewHolder.value = null
+        }
+    }
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { context ->
@@ -391,8 +405,13 @@ private fun VideoPlayer(item: VideoItem, modifier: Modifier = Modifier) {
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.loadWithOverviewMode = true
                     settings.useWideViewPort = true
+                    // The page is a fixed embed built from a validated id; it never needs the file
+                    // system or arbitrary content providers.
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
                     webChromeClient = WebChromeClient()
                     webViewClient = WebViewClient()
+                    webViewHolder.value = this
                     // YouTube's embed player identifies its embedder by the page origin: no origin
                     // → Error 153, origin claiming youtube.com → Error 152. Loading the iframe
                     // from the app-id base document below gives it the identity YouTube wants.

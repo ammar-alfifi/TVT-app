@@ -7,7 +7,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -76,10 +78,31 @@ class WebImageStore @Inject constructor(
                 requestMethod = "GET"
             }
             if (connection!!.responseCode !in 200..299) return null
-            connection!!.inputStream.use { stream -> stream.readBytes() }
+            connection!!.inputStream.use { stream -> stream.readWithinLimit(MAX_BYTES) }
         }.onFailure { Timber.w(it, "تعذّر تنزيل صورة") }
             .getOrNull()
             .also { connection?.disconnect() }
+    }
+
+    /**
+     * Reads at most [limit] bytes and returns null the moment the body exceeds it.
+     *
+     * The source is a URL an imported list chose, so the cap has to apply while reading: reading
+     * the whole body first and checking its size afterwards lets that list drive the app out of
+     * memory before the guard is reached.
+     */
+    private fun InputStream.readWithinLimit(limit: Int): ByteArray? {
+        val buffer = ByteArrayOutputStream()
+        val chunk = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0
+        while (true) {
+            val read = read(chunk)
+            if (read < 0) break
+            total += read
+            if (total > limit) return null
+            buffer.write(chunk, 0, read)
+        }
+        return buffer.toByteArray()
     }
 
     private fun fileName(source: String, bytes: ByteArray): String {

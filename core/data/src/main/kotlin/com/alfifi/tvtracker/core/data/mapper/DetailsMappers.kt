@@ -192,6 +192,9 @@ private fun TmdbCreditsDto.keyCrew(): List<CrewMember> = crew.asSequence()
 
 private fun TmdbVideosDto.usableVideos(): List<VideoItem> = results.asSequence()
     .filter { it.site.equals(YOUTUBE, ignoreCase = true) && !it.key.isNullOrBlank() }
+    // The key is interpolated into the player's HTML on the app's origin: anything that is not a
+    // real YouTube id could break out of the attribute and run script in the viewer.
+    .filter { it.key?.matches(YOUTUBE_ID) == true }
     .filter { (it.type ?: "") in USABLE_VIDEO_TYPES }
     .sortedWith(
         compareByDescending<TmdbVideoDto> { it.official }
@@ -311,6 +314,17 @@ private fun List<TmdbProviderDto>.toOffers(
 
 private const val REGION = "SA"
 private const val YOUTUBE = "YouTube"
+
+/**
+ * A YouTube video id.
+ *
+ * The key is interpolated into the player's HTML on the app's origin, so the guard is about the
+ * charset: quotes, angle brackets and spaces are what would let a value break out of the `src`
+ * attribute. Length is not enforced — a real id is 11 chars, but rejecting a shorter one would
+ * only remove a playable video, and the mapped player is already restricted to the embed host.
+ */
+private val YOUTUBE_ID = Regex("^[A-Za-z0-9_-]{1,32}$")
+
 private const val MAX_CAST = 30
 private const val MAX_CREW = 12
 private const val MAX_VIDEOS = 12

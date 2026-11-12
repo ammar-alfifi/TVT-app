@@ -29,6 +29,13 @@ class CustomPosterStore @Inject constructor(
 
     private val store = appContext.customPostersDataStore
 
+    /** The only directories the app itself writes artwork into; a `file://` value outside them is
+     * not ours, so it must never be read or published. */
+    private val ownImageDirectories = listOf(
+        File(appContext.filesDir, CUSTOM_POSTERS_DIRECTORY),
+        File(appContext.filesDir, LIST_IMAGES_DIRECTORY),
+    )
+
     override val overrides: Flow<Map<String, String>> = store.data.map { preferences ->
         preferences.asMap().mapNotNull { (key, value) ->
             val name = key.name
@@ -77,10 +84,19 @@ class CustomPosterStore @Inject constructor(
         if (!value.startsWith("file://")) return value
         val path = Uri.parse(value).path ?: return null
         val file = File(path)
-        if (!file.isFile || file.length() > MAX_WEB_BYTES) return null
-        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
-        val mime = URLConnection.guessContentTypeFromName(file.name) ?: "image/jpeg"
+        // An imported backup controls this value verbatim, so an unchecked path would let it read
+        // (and upload) any private file of the app — the session store included.
+        val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return null
+        if (!ownImageDirectories.any { canonical.isInside(it) }) return null
+        if (!canonical.isFile || canonical.length() > MAX_WEB_BYTES) return null
+        val bytes = runCatching { canonical.readBytes() }.getOrNull() ?: return null
+        val mime = URLConnection.guessContentTypeFromName(canonical.name) ?: "image/jpeg"
         return "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
+    private fun File.isInside(directory: File): Boolean {
+        val root = runCatching { directory.canonicalFile }.getOrNull() ?: return false
+        return canonicalPath.startsWith(root.canonicalPath + File.separator)
     }
 
     private fun preferencesKey(mediaType: String, mediaId: Long) =
@@ -89,5 +105,11 @@ class CustomPosterStore @Inject constructor(
     private companion object {
         const val PREFIX = "poster_"
         const val MAX_WEB_BYTES = 2L * 1024 * 1024
+
+        /** Mirrors `MediaPosterFiles`'s directory — a picked poster's copied bytes. */
+        const val CUSTOM_POSTERS_DIRECTORY = "custom-posters"
+
+        /** Mirrors `WebImageStore`'s directory — an imported list's images. */
+        const val LIST_IMAGES_DIRECTORY = "list_images"
     }
 }
