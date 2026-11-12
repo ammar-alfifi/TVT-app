@@ -90,9 +90,12 @@ class TvTrackerApplication : Application(), Configuration.Provider {
             warmUpDependencyGraph()
             NotificationChannels.ensure(this@TvTrackerApplication)
             cloudBackupScheduler.get().start()
-            followLanguageSettings()
-            followNotificationSettings()
         }
+        // Each follower is its own job: both end in a terminal `collect`, so starting the second one
+        // after the first would leave it unreachable for the life of the process (the notification
+        // schedule would then only converge when the scan worker happened to run).
+        applicationScope.launch { followLanguageSettings() }
+        applicationScope.launch { followNotificationSettings() }
     }
 
     /**
