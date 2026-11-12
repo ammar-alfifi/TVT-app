@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.webimport
 
+import com.alfifi.tvtracker.core.data.mapper.toRatedEpisode
 import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
@@ -16,6 +17,7 @@ import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.Genre
@@ -766,6 +768,98 @@ class WebImportRepositoryImplTest {
         fetchedAt = 1L,
     )
 
+    /**
+     * The end-to-end display contract, on a real backup: after import, every rated episode must know
+     * the series it belongs to, its own name, and its own still. Before [enrichShows] and the still
+     * backfill, all four were missing and the ratings screen drew a bare «مسلسل» card per episode.
+     */
+    @Test
+    fun `a real backup restores every rated episode with its series, name and still`() = runTest {
+        detailsRepo.onRefresh = { mediaType, mediaId -> showDetails(mediaId, mediaType) }
+        detailsRepo.onSeason = { _, season -> seasonDetails(season) }
+
+        val report = repository.import(
+            realBackup(),
+            WebImportSource.BACKUP_FILE,
+            WebImportMode.SKIP_EXISTING,
+        ) ?: error("the real backup was rejected")
+        assertThat(report.itemsImported).isGreaterThan(0)
+
+        val shows = userMediaDao.rows.value.associateBy { it.mediaId to it.mediaType }
+        val rated = episodeDao.rows.value.filter { it.userRating != null }
+        assertThat(rated).hasSize(78)
+
+        val displayed = rated.map { it.toRatedEpisode(shows[it.showId to it.mediaType]) }
+        assertThat(displayed.filter { it.showTitle.isBlank() }).isEmpty()
+        assertThat(displayed.filter { it.posterPath.isNullOrBlank() }).isEmpty()
+        assertThat(displayed.filter { it.episodeTitle.isNullOrBlank() }).isEmpty()
+        assertThat(displayed.filter { it.stillPath.isNullOrBlank() }).isEmpty()
+    }
+
+    /**
+     * The state the defective import left behind: an episode scored inside a list, with no record
+     * for the series at all. The row that names the series is created from the details API, and it
+     * carries no decision — the series must not surface in the watchlist or the ratings.
+     */
+    @Test
+    fun `an episode rating with no title record still gets its series named`() = runTest {
+        detailsRepo.onRefresh = { mediaType, mediaId -> showDetails(mediaId, mediaType) }
+        detailsRepo.onSeason = { _, season -> seasonDetails(season) }
+
+        repository.import(
+            episodeOnlyPayload(),
+            WebImportSource.BACKUP_FILE,
+            WebImportMode.SKIP_EXISTING,
+        )
+
+        val show = userMediaDao.rows.value.single { it.mediaId == 1396L && it.mediaType == "tv" }
+        assertThat(show.title).isEqualTo("مسلسل 1396")
+        assertThat(show.posterPath).isEqualTo("/poster1396.jpg")
+        assertThat(show.isWatched || show.isInWatchlist || show.isLiked || show.userRating != null)
+            .isFalse()
+    }
+
+    /** One episode, one score, no title keys: the payload a list-only rating produces. */
+    private fun episodeOnlyPayload(): String = buildJsonObject {
+        put("personalRatingScale", "10")
+        put("customTabs", "[]")
+        put("episodeProgress", ONE_EPISODE_PROGRESS)
+    }.toString()
+
+    private fun showDetails(mediaId: Long, mediaType: String) = details(
+        title = "مسلسل $mediaId",
+        posterPath = "/poster$mediaId.jpg",
+        releaseDate = null,
+        runtime = null,
+        genres = emptyList(),
+        imdbRating = null,
+    ).copy(mediaId = mediaId, mediaType = mediaType)
+
+    private fun seasonDetails(season: Int) = SeasonDetails(
+        seasonNumber = season,
+        name = "الموسم $season",
+        overview = null,
+        posterPath = null,
+        episodes = (1..FAKE_EPISODE_COUNT).map { number ->
+            EpisodeItem(
+                episodeId = season * 10_000L + number,
+                seasonNumber = season,
+                episodeNumber = number,
+                name = "الحلقة $number",
+                overview = null,
+                stillPath = "/still-s$season-e$number.jpg",
+                airDate = null,
+                runtime = null,
+            )
+        },
+    )
+
+    private fun realBackup(): String = checkNotNull(
+        javaClass.classLoader?.getResourceAsStream("webimport/real-backup.json"),
+    ) { "the real backup fixture is missing from test resources" }
+        .bufferedReader()
+        .use { it.readText() }
+
     private fun multiListPayload(): String = """
         {
           "personalRatingScale": "10",
@@ -781,6 +875,11 @@ class WebImportRepositoryImplTest {
     """.trimIndent()
 
     private companion object {
+        /** Wider than the real backup's longest season (24), so every planned episode has a name. */
+        const val FAKE_EPISODE_COUNT = 30
+
+        /** A single scored episode with no title-level record beside it. */
+        const val ONE_EPISODE_PROGRESS = "{\"tv:1396\":[{\"s\":1,\"e\":2,\"r\":8,\"l\":true}]}"
         const val LIST_A = "8f3a1c1e-0000-4000-8000-aaaaaaaaaaaa"
         const val LIST_B = "99999999-0000-4000-8000-bbbbbbbbbbbb"
         const val FOLDER_ID = "11111111-2222-4333-8444-555555555555"

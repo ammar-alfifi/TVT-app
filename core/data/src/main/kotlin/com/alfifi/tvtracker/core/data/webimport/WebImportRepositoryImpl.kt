@@ -118,6 +118,7 @@ class WebImportRepositoryImpl @Inject constructor(
         importTitlePosters(backup.images)
         enrichTitles(plan, counters)
         enrichEpisodes(plan.episodes)
+        enrichShows(plan.episodes)
         WebPayloadSupport.cloudProfile(payload)?.let { profile ->
             runCatching {
                 profileHeaderStore.syncCloud(profile.imageUrl)
@@ -225,6 +226,65 @@ class WebImportRepositoryImpl @Inject constructor(
                 ),
             )
         }
+    }
+
+    /**
+     * Gives every show that exists only through its episodes a row of its own.
+     *
+     * A backup lists an episode as `tv:<show>:s<n>:e<m>` and drops title rows that carry no user
+     * decision, so a restored library knows «الحلقة 10» but not which series it belongs to: the
+     * ratings screen joins on that row and falls back to a bare «مسلسل» with no artwork. One
+     * details request per show fills the row the display reads. No flag is set, so these rows stay
+     * out of the watchlist, watched and rating surfaces until the user commits to the show.
+     */
+    private suspend fun enrichShows(episodes: List<PlannedEpisode>) {
+        episodes
+            .distinctBy { it.showId }
+            .filter { planned -> needsName(userMediaDao.get(planned.showId, mediaTypeOf(planned))) }
+            .mapParallel(MAX_TITLE_CONCURRENCY) { planned ->
+                val mediaType = mediaTypeOf(planned)
+                val details = runCatching { detailsRepository.refreshDetails(mediaType, planned.showId) }
+                    .getOrNull() ?: return@mapParallel
+                if (details.title.isBlank()) return@mapParallel
+                val existing = userMediaDao.get(planned.showId, mediaType)
+                userMediaDao.upsert(
+                    UserMediaEntity(
+                        mediaId = planned.showId,
+                        mediaType = mediaType,
+                        title = details.title,
+                        posterPath = details.posterPath ?: existing?.posterPath,
+                        backdropPath = details.backdropPath ?: existing?.backdropPath,
+                        userRating = existing?.userRating,
+                        review = existing?.review,
+                        isLiked = existing?.isLiked ?: false,
+                        isInWatchlist = existing?.isInWatchlist ?: false,
+                        isWatched = existing?.isWatched ?: false,
+                        watchedAt = existing?.watchedAt,
+                        releaseDate = details.releaseDate ?: existing?.releaseDate,
+                        imdbRating = existing?.imdbRating,
+                        ratingSource = existing?.ratingSource,
+                        ratedAt = existing?.ratedAt,
+                        isAdult = existing?.isAdult ?: false,
+                        genres = existing?.genres,
+                        runtimeMinutes = existing?.runtimeMinutes,
+                        createdAt = existing?.createdAt ?: now(),
+                        updatedAt = now(),
+                    ),
+                )
+            }
+    }
+
+    /** The row's own type when it exists; episode payloads are series by construction. */
+    private suspend fun mediaTypeOf(planned: PlannedEpisode): String =
+        episodeDao.get(planned.showId, planned.season, planned.episode)?.mediaType ?: DEFAULT_MEDIA_TYPE
+
+    /**
+     * True when a row cannot name its title yet: absent, blank, or still holding the raw web key
+     * that [importTitles] writes before enrichment runs.
+     */
+    private fun needsName(existing: UserMediaEntity?): Boolean {
+        if (existing == null || existing.title.isBlank()) return true
+        return existing.title.substringBefore(':', "") in KEY_LIKE_PREFIXES
     }
 
     /**
@@ -469,6 +529,9 @@ class WebImportRepositoryImpl @Inject constructor(
                 val details = runCatching { detailsRepository.season(showId, season) }
                     .getOrNull() ?: return@mapParallel
                 val names = details.episodes.associate { it.episodeNumber to it.name }
+                val stills = details.episodes
+                    .mapNotNull { item -> item.stillPath?.takeIf { it.isNotBlank() }?.let { item.episodeNumber to it } }
+                    .toMap()
                 val total = details.episodes.size
                 entry.value.forEach { planned ->
                     val existing = episodeDao.get(showId, season, planned.episode)
@@ -479,6 +542,10 @@ class WebImportRepositoryImpl @Inject constructor(
                             existing.copy(
                                 title = title,
                                 seasonTotal = total.takeIf { it > 0 } ?: existing.seasonTotal,
+                                // The payload has no episode artwork, so a restored row starts bare
+                                // and the ratings screen falls back to the show's poster. The season
+                                // response is already in hand; take the still from it.
+                                stillPath = stills[planned.episode] ?: existing.stillPath,
                             ),
                         ),
                     )
@@ -596,6 +663,12 @@ class WebImportRepositoryImpl @Inject constructor(
 
         /** Detail fetches in flight at once: enough to matter, few enough to stay welcome. */
         const val MAX_TITLE_CONCURRENCY = 4
+
+        /** Episode records carry no type of their own; the app stores series only. */
+        const val DEFAULT_MEDIA_TYPE = "tv"
+
+        /** Prefixes of a raw web key, the placeholder title written before enrichment runs. */
+        val KEY_LIKE_PREFIXES = setOf("tv", "movie")
     }
 }
 
