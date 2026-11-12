@@ -435,15 +435,14 @@ class WebImportRepositoryImplTest {
 
     @Test
     fun `episode records become rows that stay unwatched without a watched date`() = runTest {
-        val payload = """
-            {
-              "personalRatingScale": "10",
-              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
-              "customTabItems_$LIST_A": ${quoted("""["tv:1396:s1:e2","tv:1396:s1:e3"]""")},
-              "personalRating_${LIST_A}_tv:1396:s1:e2": ${quoted("""{"rating":8,"liked":true,"review":"رائع"}""")},
-              "personalRating_${LIST_A}_tv:1396:s1:e3": ${quoted("""{"rating":7,"watchedDate":1700000000000}""")}
-            }
-        """.trimIndent()
+        val payload = buildJsonObject {
+            put("personalRatingScale", "10")
+            put("customTabs", """[{"id":"$LIST_A","type":"list","tabName":"قائمة"}]""")
+            put("customTabItems_$LIST_A", """["tv:1396:s1:e2","tv:1396:s1:e3"]""")
+            // The episode's own records (unscoped), not a list row's personal state.
+            put("personalRating_tv:1396:s1:e2", """{"rating":8,"liked":true,"review":"رائع"}""")
+            put("personalRating_tv:1396:s1:e3", """{"rating":7,"watchedDate":1700000000000}""")
+        }.toString()
 
         repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
             ?: error("payload was rejected")
@@ -481,6 +480,31 @@ class WebImportRepositoryImplTest {
         )
         // The season lookup that would name the rows is tolerated when it fails.
         assertThat(detailsRepo.seasonCalls).containsExactly(1396L to 1)
+    }
+
+    @Test
+    fun `a score given inside a list never becomes the episode's own rating`() = runTest {
+        val payload = buildJsonObject {
+            put("personalRatingScale", "10")
+            put("customTabs", """[{"id":"$LIST_A","type":"list","tabName":"قائمة"}]""")
+            put("customTabItems_$LIST_A", """["tv:1396:s1:e2"]""")
+            put(
+                "personalRating_${LIST_A}_tv:1396:s1:e2",
+                """{"rating":9,"liked":true,"review":"رائعة"}""",
+            )
+        }.toString()
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        // The list row keeps the score that was given inside it…
+        val row = listDao.insertedItems.single { it.itemKey == "tv:1396:s1:e2" }
+        assertThat(row.personalRating).isEqualTo(9.0)
+        assertThat(row.isLiked).isTrue()
+        assertThat(row.review).isEqualTo("رائعة")
+        // …and the episode itself stays unrated, so neither the series page nor «تقييماتي» picks
+        // a list's score up as the episode's own.
+        assertThat(episodeDao.rows.value).isEmpty()
     }
 
     @Test
@@ -531,7 +555,7 @@ class WebImportRepositoryImplTest {
             put("customTabItems_$LIST_A", """["tv:1396"]""")
             put("personalRating_tv:1396", """{"watchedDate":1700000000000}""")
             put(
-                "personalRating_${LIST_A}_tv:1396:s1:e2",
+                "personalRating_tv:1396:s1:e2",
                 """{"rating":9,"liked":true,"review":"رائعة"}""",
             )
         }.toString()

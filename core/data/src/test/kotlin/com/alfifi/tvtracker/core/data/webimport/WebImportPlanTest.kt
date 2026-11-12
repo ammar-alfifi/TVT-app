@@ -18,7 +18,7 @@ class WebImportPlanTest {
 
     @OptIn(ExperimentalEncodingApi::class)
     @Test
-    fun `episode personal records become one watched episode each, list scope winning`() {
+    fun `a list-scoped episode score stays in its list while a global one is the episode's`() {
         val plan = planOf(
             """
             {
@@ -26,18 +26,20 @@ class WebImportPlanTest {
               "customTabs": "[{\"id\":\"l1\",\"type\":\"list\",\"tabName\":\"حلقات\",\"viewType\":\"cards\",\"createdAt\":1}]",
               "customTabItems_l1": "[\"tv:60059:s5:e10\",\"tv:60059:s5:e11\"]",
               "personalRating_l1_tv:60059:s5:e10": "{\"rating\":9,\"reviewed\":false,\"liked\":false,\"review\":\"\",\"watchedDate\":null}",
-              "personalRating_l1_tv:60059:s5:e11": "{\"rating\":8.5,\"reviewed\":false,\"liked\":false,\"review\":\"\",\"watchedDate\":null}",
               "personalRating_tv:60059:s5:e11": "{\"rating\":8,\"reviewed\":false,\"liked\":true,\"review\":\"\",\"watchedDate\":null}"
             }
             """.trimIndent(),
         )
 
-        assertThat(plan.episodes).hasSize(2)
-        assertThat(plan.episodes.map { Triple(it.showId, it.season, it.episode) })
-            .containsExactly(Triple(60059L, 5, 10), Triple(60059L, 5, 11))
-        assertThat(plan.episodes.first { it.episode == 10 }.userRating).isEqualTo(9.0)
-        // The list-scoped record wins over the global fallback for the same episode.
-        assertThat(plan.episodes.first { it.episode == 11 }.userRating).isEqualTo(8.5)
+        // Only the episode's own record becomes an episode row: a score given inside a list is that
+        // list row's personal state, and promoting it made it appear on the series page and in
+        // «تقييماتي» as if the episode itself had been rated.
+        assertThat(plan.episodes.map { it.episode }).containsExactly(11)
+        assertThat(plan.episodes.single().userRating).isEqualTo(8.0)
+        assertThat(plan.episodes.single().isLiked).isTrue()
+        // The list keeps its own score for the episode it holds.
+        assertThat(plan.lists.single().items.first { it.itemKey == "tv:60059:s5:e10" }.personalRating)
+            .isEqualTo(9.0)
     }
 
     @Test

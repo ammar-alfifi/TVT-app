@@ -222,18 +222,21 @@ internal object WebImportPlanner {
     /**
      * Every episode the payload carries a decision for.
      *
-     * Two sources, merged: the web's per-episode `personalRating_*` records (a rating/like/review,
-     * which is **not** a viewing — the web only ever had a series-level watched toggle) and the
-     * app's own `episodeProgress` block, which is the only place a watched flag and its date exist.
-     * A record from the app block wins where both speak, and its watched flag is what marks the row
-     * watched; a web rating alone still leaves the row unwatched.
+     * Two sources, merged: the episode's **own** record (an unscoped `personalRating_<itemKey>`, a
+     * rating/like/review that is *not* a viewing — the web only ever had a series-level watched
+     * toggle) and the app's `episodeProgress` block, which is the only place a watched flag and its
+     * date exist. A record from the app block wins where both speak, and its watched flag is what
+     * marks the row watched; a web rating alone still leaves the row unwatched.
+     *
+     * A **list-scoped** record (`personalRating_<listId>_<itemKey>`) is deliberately not a source.
+     * That score belongs to the list row it was given in — `custom_list_items.personalRating`, which
+     * [WebImportRepositoryImpl.importList] restores — and lifting it here made a score given inside a
+     * list surface as the episode's own rating on the series page and in «تقييماتي». The two stores
+     * are independent: the list reads its row, the episode reads its own record.
      */
     private fun episodesOf(backup: WebBackup): List<PlannedEpisode> {
         val episodes = LinkedHashMap<Triple<Long, Int, Int>, PlannedEpisode>()
         backup.globalPersonal.forEach { (key, personal) -> addWebRecord(episodes, backup, key, personal) }
-        backup.listPersonal.forEach { (scoped, personal) ->
-            addWebRecord(episodes, backup, scoped.substringAfter('|'), personal)
-        }
         backup.episodes.forEach { record ->
             val key = Triple(record.showId, record.season, record.episode)
             episodes[key] = record.mergedWith(episodes[key])
