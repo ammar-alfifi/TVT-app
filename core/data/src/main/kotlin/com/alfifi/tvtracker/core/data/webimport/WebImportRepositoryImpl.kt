@@ -586,26 +586,42 @@ class WebImportRepositoryImpl @Inject constructor(
     }
 
     private suspend fun storeImages(jobs: List<ImageJob>, counters: Counters): Int {
-        var failures = 0
-        jobs.forEach { job ->
+        // Each job is an independent download; fetching them one by one made 69 covers a 20-second
+        // wait on the emulator — longer than the whole database import. The counter is updated
+        // after the fact, on this coroutine, so the parallel bodies touch no shared state.
+        val stored = jobs.mapParallel(MAX_IMAGE_CONCURRENCY) { job ->
             val primary = job.primarySource?.let { imageStore.store(it) }
             val secondary = job.secondarySource?.let { imageStore.store(it) }
-            if (job.primarySource != null && primary == null) failures++
-            if (job.secondarySource != null && secondary == null) failures++
-            if (primary == null && secondary == null) return@forEach
-            customListDao.updateItemImages(
-                listId = job.listId,
-                itemKey = job.itemKey,
-                primaryPath = primary?.localUri,
-                primarySource = primary?.source,
-                secondaryPath = secondary?.localUri,
-                secondarySource = secondary?.source,
+            if (primary != null || secondary != null) {
+                customListDao.updateItemImages(
+                    listId = job.listId,
+                    itemKey = job.itemKey,
+                    primaryPath = primary?.localUri,
+                    primarySource = primary?.source,
+                    secondaryPath = secondary?.localUri,
+                    secondarySource = secondary?.source,
+                )
+            }
+            StoredImages(
+                primary = primary != null,
+                secondary = secondary != null,
+                primaryFailed = job.primarySource != null && primary == null,
+                secondaryFailed = job.secondarySource != null && secondary == null,
             )
-            if (primary != null) counters.imagesImported++
-            if (secondary != null) counters.imagesImported++
         }
-        return failures
+        stored.forEach { outcome ->
+            if (outcome.primary) counters.imagesImported++
+            if (outcome.secondary) counters.imagesImported++
+        }
+        return stored.count { it.primaryFailed } + stored.count { it.secondaryFailed }
     }
+
+    private data class StoredImages(
+        val primary: Boolean,
+        val secondary: Boolean,
+        val primaryFailed: Boolean,
+        val secondaryFailed: Boolean,
+    )
 
     private fun PlannedItem.toEntity(listId: Long, position: Int): CustomListItemEntity =
         CustomListItemEntity(
@@ -661,8 +677,15 @@ class WebImportRepositoryImpl @Inject constructor(
          */
         const val MAX_TITLE_ENRICHMENT = 300
 
-        /** Detail fetches in flight at once: enough to matter, few enough to stay welcome. */
-        const val MAX_TITLE_CONCURRENCY = 4
+        /**
+         * Detail fetches in flight at once. An import issues one request per title and one per
+         * (show, season); at 4 the emulator needed ~31s on a real 1049-episode backup, nearly all
+         * of it waiting. 8 halves the wait and is still a small, polite burst.
+         */
+        const val MAX_TITLE_CONCURRENCY = 8
+
+        /** Cover downloads in flight at once; they are the slowest part of a large restore. */
+        const val MAX_IMAGE_CONCURRENCY = 6
 
         /** Episode records carry no type of their own; the app stores series only. */
         const val DEFAULT_MEDIA_TYPE = "tv"
