@@ -794,6 +794,8 @@ private class ExportPosters(
 /** Read-only episode fixture: the export only ever asks for the rows that carry user data. */
 private class ExportEpisodeDao(private val rows: List<EpisodeEntity>) : EpisodeDao {
 
+    override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
+
     override suspend fun allWithUserData(): List<EpisodeEntity> = rows
 
     override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = unused()

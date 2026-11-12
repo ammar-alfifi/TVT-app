@@ -443,6 +443,8 @@ private class ProfileUserMediaDao : UserMediaDao {
 }
 
 private class ProfileEpisodeDao : EpisodeDao {
+    override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
+
     val watchedEpisodes = MutableStateFlow(0)
     val ratedEpisodes = MutableStateFlow(0)
     val watchedRows = MutableStateFlow<List<EpisodeEntity>>(emptyList())

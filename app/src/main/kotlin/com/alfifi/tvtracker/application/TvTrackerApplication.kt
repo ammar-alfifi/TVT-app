@@ -11,6 +11,7 @@ import androidx.work.Configuration
 import com.alfifi.tvtracker.BuildConfig
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
+import com.alfifi.tvtracker.core.data.repository.EpisodeArtworkRepair
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
@@ -56,6 +57,9 @@ class TvTrackerApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var titleLocalization: Lazy<TitleLocalizationRepository>
+
+    @Inject
+    lateinit var episodeArtwork: Lazy<EpisodeArtworkRepair>
 
     /** App-scoped work (the notification schedule follows the settings for the process lifetime). */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -152,6 +156,9 @@ class TvTrackerApplication : Application(), Configuration.Provider {
             }
             ranOnce = true
             titleLocalization.get().refreshLibrary(limit)
+            // A restore that ended early leaves episode rows without their name or still; the
+            // ratings and watch-log cards draw a placeholder until this pass fills them.
+            runCatching { episodeArtwork.get().repair() }
         }
     }
 

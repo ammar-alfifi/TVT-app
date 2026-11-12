@@ -54,6 +54,23 @@ interface EpisodeDao {
     fun observeWatched(): Flow<List<EpisodeEntity>>
 
     /**
+     * Episodes the user has a mark on that still lack the name or the still a restore should have
+     * given them. A payload carries neither, so a shortened import leaves the rows bare and every
+     * screen that draws an episode shows a placeholder; this is what the repair pass reads.
+     */
+    @Query(
+        """
+        SELECT * FROM episodes
+        WHERE (title IS NULL OR TRIM(title) = '' OR stillPath IS NULL)
+          AND (isWatched = 1 OR userRating IS NOT NULL OR isLiked = 1
+               OR TRIM(COALESCE(review, '')) <> '')
+        ORDER BY COALESCE(ratedAt, watchedAt, 0) DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun missingArtwork(limit: Int): List<EpisodeEntity>
+
+    /**
      * Every episode carrying any of the user's own marks — a score, the heart, or a written
      * review — watched or not: all three are written from the episode's sheet, and a review
      * without a score is the common case (people write before they rate). Newest mark first; a

@@ -631,6 +631,8 @@ private class FakeUserMediaDao : UserMediaDao {
 }
 
 private class FakeEpisodeDao : EpisodeDao {
+    override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
+
     private val rows = mutableMapOf<String, EpisodeEntity>()
 
     private fun key(showId: Long, season: Int, episode: Int) = "$showId-$season-$episode"

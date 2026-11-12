@@ -847,6 +847,8 @@ private class StubUserMediaDao : UserMediaDao {
 }
 
 private class StubEpisodeDao : EpisodeDao {
+    override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
+
     private val rows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
 
     override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> =

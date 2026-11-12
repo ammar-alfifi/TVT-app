@@ -240,36 +240,11 @@ class WebImportRepositoryImpl @Inject constructor(
     private suspend fun enrichShows(episodes: List<PlannedEpisode>) {
         episodes
             .distinctBy { it.showId }
-            .filter { planned -> needsName(userMediaDao.get(planned.showId, mediaTypeOf(planned))) }
             .mapParallel(MAX_TITLE_CONCURRENCY) { planned ->
-                val mediaType = mediaTypeOf(planned)
-                val details = runCatching { detailsRepository.refreshDetails(mediaType, planned.showId) }
-                    .getOrNull() ?: return@mapParallel
-                if (details.title.isBlank()) return@mapParallel
-                val existing = userMediaDao.get(planned.showId, mediaType)
-                userMediaDao.upsert(
-                    UserMediaEntity(
-                        mediaId = planned.showId,
-                        mediaType = mediaType,
-                        title = details.title,
-                        posterPath = details.posterPath ?: existing?.posterPath,
-                        backdropPath = details.backdropPath ?: existing?.backdropPath,
-                        userRating = existing?.userRating,
-                        review = existing?.review,
-                        isLiked = existing?.isLiked ?: false,
-                        isInWatchlist = existing?.isInWatchlist ?: false,
-                        isWatched = existing?.isWatched ?: false,
-                        watchedAt = existing?.watchedAt,
-                        releaseDate = details.releaseDate ?: existing?.releaseDate,
-                        imdbRating = existing?.imdbRating,
-                        ratingSource = existing?.ratingSource,
-                        ratedAt = existing?.ratedAt,
-                        isAdult = existing?.isAdult ?: false,
-                        genres = existing?.genres,
-                        runtimeMinutes = existing?.runtimeMinutes,
-                        createdAt = existing?.createdAt ?: now(),
-                        updatedAt = now(),
-                    ),
+                userMediaDao.ensureShowNamed(
+                    detailsRepository = detailsRepository,
+                    showId = planned.showId,
+                    mediaType = mediaTypeOf(planned),
                 )
             }
     }
@@ -277,15 +252,6 @@ class WebImportRepositoryImpl @Inject constructor(
     /** The row's own type when it exists; episode payloads are series by construction. */
     private suspend fun mediaTypeOf(planned: PlannedEpisode): String =
         episodeDao.get(planned.showId, planned.season, planned.episode)?.mediaType ?: DEFAULT_MEDIA_TYPE
-
-    /**
-     * True when a row cannot name its title yet: absent, blank, or still holding the raw web key
-     * that [importTitles] writes before enrichment runs.
-     */
-    private fun needsName(existing: UserMediaEntity?): Boolean {
-        if (existing == null || existing.title.isBlank()) return true
-        return existing.title.substringBefore(':', "") in KEY_LIKE_PREFIXES
-    }
 
     /**
      * Marks every regular episode of a completed series watched.
@@ -689,9 +655,6 @@ class WebImportRepositoryImpl @Inject constructor(
 
         /** Episode records carry no type of their own; the app stores series only. */
         const val DEFAULT_MEDIA_TYPE = "tv"
-
-        /** Prefixes of a raw web key, the placeholder title written before enrichment runs. */
-        val KEY_LIKE_PREFIXES = setOf("tv", "movie")
     }
 }
 

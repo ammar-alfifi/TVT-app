@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.data.webimport
 
 import com.alfifi.tvtracker.core.data.mapper.toRatedEpisode
+import com.alfifi.tvtracker.core.data.repository.EpisodeArtworkRepair
 import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
@@ -819,6 +820,68 @@ class WebImportRepositoryImplTest {
             .isFalse()
     }
 
+    /**
+     * The state a cut-short import leaves: a rated episode with no name and no still. The repair
+     * pass asks the season endpoint once per season and writes both, without touching the mark.
+     */
+    @Test
+    fun `the repair pass names and illustrates an episode a shortened import left bare`() = runTest {
+        detailsRepo.onSeason = { _, season -> seasonDetails(season) }
+        episodeDao.upsertAll(
+            listOf(
+                EpisodeEntity(
+                    episodeId = 1L,
+                    showId = 1396L,
+                    mediaType = "tv",
+                    season = 1,
+                    episode = 2,
+                    title = null,
+                    isWatched = true,
+                    watchedAt = 1_700_000_000_000L,
+                    userRating = 8.0,
+                ),
+            ),
+        )
+
+        val written = EpisodeArtworkRepair(episodeDao, userMediaDao, detailsRepo).repair()
+
+        assertThat(written).isEqualTo(1)
+        val repaired = episodeDao.get(1396L, 1, 2)
+        assertThat(repaired?.title).isEqualTo("الحلقة 2")
+        assertThat(repaired?.stillPath).isEqualTo("/still-s1-e2.jpg")
+        // The user's own mark is not the repair's business.
+        assertThat(repaired?.userRating).isEqualTo(8.0)
+        assertThat(repaired?.watchedAt).isEqualTo(1_700_000_000_000L)
+    }
+
+    /** A season the API will not answer leaves the row exactly as it was, for a later pass. */
+    @Test
+    fun `a season the repair cannot reach leaves the episode untouched`() = runTest {
+        detailsRepo.onSeason = { _, _ -> error("no network") }
+        episodeDao.upsertAll(
+            listOf(
+                EpisodeEntity(
+                    episodeId = 2L,
+                    showId = 1399L,
+                    mediaType = "tv",
+                    season = 3,
+                    episode = 9,
+                    title = null,
+                    isWatched = false,
+                    watchedAt = null,
+                    userRating = 10.0,
+                ),
+            ),
+        )
+
+        val written = EpisodeArtworkRepair(episodeDao, userMediaDao, detailsRepo).repair()
+
+        assertThat(written).isEqualTo(0)
+        val untouched = episodeDao.get(1399L, 3, 9)
+        assertThat(untouched?.title).isNull()
+        assertThat(untouched?.stillPath).isNull()
+    }
+
     /** One episode, one score, no title keys: the payload a list-only rating produces. */
     private fun episodeOnlyPayload(): String = buildJsonObject {
         put("personalRatingScale", "10")
@@ -1248,6 +1311,16 @@ private class ImportUserMediaDao : UserMediaDao {
 private class ImportEpisodeDao : EpisodeDao {
 
     val rows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
+
+    override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = rows.value
+        .filter { row ->
+            val bare = row.title.isNullOrBlank() || row.stillPath == null
+            val marked = row.isWatched || row.userRating != null || row.isLiked ||
+                !row.review.isNullOrBlank()
+            bare && marked
+        }
+        .take(limit)
+
     val upsertBatches = mutableListOf<List<EpisodeEntity>>()
 
     override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
