@@ -72,13 +72,30 @@ class WebExportRepositoryImpl @Inject constructor(
     override suspend fun shareLinkPayload(listId: Long): String? {
         val summary = customListDao.observeSummaries().first().firstOrNull { it.id == listId }
             ?: return null
-        val keys = customListDao.itemsOf(listId).map { it.itemKey }
+        val rows = customListDao.itemsOf(listId)
+        // The app's list view needs a title and a poster per row; keys alone made the link open
+        // into a bare set of counts. Four short fields per item keep the link under ~2KB.
+        val items = JSONArray().apply {
+            rows.forEach { row ->
+                put(
+                    JSONObject().apply {
+                        put("k", row.itemKey)
+                        row.title.takeIf { it.isNotBlank() }?.let { put("t", it) }
+                        row.imagePath?.takeIf { it.isNotBlank() }?.let { put("p", it) }
+                        row.metaJson
+                            ?.let { raw -> runCatching { JSONObject(raw).optInt("year", 0) }.getOrNull() }
+                            ?.takeIf { it > 0 }
+                            ?.let { put("y", it) }
+                    },
+                )
+            }
+        }
         val document = JSONObject().apply {
             put("id", summary.id)
             put("name", summary.name)
             summary.contentType?.let { put("contentType", it) }
             put("viewType", summary.viewMode)
-            put("items", JSONArray(keys))
+            put("items", items)
             summary.description?.takeIf { it.isNotBlank() }?.let { text ->
                 put("details", JSONObject().put("summary", text))
             }

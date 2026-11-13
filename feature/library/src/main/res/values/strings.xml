@@ -548,4 +548,5 @@
     <string name="library_pinned_remove_rated">سيُحذف تقييمك لهذا العمل، وتبقى مراجعتك.</string>
     <string name="library_pinned_remove_liked">سيبقى العمل في مكتبتك، لكنه لن يظهر في أعجبني.</string>
     <string name="library_pinned_removed">أُزيل «%1$s»</string>
+    <string name="library_shared_list_count">قائمة مشتركة: %1$d عملاً</string>
 </resources>

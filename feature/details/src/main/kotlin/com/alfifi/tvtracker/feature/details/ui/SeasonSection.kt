@@ -91,6 +91,7 @@ fun SeasonSection(
     onSelectSeason: (Int) -> Unit,
     onToggleWatch: (EpisodeItem) -> Unit,
     onWatchUntil: (EpisodeItem) -> Unit,
+    onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
     onMarkSeason: (Int, Long) -> Unit,
     onMarkSeasonToday: (Int) -> Unit,
     onMarkNext: () -> Unit,
@@ -198,6 +199,7 @@ fun SeasonSection(
                     onClearFocus = { focusEpisode = null },
                     onToggleWatch = onToggleWatch,
                     onWatchUntil = onWatchUntil,
+                    onEpisodeWatchDate = onEpisodeWatchDate,
                     onEditRating = onEditRating,
                 )
             }
@@ -595,6 +597,7 @@ private fun SeasonEpisodeList(
     onClearFocus: () -> Unit,
     onToggleWatch: (EpisodeItem) -> Unit,
     onWatchUntil: (EpisodeItem) -> Unit,
+    onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -628,6 +631,7 @@ private fun SeasonEpisodeList(
                 highlighted = episode.episodeNumber == focusEpisode,
                 onToggleWatch = { onToggleWatch(episode) },
                 onWatchUntil = { onWatchUntil(episode) },
+                onWatchDate = { date -> onEpisodeWatchDate(episode, date) },
                 onEditRating = { onEditRating(episode) },
                 modifier = if (requester != null) {
                     Modifier.bringIntoViewRequester(requester)
@@ -648,9 +652,23 @@ private fun EpisodeRow(
     highlighted: Boolean,
     onToggleWatch: () -> Unit,
     onWatchUntil: () -> Unit,
+    onWatchDate: (Long) -> Unit,
     onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var dateOpen by remember { mutableStateOf(false) }
+    if (dateOpen) {
+        WatchDateDialog(
+            title = stringResource(R.string.details_episode_date_title),
+            description = stringResource(R.string.details_episode_date_desc),
+            confirmLabel = stringResource(R.string.details_season_date_confirm),
+            onDismiss = { dateOpen = false },
+            onConfirm = { date ->
+                dateOpen = false
+                onWatchDate(date)
+            },
+        )
+    }
     val highlight by animateColorAsState(
         targetValue = if (highlighted) {
             MaterialTheme.colorScheme.secondaryContainer
@@ -674,6 +692,7 @@ private fun EpisodeRow(
             communityRating = communityRating,
             onToggleWatch = onToggleWatch,
             onWatchUntil = onWatchUntil,
+            onWatchDate = onWatchDate,
             onEditRating = onEditRating,
         )
         episode.overview?.let { overview ->
@@ -698,12 +717,26 @@ private fun EpisodeHeader(
     watched: Boolean,
     rating: Double?,
     communityRating: RatingValue?,
+    onWatchDate: (Long) -> Unit,
     onToggleWatch: () -> Unit,
     onWatchUntil: () -> Unit,
     onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    var dateOpen by remember { mutableStateOf(false) }
+    if (dateOpen) {
+        WatchDateDialog(
+            title = stringResource(R.string.details_episode_date_title),
+            description = stringResource(R.string.details_episode_date_desc),
+            confirmLabel = stringResource(R.string.details_season_date_confirm),
+            onDismiss = { dateOpen = false },
+            onConfirm = { date ->
+                dateOpen = false
+                onWatchDate(date)
+            },
+        )
+    }
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             modifier = Modifier
@@ -769,6 +802,15 @@ private fun EpisodeHeader(
                         onWatchUntil()
                     },
                 )
+                if (watched) {
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.details_episode_date_action)) },
+                        onClick = {
+                            menuOpen = false
+                            dateOpen = true
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(text = stringResource(R.string.details_episode_rating)) },
                     onClick = {

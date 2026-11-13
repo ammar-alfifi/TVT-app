@@ -299,7 +299,7 @@ private fun ShelvesRow(
             name = stringResource(R.string.library_tab_watched),
             // Watched episodes are the bulk of what a series viewer marks; counting only the
             // titles reported a number the user could not reconcile with their own history.
-            count = stats.watched + stats.watchedEpisodes,
+            count = stats.watched,
             icon = Icons.Filled.CheckCircle,
             onOpen = onOpen,
             modifier = Modifier.weight(1f),

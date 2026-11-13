@@ -34,9 +34,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -804,7 +804,6 @@ private class StubUserMediaDao : UserMediaDao {
     override fun observeMovieTotal(): Flow<Int> = flowOf(0)
 
     override fun observeSeriesTotal(): Flow<Int> = flowOf(0)
-
 
     override fun observePerfectRatedCount(scale: Double): Flow<Int> =
         rows.map { all -> all.count { (it.userRating ?: 0.0) >= scale } }

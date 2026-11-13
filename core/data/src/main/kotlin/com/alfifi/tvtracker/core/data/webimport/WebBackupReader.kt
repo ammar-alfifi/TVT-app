@@ -366,9 +366,13 @@ internal object WebBackupReader {
 
         val sourceId = root["id"].stringValue()?.takeIf { it.isNotBlank() } ?: "shared"
         val details = (root["details"] as? JsonObject)
+        // A key may arrive bare (`"tv:1399"`, the web's shape) or as the app's own object
+        // (`{"k":"tv:1399","t":…,"p":…}`, which also carries what the list view draws).
         val itemKeys = (root["items"] as? JsonArray)
             .orEmpty()
-            .mapNotNull { it.stringValue() }
+            .mapNotNull { element ->
+                element.stringValue() ?: (element as? JsonObject)?.get("k")?.stringValue()
+            }
             .filter { it.isNotBlank() }
 
         val list = WebListRecord(

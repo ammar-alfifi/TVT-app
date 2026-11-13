@@ -150,6 +150,8 @@ interface UserMediaDao {
             SELECT mediaId AS id FROM user_media WHERE mediaType = 'tv'
             UNION
             SELECT showId AS id FROM episodes
+            UNION
+            SELECT CAST(substr(itemKey, 4) AS INTEGER) FROM custom_list_items WHERE itemType = 'tv'
         )
         """
     )

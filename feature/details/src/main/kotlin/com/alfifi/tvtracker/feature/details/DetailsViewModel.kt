@@ -643,6 +643,27 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Moves one watched episode's date — the history is the user's record, so a mark made today
+     * for an episode seen last week can be corrected without unmarking and re-marking it.
+     */
+    fun onEpisodeWatchDate(episode: EpisodeItem, watchedAt: Long) {
+        val details = _uiState.value.details ?: return
+        viewModelScope.launch {
+            repository.setEpisodeWatched(
+                showId = details.mediaId,
+                mediaType = details.mediaType,
+                seasonNumber = episode.seasonNumber,
+                episodeNumber = episode.episodeNumber,
+                episodeId = episode.episodeId,
+                title = episode.name,
+                watched = true,
+                watchedAt = watchedAt,
+                stillPath = episode.stillPath,
+            )
+        }
+    }
+
     /** One tap on the next-up card: marks the episode the card names. */
     fun onMarkNextEpisode() {
         val details = _uiState.value.details ?: return

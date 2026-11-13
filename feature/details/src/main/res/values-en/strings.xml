@@ -253,4 +253,7 @@
         <item quantity="one">Cleared %1$d episode in season %2$d</item>
         <item quantity="other">Cleared %1$d episodes in season %2$d</item>
     </plurals>
+        <string name="details_episode_date_title">Episode watch date</string>
+    <string name="details_episode_date_desc">Pick the day you watched this episode.</string>
+    <string name="details_episode_date_action">Change watch date</string>
 </resources>
