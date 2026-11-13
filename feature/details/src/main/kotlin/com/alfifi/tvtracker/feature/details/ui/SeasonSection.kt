@@ -38,6 +38,8 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -282,6 +284,15 @@ private fun SeasonTabs(
         edgePadding = 16.dp,
         containerColor = Color.Transparent,
         modifier = modifier,
+        // Material3's default indicator reads `tabPositions[selectedTabIndex]` without a bounds
+        // check. Switching to «التقييمات» adds the «كل المواسم» tab and moves the index in the
+        // same frame the row still holds the previous positions — two seasons, index 2 — and the
+        // screen died with IndexOutOfBoundsException before the indicator could re-measure.
+        indicator = { positions ->
+            positions.getOrNull(selectedTab)?.let { position ->
+                TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(position))
+            }
+        },
     ) {
         if (includeAll) {
             Tab(
@@ -605,6 +616,10 @@ private fun SeasonEpisodeList(
     Column(modifier = modifier.fillMaxWidth()) {
         episodes.forEach { episode ->
             val state = episodeStates[episode.seasonNumber]?.get(episode.episodeNumber)
+            // A season swap can recompose this list before `remember(episodes)` has rebuilt the
+            // requesters; `getValue` threw for the new episode numbers. A row without a requester
+            // still draws — it just does not scroll itself into view.
+            val requester = requesters[episode.episodeNumber]
             EpisodeRow(
                 episode = episode,
                 watched = state?.isWatched == true,
@@ -614,9 +629,11 @@ private fun SeasonEpisodeList(
                 onToggleWatch = { onToggleWatch(episode) },
                 onWatchUntil = { onWatchUntil(episode) },
                 onEditRating = { onEditRating(episode) },
-                modifier = Modifier.bringIntoViewRequester(
-                    requesters.getValue(episode.episodeNumber),
-                ),
+                modifier = if (requester != null) {
+                    Modifier.bringIntoViewRequester(requester)
+                } else {
+                    Modifier
+                },
             )
         }
     }
