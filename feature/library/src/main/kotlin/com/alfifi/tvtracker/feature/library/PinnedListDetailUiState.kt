@@ -7,7 +7,6 @@ import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
-import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 
 /**
@@ -33,11 +32,7 @@ data class PinnedListDetailUiState(
     /** Every episode the user scored; only the ratings screen reads it. */
     val episodes: List<RatedEpisode> = emptyList(),
     /** Which section of «تمت المشاهدة» is open; ignored by the other pinned lists. */
-    val watchedCategory: WatchedCategory = WatchedCategory.FILMS,
-    /** Every watched episode; the watched list's episodes section reads it. */
-    val watchedEpisodes: List<WatchedEpisode> = emptyList(),
-    /** The watched-episode row whose date dialog is open. */
-    val episodeDateTarget: WatchedEpisode? = null,
+    val watchedCategory: WatchedCategory = WatchedCategory.ALL,
     /** The episode stream has not answered yet (separate from the titles' [loading]). */
     val episodesLoading: Boolean = true,
     /** The title row whose rating/like/review sheet is open. */
@@ -90,8 +85,6 @@ data class PinnedListDetailUiState(
             isWatched && watchedCategory == WatchedCategory.FILMS -> entries.withKind(MediaKind.MOVIE)
             isWatched && watchedCategory == WatchedCategory.SERIES ->
                 entries.withKind(MediaKind.SERIES)
-
-            isWatched && watchedCategory == WatchedCategory.EPISODES -> emptyList()
             else -> entries.withKind(kindFilter)
         }
         base.sortedWith(sort.comparator())
@@ -105,11 +98,6 @@ data class PinnedListDetailUiState(
     /** The episode rows after the same ordering the titles use. */
     val visibleEpisodes: List<RatedEpisode> by lazy(LazyThreadSafetyMode.NONE) {
         episodes.sortedWith(sort.episodeComparator())
-    }
-
-    /** The watched episodes, newest viewing first — the same order the watch log uses. */
-    val visibleWatchedEpisodes: List<WatchedEpisode> by lazy(LazyThreadSafetyMode.NONE) {
-        watchedEpisodes.sortedByDescending { it.watchedAt ?: 0L }
     }
 
     /**

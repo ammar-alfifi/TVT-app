@@ -39,6 +39,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -1285,6 +1286,11 @@ private class ImportUserMediaDao : UserMediaDao {
     override fun observeLikedCount(mediaType: String?): Flow<Int> = importUnused()
     override fun observeWatchedMovieCount(): Flow<Int> = importUnused()
     override fun observeWatchedSeriesCount(): Flow<Int> = importUnused()
+
+    override fun observeMovieTotal(): Flow<Int> = flowOf(0)
+
+    override fun observeSeriesTotal(): Flow<Int> = flowOf(0)
+
     override fun observePerfectRatedCount(scale: Double): Flow<Int> = importUnused()
     override fun observeLowRatingCount(): Flow<Int> = importUnused()
     override fun observeClassicMovieCount(before: String): Flow<Int> = importUnused()

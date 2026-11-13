@@ -610,7 +610,12 @@ private class FakeUserMediaDao : UserMediaDao {
         flowOf(rows.values.count { it.isWatched && it.mediaType == "movie" })
 
     override fun observeWatchedSeriesCount(): Flow<Int> =
+
         flowOf(rows.values.count { it.isWatched && it.mediaType == "tv" })
+
+    override fun observeMovieTotal(): Flow<Int> = flowOf(0)
+
+    override fun observeSeriesTotal(): Flow<Int> = flowOf(0)
 
     override fun observePerfectRatedCount(scale: Double): Flow<Int> =
         flowOf(rows.values.count { (it.userRating ?: 0.0) >= scale })

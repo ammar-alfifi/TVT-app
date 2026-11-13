@@ -251,6 +251,15 @@ internal object WebImageKeys {
  */
 internal object WebBackupReader {
 
+    /** `%2B`/`%2F`/`%3D` are the three characters base64 needs back before decoding. */
+    private fun String.percentDecoded(): String = this
+        .replace("%2B", "+")
+        .replace("%2F", "/")
+        .replace("%3D", "=")
+        .replace("%2b", "+")
+        .replace("%2f", "/")
+        .replace("%3d", "=")
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -345,7 +354,11 @@ internal object WebBackupReader {
         val encoded = payload.substringAfter(KEY_DATA_PREFIX, payload)
             .substringBefore('&')
             .trim()
+        // The link is percent-encoded so `+` survives the query string; the app can be handed
+        // either form, so both are tried rather than rejecting a link the web itself accepts.
         val decoded = runCatching {
+            Base64.decode(encoded.percentDecoded()).decodeToString()
+        }.getOrNull() ?: runCatching {
             Base64.decode(encoded).decodeToString()
         }.getOrNull() ?: return null
         val root = runCatching { json.parseToJsonElement(decoded).jsonObject }.getOrNull() ?: return null
@@ -362,7 +375,8 @@ internal object WebBackupReader {
             sourceId = sourceId,
             name = root["name"].stringValue()?.ifBlank { null } ?: "قائمة مشتركة",
             viewType = root["viewType"].stringValue() ?: "cards",
-            contentType = root["type"].stringValue(),
+            // The app's own link writes `contentType`, the web's writes `type`.
+            contentType = root["contentType"].stringValue() ?: root["type"].stringValue(),
             details = details,
             itemKeys = itemKeys,
             parentSourceId = null,

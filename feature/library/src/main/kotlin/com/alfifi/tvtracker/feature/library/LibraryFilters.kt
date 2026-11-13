@@ -36,16 +36,32 @@ enum class PinnedListKind {
  * episodes section reads the watched-episode rows the details screen writes.
  */
 enum class WatchedCategory(val mediaType: String?) {
+    /** Every watched title, films and series together — the list the shelf counts. */
+    ALL(null),
     FILMS("movie"),
     SERIES("tv"),
-    EPISODES(null),
     ;
+
+    /** The same choice as the kind chip row, so the shelf reuses that control. */
+    val kind: MediaKind?
+        get() = when (this) {
+            ALL -> null
+            FILMS -> MediaKind.MOVIE
+            SERIES -> MediaKind.SERIES
+        }
 
     /** The stable name that crosses the navigation boundary. */
     val key: String get() = name
 
     companion object {
         fun fromKey(key: String?): WatchedCategory? = entries.firstOrNull { it.name == key }
+
+        /** The category a kind chip selects: «الكل» is every watched title. */
+        fun of(kind: MediaKind?): WatchedCategory = when (kind) {
+            MediaKind.MOVIE -> FILMS
+            MediaKind.SERIES -> SERIES
+            null -> ALL
+        }
     }
 }
 

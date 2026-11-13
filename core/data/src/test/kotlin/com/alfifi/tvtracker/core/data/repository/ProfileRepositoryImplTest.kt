@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Test
@@ -403,6 +404,12 @@ private class ProfileUserMediaDao : UserMediaDao {
 
     override fun observeWatchedMovieCount(): Flow<Int> = moviesWatched
     override fun observeWatchedSeriesCount(): Flow<Int> = seriesWatched
+
+    // The chips count the library, so the fake mirrors its own totals.
+    override fun observeMovieTotal(): Flow<Int> = moviesWatched
+
+    override fun observeSeriesTotal(): Flow<Int> = seriesWatched
+
     override fun observeRatedCount(mediaType: String?): Flow<Int> = rated
     override fun observePerfectRatedCount(scale: Double): Flow<Int> = perfectRatings
     override fun observeLikedCount(mediaType: String?): Flow<Int> = liked

@@ -96,13 +96,13 @@ class ProfileRepositoryImpl @Inject constructor(
         episodeDao.observeWatchedCount(),
         badgeDao.observeCount(),
         episodeDao.observeWatchedShowsCount(),
-    ) { badgeStats, watchlist, episodes, badges, watchedShows ->
+    ) { badgeStats, watchlist, episodes, badges, _ ->
         ProfileStats(
             watched = badgeStats.watchedTotal,
+            // The chips name the account's works, not the subset carrying the watched flag: a
+            // series with 60 watched episodes but no series-level flag was invisible, and a
+            // tracked-but-unstarted show was too. The summary line keeps the watched totals.
             movies = badgeStats.moviesWatched,
-            // A seed or import can watch every episode without writing the series-level flag; the
-            // chip follows the episodes so it can never say "0 series" beside "62 episodes".
-            series = maxOf(badgeStats.seriesWatched, watchedShows),
             rated = badgeStats.totalRatings,
             watchlist = watchlist,
             liked = badgeStats.totalLikes,
@@ -110,11 +110,18 @@ class ProfileRepositoryImpl @Inject constructor(
             episodes = episodes,
             badges = badges,
         )
-    }.combine(episodeDao.observeRatedCount()) { stats, ratedEpisodes ->
-        // Episode scores are a separate counter: the stats card names them beside the title
-        // ratings instead of letting them inflate «تقييمات الأعمال».
-        stats.copy(ratedEpisodes = ratedEpisodes)
     }
+        .combine(userMediaDao.observeMovieTotal()) { stats, movies ->
+            stats.copy(movies = movies)
+        }
+        .combine(userMediaDao.observeSeriesTotal()) { stats, series ->
+            stats.copy(series = series)
+        }
+        .combine(episodeDao.observeRatedCount()) { stats, ratedEpisodes ->
+            // Episode scores are a separate counter: the stats card names them beside the title
+            // ratings instead of letting them inflate «تقييمات الأعمال».
+            stats.copy(ratedEpisodes = ratedEpisodes)
+        }
 
     override fun observeBadges(): Flow<List<UnlockedBadge>> =
         badgeDao.observeAll().map { rows -> rows.map { it.toUnlockedBadge() } }

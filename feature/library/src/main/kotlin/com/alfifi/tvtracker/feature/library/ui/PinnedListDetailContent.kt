@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
-import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.component.TvLibraryCard
 import com.alfifi.tvtracker.feature.library.PinnedListDetailUiState
@@ -66,10 +65,6 @@ internal fun PinnedListDetailContent(
     onBack: () -> Unit,
     onKindFilter: (MediaKind?) -> Unit,
     onWatchedCategory: (WatchedCategory) -> Unit,
-    onEpisodeDateOpen: (WatchedEpisode) -> Unit,
-    onEpisodeDateDismiss: () -> Unit,
-    onEpisodeDateChange: (Long) -> Unit,
-    onWatchedEpisodeRemove: (WatchedEpisode) -> Unit,
     onSort: (PinnedSort) -> Unit,
     onViewModeToggle: () -> Unit,
     onOpenRatedCategory: (RatedCategory) -> Unit,
@@ -165,31 +160,18 @@ internal fun PinnedListDetailContent(
                     )
                 }
 
-                // «تمت المشاهدة» splits into three records instead of one mixed list: the
-                // counts the shelf promises are per type, so the list must be too.
+                // «تمت المشاهدة» is the works, split by kind: films, series, or both.
                 state.isWatched -> {
-                    WatchedControls(
-                        category = state.watchedCategory,
+                    PinnedListControls(
+                        kindFilter = state.watchedCategory.kind,
                         sort = state.sort,
-                        onCategory = onWatchedCategory,
+                        onKindFilter = { kind -> onWatchedCategory(WatchedCategory.of(kind)) },
                         onSort = onSort,
                     )
-                    when {
-                        state.watchedCategory == WatchedCategory.EPISODES &&
-                            state.episodesLoading -> LibraryLoadingState()
-
-                        state.watchedCategory == WatchedCategory.EPISODES -> WatchedEpisodesList(
-                            episodes = state.visibleWatchedEpisodes,
-                            showTitles = state.entries.associate { it.mediaId to it.title },
-                            onOpen = { episode -> onMediaClick(episode.toSummary()) },
-                            onChangeDate = onEpisodeDateOpen,
-                            onRemove = onWatchedEpisodeRemove,
-                            modifier = Modifier.weight(1f),
-                        )
-
-                        state.loading -> LibraryLoadingState()
-
-                        else -> PinnedListBody(
+                    if (state.loading) {
+                        LibraryLoadingState()
+                    } else {
+                        PinnedListBody(
                             state = state,
                             callbacks = callbacks,
                             onClearFilter = {},
@@ -250,14 +232,6 @@ internal fun PinnedListDetailContent(
             subtitle = subtitle,
             onDismiss = onEpisodeRatingDismiss,
             onSave = { rating, liked, review -> onSaveEpisodePersonal(rating, liked, review) },
-        )
-    }
-
-    state.episodeDateTarget?.let { episode ->
-        WatchedDateDialog(
-            initial = episode.watchedAt,
-            onDismiss = onEpisodeDateDismiss,
-            onConfirm = onEpisodeDateChange,
         )
     }
 

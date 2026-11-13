@@ -739,6 +739,11 @@ private class ExportUserMediaDao(
     override fun observeLikedCount(mediaType: String?): Flow<Int> = unused()
     override fun observeWatchedMovieCount(): Flow<Int> = unused()
     override fun observeWatchedSeriesCount(): Flow<Int> = unused()
+
+    override fun observeMovieTotal(): Flow<Int> = flowOf(0)
+
+    override fun observeSeriesTotal(): Flow<Int> = flowOf(0)
+
     override fun observePerfectRatedCount(scale: Double): Flow<Int> = unused()
     override fun observeLowRatingCount(): Flow<Int> = unused()
     override fun observeClassicMovieCount(before: String): Flow<Int> = unused()

@@ -248,17 +248,11 @@ private fun LibraryHeader(
 @Composable
 private fun LibraryStatsSummary(stats: LibraryStats, modifier: Modifier = Modifier) {
     val liked = pluralStringResource(R.plurals.library_likes_count, stats.liked, stats.liked)
-    val likedEpisodes = pluralStringResource(
-        R.plurals.library_liked_episodes_count,
-        stats.likedEpisodes,
-        stats.likedEpisodes,
-    )
     val episodes = episodesCount(stats.watchedEpisodes)
     val seasons = seasonsCount(stats.completedSeasons)
     val separator = stringResource(R.string.library_stats_separator)
     val parts = buildList {
         if (stats.liked > 0) add(liked)
-        if (stats.likedEpisodes > 0) add(likedEpisodes)
         if (stats.watchedEpisodes > 0) add(episodes)
         if (stats.completedSeasons > 0) add(seasons)
     }

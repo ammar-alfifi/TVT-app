@@ -134,6 +134,27 @@ interface UserMediaDao {
     @Query("SELECT COUNT(*) FROM user_media WHERE isWatched = 1 AND mediaType = 'tv'")
     fun observeWatchedSeriesCount(): Flow<Int>
 
+    /** Every film in the account, watched or not — what the profile's film chip names. */
+    @Query("SELECT COUNT(*) FROM user_media WHERE mediaType = 'movie'")
+    fun observeMovieTotal(): Flow<Int>
+
+    /**
+     * Every series the account knows: a row of its own (tracked or finished) or any episode at all.
+     *
+     * The chip used to count only the series-level watched flag, so a library of twenty tracked
+     * shows read «٢ مسلسلات» beside «١٠١ حلقات».
+     */
+    @Query(
+        """
+        SELECT COUNT(*) FROM (
+            SELECT mediaId AS id FROM user_media WHERE mediaType = 'tv'
+            UNION
+            SELECT showId AS id FROM episodes
+        )
+        """
+    )
+    fun observeSeriesTotal(): Flow<Int>
+
     /** Ratings at the top of the personal scale (the web's `perfectRatings`). */
     @Query("SELECT COUNT(*) FROM user_media WHERE userRating IS NOT NULL AND userRating >= :scale")
     fun observePerfectRatedCount(scale: Double): Flow<Int>

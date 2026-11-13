@@ -101,8 +101,8 @@
         <item quantity="other">%1$d liked episodes</item>
     </plurals>
     <plurals name="library_likes_count">
-        <item quantity="one">%1$d liked title</item>
-        <item quantity="other">%1$d liked titles</item>
+        <item quantity="one">%1$d liked work</item>
+        <item quantity="other">%1$d liked works</item>
     </plurals>
     <plurals name="library_folders_count">
         <item quantity="one">%1$d folder</item>

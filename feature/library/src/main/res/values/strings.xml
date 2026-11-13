@@ -140,11 +140,11 @@
     </plurals>
     <plurals name="library_likes_count">
         <item quantity="zero">لا شيء في أعجبني</item>
-        <item quantity="one">عنصر واحد في أعجبني</item>
-        <item quantity="two">عنصران في أعجبني</item>
-        <item quantity="few">%1$d عناصر في أعجبني</item>
-        <item quantity="many">%1$d عنصراً في أعجبني</item>
-        <item quantity="other">%1$d عنصر في أعجبني</item>
+        <item quantity="one">عمل واحد في أعجبني</item>
+        <item quantity="two">عملان في أعجبني</item>
+        <item quantity="few">%1$d أعمال في أعجبني</item>
+        <item quantity="many">%1$d عملاً في أعجبني</item>
+        <item quantity="other">%1$d عمل في أعجبني</item>
     </plurals>
     <plurals name="library_folders_count">
         <item quantity="zero">لا مجلدات</item>
