@@ -343,10 +343,11 @@ class LibraryRepositoryImpl @Inject constructor(
         .combine(episodeDao.observeRatedCount(mediaType)) { stats, ratedEpisodes ->
             stats.copy(ratedEpisodes = ratedEpisodes)
         }
-        // A heart on an episode is as much a like as one on a title: both live in «أعجبني», so the
-        // header's counter adds them instead of reporting only the titles half.
+        // A heart on an episode is as much a like as one on a title. They are reported apart —
+        // «١٢ عنواناً · ٣ حلقات» — because «أعجبني» lists titles only, and a single merged number
+        // made the list look like it was missing three of them.
         .combine(episodeDao.observeLikedCount()) { stats, likedEpisodes ->
-            stats.copy(liked = stats.liked + likedEpisodes)
+            stats.copy(likedEpisodes = likedEpisodes)
         }
 
     override suspend fun createList(name: String, description: String?, coverUrl: String?): Long {

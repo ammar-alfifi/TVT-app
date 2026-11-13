@@ -493,6 +493,8 @@ data class LibraryStats(
     val watched: Int = 0,
     val watchlist: Int = 0,
     val liked: Int = 0,
+    /** Liked episodes, reported beside the liked titles instead of being folded into them. */
+    val likedEpisodes: Int = 0,
     val watchedEpisodes: Int = 0,
     val completedSeasons: Int = 0,
     /** Episodes the user scored themselves — «تقييماتي» counts them beside the titles. */

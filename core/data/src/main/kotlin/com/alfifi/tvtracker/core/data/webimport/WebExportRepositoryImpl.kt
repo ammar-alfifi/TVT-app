@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.webimport
 
+import android.util.Base64
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
@@ -16,6 +17,8 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import kotlinx.coroutines.flow.first
+import org.json.JSONArray
+import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,6 +34,7 @@ import javax.inject.Singleton
  * hand the web a backup that silently forgets every rating made outside a list.
  */
 @Singleton
+@Suppress("TooManyFunctions") // one writer per export shape; splitting them would only move the DAO reads.
 class WebExportRepositoryImpl @Inject constructor(
     private val customListDao: CustomListDao,
     private val listFolderDao: ListFolderDao,
@@ -63,6 +67,23 @@ class WebExportRepositoryImpl @Inject constructor(
             titlePosters = titlePosters,
             includeWatchlist = true,
         )
+    }
+
+    override suspend fun shareLinkPayload(listId: Long): String? {
+        val summary = customListDao.observeSummaries().first().firstOrNull { it.id == listId }
+            ?: return null
+        val keys = customListDao.itemsOf(listId).map { it.itemKey }
+        val document = JSONObject().apply {
+            put("id", summary.id)
+            put("name", summary.name)
+            summary.contentType?.let { put("contentType", it) }
+            put("viewType", summary.viewMode)
+            put("items", JSONArray(keys))
+            summary.description?.takeIf { it.isNotBlank() }?.let { text ->
+                put("details", JSONObject().put("summary", text))
+            }
+        }
+        return Base64.encodeToString(document.toString().toByteArray(), Base64.NO_WRAP)
     }
 
     override suspend fun exportList(listId: Long): String? {

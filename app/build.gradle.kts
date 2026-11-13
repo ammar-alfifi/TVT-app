@@ -13,7 +13,7 @@ plugins {
  * Versioning policy: `MAJOR.MINOR.PATCH` → `MAJOR * 10_000 + MINOR * 100 + PATCH`, so a Play
  * upload only needs the name bumped and the code always moves forward. 1.0.0 → 10000.
  */
-val appVersionName = "1.0.2"
+val appVersionName = "1.0.3"
 val appVersionCode = appVersionName.split('.').let { parts ->
     parts[0].toInt() * 10_000 + parts[1].toInt() * 100 + parts[2].toInt()
 }

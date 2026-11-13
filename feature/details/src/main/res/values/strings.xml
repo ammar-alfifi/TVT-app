@@ -117,7 +117,7 @@
     <string name="details_my_rating">تقييمك</string>
     <string name="details_fmt_compact_votes">الأصوات %1$s</string>
     <string name="details_episode_distribution">توزيع تقييمات الحلقات (IMDb)</string>
-    <string name="details_episode_distribution_loading">جارٍ جمع تقييمات المواسم: %1$d من %2$d</string>
+    <string name="details_episode_distribution_partial">التوزيع يغطي %1$d من %2$d مواسم حتى الآن، والباقي يُجمع</string>
     <string name="details_episodes_rated">حلقات بتقييم IMDb: %1$s</string>
     <string name="details_all_seasons">كل المواسم</string>
     <string name="details_season_with_average">%1$s (متوسط %2$s)</string>

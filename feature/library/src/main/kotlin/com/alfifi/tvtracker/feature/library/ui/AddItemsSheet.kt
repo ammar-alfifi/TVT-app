@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -38,12 +40,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.feature.library.AddCharactersViewModel
 import com.alfifi.tvtracker.feature.library.AddEpisodesViewModel
 import com.alfifi.tvtracker.feature.library.AddItemOption
@@ -52,6 +56,7 @@ import com.alfifi.tvtracker.feature.library.AddItemsViewModel
 import com.alfifi.tvtracker.feature.library.CharacterPickerStep
 import com.alfifi.tvtracker.feature.library.EpisodePickerStep
 import com.alfifi.tvtracker.feature.library.R
+import java.util.Locale
 
 /** The three things the add sheet can do — a visible switch instead of a hidden menu entry. */
 private enum class AddSheetSection { ITEMS, EPISODES, CHARACTERS }
@@ -491,6 +496,30 @@ private fun AddItemsConfirmRow(
     }
 }
 
+/** Year · kind · score, so same-named works are distinguishable before adding them. */
+@Composable
+private fun optionDescriptor(option: AddItemOption): String {
+    val kind = stringResource(
+        when (option.ref) {
+            is ListItemRef.Movie -> R.string.library_add_items_kind_movie
+            is ListItemRef.Series -> R.string.library_add_items_kind_series
+            is ListItemRef.Season -> R.string.library_add_items_kind_season
+            is ListItemRef.Episode -> R.string.library_add_items_kind_episode
+            is ListItemRef.Character, is ListItemRef.Person ->
+                R.string.library_add_items_kind_person
+        },
+    )
+    val score = option.snapshot.meta?.let { meta ->
+        meta.rating?.takeIf { it > 0 }?.let { String.format(Locale.US, "★ %.1f", it) }
+    }
+    return listOfNotNull(option.snapshot.subtitle?.takeIf { it.isNotBlank() }, kind, score)
+        .joinToString(SEPARATOR)
+}
+
+private const val SEPARATOR = " · "
+private val OPTION_POSTER_WIDTH = 34.dp
+private val OPTION_POSTER_HEIGHT = 50.dp
+
 @Composable
 private fun OptionRow(
     option: AddItemOption,
@@ -500,17 +529,36 @@ private fun OptionRow(
 ) {
     ListItem(
         headlineContent = {
-            Text(text = option.snapshot.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = option.snapshot.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
-        supportingContent = option.snapshot.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
-            { Text(text = subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        // Two works can share a name; the poster, the year and the kind are what tells them apart.
+        supportingContent = {
+            Text(
+                text = optionDescriptor(option),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         },
         leadingContent = {
-            Checkbox(
-                checked = option.alreadyAdded || selected,
-                onCheckedChange = { if (!option.alreadyAdded) onToggle() },
-                enabled = !option.alreadyAdded,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+            ) {
+                ListItemImage(
+                    path = option.snapshot.imagePath,
+                    contentDescription = option.snapshot.title,
+                    modifier = Modifier
+                        .width(OPTION_POSTER_WIDTH)
+                        .height(OPTION_POSTER_HEIGHT)
+                        .clip(MaterialTheme.shapes.small),
+                )
+                Checkbox(
+                    checked = option.alreadyAdded || selected,
+                    onCheckedChange = { if (!option.alreadyAdded) onToggle() },
+                    enabled = !option.alreadyAdded,
+                )
+            }
         },
         trailingContent = if (option.alreadyAdded) {
             {

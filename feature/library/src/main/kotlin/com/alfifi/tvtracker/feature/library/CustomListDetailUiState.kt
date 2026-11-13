@@ -23,6 +23,8 @@ data class CustomListDetailUiState(
     val export: CustomListExport? = null,
     /** The same list in the web's backup shape, for a user who still keeps a web copy. */
     val webPayload: String? = null,
+    /** The web page's short share payload (name, type and item keys), for the «رابط» format. */
+    val shareLinkPayload: String? = null,
     /** Items whose snapshot is still being fetched (imported keys); drives the banner. */
     val pendingEnrichment: Int = 0,
     /** The rating sheet's target, or null when closed. */

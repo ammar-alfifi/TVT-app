@@ -96,6 +96,10 @@
         <item quantity="one">%1$d list</item>
         <item quantity="other">%1$d lists</item>
     </plurals>
+    <plurals name="library_liked_episodes_count">
+        <item quantity="one">%1$d liked episode</item>
+        <item quantity="other">%1$d liked episodes</item>
+    </plurals>
     <plurals name="library_likes_count">
         <item quantity="one">%1$d liked title</item>
         <item quantity="other">%1$d liked titles</item>
@@ -206,6 +210,11 @@
     <string name="library_add_items_desc">Add movies, series or people to this list.</string>
     <string name="library_add_items_search">Search for a movie, series or person</string>
     <string name="library_add_items_paste">Paste a TMDB link</string>
+    <string name="library_add_items_kind_person">Person</string>
+    <string name="library_add_items_kind_movie">Film</string>
+    <string name="library_add_items_kind_series">Series</string>
+    <string name="library_add_items_kind_season">Season</string>
+    <string name="library_add_items_kind_episode">Episode</string>
     <string name="library_add_items_paste_toggle">Add by link or key</string>
     <string name="library_add_items_paste_hide">Hide the link field</string>
     <string name="library_add_items_search_failed">Search did not answer</string>

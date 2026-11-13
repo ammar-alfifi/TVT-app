@@ -407,4 +407,5 @@ internal class FakeWebExportRepository : com.alfifi.tvtracker.core.domain.reposi
     override suspend fun exportBackup(): String? = backup
 
     override suspend fun exportList(listId: Long): String? = listPayload
+    override suspend fun shareLinkPayload(listId: Long): String? = null
 }

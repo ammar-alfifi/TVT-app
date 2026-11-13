@@ -13,6 +13,7 @@ class FakeWebExport(var payload: String?) : WebExportRepository {
     override suspend fun exportBackup(): String? = payload
 
     override suspend fun exportList(listId: Long): String? = payload
+    override suspend fun shareLinkPayload(listId: Long): String? = null
 }
 
 /** Records what a restore applied, and can hold the call open to prove the backup is blocked. */

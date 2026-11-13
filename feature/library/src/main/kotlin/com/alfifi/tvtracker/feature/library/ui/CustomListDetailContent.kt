@@ -278,6 +278,7 @@ private fun ListOverlays(
             export = export,
             onDismiss = onExportDismiss,
             webPayload = state.webPayload,
+            shareLinkPayload = state.shareLinkPayload,
         )
     }
 }

@@ -481,11 +481,14 @@ class CustomListDetailViewModel @Inject constructor(
             val listId = _uiState.value.listId
             val export = repository.exportList(listId)
             val web = runCatching { webExport.exportList(listId) }.getOrNull()
-            _uiState.update { it.copy(export = export, webPayload = web) }
+            val link = runCatching { webExport.shareLinkPayload(listId) }.getOrNull()
+            _uiState.update { it.copy(export = export, webPayload = web, shareLinkPayload = link) }
         }
     }
 
-    fun onExportDismiss() = _uiState.update { it.copy(export = null, webPayload = null) }
+    fun onExportDismiss() = _uiState.update {
+        it.copy(export = null, webPayload = null, shareLinkPayload = null)
+    }
 
     private companion object {
         /** Kept modest so the first screen paint is never delayed by network work. */

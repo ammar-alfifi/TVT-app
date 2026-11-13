@@ -130,6 +130,14 @@
         <item quantity="many">%1$d قائمة</item>
         <item quantity="other">%1$d قائمة</item>
     </plurals>
+    <plurals name="library_liked_episodes_count">
+        <item quantity="zero">لا حلقات في أعجبني</item>
+        <item quantity="one">حلقة واحدة في أعجبني</item>
+        <item quantity="two">حلقتان في أعجبني</item>
+        <item quantity="few">%1$d حلقات في أعجبني</item>
+        <item quantity="many">%1$d حلقة في أعجبني</item>
+        <item quantity="other">%1$d حلقة في أعجبني</item>
+    </plurals>
     <plurals name="library_likes_count">
         <item quantity="zero">لا شيء في أعجبني</item>
         <item quantity="one">عنصر واحد في أعجبني</item>
@@ -259,6 +267,11 @@
     <string name="library_add_items_desc">أضف أفلاماً أو مسلسلات أو أشخاصاً إلى هذه القائمة.</string>
     <string name="library_add_items_search">ابحث عن فيلم أو مسلسل أو شخص</string>
     <string name="library_add_items_paste">الصق رابط TMDB</string>
+    <string name="library_add_items_kind_person">شخص</string>
+    <string name="library_add_items_kind_movie">فيلم</string>
+    <string name="library_add_items_kind_series">مسلسل</string>
+    <string name="library_add_items_kind_season">موسم</string>
+    <string name="library_add_items_kind_episode">حلقة</string>
     <string name="library_add_items_paste_toggle">إضافة برابط أو مفتاح</string>
     <string name="library_add_items_paste_hide">إخفاء الإضافة برابط</string>
     <string name="library_add_items_search_failed">تعذّر البحث الآن</string>

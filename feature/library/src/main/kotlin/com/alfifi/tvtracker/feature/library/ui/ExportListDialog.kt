@@ -60,13 +60,16 @@ internal fun ExportListDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     webPayload: String? = null,
+    shareLinkPayload: String? = null,
 ) {
     var format by rememberSaveable { mutableStateOf(ExportFormat.JSON) }
     val webFailed = format == ExportFormat.WEB && webPayload == null
     // The link is the same payload the web's own share button builds, so a recipient opening it
     // lands on the list preview instead of a wall of JSON.
-    val shareLink = remember(webPayload) {
-        webPayload?.takeIf { it.isNotBlank() }?.let { AppLinks.list(it) }
+    // The link carries the short payload, not the whole backup document: the web page reads the
+    // list's name, type and item keys and rebuilds the rest from its own store.
+    val shareLink = remember(shareLinkPayload) {
+        shareLinkPayload?.takeIf { it.isNotBlank() }?.let { AppLinks.list(it) }
     }
     val payload = remember(export, format, webPayload, shareLink) {
         when (format) {

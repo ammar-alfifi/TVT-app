@@ -25,6 +25,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -1149,13 +1150,25 @@ private fun ReviewDetails(
             )
         }
         row.rating?.let { rating -> ReviewRating(rating) }
-        Text(
-            text = row.review,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = if (expanded) Int.MAX_VALUE else REVIEW_COLLAPSED_LINES,
-            overflow = TextOverflow.Ellipsis,
-        )
+        // Expanded, a very long review scrolls inside a bounded box: growing the card to the height
+        // of a novel pushed the work's own art off screen and made the rail unusable.
+        Box(
+            modifier = if (expanded) {
+                Modifier
+                    .heightIn(max = REVIEW_MAX_HEIGHT)
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier
+            },
+        ) {
+            Text(
+                text = row.review,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (expanded) Int.MAX_VALUE else REVIEW_COLLAPSED_LINES,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         // Reading a long review used to be impossible: the card truncated it and the only tap
         // left the screen. The toggle keeps the card as the way into the work and gives the text
         // its own control.
@@ -1381,6 +1394,9 @@ private const val PLACEHOLDER_VALUE = "—"
 
 /** A review card shows four lines before it offers «المزيد». */
 private const val REVIEW_COLLAPSED_LINES = 4
+
+/** Ceiling for an expanded review; longer text scrolls instead of stretching the card. */
+private val REVIEW_MAX_HEIGHT = 240.dp
 
 /** Roughly the character count that overflows those four lines on a 320dp card. */
 private const val REVIEW_EXPAND_THRESHOLD = 140
