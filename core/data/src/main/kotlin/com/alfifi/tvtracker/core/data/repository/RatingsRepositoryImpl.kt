@@ -192,7 +192,13 @@ class RatingsRepositoryImpl @Inject constructor(
     ): Map<Int, RatingValue> {
         val fresh = versionTimestamp() ?: (clock.millis() - RATING_TTL_MILLIS)
         val cached = ratingsDao.episodeRatings(showImdbId, season)
-        val cachedFresh = cached.isNotEmpty() && cached.all { it.fetchedAt >= fresh }
+        // Fresh rows are not enough: a season the store scored before its newest episode existed
+        // keeps looking fresh for the whole 7-day window, and the missing episode's score was
+        // never asked for at all. The cache only counts as complete when it covers every episode
+        // the season has.
+        val cachedFresh = cached.isNotEmpty() &&
+            cached.all { it.fetchedAt >= fresh } &&
+            cached.coversEveryEpisode(mediaId, season)
         val fetched = if (cachedFresh) {
             emptyList()
         } else {
@@ -201,6 +207,21 @@ class RatingsRepositoryImpl @Inject constructor(
         if (fetched != null && fetched.isNotEmpty()) ratingsDao.putEpisodeRatings(fetched)
         // Merge so a partial refresh never drops episodes we already had.
         return (cached + fetched.orEmpty()).toRatingMap()
+    }
+
+    /**
+     * Whether the cached rows account for every episode TMDB lists for the season — the difference
+     * between «nothing changed» and «an episode aired while we were not looking».
+     */
+    private suspend fun List<EpisodeRatingEntity>.coversEveryEpisode(mediaId: Long?, season: Int): Boolean {
+        val known = map { it.episode }.toSet()
+        val episodes = if (mediaId == null || known.isEmpty()) {
+            null
+        } else {
+            runCatching { tmdbApi.season(mediaId, season).episodes }.getOrNull()
+        }
+        // No index to compare against: trust the cache rather than refetch on every open.
+        return episodes == null || episodes.all { it.episodeNumber <= 0 || it.episodeNumber in known }
     }
 
     override suspend fun cachedEpisodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> =
@@ -533,14 +554,16 @@ class RatingsRepositoryImpl @Inject constructor(
      * Per-episode IMDb ratings for one season.
      *
      * The stats store's season endpoint (`/api/db/v1/season`) is tried first: it answers the whole
-     * season in one request, already carrying IMDb scores and votes. Every episode the store scored
-     * becomes a cached row, and the published `ttl` — per episode, else the season-wide value — is
-     * honoured exactly like the batched titles path. An episode with `stats.imdb == null` is left
-     * unwritten (the store has not scored it yet). Any exception, an invalid answer or a season with
-     * no episodes drops through to [fetchLegacyEpisodeRatings] unchanged.
+     * season in one request, already carrying IMDb scores and votes. Every episode the store
+     * answered becomes a cached row, and the published `ttl` — per episode, else the season-wide
+     * value — is honoured exactly like the batched titles path. An episode with `stats.imdb == null`
+     * keeps its row and id (no score), so the live sources can still be asked about it. Any
+     * exception, an invalid answer or a season with no episodes drops through to
+     * [fetchLegacyEpisodeRatings] unchanged.
      *
      * The legacy chain: the shards, keyed by the episode IMDb ids already cached on the season's
-     * [EpisodeRatingEntity] rows, then the live proxy for the remainder.
+     * [EpisodeRatingEntity] rows, then the live proxy for the remainder — including the episodes
+     * the store knew but had not scored yet.
      *
      * Cinemeta's `videos[]` is deliberately not consulted here: its `rating` field is TheTVDB data —
      * often the literal `"0"` for a whole season, never IMDb — and the Cinemeta DTO does not map that
@@ -551,14 +574,64 @@ class RatingsRepositoryImpl @Inject constructor(
         showImdbId: String,
         season: Int,
         mediaId: Long?,
-    ): List<EpisodeRatingEntity> =
-        fetchDbEpisodeRatings(showImdbId, season) ?: run {
+    ): List<EpisodeRatingEntity> {
+        val stored = fetchDbEpisodeRatings(showImdbId, season)
+        return if (stored == null) {
             // The store's season index is the only path that normally discovers episode ids, and it
             // answers `count: 0` for a large share of the catalogue. Without this bridge the legacy
             // chain has no id to look up and the season stays blank forever.
             if (mediaId != null) ensureEpisodeImdbIds(mediaId, showImdbId, season)
             fetchLegacyEpisodeRatings(showImdbId, season)
+        } else {
+            fillUnscoredFromLive(showImdbId, season, stored)
         }
+    }
+
+    /**
+     * The store publishes a new episode's id before IMDb's dataset carries its score: it answers
+     * `awaiting_votes` with `stats.imdb: null` for days after the episode airs. The id is still the
+     * key every other source understands, so keep it and let the live pass answer for exactly the
+     * episodes the store could not score — dropping them (the old behaviour) left no row at all, so
+     * nothing was ever asked about them again.
+     */
+    private suspend fun fillUnscoredFromLive(
+        showImdbId: String,
+        season: Int,
+        stored: List<EpisodeRatingEntity>,
+    ): List<EpisodeRatingEntity> {
+        val known = ratingsDao.episodeRatings(showImdbId, season).associateBy { it.episode }
+        val merged = stored.map { row ->
+            if (row.rating == null) row.copy(rating = known[row.episode]?.rating) else row
+        }
+        ratingsDao.putEpisodeRatings(merged)
+        val unscored = merged.filter { it.rating == null }
+        if (unscored.isEmpty()) return merged
+        // The details screen bounds this call, and a nine-episode season of new rows needs more
+        // than that budget at once: resolve small groups and write each before asking the next, so
+        // a timeout keeps what was already answered instead of discarding the whole pass.
+        val resolved = unscored.chunked(UNSCORED_CHUNK).flatMap { chunk ->
+            resolveChunk(chunk)
+        }.associateBy { it.episode }
+        return merged.map { resolved[it.episode] ?: it }
+    }
+
+    /** Shard first, then the live proxy for a group of blank episodes; writes what it found. */
+    private suspend fun resolveChunk(chunk: List<EpisodeRatingEntity>): List<EpisodeRatingEntity> {
+        val ids = chunk.mapNotNull { it.imdbId }.distinct()
+        if (ids.isEmpty()) return emptyList()
+        val fromShard = runCatching { fetchShardRatings(ids) }.getOrDefault(emptyList())
+            .associateBy { it.imdbId }
+        val live = ids.filter { it !in fromShard }
+            .mapParallel(MAX_LIVE_CONCURRENCY) { fetchLiveRating(it) }
+            .filterNotNull()
+            .associateBy { it.imdbId }
+        val answers = fromShard + live
+        val rows = chunk.mapNotNull { row ->
+            answers[row.imdbId]?.let { answer -> row.copy(rating = answer.rating, fetchedAt = answer.fetchedAt) }
+        }
+        if (rows.isNotEmpty()) ratingsDao.putEpisodeRatings(rows)
+        return rows
+    }
 
     /**
      * Discovers a season's episode IMDb ids through TMDB and stores them on the season's rows.
@@ -633,13 +706,16 @@ class RatingsRepositoryImpl @Inject constructor(
         val now = clock.millis()
         val rows = response.episodes.mapNotNull { episode ->
             val number = episode.episode ?: return@mapNotNull null
-            val imdb = episode.stats?.imdb ?: return@mapNotNull null
-            val rating = imdb.rating ?: return@mapNotNull null
+            val imdbId = episode.id?.takeIf { TITLE_ID.matches(it) }
+            val rating = episode.stats?.imdb?.rating
+            // An episode the store knows but has not scored yet still carries the IMDb id the
+            // live sources need; keeping it (with a null score) is what lets a later pass answer.
+            if (imdbId == null && rating == null) return@mapNotNull null
             EpisodeRatingEntity(
                 showImdbId = showImdbId,
                 season = season,
                 episode = number,
-                imdbId = episode.id,
+                imdbId = imdbId,
                 rating = rating,
                 fetchedAt = dbFetchedAt(episode.ttl ?: response.ttl, now),
             )
@@ -659,8 +735,10 @@ class RatingsRepositoryImpl @Inject constructor(
     private suspend fun fetchLegacyEpisodeRatings(
         showImdbId: String,
         season: Int,
+        episodes: Set<Int>? = null,
     ): List<EpisodeRatingEntity> {
-        val known = ratingsDao.episodeRatings(showImdbId, season).filter { !it.imdbId.isNullOrBlank() }
+        val known = ratingsDao.episodeRatings(showImdbId, season)
+            .filter { !it.imdbId.isNullOrBlank() && (episodes == null || it.episode in episodes) }
         val now = clock.millis()
         val shardValues = if (known.isEmpty()) {
             emptyMap()
@@ -702,8 +780,11 @@ class RatingsRepositoryImpl @Inject constructor(
         /** Cinemeta publishes no rate limit, but keep the fan-out polite. */
         const val MAX_CINEMETA_CONCURRENCY = 3
 
+        /** Blank episodes resolved per group; each group is written before the next is asked. */
+        const val UNSCORED_CHUNK = 3
+
         /** Live proxy calls are uncached server-side, so keep the fan-out gentle. */
-        const val MAX_LIVE_CONCURRENCY = 3
+        const val MAX_LIVE_CONCURRENCY = 6
 
         /** Episode-id bridge requests in flight at once (one small TMDB call per episode). */
         const val MAX_EPISODE_ID_CONCURRENCY = 6

@@ -457,6 +457,75 @@ class RatingsRepositoryImplTest {
     }
 
     @Test
+    fun `an episode the store has not scored yet is answered by the live source through its id`() =
+        runTest {
+            // The state the store was in for a week-old episode: the id is published, the score is
+            // not (`reason: awaiting_votes`, `stats.imdb: null`).
+            dbApi.fail = false
+            dbApi.seasons["$SHOW_ID/2"] = dbSeason(
+                season = 2,
+                ttl = 21_600L,
+                episodes = listOf(
+                    dbEpisode(episode = 1, id = "tt0000011", rating = 8.9, votes = 12_270),
+                    dbEpisode(episode = 2, id = "tt0000012"),
+                ),
+            )
+            imdbRatingApi.ratings["tt0000012"] = ImdbRatingResponse(rating = 8.7, votes = 0)
+
+            val ratings = repository().episodeRatings(SHOW_ID, 2)
+
+            assertThat(ratings[1]?.value).isEqualTo(8.9)
+            assertThat(ratings[2]?.value).isEqualTo(8.7)
+            // Saved, so the next open reads it from Room instead of asking again.
+            assertThat(ratingsDao.episodeRatings(SHOW_ID, 2).map { it.rating })
+                .containsExactly(8.9, 8.7)
+            assertThat(imdbRatingApi.calls).isEqualTo(1)
+        }
+
+    @Test
+    fun `a season cached before its newest episode existed is asked about again`() = runTest {
+        // The trap: the cached row is «fresh» for the whole seven-day window, so the episode that
+        // aired afterwards was never asked about — the state season 2 episode 2 sat in for a week.
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/2"] = dbSeason(
+            season = 2,
+            ttl = 21_600L,
+            episodes = listOf(
+                dbEpisode(episode = 1, id = "tt0000011", rating = 8.9, votes = 12_270),
+                dbEpisode(episode = 2, id = "tt0000012"),
+            ),
+        )
+        imdbRatingApi.ratings["tt0000012"] = ImdbRatingResponse(rating = 8.7)
+        tmdbApi.seasonEpisodes[2] = listOf(1, 2)
+        ratingsDao.putEpisodeRatings(
+            listOf(EpisodeRatingEntity(SHOW_ID, 2, 1, "tt0000011", rating = 8.9, fetchedAt = NOW)),
+        )
+
+        val ratings = repository().episodeRatings(SHOW_ID, 2, mediaId = 259_909L)
+
+        assertThat(ratings[1]?.value).isEqualTo(8.9)
+        assertThat(ratings[2]?.value).isEqualTo(8.7)
+        assertThat(dbApi.seasonCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `an unscored episode the live source cannot answer keeps its id and stays blank`() = runTest {
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/2"] = dbSeason(
+            season = 2,
+            ttl = 21_600L,
+            episodes = listOf(dbEpisode(episode = 2, id = "tt0000012")),
+        )
+        imdbRatingApi.ratings["tt0000012"] = ImdbRatingResponse(rating = null)
+
+        val ratings = repository().episodeRatings(SHOW_ID, 2)
+
+        assertThat(ratings).isEmpty()
+        // The id survives, otherwise the next attempt has nothing to ask about.
+        assertThat(ratingsDao.episodeRatings(SHOW_ID, 2).map { it.imdbId }).containsExactly("tt0000012")
+    }
+
+    @Test
     fun `a season store failure falls back to the folder for known episodes`() = runTest {
         dbApi.fail = true
         shardApi.shards["11"] = mapOf("tt0000011" to listOf(9.4, 100.0))
@@ -476,7 +545,7 @@ class RatingsRepositoryImplTest {
     }
 
     @Test
-    fun `an unscored season episode is never written and never falls back`() = runTest {
+    fun `an unscored season episode keeps its id but never gets an invented score`() = runTest {
         dbApi.fail = false
         dbApi.seasons["$SHOW_ID/1"] = dbSeason(
             episodes = listOf(
@@ -489,8 +558,10 @@ class RatingsRepositoryImplTest {
 
         assertThat(ratings[1]?.value).isEqualTo(9.7)
         assertThat(ratings).doesNotContainKey(2)
-        assertThat(ratingsDao.episodeRatings(SHOW_ID, 1).map { it.episode }).containsExactly(1)
-        assertThat(shardApi.shardCalls).isEqualTo(0)
+        assertThat(ratingsDao.episodeRatings(SHOW_ID, 1).map { it.episode }).containsExactly(1, 2)
+        assertThat(ratingsDao.episodeRatings(SHOW_ID, 1).single { it.episode == 2 }.imdbId)
+            .isEqualTo("tt0000012")
+        assertThat(ratingsDao.episodeRatings(SHOW_ID, 1).single { it.episode == 2 }.rating).isNull()
     }
 
     @Test
