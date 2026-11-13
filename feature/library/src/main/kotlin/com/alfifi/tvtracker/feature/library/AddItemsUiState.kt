@@ -19,6 +19,8 @@ data class AddItemsUiState(
     val options: List<AddItemOption> = emptyList(),
     val selected: Set<String> = emptySet(),
     val error: Boolean = false,
+    /** The search itself failed (offline, timeout) — not «no results», which is a valid answer. */
+    val searchFailed: Boolean = false,
 ) {
     val canConfirm: Boolean get() = selected.isNotEmpty()
 

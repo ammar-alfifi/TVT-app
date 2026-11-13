@@ -893,6 +893,9 @@ private class StubEpisodeDao : EpisodeDao {
     override fun observeWatchedShowsCount(): Flow<Int> =
         rows.map { all -> all.filter { it.isWatched }.map { it.showId }.distinct().size }
 
+    override fun observeLikedCount(): Flow<Int> =
+        rows.map { all -> all.count { it.isLiked } }
+
     override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = rows.map { all ->
         all.filter { it.isWatched && it.seasonTotal != null && it.matches(mediaType) }
             .groupBy { it.showId to it.season }

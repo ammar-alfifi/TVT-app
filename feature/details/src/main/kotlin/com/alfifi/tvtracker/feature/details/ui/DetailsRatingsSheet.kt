@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -71,6 +72,12 @@ fun DetailsRatingsSheet(
         .filter { it.userRating != null }
         .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
     val seasonPoints = DetailsInsights.seasonRatingAverages(details.seasons, state.episodeRatings)
+    // The matrix fills one season per request, so the counts above are a snapshot of whatever has
+    // arrived. Showing them as a finished distribution made the numbers move while the sheet was
+    // open and report a share of the show as if it were the whole of it.
+    val expectedSeasons = details.seasons.filter { it.seasonNumber > 0 }
+    val loadedSeasons = expectedSeasons.count { state.episodeRatings[it.seasonNumber] != null }
+    val distributionReady = loadedSeasons >= expectedSeasons.size
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -141,7 +148,23 @@ fun DetailsRatingsSheet(
                     }
                 }
             }
-            if (details.isSeries && ratedEpisodes > 0) {
+            if (details.isSeries && !distributionReady && expectedSeasons.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionHeading(text = stringResource(R.string.details_episode_distribution))
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            text = stringResource(
+                                R.string.details_episode_distribution_loading,
+                                loadedSeasons.toString(),
+                                expectedSeasons.size.toString(),
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else if (details.isSeries && ratedEpisodes > 0) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeading(text = stringResource(R.string.details_episode_distribution))
@@ -157,7 +180,7 @@ fun DetailsRatingsSheet(
                     }
                 }
             }
-            if (details.isSeries && seasonPoints.size >= 2) {
+            if (details.isSeries && distributionReady && seasonPoints.size >= 2) {
                 item {
                     QualityOverTime(points = seasonPoints)
                 }

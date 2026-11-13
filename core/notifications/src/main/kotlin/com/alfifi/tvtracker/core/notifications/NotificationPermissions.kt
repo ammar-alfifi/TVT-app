@@ -9,7 +9,7 @@ import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
-/** Contextual runtime-permission helpers; the app never asks on launch. */
+/** Contextual runtime-permission helpers; the one launch-time prompt lives in `MainActivity`. */
 object NotificationPermissions {
 
     const val PERMISSION: String = Manifest.permission.POST_NOTIFICATIONS

@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
+import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.feature.library.data.PinnedListPreferences
@@ -61,8 +63,8 @@ class PinnedListDetailViewModel @Inject constructor(
         if (boundKind == kind && boundCategory == category && streamJob?.isActive == true) return
         boundKind = kind
         boundCategory = category
-        _uiState.update {
-            it.copy(
+        _uiState.update { state ->
+            state.copy(
                 kind = kind,
                 loading = true,
                 loadError = false,
@@ -70,36 +72,61 @@ class PinnedListDetailViewModel @Inject constructor(
                 ratingTargetEpisode = null,
                 pendingRemoval = null,
                 pendingRemovalEpisode = null,
-                episodes = if (kind == PinnedListKind.RATED) it.episodes else emptyList(),
-                episodesLoading = kind == PinnedListKind.RATED,
+                episodes = if (kind == PinnedListKind.RATED) state.episodes else emptyList(),
+                episodesLoading = kind == PinnedListKind.RATED || kind == PinnedListKind.WATCHED,
+                watchedEpisodes = if (kind == PinnedListKind.WATCHED) {
+                    state.watchedEpisodes
+                } else {
+                    emptyList()
+                },
+                episodeDateTarget = null,
                 ratedCategory = category,
             )
         }
         streamJob?.cancel()
         episodesJob?.cancel()
-        streamJob = viewModelScope.launch {
-            val source: Flow<List<LibraryEntry>> = when (kind) {
-                PinnedListKind.WATCHLIST -> library.observeWatchlist(null)
-                PinnedListKind.WATCHED -> library.observeWatched(null)
-                PinnedListKind.RATED -> library.observeRated()
-                PinnedListKind.LIKED -> library.observeLiked()
-            }
-            source.catch { error ->
-                if (error is CancellationException) throw error
-                _uiState.update { it.copy(loadError = true, loading = false) }
-            }.collect { entries ->
-                _uiState.update { it.copy(entries = entries, loading = false) }
-            }
+        streamJob = viewModelScope.launch { collectTitles(kind) }
+        episodesJob = bindEpisodes(kind)
+    }
+
+    /** The title stream of one pinned list; every kind maps to its own repository query. */
+    private suspend fun collectTitles(kind: PinnedListKind) {
+        val source: Flow<List<LibraryEntry>> = when (kind) {
+            PinnedListKind.WATCHLIST -> library.observeWatchlist(null)
+            PinnedListKind.WATCHED -> library.observeWatched(null)
+            PinnedListKind.RATED -> library.observeRated()
+            PinnedListKind.LIKED -> library.observeLiked()
         }
-        if (kind == PinnedListKind.RATED) {
-            episodesJob = viewModelScope.launch {
-                library.observeRatedEpisodes().catch { error ->
-                    if (error is CancellationException) throw error
-                    _uiState.update { it.copy(episodesLoading = false) }
-                }.collect { episodes ->
-                    _uiState.update { it.copy(episodes = episodes, episodesLoading = false) }
-                }
-            }
+        source.catch { error ->
+            if (error is CancellationException) throw error
+            _uiState.update { it.copy(loadError = true, loading = false) }
+        }.collect { entries ->
+            _uiState.update { it.copy(entries = entries, loading = false) }
+        }
+    }
+
+    /** The episode stream, only for the two lists that own episodes. */
+    private fun bindEpisodes(kind: PinnedListKind): Job? = when (kind) {
+        PinnedListKind.RATED -> viewModelScope.launch { collectRatedEpisodes() }
+        PinnedListKind.WATCHED -> viewModelScope.launch { collectWatchedEpisodes() }
+        else -> null
+    }
+
+    private suspend fun collectRatedEpisodes() {
+        library.observeRatedEpisodes().catch { error ->
+            if (error is CancellationException) throw error
+            _uiState.update { it.copy(episodesLoading = false) }
+        }.collect { episodes ->
+            _uiState.update { it.copy(episodes = episodes, episodesLoading = false) }
+        }
+    }
+
+    private suspend fun collectWatchedEpisodes() {
+        library.observeWatchedEpisodes().catch { error ->
+            if (error is CancellationException) throw error
+            _uiState.update { it.copy(episodesLoading = false) }
+        }.collect { episodes ->
+            _uiState.update { it.copy(watchedEpisodes = episodes, episodesLoading = false) }
         }
     }
 
@@ -113,6 +140,34 @@ class PinnedListDetailViewModel @Inject constructor(
     }
 
     fun onKindFilter(kind: MediaKind?) = _uiState.update { it.copy(kindFilter = kind) }
+
+    /** Switches «تمت المشاهدة» between films, series and episodes. */
+    fun onWatchedCategory(category: WatchedCategory) =
+        _uiState.update { it.copy(watchedCategory = category) }
+
+    /** Opens the date picker of one watched episode. */
+    fun onEpisodeDateOpen(episode: WatchedEpisode) =
+        _uiState.update { it.copy(episodeDateTarget = episode) }
+
+    fun onEpisodeDateDismiss() = _uiState.update { it.copy(episodeDateTarget = null) }
+
+    /**
+     * Moves one episode's viewing to the picked day.
+     *
+     * The log used to hide every episode of a series marked complete, so its date could not be
+     * corrected anywhere; the watched list owns every episode row and writes the same flag.
+     */
+    fun onEpisodeDateChange(watchedAt: Long) {
+        val episode = _uiState.value.episodeDateTarget ?: return
+        viewModelScope.launch {
+            library.setWatchLogDate(episode.toLogEntry(), watchedAt)
+            _uiState.update { it.copy(episodeDateTarget = null) }
+        }
+    }
+
+    fun onWatchedEpisodeRemove(episode: WatchedEpisode) {
+        viewModelScope.launch { library.removeWatchLogEntry(episode.toLogEntry()) }
+    }
 
     fun onSort(sort: PinnedSort) = _uiState.update { it.copy(sort = sort) }
 
@@ -240,4 +295,23 @@ class PinnedListDetailViewModel @Inject constructor(
     }
 
     fun onFeedbackShown() = _uiState.update { it.copy(feedback = null) }
+
+    /** The same row shape the watch log writes, so one repository method owns both surfaces. */
+    private fun WatchedEpisode.toLogEntry(): WatchLogEntry = WatchLogEntry(
+        mediaId = showId,
+        mediaType = mediaType,
+        title = showTitle(),
+        posterPath = null,
+        stillPath = stillPath,
+        season = season,
+        episode = episode,
+        episodeTitle = title,
+        watchedAt = watchedAt ?: 0L,
+    )
+
+    private fun WatchedEpisode.showTitle(): String =
+        _uiState.value.entries
+            .firstOrNull { it.mediaId == showId && it.mediaType == mediaType }
+            ?.title
+            .orEmpty()
 }

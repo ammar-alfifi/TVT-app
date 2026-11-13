@@ -29,6 +29,27 @@ enum class PinnedListKind {
 }
 
 /**
+ * The three sections of «تمت المشاهدة».
+ *
+ * A film, a series and an episode are different records — counting them in one mixed list (the old
+ * «الكل» chip) made the number and the list disagree. Each section is its own view, and the
+ * episodes section reads the watched-episode rows the details screen writes.
+ */
+enum class WatchedCategory(val mediaType: String?) {
+    FILMS("movie"),
+    SERIES("tv"),
+    EPISODES(null),
+    ;
+
+    /** The stable name that crosses the navigation boundary. */
+    val key: String get() = name
+
+    companion object {
+        fun fromKey(key: String?): WatchedCategory? = entries.firstOrNull { it.name == key }
+    }
+}
+
+/**
  * The three categories of «تقييماتي».
  *
  * Each is a destination of its own instead of a tab: a film, a series and an episode are three

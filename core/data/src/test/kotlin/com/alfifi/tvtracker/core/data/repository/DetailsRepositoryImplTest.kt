@@ -677,6 +677,9 @@ private class FakeEpisodeDao : EpisodeDao {
     override fun observeWatchedShowsCount(): Flow<Int> =
         flowOf(rows.values.filter { it.isWatched }.map { it.showId }.distinct().size)
 
+    override fun observeLikedCount(): Flow<Int> =
+        flowOf(rows.values.count { it.isLiked })
+
     override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = flowOf(
         rows.values
             .filter { it.isWatched && it.seasonTotal != null && it.matches(mediaType) }

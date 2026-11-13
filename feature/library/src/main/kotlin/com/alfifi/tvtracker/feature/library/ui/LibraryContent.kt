@@ -297,7 +297,9 @@ private fun ShelvesRow(
         ShelfCard(
             kind = PinnedListKind.WATCHED,
             name = stringResource(R.string.library_tab_watched),
-            count = stats.watched,
+            // Watched episodes are the bulk of what a series viewer marks; counting only the
+            // titles reported a number the user could not reconcile with their own history.
+            count = stats.watched + stats.watchedEpisodes,
             icon = Icons.Filled.CheckCircle,
             onOpen = onOpen,
             modifier = Modifier.weight(1f),

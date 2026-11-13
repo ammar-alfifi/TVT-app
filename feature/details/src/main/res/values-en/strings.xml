@@ -121,6 +121,7 @@
     <string name="details_my_rating">Your rating</string>
     <string name="details_fmt_compact_votes">%1$s votes</string>
     <string name="details_episode_distribution">Episode rating distribution (IMDb)</string>
+    <string name="details_episode_distribution_loading">Collecting season ratings: %1$d of %2$d</string>
     <string name="details_episodes_rated">%1$s episodes with an IMDb score</string>
     <string name="details_all_seasons">All seasons</string>
     <string name="details_season_with_average">%1$s (avg %2$s)</string>

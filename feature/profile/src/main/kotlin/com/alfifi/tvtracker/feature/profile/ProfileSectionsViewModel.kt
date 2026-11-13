@@ -37,6 +37,7 @@ class ProfileSectionsViewModel @Inject constructor(
             ratings = recent.filter { it.userRating != null },
             ratedEpisodes = ratedEpisodes,
             reviews = recent.filter { !it.review.isNullOrBlank() },
+            reviewEpisodes = ratedEpisodes.filter { !it.review.isNullOrBlank() },
             watchlist = recent.filter { it.isInWatchlist },
         )
     }

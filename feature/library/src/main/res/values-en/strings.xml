@@ -121,6 +121,7 @@
     <string name="library_list_delete_title">Delete this list?</string>
     <string name="library_list_delete_text">“%1$s” and all of its items will be removed.</string>
     <string name="library_delete">Delete</string>
+    <string name="library_date_save">Save</string>
     <string name="library_cancel">Cancel</string>
     <string name="library_list_deleted">List deleted.</string>
     <string name="library_list_actions">Options for %1$s</string>
@@ -205,6 +206,10 @@
     <string name="library_add_items_desc">Add movies, series or people to this list.</string>
     <string name="library_add_items_search">Search for a movie, series or person</string>
     <string name="library_add_items_paste">Paste a TMDB link</string>
+    <string name="library_add_items_paste_toggle">Add by link or key</string>
+    <string name="library_add_items_paste_hide">Hide the link field</string>
+    <string name="library_add_items_search_failed">Search did not answer</string>
+    <string name="library_add_items_search_failed_desc">Check the connection and type the name again — the results never arrived; they are not empty.</string>
     <string name="library_add_items_paste_add">Add</string>
     <string name="library_add_items_select_all">Select all</string>
     <string name="library_add_items_clear_selection">Clear selection</string>
@@ -233,6 +238,7 @@
     <string name="library_export_json">Data file</string>
     <string name="library_export_text">Text</string>
     <string name="library_export_web">Shareable copy</string>
+    <string name="library_export_link">Link</string>
     <string name="library_export_share">Share</string>
     <string name="library_export_copy">Copy</string>
     <string name="library_export_copied_short">Copied</string>
@@ -376,6 +382,10 @@
     <string name="library_list_reorder_hint">Drag a row’s handle to move it.</string>
     <string name="library_row_minutes">%1$s min</string>
     <string name="library_row_dated_added">Added %1$s</string>
+    <string name="library_empty_watched_episodes_title">No watched episodes yet</string>
+    <string name="library_empty_watched_episodes_desc">Open a series and mark its episodes to see them here in viewing order.</string>
+    <string name="library_change_watch_date">Change watch date</string>
+    <string name="library_unwatch_episode">Remove from watched</string>
     <string name="library_row_dated_watched">Watched on %1$s</string>
     <string name="library_row_dated_rated">Rated %1$s</string>
     <string name="library_row_rating_desc">IMDb rating %1$s</string>

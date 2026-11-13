@@ -1,7 +1,5 @@
 package com.alfifi.tvtracker.feature.profile.ui
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,11 +14,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,10 +55,13 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,6 +91,7 @@ import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ProfileSections
 import com.alfifi.tvtracker.feature.profile.ProfileUiState
 import com.alfifi.tvtracker.feature.profile.R
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -422,7 +427,11 @@ private fun ProfileStatsCard(
     state: ProfileUiState,
     modifier: Modifier = Modifier,
 ) {
-    var page by rememberSaveable { mutableIntStateOf(0) }
+    // Two pages the user can swipe between: a card that only answers a tap on its own header read
+    // as a static block, so «كل الوقت» was never discovered.
+    val pagerState = rememberPagerState(pageCount = { STATS_PAGE_COUNT })
+    val scope = rememberCoroutineScope()
+    val page = pagerState.currentPage
     val now = remember { LocalDate.now() }
     val year = now.year.toString()
     val monthName = remember(now) {
@@ -442,7 +451,13 @@ private fun ProfileStatsCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { page = if (page == 0) 1 else 0 },
+                    .clickable {
+                        scope.launch {
+                            pagerState.animateScrollToPage(
+                                if (pagerState.currentPage == 0) 1 else 0,
+                            )
+                        }
+                    },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -468,11 +483,7 @@ private fun ProfileStatsCard(
                 )
             }
 
-            Crossfade(
-                targetState = page,
-                animationSpec = tween(durationMillis = 180),
-                label = "profile-stats-page",
-            ) { current ->
+            HorizontalPager(state = pagerState) { current ->
                 val month = current == 0
                 StatsPage(
                     episodes = if (month) state.dashboard.monthEpisodes else state.stats.episodes,
@@ -480,9 +491,14 @@ private fun ProfileStatsCard(
                     movies = if (month) state.dashboard.monthMovies else state.stats.movies,
                     watched = if (month) state.dashboard.monthWatched else state.stats.watched,
                     rated = if (month) state.dashboard.monthRated else state.stats.rated,
-                    // Episode scores carry no month bucket in the dashboard, so the month page
-                    // leaves the counter out instead of showing an all-time number under it.
-                    episodeRatings = if (month) null else state.stats.ratedEpisodes,
+                    episodeRatings = if (month) {
+                        state.dashboard.monthEpisodeRatings
+                    } else {
+                        state.stats.ratedEpisodes
+                    },
+                    // The month page is one heavy Room aggregation; before it answers the card
+                    // drew zeroes, which read as wrong numbers rather than as «جارٍ الحساب».
+                    pending = month && !state.dashboardLoaded,
                 )
             }
 
@@ -499,8 +515,8 @@ private fun ProfileStatsCard(
                 )
                 PagerDots(
                     page = page,
-                    pageCount = 2,
-                    onSelect = { page = it },
+                    pageCount = STATS_PAGE_COUNT,
+                    onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
                 )
             }
         }
@@ -516,6 +532,7 @@ private fun StatsPage(
     rated: Int,
     episodeRatings: Int?,
     modifier: Modifier = Modifier,
+    pending: Boolean = false,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -527,25 +544,29 @@ private fun StatsPage(
         ) {
             StatsChip(
                 icon = Icons.Filled.PlayCircle,
-                count = episodes,
+                count = episodes.takeUnless { pending },
                 unit = stringResource(R.string.profile_unit_episodes),
                 modifier = Modifier.weight(1f),
             )
             StatsChip(
                 icon = Icons.Filled.Tv,
-                count = series,
+                count = series.takeUnless { pending },
                 unit = stringResource(R.string.profile_unit_series),
                 modifier = Modifier.weight(1f),
             )
             StatsChip(
                 icon = Icons.Filled.Movie,
-                count = movies,
+                count = movies.takeUnless { pending },
                 unit = stringResource(R.string.profile_unit_movies),
                 modifier = Modifier.weight(1f),
             )
         }
         Text(
-            text = stringResource(R.string.profile_stats_summary, watched, rated),
+            text = if (pending) {
+                stringResource(R.string.profile_stats_loading)
+            } else {
+                stringResource(R.string.profile_stats_summary, watched, rated)
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
         )
@@ -562,7 +583,7 @@ private fun StatsPage(
 @Composable
 private fun StatsChip(
     icon: ImageVector,
-    count: Int,
+    count: Int?,
     unit: String,
     modifier: Modifier = Modifier,
 ) {
@@ -590,7 +611,7 @@ private fun StatsChip(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = count.toString(),
+                text = count?.toString() ?: PLACEHOLDER_VALUE,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -965,7 +986,54 @@ private fun ReviewsRail(
     coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
 ) {
-    if (sections.reviews.isEmpty()) {
+    // Titles and episodes share the rail: a review is a review wherever it was written, and the
+    // episode half used to be invisible here because it lives in the `episodes` table.
+    val rows = buildList {
+        sections.reviews.forEach { entry ->
+            add(
+                ReviewRow(
+                    key = entry.key,
+                    title = entry.title,
+                    badge = typeLabel(entry.isSeries),
+                    review = entry.review.orEmpty(),
+                    rating = entry.userRating,
+                    date = entry.updatedAt,
+                    backdropPath = entry.backdropPath,
+                    posterPath = entry.posterPath,
+                    mediaType = entry.mediaType,
+                    mediaId = entry.mediaId,
+                    logoPath = coverLogos.logoOf(entry),
+                    media = entry.toSummary(),
+                ),
+            )
+        }
+        sections.reviewEpisodes.forEach { episode ->
+            add(
+                ReviewRow(
+                    key = "episode-review:${episode.key}",
+                    title = episode.showTitle.ifBlank {
+                        stringResource(R.string.profile_episode_fallback)
+                    },
+                    badge = stringResource(
+                        R.string.profile_episode_code,
+                        episode.season,
+                        episode.episode,
+                    ),
+                    review = episode.review.orEmpty(),
+                    rating = episode.rating,
+                    date = episode.date,
+                    backdropPath = episode.stillPath,
+                    posterPath = episode.posterPath,
+                    mediaType = episode.mediaType,
+                    mediaId = episode.showId,
+                    logoPath = coverLogos.logoOf(episode.mediaType, episode.showId),
+                    media = episode.toSummary(),
+                ),
+            )
+        }
+    }.sortedByDescending { it.date ?: 0L }
+
+    if (rows.isEmpty()) {
         EmptySection(
             icon = Icons.AutoMirrored.Filled.Comment,
             text = stringResource(R.string.profile_empty_reviews),
@@ -973,21 +1041,165 @@ private fun ReviewsRail(
         return
     }
     ProfileRail(
-        items = sections.reviews.take(MAX_RAIL_ITEMS),
+        items = rows.take(MAX_RAIL_ITEMS),
         key = { it.key },
-    ) { entry ->
-        ReviewCard(
-            entry = entry,
-            logoPath = coverLogos.logoOf(entry),
-            onClick = { onMediaClick(entry.toSummary()) },
-        )
+    ) { row ->
+        ReviewCard(row = row, onClick = { onMediaClick(row.media) })
     }
 }
 
 /**
- * One scored episode: its own still, the S/E pair on the art and the score under it. The card
- * opens the show, exactly like the history and episodes rails do.
+ * One review in the activity rail, already flattened from its source row.
+ *
+ * A title review and an episode review draw the same card: the work's art behind a scrim, the
+ * name, the score when there is one, and the text. The badge says which episode it belongs to.
  */
+private data class ReviewRow(
+    val key: String,
+    val title: String,
+    val badge: String?,
+    val review: String,
+    val rating: Double?,
+    val date: Long?,
+    val backdropPath: String?,
+    val posterPath: String?,
+    val mediaType: String,
+    val mediaId: Long,
+    val logoPath: String?,
+    val media: MediaSummary,
+)
+
+@Composable
+private fun ReviewCard(
+    row: ReviewRow,
+    onClick: () -> Unit,
+) {
+    val reviewStateKey = "review-expanded:${row.key}"
+    var expanded by rememberSaveable(reviewStateKey) { mutableStateOf(false) }
+    Surface(
+        modifier = Modifier
+            .width(320.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Box {
+            // A review card carries the work's own art behind it, veiled by the app's scrim.
+            ArtBackdrop(
+                path = row.backdropPath ?: row.posterPath,
+                url = TmdbImages::backdrop,
+            )
+            Row(
+                modifier = Modifier.padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(124.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    WideImageWithFallback(
+                        title = row.title,
+                        backdropPath = row.backdropPath,
+                        posterPath = row.posterPath,
+                        logoPath = row.logoPath,
+                        mediaType = row.mediaType,
+                        mediaId = row.mediaId,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                ReviewDetails(
+                    row = row,
+                    expanded = expanded,
+                    onToggleExpand = { expanded = !expanded },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+/** The name, the badge, the score and the text — the card's readable half. */
+@Composable
+private fun ReviewDetails(
+    row: ReviewRow,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = row.title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        row.badge?.takeIf { it.isNotBlank() }?.let { badge ->
+            Text(
+                text = badge,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        row.rating?.let { rating -> ReviewRating(rating) }
+        Text(
+            text = row.review,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (expanded) Int.MAX_VALUE else REVIEW_COLLAPSED_LINES,
+            overflow = TextOverflow.Ellipsis,
+        )
+        // Reading a long review used to be impossible: the card truncated it and the only tap
+        // left the screen. The toggle keeps the card as the way into the work and gives the text
+        // its own control.
+        if (row.review.length > REVIEW_EXPAND_THRESHOLD) {
+            TextButton(
+                onClick = onToggleExpand,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (expanded) {
+                            R.string.profile_review_collapse
+                        } else {
+                            R.string.profile_review_expand
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewRating(rating: Double) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Star,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.tertiary,
+            modifier = Modifier.size(12.dp),
+        )
+        Text(
+            text = formatRating(rating),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+/** One scored episode: its own still, the S/E pair on the art and the score under it. */
 @Composable
 private fun RatedEpisodeCard(
     episode: RatedEpisode,
@@ -1008,90 +1220,6 @@ private fun RatedEpisodeCard(
         logoPath = logoPath,
         onClick = { onMediaClick(media) },
     )
-}
-
-@Composable
-private fun ReviewCard(
-    entry: LibraryEntry,
-    logoPath: String?,
-    onClick: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .width(320.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Box {
-            // A review card carries the work's own art behind it, veiled by the app's scrim.
-            ArtBackdrop(
-                path = entry.backdropPath ?: entry.posterPath,
-                url = TmdbImages::backdrop,
-            )
-            Row(
-                modifier = Modifier.padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(124.dp)
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    WideImageWithFallback(
-                        title = entry.title,
-                        backdropPath = entry.backdropPath,
-                        posterPath = entry.posterPath,
-                        logoPath = logoPath,
-                        mediaType = entry.mediaType,
-                        mediaId = entry.mediaId,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = entry.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    entry.userRating?.let { rating ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(12.dp),
-                            )
-                            Text(
-                                text = formatRating(rating),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                    Text(
-                        text = entry.review.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -1246,6 +1374,16 @@ private data class ScreenMetric(
 )
 
 private const val MAX_RAIL_ITEMS = 12
+private const val STATS_PAGE_COUNT = 2
+
+/** Drawn while the month's aggregate is still computing — an em dash, never a false zero. */
+private const val PLACEHOLDER_VALUE = "—"
+
+/** A review card shows four lines before it offers «المزيد». */
+private const val REVIEW_COLLAPSED_LINES = 4
+
+/** Roughly the character count that overflows those four lines on a 320dp card. */
+private const val REVIEW_EXPAND_THRESHOLD = 140
 private const val ACTIVITY_FILMS = 0
 private const val ACTIVITY_SERIES = 1
 private const val ACTIVITY_EPISODES = 2

@@ -343,6 +343,11 @@ class LibraryRepositoryImpl @Inject constructor(
         .combine(episodeDao.observeRatedCount(mediaType)) { stats, ratedEpisodes ->
             stats.copy(ratedEpisodes = ratedEpisodes)
         }
+        // A heart on an episode is as much a like as one on a title: both live in «أعجبني», so the
+        // header's counter adds them instead of reporting only the titles half.
+        .combine(episodeDao.observeLikedCount()) { stats, likedEpisodes ->
+            stats.copy(liked = stats.liked + likedEpisodes)
+        }
 
     override suspend fun createList(name: String, description: String?, coverUrl: String?): Long {
         val stamp = now()

@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 
 /**
@@ -31,6 +32,12 @@ data class PinnedListDetailUiState(
     val ratedCategory: RatedCategory? = null,
     /** Every episode the user scored; only the ratings screen reads it. */
     val episodes: List<RatedEpisode> = emptyList(),
+    /** Which section of «تمت المشاهدة» is open; ignored by the other pinned lists. */
+    val watchedCategory: WatchedCategory = WatchedCategory.FILMS,
+    /** Every watched episode; the watched list's episodes section reads it. */
+    val watchedEpisodes: List<WatchedEpisode> = emptyList(),
+    /** The watched-episode row whose date dialog is open. */
+    val episodeDateTarget: WatchedEpisode? = null,
     /** The episode stream has not answered yet (separate from the titles' [loading]). */
     val episodesLoading: Boolean = true,
     /** The title row whose rating/like/review sheet is open. */
@@ -46,6 +53,9 @@ data class PinnedListDetailUiState(
 
     /** True only on the ratings screen, where the three categories live. */
     val isRated: Boolean get() = kind == PinnedListKind.RATED
+
+    /** True only on «تمت المشاهدة», whose sections are films, series and episodes. */
+    val isWatched: Boolean get() = kind == PinnedListKind.WATCHED
 
     /** True while the screen is the ratings hub rather than one of its category lists. */
     val isRatedHub: Boolean get() = isRated && ratedCategory == null
@@ -77,6 +87,11 @@ data class PinnedListDetailUiState(
             isRated && ratedCategory == RatedCategory.FILMS -> entries.withKind(MediaKind.MOVIE)
             isRated && ratedCategory == RatedCategory.SERIES -> entries.withKind(MediaKind.SERIES)
             isRated && ratedCategory == RatedCategory.EPISODES -> emptyList()
+            isWatched && watchedCategory == WatchedCategory.FILMS -> entries.withKind(MediaKind.MOVIE)
+            isWatched && watchedCategory == WatchedCategory.SERIES ->
+                entries.withKind(MediaKind.SERIES)
+
+            isWatched && watchedCategory == WatchedCategory.EPISODES -> emptyList()
             else -> entries.withKind(kindFilter)
         }
         base.sortedWith(sort.comparator())
@@ -92,8 +107,18 @@ data class PinnedListDetailUiState(
         episodes.sortedWith(sort.episodeComparator())
     }
 
-    /** True when the list is not empty but the filter hides everything. */
-    val filteredEmpty: Boolean get() = entries.isNotEmpty() && visible.isEmpty()
+    /** The watched episodes, newest viewing first — the same order the watch log uses. */
+    val visibleWatchedEpisodes: List<WatchedEpisode> by lazy(LazyThreadSafetyMode.NONE) {
+        watchedEpisodes.sortedByDescending { it.watchedAt ?: 0L }
+    }
+
+    /**
+     * True when the list is not empty but the filter hides everything.
+     *
+     * «تمت المشاهدة» has no mixed state to fall back to — its sections are exclusive, so an empty
+     * section is an empty section, not a filter the user can clear.
+     */
+    val filteredEmpty: Boolean get() = !isWatched && entries.isNotEmpty() && visible.isEmpty()
 }
 
 /** One message for the snackbar after a removal. */

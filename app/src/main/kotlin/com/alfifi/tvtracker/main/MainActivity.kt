@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.app.ActivityCompat
 import androidx.core.os.ConfigurationCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,6 +26,7 @@ import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
+import com.alfifi.tvtracker.core.notifications.NotificationPermissions
 import com.alfifi.tvtracker.core.ui.component.LocalPosterOverrides
 import com.alfifi.tvtracker.core.ui.theme.ThemeState
 import com.alfifi.tvtracker.navigation.DeepLinkRequest
@@ -124,6 +126,29 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+        askForNotificationsOnce()
+    }
+
+    /**
+     * Asks for the notification permission once, on the first launch after install.
+     *
+     * Delivery is gated on this permission, and the only place that asked for it was the
+     * notifications tab — a screen a user with no notifications has no reason to open. The result
+     * was an app that could never post anything and never said why. One prompt, remembered, is
+     * the smallest fix; a denial leaves the tab's own explanatory card in charge.
+     */
+    private fun askForNotificationsOnce() {
+        val prefs = getSharedPreferences(NOTIFICATION_PREFS, MODE_PRIVATE)
+        val shouldAsk = NotificationPermissions.requiresRequest() &&
+            !NotificationPermissions.isGranted(this) &&
+            !prefs.getBoolean(NOTIFICATION_ASKED, false)
+        if (!shouldAsk) return
+        prefs.edit().putBoolean(NOTIFICATION_ASKED, true).apply()
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(NotificationPermissions.PERMISSION),
+            NOTIFICATION_REQUEST_CODE,
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -147,3 +172,8 @@ private fun Context.withWesternDigits(): Context {
     configuration.setLocale(locale.withWesternDigits())
     return createConfigurationContext(configuration)
 }
+
+/** The one-time prompt's bookkeeping: device-local, and deliberately outside the backup format. */
+private const val NOTIFICATION_PREFS = "notification-permission"
+private const val NOTIFICATION_ASKED = "asked"
+private const val NOTIFICATION_REQUEST_CODE = 1001

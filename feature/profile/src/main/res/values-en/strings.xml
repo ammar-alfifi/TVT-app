@@ -20,6 +20,7 @@
     <string name="profile_stats_all_time">All time</string>
     <string name="profile_stats_since_start">Since the start</string>
     <string name="profile_stats_month_year">%1$s %2$s</string>
+    <string name="profile_stats_loading">Computing this month…</string>
     <string name="profile_stats_summary">Titles watched: %1$d · Title ratings: %2$d</string>
     <string name="profile_stats_episode_ratings">Episode ratings: %1$d</string>
     <string name="profile_unit_episodes">Episodes</string>
@@ -55,6 +56,9 @@
     <string name="profile_empty_ratings">No ratings yet.</string>
     <string name="profile_empty_episode_ratings">No episode ratings yet.</string>
     <string name="profile_empty_reviews">No reviews yet.</string>
+    <string name="profile_review_expand">Read the full review</string>
+    <string name="profile_episode_fallback">Episode</string>
+    <string name="profile_review_collapse">Collapse the review</string>
 
     <!-- Progress -->
     <string name="profile_progress_title">In progress</string>

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
+import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
@@ -12,6 +13,8 @@ import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +42,9 @@ class AddItemsViewModel @Inject constructor(
 
     private var existingKeys: Set<String> = emptySet()
 
+    /** The in-flight search; a new keystroke cancels it so an older answer cannot land last. */
+    private var searchJob: Job? = null
+
     /** Called when the sheet opens for a list. */
     fun bind(listId: Long) {
         _uiState.value = AddItemsUiState(listId = listId)
@@ -49,11 +55,17 @@ class AddItemsViewModel @Inject constructor(
 
     fun onQueryChange(query: String) {
         _uiState.update { it.copy(query = query, error = false) }
+        searchJob?.cancel()
         if (query.trim().length < MIN_QUERY) {
             _uiState.update { it.copy(options = emptyList(), selected = emptySet()) }
             return
         }
-        viewModelScope.launch { search(query.trim()) }
+        // Debounced: every keystroke used to fire its own request, and the slower answer could
+        // overwrite the newer one — the list flickered between two queries while the user typed.
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            search(query.trim())
+        }
     }
 
     fun onPasteChange(value: String) = _uiState.update { it.copy(paste = value, error = false) }
@@ -109,7 +121,8 @@ class AddItemsViewModel @Inject constructor(
 
     private suspend fun search(query: String) {
         _uiState.update { it.copy(loading = true) }
-        val results = runCatching { browse.search(query) }.getOrDefault(emptyList())
+        val outcome = runCatching { browse.search(query) }
+        val results = outcome.getOrDefault(emptyList())
         val options = results.mapNotNull { result ->
             when (result) {
                 is SearchResult.Media -> result.summary.toOption()
@@ -124,18 +137,34 @@ class AddItemsViewModel @Inject constructor(
                 )
             }
         }
-        _uiState.update { it.copy(loading = false, options = options, selected = emptySet()) }
+        // Picks the user already made stay picked while their rows are still on screen; only the
+        // ones the new answer no longer contains are dropped.
+        val visible = options.filterNot { it.alreadyAdded }.map { it.ref.itemKey }.toSet()
+        _uiState.update { state ->
+            state.copy(
+                loading = false,
+                options = options,
+                // A failed request used to land as an empty list, i.e. «لا نتائج» for a search that
+                // never ran: the user retyped the same title and got the same silent answer.
+                searchFailed = outcome.isFailure,
+                selected = state.selected.filter { key -> key in visible }.toSet(),
+            )
+        }
     }
 
     private fun MediaSummary.toOption(): AddItemOption {
         val ref = if (mediaType == "tv") ListItemRef.Series(mediaId) else ListItemRef.Movie(mediaId)
         return AddItemOption(
             ref = ref,
+            // The row is written complete: name, year, poster and the IMDb score the search
+            // already knows. A shallow snapshot left the new row as a bare name until the
+            // enrichment pass happened to run, which is what «بلا صورة/سنة/تقييم» looked like.
             snapshot = ListItemSnapshot(
                 title = title,
                 subtitle = releaseDate?.take(4),
                 imagePath = posterPath,
                 imageKind = ListImageKind.POSTER,
+                meta = ListMeta(rating = imdbRating, stillPath = backdropPath),
             ),
             alreadyAdded = ref.itemKey in existingKeys,
         )
@@ -143,6 +172,7 @@ class AddItemsViewModel @Inject constructor(
 
     private companion object {
         const val MIN_QUERY = 2
+        const val SEARCH_DEBOUNCE_MS = 320L
     }
 }
 

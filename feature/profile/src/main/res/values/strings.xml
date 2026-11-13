@@ -20,6 +20,7 @@
     <string name="profile_stats_all_time">كل الوقت</string>
     <string name="profile_stats_since_start">منذ البداية</string>
     <string name="profile_stats_month_year">%1$s %2$s</string>
+    <string name="profile_stats_loading">جارٍ حساب الشهر…</string>
     <string name="profile_stats_summary">الأعمال المشاهدة: %1$d · تقييمات الأعمال: %2$d</string>
     <string name="profile_stats_episode_ratings">تقييمات الحلقات: %1$d</string>
     <string name="profile_unit_episodes">الحلقات</string>
@@ -58,6 +59,9 @@
     <string name="profile_empty_ratings">لا تقييمات بعد.</string>
     <string name="profile_empty_episode_ratings">لا تقييمات حلقات بعد.</string>
     <string name="profile_empty_reviews">لا مراجعات بعد.</string>
+    <string name="profile_review_expand">اقرأ المراجعة كاملة</string>
+    <string name="profile_episode_fallback">حلقة</string>
+    <string name="profile_review_collapse">اطوِ المراجعة</string>
 
     <!-- Progress -->
     <string name="profile_progress_title">قيد المشاهدة</string>

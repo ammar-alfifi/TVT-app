@@ -172,15 +172,25 @@ class ProfileRepositoryImpl @Inject constructor(
         // season knows each episode's length, so 62 watched episodes are not counted as zero.
         val episodeMinutes = episodes.sumOf { episode ->
             val showKey = libraryKey(episode.mediaType, episode.showId)
+            // Three sources, widest first: the season cache knows each episode's own length, the
+            // library row carries the show's runtime, and the details cache carries TMDB's
+            // `episode_run_time`. Without the last one a show whose row predates any runtime —
+            // a search result added and watched without opening its details — contributed 0 to
+            // the total, so a month of episodes read as «٠ ساعة».
             val minutes = cached.episodeRuntime["$showKey|${episode.season}|${episode.episode}"]
                 ?: rowsByKey[showKey]?.runtimeMinutes
+                ?: cached.showRuntime[showKey]
             minutes?.toLong() ?: 0L
         }
-        val monthShows = episodes
+        val monthShowIds = episodes
             .filter { (it.watchedAt ?: 0) >= monthStart }
             .map { it.showId }
-            .distinct()
-            .size
+            .toMutableSet()
+        // A series finished from its own screen writes the row, not the episodes: counting only
+        // episode ids reported «٠ مسلسلات» for a month whose series were all marked complete.
+        watched.filter { it.mediaType == TV && (it.watchedAt ?: 0) >= monthStart }
+            .forEach { monthShowIds += it.mediaId }
+        val monthShows = monthShowIds.size
 
         return ProfileDashboard(
             watchMinutes = movieMinutes + episodeMinutes,
@@ -197,6 +207,9 @@ class ProfileRepositoryImpl @Inject constructor(
             },
             monthSeries = monthShows,
             monthEpisodes = episodes.count { (it.watchedAt ?: 0) >= monthStart },
+            monthEpisodeRatings = episodes.count {
+                it.userRating != null && (it.ratedAt ?: 0) >= monthStart
+            },
             yearWatched = rows.count { it.isWatched && (it.watchedAt ?: 0) >= yearStart },
             yearRated = rated.count { (it.ratedAt ?: 0) >= yearStart },
             topRated = rated.sortedByDescending { it.userRating }
@@ -221,6 +234,7 @@ class ProfileRepositoryImpl @Inject constructor(
         val directors = mutableMapOf<Long, PersonTaste>()
         val actors = mutableMapOf<Long, PersonTaste>()
         val logos = mutableMapOf<String, String>()
+        val showRuntime = mutableMapOf<String, Int>()
         detailCacheDao.allDetails().forEach { entity ->
             // The cache key is `details|<type>|<id>|<lang>`.
             val parts = entity.cacheKey.split(SEPARATOR)
@@ -237,11 +251,15 @@ class ProfileRepositoryImpl @Inject constructor(
                 .take(TOP_BILLED)
                 .forEach { cast -> actors.bump(cast.id, cast.name) }
             payload.details.images?.titleLogoPath()?.let { logos[key] = it }
+            // For a series TMDB's `runtime` is the episode length (the mapper falls back to
+            // `episode_run_time`), which is exactly the estimate a watched episode needs.
+            if (type == TV) payload.details.runtime?.takeIf { it > 0 }?.let { showRuntime[key] = it }
         }
         return CachedTitleData(
             directors = directors.ranked(),
             actors = actors.ranked(),
             logos = logos,
+            showRuntime = showRuntime,
             episodeRuntime = cachedEpisodeRuntime(watchedShows),
         )
     }
@@ -276,6 +294,8 @@ class ProfileRepositoryImpl @Inject constructor(
         val directors: List<PersonTaste> = emptyList(),
         val actors: List<PersonTaste> = emptyList(),
         val logos: Map<String, String> = emptyMap(),
+        /** Episode length per show, from the cached details payload. */
+        val showRuntime: Map<String, Int> = emptyMap(),
         val episodeRuntime: Map<String, Int> = emptyMap(),
     )
 
@@ -388,6 +408,7 @@ class ProfileRepositoryImpl @Inject constructor(
         const val MAX_PEOPLE = 6
         const val HIGHLIGHTS = 10
         const val TOP_BILLED = 5
+        const val TV = "tv"
         const val DIRECTING = "Directing"
         const val DIRECTOR = "Director"
         const val SEPARATOR = "|"

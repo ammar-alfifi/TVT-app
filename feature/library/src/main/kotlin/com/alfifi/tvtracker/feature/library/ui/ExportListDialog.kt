@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -34,7 +33,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -42,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.AppLinks
 import com.alfifi.tvtracker.core.domain.format.toJson
 import com.alfifi.tvtracker.core.domain.format.toPlainText
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
@@ -64,11 +63,17 @@ internal fun ExportListDialog(
 ) {
     var format by rememberSaveable { mutableStateOf(ExportFormat.JSON) }
     val webFailed = format == ExportFormat.WEB && webPayload == null
-    val payload = remember(export, format, webPayload) {
+    // The link is the same payload the web's own share button builds, so a recipient opening it
+    // lands on the list preview instead of a wall of JSON.
+    val shareLink = remember(webPayload) {
+        webPayload?.takeIf { it.isNotBlank() }?.let { AppLinks.list(it) }
+    }
+    val payload = remember(export, format, webPayload, shareLink) {
         when (format) {
             ExportFormat.JSON -> export.toJson()
             ExportFormat.TEXT -> export.toPlainText()
-            else -> webPayload.orEmpty()
+            ExportFormat.WEB -> webPayload.orEmpty()
+            ExportFormat.LINK -> shareLink.orEmpty()
         }
     }
     val context = LocalContext.current
@@ -90,6 +95,7 @@ internal fun ExportListDialog(
                 format = format,
                 export = export,
                 hasWebPayload = webPayload != null,
+                hasLink = shareLink != null,
                 webFailed = webFailed,
                 copied = copied,
                 onFormatSelect = { format = it },
@@ -122,53 +128,94 @@ private fun ExportPreview(
     format: ExportFormat,
     export: CustomListExport,
     hasWebPayload: Boolean,
+    hasLink: Boolean,
     webFailed: Boolean,
     copied: Boolean,
     onFormatSelect: (ExportFormat) -> Unit,
     onCopy: () -> Unit,
 ) {
-    val count = if (hasWebPayload) FORMAT_COUNT_WITH_WEB else FORMAT_COUNT
+    val count = FORMAT_COUNT + (if (hasWebPayload) 1 else 0) + (if (hasLink) 1 else 0)
     Column(modifier = Modifier, verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item)) {
         Text(
             text = itemsCount(export.items.size),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        FormatSelector(
+            format = format,
+            count = count,
+            hasWebPayload = hasWebPayload,
+            hasLink = hasLink,
+            onSelect = onFormatSelect,
+        )
+        PayloadBody(payload = payload, webFailed = webFailed, copied = copied, onCopy = onCopy)
+    }
+}
+
+/** The formats the list can leave the app in; each is named for what it actually is. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FormatSelector(
+    format: ExportFormat,
+    count: Int,
+    hasWebPayload: Boolean,
+    hasLink: Boolean,
+    onSelect: (ExportFormat) -> Unit,
+) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        SegmentedButton(
+            selected = format == ExportFormat.JSON,
+            onClick = { onSelect(ExportFormat.JSON) },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = count),
+            label = { Text(text = stringResource(R.string.library_export_json)) },
+        )
+        SegmentedButton(
+            selected = format == ExportFormat.TEXT,
+            onClick = { onSelect(ExportFormat.TEXT) },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = count),
+            label = { Text(text = stringResource(R.string.library_export_text)) },
+        )
+        if (hasWebPayload) {
             SegmentedButton(
-                selected = format == ExportFormat.JSON,
-                onClick = { onFormatSelect(ExportFormat.JSON) },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = count),
-                label = { Text(text = stringResource(R.string.library_export_json)) },
+                selected = format == ExportFormat.WEB,
+                onClick = { onSelect(ExportFormat.WEB) },
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = count),
+                label = { Text(text = stringResource(R.string.library_export_web)) },
             )
-            SegmentedButton(
-                selected = format == ExportFormat.TEXT,
-                onClick = { onFormatSelect(ExportFormat.TEXT) },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = count),
-                label = { Text(text = stringResource(R.string.library_export_text)) },
-            )
-            if (hasWebPayload) {
-                SegmentedButton(
-                    selected = format == ExportFormat.WEB,
-                    onClick = { onFormatSelect(ExportFormat.WEB) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = count),
-                    label = { Text(text = stringResource(R.string.library_export_web)) },
-                )
-            }
         }
-        if (webFailed) {
-            Text(
-                text = stringResource(R.string.library_export_web_failed),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+        if (hasLink) {
+            SegmentedButton(
+                selected = format == ExportFormat.LINK,
+                onClick = { onSelect(ExportFormat.LINK) },
+                shape = SegmentedButtonDefaults.itemShape(index = 3, count = count),
+                label = { Text(text = stringResource(R.string.library_export_link)) },
             )
-        } else if (payload.isBlank()) {
-            Text(
-                text = stringResource(R.string.library_export_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
+        }
+    }
+}
+
+/** The payload preview plus the copy action; the share button lives in the dialog's confirm slot. */
+@Composable
+private fun PayloadBody(
+    payload: String,
+    webFailed: Boolean,
+    copied: Boolean,
+    onCopy: () -> Unit,
+) {
+    when {
+        webFailed -> Text(
+            text = stringResource(R.string.library_export_web_failed),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+
+        payload.isBlank() -> Text(
+            text = stringResource(R.string.library_export_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        else -> Column(verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item)) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -198,32 +245,32 @@ private fun ExportPreview(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
-            ) {
-                OutlinedButton(
-                    onClick = onCopy,
-                    modifier = Modifier.heightIn(min = MinTouchTarget),
-                ) {
-                    Icon(
-                        imageVector = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                        contentDescription = null,
-                        modifier = Modifier.padding(end = LibrarySpacing.Tight),
-                    )
-                    Text(
-                        text = stringResource(
-                            if (copied) {
-                                R.string.library_export_copied_short
-                            } else {
-                                R.string.library_export_copy
-                            },
-                        ),
-                    )
-                }
-            }
+            CopyAction(copied = copied, onCopy = onCopy)
         }
+    }
+}
+
+/** Copy the whole payload; the confirmation is the label itself, not a snackbar. */
+@Composable
+private fun CopyAction(copied: Boolean, onCopy: () -> Unit) {
+    OutlinedButton(
+        onClick = onCopy,
+        modifier = Modifier.heightIn(min = MinTouchTarget),
+    ) {
+        Icon(
+            imageVector = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+            contentDescription = null,
+            modifier = Modifier.padding(end = LibrarySpacing.Tight),
+        )
+        Text(
+            text = stringResource(
+                if (copied) {
+                    R.string.library_export_copied_short
+                } else {
+                    R.string.library_export_copy
+                },
+            ),
+        )
     }
 }
 
@@ -241,10 +288,10 @@ private fun shareText(context: Context, text: String) {
 }
 
 /** The three payloads the dialog can show: the app's two, plus the web's backup shape. */
-private enum class ExportFormat { JSON, TEXT, WEB }
+private enum class ExportFormat { JSON, TEXT, WEB, LINK }
 
+/** JSON and text always exist; the web payload and its link are added when the list can build one. */
 private const val FORMAT_COUNT = 2
-private const val FORMAT_COUNT_WITH_WEB = 3
 private const val PREVIEW_CHARS = 800
 private val PREVIEW_MAX_HEIGHT = 220.dp
 private const val COPIED_DURATION_MS = 2_000L

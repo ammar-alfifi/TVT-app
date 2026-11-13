@@ -126,6 +126,15 @@ interface EpisodeDao {
     @Query("SELECT COUNT(DISTINCT showId) FROM episodes WHERE isWatched = 1")
     fun observeWatchedShowsCount(): Flow<Int>
 
+    /**
+     * Episodes the user liked — the episode half of «أعجبني».
+     *
+     * The library header counted only `user_media` before, so a heart on an episode never moved
+     * the number the user was looking at.
+     */
+    @Query("SELECT COUNT(*) FROM episodes WHERE isLiked = 1")
+    fun observeLikedCount(): Flow<Int>
+
     /** Seasons whose every known episode is watched (needs `seasonTotal` from the details screen). */
     @Query(
         """

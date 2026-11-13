@@ -155,6 +155,8 @@ data class ProfileDashboard(
     val monthMovies: Int = 0,
     val monthSeries: Int = 0,
     val monthEpisodes: Int = 0,
+    /** Episodes scored this month — the month page names them instead of hiding them. */
+    val monthEpisodeRatings: Int = 0,
     val yearWatched: Int = 0,
     val yearRated: Int = 0,
     val topRated: List<MediaSummary> = emptyList(),

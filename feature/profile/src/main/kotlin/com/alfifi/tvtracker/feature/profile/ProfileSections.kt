@@ -24,5 +24,7 @@ data class ProfileSections(
     /** Episodes the user scored themselves — the episode half of «تقييماتي». */
     val ratedEpisodes: List<RatedEpisode> = emptyList(),
     val reviews: List<LibraryEntry> = emptyList(),
+    /** Episodes the user wrote a review on — the episode half of «مراجعاتي». */
+    val reviewEpisodes: List<RatedEpisode> = emptyList(),
     val watchlist: List<LibraryEntry> = emptyList(),
 )

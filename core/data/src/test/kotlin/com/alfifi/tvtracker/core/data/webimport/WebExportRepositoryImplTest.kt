@@ -820,6 +820,8 @@ private class ExportEpisodeDao(private val rows: List<EpisodeEntity>) : EpisodeD
 
     override fun observeWatchedShowsCount(): Flow<Int> = unused()
 
+    override fun observeLikedCount(): Flow<Int> = unused()
+
     override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = unused()
 
     override suspend fun countWatchedSince(since: Long): Int = unused()

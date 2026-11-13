@@ -259,6 +259,9 @@ private fun AddItemsSearchFields(
     onPasteChange: (String) -> Unit,
     onPasteSubmit: () -> Unit,
 ) {
+    // One input at a time: two always-visible fields read as two competing ways to add a title,
+    // and the paste box took the space the results needed. The link/key path is one tap away.
+    var pasteOpen by rememberSaveable { mutableStateOf(paste.isNotBlank() || error) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -277,26 +280,30 @@ private fun AddItemsSearchFields(
                 .fillMaxWidth()
                 .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
         )
-        Row(
+        TextButton(
+            onClick = { pasteOpen = !pasteOpen },
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+                .padding(horizontal = LibrarySpacing.Screen - LibrarySpacing.Tight)
+                .heightIn(min = MinTouchTarget),
         ) {
-            OutlinedTextField(
-                value = paste,
-                onValueChange = onPasteChange,
-                label = { Text(text = stringResource(R.string.library_add_items_paste)) },
-                isError = error,
-                singleLine = true,
-                modifier = Modifier.weight(1f),
+            Text(
+                text = stringResource(
+                    if (pasteOpen) {
+                        R.string.library_add_items_paste_hide
+                    } else {
+                        R.string.library_add_items_paste_toggle
+                    },
+                ),
+                style = MaterialTheme.typography.labelLarge,
             )
-            TextButton(
-                onClick = onPasteSubmit,
-                enabled = paste.isNotBlank(),
-                modifier = Modifier.heightIn(min = MinTouchTarget),
-            ) { Text(text = stringResource(R.string.library_add_items_paste_add)) }
+        }
+        if (pasteOpen) {
+            PasteField(
+                paste = paste,
+                error = error,
+                onPasteChange = onPasteChange,
+                onPasteSubmit = onPasteSubmit,
+            )
         }
         if (error) {
             Text(
@@ -306,6 +313,37 @@ private fun AddItemsSearchFields(
                 modifier = Modifier.padding(horizontal = LibrarySpacing.Screen),
             )
         }
+    }
+}
+
+/** The link/key input: a title id or a TMDB URL, added with its real name and poster. */
+@Composable
+private fun PasteField(
+    paste: String,
+    error: Boolean,
+    onPasteChange: (String) -> Unit,
+    onPasteSubmit: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+    ) {
+        OutlinedTextField(
+            value = paste,
+            onValueChange = onPasteChange,
+            label = { Text(text = stringResource(R.string.library_add_items_paste)) },
+            isError = error,
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(
+            onClick = onPasteSubmit,
+            enabled = paste.isNotBlank(),
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+        ) { Text(text = stringResource(R.string.library_add_items_paste_add)) }
     }
 }
 
@@ -338,6 +376,11 @@ private fun AddItemsOptionList(
                     },
                 ),
                 description = stringResource(R.string.library_add_items_idle_desc),
+            )
+
+            state.options.isEmpty() && state.searchFailed -> SheetMessage(
+                title = stringResource(R.string.library_add_items_search_failed),
+                description = stringResource(R.string.library_add_items_search_failed_desc),
             )
 
             state.options.isEmpty() -> SheetMessage(

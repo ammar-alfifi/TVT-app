@@ -172,6 +172,7 @@
     <string name="library_list_delete_title">حذف القائمة؟</string>
     <string name="library_list_delete_text">ستُحذف «%1$s» وعناصرها نهائياً.</string>
     <string name="library_delete">حذف</string>
+    <string name="library_date_save">حفظ</string>
     <string name="library_cancel">إلغاء</string>
     <string name="library_list_deleted">حُذفت القائمة.</string>
     <string name="library_list_actions">خيارات %1$s</string>
@@ -258,6 +259,10 @@
     <string name="library_add_items_desc">أضف أفلاماً أو مسلسلات أو أشخاصاً إلى هذه القائمة.</string>
     <string name="library_add_items_search">ابحث عن فيلم أو مسلسل أو شخص</string>
     <string name="library_add_items_paste">الصق رابط TMDB</string>
+    <string name="library_add_items_paste_toggle">إضافة برابط أو مفتاح</string>
+    <string name="library_add_items_paste_hide">إخفاء الإضافة برابط</string>
+    <string name="library_add_items_search_failed">تعذّر البحث الآن</string>
+    <string name="library_add_items_search_failed_desc">تحقق من الاتصال ثم اكتب الاسم مرة أخرى — النتائج لم تصل، وليست فارغة.</string>
     <string name="library_add_items_paste_add">إضافة</string>
     <string name="library_add_items_select_all">تحديد الكل</string>
     <string name="library_add_items_clear_selection">إلغاء التحديد</string>
@@ -286,6 +291,7 @@
     <string name="library_export_title">تصدير القائمة</string>
     <string name="library_export_json">ملف البيانات</string>
     <string name="library_export_web">نسخة مشتركة</string>
+    <string name="library_export_link">رابط</string>
     <string name="library_export_text">نص</string>
     <string name="library_export_share">مشاركة</string>
     <string name="library_export_copy">نسخ</string>
@@ -433,6 +439,10 @@
     <string name="library_list_reorder_hint">اسحب مقبض الصف لتغيير ترتيبه.</string>
     <string name="library_row_minutes">%1$s د</string>
     <string name="library_row_dated_added">أضيف في %1$s</string>
+    <string name="library_empty_watched_episodes_title">لا حلقات مشاهدة بعد</string>
+    <string name="library_empty_watched_episodes_desc">افتح مسلسلاً وعلّم حلقاته لتظهر هنا بترتيب المشاهدة.</string>
+    <string name="library_change_watch_date">تعديل تاريخ المشاهدة</string>
+    <string name="library_unwatch_episode">إزالة من المشاهدة</string>
     <string name="library_row_dated_watched">تمت المشاهدة في %1$s</string>
     <string name="library_row_dated_rated">قيّم في %1$s</string>
     <string name="library_row_rating_desc">تقييم IMDb %1$s</string>
