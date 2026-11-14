@@ -308,33 +308,39 @@ private fun rememberNavActions(
     backStack: NavBackStack<NavKey>,
     onOpenLibraryTab: () -> Unit,
 ): NavActions = remember(backStack, onOpenLibraryTab) {
+    // One push rule for the whole graph: a second tap on the poster that is already open — or on
+    // the title a «مشابه» rail shows — used to append an identical entry, so Back re-showed the
+    // same screen and the user had to press it twice. The deep-link path already guarded itself.
+    val push: (NavKey) -> Unit = { key -> if (backStack.lastOrNull() != key) backStack.add(key) }
     NavActions(
-        openMedia = { media -> backStack.add(Details(mediaType = media.mediaType, mediaId = media.mediaId)) },
-        openDetails = { mediaType, mediaId -> backStack.add(Details(mediaType = mediaType, mediaId = mediaId)) },
-        openPerson = { personId -> backStack.add(PersonDetails(personId)) },
-        openList = { listId -> backStack.add(CustomListDetail(listId)) },
-        openListEditor = { listId -> backStack.add(CustomListEditor(listId)) },
-        openSmartListEditor = { listId -> backStack.add(SmartListEditor(listId)) },
-        openBadges = { backStack.add(Badges) },
-        openCloud = { backStack.add(CloudAccount) },
-        openSettings = { backStack.add(Settings) },
-        openTour = { backStack.add(Onboarding) },
+        openMedia = { media -> push(Details(mediaType = media.mediaType, mediaId = media.mediaId)) },
+        openDetails = { mediaType, mediaId -> push(Details(mediaType = mediaType, mediaId = mediaId)) },
+        openPerson = { personId -> push(PersonDetails(personId)) },
+        openList = { listId -> push(CustomListDetail(listId)) },
+        openListEditor = { listId -> push(CustomListEditor(listId)) },
+        openSmartListEditor = { listId -> push(SmartListEditor(listId)) },
+        openBadges = { push(Badges) },
+        openCloud = { push(CloudAccount) },
+        openSettings = { push(Settings) },
+        openTour = { push(Onboarding) },
         finishTour = { backStack.remove(Onboarding) },
         tourRestore = {
             backStack.remove(Onboarding)
-            backStack.add(CloudAccount)
+            push(CloudAccount)
         },
-        openNotifications = { backStack.add(Notifications) },
-        openLibrary = { section -> backStack.add(section.toPinnedListKey()) },
-        openPinnedList = { kind -> backStack.add(PinnedList(kind.key)) },
+        openNotifications = { push(Notifications) },
+        openLibrary = { section -> push(section.toPinnedListKey()) },
+        openPinnedList = { kind -> push(PinnedList(kind.key)) },
         openRatedCategory = { category ->
-            backStack.add(PinnedList(PinnedListKind.RATED.key, category.key))
+            push(PinnedList(PinnedListKind.RATED.key, category.key))
         },
-        openWatchLog = { backStack.add(WatchLog) },
+        openWatchLog = { push(WatchLog) },
         openGrid = { section, kind, openSearch ->
-            backStack.add(BrowseGrid(section = section, kind = kind, openSearch = openSearch))
+            push(BrowseGrid(section = section, kind = kind, openSearch = openSearch))
         },
-        onBack = { backStack.removeLastOrNull() },
+        // Guarded: NavDisplay requires a non-empty back stack, and two back events in one frame
+        // (the arrow plus a predictive-back completion) would remove the root entry too.
+        onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
         canGoBack = { backStack.size > 1 },
         openLibraryTab = onOpenLibraryTab,
     )

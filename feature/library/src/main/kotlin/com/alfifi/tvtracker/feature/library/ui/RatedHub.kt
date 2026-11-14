@@ -45,6 +45,8 @@ internal fun RatedHub(
     episodes: Int,
     onCategoryClick: (RatedCategory) -> Unit,
     modifier: Modifier = Modifier,
+    /** The episode stream has not answered yet — its count is unknown, not zero. */
+    episodesPending: Boolean = false,
 ) {
     val total = films + series + episodes
     Column(
@@ -77,7 +79,7 @@ internal fun RatedHub(
         RatedCategoryRow(
             category = RatedCategory.EPISODES,
             icon = Icons.Filled.PlayCircle,
-            countLabel = ratedCategoryCount(RatedCategory.EPISODES, episodes),
+            countLabel = if (episodesPending) "…" else ratedCategoryCount(RatedCategory.EPISODES, episodes),
             onClick = { onCategoryClick(RatedCategory.EPISODES) },
         )
     }

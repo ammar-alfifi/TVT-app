@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
@@ -69,6 +70,9 @@ fun TvBadgeCard(
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
+                // Arabic criterion text needs a fourth line far more often than it fits three; the
+                // default Clip cut the glyphs mid-word with no sign that something was missing.
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = badge.description,
@@ -76,6 +80,7 @@ fun TvBadgeCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = when {

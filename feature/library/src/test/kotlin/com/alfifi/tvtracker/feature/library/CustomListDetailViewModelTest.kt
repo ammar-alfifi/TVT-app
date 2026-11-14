@@ -259,13 +259,13 @@ class CustomListDetailViewModelTest {
     }
 
     @Test
-    fun `select all picks every visible item`() = runTest(testDispatcher) {
+    fun `select all stores the keys the screen shows`() = runTest(testDispatcher) {
         repository.listItems.value = mapOf(
             LIST_ID to listOf(libraryItem(1, position = 0), libraryItem(2, position = 1)),
         )
         val viewModel = viewModel()
 
-        viewModel.onSelectAll()
+        viewModel.onSelectAll(setOf("movie:1", "movie:2"))
 
         assertThat(viewModel.uiState.value.selectedKeys)
             .containsExactly("movie:1", "movie:2")
@@ -281,7 +281,7 @@ class CustomListDetailViewModelTest {
             ),
         )
         val viewModel = viewModel()
-        viewModel.onSelectAll()
+        viewModel.onSelectAll(setOf("movie:1", "movie:2", "movie:3"))
         viewModel.onToggleSelection(libraryItem(3, position = 2))
 
         viewModel.onDeleteSelected()

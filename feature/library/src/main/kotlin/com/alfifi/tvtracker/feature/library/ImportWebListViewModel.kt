@@ -23,6 +23,8 @@ data class ImportWebListUiState(
     val busy: Boolean = false,
     /** The payload could not be read as a web backup. */
     val invalid: Boolean = false,
+    /** The payload was valid but the write failed — a different remedy than «not a backup». */
+    val failed: Boolean = false,
     val source: WebImportSource = WebImportSource.BACKUP_FILE,
 ) {
     val hasPreview: Boolean get() = preview != null
@@ -69,7 +71,11 @@ class ImportWebListViewModel @Inject constructor(
         _uiState.update { it.copy(busy = true) }
         viewModelScope.launch {
             val report = runCatching { importer.import(text, source, mode) }.getOrNull()
-            _uiState.update { it.copy(busy = false, report = report, invalid = report == null) }
+            // A failed write is not an unreadable file: the preview was already built, so blaming
+            // the backup sent the user to re-download something that was fine.
+            _uiState.update {
+                it.copy(busy = false, report = report, failed = report == null)
+            }
         }
     }
 

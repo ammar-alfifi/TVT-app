@@ -37,7 +37,9 @@ fun TvRemoteImage(
         return
     }
     val context = LocalContext.current
-    var settled by remember { mutableStateOf(false) }
+    // Keyed on the url: a recycled LazyList slot already says "settled" for the previous poster, so
+    // the new image drew nothing instead of its shimmer until Coil answered.
+    var settled by remember(url) { mutableStateOf(false) }
     Box(modifier = modifier) {
         if (!settled && showLoading) {
             ShimmerBox(modifier = Modifier.fillMaxSize())

@@ -76,7 +76,7 @@ internal fun AddCharactersSection(
                 delay(MESSAGE_VISIBLE_MS)
                 dismiss.value()
             }
-            MessageBanner(text = text)
+            MessageBanner(text = text, failed = message == CharacterMessage.Failed)
         }
         when (state.step) {
             CharacterPickerStep.WORKS -> WorkPickerStep(

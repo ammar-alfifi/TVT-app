@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -196,9 +197,21 @@ internal fun ErrorRow(onRetry: () -> Unit) {
 }
 
 @Composable
-internal fun MessageBanner(text: String) {
+internal fun MessageBanner(text: String, failed: Boolean = false) {
+    // The same banner reports both outcomes, so the icon and the container follow the message:
+    // a failed add used to print a green tick next to an error sentence.
+    val container = if (failed) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer
+    }
+    val content = if (failed) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    }
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = container,
         shape = MaterialTheme.shapes.small,
         modifier = Modifier
             .fillMaxWidth()
@@ -210,15 +223,15 @@ internal fun MessageBanner(text: String) {
             horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
         ) {
             Icon(
-                imageVector = Icons.Filled.Check,
+                imageVector = if (failed) Icons.Filled.Warning else Icons.Filled.Check,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                tint = content,
             )
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = content,
             )
         }
     }

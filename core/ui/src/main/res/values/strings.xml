@@ -6,6 +6,7 @@
 
     <!-- Accessibility -->
     <string name="content_description_loading">جارٍ التحميل</string>
+    <string name="rating_clear">إزالة التقييم</string>
     <string name="content_description_error_animation">خطأ</string>
     <string name="state_error_title">تعذّر التحميل</string>
     <string name="state_error_fallback">تأكد من اتصالك ثم أعد المحاولة</string>

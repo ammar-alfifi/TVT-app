@@ -90,14 +90,8 @@ fun SharedListRoute(
         },
     ) { padding ->
         when {
-            shared != null -> SharedListGrid(
-                list = shared,
-                state = state,
-                onSave = viewModel::onConfirm,
-                onBack = onBack,
-                modifier = Modifier.padding(padding),
-            )
-
+            // Checked before the grid: a payload that decodes locally but fails to inspect left the
+            // grid drawn with a permanently disabled «حفظ» and no message at all.
             state.invalid -> Column(
                 modifier = Modifier
                     .padding(padding)
@@ -112,6 +106,14 @@ fun SharedListRoute(
                     modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
                 ) { Text(text = stringResource(R.string.library_import_close)) }
             }
+
+            shared != null -> SharedListGrid(
+                list = shared,
+                state = state,
+                onSave = viewModel::onConfirm,
+                onBack = onBack,
+                modifier = Modifier.padding(padding),
+            )
 
             else -> LibraryLoadingState(
                 label = stringResource(R.string.library_import_busy_check),

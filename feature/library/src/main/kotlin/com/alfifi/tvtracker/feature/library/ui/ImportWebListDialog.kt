@@ -174,6 +174,9 @@ internal fun ImportWebListDialog(
                 if (state.invalid) {
                     ImportMessage(text = stringResource(R.string.library_import_invalid))
                 }
+                if (state.failed) {
+                    ImportMessage(text = stringResource(R.string.library_import_failed))
+                }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = LibrarySpacing.Item))

@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -58,7 +59,9 @@ fun RatingStars(
     enabled: Boolean = true,
     showClear: Boolean = true,
     contentDescription: String? = null,
-    clearContentDescription: String? = null,
+    // An icon-only button with no name is announced as just «زر»: the default is the label, so a
+    // caller that has nothing more specific to say still reads correctly.
+    clearContentDescription: String? = stringResource(R.string.rating_clear),
 ) {
     val scale = RatingScale.WEB_SCALE
     val current by rememberUpdatedState(RatingScale.normalizeTo(rating, scale))

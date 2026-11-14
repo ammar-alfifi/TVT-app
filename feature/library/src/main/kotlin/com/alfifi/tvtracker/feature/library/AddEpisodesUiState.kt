@@ -51,6 +51,8 @@ data class AddEpisodesUiState(
     val error: Boolean = false,
     val selected: Set<Int> = emptySet(),
     val message: String? = null,
+    /** The message is a failure: the banner draws it in the error container, not with a tick. */
+    val messageFailed: Boolean = false,
 ) {
     /** Episodes that are not in the list yet — the only ones worth selecting. */
     val selectable: List<EpisodeOption> get() = episodes.filterNot { it.added }

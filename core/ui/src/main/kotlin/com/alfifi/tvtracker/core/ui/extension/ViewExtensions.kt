@@ -39,29 +39,29 @@ fun Modifier.frostedGlass(
 }
 
 fun Modifier.clickableOnce(
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) = composed {
     val clickState = remember { mutableStateOf(false) }
 
-    Modifier.clickable(
+    this.clickable(
         onClick = {
             if (clickState.value.not()) {
                 clickState.value = true
                 onClick()
             }
-        }
+        },
     )
 }
 
 fun Modifier.fade(visible: Boolean) = composed {
-    Modifier.placeholder(
+    this.placeholder(
         highlight = PlaceholderHighlight.fade(),
         visible = visible,
     )
 }
 
 fun Modifier.shimmer(visible: Boolean) = composed {
-    Modifier.placeholder(
+    this.placeholder(
         highlight = PlaceholderHighlight.shimmer(),
         visible = visible,
     )

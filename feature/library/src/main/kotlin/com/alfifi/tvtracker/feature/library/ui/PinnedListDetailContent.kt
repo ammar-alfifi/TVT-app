@@ -112,20 +112,25 @@ internal fun PinnedListDetailContent(
         ) {
             when {
                 state.isRatedHub -> when {
-                    state.loading || state.episodesLoading -> LibraryLoadingState()
+                    // Only the title stream gates the hub. Its two counts are already in the state,
+                    // and the heavier episode query used to turn the whole card into a spinner.
+                    state.loading -> LibraryLoadingState()
                     state.loadError -> LibraryErrorState(onRetry = onRetry)
                     else -> RatedHub(
                         films = state.ratedFilmCount,
                         series = state.ratedSeriesCount,
                         episodes = state.ratedEpisodeCount,
                         onCategoryClick = onOpenRatedCategory,
+                        episodesPending = state.episodesLoading,
                     )
                 }
 
-                state.isRated && category == RatedCategory.EPISODES -> {
-                    if (state.episodesLoading) {
-                        LibraryLoadingState()
-                    } else {
+                state.isRated && category == RatedCategory.EPISODES -> when {
+                    // The episode stream's own failure, which used to be swallowed: the category
+                    // then claimed «لم تقيّم حلقات» over data that exists.
+                    state.loadError -> LibraryErrorState(onRetry = onRetry)
+                    state.episodesLoading -> LibraryLoadingState()
+                    else -> {
                         RatedCategoryControls(
                             countLabel = ratedCategoryCount(
                                 RatedCategory.EPISODES,

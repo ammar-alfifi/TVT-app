@@ -243,6 +243,7 @@
     <string name="library_import_warnings_show">عرض الملاحظات</string>
     <string name="library_import_warnings_hide">إخفاء الملاحظات</string>
     <string name="library_import_invalid">هذه ليست نسخة احتياطية صالحة.</string>
+    <string name="library_import_failed">تعذّر حفظ الاستيراد. أعد المحاولة.</string>
     <string name="library_shared_list_invalid">هذا الرابط لا يحتوي قائمة صالحة.</string>
     <string name="library_import_read_error">تعذّرت قراءة الملف.</string>
     <string name="library_import_file_too_large">الملف أكبر من الحد المسموح (32 م.ب)؛ لم يُقرأ كاملاً.</string>

@@ -161,11 +161,15 @@ class AddEpisodesViewModel @Inject constructor(
                             if (option.number == number) option.copy(added = true) else option
                         },
                         message = context.getString(R.string.library_episodes_season_added, season.title),
+                        messageFailed = false,
                     )
                 }
             } else {
                 _uiState.update {
-                    it.copy(message = context.getString(R.string.library_episodes_add_failed))
+                    it.copy(
+                        message = context.getString(R.string.library_episodes_add_failed),
+                        messageFailed = true,
+                    )
                 }
             }
         }
@@ -218,11 +222,15 @@ class AddEpisodesViewModel @Inject constructor(
                             chosen.size,
                             chosen.size,
                         ),
+                        messageFailed = false,
                     )
                 }
             } else {
                 _uiState.update {
-                    it.copy(message = context.getString(R.string.library_episodes_add_failed))
+                    it.copy(
+                        message = context.getString(R.string.library_episodes_add_failed),
+                        messageFailed = true,
+                    )
                 }
             }
         }

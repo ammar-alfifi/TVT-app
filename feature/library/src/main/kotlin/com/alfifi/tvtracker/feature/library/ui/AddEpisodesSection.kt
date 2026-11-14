@@ -71,7 +71,7 @@ internal fun AddEpisodesSection(
                 delay(MESSAGE_VISIBLE_MS)
                 dismiss.value()
             }
-            MessageBanner(text = message)
+            MessageBanner(text = message, failed = state.messageFailed)
         }
         when (state.step) {
             EpisodePickerStep.SHOWS -> ShowPickerStep(

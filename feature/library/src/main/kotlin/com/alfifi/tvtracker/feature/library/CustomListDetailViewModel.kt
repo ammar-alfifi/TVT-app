@@ -389,13 +389,10 @@ class CustomListDetailViewModel @Inject constructor(
         }
     }
 
-    /** Picks every item the screen currently shows. */
-    fun onSelectAll() {
+    /** Picks every item the screen currently shows — the search hits, not the whole list. */
+    fun onSelectAll(keys: Set<String>) {
         _uiState.update { state ->
-            state.copy(
-                selectedKeys = state.visibleItems.map { item -> item.key }.toSet(),
-                selectionMode = true,
-            )
+            state.copy(selectedKeys = keys, selectionMode = true)
         }
     }
 

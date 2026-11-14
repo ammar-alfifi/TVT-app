@@ -108,9 +108,11 @@ class PinnedListDetailViewModel @Inject constructor(
     private suspend fun collectRatedEpisodes() {
         library.observeRatedEpisodes().catch { error ->
             if (error is CancellationException) throw error
-            _uiState.update { it.copy(episodesLoading = false) }
+            // Same failure contract as the title stream: the hub and the EPISODES category must
+            // offer a retry instead of drawing zero.
+            _uiState.update { it.copy(episodesLoading = false, loadError = true) }
         }.collect { episodes ->
-            _uiState.update { it.copy(episodes = episodes, episodesLoading = false) }
+            _uiState.update { it.copy(episodes = episodes, episodesLoading = false, loadError = false) }
         }
     }
 

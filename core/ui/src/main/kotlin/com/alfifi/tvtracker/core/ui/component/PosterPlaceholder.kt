@@ -13,13 +13,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
-import kotlin.math.absoluteValue
 
 /**
  * Designed poster fallback: a deterministic gradient derived from the title plus its first letter
@@ -57,8 +57,15 @@ fun PosterPlaceholder(title: String, modifier: Modifier = Modifier) {
 /** Stable hue per title so the same title always gets the same placeholder identity. */
 @Composable
 private fun rememberPlaceholderColor(title: String): Color {
-    val hue = (title.hashCode().absoluteValue % 360).toFloat()
-    return Color.hsl(hue = hue, saturation = 0.35f, lightness = 0.35f)
+    // `mod`, not `absoluteValue %`: Int.MIN_VALUE.absoluteValue is still negative, and Color.hsl
+    // rejects a hue outside 0..360 — one such title would throw during composition and take the
+    // whole grid down.
+    val hue = title.hashCode().mod(360).toFloat()
+    // The gradient ends on the theme's surfaceVariant, so a fixed mid-tone sits at a different
+    // contrast on each theme: dark enough in dark mode, washed out in light. Lightness follows the
+    // theme's own surface instead.
+    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    return Color.hsl(hue = hue, saturation = 0.35f, lightness = if (light) 0.82f else 0.32f)
 }
 
 /** Poster → dimmed backdrop → designed placeholder (the unified fallback chain). */

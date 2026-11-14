@@ -114,7 +114,7 @@ internal fun CustomListDetailContent(
     onTypeFilterChange: (ListTypeFilter) -> Unit,
     onStartSelection: () -> Unit,
     onToggleSelection: (ListItem) -> Unit,
-    onSelectAll: () -> Unit,
+    onSelectAll: (Set<String>) -> Unit,
     onClearSelection: () -> Unit,
     onDelete: () -> Unit,
     onToggleReorderMode: () -> Unit,
@@ -157,6 +157,12 @@ internal fun CustomListDetailContent(
     )
     val header = listHeaderData(state)
 
+    // «تحديد الكل» used to pick every row of the list while the screen drew only the search hits,
+    // so a tap on it under an active search armed a deletion of works the user could not see.
+    val shownKeys = remember(state.items, state.sortMode, state.typeFilter, query) {
+        state.visibleItems.filterByQuery(query).map { item -> item.key }.toSet()
+    }
+
     // A mode is a place the user walked into: back leaves it before it leaves the screen.
     BackHandler(enabled = state.selectionMode || modes.reorderMode) {
         if (state.selectionMode) onClearSelection() else onToggleReorderMode()
@@ -187,7 +193,7 @@ internal fun CustomListDetailContent(
                 if (state.selectionMode) {
                     SelectionActionBar(
                         selectedCount = state.selectedCount,
-                        onSelectAll = onSelectAll,
+                        onSelectAll = { onSelectAll(shownKeys) },
                         onDelete = onDelete,
                         onClearSelection = onClearSelection,
                     )
