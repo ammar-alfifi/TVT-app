@@ -1,7 +1,9 @@
 package com.alfifi.tvtracker.core.sync
 
 import android.content.Context
+import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.alfifi.tvtracker.core.database.TvDatabase
@@ -64,8 +66,17 @@ class CloudBackupScheduler @Inject constructor(
     fun enqueue() {
         WorkManager.getInstance(context).enqueueUniqueWork(
             WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<CloudBackupWorker>().build(),
+            // APPEND_OR_REPLACE, not REPLACE: replacing a *running* upload cancels it between the
+            // document upload and the index write, leaving the document unreferenced and the
+            // user's latest edits lost with no error. A new request simply runs after it.
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<CloudBackupWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build(),
+                )
+                .build(),
         )
     }
 

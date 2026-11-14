@@ -54,15 +54,21 @@ class NotificationActionReceiver : BroadcastReceiver() {
     }
 
     private suspend fun markWatched(id: Long) {
-        val item = repository.get(id) ?: run {
-            poster.cancel(id)
+        val item = repository.get(id)
+        // One pair narrows both nullable fields, so the guard stays one readable condition and the
+        // write below needs no `!!`.
+        val target = item?.episode?.let { episode -> item.mediaId?.let { showId -> episode to showId } }
+        if (item == null || !item.canMarkWatched || target == null) {
+            // Nothing to write. The row used to be marked read anyway, so the notification
+            // vanished and the next scan posted the same episode again.
+            if (item == null) poster.cancel(id)
+            Timber.w("Notification action: nothing to mark watched for %d", id)
             return
         }
-        val episode = item.episode
-        val mediaId = item.mediaId
-        if (item.canMarkWatched && episode != null && mediaId != null) {
+        val (episode, showId) = target
+        val written = runCatching {
             details.setEpisodeWatched(
-                showId = mediaId,
+                showId = showId,
                 mediaType = TV,
                 seasonNumber = episode.season,
                 episodeNumber = episode.number,
@@ -71,6 +77,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 watched = true,
                 seasonTotal = episode.seasonTotal,
             )
+        }.isSuccess
+        // Only a real write dismisses the notification, so a failed one stays and can be retried.
+        if (!written) {
+            Timber.w("Notification action: the write failed for %d", id)
+            return
         }
         repository.markRead(id)
         poster.cancel(id)

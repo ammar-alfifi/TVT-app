@@ -2,15 +2,18 @@ package com.alfifi.tvtracker.core.sync
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,6 +32,13 @@ class SessionStore @Inject constructor(
 ) : SessionStorage {
 
     override val session: Flow<CloudSession?> = context.cloudSessionStore.data
+        .catch { error ->
+            // DataStore documents IOException as the normal outcome of a corrupt file. Without
+            // this, one unreadable preferences file throws out of every method that promises a
+            // CloudResult — including the scheduler's collectors, which then stop for the life of
+            // the process (auto-backup silently off).
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
         .map { preferences ->
             val username = preferences[USERNAME] ?: return@map null
             val hash = preferences[PASSWORD_HASH] ?: return@map null
@@ -43,6 +53,9 @@ class SessionStore @Inject constructor(
         .distinctUntilChanged()
 
     override val lastBackupAt: Flow<Long?> = context.cloudSessionStore.data
+        .catch { error ->
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
         .map { preferences -> preferences[LAST_BACKUP_AT] }
         .distinctUntilChanged()
 
@@ -84,6 +97,9 @@ class SessionStore @Inject constructor(
     }
 
     override suspend fun pendingPayload(): String? = context.cloudSessionStore.data
+        .catch { error ->
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
         .map { preferences -> preferences[PENDING_RAW] }
         .first()
 

@@ -27,15 +27,20 @@ object WebIndexCodec {
         isLenient = true
     }
 
-    /** `username → ids` (newest first). Unreadable entries are skipped, never thrown. */
-    fun decode(raw: String?): Map<String, List<Long>> = raw
+    /**
+     * `username → ids` (newest first), or `null` when the text is not the JSON object [encode]
+     * writes — an empty document and an unreadable one are different answers.
+     */
+    fun decodeOrNull(raw: String?): Map<String, List<Long>>? = raw
         ?.takeIf { it.isNotBlank() }
         ?.let { text -> runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() }
         ?.mapNotNull { (username, element) ->
             idsOf(element)?.let { ids -> username to ids }
         }
         ?.toMap()
-        .orEmpty()
+
+    /** `username → ids` (newest first). Unreadable entries are skipped, never thrown. */
+    fun decode(raw: String?): Map<String, List<Long>> = decodeOrNull(raw).orEmpty()
 
     fun encode(index: Map<String, List<Long>>): String = buildJsonObject {
         index.forEach { (username, ids) ->

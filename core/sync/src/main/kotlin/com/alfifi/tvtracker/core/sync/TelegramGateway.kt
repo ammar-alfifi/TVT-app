@@ -8,6 +8,7 @@ import com.alfifi.tvtracker.core.network.model.TelegramChat
 import com.alfifi.tvtracker.core.network.model.TelegramFile
 import com.alfifi.tvtracker.core.network.model.TelegramMessage
 import com.alfifi.tvtracker.core.network.model.TelegramResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -36,10 +37,16 @@ class TelegramGateway @Inject constructor(
         isLenient = true
     }
 
-    @Suppress("ReturnCount") // each retry class is a distinct, named decision.
-    suspend fun <T> call(block: suspend () -> TelegramResponse<T>): CloudResult<T> {
+    // The whole point of this adapter is that no exception crosses it: the catch-all at the end
+    // converts a converter/serialization failure into a typed answer.
+    @Suppress("ReturnCount", "TooGenericExceptionCaught")
+    suspend fun <T> call(
+        attempts: Int = TelegramErrors.MAX_ATTEMPTS,
+        retryNetwork: Boolean = true,
+        block: suspend () -> TelegramResponse<T>,
+    ): CloudResult<T> {
         var lastFailure: CloudResult.Failure = CloudResult.Failure(CloudFailure.NETWORK)
-        repeat(TelegramErrors.MAX_ATTEMPTS) { attempt ->
+        repeat(attempts) { attempt ->
             try {
                 val response = block()
                 val value = response.result
@@ -65,7 +72,19 @@ class TelegramGateway @Inject constructor(
                 delay(TelegramErrors.waitMillis(failure, attempt))
             } catch (error: IOException) {
                 lastFailure = CloudResult.Failure(CloudFailure.NETWORK, error.message)
+                // A multipart POST is not idempotent: a read timeout may have arrived after Telegram
+                // accepted the file, so retrying here left a second, unreferenced document behind.
+                // A definite HTTP answer (429, 5xx) is still retried above.
+                if (!retryNetwork) return lastFailure
                 delay(TelegramErrors.waitMillis(lastFailure, attempt))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // A 200 whose body is not the expected JSON (a proxy that died after the headers,
+                // a truncated document) throws from the converter, which is neither HttpException
+                // nor IOException. Without this it escaped `call` — documented as never throwing —
+                // and took down the viewModelScope that had launched the upload.
+                return CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD, error.message)
             }
         }
         return lastFailure
@@ -74,7 +93,11 @@ class TelegramGateway @Inject constructor(
     suspend fun upload(fileName: String, bytes: ByteArray, caption: String): CloudResult<TelegramMessage> {
         val body = bytes.toRequestBody(JSON_MEDIA_TYPE)
         val part = MultipartBody.Part.createFormData("document", fileName, body)
-        return call { api.sendDocument(part, caption.toRequestBody(TEXT_MEDIA_TYPE)) }
+        // Retries a definite rejection (429/5xx) but never an ambiguous one: the document may
+        // already exist, and the worker retries the whole upload on a network failure.
+        return call(retryNetwork = false) {
+            api.sendDocument(part, caption.toRequestBody(TEXT_MEDIA_TYPE))
+        }
     }
 
     suspend fun forward(messageId: Long): CloudResult<TelegramMessage> =

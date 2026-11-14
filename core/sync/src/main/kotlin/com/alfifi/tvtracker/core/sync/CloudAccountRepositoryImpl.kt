@@ -68,10 +68,11 @@ class CloudAccountRepositoryImpl @Inject constructor(
         )
         val message = (upload as? CloudResult.Success)?.value ?: return upload.asFailure()
 
-        val snapshot = (index.read() as? CloudResult.Success)?.value
+        val read = index.read()
+        val snapshot = (read as? CloudResult.Success)?.value
         if (snapshot == null) {
             gateway.delete(message.messageId)
-            return CloudResult.Failure(CloudFailure.SERVER)
+            return read.asFailure()
         }
         val (rotated, dropped) = WebIndexCodec.rotate(snapshot.entries, normalized, message.messageId)
         when (val written = index.write(rotated, snapshot.messageId)) {
@@ -105,8 +106,9 @@ class CloudAccountRepositoryImpl @Inject constructor(
         }
         val normalized = username.trim()
         val hash = WebPasswordHasher.hash(password)
-        val snapshot = (index.read() as? CloudResult.Success)?.value
-            ?: return CloudResult.Failure(CloudFailure.NETWORK)
+        val indexRead = index.read()
+        val snapshot = (indexRead as? CloudResult.Success)?.value
+            ?: return indexRead.asFailure()
 
         val known = WebIndexCodec.current(snapshot.entries, normalized)
         var code = syncCode ?: known
@@ -145,17 +147,18 @@ class CloudAccountRepositoryImpl @Inject constructor(
     }
 
     override suspend fun recoverSyncCode(username: String): CloudResult<Long> {
-        val snapshot = (index.read() as? CloudResult.Success)?.value
-            ?: return CloudResult.Failure(CloudFailure.NETWORK)
+        val indexRead = index.read()
+        val snapshot = (indexRead as? CloudResult.Success)?.value
+            ?: return indexRead.asFailure()
         val code = WebIndexCodec.current(snapshot.entries, username.trim())
             ?: return CloudResult.Failure(CloudFailure.NOT_FOUND)
         return CloudResult.Success(code)
     }
 
     override suspend fun isUsernameTaken(username: String): CloudResult<Boolean> {
-        val snapshot = (index.read() as? CloudResult.Success)?.value ?: return CloudResult.Failure(
-            CloudFailure.NETWORK,
-        )
+        val indexRead = index.read()
+        val snapshot = (indexRead as? CloudResult.Success)?.value
+            ?: return indexRead.asFailure()
         return CloudResult.Success(WebIndexCodec.current(snapshot.entries, username) != null)
     }
 

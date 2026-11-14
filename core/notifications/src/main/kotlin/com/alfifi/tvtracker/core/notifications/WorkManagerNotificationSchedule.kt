@@ -18,7 +18,6 @@ import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -97,9 +96,11 @@ class WorkManagerNotificationSchedule @Inject constructor(
             request,
         )
 
+        // Wait on this request's own id: the unique-name flow can still hold the previous run, and
+        // any finished row satisfied the predicate — so «تحقق الآن» reported the last scan's counts
+        // (or Failed) without waiting for the scan it had just started.
         val finished = withTimeoutOrNull(CHECK_NOW_TIMEOUT_MILLIS) {
-            manager.getWorkInfosForUniqueWorkFlow(NotificationWorker.CHECK_NOW_WORK)
-                .map { infos -> infos.firstOrNull() }
+            manager.getWorkInfoByIdFlow(request.id)
                 .first { info -> info != null && info.state.isFinished }
         }
         return if (finished?.state != WorkInfo.State.SUCCEEDED) {

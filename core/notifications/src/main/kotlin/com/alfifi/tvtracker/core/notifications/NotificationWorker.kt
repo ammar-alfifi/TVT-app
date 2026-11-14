@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.domain.notification.NotificationDeliveryPolicy
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import timber.log.Timber
 import java.time.Instant
@@ -61,6 +62,10 @@ class NotificationWorker @AssistedInject constructor(
             ),
         )
     }.getOrElse { error ->
+        // WorkManager stops this work by cancelling it (the master toggle went off, or «تحقق الآن»
+        // replaced the run). Turning that into Result.retry() resurrected a scan the user had just
+        // disabled and hid the real reason from every cleanup path.
+        if (error is CancellationException) throw error
         Timber.w(error, "Notification run failed")
         Result.retry()
     }

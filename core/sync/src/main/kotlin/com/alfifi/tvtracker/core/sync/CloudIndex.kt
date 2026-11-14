@@ -29,12 +29,16 @@ class CloudIndex @Inject constructor(private val gateway: TelegramGateway) {
         val pinned = chatValue.pinnedMessage
         val fileId = pinned?.document?.fileId ?: return CloudResult.Success(CloudIndexSnapshot(null, emptyMap()))
         val file = gateway.file(fileId)
+        // A pinned index that cannot be read is *not* an empty index. Returning an empty map here
+        // let the next rotation rewrite the document with this one account and delete the pinned
+        // message that still named every other one — silently losing their sync codes.
         val path = (file as? CloudResult.Success)?.value?.filePath
-            ?: return CloudResult.Success(CloudIndexSnapshot(pinned.messageId, emptyMap()))
-        val text = (gateway.download(path) as? CloudResult.Success)?.value.orEmpty()
-        return CloudResult.Success(
-            CloudIndexSnapshot(pinned.messageId, WebIndexCodec.decode(text)),
-        )
+            ?: return file.asFailure()
+        val download = gateway.download(path)
+        val text = (download as? CloudResult.Success)?.value ?: return download.asFailure()
+        val entries = WebIndexCodec.decodeOrNull(text)
+            ?: return CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD, "index is not a JSON object")
+        return CloudResult.Success(CloudIndexSnapshot(pinned.messageId, entries))
     }
 
     suspend fun write(entries: Map<String, List<Long>>, previousMessageId: Long?): CloudResult<Long> {

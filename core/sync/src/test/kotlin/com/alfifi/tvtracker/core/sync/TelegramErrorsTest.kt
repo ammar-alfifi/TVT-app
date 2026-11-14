@@ -31,9 +31,11 @@ class TelegramErrorsTest {
     }
 
     @Test
-    fun `auth answers are server failures`() {
-        assertThat(TelegramErrors.failureOf(401, "Unauthorized", null).reason).isEqualTo(CloudFailure.SERVER)
-        assertThat(TelegramErrors.failureOf(403, "Forbidden", null).reason).isEqualTo(CloudFailure.SERVER)
+    fun `auth answers are permanent, not retryable`() {
+        assertThat(TelegramErrors.failureOf(401, "Unauthorized", null).reason)
+            .isEqualTo(CloudFailure.INVALID_CREDENTIALS)
+        assertThat(TelegramErrors.failureOf(403, "Forbidden", null).reason)
+            .isEqualTo(CloudFailure.INVALID_CREDENTIALS)
     }
 
     @Test

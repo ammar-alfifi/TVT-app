@@ -31,7 +31,9 @@ internal object TelegramErrors {
 
     fun failureOf(code: Int?, description: String?, retryAfter: Int?): CloudResult.Failure = when {
         code == 429 -> CloudResult.Failure(CloudFailure.RATE_LIMITED, description, retryAfter ?: 1)
-        code == 401 || code == 403 -> CloudResult.Failure(CloudFailure.SERVER, description)
+        // A revoked token or a bot removed from the channel is permanent: retrying it forever only
+        // burns quota, and the UI needs a reason it can act on («أعد ربط الحساب»).
+        code == 401 || code == 403 -> CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS, description)
         code != null && code >= 500 -> CloudResult.Failure(CloudFailure.SERVER, description)
         else -> CloudResult.Failure(CloudFailure.NOT_FOUND, description)
     }

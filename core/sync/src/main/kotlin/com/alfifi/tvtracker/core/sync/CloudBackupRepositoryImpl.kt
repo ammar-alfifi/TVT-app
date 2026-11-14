@@ -94,8 +94,11 @@ class CloudBackupRepositoryImpl @Inject constructor(
         return mutex.withLock {
             restoring = true
             try {
-                val payload = (documents.fetch(session.syncCode) as? CloudResult.Success)?.value
-                    ?: return@withLock CloudResult.Failure(CloudFailure.NOT_FOUND)
+                // A failed fetch is not a missing backup: NETWORK/429 must offer a retry, and only
+                // NOT_FOUND may tell the user their account has no document.
+                val fetched = documents.fetch(session.syncCode)
+                val payload = (fetched as? CloudResult.Success)?.value
+                    ?: return@withLock fetched.asFailure()
                 val report = importRepository.import(
                     payload = payload,
                     source = WebImportSource.BACKUP_FILE,
@@ -202,10 +205,11 @@ class CloudBackupRepositoryImpl @Inject constructor(
         )
         val message = (upload as? CloudResult.Success)?.value ?: return upload.asFailure()
 
-        val snapshot = (index.read() as? CloudResult.Success)?.value
+        val indexRead = index.read()
+        val snapshot = (indexRead as? CloudResult.Success)?.value
         if (snapshot == null) {
             gateway.delete(message.messageId)
-            return CloudResult.Failure(CloudFailure.SERVER)
+            return indexRead.asFailure()
         }
         val (rotated, dropped) = WebIndexCodec.rotate(snapshot.entries, session.username, message.messageId)
         return when (val written = index.write(rotated, snapshot.messageId)) {
