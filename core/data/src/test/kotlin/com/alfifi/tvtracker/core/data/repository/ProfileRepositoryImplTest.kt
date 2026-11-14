@@ -404,10 +404,8 @@ private class ProfileUserMediaDao : UserMediaDao {
     override fun observeWatchedMovieCount(): Flow<Int> = moviesWatched
     override fun observeWatchedSeriesCount(): Flow<Int> = seriesWatched
 
-    // The chips count the library, so the fake mirrors its own totals.
-    override fun observeMovieTotal(): Flow<Int> = moviesWatched
-
-    override fun observeSeriesTotal(): Flow<Int> = seriesWatched
+    // The chip counts watched shows; the fake mirrors its own totals.
+    override fun observeWatchedSeriesTotal(): Flow<Int> = seriesWatched
 
     override fun observeRatedCount(mediaType: String?): Flow<Int> = rated
     override fun observePerfectRatedCount(scale: Double): Flow<Int> = perfectRatings

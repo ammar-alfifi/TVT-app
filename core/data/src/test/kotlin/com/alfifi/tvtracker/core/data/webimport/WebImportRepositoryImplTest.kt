@@ -1287,9 +1287,7 @@ private class ImportUserMediaDao : UserMediaDao {
     override fun observeWatchedMovieCount(): Flow<Int> = importUnused()
     override fun observeWatchedSeriesCount(): Flow<Int> = importUnused()
 
-    override fun observeMovieTotal(): Flow<Int> = flowOf(0)
-
-    override fun observeSeriesTotal(): Flow<Int> = flowOf(0)
+    override fun observeWatchedSeriesTotal(): Flow<Int> = flowOf(0)
 
     override fun observePerfectRatedCount(scale: Double): Flow<Int> = importUnused()
     override fun observeLowRatingCount(): Flow<Int> = importUnused()

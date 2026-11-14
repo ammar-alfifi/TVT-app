@@ -801,9 +801,7 @@ private class StubUserMediaDao : UserMediaDao {
     override fun observeWatchedSeriesCount(): Flow<Int> =
         rows.map { all -> all.count { it.isWatched && it.mediaType == "tv" } }
 
-    override fun observeMovieTotal(): Flow<Int> = flowOf(0)
-
-    override fun observeSeriesTotal(): Flow<Int> = flowOf(0)
+    override fun observeWatchedSeriesTotal(): Flow<Int> = flowOf(0)
 
     override fun observePerfectRatedCount(scale: Double): Flow<Int> =
         rows.map { all -> all.count { (it.userRating ?: 0.0) >= scale } }

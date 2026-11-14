@@ -32,8 +32,11 @@ fun WatchDateDialog(
     confirmLabel: String,
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit,
+    initialMillis: Long? = null,
 ) {
-    val initial = remember { System.currentTimeMillis() }
+    // Editing an old entry must open on its own date: defaulting to today silently moved a
+    // 2025 viewing to today the moment the user confirmed without scrolling back.
+    val initial = remember(initialMillis) { initialMillis ?: System.currentTimeMillis() }
     val state = rememberDatePickerState(initialSelectedDateMillis = initial.toUtcDateMillis())
     DatePickerDialog(
         onDismissRequest = onDismiss,

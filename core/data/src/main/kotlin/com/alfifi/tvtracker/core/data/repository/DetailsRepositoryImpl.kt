@@ -176,6 +176,7 @@ class DetailsRepositoryImpl @Inject constructor(
                     episodeNumber = it.episode,
                     isWatched = it.isWatched,
                     userRating = it.userRating,
+                    watchedAt = it.watchedAt,
                     isLiked = it.isLiked,
                     review = it.review,
                 )
@@ -222,6 +223,12 @@ class DetailsRepositoryImpl @Inject constructor(
         transactionRunner.run {
             val existing = episodeDao.allForShow(showId, mediaType)
                 .associateBy { it.season to it.episode }
+            // Only a real transition un-completes the series: re-dating an episode that was
+            // already watched used to clear the series' watched flag and its date, so editing a
+            // watch date silently removed the show from the watched counters.
+            val newlyWatched = episodes.any { mark ->
+                existing[mark.season to mark.number]?.isWatched != true
+            }
             val rows = episodes.map { mark ->
                 val current = existing[mark.season to mark.number]
                 val base = current ?: EpisodeEntity(
@@ -247,7 +254,7 @@ class DetailsRepositoryImpl @Inject constructor(
                 )
             }
             episodeDao.upsertAll(rows)
-            if (watched) reopenCompletedSeries(showId, mediaType)
+            if (watched && newlyWatched) reopenCompletedSeries(showId, mediaType)
         }
     }
 

@@ -177,6 +177,8 @@ data class EpisodeWatchState(
     val episodeNumber: Int,
     val isWatched: Boolean,
     val userRating: Double?,
+    /** When the episode was watched — the date editor opens on it instead of on today. */
+    val watchedAt: Long? = null,
     /** The same personal record a list item carries: like and short review. */
     val isLiked: Boolean = false,
     val review: String? = null,

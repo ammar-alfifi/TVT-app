@@ -626,6 +626,7 @@ private fun SeasonEpisodeList(
             EpisodeRow(
                 episode = episode,
                 watched = state?.isWatched == true,
+                watchedAt = state?.watchedAt,
                 rating = state?.userRating,
                 communityRating = ratings[episode.episodeNumber],
                 highlighted = episode.episodeNumber == focusEpisode,
@@ -647,6 +648,7 @@ private fun SeasonEpisodeList(
 private fun EpisodeRow(
     episode: EpisodeItem,
     watched: Boolean,
+    watchedAt: Long?,
     rating: Double?,
     communityRating: RatingValue?,
     highlighted: Boolean,
@@ -667,6 +669,7 @@ private fun EpisodeRow(
                 dateOpen = false
                 onWatchDate(date)
             },
+            initialMillis = watchedAt,
         )
     }
     val highlight by animateColorAsState(
@@ -688,6 +691,7 @@ private fun EpisodeRow(
         EpisodeHeader(
             episode = episode,
             watched = watched,
+            watchedAt = watchedAt,
             rating = rating,
             communityRating = communityRating,
             onToggleWatch = onToggleWatch,
@@ -715,6 +719,7 @@ private fun EpisodeRow(
 private fun EpisodeHeader(
     episode: EpisodeItem,
     watched: Boolean,
+    watchedAt: Long?,
     rating: Double?,
     communityRating: RatingValue?,
     onWatchDate: (Long) -> Unit,
@@ -735,6 +740,7 @@ private fun EpisodeHeader(
                 dateOpen = false
                 onWatchDate(date)
             },
+            initialMillis = watchedAt,
         )
     }
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

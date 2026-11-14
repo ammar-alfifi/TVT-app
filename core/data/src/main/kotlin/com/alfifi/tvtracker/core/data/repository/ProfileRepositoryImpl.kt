@@ -99,9 +99,8 @@ class ProfileRepositoryImpl @Inject constructor(
     ) { badgeStats, watchlist, episodes, badges, _ ->
         ProfileStats(
             watched = badgeStats.watchedTotal,
-            // The chips name the account's works, not the subset carrying the watched flag: a
-            // series with 60 watched episodes but no series-level flag was invisible, and a
-            // tracked-but-unstarted show was too. The summary line keeps the watched totals.
+            // The chips names watched works; [series] arrives below and [watched] is their sum,
+            // so the summary line can never disagree with the two chips beside it.
             movies = badgeStats.moviesWatched,
             rated = badgeStats.totalRatings,
             watchlist = watchlist,
@@ -111,11 +110,8 @@ class ProfileRepositoryImpl @Inject constructor(
             badges = badges,
         )
     }
-        .combine(userMediaDao.observeMovieTotal()) { stats, movies ->
-            stats.copy(movies = movies)
-        }
-        .combine(userMediaDao.observeSeriesTotal()) { stats, series ->
-            stats.copy(series = series)
+        .combine(userMediaDao.observeWatchedSeriesTotal()) { stats, series ->
+            stats.copy(series = series, watched = stats.movies + series)
         }
         .combine(episodeDao.observeRatedCount()) { stats, ratedEpisodes ->
             // Episode scores are a separate counter: the stats card names them beside the title
@@ -207,7 +203,11 @@ class ProfileRepositoryImpl @Inject constructor(
             coverLogos = cached.logos,
             currentStreak = currentStreak,
             longestStreak = longestStreak,
-            monthWatched = rows.count { it.isWatched && (it.watchedAt ?: 0) >= monthStart },
+            // Same rule as the all-time chips: a work counts once, and the total is the sum of
+            // the two kinds rather than a third, differently-filtered count.
+            monthWatched = watched.count {
+                it.mediaType == "movie" && (it.watchedAt ?: 0) >= monthStart
+            } + monthShows,
             monthRated = rated.count { (it.ratedAt ?: 0) >= monthStart },
             monthMovies = watched.count {
                 it.mediaType == "movie" && (it.watchedAt ?: 0) >= monthStart

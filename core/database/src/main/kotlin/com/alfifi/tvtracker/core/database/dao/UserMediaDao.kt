@@ -134,28 +134,23 @@ interface UserMediaDao {
     @Query("SELECT COUNT(*) FROM user_media WHERE isWatched = 1 AND mediaType = 'tv'")
     fun observeWatchedSeriesCount(): Flow<Int>
 
-    /** Every film in the account, watched or not — what the profile's film chip names. */
-    @Query("SELECT COUNT(*) FROM user_media WHERE mediaType = 'movie'")
-    fun observeMovieTotal(): Flow<Int>
-
     /**
-     * Every series the account knows: a row of its own (tracked or finished) or any episode at all.
+     * Watched series: a series-level watched row, or a series with at least one watched episode.
      *
-     * The chip used to count only the series-level watched flag, so a library of twenty tracked
-     * shows read «٢ مسلسلات» beside «١٠١ حلقات».
+     * Counting only the series flag read «٢ مسلسلات» beside «١٠١ حلقات» for a library whose
+     * progress lives on the episodes; counting *every* tracked show overstated it the other way.
+     * «مشاهدة» is the union of the two, which is also what «الأعمال المشاهدة» sums.
      */
     @Query(
         """
         SELECT COUNT(*) FROM (
-            SELECT mediaId AS id FROM user_media WHERE mediaType = 'tv'
+            SELECT mediaId AS id FROM user_media WHERE mediaType = 'tv' AND isWatched = 1
             UNION
-            SELECT showId AS id FROM episodes
-            UNION
-            SELECT CAST(substr(itemKey, 4) AS INTEGER) FROM custom_list_items WHERE itemType = 'tv'
+            SELECT showId AS id FROM episodes WHERE isWatched = 1
         )
         """
     )
-    fun observeSeriesTotal(): Flow<Int>
+    fun observeWatchedSeriesTotal(): Flow<Int>
 
     /** Ratings at the top of the personal scale (the web's `perfectRatings`). */
     @Query("SELECT COUNT(*) FROM user_media WHERE userRating IS NOT NULL AND userRating >= :scale")
