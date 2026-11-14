@@ -357,7 +357,7 @@ class LibraryRepositoryImpl @Inject constructor(
         // A heart on an episode is as much a like as one on a title. They are reported apart —
         // «١٢ عنواناً · ٣ حلقات» — because «أعجبني» lists titles only, and a single merged number
         // made the list look like it was missing three of them.
-        .combine(episodeDao.observeLikedCount()) { stats, likedEpisodes ->
+        .combine(episodeDao.observeLikedCount(mediaType)) { stats, likedEpisodes ->
             stats.copy(likedEpisodes = likedEpisodes)
         }
 

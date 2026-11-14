@@ -473,7 +473,8 @@ private class ProfileEpisodeDao : EpisodeDao {
         rows.map { it.showId }.distinct().size
     }
 
-    override fun observeLikedCount(): Flow<Int> = watchedRows.map { rows -> rows.count { it.isLiked } }
+    override fun observeLikedCount(mediaType: String?): Flow<Int> =
+        watchedRows.map { rows -> rows.count { it.isLiked } }
 
     override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = unused()
     override fun observeWatched(): Flow<List<EpisodeEntity>> = watchedRows

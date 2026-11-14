@@ -1,8 +1,10 @@
 package com.alfifi.tvtracker.feature.details
 
+import com.alfifi.tvtracker.core.domain.format.AirTimeFormatter
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
+import java.time.ZoneId
 
 /** The one place the screen should offer next: season, episode, and its title when known. */
 data class NextUp(
@@ -26,6 +28,8 @@ object EpisodeResume {
         seasons: List<SeasonSummary>,
         states: Map<Int, Map<Int, EpisodeWatchState>>,
         loadedEpisodes: Map<Int, SeasonDetails> = emptyMap(),
+        now: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
     ): NextUp? {
         seasons
             .asSequence()
@@ -33,9 +37,12 @@ object EpisodeResume {
             .sortedBy { it.seasonNumber }
             .forEach { summary ->
                 val seasonStates = states[summary.seasonNumber].orEmpty()
-                // The first hole is the answer; a season with none is done, whatever its size.
-                val next = (1..summary.episodeCount).firstOrNull {
-                    seasonStates[it]?.isWatched != true
+                val loaded = loadedEpisodes[summary.seasonNumber]
+                // The first hole is the answer; a season with none is done, whatever its size. An
+                // announced episode is not a hole: the card offered it, and one tap marked a
+                // viewing that had not happened yet.
+                val next = (1..summary.episodeCount).firstOrNull { number ->
+                    seasonStates[number]?.isWatched != true && hasAired(loaded, number, now, zone)
                 } ?: return@forEach
                 return NextUp(
                     seasonNumber = summary.seasonNumber,
@@ -48,5 +55,22 @@ object EpisodeResume {
                 )
             }
         return null
+    }
+
+    /**
+     * Whether the hole can be watched. A season the screen has not loaded has no air dates, and
+     * «undated» must not hide a real episode — only a date in the future does.
+     */
+    private fun hasAired(
+        loaded: SeasonDetails?,
+        episodeNumber: Int,
+        now: Long,
+        zone: ZoneId,
+    ): Boolean {
+        val airDate = loaded?.episodes
+            ?.firstOrNull { it.episodeNumber == episodeNumber }
+            ?.airDate
+            ?: return true
+        return AirTimeFormatter.hasAired(airDate, now, zone)
     }
 }

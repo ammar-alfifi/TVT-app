@@ -70,7 +70,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,7 +95,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /**
  * The account tab, rebuilt to Trakt's shape: one identity row, a this-month/all-time stats card,
@@ -708,10 +706,9 @@ private fun ScreenTimeSection(state: ProfileUiState) {
         ScreenMetric(
             icon = Icons.Filled.Schedule,
             value = String.format(Locale.getDefault().withWesternDigits(), "%.1f", dashboard.watchHours),
-            label = pluralStringResource(
-                R.plurals.profile_screen_time_hours,
-                dashboard.watchHours.roundToInt(),
-            ),
+            // A fixed unit, not a plural of the rounded hour: «١.٥» beside «ساعتان» was the tile
+            // contradicting its own number.
+            label = stringResource(R.string.profile_screen_time_hours_unit),
         ),
         ScreenMetric(
             icon = Icons.Filled.LocalFireDepartment,
@@ -1281,8 +1278,8 @@ private fun ProgressCard(
         caption = stringResource(R.string.profile_progress_count, show.watchedEpisodes),
         bottomBadge = stringResource(
             R.string.profile_episode_code,
-            show.lastSeason,
-            show.lastEpisode,
+            show.nextSeason,
+            show.nextEpisode,
         ),
         stillPath = show.lastEpisodeStillPath,
         logoPath = logoPath,

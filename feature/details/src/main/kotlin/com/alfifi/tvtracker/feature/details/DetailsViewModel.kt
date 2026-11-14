@@ -82,6 +82,9 @@ class DetailsViewModel @Inject constructor(
         /** The episode is not cached and the season could not be fetched. */
         data object Offline : EpisodeEvent
 
+        /** The next-up card named an episode that has not aired yet; nothing was written. */
+        data object NotAired : EpisodeEvent
+
         /** The episode's rating/like/review was stored — the sheet closes silently otherwise. */
         data class FeedbackSaved(val undoable: Boolean) : EpisodeEvent
     }
@@ -134,6 +137,15 @@ class DetailsViewModel @Inject constructor(
         loadJob?.cancel()
         bulkJob?.cancel()
         posterChoicesJob?.cancel()
+        // Per-title bookkeeping: the matrix job and the «already asked» season set belong to the
+        // title that was open. Left behind, the second title asked for nothing (every season was
+        // still in the set) and a job from the first one painted its scores into the new grid.
+        matrixRatingsJob?.cancel()
+        matrixRatingsJob = null
+        ratingsRequested.clear()
+        lastWrite = null
+        lastFeedback = null
+        pendingAcknowledgment = null
         posterChoicesKey = null
         _uiState.value = DetailsUiState(mediaType = mediaType, mediaId = mediaId, loading = true)
         loadJob = viewModelScope.launch {
@@ -682,6 +694,13 @@ class DetailsViewModel @Inject constructor(
                 _episodeEvents.emit(EpisodeEvent.Offline)
                 return@launch
             }
+            // The card came from a season the screen had not loaded, so it could not know the air
+            // date. This is the one write path that must never record a viewing of an announced
+            // episode.
+            if (!AirTimeFormatter.hasAired(episode.airDate, clock.millis(), clock.zone)) {
+                _episodeEvents.emit(EpisodeEvent.NotAired)
+                return@launch
+            }
             val marks = listOf(episode.toMark(season.episodes.size))
             if (!writeEpisodes(details, marks, watched = true, rememberTitle = true)) return@launch
             completeIfAllWatched(details)
@@ -910,18 +929,23 @@ class DetailsViewModel @Inject constructor(
         val cached = runCatching { ratings.cachedEpisodeRatings(imdbId, seasonNumber) }
             .getOrDefault(emptyMap())
         if (cached.isNotEmpty() && _uiState.value.episodeRatings[seasonNumber] == null) {
-            publishRatings(seasonNumber, cached)
+            publishRatings(mediaId, seasonNumber, cached)
         }
         val fresh = runCatching {
             withTimeout(RATINGS_TIMEOUT_MS) { ratings.episodeRatings(imdbId, seasonNumber, mediaId) }
         }.getOrNull()
         // Merged, not replaced: an answer that covers fewer episodes must not erase stored ones.
-        if (!fresh.isNullOrEmpty()) publishRatings(seasonNumber, cached + fresh)
+        if (!fresh.isNullOrEmpty()) publishRatings(mediaId, seasonNumber, cached + fresh)
     }
 
-    private fun publishRatings(seasonNumber: Int, ratingsMap: Map<Int, RatingValue>) {
-        _uiState.update {
-            it.copy(episodeRatings = it.episodeRatings + (seasonNumber to ratingsMap))
+    /** Publishes only while the screen still holds the title the answer was asked for. */
+    private fun publishRatings(mediaId: Long, seasonNumber: Int, ratingsMap: Map<Int, RatingValue>) {
+        _uiState.update { state ->
+            if (state.mediaId != mediaId) {
+                state
+            } else {
+                state.copy(episodeRatings = state.episodeRatings + (seasonNumber to ratingsMap))
+            }
         }
     }
 

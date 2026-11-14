@@ -140,7 +140,12 @@ interface UserMediaDao {
     @Query("SELECT COUNT(*) FROM user_media WHERE isWatched = 1 AND mediaType = 'movie'")
     fun observeWatchedMovieCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM user_media WHERE isWatched = 1 AND mediaType = 'tv'")
+    /**
+     * Watched series, counted with the same definition the profile chip uses: the show's own
+     * watched flag **or** any watched episode. The badges next to that chip must agree with it —
+     * counting only the flag evaluated «مسلسلات» badges at a number the screen never showed.
+     */
+    @Query("SELECT COUNT(*) FROM ($WATCHED_SERIES_IDS)")
     fun observeWatchedSeriesCount(): Flow<Int>
 
     /**
@@ -157,11 +162,7 @@ interface UserMediaDao {
         SELECT
             (SELECT COUNT(*) FROM user_media
                 WHERE isWatched = 1 AND mediaType = 'movie') AS movies,
-            (SELECT COUNT(*) FROM (
-                SELECT mediaId AS id FROM user_media WHERE isWatched = 1 AND mediaType = 'tv'
-                UNION
-                SELECT showId AS id FROM episodes WHERE isWatched = 1
-            )) AS series,
+            (SELECT COUNT(*) FROM ($WATCHED_SERIES_IDS)) AS series,
             (SELECT COUNT(*) FROM episodes WHERE isWatched = 1) AS episodes,
             (SELECT COUNT(*) FROM user_media WHERE userRating IS NOT NULL) AS rated,
             (SELECT COUNT(*) FROM user_media WHERE isLiked = 1) AS liked
@@ -209,4 +210,14 @@ interface UserMediaDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReplace(entity: UserMediaEntity)
+
+    companion object {
+        /**
+         * The single definition of «a watched series» — its own watched flag or any watched
+         * episode. Both counters above read it, so the chip and the badge can never disagree.
+         */
+        const val WATCHED_SERIES_IDS: String =
+            "SELECT mediaId AS id FROM user_media WHERE isWatched = 1 AND mediaType = 'tv' " +
+                "UNION SELECT showId AS id FROM episodes WHERE isWatched = 1"
+    }
 }

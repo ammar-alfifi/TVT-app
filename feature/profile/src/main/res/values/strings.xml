@@ -34,13 +34,7 @@
     <!-- Screen time -->
     <string name="profile_screen_time_title">وقت المشاهدة</string>
     <string name="profile_screen_time_subtitle">من سجل مشاهدتك</string>
-    <plurals name="profile_screen_time_hours">
-        <item quantity="one">ساعة مشاهدة</item>
-        <item quantity="two">ساعتان مشاهدة</item>
-        <item quantity="few">ساعات مشاهدة</item>
-        <item quantity="many">ساعة مشاهدة</item>
-        <item quantity="other">ساعة مشاهدة</item>
-    </plurals>
+    <string name="profile_screen_time_hours_unit">ساعة مشاهدة</string>
     <string name="profile_screen_time_streak">أيام متتالية</string>
     <string name="profile_screen_time_longest">أطول أيام متتالية</string>
     <string name="profile_screen_time_month">مشاهدة هذا الشهر</string>

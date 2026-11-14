@@ -147,7 +147,12 @@ class DetailsRepositoryImpl @Inject constructor(
         watched: Boolean,
         watchedAt: Long?,
     ) = updateUserMedia(media) {
-        it.copy(isWatched = watched, watchedAt = if (watched) watchedAt ?: now() else null)
+        // A future date is not a viewing: it would land in next month's counters and in a streak
+        // that has not happened. The episode path clamps for the same reason.
+        it.copy(
+            isWatched = watched,
+            watchedAt = if (watched) (watchedAt ?: now()).coerceAtMost(now()) else null,
+        )
     }
 
     override suspend fun setRating(media: MediaSummary, rating: Double?) =
@@ -230,6 +235,12 @@ class DetailsRepositoryImpl @Inject constructor(
             val newlyWatched = episodes.any { mark ->
                 existing[mark.season to mark.number]?.isWatched != true
             }
+            // The same invalidation in the other direction: unchecking an episode means the series
+            // is not complete. Only the mark path called this, so an unticked episode left the
+            // show «مكتمل» and still counted in «الأعمال».
+            val newlyUnwatched = !watched && episodes.any { mark ->
+                existing[mark.season to mark.number]?.isWatched == true
+            }
             val rows = episodes.map { mark ->
                 val current = existing[mark.season to mark.number]
                 val base = current ?: EpisodeEntity(
@@ -251,21 +262,27 @@ class DetailsRepositoryImpl @Inject constructor(
                     isWatched = watched,
                     // Re-marking (bulk «شاهدت حتى هنا», a season pass) must not restamp episodes
                     // that already carry a date: the old code wrote «now» over real history.
-                    watchedAt = when {
-                        !watched -> null
-                        requestedDate != null -> requestedDate
-                        else -> current?.watchedAt ?: now()
-                    },
+                    watchedAt = markDate(watched, requestedDate, current),
                     seasonTotal = mark.seasonTotal ?: base.seasonTotal,
                     stillPath = mark.stillPath ?: base.stillPath,
                 )
             }
             episodeDao.upsertAll(rows)
-            if (watched && newlyWatched) reopenCompletedSeries(showId, mediaType)
+            if ((watched && newlyWatched) || newlyUnwatched) reopenCompletedSeries(showId, mediaType)
         }
     }
 
     override suspend fun watchedEpisodeCount(showId: Long): Int = episodeDao.countWatched(showId)
+
+    /**
+     * The date an episode mark carries: none when unmarked, the requested (already clamped) date
+     * when one was given, and the date it already had otherwise.
+     */
+    private fun markDate(watched: Boolean, requested: Long?, current: EpisodeEntity?): Long? = when {
+        !watched -> null
+        requested != null -> requested
+        else -> current?.watchedAt ?: now()
+    }
 
     /**
      * Touching an episode invalidates a whole-series completion: unchecking one means the series is
@@ -442,6 +459,13 @@ class DetailsRepositoryImpl @Inject constructor(
         userMediaDao.upsert(transform(merged).copy(updatedAt = now()))
     }
 
+    /**
+     * Applies [transform] to one episode's row.
+     *
+     * Read and write are one transaction for the same reason [updateUserMedia] needs one: the
+     * upsert writes every column, and the rating sheet and a watch tick arrive as separate jobs.
+     * Without it, saving a score could write back a snapshot taken before the tick and drop it.
+     */
     private suspend fun updateEpisode(
         showId: Long,
         mediaType: String,
@@ -452,7 +476,7 @@ class DetailsRepositoryImpl @Inject constructor(
         seasonTotal: Int?,
         stillPath: String?,
         transform: (EpisodeEntity) -> EpisodeEntity,
-    ) {
+    ) = transactionRunner.run {
         val existing = episodeDao.get(showId, seasonNumber, episodeNumber) ?: EpisodeEntity(
             episodeId = episodeId,
             showId = showId,

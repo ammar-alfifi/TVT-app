@@ -22,11 +22,11 @@ import com.alfifi.tvtracker.core.domain.model.BadgeStats
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.GenreTaste
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.domain.model.PERSONAL_RATING_SCALE
 import com.alfifi.tvtracker.core.domain.model.PersonTaste
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
+import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
@@ -377,7 +377,7 @@ class ProfileRepositoryImpl @Inject constructor(
         userMediaDao.observeWatchedMovieCount(),
         userMediaDao.observeWatchedSeriesCount(),
         userMediaDao.observeRatedCount(),
-        userMediaDao.observePerfectRatedCount(PERSONAL_RATING_SCALE),
+        userMediaDao.observePerfectRatedCount(RatingScale.MAX),
         userMediaDao.observeLikedCount(),
     ) { movies, series, ratings, perfect, likes ->
         BadgeStats(

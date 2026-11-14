@@ -1362,7 +1362,7 @@ private class ImportEpisodeDao : EpisodeDao {
         rows.value.filter { it.showId == showId && it.isWatched }
     override fun observeWatchedShowsCount(): Flow<Int> = importUnused()
 
-    override fun observeLikedCount(): Flow<Int> = importUnused()
+    override fun observeLikedCount(mediaType: String?): Flow<Int> = importUnused()
 }
 
 /** Favorite people as the import writes them: one upsert per row. */

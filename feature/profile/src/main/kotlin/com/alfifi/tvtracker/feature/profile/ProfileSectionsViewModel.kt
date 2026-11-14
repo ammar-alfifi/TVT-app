@@ -28,17 +28,22 @@ class ProfileSectionsViewModel @Inject constructor(
         library.observeContinueWatching(),
         library.observeRatedEpisodes(),
     ) { entries, history, continueWatching, ratedEpisodes ->
-        val recent = entries.sortedByDescending { it.updatedAt }
+        // Every rail dates itself by its own field. Sorting them all by `updatedAt` meant that
+        // toggling a watchlist flag or editing a like reordered «تقييماتي» although no rating had
+        // changed, and the twelve shown were the twelve most recently *touched* titles.
         ProfileSections(
             loaded = true,
-            favorites = recent.filter { it.isLiked },
+            favorites = entries.filter { it.isLiked }.sortedByDescending { it.updatedAt },
             history = history,
             continueWatching = continueWatching,
-            ratings = recent.filter { it.userRating != null },
+            ratings = entries.filter { it.userRating != null }
+                .sortedByDescending { it.ratedAt ?: it.updatedAt },
             ratedEpisodes = ratedEpisodes,
-            reviews = recent.filter { !it.review.isNullOrBlank() },
+            reviews = entries.filter { !it.review.isNullOrBlank() }
+                .sortedByDescending { it.ratedAt ?: it.updatedAt },
             reviewEpisodes = ratedEpisodes.filter { !it.review.isNullOrBlank() },
-            watchlist = recent.filter { it.isInWatchlist },
+            watchlist = entries.filter { it.isInWatchlist }
+                .sortedByDescending { if (it.createdAt > 0) it.createdAt else it.updatedAt },
         )
     }
         .stateIn(

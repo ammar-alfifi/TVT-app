@@ -181,9 +181,22 @@ object SmartListSql {
         return (conditions.ifEmpty { listOf("1 = 1") }.joinToString(" AND ")) to args
     }
 
+    private const val WATCHED_EPISODE_SQL =
+        "EXISTS (SELECT 1 FROM episodes AS e WHERE e.showId = c.mediaId " +
+            "AND e.mediaType = c.mediaType AND e.isWatched = 1)"
+
+    private const val NOT_WATCHED_EPISODE_SQL =
+        "NOT EXISTS (SELECT 1 FROM episodes AS e WHERE e.showId = c.mediaId " +
+            "AND e.mediaType = c.mediaType AND e.isWatched = 1)"
+
+    /**
+     * Personal status. A series counts as watched when its episodes say so, not only its own row:
+     * a show ticked episode by episode has no series-level flag, so it appeared under «لم أشاهدها»
+     * while every counter in the app called it watched.
+     */
     private fun statusCondition(status: Int): String? = when (status) {
-        1 -> "COALESCE(um.isWatched, 0) = 0"
-        2 -> "um.isWatched = 1"
+        1 -> "$NOT_WATCHED_EPISODE_SQL AND COALESCE(um.isWatched, 0) = 0"
+        2 -> "(um.isWatched = 1 OR $WATCHED_EPISODE_SQL)"
         3 -> "um.isInWatchlist = 1"
         4 -> "um.isLiked = 1"
         else -> null

@@ -132,8 +132,10 @@ interface EpisodeDao {
      * The library header counted only `user_media` before, so a heart on an episode never moved
      * the number the user was looking at.
      */
-    @Query("SELECT COUNT(*) FROM episodes WHERE isLiked = 1")
-    fun observeLikedCount(): Flow<Int>
+    @Query(
+        "SELECT COUNT(*) FROM episodes WHERE isLiked = 1 AND (:mediaType IS NULL OR mediaType = :mediaType)",
+    )
+    fun observeLikedCount(mediaType: String? = null): Flow<Int>
 
     /** Seasons whose every known episode is watched (needs `seasonTotal` from the details screen). */
     @Query(

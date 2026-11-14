@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,9 +34,15 @@ class WatchLogViewModel @Inject constructor(
         refresh()
     }
 
+    /** The one live collector; a retry replaces it instead of stacking a second one. */
+    private var refreshJob: Job? = null
+
     /** Re-subscribes the log stream; used on first composition and by the error retry. */
     fun refresh() {
-        viewModelScope.launch {
+        // Each retry used to add another collector over the same Room flow, so a screen retried
+        // twice rebuilt and re-sorted the whole log twice per emission.
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(loading = true, loadError = false) }
             library.observeWatchLog()
                 .catch { error ->

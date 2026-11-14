@@ -34,10 +34,7 @@
     <!-- Screen time -->
     <string name="profile_screen_time_title">Screen time</string>
     <string name="profile_screen_time_subtitle">From your watch history</string>
-    <plurals name="profile_screen_time_hours">
-        <item quantity="one">hour watched</item>
-        <item quantity="other">hours watched</item>
-    </plurals>
+    <string name="profile_screen_time_hours_unit">hours watched</string>
     <string name="profile_screen_time_streak">Current streak</string>
     <string name="profile_screen_time_longest">Longest streak</string>
     <string name="profile_screen_time_month">Watched this month</string>
