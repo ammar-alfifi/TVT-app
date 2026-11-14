@@ -16,7 +16,7 @@ plugins {
 val appVersionName = "1.0.2"
 // The version *code* must keep rising or Android refuses the update; the published *name* is
 // what the user asked for, so it stays 1.0.2 while the code moves past the builds already out.
-val appVersionCode = 10006
+val appVersionCode = 10007
 
 /**
  * Release signing never lives in the repository: the keystore sits outside it and is referenced

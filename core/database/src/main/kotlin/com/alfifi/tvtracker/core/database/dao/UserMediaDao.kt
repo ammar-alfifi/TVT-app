@@ -9,6 +9,15 @@ import androidx.room.Upsert
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import kotlinx.coroutines.flow.Flow
 
+/** One row of the profile card's counters, so they are always read from the same instant. */
+data class ProfileCounts(
+    val movies: Int,
+    val series: Int,
+    val episodes: Int,
+    val rated: Int,
+    val liked: Int,
+)
+
 /** Source of truth for the user's tracking decisions (watched/rating/watchlist/like). */
 @Suppress("TooManyFunctions") // one accessor per tracking query is the Room idiom.
 @Dao
@@ -135,22 +144,30 @@ interface UserMediaDao {
     fun observeWatchedSeriesCount(): Flow<Int>
 
     /**
-     * Watched series: a series-level watched row, or a series with at least one watched episode.
+     * Every number the profile card shows, in a single statement.
      *
-     * Counting only the series flag read «٢ مسلسلات» beside «١٠١ حلقات» for a library whose
-     * progress lives on the episodes; counting *every* tracked show overstated it the other way.
-     * «مشاهدة» is the union of the two, which is also what «الأعمال المشاهدة» sums.
+     * The card used to gather these from independent flows (`watchedTotal`, a union count, an
+     * episode count), so one definition could change without the others: the screenshot read
+     * «٣٣ عملاً» beside «٢ مسلسلات» because the summary counted rows while the chip counted
+     * finished shows. Reading them together makes «الأعمال = الأفلام + المسلسلات» true by
+     * construction, whatever the library holds.
      */
     @Query(
         """
-        SELECT COUNT(*) FROM (
-            SELECT mediaId AS id FROM user_media WHERE mediaType = 'tv' AND isWatched = 1
-            UNION
-            SELECT showId AS id FROM episodes WHERE isWatched = 1
-        )
+        SELECT
+            (SELECT COUNT(*) FROM user_media
+                WHERE isWatched = 1 AND mediaType = 'movie') AS movies,
+            (SELECT COUNT(*) FROM (
+                SELECT mediaId AS id FROM user_media WHERE isWatched = 1 AND mediaType = 'tv'
+                UNION
+                SELECT showId AS id FROM episodes WHERE isWatched = 1
+            )) AS series,
+            (SELECT COUNT(*) FROM episodes WHERE isWatched = 1) AS episodes,
+            (SELECT COUNT(*) FROM user_media WHERE userRating IS NOT NULL) AS rated,
+            (SELECT COUNT(*) FROM user_media WHERE isLiked = 1) AS liked
         """
     )
-    fun observeWatchedSeriesTotal(): Flow<Int>
+    fun observeProfileCounts(): Flow<ProfileCounts>
 
     /** Ratings at the top of the personal scale (the web's `perfectRatings`). */
     @Query("SELECT COUNT(*) FROM user_media WHERE userRating IS NOT NULL AND userRating >= :scale")

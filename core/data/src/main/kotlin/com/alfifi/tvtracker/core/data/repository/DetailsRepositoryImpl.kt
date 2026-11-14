@@ -219,7 +219,8 @@ class DetailsRepositoryImpl @Inject constructor(
         watchedAt: Long?,
     ) {
         if (episodes.isEmpty()) return
-        val watchedAtOrNow = if (watched) watchedAt ?: now() else null
+        // A future date is not a viewing: clamp it, otherwise the month card counts next month.
+        val requestedDate = watchedAt?.coerceAtMost(now())
         transactionRunner.run {
             val existing = episodeDao.allForShow(showId, mediaType)
                 .associateBy { it.season to it.episode }
@@ -248,7 +249,13 @@ class DetailsRepositoryImpl @Inject constructor(
                     episodeId = mark.episodeId.takeIf { it > 0 } ?: base.episodeId,
                     title = mark.title ?: base.title,
                     isWatched = watched,
-                    watchedAt = watchedAtOrNow,
+                    // Re-marking (bulk «شاهدت حتى هنا», a season pass) must not restamp episodes
+                    // that already carry a date: the old code wrote «now» over real history.
+                    watchedAt = when {
+                        !watched -> null
+                        requestedDate != null -> requestedDate
+                        else -> current?.watchedAt ?: now()
+                    },
                     seasonTotal = mark.seasonTotal ?: base.seasonTotal,
                     stillPath = mark.stillPath ?: base.stillPath,
                 )

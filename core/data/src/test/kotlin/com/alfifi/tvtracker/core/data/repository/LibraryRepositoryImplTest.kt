@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.CustomListExclusionDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
+import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
 import com.alfifi.tvtracker.core.database.dao.SmartListPreviewRow
@@ -801,7 +802,8 @@ private class StubUserMediaDao : UserMediaDao {
     override fun observeWatchedSeriesCount(): Flow<Int> =
         rows.map { all -> all.count { it.isWatched && it.mediaType == "tv" } }
 
-    override fun observeWatchedSeriesTotal(): Flow<Int> = flowOf(0)
+    override fun observeProfileCounts(): Flow<ProfileCounts> =
+        flowOf(ProfileCounts(0, 0, 0, 0, 0))
 
     override fun observePerfectRatedCount(scale: Double): Flow<Int> =
         rows.map { all -> all.count { (it.userRating ?: 0.0) >= scale } }

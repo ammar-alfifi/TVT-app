@@ -209,14 +209,25 @@ class LibraryRepositoryImpl @Inject constructor(
         val number = entry.episode
         if (season == null || number == null) return
         val episode = episodeDao.get(entry.mediaId, season, number) ?: return
-        episodeDao.upsertAll(listOf(episode.copy(watchedAt = watchedAt)))
+        // This editor used to write the date alone. On a row that had lost its flag the result
+        // was an episode carrying a viewing date that no counter saw; and a future date leaked
+        // into «هذا الشهر». Both rules now match the details screen.
+        episodeDao.upsertAll(
+            listOf(episode.copy(isWatched = true, watchedAt = watchedAt.coerceAtMost(now()))),
+        )
     }
 
     private suspend fun setTitleLogDate(entry: WatchLogEntry, watchedAt: Long) {
         val row = userMediaDao.get(entry.mediaId, entry.mediaType) ?: return
         // The series entry is the completion date; its episodes keep the dates they were
         // actually watched on, so clearing completion later reveals the real history again.
-        userMediaDao.upsert(row.copy(watchedAt = watchedAt, updatedAt = now()))
+        userMediaDao.upsert(
+            row.copy(
+                isWatched = true,
+                watchedAt = watchedAt.coerceAtMost(now()),
+                updatedAt = now(),
+            ),
+        )
     }
 
     override suspend fun removeWatchLogEntry(entry: WatchLogEntry) {

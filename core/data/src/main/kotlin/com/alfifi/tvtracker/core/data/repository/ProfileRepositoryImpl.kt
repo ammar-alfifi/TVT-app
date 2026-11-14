@@ -92,32 +92,26 @@ class ProfileRepositoryImpl @Inject constructor(
 
     override fun observeStats(): Flow<ProfileStats> = combine(
         observeBadgeStats(),
+        userMediaDao.observeProfileCounts(),
         userMediaDao.observeWatchlistCount(),
-        episodeDao.observeWatchedCount(),
         badgeDao.observeCount(),
-        episodeDao.observeWatchedShowsCount(),
-    ) { badgeStats, watchlist, episodes, badges, _ ->
+        episodeDao.observeRatedCount(),
+    ) { badgeStats, counts, watchlist, badges, ratedEpisodes ->
         ProfileStats(
-            watched = badgeStats.watchedTotal,
-            // The chips names watched works; [series] arrives below and [watched] is their sum,
-            // so the summary line can never disagree with the two chips beside it.
-            movies = badgeStats.moviesWatched,
-            rated = badgeStats.totalRatings,
+            // Films and series come from the same row, so the summary is their sum by
+            // construction and «الأعمال المشاهدة» can never contradict the chips beside it.
+            watched = counts.movies + counts.series,
+            movies = counts.movies,
+            series = counts.series,
+            rated = counts.rated,
+            ratedEpisodes = ratedEpisodes,
             watchlist = watchlist,
-            liked = badgeStats.totalLikes,
+            liked = counts.liked,
             lists = badgeStats.customLists,
-            episodes = episodes,
+            episodes = counts.episodes,
             badges = badges,
         )
     }
-        .combine(userMediaDao.observeWatchedSeriesTotal()) { stats, series ->
-            stats.copy(series = series, watched = stats.movies + series)
-        }
-        .combine(episodeDao.observeRatedCount()) { stats, ratedEpisodes ->
-            // Episode scores are a separate counter: the stats card names them beside the title
-            // ratings instead of letting them inflate «تقييمات الأعمال».
-            stats.copy(ratedEpisodes = ratedEpisodes)
-        }
 
     override fun observeBadges(): Flow<List<UnlockedBadge>> =
         badgeDao.observeAll().map { rows -> rows.map { it.toUnlockedBadge() } }

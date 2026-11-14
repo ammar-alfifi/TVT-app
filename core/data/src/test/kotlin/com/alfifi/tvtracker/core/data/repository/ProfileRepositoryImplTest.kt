@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
@@ -34,6 +35,7 @@ import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
@@ -73,6 +75,7 @@ class ProfileRepositoryImplTest {
         userMediaDao.liked.value = 1
         userMediaDao.watchlist.value = 5
         episodeDao.watchedEpisodes.value = 7
+        userMediaDao.episodeCount.value = 7
         episodeDao.ratedEpisodes.value = 3
         customListDao.listCount.value = 2
 
@@ -399,13 +402,24 @@ private class ProfileUserMediaDao : UserMediaDao {
     val classicMovies = MutableStateFlow(0)
     val lowRatings = MutableStateFlow(0)
 
+    val episodeCount = MutableStateFlow(0)
+
     val allRows = MutableStateFlow<List<UserMediaEntity>>(emptyList())
 
     override fun observeWatchedMovieCount(): Flow<Int> = moviesWatched
     override fun observeWatchedSeriesCount(): Flow<Int> = seriesWatched
 
-    // The chip counts watched shows; the fake mirrors its own totals.
-    override fun observeWatchedSeriesTotal(): Flow<Int> = seriesWatched
+    // The card reads every counter from one row so they can never disagree.
+    override fun observeProfileCounts(): Flow<ProfileCounts> =
+        combine(moviesWatched, seriesWatched, rated, liked) { movies, series, ratings, likes ->
+            ProfileCounts(
+                movies = movies,
+                series = series,
+                episodes = episodeCount.value,
+                rated = ratings,
+                liked = likes,
+            )
+        }
 
     override fun observeRatedCount(mediaType: String?): Flow<Int> = rated
     override fun observePerfectRatedCount(scale: Double): Flow<Int> = perfectRatings

@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
@@ -740,7 +741,8 @@ private class ExportUserMediaDao(
     override fun observeWatchedMovieCount(): Flow<Int> = unused()
     override fun observeWatchedSeriesCount(): Flow<Int> = unused()
 
-    override fun observeWatchedSeriesTotal(): Flow<Int> = flowOf(0)
+    override fun observeProfileCounts(): Flow<ProfileCounts> =
+        flowOf(ProfileCounts(0, 0, 0, 0, 0))
 
     override fun observePerfectRatedCount(scale: Double): Flow<Int> = unused()
     override fun observeLowRatingCount(): Flow<Int> = unused()

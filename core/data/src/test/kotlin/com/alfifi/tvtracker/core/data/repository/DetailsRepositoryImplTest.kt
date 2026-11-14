@@ -4,6 +4,7 @@ import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
+import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.ApiCacheEntity
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
@@ -613,7 +614,8 @@ private class FakeUserMediaDao : UserMediaDao {
 
         flowOf(rows.values.count { it.isWatched && it.mediaType == "tv" })
 
-    override fun observeWatchedSeriesTotal(): Flow<Int> = flowOf(0)
+    override fun observeProfileCounts(): Flow<ProfileCounts> =
+        flowOf(ProfileCounts(0, 0, 0, 0, 0))
 
     override fun observePerfectRatedCount(scale: Double): Flow<Int> =
         flowOf(rows.values.count { (it.userRating ?: 0.0) >= scale })
