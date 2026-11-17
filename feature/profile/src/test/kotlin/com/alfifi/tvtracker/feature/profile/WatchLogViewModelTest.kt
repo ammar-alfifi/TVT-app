@@ -107,4 +107,39 @@ class WatchLogViewModelTest {
         assertThat(repository.dateWrites.last()).isEqualTo(target to 100L)
         collector.cancel()
     }
+
+    @Test
+    fun `undoing a removal restores the watched flag and date in one write`() =
+        runTest(testDispatcher) {
+            val target = entry(9)
+            val viewModel = viewModel()
+            val events = mutableListOf<WatchLogViewModel.RemovalEvent>()
+            val collector = launch { viewModel.removalEvents.collect { events += it } }
+
+            viewModel.onRemove(target)
+
+            val event = events.single()
+            assertThat(event.entry).isEqualTo(target)
+            assertThat(event.previousWatchedAt).isEqualTo(100L)
+
+            viewModel.onUndoRemove(event.entry, event.previousWatchedAt)
+
+            assertThat(repository.removals).containsExactly(target)
+            assertThat(repository.dateWrites.last()).isEqualTo(target to 100L)
+            collector.cancel()
+        }
+
+    @Test
+    fun `a series removal offers no undo the existing call cannot complete`() =
+        runTest(testDispatcher) {
+            val series = entry(10, mediaType = "tv")
+            val viewModel = viewModel()
+            val events = mutableListOf<WatchLogViewModel.RemovalEvent>()
+            val collector = launch { viewModel.removalEvents.collect { events += it } }
+
+            viewModel.onRemove(series)
+
+            assertThat(events).isEmpty()
+            collector.cancel()
+        }
 }

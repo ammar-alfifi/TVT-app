@@ -93,6 +93,7 @@ fun WatchLogRoute(
     val snackbarHostState = remember { SnackbarHostState() }
     val dateChangedMessage = stringResource(R.string.profile_log_date_changed)
     val undoLabel = stringResource(R.string.profile_log_undo)
+    val itemRemovedMessage = stringResource(R.string.profile_log_item_removed)
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -103,6 +104,19 @@ fun WatchLogRoute(
             )
             if (result == SnackbarResult.ActionPerformed) {
                 viewModel.onUndoDateChange(event.entry, event.previousWatchedAt)
+            }
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.removalEvents.collect { event ->
+            val result = snackbarHostState.showSnackbar(
+                message = itemRemovedMessage,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.onUndoRemove(event.entry, event.previousWatchedAt)
             }
         }
     }

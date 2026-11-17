@@ -167,4 +167,5 @@
     <string name="profile_log_retry">إعادة المحاولة</string>
     <string name="profile_log_date_changed">تم تغيير تاريخ المشاهدة</string>
     <string name="profile_log_undo">تراجع</string>
+    <string name="profile_log_item_removed">أُزيل العنصر من سجل المشاهدة</string>
 </resources>

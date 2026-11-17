@@ -39,6 +39,12 @@ class WatchLogViewModel @Inject constructor(
     private val _events = MutableSharedFlow<DateChangeEvent>(extraBufferCapacity = 1)
     val events: SharedFlow<DateChangeEvent> = _events.asSharedFlow()
 
+    /** One-shot acknowledgement of a removal, carrying what an undo must restore. */
+    data class RemovalEvent(val entry: WatchLogEntry, val previousWatchedAt: Long)
+
+    private val _removalEvents = MutableSharedFlow<RemovalEvent>(extraBufferCapacity = 1)
+    val removalEvents: SharedFlow<RemovalEvent> = _removalEvents.asSharedFlow()
+
     init {
         refresh()
     }
@@ -81,6 +87,16 @@ class WatchLogViewModel @Inject constructor(
 
     /** Removes one viewing from the log by clearing its watched flag. */
     fun onRemove(entry: WatchLogEntry) {
-        viewModelScope.launch { library.removeWatchLogEntry(entry) }
+        viewModelScope.launch {
+            library.removeWatchLogEntry(entry)
+            // A series removal also clears its watched episodes; the one existing restore call
+            // cannot bring those back, so offering an undo here would promise a partial result.
+            if (!entry.isSeries) _removalEvents.emit(RemovalEvent(entry, entry.watchedAt))
+        }
+    }
+
+    /** Puts a removed viewing back with its watched flag and original date, in one existing write. */
+    fun onUndoRemove(entry: WatchLogEntry, previousWatchedAt: Long) {
+        viewModelScope.launch { library.setWatchLogDate(entry, previousWatchedAt) }
     }
 }

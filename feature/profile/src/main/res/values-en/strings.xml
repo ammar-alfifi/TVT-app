@@ -164,4 +164,5 @@
     <string name="profile_log_retry">Try again</string>
     <string name="profile_log_date_changed">Watch date changed</string>
     <string name="profile_log_undo">Undo</string>
+    <string name="profile_log_item_removed">Removed from watch history</string>
 </resources>
