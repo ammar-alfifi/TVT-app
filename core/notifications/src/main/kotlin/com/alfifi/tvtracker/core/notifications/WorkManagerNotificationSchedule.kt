@@ -32,6 +32,12 @@ internal fun nextAiringAt(
     .filter { it > now }
     .minOrNull()
 
+internal const val AIRING_GRACE_MILLIS = 5 * 60 * 1000L
+
+/** The airing job is never scheduled with a negative initial delay. */
+internal fun airingDelay(next: Long, now: Long): Long =
+    (next - now + AIRING_GRACE_MILLIS).coerceAtLeast(0)
+
 /**
  * WorkManager-backed scheduler.
  *
@@ -129,7 +135,7 @@ class WorkManagerNotificationSchedule @Inject constructor(
             WorkManager.getInstance(context).cancelUniqueWork(NotificationWorker.AIRING_WORK)
             return
         }
-        val delay = (next - now + AIRING_GRACE_MILLIS).coerceAtLeast(0)
+        val delay = airingDelay(next, now)
         val request = OneTimeWorkRequestBuilder<NotificationWorker>()
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)
             .setInputData(workDataOf(NotificationWorker.KEY_FORCE to true))
@@ -148,7 +154,6 @@ class WorkManagerNotificationSchedule @Inject constructor(
 
     private companion object {
         const val CHECK_NOW_TIMEOUT_MILLIS = 60_000L
-        const val AIRING_GRACE_MILLIS = 5 * 60 * 1000L
         const val LEGACY_PERIODIC_WORK = "tvt_notifications_periodic"
         const val LEGACY_CHECK_NOW_WORK = "tvt_notifications_check_now"
     }
