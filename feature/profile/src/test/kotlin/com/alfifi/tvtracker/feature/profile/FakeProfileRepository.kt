@@ -28,22 +28,38 @@ internal class FakeProfileRepository : ProfileRepository {
     val checkCount = MutableStateFlow(0)
     var earned: List<BadgeDefinition> = emptyList()
     var badgeStatsFailure: Throwable? = null
+    var profileFailure: Throwable? = null
+    var statsFailure: Throwable? = null
+    var badgesFailure: Throwable? = null
+    var dashboardFailure: Throwable? = null
     var link = "https://shownow.pages.dev/profile?data=payload"
     var sharedName = ""
     var decoded: ProfileShare? = null
 
-    override fun observeProfile(): Flow<UserProfile> = profile
+    override fun observeProfile(): Flow<UserProfile> = flow {
+        profileFailure?.let { throw it }
+        emitAll(profile)
+    }
 
-    override fun observeStats(): Flow<ProfileStats> = stats
+    override fun observeStats(): Flow<ProfileStats> = flow {
+        statsFailure?.let { throw it }
+        emitAll(stats)
+    }
 
     override fun observeBadgeStats(): Flow<BadgeStats> = flow {
         badgeStatsFailure?.let { throw it }
         emitAll(badgeStats)
     }
 
-    override fun observeBadges(): Flow<List<UnlockedBadge>> = badges
+    override fun observeBadges(): Flow<List<UnlockedBadge>> = flow {
+        badgesFailure?.let { throw it }
+        emitAll(badges)
+    }
 
-    override fun observeDashboard(): Flow<ProfileDashboard> = dashboard
+    override fun observeDashboard(): Flow<ProfileDashboard> = flow {
+        dashboardFailure?.let { throw it }
+        emitAll(dashboard)
+    }
 
     override suspend fun checkBadges(): List<BadgeDefinition> {
         checkCount.value += 1

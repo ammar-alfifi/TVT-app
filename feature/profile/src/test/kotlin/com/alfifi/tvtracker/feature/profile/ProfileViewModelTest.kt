@@ -99,4 +99,31 @@ class ProfileViewModelTest {
         assertThat(viewModel.shareLink()).isEqualTo("https://shownow.pages.dev/profile?data=xyz")
         assertThat(profiles.sharedName).isEqualTo("أمّار")
     }
+
+    @Test
+    fun `a broken dashboard stream is reported as a failure instead of silent zeroes`() =
+        runTest(testDispatcher) {
+            profiles.dashboardFailure = IllegalStateException("dashboard read failed")
+
+            val state = viewModel().uiState.value
+
+            assertThat(state.failed).isTrue()
+        }
+
+    @Test
+    fun `retry after fixing the stream restores values and clears the failure`() =
+        runTest(testDispatcher) {
+            profiles.dashboardFailure = IllegalStateException("dashboard read failed")
+            profiles.dashboard.value = ProfileDashboard(watchMinutes = 150)
+            val viewModel = viewModel()
+            assertThat(viewModel.uiState.value.failed).isTrue()
+
+            profiles.dashboardFailure = null
+            viewModel.onRetry()
+
+            val state = viewModel.uiState.value
+            assertThat(state.failed).isFalse()
+            assertThat(state.dashboard.watchHours).isEqualTo(2.5)
+            assertThat(state.dashboardLoaded).isTrue()
+        }
 }

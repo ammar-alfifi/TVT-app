@@ -23,6 +23,8 @@ data class ProfileUiState(
     val dashboardLoaded: Boolean = false,
     /** The linked Telegram account, or null when the user keeps everything on the device. */
     val cloudUsername: String? = null,
+    /** Set when a profile stream fails, so the screen shows a failure instead of a skeleton or zeroes. */
+    val failed: Boolean = false,
 ) {
 
     /** One name only: the account username, or the guest fallback before signing in. */
