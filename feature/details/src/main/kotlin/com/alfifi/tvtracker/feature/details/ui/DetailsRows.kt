@@ -189,7 +189,9 @@ fun GalleryRow(
                     .width(GALLERY_WIDTH)
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable { onOpenImage(image) },
+                    .clickable(onClickLabel = stringResource(R.string.details_media_images)) {
+                        onOpenImage(image)
+                    },
             ) {
                 TvRemoteImage(
                     url = TmdbImages.backdrop(image.filePath),
