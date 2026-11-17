@@ -281,7 +281,6 @@ private enum class HubSort { MANUAL, NEWEST, NAME }
  * otherwise bury the lists the user came for — and both halves follow the order picked in the
  * toolbar. A folder carries four covers and a badge, a list carries the single poster it owns.
  */
-@Suppress("LongParameterList")
 @Composable
 private fun HubGrid(
     folders: List<ListsHubNode>,

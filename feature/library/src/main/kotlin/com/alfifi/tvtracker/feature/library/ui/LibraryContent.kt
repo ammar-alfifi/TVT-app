@@ -74,7 +74,6 @@ import kotlinx.coroutines.launch
  * - the three shelves are a row of `Card`s, the same container every other card on the app uses;
  * - every surface keeps bottom space for the navigation bar so the last tile stays reachable.
  */
-@Suppress("LongParameterList") // one screen's wiring: the rail, the shelves, the board and its dialogs.
 @Composable
 internal fun LibraryContent(
     state: LibraryUiState,
@@ -147,7 +146,6 @@ internal fun LibraryContent(
  * It is one surface because all three scroll away together; the board below owns the tiles and
  * the folder navigation, so a deep level is not pushed down by the root's own blocks.
  */
-@Suppress("LongParameterList") // one block of the screen: the rail, the shelves and their actions.
 @Composable
 private fun LibraryRootHeader(
     state: LibraryUiState,

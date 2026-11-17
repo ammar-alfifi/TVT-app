@@ -30,7 +30,6 @@ import java.util.Locale
  * One episode's score as a solid rating-bucket cell. The matrix feeds it from the side; the
  * season strip feeds it a wide cell with the episode number printed inside.
  */
-@Suppress("LongParameterList")
 @Composable
 internal fun EpisodeRatingCell(
     rating: RatingValue?,

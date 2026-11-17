@@ -177,7 +177,6 @@ private fun SmartEditorSaveBar(onSave: () -> Unit, enabled: Boolean, failed: Boo
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun SmartEditorForm(
     state: SmartListEditorUiState,

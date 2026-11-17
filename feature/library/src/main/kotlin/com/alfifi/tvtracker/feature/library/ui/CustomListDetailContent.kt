@@ -294,7 +294,6 @@ private fun ListOverlays(
  * The states that are not the list — loading, a failed read, a deleted list — live here too, so
  * that the screen never mixes a half-drawn list with a message about it.
  */
-@Suppress("LongParameterList")
 @Composable
 private fun ListScreenBody(
     state: CustomListDetailUiState,
@@ -375,7 +374,6 @@ private fun ListScreenBody(
  * different messages: the first one invites adding items, the other two invite changing the
  * filter or the word.
  */
-@Suppress("LongParameterList")
 @Composable
 private fun ListContent(
     state: CustomListDetailUiState,
@@ -614,7 +612,6 @@ private fun ListActionsMenu(
  * replaces the bar with its own instruction while it is active. Two stacked rows of icons made the
  * eye choose between controls that all act on the same items.
  */
-@Suppress("LongParameterList")
 @Composable
 private fun ListToolbar(
     state: CustomListDetailUiState,
