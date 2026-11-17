@@ -15,6 +15,15 @@ import timber.log.Timber
 import java.time.Instant
 import java.time.ZoneId
 
+/** The local midnight that opens the day containing [now] in [zone], in epoch millis. */
+internal fun startOfLocalDay(now: Long, zone: ZoneId): Long =
+    Instant.ofEpochMilli(now)
+        .atZone(zone)
+        .toLocalDate()
+        .atStartOfDay(zone)
+        .toInstant()
+        .toEpochMilli()
+
 /**
  * One complete notification run:
  * 1. scan every source and persist the new rows,
@@ -40,7 +49,7 @@ class NotificationWorker @AssistedInject constructor(
         val scan = repository.scan(force = inputData.getBoolean(KEY_FORCE, false))
         val now = repository.nowMillis()
         val pending = repository.pendingForDelivery()
-        val deliveredToday = repository.deliveredSince(startOfLocalDay(now))
+        val deliveredToday = repository.deliveredSince(startOfLocalDay(now, ZoneId.systemDefault()))
         val selected = NotificationDeliveryPolicy.selectForDelivery(
             pending = pending,
             preferences = preferences,
@@ -69,14 +78,6 @@ class NotificationWorker @AssistedInject constructor(
         Timber.w(error, "Notification run failed")
         Result.retry()
     }
-
-    private fun startOfLocalDay(now: Long): Long =
-        Instant.ofEpochMilli(now)
-            .atZone(ZoneId.systemDefault())
-            .toLocalDate()
-            .atStartOfDay(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
 
     companion object {
         const val KEY_FORCE = "force"
