@@ -33,8 +33,15 @@ class RankRepositoryImpl @Inject constructor(
     /** Parsed `imdb-top-seed.json` per kind, once per process. */
     private var topCharts: Map<String, List<GlobalRankEntry>>? = null
 
+    /** The bundled vote seed never changes at runtime: parse it once instead of on every APPEND. */
+    private val parsedSeed: List<GlobalRankEntry>? by lazy {
+        seedSource.read()
+            ?.let { raw -> RankSeedParser.parse(raw, json) }
+            ?.takeIf { it.isNotEmpty() }
+    }
+
     override suspend fun ranking(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry> =
-        cached(by, minImdbVotes) ?: seedRanking() ?: emptyList()
+        cached(by, minImdbVotes) ?: parsedSeed ?: emptyList()
 
     /**
      * The app's IMDb universe for one kind, ordered by [by].
@@ -55,7 +62,7 @@ class RankRepositoryImpl @Inject constructor(
 
     /** The seed's own ordering, used for votes and as the fallback when the chart is missing. */
     private suspend fun seedWorks(by: RankBy, kind: MediaKind, limit: Int): List<GlobalRankEntry> {
-        val universe = seedRanking()
+        val universe = parsedSeed
             ?.filter { it.kind == kind.raw && it.tmdbId != null && it.title != null }
             .orEmpty()
         if (universe.isEmpty()) return emptyList()
@@ -111,11 +118,6 @@ class RankRepositoryImpl @Inject constructor(
         }
         return charts[kind.raw]?.takeIf { it.isNotEmpty() }
     }
-
-    private fun seedRanking(): List<GlobalRankEntry>? =
-        seedSource.read()
-            ?.let { raw -> RankSeedParser.parse(raw, json) }
-            ?.takeIf { it.isNotEmpty() }
 
     private fun cacheKey(by: RankBy, minImdbVotes: Int): String =
         ApiCacheStore.keyFor("rank:top", by.apiValue, "min=$minImdbVotes")

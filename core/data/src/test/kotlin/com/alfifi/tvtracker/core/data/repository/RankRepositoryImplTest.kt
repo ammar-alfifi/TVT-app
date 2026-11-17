@@ -170,6 +170,18 @@ class RankRepositoryImplTest {
         assertThat(works.map { it.imdbId }).containsExactly("tt0000101")
     }
 
+    @Test
+    fun `repeated vote pages parse the bundled seed only once`() = runTest {
+        seed.raw = seedJson()
+
+        val first = repository.works(RankBy.VOTES, MediaKind.MOVIE, limit = 1)
+        val second = repository.works(RankBy.VOTES, MediaKind.MOVIE, limit = 1)
+
+        assertThat(first.map { it.imdbId }).containsExactly("tt0000101")
+        assertThat(second.map { it.imdbId }).containsExactly("tt0000101")
+        assertThat(seed.readCount).isEqualTo(1)
+    }
+
     private fun topJson(): String = """{"asOf":"2026-11-11","lists":{""" +
         """"movies":[""" +
         """{"rank":1,"imdbId":"tt0000201","tmdbId":201,"kind":"movie","title":"Chart One",""" +
@@ -192,8 +204,12 @@ private class RankSeedSourceStub : RankSeedSource {
 
     var raw: String? = null
     var topRaw: String? = null
+    var readCount: Int = 0
 
-    override fun read(): String? = raw
+    override fun read(): String? {
+        readCount += 1
+        return raw
+    }
 
     override fun readTop(): String? = topRaw
 }
