@@ -68,6 +68,14 @@ class AddItemsViewModel @Inject constructor(
         }
     }
 
+    /** Debounced search cannot resend an unchanged query, so retry launches the same one at once. */
+    fun onRetrySearch() {
+        val query = _uiState.value.query.trim()
+        if (query.length < MIN_QUERY) return
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch { search(query) }
+    }
+
     fun onPasteChange(value: String) = _uiState.update { it.copy(paste = value, error = false) }
 
     /** Parses the pasted text (item key or TMDB link) and adds it with its real name and poster. */

@@ -120,6 +120,7 @@ fun AddItemsSheet(
                             state = state,
                             onSelectAll = viewModel::onSelectAll,
                             onToggle = viewModel::onToggle,
+                            onRetrySearch = viewModel::onRetrySearch,
                         )
                     }
 
@@ -359,6 +360,7 @@ private fun AddItemsOptionList(
     state: AddItemsUiState,
     onSelectAll: () -> Unit,
     onToggle: (String) -> Unit,
+    onRetrySearch: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         val query = state.query.trim()
@@ -385,9 +387,10 @@ private fun AddItemsOptionList(
                 description = stringResource(R.string.library_add_items_idle_desc),
             )
 
-            state.options.isEmpty() && state.searchFailed -> SheetMessage(
+            state.options.isEmpty() && state.searchFailed -> SearchFailedRow(
                 title = stringResource(R.string.library_add_items_search_failed),
                 description = stringResource(R.string.library_add_items_search_failed_desc),
+                onRetry = onRetrySearch,
             )
 
             state.options.isEmpty() -> SheetMessage(
@@ -395,46 +398,59 @@ private fun AddItemsOptionList(
                 description = stringResource(R.string.library_add_items_empty_desc),
             )
 
-            else -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(
-                        onClick = onSelectAll,
-                        modifier = Modifier.heightIn(min = MinTouchTarget),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (state.allSelected) {
-                                    R.string.library_add_items_clear_selection
-                                } else {
-                                    R.string.library_add_items_select_all
-                                },
-                            ),
-                        )
-                    }
-                    Text(
-                        text = stringResource(
-                            R.string.library_add_items_selected,
-                            state.selected.size.toString(),
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = OPTIONS_MAX_HEIGHT)) {
-                    items(state.options, key = { it.ref.itemKey }) { option ->
-                        OptionRow(
-                            option = option,
-                            selected = option.ref.itemKey in state.selected,
-                            onToggle = { onToggle(option.ref.itemKey) },
-                        )
-                    }
-                }
+            else -> AddItemsOptions(
+                state = state,
+                onSelectAll = onSelectAll,
+                onToggle = onToggle,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddItemsOptions(
+    state: AddItemsUiState,
+    onSelectAll: () -> Unit,
+    onToggle: (String) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = onSelectAll,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (state.allSelected) {
+                            R.string.library_add_items_clear_selection
+                        } else {
+                            R.string.library_add_items_select_all
+                        },
+                    ),
+                )
+            }
+            Text(
+                text = stringResource(
+                    R.string.library_add_items_selected,
+                    state.selected.size.toString(),
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = OPTIONS_MAX_HEIGHT)) {
+            items(state.options, key = { it.ref.itemKey }) { option ->
+                OptionRow(
+                    option = option,
+                    selected = option.ref.itemKey in state.selected,
+                    onToggle = { onToggle(option.ref.itemKey) },
+                )
             }
         }
     }
