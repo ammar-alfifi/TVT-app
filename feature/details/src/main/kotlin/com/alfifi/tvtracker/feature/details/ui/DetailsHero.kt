@@ -366,7 +366,10 @@ private fun MetadataLine(
             )
             AgeRatingText(rating = rating)
         }
-        IconButton(onClick = onOpenInfo, modifier = Modifier.size(INFO_BUTTON_SIZE)) {
+        IconButton(
+            onClick = onOpenInfo,
+            modifier = Modifier.padding(-INFO_BUTTON_OPTICAL_INSET),
+        ) {
             Icon(
                 imageVector = Icons.Outlined.Info,
                 contentDescription = stringResource(R.string.details_info),
@@ -662,6 +665,8 @@ private val LOGO_MAX_WIDTH = 240.dp
 private val LOGO_PLATE_COLOR = Color.Black.copy(alpha = 0.55f)
 private const val YEAR_LENGTH = 4
 private const val SEPARATOR = " • "
-private val INFO_BUTTON_SIZE = 28.dp
 private val INFO_ICON_SIZE = 18.dp
+
+/** Default 48dp icon button inset by 10dp so the glyph keeps its former 28dp slot. */
+private val INFO_BUTTON_OPTICAL_INSET = 10.dp
 private val ACTION_WIDTH = 56.dp
