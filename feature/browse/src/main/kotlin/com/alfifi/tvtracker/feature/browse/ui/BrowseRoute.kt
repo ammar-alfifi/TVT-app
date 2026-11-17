@@ -92,7 +92,10 @@ fun BrowseRoute(
             filters = state.filters,
             genres = state.genres,
             providers = state.providers,
+            genresFailed = state.genresFailed,
+            providersFailed = state.providersFailed,
             loading = state.metadataLoading,
+            onRetryMetadata = viewModel::onRetryMetadata,
             onDismiss = { filterSheetOpen = false },
             onApply = { updated ->
                 filterSheetOpen = false

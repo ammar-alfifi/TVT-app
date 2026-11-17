@@ -53,7 +53,26 @@ class BrowseViewModel @Inject constructor(
     private val filters = MutableStateFlow(BrowseFilters())
     private val genres = MutableStateFlow(emptyList<Genre>())
     private val providers = MutableStateFlow(emptyList<WatchProvider>())
+    private val genresFailed = MutableStateFlow(false)
+    private val providersFailed = MutableStateFlow(false)
     private val metadataLoading = MutableStateFlow(false)
+
+    /** The five metadata streams bundled so the UI combine stays within combine's arity limit. */
+    private val metadata = combine(
+        genres,
+        providers,
+        genresFailed,
+        providersFailed,
+        metadataLoading,
+    ) { currentGenres, currentProviders, genresError, providersError, loading ->
+        MetadataSnapshot(
+            genres = currentGenres,
+            providers = currentProviders,
+            genresFailed = genresError,
+            providersFailed = providersError,
+            loading = loading,
+        )
+    }
 
     /** Bumped on pull-to-refresh to rebuild the Pager after the cached feed is cleared. */
     private val refreshToken = MutableStateFlow(0L)
@@ -67,16 +86,16 @@ class BrowseViewModel @Inject constructor(
     val uiState: StateFlow<BrowseUiState> = combine(
         tab,
         filters,
-        genres,
-        providers,
-        metadataLoading,
-    ) { currentTab, currentFilters, currentGenres, currentProviders, loading ->
+        metadata,
+    ) { currentTab, currentFilters, meta ->
         BrowseUiState(
             tab = currentTab,
             filters = currentFilters,
-            genres = currentGenres,
-            providers = currentProviders,
-            metadataLoading = loading,
+            genres = meta.genres,
+            providers = meta.providers,
+            genresFailed = meta.genresFailed,
+            providersFailed = meta.providersFailed,
+            metadataLoading = meta.loading,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -183,12 +202,28 @@ class BrowseViewModel @Inject constructor(
     private fun loadMetadata(kind: MediaKind) {
         viewModelScope.launch {
             metadataLoading.value = true
-            genres.value = runCatching { repository.genres(kind) }.getOrDefault(emptyList())
-            providers.value = runCatching { repository.watchProviders(kind) }
-                .getOrDefault(emptyList())
+            val genresResult = runCatching { repository.genres(kind) }
+            genresFailed.value = genresResult.isFailure
+            genres.value = genresResult.getOrDefault(emptyList())
+            val providersResult = runCatching { repository.watchProviders(kind) }
+            providersFailed.value = providersResult.isFailure
+            providers.value = providersResult.getOrDefault(emptyList())
             metadataLoading.value = false
         }
     }
+
+    /** Re-asks the repository for the filter metadata of the currently displayed content kind. */
+    fun onRetryMetadata() {
+        loadMetadata(filters.value.kind)
+    }
+
+    private data class MetadataSnapshot(
+        val genres: List<Genre>,
+        val providers: List<WatchProvider>,
+        val genresFailed: Boolean,
+        val providersFailed: Boolean,
+        val loading: Boolean,
+    )
 
     private companion object {
         const val SUBSCRIPTION_TIMEOUT_MILLIS = 5_000L

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -53,7 +54,10 @@ internal fun TvFilterSheet(
     filters: BrowseFilters,
     genres: List<Genre>,
     providers: List<WatchProvider>,
+    genresFailed: Boolean,
+    providersFailed: Boolean,
     loading: Boolean,
+    onRetryMetadata: () -> Unit,
     onDismiss: () -> Unit,
     onApply: (BrowseFilters) -> Unit,
     modifier: Modifier = Modifier,
@@ -83,6 +87,8 @@ internal fun TvFilterSheet(
             GenresSection(
                 genres = genres,
                 selected = draft.includedGenres,
+                failed = genresFailed,
+                onRetry = onRetryMetadata,
                 onToggle = { id -> draft = draft.toggleGenre(id) },
             )
             ExcludeAnimationSection(
@@ -104,6 +110,8 @@ internal fun TvFilterSheet(
             ProvidersSection(
                 providers = providers,
                 selected = draft.providerIds,
+                failed = providersFailed,
+                onRetry = onRetryMetadata,
                 onToggle = { id -> draft = draft.toggleProvider(id) },
             )
             SheetActions(
@@ -120,21 +128,27 @@ internal fun TvFilterSheet(
 private fun GenresSection(
     genres: List<Genre>,
     selected: Set<Int>,
+    failed: Boolean,
+    onRetry: () -> Unit,
     onToggle: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         SectionLabel(text = stringResource(R.string.filter_genres))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            genres.forEach { genre ->
-                FilterChip(
-                    selected = selected.contains(genre.id),
-                    onClick = { onToggle(genre.id) },
-                    label = { Text(text = genreLabel(genre.id, genre.name)) },
-                )
+        if (failed) {
+            MetadataError(onRetry = onRetry)
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                genres.forEach { genre ->
+                    FilterChip(
+                        selected = selected.contains(genre.id),
+                        onClick = { onToggle(genre.id) },
+                        label = { Text(text = genreLabel(genre.id, genre.name)) },
+                    )
+                }
             }
         }
     }
@@ -242,22 +256,49 @@ private fun MinImdbVotesSection(
 private fun ProvidersSection(
     providers: List<WatchProvider>,
     selected: Set<Int>,
+    failed: Boolean,
+    onRetry: () -> Unit,
     onToggle: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         SectionLabel(text = stringResource(R.string.filter_providers))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            providers.forEach { provider ->
-                FilterChip(
-                    selected = selected.contains(provider.id),
-                    onClick = { onToggle(provider.id) },
-                    label = { Text(text = provider.name) },
-                )
+        if (failed) {
+            MetadataError(onRetry = onRetry)
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                providers.forEach { provider ->
+                    FilterChip(
+                        selected = selected.contains(provider.id),
+                        onClick = { onToggle(provider.id) },
+                        label = { Text(text = provider.name) },
+                    )
+                }
             }
+        }
+    }
+}
+
+/** A failed metadata section must not look like a section with no options: say so and offer retry. */
+@Composable
+private fun MetadataError(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.browse_error),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+        TextButton(
+            onClick = onRetry,
+            modifier = Modifier.heightIn(min = MIN_RETRY_HEIGHT),
+        ) {
+            Text(text = stringResource(R.string.browse_retry))
         }
     }
 }
@@ -313,5 +354,6 @@ private fun BrowseFilters.toggleProvider(id: Int): BrowseFilters = copy(
 )
 
 private const val MIN_YEAR = 1950
+private val MIN_RETRY_HEIGHT = 48.dp
 private val MIN_IMDB_VOTES_RANGE = 0f..2000f
 private const val MIN_IMDB_VOTES_STEPS = 39

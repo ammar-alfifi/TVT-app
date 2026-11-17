@@ -28,5 +28,7 @@ data class BrowseUiState(
     val filters: BrowseFilters = BrowseFilters(),
     val genres: List<Genre> = emptyList(),
     val providers: List<WatchProvider> = emptyList(),
+    val genresFailed: Boolean = false,
+    val providersFailed: Boolean = false,
     val metadataLoading: Boolean = false,
 )
