@@ -20,6 +20,7 @@
     <string name="browse_empty_desc">Try changing the filter or clearing some of it.</string>
     <string name="browse_error">Could not load content. Check your connection.</string>
     <string name="browse_footer_error">Could not load more.</string>
+    <string name="browse_refresh_error">Could not refresh — what you see is saved content</string>
 
     <string name="sort_popularity">Most popular</string>
     <string name="sort_rating">Top rated</string>

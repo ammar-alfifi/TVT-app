@@ -115,12 +115,15 @@ class BrowseRemoteMediatorTest {
     }
 
     @Test
-    fun `load failure surfaces an error`() = runTest {
+    fun `load failure surfaces an error and keeps the cached rows`() = runTest {
+        browseDao.insertAll(listOf(item(mediaId = 99, orderIndex = 0), item(mediaId = 98, orderIndex = 1)))
         api.failure = IOException("offline")
 
         val result = mediator.load(LoadType.REFRESH, state())
 
         assertThat(result).isInstanceOf(RemoteMediator.MediatorResult.Error::class.java)
+        // The banner can call this "saved content" only because a failed refresh left it intact.
+        assertThat(browseDao.items.map { it.mediaId }).containsExactly(99L, 98L).inOrder()
     }
 
     @Test

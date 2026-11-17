@@ -24,6 +24,7 @@
     <string name="browse_empty_desc">جرّب تغيير التصفية أو إزالة بعضها.</string>
     <string name="browse_error">تعذّر تحميل المحتوى. تحقّق من اتصالك.</string>
     <string name="browse_footer_error">تعذّر تحميل المزيد.</string>
+    <string name="browse_refresh_error">تعذّر التحديث — ما تراه محتوى محفوظ</string>
 
     <!-- Sort options -->
     <string name="sort_popularity">الأكثر رواجاً</string>

@@ -32,6 +32,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -274,11 +275,42 @@ private fun BrowseGrid(
                 description = stringResource(R.string.browse_empty_desc),
             )
 
-            else -> BrowsePosterGrid(
-                pagingItems = pagingItems,
-                onMediaClick = onMediaClick,
-                onMediaLongClick = onMediaLongClick,
+            else -> Column(modifier = Modifier.fillMaxSize()) {
+                // Without this, a failed refresh over a warm cache looked exactly like a fresh feed.
+                if (refreshState is LoadState.Error) {
+                    StaleContentBanner(onRetry = { pagingItems.retry() })
+                }
+                BrowsePosterGrid(
+                    pagingItems = pagingItems,
+                    onMediaClick = onMediaClick,
+                    onMediaLongClick = onMediaLongClick,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+/** A failed refresh must not pose as fresh content: name the cached feed and offer a retry. */
+@Composable
+private fun StaleContentBanner(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.browse_refresh_error),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
             )
+            TextButton(onClick = onRetry) {
+                Text(text = stringResource(R.string.browse_retry))
+            }
         }
     }
 }
