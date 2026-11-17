@@ -629,7 +629,9 @@ private fun PagerDots(
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        // The 48dp boxes are touch targets, not the visible gap. A -26dp overlap restores the
+        // original 22dp centre-to-centre spacing of the 6dp dots without shrinking the hit area.
+        horizontalArrangement = Arrangement.spacedBy(-26.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(pageCount) { index ->
