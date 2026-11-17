@@ -165,6 +165,27 @@ internal fun HintText(title: String, description: String) {
 }
 
 @Composable
+internal fun SearchFailedRow(title: String, description: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Section),
+        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+    ) {
+        Text(text = title, style = MaterialTheme.typography.titleSmall)
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = onRetry,
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+        ) { Text(text = stringResource(R.string.library_retry)) }
+    }
+}
+
+@Composable
 internal fun LoadingBox() {
     Box(
         modifier = Modifier

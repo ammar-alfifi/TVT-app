@@ -42,6 +42,8 @@ data class AddEpisodesUiState(
     val query: String = "",
     val searching: Boolean = false,
     val results: List<EpisodeShowOption> = emptyList(),
+    /** A failed search must not be mistaken for a valid «no results» answer. */
+    val searchFailed: Boolean = false,
     val inListShows: List<EpisodeShowOption> = emptyList(),
     val show: EpisodeShowOption? = null,
     val seasons: List<EpisodeSeasonOption> = emptyList(),

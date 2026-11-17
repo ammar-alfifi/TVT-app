@@ -52,6 +52,7 @@ import kotlinx.coroutines.delay
 internal fun AddCharactersSection(
     state: AddCharactersUiState,
     onQueryChange: (String) -> Unit,
+    onRetrySearch: () -> Unit,
     onPickWork: (CharacterWorkOption) -> Unit,
     onToggle: (Long) -> Unit,
     onSelectAll: () -> Unit,
@@ -82,6 +83,7 @@ internal fun AddCharactersSection(
             CharacterPickerStep.WORKS -> WorkPickerStep(
                 state = state,
                 onQueryChange = onQueryChange,
+                onRetrySearch = onRetrySearch,
                 onPickWork = onPickWork,
             )
 
@@ -100,6 +102,7 @@ internal fun AddCharactersSection(
 private fun WorkPickerStep(
     state: AddCharactersUiState,
     onQueryChange: (String) -> Unit,
+    onRetrySearch: () -> Unit,
     onPickWork: (CharacterWorkOption) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -129,6 +132,12 @@ private fun WorkPickerStep(
             query.length < MIN_SEARCH && worksInList.isEmpty() -> HintText(
                 title = stringResource(R.string.library_characters_idle_title),
                 description = stringResource(R.string.library_characters_idle_desc),
+            )
+
+            query.length >= MIN_SEARCH && state.searchFailed && !state.searching -> SearchFailedRow(
+                title = stringResource(R.string.library_add_items_search_failed),
+                description = stringResource(R.string.library_add_items_search_failed_desc),
+                onRetry = onRetrySearch,
             )
 
             query.length >= MIN_SEARCH && state.results.isEmpty() && !state.searching -> HintText(

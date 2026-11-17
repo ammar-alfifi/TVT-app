@@ -37,6 +37,8 @@ data class AddCharactersUiState(
     val query: String = "",
     val searching: Boolean = false,
     val results: List<CharacterWorkOption> = emptyList(),
+    /** A failed search must not be mistaken for a valid «no results» answer. */
+    val searchFailed: Boolean = false,
     val inListWorks: List<CharacterWorkOption> = emptyList(),
     val work: CharacterWorkOption? = null,
     val characters: List<CharacterOption> = emptyList(),

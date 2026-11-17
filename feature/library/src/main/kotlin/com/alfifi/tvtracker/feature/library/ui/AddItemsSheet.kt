@@ -136,6 +136,7 @@ fun AddItemsSheet(
                     AddEpisodesSection(
                         state = episodesState,
                         onQueryChange = episodesViewModel::onQueryChange,
+                        onRetrySearch = episodesViewModel::onRetrySearch,
                         onPickShow = episodesViewModel::onPickShow,
                         onPickSeason = episodesViewModel::onPickSeason,
                         onAddSeason = episodesViewModel::onAddSeason,
@@ -160,6 +161,7 @@ fun AddItemsSheet(
                     AddCharactersSection(
                         state = charactersState,
                         onQueryChange = charactersViewModel::onQueryChange,
+                        onRetrySearch = charactersViewModel::onRetrySearch,
                         onPickWork = charactersViewModel::onPickWork,
                         onToggle = charactersViewModel::onToggle,
                         onSelectAll = charactersViewModel::onSelectAll,

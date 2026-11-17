@@ -54,6 +54,7 @@ import kotlinx.coroutines.delay
 internal fun AddEpisodesSection(
     state: AddEpisodesUiState,
     onQueryChange: (String) -> Unit,
+    onRetrySearch: () -> Unit,
     onPickShow: (EpisodeShowOption) -> Unit,
     onPickSeason: (EpisodeSeasonOption) -> Unit,
     onAddSeason: (Int) -> Unit,
@@ -77,6 +78,7 @@ internal fun AddEpisodesSection(
             EpisodePickerStep.SHOWS -> ShowPickerStep(
                 state = state,
                 onQueryChange = onQueryChange,
+                onRetrySearch = onRetrySearch,
                 onPickShow = onPickShow,
             )
 
@@ -103,6 +105,7 @@ internal fun AddEpisodesSection(
 private fun ShowPickerStep(
     state: AddEpisodesUiState,
     onQueryChange: (String) -> Unit,
+    onRetrySearch: () -> Unit,
     onPickShow: (EpisodeShowOption) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -132,6 +135,12 @@ private fun ShowPickerStep(
             query.length < MIN_SEARCH && showsInList.isEmpty() -> HintText(
                 title = stringResource(R.string.library_episodes_idle_title),
                 description = stringResource(R.string.library_episodes_idle_desc),
+            )
+
+            query.length >= MIN_SEARCH && state.searchFailed && !state.searching -> SearchFailedRow(
+                title = stringResource(R.string.library_add_items_search_failed),
+                description = stringResource(R.string.library_add_items_search_failed_desc),
+                onRetry = onRetrySearch,
             )
 
             query.length >= MIN_SEARCH && state.results.isEmpty() && !state.searching -> HintText(

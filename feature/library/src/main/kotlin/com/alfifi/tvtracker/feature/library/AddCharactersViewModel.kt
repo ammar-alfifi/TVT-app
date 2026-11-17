@@ -85,14 +85,29 @@ class AddCharactersViewModel @Inject constructor(
         }
         searchJob = viewModelScope.launch {
             delay(SEARCH_DEBOUNCE_MS)
-            _uiState.update { it.copy(searching = true) }
-            val results = runCatching { browse.search(trimmed) }.getOrDefault(emptyList())
-            val works = results
-                .filterIsInstance<SearchResult.Media>()
-                .filter { it.summary.mediaType == "movie" || it.summary.mediaType == "tv" }
-                .map { it.summary.toWorkOption() }
-            _uiState.update { it.copy(searching = false, results = works) }
+            submitSearch(trimmed)
         }
+    }
+
+    /**
+     * Re-runs the current query at once: the debounce in [onQueryChange] would never resend an
+     * unchanged query, so a failed search needs an explicit retry.
+     */
+    fun onRetrySearch() {
+        val trimmed = _uiState.value.query.trim()
+        if (trimmed.length < MIN_QUERY) return
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch { submitSearch(trimmed) }
+    }
+
+    private suspend fun submitSearch(trimmed: String) {
+        _uiState.update { it.copy(searching = true, searchFailed = false) }
+        val outcome = runCatching { browse.search(trimmed) }
+        val works = outcome.getOrDefault(emptyList())
+            .filterIsInstance<SearchResult.Media>()
+            .filter { it.summary.mediaType == "movie" || it.summary.mediaType == "tv" }
+            .map { it.summary.toWorkOption() }
+        _uiState.update { it.copy(searching = false, results = works, searchFailed = outcome.isFailure) }
     }
 
     /** Opens a work and loads its cast. */
