@@ -18,6 +18,10 @@ object BackupTriggerPolicy {
         "list_folders",
         "custom_list_exclusions",
         "user_media",
+        // WebExportRepositoryImpl.exportBackup reads every marked episode into `episodeProgress`.
+        // Marking or rating one writes only this table, so without it the round trip to the cloud
+        // silently drops all episode history until some other table happens to change.
+        "episodes",
         "favorite_people",
         "notification_subscriptions",
     )

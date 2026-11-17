@@ -63,6 +63,7 @@ class BackupTriggerPolicyTest {
             "list_folders",
             "custom_list_exclusions",
             "user_media",
+            "episodes", // WebExportRepositoryImpl reads marked episodes into `episodeProgress`.
             "favorite_people",
             "notification_subscriptions",
         )
