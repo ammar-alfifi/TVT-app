@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 
 /**
  * The search field owns its text.
@@ -133,6 +134,30 @@ class SearchViewModelTest {
         assertThat(viewModel.state.value.query).isEqualTo("The Wire")
     }
 
+    @Test
+    fun `فشل الشبكة فشلٌ لا نتيجة فارغة`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        repository.fail = true
+
+        viewModel.onQueryChange("bre")
+        advanceTimeBy(400)
+        runCurrent()
+
+        assertThat(viewModel.state.value.failed).isTrue()
+        assertThat(viewModel.state.value.searched).isTrue()
+        assertThat(viewModel.state.value.results).isEmpty()
+        assertThat(viewModel.state.value.loading).isFalse()
+
+        repository.fail = false
+        viewModel.retry()
+        runCurrent()
+        repository.pending.getValue("bre").complete(listOf(media(3)))
+        runCurrent()
+
+        assertThat(viewModel.state.value.failed).isFalse()
+        assertThat(viewModel.state.value.results.map { it.id }).containsExactly(3L)
+    }
+
     private fun media(id: Long): SearchResult = SearchResult.Media(
         MediaSummary(
             mediaId = id,
@@ -152,9 +177,11 @@ private class FakeSearchRepository : BrowseRepository {
 
     val queries = mutableListOf<String>()
     val pending = mutableMapOf<String, CompletableDeferred<List<SearchResult>>>()
+    var fail = false
 
     override suspend fun search(query: String): List<SearchResult> {
         queries += query
+        if (fail) throw IOException("offline")
         val answer = CompletableDeferred<List<SearchResult>>()
         pending[query] = answer
         return answer.await()

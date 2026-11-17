@@ -25,6 +25,8 @@ data class SearchUiState(
     val loading: Boolean = false,
     val searched: Boolean = false,
     val results: List<SearchResult> = emptyList(),
+    // [failed] tells a broken search apart from a completed search that really had no matches.
+    val failed: Boolean = false,
 )
 
 @OptIn(FlowPreview::class)
@@ -88,7 +90,9 @@ class SearchViewModel @Inject constructor(
     private suspend fun execute(raw: String) {
         val query = raw.trim()
         if (query.length < MIN_QUERY_LENGTH) {
-            mutableState.update { it.copy(loading = false, searched = false, results = emptyList()) }
+            mutableState.update {
+                it.copy(loading = false, searched = false, results = emptyList(), failed = false)
+            }
             return
         }
         mutableState.update { it.copy(loading = true, searched = true) }
@@ -97,9 +101,22 @@ class SearchViewModel @Inject constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            emptyList()
+            // A broken search is a failure, never a successful "no matches" answer.
+            mutableState.update {
+                it.copy(loading = false, searched = true, results = emptyList(), failed = true)
+            }
+            return
         }
-        mutableState.update { it.copy(loading = false, searched = true, results = results) }
+        mutableState.update {
+            it.copy(loading = false, searched = true, results = results, failed = false)
+        }
+    }
+
+    /** Re-runs the current query immediately, skipping the debounce that led to the failure. */
+    fun retry() {
+        val query = mutableState.value.query.trim()
+        if (query.length < MIN_QUERY_LENGTH) return
+        viewModelScope.launch { execute(query) }
     }
 
     private companion object {

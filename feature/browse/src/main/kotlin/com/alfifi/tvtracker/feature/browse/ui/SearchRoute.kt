@@ -53,6 +53,7 @@ import com.alfifi.tvtracker.core.domain.format.formatShortDate
 import com.alfifi.tvtracker.core.domain.format.parseIsoDate
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SearchResult
+import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
@@ -108,6 +109,7 @@ fun SearchRoute(
                 state = state,
                 history = history,
                 onHistorySelect = viewModel::onHistorySelected,
+                onRetry = viewModel::retry,
                 onPersonClick = onPersonClick,
                 onMediaClick = onMediaClick,
                 modifier = Modifier.weight(1f),
@@ -124,6 +126,7 @@ private fun SearchBody(
     state: SearchUiState,
     history: List<String>,
     onHistorySelect: (String) -> Unit,
+    onRetry: () -> Unit,
     onPersonClick: (Long) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
@@ -136,6 +139,11 @@ private fun SearchBody(
             ) {
                 CircularProgressIndicator()
             }
+
+            state.failed -> TvErrorSection(
+                message = stringResource(R.string.search_failed_desc),
+                onRetry = onRetry,
+            )
 
             state.results.isNotEmpty() -> LazyColumn(
                 contentPadding = PaddingValues(vertical = 8.dp),

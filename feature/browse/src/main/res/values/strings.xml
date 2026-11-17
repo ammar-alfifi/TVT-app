@@ -53,6 +53,7 @@
     <string name="search_recent_empty">اكتب حرفين على الأقل للبحث.</string>
     <string name="search_no_results_title">لا نتائج مطابقة</string>
     <string name="search_no_results_desc">جرّب كلمات مختلفة.</string>
+    <string name="search_failed_desc">تعذّر البحث الآن. تحقّق من اتصالك وأعد المحاولة.</string>
     <string name="search_person">شخص</string>
 
     <!-- Person -->

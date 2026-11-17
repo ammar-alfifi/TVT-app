@@ -46,6 +46,7 @@
     <string name="search_recent_empty">Type at least two characters to search.</string>
     <string name="search_no_results_title">No matches</string>
     <string name="search_no_results_desc">Try different keywords.</string>
+    <string name="search_failed_desc">Search is unavailable right now. Check your connection and try again.</string>
     <string name="search_person">Person</string>
 
     <string name="person_back">Back</string>
