@@ -1,20 +1,25 @@
 package com.alfifi.tvtracker.feature.library.ui
 
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.feature.library.PinnedListDetailViewModel
 import com.alfifi.tvtracker.feature.library.PinnedListFeedback
 import com.alfifi.tvtracker.feature.library.PinnedListKind
+import com.alfifi.tvtracker.feature.library.PinnedListWriteEvent
 import com.alfifi.tvtracker.feature.library.R
 import com.alfifi.tvtracker.feature.library.RatedCategory
+import kotlinx.coroutines.flow.SharedFlow
 
 /**
  * Public entry point of one pinned list.
@@ -50,6 +55,8 @@ fun PinnedListDetailRoute(
         snackbarHostState.showSnackbar(message)
         viewModel.onFeedbackShown()
     }
+
+    PersonalWriteSnackbar(viewModel.writeEvents, snackbarHostState, viewModel::onUndoLike, viewModel::onUndoPersonal)
 
     // Rows are keyed by the same key the media row uses, so the callbacks resolve the entry that
     // produced the row without carrying a parallel list through the renderer.
@@ -92,4 +99,33 @@ fun PinnedListDetailRoute(
         onMediaClick = onMediaClick,
         modifier = modifier,
     )
+}
+
+/**
+ * The undo window for a personal write, kept out of the route so every save gets its own effect.
+ * A removal's snackbar and a rating's snackbar must not replace each other.
+ */
+@Composable
+private fun PersonalWriteSnackbar(
+    events: SharedFlow<PinnedListWriteEvent>,
+    snackbarHostState: SnackbarHostState,
+    onUndoLike: () -> Unit,
+    onUndoPersonal: () -> Unit,
+) {
+    val undoLabel = stringResource(R.string.library_undo)
+    val savedMessage = stringResource(R.string.library_personal_saved)
+    LaunchedEffect(events, undoLabel, savedMessage, snackbarHostState) {
+        events.collect { event ->
+            val undo = when (event) {
+                is PinnedListWriteEvent.LikeSaved -> onUndoLike
+                is PinnedListWriteEvent.PersonalSaved -> onUndoPersonal
+            }
+            val result = snackbarHostState.showSnackbar(
+                message = savedMessage,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) undo()
+        }
+    }
 }

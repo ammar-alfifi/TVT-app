@@ -130,6 +130,7 @@
     <string name="library_list_deleted">List deleted.</string>
     <string name="library_list_actions">Options for %1$s</string>
     <string name="library_undo">Undo</string>
+    <string name="library_personal_saved">Your rating was saved.</string>
     <string name="library_move_to_folder">Move to folder</string>
     <string name="library_move_to_root">Top level</string>
     <string name="library_move_search_hint">Search folders</string>

@@ -5,6 +5,8 @@ import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -64,6 +66,88 @@ class PinnedListDetailViewModelTest {
         assertThat(details.likes.single().first.mediaId).isEqualTo(4L)
         assertThat(details.likes.single().second).isTrue()
     }
+
+    @Test
+    fun `undoing a row like restores the like it replaced`() = runTest(testDispatcher) {
+        val entry = libraryEntry(mediaId = 11, isLiked = true)
+        library.watchlist.value = listOf(entry)
+        details.seedPersonal(entry.mediaId, entry.userRating, entry.isLiked, entry.review)
+        details.onPersonalWrite = { id, rating, liked, review ->
+            library.watchlist.value = library.watchlist.value.map { row ->
+                if (row.mediaId == id) {
+                    row.copy(userRating = rating, isLiked = liked, review = review)
+                } else {
+                    row
+                }
+            }
+        }
+        val viewModel = viewModel()
+        viewModel.bind(PinnedListKind.WATCHLIST)
+        val events = mutableListOf<PinnedListWriteEvent>()
+        val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+        viewModel.onToggleLike(entry)
+
+        assertThat(events).containsExactly(PinnedListWriteEvent.LikeSaved(previousLiked = true))
+        // The fake re-emits like Room: the screen already shows the flipped row.
+        assertThat(viewModel.uiState.value.entries.single().isLiked).isFalse()
+
+        viewModel.onUndoLike()
+
+        assertThat(details.likes.map { it.second }).containsExactly(false, true).inOrder()
+        assertThat(viewModel.uiState.value.entries.single().isLiked).isTrue()
+        collector.cancel()
+    }
+
+    @Test
+    fun `undoing a sheet save restores the rating like and review it replaced`() =
+        runTest(testDispatcher) {
+            val entry = libraryEntry(
+                mediaId = 12,
+                userRating = 6.0,
+                isLiked = false,
+                review = "قديم",
+            )
+            library.watchlist.value = listOf(entry)
+            details.seedPersonal(entry.mediaId, entry.userRating, entry.isLiked, entry.review)
+            details.onPersonalWrite = { id, rating, liked, review ->
+                library.watchlist.value = library.watchlist.value.map { row ->
+                    if (row.mediaId == id) {
+                        row.copy(userRating = rating, isLiked = liked, review = review)
+                    } else {
+                        row
+                    }
+                }
+            }
+            val viewModel = viewModel()
+            viewModel.bind(PinnedListKind.WATCHLIST)
+            val events = mutableListOf<PinnedListWriteEvent>()
+            val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+            viewModel.onRatingOpen(entry)
+            viewModel.onSavePersonal(rating = 9.0, isLiked = true, review = "جديد")
+
+            assertThat(events).containsExactly(
+                PinnedListWriteEvent.PersonalSaved(
+                    previousRating = 6.0,
+                    previousLiked = false,
+                    previousReview = "قديم",
+                ),
+            )
+            assertThat(viewModel.uiState.value.entries.single().userRating).isEqualTo(9.0)
+
+            viewModel.onUndoPersonal()
+
+            // The undo writes the captured snapshot back, not the values the flow now carries.
+            assertThat(details.ratings.map { it.second }).containsExactly(9.0, 6.0).inOrder()
+            assertThat(details.likes.map { it.second }).containsExactly(true, false).inOrder()
+            assertThat(details.reviews.map { it.second }).containsExactly("جديد", "قديم").inOrder()
+            val restored = viewModel.uiState.value.entries.single()
+            assertThat(restored.userRating).isEqualTo(6.0)
+            assertThat(restored.isLiked).isFalse()
+            assertThat(restored.review).isEqualTo("قديم")
+            collector.cancel()
+        }
 
     @Test
     fun `removing from the watchlist clears its flag`() = runTest(testDispatcher) {

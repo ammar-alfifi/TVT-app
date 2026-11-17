@@ -15,13 +15,29 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+/** A personal write on a pinned list, reported to the screen so it can offer «تراجع». */
+sealed interface PinnedListWriteEvent {
+    /** A row's like was flipped; the undo restores [previousLiked]. */
+    data class LikeSaved(val previousLiked: Boolean) : PinnedListWriteEvent
+
+    /** A row's sheet was saved; the undo restores the three values it replaced. */
+    data class PersonalSaved(
+        val previousRating: Double?,
+        val previousLiked: Boolean,
+        val previousReview: String?,
+    ) : PinnedListWriteEvent
+}
 
 /**
  * State holder of one pinned list.
@@ -41,6 +57,24 @@ class PinnedListDetailViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(PinnedListDetailUiState())
     val uiState: StateFlow<PinnedListDetailUiState> = _uiState.asStateFlow()
+
+    private val _writeEvents = MutableSharedFlow<PinnedListWriteEvent>(extraBufferCapacity = 1)
+    val writeEvents: SharedFlow<PinnedListWriteEvent> = _writeEvents.asSharedFlow()
+
+    /** The like a row had before the last flip, kept for the snackbar's undo. */
+    private var lastLike: PreviousLike? = null
+
+    /** The sheet values a row had before the last save, kept for the snackbar's undo. */
+    private var lastPersonal: PreviousPersonal? = null
+
+    private class PreviousLike(val entry: LibraryEntry, val liked: Boolean)
+
+    private class PreviousPersonal(
+        val entry: LibraryEntry,
+        val rating: Double?,
+        val liked: Boolean,
+        val review: String?,
+    )
 
     private var boundKind: PinnedListKind? = null
     private var boundCategory: RatedCategory? = null
@@ -63,6 +97,9 @@ class PinnedListDetailViewModel @Inject constructor(
         if (boundKind == kind && boundCategory == category && streamJob?.isActive == true) return
         boundKind = kind
         boundCategory = category
+        // A snackbar from the previous list must never undo a write on the new one.
+        lastLike = null
+        lastPersonal = null
         _uiState.update { state ->
             state.copy(
                 kind = kind,
@@ -147,21 +184,61 @@ class PinnedListDetailViewModel @Inject constructor(
 
     fun onRatingDismiss() = _uiState.update { it.copy(ratingTarget = null) }
 
+    /** Flips the like and offers «تراجع» with the value it replaced. */
     fun onToggleLike(entry: LibraryEntry) {
         viewModelScope.launch {
             details.setLiked(entry.toSummary(), !entry.isLiked)
+            lastLike = PreviousLike(entry, entry.isLiked)
+            _writeEvents.emit(PinnedListWriteEvent.LikeSaved(previousLiked = entry.isLiked))
         }
     }
 
-    /** Saves the sheet's three values to the global `user_media` row in one launch. */
+    /** Puts the like back — the snackbar's undo action. */
+    fun onUndoLike() {
+        val previous = lastLike ?: return
+        lastLike = null
+        viewModelScope.launch { details.setLiked(previous.entry.toSummary(), previous.liked) }
+    }
+
+    /**
+     * Saves the sheet's three values to the global `user_media` row in one launch, then offers
+     * «تراجع» with the values they replaced. They are captured before the writes: Room re-emits
+     * the row after each column, so the live state is already the new one by the time undo shows.
+     */
     fun onSavePersonal(rating: Double?, isLiked: Boolean, review: String?) {
         val target = _uiState.value.ratingTarget ?: return
+        val previous = PreviousPersonal(
+            entry = target,
+            rating = target.userRating,
+            liked = target.isLiked,
+            review = target.review,
+        )
         val media = target.toSummary()
         viewModelScope.launch {
             details.setRating(media, rating)
             details.setLiked(media, isLiked)
             details.setReview(media, review)
+            lastPersonal = previous
+            _writeEvents.emit(
+                PinnedListWriteEvent.PersonalSaved(
+                    previousRating = previous.rating,
+                    previousLiked = previous.liked,
+                    previousReview = previous.review,
+                ),
+            )
             _uiState.update { it.copy(ratingTarget = null) }
+        }
+    }
+
+    /** Puts the sheet's previous rating, like and review back — the snackbar's undo action. */
+    fun onUndoPersonal() {
+        val previous = lastPersonal ?: return
+        lastPersonal = null
+        viewModelScope.launch {
+            val media = previous.entry.toSummary()
+            details.setRating(media, previous.rating)
+            details.setLiked(media, previous.liked)
+            details.setReview(media, previous.review)
         }
     }
 

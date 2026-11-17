@@ -185,6 +185,7 @@
     <string name="library_list_deleted">حُذفت القائمة.</string>
     <string name="library_list_actions">خيارات %1$s</string>
     <string name="library_undo">تراجع</string>
+    <string name="library_personal_saved">حُفظ تقييمك.</string>
     <string name="library_move_to_folder">نقل إلى مجلد</string>
     <string name="library_move_to_root">المستوى الأعلى</string>
     <string name="library_move_search_hint">ابحث عن مجلد</string>

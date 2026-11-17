@@ -25,6 +25,31 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
     val watchedWrites = mutableListOf<Triple<MediaSummary, Boolean, Long?>>()
     val episodeFeedback = mutableListOf<EpisodeFeedbackWrite>()
 
+    /** The row as Room holds it after each write, re-emitted to the screen's list flow. */
+    private var stored: Personal? = null
+
+    /** Wired by a test to keep its library flow in step with the writes, the way Room does. */
+    var onPersonalWrite: ((mediaId: Long, rating: Double?, liked: Boolean, review: String?) -> Unit)? =
+        null
+
+    private data class Personal(
+        val mediaId: Long,
+        val rating: Double?,
+        val liked: Boolean,
+        val review: String?,
+    )
+
+    /** Seeds the stored row so a write re-emits updated values instead of an empty row. */
+    fun seedPersonal(mediaId: Long, rating: Double?, liked: Boolean, review: String?) {
+        stored = Personal(mediaId, rating, liked, review)
+    }
+
+    private fun reemit(media: MediaSummary, change: (Personal) -> Personal) {
+        val next = change(stored ?: Personal(media.mediaId, null, false, null))
+        stored = next
+        onPersonalWrite?.invoke(next.mediaId, next.rating, next.liked, next.review)
+    }
+
     override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> = emptyFlow()
 
     override suspend fun refreshDetails(
@@ -45,6 +70,7 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
 
     override suspend fun setLiked(media: MediaSummary, liked: Boolean) {
         likes += media to liked
+        reemit(media) { it.copy(liked = liked) }
     }
 
     override suspend fun setWatched(media: MediaSummary, watched: Boolean, watchedAt: Long?) {
@@ -53,10 +79,12 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
 
     override suspend fun setRating(media: MediaSummary, rating: Double?) {
         ratings += media to rating
+        reemit(media) { it.copy(rating = rating) }
     }
 
     override suspend fun setReview(media: MediaSummary, review: String?) {
         reviews += media to review
+        reemit(media) { it.copy(review = review) }
     }
 
     override suspend fun rememberTitle(media: MediaSummary) = Unit
