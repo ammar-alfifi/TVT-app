@@ -20,13 +20,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.domain.format.formatShortDateTime
 import com.zaki.dynamic.core.LocalThemeController
@@ -34,7 +34,7 @@ import com.zaki.dynamic.core.LocalThemeController
 @Composable
 internal fun AppearanceSection(actions: SettingsActions) {
     val controller = LocalThemeController.current.controller
-    val themeState by controller.state.collectAsState()
+    val themeState by controller.state.collectAsStateWithLifecycle()
     val families = remember { controller.getAvailableThemeFamilies() }
     val currentFamily = families.familyOf(themeState.resolved.id)
 
