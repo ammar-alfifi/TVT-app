@@ -695,6 +695,7 @@ private fun EpisodeRatingLine(
     }
     Row(
         modifier = modifier
+            .padding(vertical = -RATING_LINE_OPTICAL_INSET)
             .heightIn(min = RATING_LINE_MIN_HEIGHT)
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClick = onEditRating),
@@ -735,8 +736,9 @@ private const val SEPARATOR = " · "
 private val STILL_WIDTH = 104.dp
 private const val MINUTES_PER_HOUR = 60
 
-/** Dense list: 40dp keeps the target usable without turning every row into a card. */
-private val RATING_LINE_MIN_HEIGHT = 40.dp
+/** 48dp touch target; a 4dp optical inset keeps the dense 40dp row slot unchanged. */
+private val RATING_LINE_MIN_HEIGHT = 48.dp
+private val RATING_LINE_OPTICAL_INSET = 4.dp
 
 private val RATING_ICON_SIZE = 14.dp
 
