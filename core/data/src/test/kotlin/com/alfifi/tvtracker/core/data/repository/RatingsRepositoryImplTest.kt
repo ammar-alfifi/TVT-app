@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
 import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
 import com.alfifi.tvtracker.core.database.entity.ImdbRatingEntity
+import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatingSource
@@ -57,15 +58,16 @@ import java.time.ZoneOffset
  */
 class RatingsRepositoryImplTest {
 
-    private val tmdbApi = StubTmdbApi()
+    private val tmdbApi = RatingsStubTmdbApi()
     private val shardApi = StubShardApi()
     private val cinemetaApi = StubCinemetaApi()
-    private val imdbRatingApi = StubImdbRatingApi()
+    private val imdbRatingApi = RatingsStubImdbRatingApi()
     private val dbApi = StubDbApi()
     private val ratingsDao = FakeRatingsDao()
 
     private fun repository(
         clock: Clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC),
+        transactionRunner: TransactionRunner = TransactionRunner { block -> block() },
     ) = RatingsRepositoryImpl(
         tmdbApi = tmdbApi,
         shardApi = shardApi,
@@ -74,7 +76,7 @@ class RatingsRepositoryImplTest {
         dbApi = dbApi,
         ratingsDao = ratingsDao,
         clock = clock,
-        transactionRunner = TransactionRunner { block -> block() },
+        transactionRunner = transactionRunner,
         scope = CoroutineScope(Dispatchers.Unconfined),
     )
 
@@ -289,6 +291,47 @@ class RatingsRepositoryImplTest {
 
         assertThat(resolved).containsKey(MediaRef(MOVIE, 1))
         assertThat(resolved[MediaRef(MOVIE, 1)]).isNull()
+    }
+
+    // ── Transaction safety ────────────────────────────────────────────────────
+
+    @Test
+    fun `enrichLibrary writes every library rating inside a transaction`() = runTest {
+        val transactions = FlagTransactionRunner()
+        ratingsDao.inTransaction = { transactions.inTransaction }
+        ratingsDao.writeStates.clear()
+        tmdbApi.imdbIdsById[1L] = "tt0000001"
+        tmdbApi.imdbIdsById[2L] = "tt0000002"
+        dbApi.fail = false
+        dbApi.ratings["tt0000001"] = dbItem("tt0000001", rating = 8.0, votes = 10, ttl = 2_592_000L)
+        dbApi.ratings["tt0000002"] = dbItem("tt0000002", rating = 9.0, votes = 20, ttl = 2_592_000L)
+
+        repository(transactionRunner = transactions).enrichLibrary(
+            listOf(libraryEntry(1L), libraryEntry(2L)),
+        )
+
+        val writes = ratingsDao.writeStates.filter { it.first == "updateUserMediaRating" }
+        assertThat(writes).isNotEmpty()
+        assertThat(writes.map { it.second }).containsExactly(true, true).inOrder()
+        assertThat(transactions.runs).isGreaterThan(0)
+    }
+
+    @Test
+    fun `resolveImdbIds writes every external id inside a transaction`() = runTest {
+        val transactions = FlagTransactionRunner()
+        ratingsDao.inTransaction = { transactions.inTransaction }
+        ratingsDao.writeStates.clear()
+        tmdbApi.imdbIdsById[1L] = "tt0000001"
+        tmdbApi.imdbIdsById[2L] = "tt0000002"
+
+        repository(transactionRunner = transactions).resolveBrowse(
+            listOf(summary(mediaId = 1L), summary(mediaId = 2L)),
+        )
+
+        val writes = ratingsDao.writeStates.filter { it.first == "putExternalId" }
+        assertThat(writes).isNotEmpty()
+        assertThat(writes.map { it.second }).containsExactly(true, true).inOrder()
+        assertThat(transactions.runs).isGreaterThan(0)
     }
 
     // ── Individual (details) ──────────────────────────────────────────────────
@@ -730,32 +773,6 @@ class RatingsRepositoryImplTest {
         assertThat(tmdbApi.externalIdsCalls).isEqualTo(0)
     }
 
-    private fun summary(mediaId: Long = 1L, imdbRating: Double? = null) = MediaSummary(
-        mediaId = mediaId,
-        mediaType = MOVIE,
-        title = "The Shawshank Redemption",
-        originalTitle = null,
-        posterPath = null,
-        backdropPath = null,
-        overview = null,
-        releaseDate = "1994-09-23",
-        imdbRating = imdbRating,
-    )
-
-    /** A stats-store item as `/api/db/v1` returns it, for stubbing [StubDbApi.ratings]. */
-    private fun dbItem(
-        id: String,
-        rating: Double,
-        votes: Int? = null,
-        ttl: Long? = null,
-        provisional: Boolean? = null,
-    ) = DbTitleItem(
-        id = id,
-        stats = DbStats(imdb = DbImdbStats(rating = rating, votes = votes, provisional = provisional)),
-        ttl = ttl,
-        provisional = provisional,
-    )
-
     /** A stats-store season as `/api/db/v1/season/{series}/{season}` returns it. */
     private fun dbSeason(
         season: Int = 1,
@@ -777,342 +794,20 @@ class RatingsRepositoryImplTest {
         ttl = ttl,
     )
 
-    private data class BrowseUpdate(val rating: Double?, val votes: Int?, val source: String?)
+    /** Runs the block inline while raising a flag the DAO reads at each write. */
+    private class FlagTransactionRunner : TransactionRunner {
+        var inTransaction = false
+        var runs = 0
 
-    private class FakeRatingsDao : RatingsDao {
-
-        val browseUpdates = mutableListOf<BrowseUpdate>()
-        private val browseRows = mutableListOf<BrowseItemEntity>()
-        private val ratings = mutableMapOf<String, ImdbRatingEntity>()
-        private val externalIds = mutableMapOf<String, ExternalIdEntity>()
-        private val episodeCache = mutableMapOf<Triple<String, Int, Int>, EpisodeRatingEntity>()
-
-        /** Pre-populates the cache, as an earlier app version or the folder would have. */
-        fun seed(entity: ImdbRatingEntity) {
-            ratings[entity.imdbId] = entity
-        }
-
-        /** Pre-populates the local TMDB→IMDb bridge, as a resolved browse page would have. */
-        fun seedExternalId(entity: ExternalIdEntity) {
-            externalIds["${entity.mediaType}-${entity.mediaId}"] = entity
-        }
-
-        override suspend fun ratingOf(imdbId: String): ImdbRatingEntity? = ratings[imdbId]
-
-        override suspend fun ratingsOf(imdbIds: List<String>): List<ImdbRatingEntity> =
-            imdbIds.mapNotNull { ratings[it] }
-
-        override suspend fun putRatings(entities: List<ImdbRatingEntity>) {
-            entities.forEach { ratings[it.imdbId] = it }
-        }
-
-        override suspend fun externalIdOf(mediaId: Long, mediaType: String): ExternalIdEntity? =
-            externalIds["$mediaType-$mediaId"]
-
-        override suspend fun putExternalId(entity: ExternalIdEntity) {
-            externalIds["${entity.mediaType}-${entity.mediaId}"] = entity
-        }
-
-        override suspend fun episodeRatings(showImdbId: String, season: Int): List<EpisodeRatingEntity> =
-            episodeCache.values.filter { it.showImdbId == showImdbId && it.season == season }
-
-        override suspend fun putEpisodeRatings(entities: List<EpisodeRatingEntity>) {
-            entities.forEach { episodeCache[Triple(it.showImdbId, it.season, it.episode)] = it }
-        }
-
-        override suspend fun updateBrowseRating(
-            label: String,
-            mediaId: Long,
-            mediaType: String,
-            rating: Double?,
-            votes: Int?,
-            source: String?,
-        ) {
-            browseUpdates += BrowseUpdate(rating, votes, source)
-            browseRows.replaceAll { row ->
-                if (row.label == label && row.mediaId == mediaId && row.mediaType == mediaType) {
-                    row.copy(imdbRating = rating, imdbVotes = votes, ratingSource = source)
-                } else {
-                    row
-                }
+        override suspend fun run(block: suspend () -> Unit) {
+            runs++
+            inTransaction = true
+            try {
+                block()
+            } finally {
+                inTransaction = false
             }
         }
-
-        override suspend fun browseItems(label: String): List<BrowseItemEntity> =
-            browseRows.filter { it.label == label }.sortedBy { it.orderIndex }
-
-        override suspend fun updateBrowseOrder(
-            label: String,
-            mediaId: Long,
-            mediaType: String,
-            orderIndex: Int,
-        ) {
-            browseRows.replaceAll { row ->
-                if (row.label == label && row.mediaId == mediaId && row.mediaType == mediaType) {
-                    row.copy(orderIndex = orderIndex)
-                } else {
-                    row
-                }
-            }
-        }
-
-        override suspend fun updateUserMediaRating(
-            mediaId: Long,
-            mediaType: String,
-            rating: Double?,
-            source: String?,
-        ) = Unit
-    }
-
-    private class StubShardApi : ImdbShardApi {
-        val shards = mutableMapOf<String, Map<String, List<Double>>>()
-        var version = RatingsVersionResponse(updated = VERSION)
-        var versionCalls = 0
-        var shardCalls = 0
-        var versionError = false
-
-        override suspend fun shard(shard: String): Map<String, List<Double>> {
-            shardCalls++
-            return shards[shard] ?: error("shard $shard not stubbed")
-        }
-
-        override suspend fun version(): RatingsVersionResponse {
-            versionCalls++
-            if (versionError) error("version down")
-            return version
-        }
-    }
-
-    private class StubCinemetaApi : CinemetaApi {
-        var imdbRating: String? = null
-        var videos: List<CinemetaVideoDto> = emptyList()
-        var calls = 0
-        var error = false
-
-        override suspend fun meta(type: String, imdbId: String): CinemetaResponse {
-            calls++
-            if (error) error("cinemeta down")
-            return CinemetaResponse(meta = CinemetaMeta(imdbRating = imdbRating, videos = videos))
-        }
-    }
-
-    private class StubImdbRatingApi : ImdbRatingApi {
-        val ratings = mutableMapOf<String, ImdbRatingResponse>()
-        var calls = 0
-
-        override suspend fun rating(imdbId: String): ImdbRatingResponse {
-            calls++
-            return ratings[imdbId] ?: error("rating for $imdbId not stubbed")
-        }
-    }
-
-    /**
-     * The stats store. It fails by default so every pre-existing test keeps exercising the legacy
-     * chain; a test opts in per id via [ratings] after setting [fail] to `false`.
-     */
-    private class StubDbApi : DbApi {
-        var fail = true
-        val ratings = mutableMapOf<String, DbTitleItem>()
-        val seasons = mutableMapOf<String, DbSeasonResponse>()
-        val batches = mutableListOf<List<String>>()
-        var titlesCalls = 0
-        var titleCalls = 0
-        var seasonCalls = 0
-
-        override suspend fun titles(ids: String): DbTitlesResponse {
-            titlesCalls++
-            val requested = ids.split(",").filter { it.isNotBlank() }
-            batches += requested
-            if (fail) error("stats store down")
-            val results = requested.mapNotNull { ratings[it] }
-            return DbTitlesResponse(count = results.size, results = results)
-        }
-
-        override suspend fun title(id: String, kind: String?, aired: String?): DbTitleItem {
-            titleCalls++
-            if (fail) error("stats store down")
-            return ratings[id]
-                ?: DbTitleItem(id = id, stats = DbStats(imdb = null), reason = "unavailable")
-        }
-
-        override suspend fun season(series: String, season: Int): DbSeasonResponse {
-            seasonCalls++
-            if (fail) error("stats store down")
-            return seasons["$series/$season"]
-                ?: DbSeasonResponse(series = series, season = season, episodes = emptyList())
-        }
-
-        override suspend fun top(by: String, limit: Int, min: Int): DbTopResponse = error("not stubbed")
-    }
-
-    /** A [Clock] whose time the test can advance to exercise TTLs. */
-    private class MutableClock(var millis: Long) : Clock() {
-        override fun getZone(): ZoneId = ZoneOffset.UTC
-        override fun withZone(zone: ZoneId): Clock = this
-        override fun instant(): Instant = Instant.ofEpochMilli(millis)
-    }
-
-    private class StubTmdbApi : TmdbApi {
-
-        override suspend fun reviews(
-            kind: String,
-            id: Long,
-            language: String,
-            page: Int,
-        ): TmdbReviewsDto = TmdbReviewsDto()
-        var imdbId: String? = null
-        var imdbIdsById = mutableMapOf<Long, String?>()
-        var externalIdsCalls = 0
-
-        override suspend fun externalIds(kind: String, id: Long): TmdbExternalIdsDto {
-            externalIdsCalls++
-            return TmdbExternalIdsDto(imdbId = imdbIdsById[id] ?: imdbId)
-        }
-
-        override suspend fun details(
-            kind: String,
-            id: Long,
-            language: String,
-            appendToResponse: String,
-            includeImageLanguage: String,
-            includeVideoLanguage: String,
-        ): TmdbDetailsResponse = error("details not stubbed")
-
-        override suspend fun titleArt(
-            kind: String,
-            id: Long,
-            language: String,
-            appendToResponse: String,
-            includeImageLanguage: String,
-        ): TmdbDetailsResponse = TmdbDetailsResponse(id = id)
-
-        /** Episodes TMDB lists for a season, by season number. Empty = the bridge has nothing to add. */
-        var seasonEpisodes = mutableMapOf<Int, List<Int>>()
-
-        /** The IMDb id TMDB is pretended to answer for an episode, by episode number. */
-        var episodeIds = mutableMapOf<Int, String?>()
-        var episodeIdCalls = 0
-
-        override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse =
-            TmdbSeasonResponse(
-                seasonNumber = season,
-                episodes = seasonEpisodes[season].orEmpty().map { number ->
-                    TmdbEpisodeDto(id = number.toLong(), episodeNumber = number)
-                },
-            )
-
-        override suspend fun episodeExternalIds(
-            id: Long,
-            season: Int,
-            episode: Int,
-        ): TmdbExternalIdsDto {
-            episodeIdCalls++
-            return TmdbExternalIdsDto(imdbId = episodeIds[episode])
-        }
-
-        override suspend fun titleWatchProviders(
-            kind: String,
-            id: Long,
-        ): TmdbTitleWatchProvidersResponse = error("providers not stubbed")
-
-        override suspend fun show(
-            id: Long,
-            language: String,
-            appendToResponse: String,
-        ): TmdbShowResponse = error("not stubbed")
-
-        override suspend fun recommendations(
-            kind: String,
-            id: Long,
-            language: String,
-            page: Int,
-        ): TmdbPagedResponse = error("not stubbed")
-
-        override suspend fun discover(
-            kind: String,
-            language: String,
-            page: Int,
-            sortBy: String,
-            withGenres: String?,
-            withoutGenres: String?,
-            providers: String?,
-            watchRegion: String?,
-            monetization: String?,
-            releaseYear: Int?,
-            airYear: Int?,
-            releaseDateGte: String?,
-            firstAirDateGte: String?,
-            voteCountGte: Int?,
-        ): TmdbPagedResponse = error("not stubbed")
-
-        override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
-            TmdbPagedResponse()
-
-        override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
-            TmdbPagedResponse()
-
-        override suspend fun airingTodaySeries(language: String, page: Int): TmdbPagedResponse =
-            TmdbPagedResponse()
-
-        override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =
-            TmdbPagedResponse()
-
-        override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
-            error("not stubbed")
-
-        override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
-            error("not stubbed")
-
-        override suspend fun genres(kind: String, language: String): TmdbGenreListResponse =
-            error("not stubbed")
-
-        override suspend fun watchProviders(
-            kind: String,
-            language: String,
-            watchRegion: String,
-        ): TmdbWatchProvidersResponse = error("not stubbed")
-
-        override suspend fun searchMulti(
-            query: String,
-            language: String,
-            page: Int,
-            includeAdult: Boolean,
-        ): TmdbPagedResponse = error("not stubbed")
-
-        override suspend fun person(
-            personId: Long,
-            language: String,
-            appendToResponse: String,
-        ): TmdbPersonResponse = error("not stubbed")
-        override suspend fun movieImages(
-            id: Long,
-            languages: String
-        ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
-            com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
-
-        override suspend fun tvImages(
-            id: Long,
-            languages: String,
-        ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
-            com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
-
-        override suspend fun seasonImages(
-            id: Long,
-            season: Int,
-            languages: String,
-        ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
-            com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
-
-        override suspend fun episodeImages(
-            id: Long,
-            season: Int,
-            episode: Int,
-            languages: String,
-        ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
-            com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
-
-        override suspend fun personImages(id: Long): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
-            com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
     }
 
     private companion object {
@@ -1122,12 +817,404 @@ class RatingsRepositoryImplTest {
         /** Succession's TMDB id — the show whose season index the store does not publish. */
         const val TMDB_ID = 76_331L
         const val LABEL = "trending|movie"
-        const val MOVIE = "movie"
-        const val NOW = 10_000_000L
         const val VERSION = 1_000L
         const val RATING_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
 
         /** Mirrors `RatingsRepositoryImpl.VERSION_RETRY_MILLIS`. */
         const val VERSION_RETRY_MILLIS = 15L * 60 * 1000
     }
+}
+
+// File-private test doubles. They live at file scope so the test class stays under detekt's
+// LargeClass limit; behaviour is unchanged.
+private const val STUB_VERSION = 1_000L
+private const val MOVIE = "movie"
+private const val NOW = 10_000_000L
+
+private data class BrowseUpdate(val rating: Double?, val votes: Int?, val source: String?)
+
+private fun libraryEntry(mediaId: Long) = LibraryEntry(
+    mediaId = mediaId,
+    mediaType = MOVIE,
+    title = "Title $mediaId",
+    posterPath = null,
+    backdropPath = null,
+    userRating = null,
+    review = null,
+    isLiked = false,
+    isInWatchlist = false,
+    isWatched = false,
+    watchedAt = null,
+    updatedAt = NOW,
+)
+
+private fun summary(mediaId: Long = 1L, imdbRating: Double? = null) = MediaSummary(
+    mediaId = mediaId,
+    mediaType = MOVIE,
+    title = "The Shawshank Redemption",
+    originalTitle = null,
+    posterPath = null,
+    backdropPath = null,
+    overview = null,
+    releaseDate = "1994-09-23",
+    imdbRating = imdbRating,
+)
+
+/** A stats-store item as `/api/db/v1` returns it, for stubbing [StubDbApi.ratings]. */
+private fun dbItem(
+    id: String,
+    rating: Double,
+    votes: Int? = null,
+    ttl: Long? = null,
+    provisional: Boolean? = null,
+) = DbTitleItem(
+    id = id,
+    stats = DbStats(imdb = DbImdbStats(rating = rating, votes = votes, provisional = provisional)),
+    ttl = ttl,
+    provisional = provisional,
+)
+
+private class FakeRatingsDao : RatingsDao {
+
+    val browseUpdates = mutableListOf<BrowseUpdate>()
+    private val browseRows = mutableListOf<BrowseItemEntity>()
+    private val ratings = mutableMapOf<String, ImdbRatingEntity>()
+    private val externalIds = mutableMapOf<String, ExternalIdEntity>()
+    private val episodeCache = mutableMapOf<Triple<String, Int, Int>, EpisodeRatingEntity>()
+
+    /** Transaction-safety probe: true while a [TransactionRunner] block is running. */
+    var inTransaction: () -> Boolean = { false }
+
+    /** (DAO method, inTransaction) recorded at every write, for the transaction-safety tests. */
+    val writeStates = mutableListOf<Pair<String, Boolean>>()
+
+    /** Pre-populates the cache, as an earlier app version or the folder would have. */
+    fun seed(entity: ImdbRatingEntity) {
+        ratings[entity.imdbId] = entity
+    }
+
+    /** Pre-populates the local TMDB→IMDb bridge, as a resolved browse page would have. */
+    fun seedExternalId(entity: ExternalIdEntity) {
+        externalIds["${entity.mediaType}-${entity.mediaId}"] = entity
+    }
+
+    override suspend fun ratingOf(imdbId: String): ImdbRatingEntity? = ratings[imdbId]
+
+    override suspend fun ratingsOf(imdbIds: List<String>): List<ImdbRatingEntity> =
+        imdbIds.mapNotNull { ratings[it] }
+
+    override suspend fun putRatings(entities: List<ImdbRatingEntity>) {
+        entities.forEach { ratings[it.imdbId] = it }
+    }
+
+    override suspend fun externalIdOf(mediaId: Long, mediaType: String): ExternalIdEntity? =
+        externalIds["$mediaType-$mediaId"]
+
+    override suspend fun putExternalId(entity: ExternalIdEntity) {
+        writeStates += "putExternalId" to inTransaction()
+        externalIds["${entity.mediaType}-${entity.mediaId}"] = entity
+    }
+
+    override suspend fun episodeRatings(showImdbId: String, season: Int): List<EpisodeRatingEntity> =
+        episodeCache.values.filter { it.showImdbId == showImdbId && it.season == season }
+
+    override suspend fun putEpisodeRatings(entities: List<EpisodeRatingEntity>) {
+        entities.forEach { episodeCache[Triple(it.showImdbId, it.season, it.episode)] = it }
+    }
+
+    override suspend fun updateBrowseRating(
+        label: String,
+        mediaId: Long,
+        mediaType: String,
+        rating: Double?,
+        votes: Int?,
+        source: String?,
+    ) {
+        browseUpdates += BrowseUpdate(rating, votes, source)
+        browseRows.replaceAll { row ->
+            if (row.label == label && row.mediaId == mediaId && row.mediaType == mediaType) {
+                row.copy(imdbRating = rating, imdbVotes = votes, ratingSource = source)
+            } else {
+                row
+            }
+        }
+    }
+
+    override suspend fun browseItems(label: String): List<BrowseItemEntity> =
+        browseRows.filter { it.label == label }.sortedBy { it.orderIndex }
+
+    override suspend fun updateBrowseOrder(
+        label: String,
+        mediaId: Long,
+        mediaType: String,
+        orderIndex: Int,
+    ) {
+        browseRows.replaceAll { row ->
+            if (row.label == label && row.mediaId == mediaId && row.mediaType == mediaType) {
+                row.copy(orderIndex = orderIndex)
+            } else {
+                row
+            }
+        }
+    }
+
+    override suspend fun updateUserMediaRating(
+        mediaId: Long,
+        mediaType: String,
+        rating: Double?,
+        source: String?,
+    ) {
+        writeStates += "updateUserMediaRating" to inTransaction()
+    }
+}
+
+private class StubShardApi : ImdbShardApi {
+    val shards = mutableMapOf<String, Map<String, List<Double>>>()
+    var version = RatingsVersionResponse(updated = STUB_VERSION)
+    var versionCalls = 0
+    var shardCalls = 0
+    var versionError = false
+
+    override suspend fun shard(shard: String): Map<String, List<Double>> {
+        shardCalls++
+        return shards[shard] ?: error("shard $shard not stubbed")
+    }
+
+    override suspend fun version(): RatingsVersionResponse {
+        versionCalls++
+        if (versionError) error("version down")
+        return version
+    }
+}
+
+private class StubCinemetaApi : CinemetaApi {
+    var imdbRating: String? = null
+    var videos: List<CinemetaVideoDto> = emptyList()
+    var calls = 0
+    var error = false
+
+    override suspend fun meta(type: String, imdbId: String): CinemetaResponse {
+        calls++
+        if (error) error("cinemeta down")
+        return CinemetaResponse(meta = CinemetaMeta(imdbRating = imdbRating, videos = videos))
+    }
+}
+
+private class RatingsStubImdbRatingApi : ImdbRatingApi {
+    val ratings = mutableMapOf<String, ImdbRatingResponse>()
+    var calls = 0
+
+    override suspend fun rating(imdbId: String): ImdbRatingResponse {
+        calls++
+        return ratings[imdbId] ?: error("rating for $imdbId not stubbed")
+    }
+}
+
+/**
+ * The stats store. It fails by default so every pre-existing test keeps exercising the legacy
+ * chain; a test opts in per id via [ratings] after setting [fail] to `false`.
+ */
+private class StubDbApi : DbApi {
+    var fail = true
+    val ratings = mutableMapOf<String, DbTitleItem>()
+    val seasons = mutableMapOf<String, DbSeasonResponse>()
+    val batches = mutableListOf<List<String>>()
+    var titlesCalls = 0
+    var titleCalls = 0
+    var seasonCalls = 0
+
+    override suspend fun titles(ids: String): DbTitlesResponse {
+        titlesCalls++
+        val requested = ids.split(",").filter { it.isNotBlank() }
+        batches += requested
+        if (fail) error("stats store down")
+        val results = requested.mapNotNull { ratings[it] }
+        return DbTitlesResponse(count = results.size, results = results)
+    }
+
+    override suspend fun title(id: String, kind: String?, aired: String?): DbTitleItem {
+        titleCalls++
+        if (fail) error("stats store down")
+        return ratings[id]
+            ?: DbTitleItem(id = id, stats = DbStats(imdb = null), reason = "unavailable")
+    }
+
+    override suspend fun season(series: String, season: Int): DbSeasonResponse {
+        seasonCalls++
+        if (fail) error("stats store down")
+        return seasons["$series/$season"]
+            ?: DbSeasonResponse(series = series, season = season, episodes = emptyList())
+    }
+
+    override suspend fun top(by: String, limit: Int, min: Int): DbTopResponse = error("not stubbed")
+}
+
+/** A [Clock] whose time the test can advance to exercise TTLs. */
+private class MutableClock(var millis: Long) : Clock() {
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+    override fun withZone(zone: ZoneId): Clock = this
+    override fun instant(): Instant = Instant.ofEpochMilli(millis)
+}
+
+private class RatingsStubTmdbApi : TmdbApi {
+
+    override suspend fun reviews(
+        kind: String,
+        id: Long,
+        language: String,
+        page: Int,
+    ): TmdbReviewsDto = TmdbReviewsDto()
+    var imdbId: String? = null
+    var imdbIdsById = mutableMapOf<Long, String?>()
+    var externalIdsCalls = 0
+
+    override suspend fun externalIds(kind: String, id: Long): TmdbExternalIdsDto {
+        externalIdsCalls++
+        return TmdbExternalIdsDto(imdbId = imdbIdsById[id] ?: imdbId)
+    }
+
+    override suspend fun details(
+        kind: String,
+        id: Long,
+        language: String,
+        appendToResponse: String,
+        includeImageLanguage: String,
+        includeVideoLanguage: String,
+    ): TmdbDetailsResponse = error("details not stubbed")
+
+    override suspend fun titleArt(
+        kind: String,
+        id: Long,
+        language: String,
+        appendToResponse: String,
+        includeImageLanguage: String,
+    ): TmdbDetailsResponse = TmdbDetailsResponse(id = id)
+
+    /** Episodes TMDB lists for a season, by season number. Empty = the bridge has nothing to add. */
+    var seasonEpisodes = mutableMapOf<Int, List<Int>>()
+
+    /** The IMDb id TMDB is pretended to answer for an episode, by episode number. */
+    var episodeIds = mutableMapOf<Int, String?>()
+    var episodeIdCalls = 0
+
+    override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse =
+        TmdbSeasonResponse(
+            seasonNumber = season,
+            episodes = seasonEpisodes[season].orEmpty().map { number ->
+                TmdbEpisodeDto(id = number.toLong(), episodeNumber = number)
+            },
+        )
+
+    override suspend fun episodeExternalIds(
+        id: Long,
+        season: Int,
+        episode: Int,
+    ): TmdbExternalIdsDto {
+        episodeIdCalls++
+        return TmdbExternalIdsDto(imdbId = episodeIds[episode])
+    }
+
+    override suspend fun titleWatchProviders(
+        kind: String,
+        id: Long,
+    ): TmdbTitleWatchProvidersResponse = error("providers not stubbed")
+
+    override suspend fun show(
+        id: Long,
+        language: String,
+        appendToResponse: String,
+    ): TmdbShowResponse = error("not stubbed")
+
+    override suspend fun recommendations(
+        kind: String,
+        id: Long,
+        language: String,
+        page: Int,
+    ): TmdbPagedResponse = error("not stubbed")
+
+    override suspend fun discover(
+        kind: String,
+        language: String,
+        page: Int,
+        sortBy: String,
+        withGenres: String?,
+        withoutGenres: String?,
+        providers: String?,
+        watchRegion: String?,
+        monetization: String?,
+        releaseYear: Int?,
+        airYear: Int?,
+        releaseDateGte: String?,
+        firstAirDateGte: String?,
+        voteCountGte: Int?,
+    ): TmdbPagedResponse = error("not stubbed")
+
+    override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun airingTodaySeries(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =
+        TmdbPagedResponse()
+
+    override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
+        error("not stubbed")
+
+    override suspend fun trendingSeries(language: String, page: Int): TmdbPagedResponse =
+        error("not stubbed")
+
+    override suspend fun genres(kind: String, language: String): TmdbGenreListResponse =
+        error("not stubbed")
+
+    override suspend fun watchProviders(
+        kind: String,
+        language: String,
+        watchRegion: String,
+    ): TmdbWatchProvidersResponse = error("not stubbed")
+
+    override suspend fun searchMulti(
+        query: String,
+        language: String,
+        page: Int,
+        includeAdult: Boolean,
+    ): TmdbPagedResponse = error("not stubbed")
+
+    override suspend fun person(
+        personId: Long,
+        language: String,
+        appendToResponse: String,
+    ): TmdbPersonResponse = error("not stubbed")
+    override suspend fun movieImages(
+        id: Long,
+        languages: String
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+    override suspend fun tvImages(
+        id: Long,
+        languages: String,
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+    override suspend fun seasonImages(
+        id: Long,
+        season: Int,
+        languages: String,
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+    override suspend fun episodeImages(
+        id: Long,
+        season: Int,
+        episode: Int,
+        languages: String,
+    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
+
+    override suspend fun personImages(id: Long): com.alfifi.tvtracker.core.network.model.TmdbImagesDto =
+        com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
 }

@@ -125,16 +125,19 @@ class RatingsRepositoryImpl @Inject constructor(
     override suspend fun enrichLibrary(entries: List<LibraryEntry>) {
         val refs = entries.map { MediaRef(it.mediaType, it.mediaId) }.distinct()
         val values = runCatching { resolve(refs) }.getOrDefault(emptyMap())
-        values.forEach { (ref, value) ->
-            // Never wipe a rating we already have: a null here only means "no source answered now".
-            if (value == null) return@forEach
-            runCatching {
-                ratingsDao.updateUserMediaRating(
-                    mediaId = ref.mediaId,
-                    mediaType = ref.mediaType,
-                    rating = value.value,
-                    source = value.source.raw,
-                )
+        // One transaction → a single Room invalidation instead of one per updated row.
+        transactionRunner.run {
+            values.forEach { (ref, value) ->
+                // Never wipe a rating we already have: a null here only means "no source answered now".
+                if (value == null) return@forEach
+                runCatching {
+                    ratingsDao.updateUserMediaRating(
+                        mediaId = ref.mediaId,
+                        mediaType = ref.mediaType,
+                        rating = value.value,
+                        source = value.source.raw,
+                    )
+                }
             }
         }
     }
@@ -342,12 +345,14 @@ class RatingsRepositoryImpl @Inject constructor(
                 tmdbApi.externalIds(ref.mediaType, ref.mediaId).imdbId?.takeIf { it.isNotBlank() }
             }.getOrNull()
         }
-        fetched.forEach { (ref, imdbId) ->
-            // Cache even a negative result so we do not re-ask for titles with no IMDb entry.
-            ratingsDao.putExternalId(
-                ExternalIdEntity(ref.mediaId, ref.mediaType, imdbId, now),
-            )
-            resolved[ref] = imdbId
+        transactionRunner.run {
+            fetched.forEach { (ref, imdbId) ->
+                // Cache even a negative result so we do not re-ask for titles with no IMDb entry.
+                ratingsDao.putExternalId(
+                    ExternalIdEntity(ref.mediaId, ref.mediaType, imdbId, now),
+                )
+                resolved[ref] = imdbId
+            }
         }
         return resolved
     }
