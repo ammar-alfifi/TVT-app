@@ -11,6 +11,9 @@ object TmdbImages {
     const val STILL_SIZE = "w300"
     const val LOGO_SIZE = "w92"
 
+    /** Wide cards are 96–196dp wide: their still and wordmark need no more than the w300 bucket. */
+    const val CARD_ART_SIZE = STILL_SIZE
+
     /** Title art for headers — full resolution so it stays crisp at display size. */
     const val TITLE_LOGO_SIZE = "original"
 
@@ -24,7 +27,9 @@ object TmdbImages {
 
     fun logo(path: String?, size: String = LOGO_SIZE): String? = url(path, size)
 
-    fun titleLogo(path: String?): String? = url(path, TITLE_LOGO_SIZE)
+    /** The default stays `original` for the full-screen hero and image viewer; small cards pass
+     * [CARD_ART_SIZE] explicitly so a 6dp–196dp box never downloads a full-resolution wordmark. */
+    fun titleLogo(path: String?, size: String = TITLE_LOGO_SIZE): String? = url(path, size)
 
     private fun url(path: String?, size: String): String? =
         path?.takeIf { it.isNotBlank() }?.let { "$BASE/$size$it" }

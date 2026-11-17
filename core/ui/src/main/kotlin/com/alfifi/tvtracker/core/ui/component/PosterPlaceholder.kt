@@ -142,7 +142,7 @@ fun WideImageWithFallback(
     val customPoster = currentCustomPosterUrl(mediaType, mediaId)
     when (wideArtLayer(stillPath, backdropPath, posterPath, customPoster)) {
         WideArtLayer.STILL -> TvRemoteImage(
-            url = TmdbImages.still(stillPath, TmdbImages.BACKDROP_SIZE),
+            url = TmdbImages.still(stillPath, TmdbImages.CARD_ART_SIZE),
             contentDescription = title,
             modifier = modifier,
         )
@@ -153,7 +153,7 @@ fun WideImageWithFallback(
                 contentDescription = title,
                 modifier = Modifier.matchParentSize(),
             )
-            val logoUrl = TmdbImages.titleLogo(logoPath)
+            val logoUrl = TmdbImages.titleLogo(logoPath, TmdbImages.CARD_ART_SIZE)
             if (logoUrl != null) {
                 // Wordmarks are mostly white: a hair of shade keeps them legible on bright art
                 // without turning the cover into a dark tile.
