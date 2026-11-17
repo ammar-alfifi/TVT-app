@@ -23,6 +23,15 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** The soonest still-future airing among the subscriptions, or null when none lies ahead. */
+internal fun nextAiringAt(
+    subscriptions: List<NotificationSubscription>,
+    now: Long,
+): Long? = subscriptions
+    .mapNotNull { it.nextAirAt }
+    .filter { it > now }
+    .minOrNull()
+
 /**
  * WorkManager-backed scheduler.
  *
@@ -115,10 +124,7 @@ class WorkManagerNotificationSchedule @Inject constructor(
 
     private fun scheduleNextAiring(subscriptions: List<NotificationSubscription>) {
         val now = System.currentTimeMillis()
-        val next = subscriptions
-            .mapNotNull { it.nextAirAt }
-            .filter { it > now }
-            .minOrNull()
+        val next = nextAiringAt(subscriptions, now)
         if (next == null) {
             WorkManager.getInstance(context).cancelUniqueWork(NotificationWorker.AIRING_WORK)
             return
