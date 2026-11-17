@@ -8,6 +8,10 @@
     <string name="profile_badges_progress">شارات %1$d من %2$d</string>
     <string name="profile_badge_points">نقاطك %1$d</string>
 
+    <!-- Load failure -->
+    <string name="profile_failed">تعذّر تحميل الملف الشخصي</string>
+    <string name="profile_retry">إعادة المحاولة</string>
+
     <!-- Section chrome -->
     <string name="profile_expand">توسيع</string>
     <string name="profile_collapse">طي</string>

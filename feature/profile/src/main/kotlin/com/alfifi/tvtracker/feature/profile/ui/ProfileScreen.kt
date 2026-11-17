@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -108,6 +109,7 @@ internal fun ProfileScreen(
     onOpenWatchLog: () -> Unit,
     onOpenCloud: () -> Unit,
     onOpenSettings: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val level = remember(state.badges) { state.level }
@@ -142,27 +144,59 @@ internal fun ProfileScreen(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(26.dp),
-        ) {
-            identityItems(
-                state = state,
-                sections = sections,
-                level = level,
-                points = points,
-                actions = actions,
+        if (state.failed) {
+            ProfileFailedState(
+                onRetry = onRetry,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
             )
-            collectionItems(
-                state = state,
-                sections = sections,
-                unlockedCount = unlockedCount,
-                badgeTotal = badgeTotal,
-                actions = actions,
-            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(26.dp),
+            ) {
+                identityItems(
+                    state = state,
+                    sections = sections,
+                    level = level,
+                    points = points,
+                    actions = actions,
+                )
+                collectionItems(
+                    state = state,
+                    sections = sections,
+                    unlockedCount = unlockedCount,
+                    badgeTotal = badgeTotal,
+                    actions = actions,
+                )
+            }
+        }
+    }
+}
+
+/** Same shape as the inbox failure: say why, then offer one way out instead of a floating skeleton. */
+@Composable
+private fun ProfileFailedState(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.profile_failed),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Button(onClick = onRetry) {
+            Text(text = stringResource(R.string.profile_retry))
         }
     }
 }

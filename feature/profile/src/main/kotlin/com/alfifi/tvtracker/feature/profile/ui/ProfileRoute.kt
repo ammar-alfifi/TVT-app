@@ -66,6 +66,7 @@ fun ProfileRoute(
         onOpenWatchLog = onOpenWatchLog,
         onOpenCloud = onOpenCloud,
         onOpenSettings = onOpenSettings,
+        onRetry = viewModel::onRetry,
         modifier = modifier,
     )
 

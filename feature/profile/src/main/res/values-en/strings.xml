@@ -8,6 +8,10 @@
     <string name="profile_badges_progress">%1$d of %2$d badges</string>
     <string name="profile_badge_points">%1$d points</string>
 
+    <!-- Load failure -->
+    <string name="profile_failed">Couldn’t load your profile</string>
+    <string name="profile_retry">Try again</string>
+
     <!-- Section chrome -->
     <string name="profile_expand">Expand</string>
     <string name="profile_collapse">Collapse</string>
