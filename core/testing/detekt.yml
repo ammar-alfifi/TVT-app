@@ -1,0 +1,4 @@
+complexity:
+  TooManyFunctions:
+    # Fake test doubles override the whole abstract Android surface; count only declared functions.
+    ignoreOverridden: true

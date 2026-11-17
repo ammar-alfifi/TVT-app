@@ -1,4 +1,4 @@
-package com.alfifi.tvtracker.core.sync
+package com.alfifi.tvtracker.core.testing.fake
 
 import android.content.BroadcastReceiver
 import android.content.ComponentName

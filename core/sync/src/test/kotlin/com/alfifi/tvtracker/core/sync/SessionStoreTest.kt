@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.sync
 
 import com.alfifi.tvtracker.core.domain.model.CloudSession
+import com.alfifi.tvtracker.core.testing.fake.FakeContext
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
