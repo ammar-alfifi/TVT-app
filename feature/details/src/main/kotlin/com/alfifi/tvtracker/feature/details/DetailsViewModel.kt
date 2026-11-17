@@ -87,7 +87,24 @@ class DetailsViewModel @Inject constructor(
 
         /** The episode's rating/like/review was stored — the sheet closes silently otherwise. */
         data class FeedbackSaved(val undoable: Boolean) : EpisodeEvent
+
+        /**
+         * The title's rating/like/review was stored. The replaced values travel with the event so
+         * the snackbar can offer «تراجع» and the view model can put them back.
+         */
+        data class TitleFeedbackSaved(
+            val previousRating: Double?,
+            val previousLiked: Boolean,
+            val previousReview: String?,
+        ) : EpisodeEvent
     }
+
+    /** The title's feedback before the last write, kept for the snackbar's undo action. */
+    private class TitleFeedback(
+        val rating: Double?,
+        val isLiked: Boolean,
+        val review: String?,
+    )
 
     /** One episode's feedback, plus what it replaced so «تراجع» can put it back. */
     private class EpisodeFeedback(
@@ -119,6 +136,9 @@ class DetailsViewModel @Inject constructor(
 
     private var lastFeedback: EpisodeFeedback? = null
 
+    /** The title's feedback before its last save; the snackbar's undo restores this snapshot. */
+    private var lastTitleFeedback: TitleFeedback? = null
+
     /**
      * A watch write whose toast was suppressed because the rating sheet became its acknowledgement.
      * Dismissing that sheet without saving must not leave the mark unacknowledged.
@@ -145,6 +165,7 @@ class DetailsViewModel @Inject constructor(
         ratingsRequested.clear()
         lastWrite = null
         lastFeedback = null
+        lastTitleFeedback = null
         pendingAcknowledgment = null
         posterChoicesKey = null
         _uiState.value = DetailsUiState(mediaType = mediaType, mediaId = mediaId, loading = true)
@@ -184,10 +205,13 @@ class DetailsViewModel @Inject constructor(
         _uiState.update { it.copy(titleRatingOpen = false) }
     }
 
-    /** Saves the title sheet's whole record in one launch, then closes it. */
+    /** Saves the title sheet's whole record in one launch, then offers «تراجع» on the snackbar. */
     fun onSaveTitleFeedback(rating: Double?, isLiked: Boolean, review: String?) {
         val details = _uiState.value.details ?: return
         val media = details.toSummary()
+        // Captured before the writes: Room re-emits the row after each column, so reading the
+        // state inside the launch would already see the values being replaced.
+        val previous = _uiState.value.userState
         _uiState.update { it.copy(titleRatingOpen = false) }
         viewModelScope.launch {
             // Three columns of one row: a failure is reported instead of taking the screen down.
@@ -195,6 +219,35 @@ class DetailsViewModel @Inject constructor(
                 repository.setRating(media, rating)
                 repository.setLiked(media, isLiked)
                 repository.setReview(media, review)
+            }.onSuccess {
+                val snapshot = TitleFeedback(
+                    rating = previous?.userRating,
+                    isLiked = previous?.isLiked == true,
+                    review = previous?.review,
+                )
+                lastTitleFeedback = snapshot
+                _episodeEvents.emit(
+                    EpisodeEvent.TitleFeedbackSaved(
+                        previousRating = snapshot.rating,
+                        previousLiked = snapshot.isLiked,
+                        previousReview = snapshot.review,
+                    ),
+                )
+            }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
+        }
+    }
+
+    /** Puts the title's previous rating, like and review back — the snackbar's undo action. */
+    fun onUndoTitleFeedback() {
+        val previous = lastTitleFeedback ?: return
+        val details = _uiState.value.details ?: return
+        lastTitleFeedback = null
+        viewModelScope.launch {
+            runCatching {
+                val media = details.toSummary()
+                repository.setRating(media, previous.rating)
+                repository.setLiked(media, previous.isLiked)
+                repository.setReview(media, previous.review)
             }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
         }
     }

@@ -129,6 +129,50 @@ class DetailsViewModelTest {
         }
 
     @Test
+    fun `undoing the title sheet restores the rating like and review it replaced`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = movieDetails()
+            repository.seedUserState(
+                UserMediaState(
+                    mediaId = MEDIA_ID,
+                    mediaType = MEDIA_TYPE,
+                    userRating = 5.0,
+                    review = "قديم",
+                    isLiked = false,
+                    isInWatchlist = false,
+                ),
+            )
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+            viewModel.episodeEvents.test {
+                viewModel.onSaveTitleFeedback(9.0, isLiked = true, review = "جديد")
+                assertThat(awaitItem()).isEqualTo(
+                    DetailsViewModel.EpisodeEvent.TitleFeedbackSaved(
+                        previousRating = 5.0,
+                        previousLiked = false,
+                        previousReview = "قديم",
+                    ),
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+            // The fake re-emits after each write, like Room: the screen already shows the new row.
+            assertThat(viewModel.uiState.value.userRating).isEqualTo(9.0)
+            assertThat(viewModel.uiState.value.liked).isTrue()
+
+            viewModel.onUndoTitleFeedback()
+
+            // The undo writes the captured snapshot back, not the values the flow now carries.
+            assertThat(repository.ratingCalls).containsExactly(9.0, 5.0).inOrder()
+            assertThat(repository.likedCalls)
+                .containsExactly(MEDIA_ID to true, MEDIA_ID to false).inOrder()
+            assertThat(repository.reviewCalls).containsExactly("جديد", "قديم").inOrder()
+            assertThat(viewModel.uiState.value.userRating).isEqualTo(5.0)
+            assertThat(viewModel.uiState.value.liked).isFalse()
+            assertThat(viewModel.uiState.value.userState?.review).isEqualTo("قديم")
+        }
+
+    @Test
     fun `dismissing the title sheet writes nothing`() = runTest(testDispatcher) {
         repository.refreshResult = movieDetails()
         val viewModel = viewModel()
@@ -933,6 +977,11 @@ private class FakeDetailsRepository : DetailsRepository {
         )
     }
 
+    /** Mirrors Room: a write re-emits the row, so a test can see state that moved under the VM. */
+    fun seedUserState(state: UserMediaState?) {
+        userFlow.value = state
+    }
+
     override fun observeUserState(mediaId: Long, mediaType: String): Flow<UserMediaState?> = userFlow
 
     override suspend fun setInWatchlist(media: MediaSummary, inWatchlist: Boolean) {
@@ -949,6 +998,7 @@ private class FakeDetailsRepository : DetailsRepository {
 
     override suspend fun setLiked(media: MediaSummary, liked: Boolean) {
         likedCalls += media.mediaId to liked
+        userFlow.value = userFlow.value?.copy(isLiked = liked)
     }
 
     override suspend fun setWatched(media: MediaSummary, watched: Boolean, watchedAt: Long?) {
@@ -958,10 +1008,12 @@ private class FakeDetailsRepository : DetailsRepository {
 
     override suspend fun setRating(media: MediaSummary, rating: Double?) {
         ratingCalls += rating
+        userFlow.value = userFlow.value?.copy(userRating = rating)
     }
 
     override suspend fun setReview(media: MediaSummary, review: String?) {
         reviewCalls += review
+        userFlow.value = userFlow.value?.copy(review = review)
     }
 
     override suspend fun rememberTitle(media: MediaSummary) {

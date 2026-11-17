@@ -151,6 +151,15 @@ fun DetailsRoute(
                     if (result == SnackbarResult.ActionPerformed) viewModel.onUndoEpisodeFeedback()
                 }
 
+                is DetailsViewModel.EpisodeEvent.TitleFeedbackSaved -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = feedbackSavedMessage,
+                        actionLabel = undoLabel,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.onUndoTitleFeedback()
+                }
+
                 DetailsViewModel.EpisodeEvent.Failed ->
                     snackbarHostState.showSnackbar(writeFailedMessage)
 
