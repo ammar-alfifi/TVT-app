@@ -35,6 +35,9 @@ class FakeTelegramApi : TelegramApi, TelegramFileApi {
     var failDownloads: Boolean = false
     var failPin: Boolean = false
 
+    /** A pinned index whose file cannot be looked up: a definite 404, so no retry is attempted. */
+    var failFileLookup: Boolean = false
+
     /** Scripted envelopes for the next `getChat` calls, consumed in order before the normal answer. */
     val scriptedChatResponses = mutableListOf<TelegramResponse<TelegramChat>>()
 
@@ -110,6 +113,9 @@ class FakeTelegramApi : TelegramApi, TelegramFileApi {
 
     override suspend fun getFile(fileId: String): TelegramResponse<TelegramFile> {
         calls += "getFile:$fileId"
+        if (failFileLookup) {
+            throw httpError(404, """{"ok":false,"error_code":404,"description":"Not Found"}""")
+        }
         if (fileId !in files) return ok(TelegramFile(fileId, null))
         return ok(TelegramFile(fileId, "documents/$fileId.json"))
     }

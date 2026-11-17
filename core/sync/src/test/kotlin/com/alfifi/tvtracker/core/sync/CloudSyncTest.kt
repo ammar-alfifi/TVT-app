@@ -179,6 +179,48 @@ class CloudSyncTest {
     }
 
     @Test
+    fun `an unreadable pinned index refuses the backup instead of stealing other codes`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+        // A second account lives in the same channel. A fallback to an empty index would rewrite
+        // the pinned document with only "ammar" and delete the message carrying this code.
+        val otherStorage = FakeSessionStorage()
+        val otherBackups = CloudBackupRepositoryImpl(
+            sessions = otherStorage,
+            gateway = fixture.gateway,
+            index = fixture.index,
+            documents = fixture.documents,
+            exportRepository = FakeWebExport(PAYLOAD),
+            importRepository = FakeWebImport(),
+            settings = fixture.settings,
+        )
+        val registered = CloudAccountRepositoryImpl(
+            sessions = otherStorage,
+            gateway = fixture.gateway,
+            index = fixture.index,
+            documents = fixture.documents,
+            backups = otherBackups,
+        ).register("other", "Secret123")
+        assertThat(registered).isInstanceOf(CloudResult.Success::class.java)
+
+        val documentsBefore = fixture.api.documents.keys.toSet()
+        val indexBefore = fixture.api.indexDocument()?.body
+        val pinBefore = fixture.api.pinnedMessageId
+        assertThat(indexBefore).contains("\"other\"")
+
+        fixture.api.failFileLookup = true
+        val result = fixture.backups.backupNow()
+
+        assertThat(result).isInstanceOf(CloudResult.Failure::class.java)
+        assertThat((result as CloudResult.Failure).reason).isEqualTo(CloudFailure.NOT_FOUND)
+        // The upload was rolled back: no orphan document, no rewritten index, no new pin.
+        assertThat(fixture.api.documents.keys).containsExactlyElementsIn(documentsBefore)
+        assertThat(fixture.api.indexDocument()?.body).isEqualTo(indexBefore)
+        assertThat(fixture.api.indexDocument()?.body).contains("\"other\"")
+        assertThat(fixture.api.pinnedMessageId).isEqualTo(pinBefore)
+    }
+
+    @Test
     fun `restore in flight makes a backup refuse instead of overwriting`() = runTest {
         val fixture = Fixture()
         fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 1))
