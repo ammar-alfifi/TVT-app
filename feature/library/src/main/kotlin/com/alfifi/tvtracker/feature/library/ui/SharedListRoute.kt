@@ -153,8 +153,9 @@ private fun SharedListGrid(
                 modifier = Modifier.padding(top = LibrarySpacing.Section),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (state.report != null) {
-                    ImportReport(report = state.report!!)
+                val report = state.report
+                if (report != null) {
+                    ImportReport(report = report)
                     Button(
                         onClick = onBack,
                         modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),

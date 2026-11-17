@@ -107,10 +107,12 @@ internal fun ImportWebListDialog(
                     .padding(horizontal = LibrarySpacing.Screen),
                 verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
             ) {
+                val report = state.report
+                val preview = state.preview
                 when {
-                    state.report != null -> ImportReport(report = state.report!!)
-                    state.preview != null -> ImportPreview(
-                        preview = state.preview!!,
+                    report != null -> ImportReport(report = report)
+                    preview != null -> ImportPreview(
+                        preview = preview,
                         mode = state.mode,
                         onModeChange = { mode ->
                             viewModel.onModeChange(mode)

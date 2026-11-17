@@ -71,14 +71,15 @@ class WebImageStore @Inject constructor(
     private fun download(url: String): ByteArray? {
         var connection: HttpURLConnection? = null
         return runCatching {
-            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            val current = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
                 instanceFollowRedirects = true
                 requestMethod = "GET"
             }
-            if (connection!!.responseCode !in 200..299) return null
-            connection!!.inputStream.use { stream -> stream.readWithinLimit(MAX_BYTES) }
+            connection = current
+            if (current.responseCode !in 200..299) return null
+            current.inputStream.use { stream -> stream.readWithinLimit(MAX_BYTES) }
         }.onFailure { Timber.w(it, "تعذّر تنزيل صورة") }
             .getOrNull()
             .also { connection?.disconnect() }
