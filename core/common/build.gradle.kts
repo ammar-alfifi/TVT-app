@@ -17,4 +17,5 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.java.inject)
 
+    testImplementation(project(":core:testing"))
 }
