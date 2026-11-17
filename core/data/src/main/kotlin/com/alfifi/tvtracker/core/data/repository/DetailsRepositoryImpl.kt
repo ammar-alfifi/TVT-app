@@ -477,7 +477,7 @@ class DetailsRepositoryImpl @Inject constructor(
         stillPath: String?,
         transform: (EpisodeEntity) -> EpisodeEntity,
     ) = transactionRunner.run {
-        val existing = episodeDao.get(showId, seasonNumber, episodeNumber) ?: EpisodeEntity(
+        val existing = episodeDao.get(showId, mediaType, seasonNumber, episodeNumber) ?: EpisodeEntity(
             episodeId = episodeId,
             showId = showId,
             mediaType = mediaType,

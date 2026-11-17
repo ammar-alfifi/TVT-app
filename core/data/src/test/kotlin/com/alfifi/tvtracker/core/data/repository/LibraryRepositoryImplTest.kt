@@ -640,10 +640,10 @@ class LibraryRepositoryImplTest {
 
         repository.setWatchLogDate(entry, watchedAt = 400L)
         assertThat(userMediaDao.get(SHOW_ID, "tv")?.watchedAt).isEqualTo(400L)
-        assertThat(episodeDao.get(SHOW_ID, 1, 1)?.watchedAt).isEqualTo(200L)
+        assertThat(episodeDao.get(SHOW_ID, "tv", 1, 1)?.watchedAt).isEqualTo(200L)
 
         repository.removeWatchLogEntry(entry)
-        assertThat(episodeDao.get(SHOW_ID, 1, 1)?.isWatched).isFalse()
+        assertThat(episodeDao.get(SHOW_ID, "tv", 1, 1)?.isWatched).isFalse()
         assertThat(repository.observeWatchLog().first()).isEmpty()
     }
 
@@ -656,10 +656,31 @@ class LibraryRepositoryImplTest {
 
         repository.setWatchLogDate(entry, watchedAt = 999L)
 
-        val episode = episodeDao.get(SHOW_ID, 2, 4)
+        val episode = episodeDao.get(SHOW_ID, "tv", 2, 4)
         assertThat(episode?.watchedAt).isEqualTo(999L)
         assertThat(episode?.isWatched).isTrue()
         assertThat(repository.observeWatchLog().first().single().watchedAt).isEqualTo(999L)
+    }
+
+    @Test
+    fun `editing an episode date touches the row of its own media type`() = runTest {
+        // Room's key is (showId, mediaType, season, episode). A lookup that drops the type returns
+        // the first row with that number, so a date edited on the series could land on the film.
+        episodeDao.upsertAll(
+            listOf(
+                episodeRow(1, 2, 5, watched = false, seasonTotal = 10, mediaType = "movie")
+                    .copy(title = "Film 5"),
+                episodeRow(2, 2, 5, watched = true, seasonTotal = 10)
+                    .copy(title = "Series 5", watchedAt = 100L),
+            ),
+        )
+        val entry = repository.observeWatchLog().first().single()
+        assertThat(entry.mediaType).isEqualTo("tv")
+
+        repository.setWatchLogDate(entry, watchedAt = 400L)
+
+        assertThat(episodeDao.get(SHOW_ID, "movie", 2, 5)?.watchedAt).isNull()
+        assertThat(episodeDao.get(SHOW_ID, "tv", 2, 5)?.watchedAt).isEqualTo(400L)
     }
 
     @Test
@@ -719,13 +740,14 @@ private fun episodeRow(
     watched: Boolean,
     seasonTotal: Int?,
     showId: Long = SHOW_ID,
+    mediaType: String = "tv",
     rating: Double? = null,
     ratedAt: Long? = null,
     stillPath: String? = null,
 ) = EpisodeEntity(
     episodeId = episodeId,
     showId = showId,
-    mediaType = "tv",
+    mediaType = mediaType,
     season = season,
     episode = episode,
     title = "Episode $episode",
@@ -868,15 +890,18 @@ private class StubEpisodeDao : EpisodeDao {
     override fun observeRatedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.userRating != null && it.matches(mediaType) } }
 
-    override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
-        rows.value.firstOrNull { it.showId == showId && it.season == season && it.episode == episode }
+    override suspend fun get(showId: Long, mediaType: String, season: Int, episode: Int): EpisodeEntity? =
+        rows.value.firstOrNull {
+            it.showId == showId && it.mediaType == mediaType && it.season == season && it.episode == episode
+        }
 
     override suspend fun allWithUserData(): List<EpisodeEntity> = error("not used by the library repository")
 
     override suspend fun upsertAll(shown: List<EpisodeEntity>) {
         shown.forEach { entity ->
             rows.value = rows.value.filterNot {
-                it.showId == entity.showId && it.season == entity.season && it.episode == entity.episode
+                it.showId == entity.showId && it.mediaType == entity.mediaType &&
+                    it.season == entity.season && it.episode == entity.episode
             } + entity
         }
     }

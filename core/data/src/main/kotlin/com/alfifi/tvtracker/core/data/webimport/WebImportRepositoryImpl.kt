@@ -201,7 +201,7 @@ class WebImportRepositoryImpl @Inject constructor(
      */
     private suspend fun importEpisodes(episodes: List<PlannedEpisode>) {
         episodes.forEach { planned ->
-            val existing = episodeDao.get(planned.showId, planned.season, planned.episode)
+            val existing = episodeDao.get(planned.showId, DEFAULT_MEDIA_TYPE, planned.season, planned.episode)
             episodeDao.upsertAll(
                 listOf(
                     EpisodeEntity(
@@ -251,7 +251,8 @@ class WebImportRepositoryImpl @Inject constructor(
 
     /** The row's own type when it exists; episode payloads are series by construction. */
     private suspend fun mediaTypeOf(planned: PlannedEpisode): String =
-        episodeDao.get(planned.showId, planned.season, planned.episode)?.mediaType ?: DEFAULT_MEDIA_TYPE
+        episodeDao.get(planned.showId, DEFAULT_MEDIA_TYPE, planned.season, planned.episode)
+            ?.mediaType ?: DEFAULT_MEDIA_TYPE
 
     /**
      * Marks every regular episode of a completed series watched.
@@ -265,7 +266,7 @@ class WebImportRepositoryImpl @Inject constructor(
     private suspend fun importCompletedSeries(episodes: List<PlannedCompletedEpisode>) {
         episodes.groupBy { it.season }.forEach { (_, seasonEpisodes) ->
             val rows = seasonEpisodes.map { planned ->
-                val existing = episodeDao.get(planned.showId, planned.season, planned.episode)
+                val existing = episodeDao.get(planned.showId, DEFAULT_MEDIA_TYPE, planned.season, planned.episode)
                     ?: EpisodeEntity(
                         episodeId = syntheticEpisodeId(
                             planned.showId,
@@ -500,7 +501,7 @@ class WebImportRepositoryImpl @Inject constructor(
                     .toMap()
                 val total = details.episodes.size
                 entry.value.forEach { planned ->
-                    val existing = episodeDao.get(showId, season, planned.episode)
+                    val existing = episodeDao.get(showId, DEFAULT_MEDIA_TYPE, season, planned.episode)
                         ?: return@forEach
                     val title = names[planned.episode]?.takeIf { it.isNotBlank() } ?: existing.title
                     episodeDao.upsertAll(

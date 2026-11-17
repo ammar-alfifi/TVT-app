@@ -99,13 +99,18 @@ interface EpisodeDao {
     )
     fun observeRatedCount(mediaType: String? = null): Flow<Int>
 
+    /**
+     * Identity is the same four columns as [EpisodeEntity]'s primary key: a show and an episode
+     * number are not unique across media types, so leaving the type out can hand back another
+     * kind's row and write the user's mark onto it.
+     */
     @Query(
         """
         SELECT * FROM episodes
-        WHERE showId = :showId AND season = :season AND episode = :episode LIMIT 1
+        WHERE showId = :showId AND mediaType = :mediaType AND season = :season AND episode = :episode LIMIT 1
         """
     )
-    suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity?
+    suspend fun get(showId: Long, mediaType: String, season: Int, episode: Int): EpisodeEntity?
 
     @Upsert
     suspend fun upsertAll(shown: List<EpisodeEntity>)

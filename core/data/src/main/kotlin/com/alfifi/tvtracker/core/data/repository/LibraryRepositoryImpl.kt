@@ -208,7 +208,7 @@ class LibraryRepositoryImpl @Inject constructor(
         val season = entry.season
         val number = entry.episode
         if (season == null || number == null) return
-        val episode = episodeDao.get(entry.mediaId, season, number) ?: return
+        val episode = episodeDao.get(entry.mediaId, entry.mediaType, season, number) ?: return
         // This editor used to write the date alone. On a row that had lost its flag the result
         // was an episode carrying a viewing date that no counter saw; and a future date leaked
         // into «هذا الشهر». Both rules now match the details screen.
@@ -238,7 +238,7 @@ class LibraryRepositoryImpl @Inject constructor(
         val season = entry.season
         val number = entry.episode
         if (season == null || number == null) return
-        val episode = episodeDao.get(entry.mediaId, season, number) ?: return
+        val episode = episodeDao.get(entry.mediaId, entry.mediaType, season, number) ?: return
         episodeDao.upsertAll(listOf(episode.copy(isWatched = false, watchedAt = null)))
     }
 

@@ -815,7 +815,7 @@ private class ExportEpisodeDao(private val rows: List<EpisodeEntity>) : EpisodeD
 
     override fun observeRatedCount(mediaType: String?): Flow<Int> = unused()
 
-    override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? = unused()
+    override suspend fun get(showId: Long, mediaType: String, season: Int, episode: Int): EpisodeEntity? = unused()
 
     override suspend fun upsertAll(shown: List<EpisodeEntity>) = unused()
 

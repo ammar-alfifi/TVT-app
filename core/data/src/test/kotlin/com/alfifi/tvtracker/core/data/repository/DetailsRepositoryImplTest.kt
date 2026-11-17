@@ -254,7 +254,7 @@ class DetailsRepositoryImplTest {
             stillPath = "/still-1x3.jpg",
         )
 
-        val stored = episodeDao.get(MEDIA_ID, 1, 3)
+        val stored = episodeDao.get(MEDIA_ID, "tv", 1, 3)
         assertThat(stored?.isWatched).isTrue()
         assertThat(stored?.episodeId).isEqualTo(999)
         assertThat(stored?.seasonTotal).isEqualTo(6)
@@ -274,7 +274,7 @@ class DetailsRepositoryImplTest {
             isLiked = false,
             review = null,
         )
-        assertThat(episodeDao.get(MEDIA_ID, 1, 3)?.stillPath).isEqualTo("/still-1x3.jpg")
+        assertThat(episodeDao.get(MEDIA_ID, "tv", 1, 3)?.stillPath).isEqualTo("/still-1x3.jpg")
     }
 
     private fun details(imdbId: String?) = TmdbDetailsResponse(
@@ -640,7 +640,8 @@ private class FakeEpisodeDao : EpisodeDao {
 
     private val rows = mutableMapOf<String, EpisodeEntity>()
 
-    private fun key(showId: Long, season: Int, episode: Int) = "$showId-$season-$episode"
+    private fun key(showId: Long, mediaType: String, season: Int, episode: Int) =
+        "$showId-$mediaType-$season-$episode"
 
     override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = flowOf(
         rows.values.filter { it.showId == showId }
@@ -656,13 +657,13 @@ private class FakeEpisodeDao : EpisodeDao {
     override fun observeRatedCount(mediaType: String?): Flow<Int> =
         flowOf(rows.values.count { it.userRating != null && it.matches(mediaType) })
 
-    override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
-        rows[key(showId, season, episode)]
+    override suspend fun get(showId: Long, mediaType: String, season: Int, episode: Int): EpisodeEntity? =
+        rows[key(showId, mediaType, season, episode)]
 
     override suspend fun allWithUserData(): List<EpisodeEntity> = error("not used by the details repository")
 
     override suspend fun upsertAll(shown: List<EpisodeEntity>) {
-        shown.forEach { rows[key(it.showId, it.season, it.episode)] = it }
+        shown.forEach { rows[key(it.showId, it.mediaType, it.season, it.episode)] = it }
     }
 
     override suspend fun countWatched(showId: Long): Int =

@@ -848,7 +848,7 @@ class WebImportRepositoryImplTest {
         val written = EpisodeArtworkRepair(episodeDao, userMediaDao, detailsRepo).repair()
 
         assertThat(written).isEqualTo(1)
-        val repaired = episodeDao.get(1396L, 1, 2)
+        val repaired = episodeDao.get(1396L, "tv", 1, 2)
         assertThat(repaired?.title).isEqualTo("الحلقة 2")
         assertThat(repaired?.stillPath).isEqualTo("/still-s1-e2.jpg")
         // The user's own mark is not the repair's business.
@@ -879,7 +879,7 @@ class WebImportRepositoryImplTest {
         val written = EpisodeArtworkRepair(episodeDao, userMediaDao, detailsRepo).repair()
 
         assertThat(written).isEqualTo(0)
-        val untouched = episodeDao.get(1399L, 3, 9)
+        val untouched = episodeDao.get(1399L, "tv", 3, 9)
         assertThat(untouched?.title).isNull()
         assertThat(untouched?.stillPath).isNull()
     }
@@ -1313,7 +1313,7 @@ private class ImportUserMediaDao : UserMediaDao {
     override suspend fun insertReplace(entity: UserMediaEntity) = importUnused()
 }
 
-/** Materialized episode rows, keyed like the DAO reads them (`showId + season + episode`). */
+/** Materialized episode rows, keyed like the DAO reads them (all four identity columns). */
 private class ImportEpisodeDao : EpisodeDao {
 
     val rows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
@@ -1329,8 +1329,10 @@ private class ImportEpisodeDao : EpisodeDao {
 
     val upsertBatches = mutableListOf<List<EpisodeEntity>>()
 
-    override suspend fun get(showId: Long, season: Int, episode: Int): EpisodeEntity? =
-        rows.value.firstOrNull { it.showId == showId && it.season == season && it.episode == episode }
+    override suspend fun get(showId: Long, mediaType: String, season: Int, episode: Int): EpisodeEntity? =
+        rows.value.firstOrNull {
+            it.showId == showId && it.mediaType == mediaType && it.season == season && it.episode == episode
+        }
 
     override suspend fun allWithUserData(): List<EpisodeEntity> =
         rows.value.filter {
@@ -1341,7 +1343,8 @@ private class ImportEpisodeDao : EpisodeDao {
         upsertBatches += shown
         shown.forEach { row ->
             rows.value = rows.value.filterNot {
-                it.showId == row.showId && it.season == row.season && it.episode == row.episode
+                it.showId == row.showId && it.mediaType == row.mediaType &&
+                    it.season == row.season && it.episode == row.episode
             } + row
         }
     }
