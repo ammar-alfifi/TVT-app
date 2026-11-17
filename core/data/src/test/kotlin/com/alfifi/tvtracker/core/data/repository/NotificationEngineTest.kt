@@ -57,6 +57,49 @@ class NotificationEngineTest {
     private val now: Long = Instant.parse("2026-06-01T12:00:00Z").toEpochMilli()
 
     @Test
+    fun `كتابات اشتراكات المسح تتم كلها داخل معاملة واحدة`() = runTest {
+        val harness = Harness(
+            initialSubscriptions = listOf(subscription(1L), subscription(2L)),
+            shows = mapOf(
+                1L to showSnapshot(1L, lastAired = episodeDto(500L, 1, 3, dateDays(-1))),
+                2L to showSnapshot(2L, lastAired = episodeDto(501L, 1, 3, dateDays(-1))),
+            ),
+        )
+        val transactions = FlagTransactionRunner()
+        harness.transactions = transactions
+
+        harness.engine(now).scan(NotificationPreferences())
+
+        val writes = harness.subscriptions.writeStates
+        assertThat(writes.size).isGreaterThan(1)
+        assertThat(writes.map { it.first }.distinct()).containsExactly("upsert")
+        assertThat(writes.all { it.second }).isTrue()
+        assertThat(transactions.runs).isGreaterThan(0)
+    }
+
+    @Test
+    fun `كتابات صندوق الإشعارات تتم كلها داخل معاملة واحدة`() = runTest {
+        val harness = Harness(
+            initialSubscriptions = listOf(subscription(1L), subscription(2L)),
+            shows = mapOf(
+                1L to showSnapshot(1L, lastAired = episodeDto(500L, 1, 3, dateDays(-1))),
+                2L to showSnapshot(2L, lastAired = episodeDto(501L, 1, 3, dateDays(-1))),
+            ),
+        )
+        val transactions = FlagTransactionRunner()
+        harness.transactions = transactions
+
+        val summary = harness.engine(now).scan(NotificationPreferences())
+
+        assertThat(summary.discovered).isGreaterThan(1)
+        val writes = harness.inbox.writeStates
+        assertThat(writes.size).isGreaterThan(1)
+        assertThat(writes.map { it.first }.distinct()).containsExactly("insert")
+        assertThat(writes.all { it.second }).isTrue()
+        assertThat(transactions.runs).isGreaterThan(0)
+    }
+
+    @Test
     fun `الحلقة المشاهدة لا تُعلن كحلقة جديدة وغير المشاهدة تُعلن`() = runTest {
         val aired = episodeDto(id = 500L, season = 1, number = 3, airDate = dateDays(-1))
         val harness = Harness(
@@ -428,6 +471,18 @@ class NotificationEngineTest {
 
         private val tmdb = EngineTmdbApi(shows.toMutableMap(), this.people)
 
+        var transactions = FlagTransactionRunner()
+            set(value) {
+                field = value
+                inbox.inTransaction = { value.inTransaction }
+                subscriptions.inTransaction = { value.inTransaction }
+            }
+
+        init {
+            inbox.inTransaction = { transactions.inTransaction }
+            subscriptions.inTransaction = { transactions.inTransaction }
+        }
+
         fun engine(at: Long) = NotificationEngine(
             inboxDao = inbox,
             subscriptionDao = subscriptions,
@@ -439,17 +494,37 @@ class NotificationEngineTest {
             tmdbApi = tmdb,
             text = FakeNotificationText,
             clock = Clock.fixed(Instant.ofEpochMilli(at), ZoneOffset.UTC),
+            transactionRunner = transactions,
         )
     }
 }
 
 private fun engineUnused(): Nothing = error("not exercised by NotificationEngine")
 
+/** Runs the block inline while raising a flag the fakes read at each write. */
+private class FlagTransactionRunner : TransactionRunner {
+    var inTransaction = false
+    var runs = 0
+
+    override suspend fun run(block: suspend () -> Unit) {
+        runs++
+        inTransaction = true
+        try {
+            block()
+        } finally {
+            inTransaction = false
+        }
+    }
+}
+
 /** يحاكي `OnConflictStrategy.IGNORE` والفهرس الفريد على eventKey. */
 private class EngineInboxDao : NotificationInboxDao {
     val rows = mutableListOf<NotificationInboxEntity>()
+    var inTransaction: () -> Boolean = { false }
+    val writeStates = mutableListOf<Pair<String, Boolean>>()
 
     override suspend fun insert(entity: NotificationInboxEntity): Long {
+        writeStates += "insert" to inTransaction()
         if (rows.any { it.eventKey == entity.eventKey }) return -1L
         val stored = entity.copy(id = (rows.maxOfOrNull { it.id } ?: 0L) + 1L)
         rows += stored
@@ -478,10 +553,13 @@ private class EngineInboxDao : NotificationInboxDao {
 
 private class EngineSubscriptionDao(initial: List<NotificationSubscriptionEntity>) : NotificationSubscriptionDao {
     val rows = initial.toMutableList()
+    var inTransaction: () -> Boolean = { false }
+    val writeStates = mutableListOf<Pair<String, Boolean>>()
 
     override suspend fun all(): List<NotificationSubscriptionEntity> = rows.toList()
 
     override suspend fun upsert(entity: NotificationSubscriptionEntity) {
+        writeStates += "upsert" to inTransaction()
         rows.removeAll { it.mediaId == entity.mediaId && it.mediaType == entity.mediaType }
         rows += entity
     }

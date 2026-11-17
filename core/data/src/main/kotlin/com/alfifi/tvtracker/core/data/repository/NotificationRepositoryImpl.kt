@@ -52,6 +52,7 @@ class NotificationRepositoryImpl @Inject constructor(
     private val preferencesStore: NotificationPreferencesStore,
     private val text: NotificationText,
     private val clock: Clock,
+    private val transactionRunner: TransactionRunner,
 ) : NotificationRepository {
 
     private val engine = NotificationEngine(
@@ -65,6 +66,7 @@ class NotificationRepositoryImpl @Inject constructor(
         tmdbApi = tmdbApi,
         text = text,
         clock = clock,
+        transactionRunner = transactionRunner,
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)

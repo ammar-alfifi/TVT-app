@@ -11,6 +11,7 @@ import com.alfifi.tvtracker.core.database.dao.NotificationInboxDao
 import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.NotificationCheckpointEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
 import com.alfifi.tvtracker.core.domain.format.AirTimeFormatter
 import com.alfifi.tvtracker.core.domain.notification.EpisodeRef
 import com.alfifi.tvtracker.core.domain.notification.NotificationDraft
@@ -45,6 +46,7 @@ internal class NotificationEngine(
     private val tmdbApi: TmdbApi,
     private val text: NotificationText,
     private val clock: Clock,
+    private val transactionRunner: TransactionRunner,
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -95,6 +97,7 @@ internal class NotificationEngine(
     ): SourceResult {
         val rows = subscriptionDao.all().filter { it.mediaType == TV }
         val drafts = mutableListOf<NotificationDraft>()
+        val subscriptionsToWrite = mutableListOf<NotificationSubscriptionEntity>()
         var failures = 0
         var nextAirAt: Long? = null
 
@@ -106,11 +109,15 @@ internal class NotificationEngine(
                 continue
             }
             val evaluation = evaluateWithoutWatched(row.toDomain(), show, now)
-            subscriptionDao.upsert(evaluation.subscription.toEntity(row))
+            subscriptionsToWrite += evaluation.subscription.toEntity(row)
             evaluation.subscription.nextAirAt?.takeIf { it > now }?.let {
                 nextAirAt = earliest(nextAirAt, it)
             }
             drafts += evaluation.drafts
+        }
+        // Fetching is done: never hold a transaction open across the network calls above.
+        transactionRunner.run {
+            subscriptionsToWrite.forEach { subscriptionDao.upsert(it) }
         }
         return SourceResult(drafts, failures, nextAirAt)
     }
@@ -301,8 +308,10 @@ internal class NotificationEngine(
 
     private suspend fun persist(drafts: List<NotificationDraft>, now: Long): Int {
         var inserted = 0
-        for (draft in drafts.distinctBy { it.eventKey }) {
-            if (inboxDao.insert(draft.toEntity(now)) != INSERT_CONFLICT) inserted++
+        transactionRunner.run {
+            for (draft in drafts.distinctBy { it.eventKey }) {
+                if (inboxDao.insert(draft.toEntity(now)) != INSERT_CONFLICT) inserted++
+            }
         }
         return inserted
     }
