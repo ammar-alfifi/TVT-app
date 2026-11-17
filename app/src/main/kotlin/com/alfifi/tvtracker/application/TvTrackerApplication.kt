@@ -20,9 +20,11 @@ import com.alfifi.tvtracker.core.notifications.NotificationSchedule
 import com.alfifi.tvtracker.core.sync.CloudBackupScheduler
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -144,22 +146,27 @@ class TvTrackerApplication : Application(), Configuration.Provider {
     private suspend fun followLanguageSettings() {
         var lastLanguage: String? = null
         var ranOnce = false
-        appPreferences.preferences.collect { preferences ->
-            TmdbLanguage.update(preferences.titleLanguage, preferences.posterLanguage)
-            val changed = lastLanguage != null && lastLanguage != preferences.titleLanguage
-            lastLanguage = preferences.titleLanguage
-            if (ranOnce && !changed) return@collect
-            val limit = if (changed) {
-                TitleLocalizationRepository.DEFAULT_BATCH
-            } else {
-                TitleLocalizationRepository.STARTUP_BATCH
+        appPreferences.preferences
+            .catch { throwable ->
+                if (throwable is CancellationException) throw throwable
+                Timber.w(throwable, "تعذّر مراقبة تفضيلات اللغة")
             }
-            ranOnce = true
-            titleLocalization.get().refreshLibrary(limit)
-            // A restore that ended early leaves episode rows without their name or still; the
-            // ratings and watch-log cards draw a placeholder until this pass fills them.
-            runCatching { episodeArtwork.get().repair() }
-        }
+            .collect { preferences ->
+                TmdbLanguage.update(preferences.titleLanguage, preferences.posterLanguage)
+                val changed = lastLanguage != null && lastLanguage != preferences.titleLanguage
+                lastLanguage = preferences.titleLanguage
+                if (ranOnce && !changed) return@collect
+                val limit = if (changed) {
+                    TitleLocalizationRepository.DEFAULT_BATCH
+                } else {
+                    TitleLocalizationRepository.STARTUP_BATCH
+                }
+                ranOnce = true
+                titleLocalization.get().refreshLibrary(limit)
+                // A restore that ended early leaves episode rows without their name or still; the
+                // ratings and watch-log cards draw a placeholder until this pass fills them.
+                runCatching { episodeArtwork.get().repair() }
+            }
     }
 
     /**
@@ -174,6 +181,10 @@ class TvTrackerApplication : Application(), Configuration.Provider {
             repository.observeSubscriptions(),
         ) { preferences, subscriptions -> preferences to subscriptions }
             .distinctUntilChanged()
+            .catch { throwable ->
+                if (throwable is CancellationException) throw throwable
+                Timber.w(throwable, "تعذّر مراقبة إعدادات الإشعارات")
+            }
             .collect { (preferences, subscriptions) ->
                 notificationScheduler.get().sync(preferences, subscriptions)
             }

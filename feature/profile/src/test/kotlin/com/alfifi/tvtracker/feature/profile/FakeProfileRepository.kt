@@ -12,6 +12,8 @@ import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 
 /** In-memory [ProfileRepository] for the profile ViewModel tests. */
 internal class FakeProfileRepository : ProfileRepository {
@@ -25,6 +27,7 @@ internal class FakeProfileRepository : ProfileRepository {
     val saved = mutableListOf<String?>()
     val checkCount = MutableStateFlow(0)
     var earned: List<BadgeDefinition> = emptyList()
+    var badgeStatsFailure: Throwable? = null
     var link = "https://shownow.pages.dev/profile?data=payload"
     var sharedName = ""
     var decoded: ProfileShare? = null
@@ -33,7 +36,10 @@ internal class FakeProfileRepository : ProfileRepository {
 
     override fun observeStats(): Flow<ProfileStats> = stats
 
-    override fun observeBadgeStats(): Flow<BadgeStats> = badgeStats
+    override fun observeBadgeStats(): Flow<BadgeStats> = flow {
+        badgeStatsFailure?.let { throw it }
+        emitAll(badgeStats)
+    }
 
     override fun observeBadges(): Flow<List<UnlockedBadge>> = badges
 

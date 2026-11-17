@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import timber.log.Timber
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -128,6 +129,20 @@ class ExploreViewModelTest {
     }
 
     @Test
+    fun `a broken preference stream is reported instead of escaping the scope`() = runTest(testDispatcher) {
+        val warnings = RecordingTree()
+        Timber.plant(warnings)
+        try {
+            ExploreViewModel(repository, FailingAppPreferencesSource())
+            runCurrent()
+
+            assertThat(warnings.messages.any { it.contains("تفضيلات اللغة") }).isTrue()
+        } finally {
+            Timber.uproot(warnings)
+        }
+    }
+
+    @Test
     fun `a section the feed skipped is marked failed, not empty`() = runTest(testDispatcher) {
         val viewModel = viewModel()
 
@@ -228,6 +243,21 @@ private class FakeExploreRepository : ExploreRepository {
 
     private fun stream(kind: MediaKind): MutableSharedFlow<List<ExploreSection>> =
         streams.getOrPut(kind) { MutableSharedFlow(extraBufferCapacity = STREAM_BUFFER) }
+}
+
+private class FailingAppPreferencesSource : AppPreferencesSource {
+    override val preferences: Flow<AppPreferences> = flow {
+        emit(AppPreferences())
+        throw IOException("datastore")
+    }
+}
+
+private class RecordingTree : Timber.Tree() {
+    val messages = mutableListOf<String>()
+
+    override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+        messages += message
+    }
 }
 
 private class FakeAppPreferencesSource : AppPreferencesSource {

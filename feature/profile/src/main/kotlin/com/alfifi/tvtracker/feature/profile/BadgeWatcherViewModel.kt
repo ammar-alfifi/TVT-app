@@ -5,11 +5,14 @@ import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -31,6 +34,10 @@ class BadgeWatcherViewModel @Inject constructor(
         viewModelScope.launch {
             profiles.observeBadgeStats()
                 .distinctUntilChanged()
+                .catch { throwable ->
+                    if (throwable is CancellationException) throw throwable
+                    Timber.w(throwable, "تعذّر مراقبة إحصاءات الشارات")
+                }
                 .collect { profiles.checkBadges().forEach { badge -> _unlocked.emit(badge) } }
         }
     }

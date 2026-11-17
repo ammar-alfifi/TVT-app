@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -55,6 +56,10 @@ class ExploreViewModel @Inject constructor(
                 .map { it.titleLanguage to it.posterLanguage }
                 .distinctUntilChanged()
                 .drop(1)
+                .catch { throwable ->
+                    if (throwable is CancellationException) throw throwable
+                    Timber.w(throwable, "تعذّر مراقبة تفضيلات اللغة")
+                }
                 .collect { load(_uiState.value.kind) }
         }
     }

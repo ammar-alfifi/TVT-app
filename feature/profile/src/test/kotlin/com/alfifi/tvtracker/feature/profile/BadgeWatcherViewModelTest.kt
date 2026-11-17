@@ -8,9 +8,12 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import timber.log.Timber
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BadgeWatcherViewModelTest {
@@ -57,6 +60,21 @@ class BadgeWatcherViewModelTest {
     }
 
     @Test
+    fun `a broken badge stats stream is reported instead of escaping the scope`() = runTest(testDispatcher) {
+        val warnings = RecordingTree()
+        Timber.plant(warnings)
+        try {
+            profiles.badgeStatsFailure = IOException("datastore")
+            BadgeWatcherViewModel(profiles)
+            runCurrent()
+
+            assertThat(warnings.messages.any { it.contains("الشارات") }).isTrue()
+        } finally {
+            Timber.uproot(warnings)
+        }
+    }
+
+    @Test
     fun `emits nothing when no badge is earned`() = runTest(testDispatcher) {
         val viewModel = BadgeWatcherViewModel(profiles)
         val received = mutableListOf<BadgeDefinition>()
@@ -71,4 +89,12 @@ class BadgeWatcherViewModelTest {
 
     private fun requireBadge(id: String): BadgeDefinition =
         BadgesCatalog.byId(id) ?: error("missing badge $id")
+}
+
+private class RecordingTree : Timber.Tree() {
+    val messages = mutableListOf<String>()
+
+    override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+        messages += message
+    }
 }
