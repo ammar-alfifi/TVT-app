@@ -104,6 +104,7 @@ fun NotificationsRoute(
         onOpenSystemSettings = { NotificationPermissions.openSystemSettings(context) },
         onFilterSelect = viewModel::onFilterSelect,
         onCheckNow = viewModel::onCheckNow,
+        onRetry = viewModel::onRetry,
         onClearUnread = viewModel::onClearUnread,
         onClearInbox = viewModel::onClearInbox,
         onOpen = { notification ->

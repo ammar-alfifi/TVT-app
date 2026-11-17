@@ -72,6 +72,7 @@ internal fun NotificationsContent(
     onOpenSystemSettings: () -> Unit,
     onFilterSelect: (NotificationFilter) -> Unit,
     onCheckNow: () -> Unit,
+    onRetry: () -> Unit,
     onClearUnread: () -> Unit,
     onClearInbox: () -> Unit,
     onOpen: (InboxNotification) -> Unit,
@@ -108,6 +109,7 @@ internal fun NotificationsContent(
             onRequestPermission = onRequestPermission,
             onOpenSystemSettings = onOpenSystemSettings,
             onFilterSelect = onFilterSelect,
+            onRetry = onRetry,
             onOpen = onOpen,
             onDelete = onDelete,
             onAction = onAction,
@@ -156,6 +158,7 @@ private fun NotificationsList(
     onRequestPermission: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     onFilterSelect: (NotificationFilter) -> Unit,
+    onRetry: () -> Unit,
     onOpen: (InboxNotification) -> Unit,
     onDelete: (Long) -> Unit,
     onAction: (InboxNotification, NotificationAction) -> Unit,
@@ -192,7 +195,9 @@ private fun NotificationsList(
         item(key = KEY_FILTERS) {
             FilterRow(state = state, onFilterSelect = onFilterSelect)
         }
-        if (!state.loaded) {
+        if (state.failed) {
+            item(key = KEY_FAILED) { FailedState(onRetry = onRetry) }
+        } else if (!state.loaded) {
             item(key = KEY_LOADING) {
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -375,6 +380,23 @@ private fun EmptyState(filter: NotificationFilter, modifier: Modifier = Modifier
 }
 
 @Composable
+private fun FailedState(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(top = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.notifications_inbox_failed),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Button(onClick = onRetry) {
+            Text(text = stringResource(R.string.notifications_inbox_retry))
+        }
+    }
+}
+
+@Composable
 private fun DayHeader(group: NotificationDayGroup, modifier: Modifier = Modifier) {
     Text(
         text = group.label(),
@@ -523,5 +545,6 @@ private const val CHANNEL_SCRIM_ALPHA = 0.15f
 private const val KEY_PERMISSION = "permission"
 private const val KEY_FILTERS = "filters"
 private const val KEY_LOADING = "loading"
+private const val KEY_FAILED = "failed"
 private const val KEY_EMPTY = "empty"
 private const val KEY_SETTINGS = "settings"

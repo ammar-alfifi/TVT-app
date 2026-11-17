@@ -27,6 +27,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -69,6 +70,30 @@ class NotificationsViewModelTest {
 
         assertThat(viewModel.uiState.value.items).hasSize(2)
         assertThat(viewModel.uiState.value.unreadCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `a broken inbox flow shows a load failure instead of an empty screen`() = runTest(testDispatcher) {
+        repository.inboxFailure = IllegalStateException("corrupt inbox")
+        val viewModel = viewModel()
+        observe(viewModel)
+
+        assertThat(viewModel.uiState.value.failed).isTrue()
+    }
+
+    @Test
+    fun `retrying reloads the inbox after a load failure`() = runTest(testDispatcher) {
+        repository.inboxFailure = IllegalStateException("corrupt inbox")
+        val viewModel = viewModel()
+        observe(viewModel)
+        assertThat(viewModel.uiState.value.failed).isTrue()
+
+        repository.inboxFailure = null
+        repository.inbox.value = listOf(item(1, Kind.NEW_EPISODE, read = false))
+        viewModel.onRetry()
+
+        assertThat(viewModel.uiState.value.failed).isFalse()
+        assertThat(viewModel.uiState.value.items).hasSize(1)
     }
 
     @Test
@@ -270,6 +295,7 @@ private class FakeTray : NotificationTray {
 
 private class FakeNotificationRepository : NotificationRepository {
     val inbox = MutableStateFlow<List<InboxNotification>>(emptyList())
+    var inboxFailure: Throwable? = null
     val preferences = MutableStateFlow(NotificationPreferences())
     val subscriptions = MutableStateFlow<List<NotificationSubscription>>(emptyList())
     val readIds = mutableListOf<Long>()
@@ -279,7 +305,10 @@ private class FakeNotificationRepository : NotificationRepository {
     var markedAll = false
     var cleared = false
 
-    override fun observeInbox(limit: Int): Flow<List<InboxNotification>> = inbox
+    override fun observeInbox(limit: Int): Flow<List<InboxNotification>> {
+        val failure = inboxFailure
+        return if (failure != null) flow { throw failure } else inbox
+    }
     override fun observeUnreadCount(): Flow<Int> = inbox.map { rows -> rows.count { !it.isRead } }
     override fun observePreferences(): Flow<NotificationPreferences> = preferences
     override fun observeSubscriptions(): Flow<List<NotificationSubscription>> = subscriptions

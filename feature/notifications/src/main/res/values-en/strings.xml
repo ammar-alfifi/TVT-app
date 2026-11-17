@@ -22,6 +22,9 @@
     <string name="notifications_empty_filter">Nothing in this section</string>
     <string name="notifications_empty_desc">New episodes, new seasons and anything about your titles will show up here.</string>
 
+    <string name="notifications_inbox_failed">Could not load notifications</string>
+    <string name="notifications_inbox_retry">Try again</string>
+
     <string name="notifications_permission_title">Device notifications are off</string>
     <string name="notifications_permission_message">Allow notifications to hear about new releases on this device. Your history stays available in the app.</string>
     <string name="notifications_permission_grant">Allow</string>

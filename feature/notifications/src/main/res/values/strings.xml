@@ -22,6 +22,9 @@
     <string name="notifications_empty_filter">لا إشعارات في هذا القسم</string>
     <string name="notifications_empty_desc">ستظهر هنا الحلقات والمواسم الجديدة وما يخصّك.</string>
 
+    <string name="notifications_inbox_failed">تعذّر تحميل الإشعارات</string>
+    <string name="notifications_inbox_retry">إعادة المحاولة</string>
+
     <string name="notifications_permission_title">إشعارات الجهاز متوقفة</string>
     <string name="notifications_permission_message">اسمح بالإشعارات ليصلك الجديد على جهازك. يبقى السجل متاحاً داخل التطبيق.</string>
     <string name="notifications_permission_grant">السماح</string>

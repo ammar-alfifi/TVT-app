@@ -15,6 +15,8 @@ import com.alfifi.tvtracker.core.notifications.NotificationSchedule
 import com.alfifi.tvtracker.core.notifications.NotificationTestSender
 import com.alfifi.tvtracker.core.notifications.NotificationTray
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,8 +24,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -44,6 +49,7 @@ class NotificationsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(NotificationFilter.ALL)
+    private val reloadInbox = MutableStateFlow(0)
     private val checking = MutableStateFlow(false)
     private val sendingTest = MutableStateFlow(false)
     private var checkJob: Job? = null
@@ -58,19 +64,33 @@ class NotificationsViewModel @Inject constructor(
         val sendingTest: Boolean,
     )
 
+    private data class Inbox(
+        val items: List<InboxNotification> = emptyList(),
+        val failed: Boolean = false,
+    )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<NotificationsUiState> = combine(
         combine(filter, checking, sendingTest, ::Controls),
-        repository.observeInbox(),
+        reloadInbox.flatMapLatest {
+            repository.observeInbox()
+                .map { rows -> Inbox(items = rows) }
+                .catch { error ->
+                    if (error is CancellationException) throw error
+                    emit(Inbox(failed = true))
+                }
+        },
         repository.observePreferences(),
         repository.observeSubscriptions(),
     ) { controls, inbox, preferences, subscriptions ->
         NotificationsUiState(
             filter = controls.filter,
-            items = inbox,
+            items = inbox.items,
             preferences = preferences,
             subscriptions = subscriptions,
             checking = controls.checking,
             sendingTest = controls.sendingTest,
+            failed = inbox.failed,
             loaded = true,
         )
     }.stateIn(
@@ -78,6 +98,10 @@ class NotificationsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MILLIS),
         initialValue = NotificationsUiState(),
     )
+
+    fun onRetry() {
+        reloadInbox.value += 1
+    }
 
     fun onFilterSelect(value: NotificationFilter) {
         filter.value = value

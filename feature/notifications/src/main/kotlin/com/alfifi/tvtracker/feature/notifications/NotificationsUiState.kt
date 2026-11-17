@@ -23,6 +23,8 @@ data class NotificationsUiState(
     val sendingTest: Boolean = false,
     /** False until the inbox has emitted once, so the empty state does not flash on entry. */
     val loaded: Boolean = false,
+    /** Set when the inbox stream fails, so the screen shows a failure instead of an empty box. */
+    val failed: Boolean = false,
 ) {
     val visible: List<InboxNotification>
         get() = when (filter) {
