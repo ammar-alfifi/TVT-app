@@ -33,15 +33,24 @@ class ItemImageViewModel @Inject constructor(
 
     fun load(item: ListItem) {
         if (loadedKey == item.key) return
+        loadChoices(item)
+    }
+
+    /** Re-fetches the same item after a failed request; [load]'s guard would skip it otherwise. */
+    fun retry(item: ListItem) {
+        loadChoices(item)
+    }
+
+    private fun loadChoices(item: ListItem) {
         loadedKey = item.key
         job?.cancel()
         _uiState.value = UiState(loading = true)
         job = viewModelScope.launch {
-            val choices = runCatching { repository.choices(item) }.getOrDefault(emptyList())
+            val result = runCatching { repository.choices(item) }
             _uiState.value = UiState(
                 loading = false,
-                choices = choices,
-                failed = choices.isEmpty(),
+                choices = result.getOrDefault(emptyList()),
+                failed = result.isFailure,
             )
         }
     }

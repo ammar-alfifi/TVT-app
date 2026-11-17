@@ -191,6 +191,7 @@ internal fun ItemImageSheet(
             onTargetChange = { secondaryTarget = it },
             downloadingUrl = downloadingUrl,
             onChoose = chooseRemote,
+            onRetry = { viewModel.retry(item) },
             status = status,
             onDismiss = discard,
             onSave = {
@@ -260,6 +261,7 @@ private fun ImageSheetBody(
     onTargetChange: (Boolean) -> Unit,
     downloadingUrl: String?,
     onChoose: (ImageChoice) -> Unit,
+    onRetry: () -> Unit,
     status: CopyStatus?,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
@@ -299,6 +301,7 @@ private fun ImageSheetBody(
             onTargetChange = onTargetChange,
             downloadingUrl = downloadingUrl,
             onChoose = onChoose,
+            onRetry = onRetry,
         )
         status?.let { CopyStatusLine(status = it) }
         if (showSecondaryTarget) {
@@ -337,6 +340,7 @@ private fun RemoteChoices(
     onTargetChange: (Boolean) -> Unit,
     downloadingUrl: String?,
     onChoose: (ImageChoice) -> Unit,
+    onRetry: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item)) {
         Text(
@@ -370,7 +374,9 @@ private fun RemoteChoices(
                 )
             }
 
-            failed || options.isEmpty() -> Text(
+            failed -> RemoteChoicesError(onRetry = onRetry)
+
+            options.isEmpty() -> Text(
                 text = stringResource(R.string.library_item_images_none),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -389,6 +395,22 @@ private fun RemoteChoices(
                 }
             }
         }
+    }
+}
+
+/** A failed fetch says so and offers the one action that can fix it. */
+@Composable
+private fun RemoteChoicesError(onRetry: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight)) {
+        Text(
+            text = stringResource(R.string.library_episodes_load_error),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        TextButton(
+            onClick = onRetry,
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+        ) { Text(text = stringResource(R.string.library_retry)) }
     }
 }
 
