@@ -635,7 +635,7 @@ private fun PagerDots(
         repeat(pageCount) { index ->
             Box(
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(48.dp)
                     .clickable(
                         onClickLabel = stringResource(
                             if (index == 0) {
