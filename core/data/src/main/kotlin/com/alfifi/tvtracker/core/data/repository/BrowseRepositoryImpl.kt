@@ -37,6 +37,22 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * Three TMDB pages up front: the browse grid shows 7 columns at its widest, so 60 rows cover
+ * several full screens before the first APPEND round-trip.
+ */
+private const val INITIAL_LOAD_SIZE = 60
+
+/** One 7-column row plus one spare cell, so a fast scroll never reaches an unloaded item. */
+private const val PREFETCH_DISTANCE = 8
+
+internal fun browsePagingConfig(): PagingConfig = PagingConfig(
+    pageSize = BrowsePaging.PAGE_SIZE,
+    initialLoadSize = INITIAL_LOAD_SIZE,
+    enablePlaceholders = false,
+    prefetchDistance = PREFETCH_DISTANCE,
+)
+
+/**
  * Offline-first browse implementation: Room is the single source of truth for feeds (refilled by
  * [BrowseRemoteMediator]); slowly-changing metadata (genres, providers) is cached with a long TTL.
  */
@@ -72,12 +88,7 @@ class BrowseRepositoryImpl @Inject constructor(
             clock = clock,
         )
         return Pager(
-            config = PagingConfig(
-                pageSize = BrowsePaging.PAGE_SIZE,
-                initialLoadSize = BrowsePaging.PAGE_SIZE,
-                enablePlaceholders = false,
-                prefetchDistance = PREFETCH_DISTANCE,
-            ),
+            config = browsePagingConfig(),
             remoteMediator = mediator,
             pagingSourceFactory = { browseDao.pagingSource(filters.label) },
         ).flow.map { paging ->
@@ -189,7 +200,6 @@ class BrowseRepositoryImpl @Inject constructor(
     }
 
     private companion object {
-        const val PREFETCH_DISTANCE = 4
         const val MAX_CREDITS = 40
         const val PERSON_MEDIA_TYPE = "person"
         const val META_TTL_MILLIS = 24L * 60 * 60 * 1000
