@@ -112,7 +112,7 @@ fun MediaSection(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                itemsIndexed(items = available) { _, value ->
+                itemsIndexed(items = available, key = { _, value -> value }) { _, value ->
                     FilterChip(
                         selected = filter == value,
                         onClick = {

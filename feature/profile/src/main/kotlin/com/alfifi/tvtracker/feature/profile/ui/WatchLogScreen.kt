@@ -325,7 +325,7 @@ private fun LogFilterRow(
         horizontalArrangement = Arrangement.spacedBy(LogSpacing.Item),
         contentPadding = PaddingValues(vertical = LogSpacing.Item),
     ) {
-        items(WatchLogFilter.entries) { filter ->
+        items(WatchLogFilter.entries, key = { it }) { filter ->
             FilterChip(
                 selected = filter == selected,
                 onClick = { onSelect(filter) },

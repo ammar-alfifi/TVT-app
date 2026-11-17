@@ -148,7 +148,7 @@ fun PeopleDialog(
                     )
                 } else {
                     LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        items(items = people) { person ->
+                        items(items = people, key = { it.personId }) { person ->
                             Column {
                                 PersonListItem(person = person, onClick = {
                                     onPersonClick(person.personId)
