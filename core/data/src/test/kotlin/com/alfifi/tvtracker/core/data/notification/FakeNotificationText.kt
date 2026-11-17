@@ -4,14 +4,11 @@ import com.alfifi.tvtracker.core.domain.notification.NotificationKind
 import com.alfifi.tvtracker.core.domain.notification.NotificationText
 
 /**
- * اختبار مزدوج لـ[AndroidNotificationText]: المحرّك يطلب النوع الملموس لا الواجهة، وandroid.jar
- * في اختبارات JVM يرمي عند كل استدعاء لـContext.getString. هذه النسخة تُحمّل من مجلد test
- * قبل نسخة main على classpath الاختبار، فتتيح للمحرّك بناء مسوّداته بنصوص ثابتة؛ لا تُغيّر
- * شيئًا في كود الإنتاج ولا تُستخدم outside اختبارات الوحدة.
+ * Fixed copy for the engine's unit tests: android.jar refuses every `Context.getString` call on a
+ * JVM test, and the engine's decisions never depend on the wording. Each value names its inputs so
+ * a test can tell which branch produced the body.
  */
-internal class AndroidNotificationText(
-    @Suppress("UNUSED_PARAMETER") private val context: android.content.Context? = null,
-) : NotificationText {
+internal object FakeNotificationText : NotificationText {
 
     override fun title(kind: NotificationKind): String = "title:$kind"
 

@@ -3,7 +3,6 @@ package com.alfifi.tvtracker.core.data.repository
 import com.alfifi.tvtracker.core.data.mapper.toDomain
 import com.alfifi.tvtracker.core.data.mapper.toEntity
 import com.alfifi.tvtracker.core.data.mapper.toSubscriptionEntity
-import com.alfifi.tvtracker.core.data.notification.AndroidNotificationText
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
@@ -20,6 +19,7 @@ import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.domain.notification.NotificationPriority
 import com.alfifi.tvtracker.core.domain.notification.NotificationScanSummary
 import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.NotificationText
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -50,7 +50,7 @@ class NotificationRepositoryImpl @Inject constructor(
     private val userMediaDao: UserMediaDao,
     tmdbApi: TmdbApi,
     private val preferencesStore: NotificationPreferencesStore,
-    private val text: AndroidNotificationText,
+    private val text: NotificationText,
     private val clock: Clock,
 ) : NotificationRepository {
 

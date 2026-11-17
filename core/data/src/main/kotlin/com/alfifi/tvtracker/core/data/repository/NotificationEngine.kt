@@ -3,7 +3,6 @@ package com.alfifi.tvtracker.core.data.repository
 import com.alfifi.tvtracker.core.data.mapper.toDomain
 import com.alfifi.tvtracker.core.data.mapper.toEntity
 import com.alfifi.tvtracker.core.data.mapper.toShowSnapshot
-import com.alfifi.tvtracker.core.data.notification.AndroidNotificationText
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
@@ -21,6 +20,7 @@ import com.alfifi.tvtracker.core.domain.notification.NotificationPriority
 import com.alfifi.tvtracker.core.domain.notification.NotificationRules
 import com.alfifi.tvtracker.core.domain.notification.NotificationScanSummary
 import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.NotificationText
 import com.alfifi.tvtracker.core.domain.notification.ShowEvaluation
 import com.alfifi.tvtracker.core.domain.notification.ShowSnapshot
 import com.alfifi.tvtracker.core.network.api.TmdbApi
@@ -43,7 +43,7 @@ internal class NotificationEngine(
     private val episodeDao: EpisodeDao,
     private val userMediaDao: UserMediaDao,
     private val tmdbApi: TmdbApi,
-    private val text: AndroidNotificationText,
+    private val text: NotificationText,
     private val clock: Clock,
 ) {
 

@@ -1,6 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
-import com.alfifi.tvtracker.core.data.notification.AndroidNotificationText
+import com.alfifi.tvtracker.core.data.notification.FakeNotificationText
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
@@ -437,7 +437,7 @@ class NotificationEngineTest {
             episodeDao = episodes,
             userMediaDao = userMedia,
             tmdbApi = tmdb,
-            text = AndroidNotificationText(null),
+            text = FakeNotificationText,
             clock = Clock.fixed(Instant.ofEpochMilli(at), ZoneOffset.UTC),
         )
     }
