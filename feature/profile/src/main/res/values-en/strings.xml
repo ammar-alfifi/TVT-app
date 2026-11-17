@@ -162,4 +162,6 @@
     <string name="profile_log_cancel">Cancel</string>
     <string name="profile_log_error">Couldn’t load the watch history.</string>
     <string name="profile_log_retry">Try again</string>
+    <string name="profile_log_date_changed">Watch date changed</string>
+    <string name="profile_log_undo">Undo</string>
 </resources>

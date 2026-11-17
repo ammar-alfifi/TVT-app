@@ -4,6 +4,7 @@ import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -86,5 +87,24 @@ class WatchLogViewModelTest {
         viewModel.onRemove(target)
 
         assertThat(repository.removals).containsExactly(target)
+    }
+
+    @Test
+    fun `undoing a date change restores the date the viewing had`() = runTest(testDispatcher) {
+        val target = entry(7) // watchedAt = 100L
+        val viewModel = viewModel()
+        val events = mutableListOf<WatchLogViewModel.DateChangeEvent>()
+        val collector = launch { viewModel.events.collect { events += it } }
+
+        viewModel.onDateChange(target, 500L)
+
+        val event = events.single()
+        assertThat(event.entry).isEqualTo(target)
+        assertThat(event.previousWatchedAt).isEqualTo(100L)
+
+        viewModel.onUndoDateChange(event.entry, event.previousWatchedAt)
+
+        assertThat(repository.dateWrites.last()).isEqualTo(target to 100L)
+        collector.cancel()
     }
 }

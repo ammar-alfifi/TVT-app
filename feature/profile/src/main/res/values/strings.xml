@@ -165,4 +165,6 @@
     <string name="profile_log_cancel">إلغاء</string>
     <string name="profile_log_error">تعذّر تحميل سجل المشاهدة.</string>
     <string name="profile_log_retry">إعادة المحاولة</string>
+    <string name="profile_log_date_changed">تم تغيير تاريخ المشاهدة</string>
+    <string name="profile_log_undo">تراجع</string>
 </resources>

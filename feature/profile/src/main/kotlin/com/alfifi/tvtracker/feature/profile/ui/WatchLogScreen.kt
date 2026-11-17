@@ -41,11 +41,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,9 +90,26 @@ fun WatchLogRoute(
     viewModel: WatchLogViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val dateChangedMessage = stringResource(R.string.profile_log_date_changed)
+    val undoLabel = stringResource(R.string.profile_log_undo)
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            val result = snackbarHostState.showSnackbar(
+                message = dateChangedMessage,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.onUndoDateChange(event.entry, event.previousWatchedAt)
+            }
+        }
+    }
 
     WatchLogScreen(
         state = state,
+        snackbarHostState = snackbarHostState,
         onBack = onBack,
         onMediaClick = onMediaClick,
         onFilterSelect = viewModel::onFilterSelect,
@@ -111,6 +133,7 @@ fun WatchLogRoute(
 @Composable
 internal fun WatchLogScreen(
     state: WatchLogUiState,
+    snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onFilterSelect: (WatchLogFilter) -> Unit,
@@ -123,6 +146,7 @@ internal fun WatchLogScreen(
     var removing by remember { mutableStateOf<WatchLogEntry?>(null) }
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.profile_log_title)) },
@@ -138,9 +162,7 @@ internal fun WatchLogScreen(
         },
     ) { padding ->
         Box(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize(),
+            modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
             when {
                 state.loadError -> LogErrorState(onRetry = onRetry)
