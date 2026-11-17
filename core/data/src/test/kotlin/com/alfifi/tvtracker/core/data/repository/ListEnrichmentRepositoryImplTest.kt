@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.util.Collections
 
 /**
  * The enrichment contract: an imported key gets a real
@@ -282,7 +283,12 @@ class ListEnrichmentRepositoryImplTest {
 
     private class FakeResolver : ListItemResolver {
 
-        val calls = mutableListOf<String>()
+        /**
+         * `fill` resolves on several IO threads at once, so the log must tolerate concurrent adds:
+         * a plain `mutableListOf` corrupted itself under load (IndexOutOfBounds inside ArrayList.add)
+         * and failed the gate intermittently.
+         */
+        val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
         private val snapshots = mutableMapOf<String, ListItemSnapshot>()
 
         fun known(key: String, snapshot: () -> ListItemSnapshot) {
