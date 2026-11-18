@@ -264,4 +264,6 @@
         <string name="details_episode_date_title">تاريخ مشاهدة الحلقة</string>
     <string name="details_episode_date_desc">اختر اليوم الذي شاهدت فيه هذه الحلقة.</string>
     <string name="details_episode_date_action">تعديل تاريخ المشاهدة</string>
+    <string name="details_watchlist_added_message">أُضيفت إلى قائمة الانتظار</string>
+    <string name="details_watchlist_removed_message">أُزيلت من قائمة الانتظار</string>
 </resources>

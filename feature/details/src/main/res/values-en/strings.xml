@@ -256,4 +256,6 @@
         <string name="details_episode_date_title">Episode watch date</string>
     <string name="details_episode_date_desc">Pick the day you watched this episode.</string>
     <string name="details_episode_date_action">Change watch date</string>
+    <string name="details_watchlist_added_message">Added to your watchlist</string>
+    <string name="details_watchlist_removed_message">Removed from your watchlist</string>
 </resources>

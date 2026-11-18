@@ -111,6 +111,44 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun `a watchlist toggle is confirmed and its undo restores the flag`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = movieDetails()
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+            viewModel.titleEvents.test {
+                viewModel.onToggleWatchlist()
+                assertThat(awaitItem())
+                    .isEqualTo(DetailsViewModel.TitleEvent.WatchlistChanged(previous = false))
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            viewModel.onUndoWatchlist(previous = false)
+
+            assertThat(repository.watchlistCalls)
+                .containsExactly(MEDIA_ID to true, MEDIA_ID to false)
+                .inOrder()
+        }
+
+    @Test
+    fun `a failing watchlist write is reported instead of passing silently`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = movieDetails()
+            repository.failWatchlist = true
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+            viewModel.titleEvents.test {
+                viewModel.onToggleWatchlist()
+                assertThat(awaitItem()).isEqualTo(DetailsViewModel.TitleEvent.Failed)
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(repository.watchlistCalls).isEmpty()
+        }
+
+    @Test
     fun `the title sheet saves rating, favorite and review in one record`() =
         runTest(testDispatcher) {
             repository.refreshResult = movieDetails()
@@ -923,6 +961,9 @@ private class FakeDetailsRepository : DetailsRepository {
     /** Makes every episode write fail, the way a broken database would. */
     var failWrites = false
 
+    /** Makes every watchlist write fail, the way a broken database would. */
+    var failWatchlist = false
+
     val watchlistCalls = mutableListOf<Pair<Long, Boolean>>()
     val watchedCalls = mutableListOf<Pair<Long, Boolean>>()
     val watchedAtCalls = mutableListOf<Long?>()
@@ -985,6 +1026,7 @@ private class FakeDetailsRepository : DetailsRepository {
     override fun observeUserState(mediaId: Long, mediaType: String): Flow<UserMediaState?> = userFlow
 
     override suspend fun setInWatchlist(media: MediaSummary, inWatchlist: Boolean) {
+        if (failWatchlist) error("watchlist write failed")
         watchlistCalls += media.mediaId to inWatchlist
         userFlow.value = UserMediaState(
             mediaId = media.mediaId,

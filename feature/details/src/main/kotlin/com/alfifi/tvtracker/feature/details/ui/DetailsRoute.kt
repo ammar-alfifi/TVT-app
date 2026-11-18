@@ -89,6 +89,8 @@ fun DetailsRoute(
     val offlineMessage = stringResource(R.string.details_episode_offline)
     val notAiredMessage = stringResource(R.string.details_episode_upcoming)
     val feedbackSavedMessage = stringResource(R.string.details_feedback_saved)
+    val watchlistAddedMessage = stringResource(R.string.details_watchlist_added_message)
+    val watchlistRemovedMessage = stringResource(R.string.details_watchlist_removed_message)
 
     LaunchedEffect(viewModel) {
         viewModel.posterEvents.collect { event ->
@@ -181,6 +183,25 @@ fun DetailsRoute(
                     DetailsViewModel.SeriesEvent.Failed -> seriesBulkFailedMessage
                 },
             )
+        }
+    }
+
+    LaunchedEffect(viewModel, undoLabel) {
+        viewModel.titleEvents.collect { event ->
+            when (event) {
+                is DetailsViewModel.TitleEvent.WatchlistChanged -> {
+                    val result = snackbarHostState.showSnackbar(
+                        // The flag's previous value names what the toggle just did to it.
+                        message = if (event.previous) watchlistRemovedMessage else watchlistAddedMessage,
+                        actionLabel = undoLabel,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.onUndoWatchlist(event.previous)
+                }
+
+                DetailsViewModel.TitleEvent.Failed ->
+                    snackbarHostState.showSnackbar(writeFailedMessage)
+            }
         }
     }
 

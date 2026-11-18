@@ -99,6 +99,19 @@ class DetailsViewModel @Inject constructor(
         ) : EpisodeEvent
     }
 
+    /**
+     * Outcome of a title-level personal write, consumed once by the screen's snackbar.
+     *
+     * Each variant carries what the write replaced, captured before it: the snackbar offers
+     * «تراجع» and the view model puts the captured value back exactly, so reversing a toggle
+     * cannot turn into a second, different write.
+     */
+    sealed interface TitleEvent {
+        data class WatchlistChanged(val previous: Boolean) : TitleEvent
+
+        data object Failed : TitleEvent
+    }
+
     /** The title's feedback before the last write, kept for the snackbar's undo action. */
     private class TitleFeedback(
         val rating: Double?,
@@ -131,6 +144,9 @@ class DetailsViewModel @Inject constructor(
 
     private val _episodeEvents = MutableSharedFlow<EpisodeEvent>(extraBufferCapacity = 1)
     val episodeEvents: SharedFlow<EpisodeEvent> = _episodeEvents.asSharedFlow()
+
+    private val _titleEvents = MutableSharedFlow<TitleEvent>(extraBufferCapacity = 1)
+    val titleEvents: SharedFlow<TitleEvent> = _titleEvents.asSharedFlow()
 
     private var lastWrite: EpisodeWrite? = null
 
@@ -191,8 +207,33 @@ class DetailsViewModel @Inject constructor(
 
     fun onToggleWatchlist() {
         val details = _uiState.value.details ?: return
-        val next = !_uiState.value.watchlist
-        viewModelScope.launch { repository.setInWatchlist(details.toSummary(), next) }
+        // Captured before the write: Room re-emits the row after it, so reading the state
+        // inside the launch would already see the value being replaced.
+        val previous = _uiState.value.watchlist
+        viewModelScope.launch {
+            try {
+                repository.setInWatchlist(details.toSummary(), !previous)
+                _titleEvents.emit(TitleEvent.WatchlistChanged(previous = previous))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _titleEvents.emit(TitleEvent.Failed)
+            }
+        }
+    }
+
+    /** Puts the watchlist flag back — the snackbar's undo action. */
+    fun onUndoWatchlist(previous: Boolean) {
+        val details = _uiState.value.details ?: return
+        viewModelScope.launch {
+            try {
+                repository.setInWatchlist(details.toSummary(), previous)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _titleEvents.emit(TitleEvent.Failed)
+            }
+        }
     }
 
     /** Opens the title's feedback sheet; the sheet edits rating, favorite and review together. */
