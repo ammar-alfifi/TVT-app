@@ -246,14 +246,14 @@ class CustomListDetailViewModel @Inject constructor(
             else -> null
         } ?: return
         viewModelScope.launch {
-            repository.hideSmartListItem(currentListId(), target.first, target.second)
+            writeOrFail { repository.hideSmartListItem(currentListId(), target.first, target.second) }
         }
     }
 
     /** Brings back every work this list was hiding. */
     fun onUnhideAll() {
         if (!isSmart) return
-        viewModelScope.launch { repository.restoreSmartListItems(currentListId()) }
+        viewModelScope.launch { writeOrFail { repository.restoreSmartListItems(currentListId()) } }
     }
 
     /** The list every write of this screen belongs to. */

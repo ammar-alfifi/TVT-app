@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -119,6 +120,35 @@ class CustomListWriteFailureTest {
 
         assertThat(viewModel.uiState.value.feedback).isEqualTo(CustomListFeedback.WriteFailed)
         assertThat(repository.viewUpdates).isEmpty()
+    }
+
+    @Test
+    fun `a failed smart hide is announced instead of looking hidden`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "ذكية").copy(rules = SmartListRules.ALL),
+        )
+        repository.smartItems.value = listOf(libraryItem(5, position = 0))
+        repository.failSmartHide = true
+        val viewModel = viewModel()
+
+        viewModel.onHideItem(viewModel.uiState.value.items.single())
+
+        assertThat(viewModel.uiState.value.feedback).isEqualTo(CustomListFeedback.WriteFailed)
+        assertThat(repository.hidden).isEmpty()
+    }
+
+    @Test
+    fun `a failed restore of hidden works is announced`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "ذكية").copy(rules = SmartListRules.ALL),
+        )
+        repository.failSmartRestore = true
+        val viewModel = viewModel()
+
+        viewModel.onUnhideAll()
+
+        assertThat(viewModel.uiState.value.feedback).isEqualTo(CustomListFeedback.WriteFailed)
+        assertThat(repository.restoreHiddenCalls).isEqualTo(0)
     }
 
     private companion object {

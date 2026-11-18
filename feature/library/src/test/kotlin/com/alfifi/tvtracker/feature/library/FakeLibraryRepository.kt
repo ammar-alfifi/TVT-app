@@ -79,6 +79,10 @@ internal class FakeLibraryRepository : LibraryRepository {
     /** Wired by a test to make item restorations fail, the way a Room call that cannot store would. */
     var failRestoreItems = false
 
+    /** Wired by a test to make a smart list's hide or restore fail. */
+    var failSmartHide = false
+    var failSmartRestore = false
+
     /** Wired by a test to make the list's order/filter update fail, the way a Room call would. */
     var failViewUpdates = false
 
@@ -145,10 +149,12 @@ internal class FakeLibraryRepository : LibraryRepository {
     override fun observeHiddenSmartItems(listId: Long): Flow<Int> = hiddenCount
 
     override suspend fun hideSmartListItem(listId: Long, mediaType: String, mediaId: Long) {
+        if (failSmartHide) error("wired smart hide failure")
         hidden += Triple(listId, mediaType, mediaId)
     }
 
     override suspend fun restoreSmartListItems(listId: Long) {
+        if (failSmartRestore) error("wired smart restore failure")
         restoreHiddenCalls++
     }
 
