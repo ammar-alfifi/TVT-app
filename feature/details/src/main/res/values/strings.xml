@@ -268,4 +268,6 @@
     <string name="details_watchlist_removed_message">أُزيلت من قائمة الانتظار</string>
     <string name="details_watched_added_message">علّمت هذا العمل كمشاهدة</string>
     <string name="details_watched_removed_message">ألغيت مشاهدة هذا العمل</string>
+    <string name="details_notify_added_message">فعّلت إشعارات هذا العمل</string>
+    <string name="details_notify_removed_message">أوقفت إشعارات هذا العمل</string>
 </resources>

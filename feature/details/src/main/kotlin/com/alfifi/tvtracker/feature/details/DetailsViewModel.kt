@@ -119,6 +119,12 @@ class DetailsViewModel @Inject constructor(
             val previousWatchedAt: Long?,
         ) : TitleEvent
 
+        /**
+         * The notification subscription was written; [previous] is what the undo puts back
+         * explicitly (`setSubscribed`, not another toggle, so it cannot flip twice).
+         */
+        data class SubscriptionChanged(val previous: Boolean) : TitleEvent
+
         data object Failed : TitleEvent
     }
 
@@ -523,8 +529,31 @@ class DetailsViewModel @Inject constructor(
         val details = _uiState.value.details ?: return
         // The scanner understands series seasons/episodes; a movie bell would be a silent no-op.
         if (!details.isSeries) return
+        // Read from the state, not from the toggle's return: the undo must re-set this value.
+        val previous = _uiState.value.subscribed
         viewModelScope.launch {
-            notifications.toggleSubscription(media = details.toSummary())
+            try {
+                notifications.toggleSubscription(media = details.toSummary())
+                _titleEvents.emit(TitleEvent.SubscriptionChanged(previous = previous))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _titleEvents.emit(TitleEvent.Failed)
+            }
+        }
+    }
+
+    /** Restores the subscription flag the toggle replaced — the snackbar's undo action. */
+    fun onUndoSubscription(previous: Boolean) {
+        val details = _uiState.value.details ?: return
+        viewModelScope.launch {
+            try {
+                notifications.setSubscribed(media = details.toSummary(), subscribed = previous)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _titleEvents.emit(TitleEvent.Failed)
+            }
         }
     }
 

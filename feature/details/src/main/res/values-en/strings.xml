@@ -260,4 +260,6 @@
     <string name="details_watchlist_removed_message">Removed from your watchlist</string>
     <string name="details_watched_added_message">Marked this title as watched</string>
     <string name="details_watched_removed_message">Cleared this title as watched</string>
+    <string name="details_notify_added_message">Notifications on for this title</string>
+    <string name="details_notify_removed_message">Notifications off for this title</string>
 </resources>

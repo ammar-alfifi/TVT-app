@@ -93,6 +93,8 @@ fun DetailsRoute(
     val watchlistRemovedMessage = stringResource(R.string.details_watchlist_removed_message)
     val watchedAddedMessage = stringResource(R.string.details_watched_added_message)
     val watchedRemovedMessage = stringResource(R.string.details_watched_removed_message)
+    val notifyAddedMessage = stringResource(R.string.details_notify_added_message)
+    val notifyRemovedMessage = stringResource(R.string.details_notify_removed_message)
 
     LaunchedEffect(viewModel) {
         viewModel.posterEvents.collect { event ->
@@ -216,6 +218,17 @@ fun DetailsRoute(
                             previousWatched = event.previousWatched,
                             previousWatchedAt = event.previousWatchedAt,
                         )
+                    }
+                }
+
+                is DetailsViewModel.TitleEvent.SubscriptionChanged -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = if (event.previous) notifyRemovedMessage else notifyAddedMessage,
+                        actionLabel = undoLabel,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.onUndoSubscription(event.previous)
                     }
                 }
 

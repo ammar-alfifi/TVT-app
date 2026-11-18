@@ -849,6 +849,27 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun `a subscription toggle is confirmed and its undo restores the flag`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+            viewModel.titleEvents.test {
+                viewModel.onToggleSubscription()
+                assertThat(awaitItem()).isEqualTo(
+                    DetailsViewModel.TitleEvent.SubscriptionChanged(previous = false),
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            viewModel.onUndoSubscription(previous = false)
+
+            // The undo re-sets the flag the toggle replaced instead of flipping it again.
+            assertThat(notifications.subscribedCalls).containsExactly(MEDIA_ID to false)
+        }
+
+    @Test
     fun `reflects the subscription stream in the ui state`() = runTest(testDispatcher) {
         val viewModel = viewModel()
         viewModel.load(MEDIA_TYPE, MEDIA_ID)
@@ -1210,6 +1231,7 @@ private class FakeNotificationRepository : NotificationRepository {
 
     val subscription = MutableStateFlow<NotificationSubscription?>(null)
     val toggles = mutableListOf<Long>()
+    val subscribedCalls = mutableListOf<Pair<Long, Boolean>>()
 
     override fun observeSubscription(mediaId: Long, mediaType: String): Flow<NotificationSubscription?> =
         subscription
@@ -1219,12 +1241,15 @@ private class FakeNotificationRepository : NotificationRepository {
         return true
     }
 
+    override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean): Boolean {
+        subscribedCalls += media.mediaId to subscribed
+        return subscribed
+    }
+
     override fun observeInbox(limit: Int) = unusedNotifications()
     override fun observeUnreadCount() = unusedNotifications()
     override fun observePreferences() = unusedNotifications()
     override fun observeSubscriptions() = unusedNotifications()
-    override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean) =
-        unusedNotifications()
     override suspend fun updatePreferences(preferences: NotificationPreferences) =
         unusedNotifications()
     override suspend fun scan(force: Boolean) = unusedNotifications()
