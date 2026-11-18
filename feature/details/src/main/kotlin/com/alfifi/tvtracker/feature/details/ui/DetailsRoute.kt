@@ -95,6 +95,7 @@ fun DetailsRoute(
     val watchedRemovedMessage = stringResource(R.string.details_watched_removed_message)
     val notifyAddedMessage = stringResource(R.string.details_notify_added_message)
     val notifyRemovedMessage = stringResource(R.string.details_notify_removed_message)
+    val watchDateUpdatedMessage = stringResource(R.string.details_watch_date_updated)
 
     LaunchedEffect(viewModel) {
         viewModel.posterEvents.collect { event ->
@@ -229,6 +230,22 @@ fun DetailsRoute(
                     )
                     if (result == SnackbarResult.ActionPerformed) {
                         viewModel.onUndoSubscription(event.previous)
+                    }
+                }
+
+                is DetailsViewModel.TitleEvent.EpisodeWatchDateChanged -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = watchDateUpdatedMessage,
+                        // Only an imported row can lack a date; no write clears a date while
+                        // keeping the mark, so an undo button there would do nothing.
+                        actionLabel = if (event.previousWatchedAt != null) undoLabel else null,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.onUndoEpisodeWatchDate(
+                            episode = event.episode,
+                            previousWatchedAt = event.previousWatchedAt,
+                        )
                     }
                 }
 

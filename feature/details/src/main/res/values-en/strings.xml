@@ -262,4 +262,5 @@
     <string name="details_watched_removed_message">Cleared this title as watched</string>
     <string name="details_notify_added_message">Notifications on for this title</string>
     <string name="details_notify_removed_message">Notifications off for this title</string>
+    <string name="details_watch_date_updated">Watch date updated</string>
 </resources>

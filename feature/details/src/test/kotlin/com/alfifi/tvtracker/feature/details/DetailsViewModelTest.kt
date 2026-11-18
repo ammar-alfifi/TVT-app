@@ -276,6 +276,58 @@ class DetailsViewModelTest {
         }
 
     @Test
+    fun `an episode date move is confirmed and its undo restores the old date`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            repository.episodeStates.value = listOf(
+                EpisodeWatchState(
+                    seasonNumber = 1,
+                    episodeNumber = 2,
+                    isWatched = true,
+                    userRating = null,
+                    watchedAt = OLD_WATCH_DATE,
+                ),
+            )
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.titleEvents.test {
+                viewModel.onEpisodeWatchDate(episodeTwo(), COMPLETION_DATE)
+                assertThat(awaitItem()).isEqualTo(
+                    DetailsViewModel.TitleEvent.EpisodeWatchDateChanged(
+                        episode = episodeTwo(),
+                        previousWatchedAt = OLD_WATCH_DATE,
+                    ),
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            viewModel.onUndoEpisodeWatchDate(episodeTwo(), OLD_WATCH_DATE)
+
+            // The undo writes the captured date back, not a fresh «today» stamp.
+            assertThat(repository.episodeWatchedAtCalls)
+                .containsExactly(COMPLETION_DATE, OLD_WATCH_DATE)
+                .inOrder()
+        }
+
+    @Test
+    fun `a failing episode date move is reported instead of passing silently`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            repository.failWrites = true
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.titleEvents.test {
+                viewModel.onEpisodeWatchDate(episodeTwo(), COMPLETION_DATE)
+                assertThat(awaitItem()).isEqualTo(DetailsViewModel.TitleEvent.Failed)
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(repository.episodeWatchedCalls).isEmpty()
+        }
+
+    @Test
     fun `episode watched toggle writes through with the flipped value`() = runTest(testDispatcher) {
         repository.refreshResult = seriesDetails()
         val viewModel = viewModel()
@@ -1137,6 +1189,8 @@ private class FakeDetailsRepository : DetailsRepository {
         watchedAt: Long?,
         stillPath: String?,
     ) {
+        // The single-episode path fails like the batch path does when the database is broken.
+        if (failWrites) error("write failed")
         episodeWatchedCalls += Triple(seasonNumber, episodeNumber, watched)
         episodeSeasonTotals += seasonTotal
         episodeWatchedAtCalls += watchedAt

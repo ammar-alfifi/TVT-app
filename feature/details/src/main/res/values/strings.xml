@@ -270,4 +270,5 @@
     <string name="details_watched_removed_message">ألغيت مشاهدة هذا العمل</string>
     <string name="details_notify_added_message">فعّلت إشعارات هذا العمل</string>
     <string name="details_notify_removed_message">أوقفت إشعارات هذا العمل</string>
+    <string name="details_watch_date_updated">تم تحديث تاريخ المشاهدة</string>
 </resources>

@@ -125,6 +125,16 @@ class DetailsViewModel @Inject constructor(
          */
         data class SubscriptionChanged(val previous: Boolean) : TitleEvent
 
+        /**
+         * One episode's watch date moved. [previousWatchedAt] is null only for an imported row
+         * that never carried a date; no write path can clear a date while keeping the mark, so
+         * the snackbar then shows the message without an undo that would do nothing.
+         */
+        data class EpisodeWatchDateChanged(
+            val episode: EpisodeItem,
+            val previousWatchedAt: Long?,
+        ) : TitleEvent
+
         data object Failed : TitleEvent
     }
 
@@ -828,20 +838,55 @@ class DetailsViewModel @Inject constructor(
      * for an episode seen last week can be corrected without unmarking and re-marking it.
      */
     fun onEpisodeWatchDate(episode: EpisodeItem, watchedAt: Long) {
-        val details = _uiState.value.details ?: return
+        // Captured before the write: Room re-emits the row after it, so reading the state
+        // inside the launch would already see the date being replaced.
+        val previousWatchedAt = _uiState.value.episodeStates[episode.seasonNumber]
+            ?.get(episode.episodeNumber)
+            ?.watchedAt
         viewModelScope.launch {
-            repository.setEpisodeWatched(
-                showId = details.mediaId,
-                mediaType = details.mediaType,
-                seasonNumber = episode.seasonNumber,
-                episodeNumber = episode.episodeNumber,
-                episodeId = episode.episodeId,
-                title = episode.name,
-                watched = true,
-                watchedAt = watchedAt,
-                stillPath = episode.stillPath,
-            )
+            try {
+                writeEpisodeWatchDate(episode, watchedAt)
+                _titleEvents.emit(
+                    TitleEvent.EpisodeWatchDateChanged(
+                        episode = episode,
+                        previousWatchedAt = previousWatchedAt,
+                    ),
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _titleEvents.emit(TitleEvent.Failed)
+            }
         }
+    }
+
+    /** Writes the episode's previous date back — the snackbar's undo action. */
+    fun onUndoEpisodeWatchDate(episode: EpisodeItem, previousWatchedAt: Long?) {
+        viewModelScope.launch {
+            try {
+                writeEpisodeWatchDate(episode, previousWatchedAt)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _titleEvents.emit(TitleEvent.Failed)
+            }
+        }
+    }
+
+    /** The single write path a date move and its undo both take, watched flag kept set. */
+    private suspend fun writeEpisodeWatchDate(episode: EpisodeItem, watchedAt: Long?) {
+        val details = _uiState.value.details ?: return
+        repository.setEpisodeWatched(
+            showId = details.mediaId,
+            mediaType = details.mediaType,
+            seasonNumber = episode.seasonNumber,
+            episodeNumber = episode.episodeNumber,
+            episodeId = episode.episodeId,
+            title = episode.name,
+            watched = true,
+            watchedAt = watchedAt,
+            stillPath = episode.stillPath,
+        )
     }
 
     /** One tap on the next-up card: marks the episode the card names. */
