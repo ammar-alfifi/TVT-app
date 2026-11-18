@@ -47,6 +47,13 @@ class SmartListRulesTest {
     }
 
     @Test
+    fun `the liked state names the list with the glossary word for a heart`() {
+        // «مفضّلة» is a banned synonym: the heart is «أعجبني» everywhere, including a saved name.
+        assertThat(SmartListRules(status = SmartListStatus.LIKED).suggestedName())
+            .isEqualTo("أعجبني")
+    }
+
+    @Test
     fun `a reversed range means the same window`() {
         assertThat(SmartListRules(yearFrom = 2016, yearTo = 2000).yearRange).isEqualTo(2000..2016)
         assertThat(SmartListRules(yearFrom = 2016).yearRange).isEqualTo(2016..2016)

@@ -16,6 +16,7 @@ import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
@@ -66,6 +67,8 @@ internal class FakeLibraryRepository : LibraryRepository {
     val smartItems = MutableStateFlow<List<ListItem>>(emptyList())
     val createdSmart = mutableListOf<Triple<String, String?, SmartListRules>>()
     val smartRuleUpdates = mutableListOf<Pair<Long, SmartListRules?>>()
+    val previewRequests = mutableListOf<SmartListRules>()
+    val previewCount = MutableStateFlow(7)
 
     /** Wired by a test to make every write fail, the way a Room call that cannot store would. */
     var failWrites = false
@@ -185,6 +188,11 @@ internal class FakeLibraryRepository : LibraryRepository {
     ): Long {
         createdSmart += Triple(name, description, rules)
         return nextListId++
+    }
+
+    override suspend fun previewSmartList(rules: SmartListRules, listId: Long?): SmartListPreview {
+        previewRequests += rules
+        return SmartListPreview(previewCount.value, null)
     }
 
     override suspend fun updateSmartRules(id: Long, rules: SmartListRules?) {

@@ -15,6 +15,7 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
@@ -89,6 +90,9 @@ internal class FakeLogRepository : LibraryRepository {
         description: String?,
         rules: SmartListRules,
     ): Long = unused()
+
+    override suspend fun previewSmartList(rules: SmartListRules, listId: Long?): SmartListPreview =
+        unused()
 
     override suspend fun updateSmartRules(id: Long, rules: SmartListRules?) = unused()
 

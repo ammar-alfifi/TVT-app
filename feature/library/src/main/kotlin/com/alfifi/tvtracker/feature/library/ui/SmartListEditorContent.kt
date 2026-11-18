@@ -78,6 +78,7 @@ internal fun SmartListEditorContent(
                     onSave = onSave,
                     enabled = state.canSave,
                     failed = state.saveFailed,
+                    matchCount = state.matchCount,
                 )
             }
         },
@@ -147,7 +148,12 @@ private fun SmartEditorTopBar(isNewList: Boolean, onBack: () -> Unit) {
 
 /** The save action is the screen's only completion, so it owns the bottom bar. */
 @Composable
-private fun SmartEditorSaveBar(onSave: () -> Unit, enabled: Boolean, failed: Boolean) {
+private fun SmartEditorSaveBar(
+    onSave: () -> Unit,
+    enabled: Boolean,
+    failed: Boolean,
+    matchCount: Int?,
+) {
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
         Column {
             if (failed) {
@@ -155,6 +161,19 @@ private fun SmartEditorSaveBar(onSave: () -> Unit, enabled: Boolean, failed: Boo
                     text = stringResource(R.string.library_smart_save_failed),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(
+                        start = LibrarySpacing.Screen,
+                        end = LibrarySpacing.Screen,
+                        top = LibrarySpacing.Item,
+                    ),
+                )
+            }
+            // The count lives with the save action so it stays visible while any rule is edited.
+            if (matchCount != null) {
+                Text(
+                    text = stringResource(R.string.library_smart_preview_count, itemsCount(matchCount)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(
                         start = LibrarySpacing.Screen,
                         end = LibrarySpacing.Screen,

@@ -42,6 +42,8 @@ data class SmartListEditorUiState(
     val dirty: Boolean = false,
     val saved: Boolean = false,
     val saveFailed: Boolean = false,
+    /** Works the rules match right now; null until the first preview answers or if it fails. */
+    val matchCount: Int? = null,
 ) {
 
     /**

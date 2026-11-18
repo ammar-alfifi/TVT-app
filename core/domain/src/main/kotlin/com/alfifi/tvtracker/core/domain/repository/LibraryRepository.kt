@@ -15,6 +15,7 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
@@ -133,6 +134,13 @@ interface LibraryRepository {
 
     /** Creates a list backed by [rules]; its items are computed, never stored. */
     suspend fun createSmartList(name: String, description: String?, rules: SmartListRules): Long
+
+    /**
+     * How many works [rules] match right now, for a list being created (`listId` null) or edited.
+     * The same rule query the list runs answers it, so the editor never promises a size the saved
+     * list will not have.
+     */
+    suspend fun previewSmartList(rules: SmartListRules, listId: Long?): SmartListPreview
 
     /**
      * Replaces a smart list's rules. Passing null turns the row into a plain (empty) list, which is

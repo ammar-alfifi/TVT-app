@@ -29,6 +29,16 @@ class SmartListSqlTest {
     }
 
     @Test
+    fun `the hub revision watches every table a match can depend on`() {
+        // A rule can depend on a watched episode, and a hidden work changes a list without
+        // changing any row count in the catalog or the library.
+        assertThat(SmartListSql.REVISION_SQL).contains("FROM browse_items")
+        assertThat(SmartListSql.REVISION_SQL).contains("FROM user_media")
+        assertThat(SmartListSql.REVISION_SQL).contains("FROM episodes")
+        assertThat(SmartListSql.REVISION_SQL).contains("FROM custom_list_exclusions")
+    }
+
+    @Test
     fun `every placeholder is bound in matches and twice in preview`() {
         val params = SmartListQueryParams(
             mediaType = MEDIA_TYPE,

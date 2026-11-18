@@ -40,6 +40,7 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
@@ -388,6 +389,11 @@ class LibraryRepositoryImpl @Inject constructor(
         return created
     }
 
+    override suspend fun previewSmartList(rules: SmartListRules, listId: Long?): SmartListPreview =
+        smartListDao.preview(rules.toQuery(contentFilter.hideAdult.value, listId ?: NO_SMART_LIST_ID))?.let {
+            SmartListPreview(it.itemCount, it.coverPath)
+        } ?: SmartListPreview(0, null)
+
     override suspend fun createListWithItem(
         name: String,
         description: String?,
@@ -704,6 +710,9 @@ class LibraryRepositoryImpl @Inject constructor(
     private companion object {
         /** Matches the web's `maxlength="500"` on the review box. */
         const val MAX_REVIEW_LENGTH = 500
+
+        /** A new list has no exclusions yet, so no row can be keyed to this id. */
+        const val NO_SMART_LIST_ID = -1L
     }
 
     /**

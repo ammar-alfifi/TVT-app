@@ -7,6 +7,7 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListExclusionEntity
+import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -114,6 +115,16 @@ object SmartListSql {
                  c.mediaId ASC
     """
 
+    /**
+     * The hub's invalidation signal. It must read every table the match query reads: a rule can
+     * depend on a watched episode or on a work hidden from this list, and neither of those writes
+     * changes the number of catalog or library rows. Leaving either table out kept the tile's count
+     * and cover showing the pre-write answer.
+     */
+    const val REVISION_SQL =
+        "SELECT (SELECT COUNT(*) FROM browse_items) + (SELECT COUNT(*) FROM user_media) + " +
+            "(SELECT COUNT(*) FROM episodes) + (SELECT COUNT(*) FROM custom_list_exclusions)"
+
     /** The rule set of a smart list, bound and ready to run. */
     fun matches(params: SmartListQueryParams): SupportSQLiteQuery {
         val (where, args) = filter(params)
@@ -207,8 +218,8 @@ object SmartListSql {
  * The smart lists' reads.
  *
  * Both queries are raw: [SmartListSql] owns the only copy of the matching SQL, and these two
- * methods only run it. Both are invalidated by any write to the catalog or the library, which is
- * what keeps a list current without a refresh button.
+ * methods only run it. Both are invalidated by any write to the catalog, the library, the episodes
+ * or a list's exclusions, which is what keeps a list current without a refresh button.
  */
 @Dao
 abstract class SmartListDao {
@@ -217,6 +228,7 @@ abstract class SmartListDao {
         observedEntities = [
             BrowseItemEntity::class,
             UserMediaEntity::class,
+            EpisodeEntity::class,
             CustomListExclusionEntity::class,
         ],
     )
@@ -234,12 +246,14 @@ abstract class SmartListDao {
         preview(SmartListSql.preview(params))
 
     /**
-     * A value that changes whenever the catalog or the library is written, used to re-run the
+     * A value that changes whenever any table the match query reads is written, used to re-run the
      * previews of every smart list on the hub.
      *
-     * Room watches `browse_items` and `user_media` for this query, so a new rating or a new fetched
-     * page re-emits it even when the two counts happen to stay the same.
+     * The four counts exist only to make Room watch `browse_items`, `user_media`, `episodes` and
+     * `custom_list_exclusions`; the number itself is never shown. A watched episode or a hidden
+     * work leaves the first two counts untouched, so watching only those two tables here made the
+     * hub's count and cover stale until some unrelated write happened.
      */
-    @Query("SELECT (SELECT COUNT(*) FROM browse_items) + (SELECT COUNT(*) FROM user_media)")
+    @Query(SmartListSql.REVISION_SQL)
     abstract fun observeCatalogRevision(): Flow<Int>
 }

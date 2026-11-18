@@ -463,6 +463,7 @@
     <string name="library_smart_empty_title">Nothing matches the rules</string>
     <string name="library_smart_empty_desc">Loosen the rules to bring something back.</string>
     <string name="library_smart_note">The list refreshes itself whenever your works or your rules change.</string>
+    <string name="library_smart_preview_count">Matches now: %1$s</string>
     <string name="library_smart_delete_text">The smart list “%1$s” will be removed. No works are deleted.</string>
     <string name="library_smart_tile_subtitle">Smart list · %1$s</string>
     <string name="library_smart_rules_line">Rules · %1$s</string>

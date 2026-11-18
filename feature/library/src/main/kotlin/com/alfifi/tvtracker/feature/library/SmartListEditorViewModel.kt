@@ -6,11 +6,17 @@ import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.SmartListStatus
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -22,6 +28,7 @@ import javax.inject.Inject
  * what it contains («لم أشاهدها · 2000–2016 · IMDb ≥ 8»), and renaming it never changes the rules.
  */
 @HiltViewModel
+@OptIn(ExperimentalCoroutinesApi::class)
 class SmartListEditorViewModel @Inject constructor(
     private val repository: LibraryRepository,
 ) : ViewModel() {
@@ -31,15 +38,37 @@ class SmartListEditorViewModel @Inject constructor(
 
     private var loadJob: Job? = null
 
+    init {
+        // The count follows the rules, not the save button: the user sees whether a rule is useful
+        // while picking it. A short debounce keeps a half-typed year from firing a query per key;
+        // flatMapLatest cancels the pending one as soon as the next value arrives.
+        viewModelScope.launch {
+            _uiState.map { it.rules }
+                .distinctUntilChanged()
+                .flatMapLatest { rules ->
+                    flow {
+                        delay(PREVIEW_DEBOUNCE_MS)
+                        emit(rules)
+                    }
+                }
+                .collect { rules ->
+                    val preview = runCatching {
+                        repository.previewSmartList(rules, _uiState.value.listId)
+                    }.getOrNull()
+                    _uiState.update { it.copy(matchCount = preview?.itemCount) }
+                }
+        }
+    }
+
     fun load(listId: Long?) {
         if (loadJob != null && _uiState.value.listId == listId) return
         loadJob?.cancel()
         if (listId == null) {
             // A new smart list starts as the widest rule set, which is also its generated name.
-            _uiState.value = SmartListEditorUiState(loaded = true).named()
+            _uiState.value = SmartListEditorUiState(loaded = true, matchCount = null).named()
             return
         }
-        _uiState.value = SmartListEditorUiState(listId = listId)
+        _uiState.value = SmartListEditorUiState(listId = listId, matchCount = null)
         loadJob = viewModelScope.launch {
             val list = repository.observeLists().first().firstOrNull { it.id == listId }
             val rules = list?.rules ?: SmartListRules.ALL
@@ -144,3 +173,6 @@ class SmartListEditorViewModel @Inject constructor(
         return filtered.take(firstDot + 1) + filtered.drop(firstDot + 1).replace(".", "")
     }
 }
+
+/** Long enough to skip a burst of keystrokes, short enough to feel live. */
+private const val PREVIEW_DEBOUNCE_MS = 200L

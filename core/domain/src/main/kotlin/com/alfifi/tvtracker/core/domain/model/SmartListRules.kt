@@ -86,6 +86,9 @@ data class SmartListRules(
     }
 }
 
+/** A rule set's current size and first poster, shown to the user while they edit the rules. */
+data class SmartListPreview(val itemCount: Int, val coverPath: String?)
+
 /**
  * The watch-state rule of a smart list.
  *
@@ -97,7 +100,7 @@ enum class SmartListStatus(val code: Int, val label: String?) {
     UNWATCHED(1, "لم أشاهدها"),
     WATCHED(2, "شاهدتها"),
     WATCHLIST(3, "في قائمة الانتظار"),
-    LIKED(4, "مفضّلة"),
+    LIKED(4, "أعجبني"),
     ;
 
     companion object {
