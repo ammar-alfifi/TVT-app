@@ -7,6 +7,7 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListExclusionEntity
+import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
@@ -97,6 +98,17 @@ object SmartListSql {
             SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate,
                    imdbRating, isAdult, updatedAt AS stamp
             FROM user_media
+            UNION ALL
+            -- A work the user only added to one of their own lists still belongs to "all works".
+            -- Its key is "movie:<id>" / "tv:<id>"; seasons and episodes are excluded by itemType.
+            -- The negative stamp makes this branch a fallback: cached or personal metadata, when
+            -- present, always wins and keeps its year, score and adult flag.
+            SELECT itemType AS mediaType,
+                   CAST(substr(itemKey, instr(itemKey, ':') + 1) AS INTEGER) AS mediaId,
+                   title, imagePath AS posterPath, NULL AS backdropPath,
+                   NULL AS releaseDate, NULL AS imdbRating, 0 AS isAdult, -1 AS stamp
+            FROM custom_list_items
+            WHERE itemType IN ('movie', 'tv')
         )
         GROUP BY mediaType, mediaId
     """
@@ -170,7 +182,8 @@ object SmartListSql {
      */
     const val REVISION_SQL =
         "SELECT (SELECT COUNT(*) FROM browse_items) + (SELECT COUNT(*) FROM user_media) + " +
-            "(SELECT COUNT(*) FROM episodes) + (SELECT COUNT(*) FROM custom_list_exclusions)"
+            "(SELECT COUNT(*) FROM episodes) + (SELECT COUNT(*) FROM custom_list_items) + " +
+            "(SELECT COUNT(*) FROM custom_list_exclusions)"
 
     /** The rule set of a smart list, bound and ready to run. */
     fun matches(params: SmartListQueryParams): SupportSQLiteQuery {
@@ -319,6 +332,7 @@ abstract class SmartListDao {
         observedEntities = [
             BrowseItemEntity::class,
             UserMediaEntity::class,
+            CustomListItemEntity::class,
             EpisodeEntity::class,
             CustomListExclusionEntity::class,
         ],

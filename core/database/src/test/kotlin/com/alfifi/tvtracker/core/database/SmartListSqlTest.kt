@@ -70,7 +70,20 @@ class SmartListSqlTest {
         assertThat(SmartListSql.REVISION_SQL).contains("FROM browse_items")
         assertThat(SmartListSql.REVISION_SQL).contains("FROM user_media")
         assertThat(SmartListSql.REVISION_SQL).contains("FROM episodes")
+        assertThat(SmartListSql.REVISION_SQL).contains("FROM custom_list_items")
         assertThat(SmartListSql.REVISION_SQL).contains("FROM custom_list_exclusions")
+    }
+
+    @Test
+    fun `all works includes works that live only in a hand-built list`() {
+        // A work added to a custom list creates no user_media row. Without this branch it simply
+        // does not exist for the rule engine, so even "all works" came back empty.
+        val sql = SmartListSql.matches(SmartListQueryParams(hideAdult = true, excludedListId = LIST_ID)).sql
+
+        assertThat(sql).contains("FROM custom_list_items")
+        assertThat(sql).contains("WHERE itemType IN ('movie', 'tv')")
+        assertThat(sql).contains("AS mediaId")
+        assertThat(sql).contains("-1 AS stamp")
     }
 
     @Test

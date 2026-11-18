@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.database.dao.SmartListPreviewRow
 import com.alfifi.tvtracker.core.database.dao.SmartListQueryParams
 import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListExclusionEntity
+import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -56,6 +57,25 @@ class SmartListQueryTest {
 
         assertEquals(listOf("Heat"), rows.map { it.title })
         assertFalse(rows.single().isWatched)
+    }
+
+    @Test
+    fun aWorkThatLivesOnlyInAHandBuiltListIsStillAllWorks() = runBlocking {
+        db.customListDao().upsertItem(
+            CustomListItemEntity(
+                listId = 9L,
+                itemKey = "movie:999",
+                itemType = "movie",
+                position = 0,
+                title = "من قوائمي",
+                imagePath = "poster.jpg",
+                imageKind = "POSTER",
+                addedAt = 1000,
+            ),
+        )
+
+        assertEquals("من قوائمي", matches().single().title)
+        assertEquals(1, preview()?.itemCount)
     }
 
     @Test
