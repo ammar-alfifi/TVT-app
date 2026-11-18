@@ -488,5 +488,6 @@
     <string name="library_pinned_remove_rated">Your rating of this title is deleted; your review stays.</string>
     <string name="library_pinned_remove_liked">The title stays in your library but leaves Liked.</string>
     <string name="library_pinned_removed">Removed “%1$s”</string>
+    <string name="library_pinned_write_failed">Couldn’t save the change. Try again.</string>
     <string name="library_shared_list_count">Shared list: %1$d works</string>
 </resources>

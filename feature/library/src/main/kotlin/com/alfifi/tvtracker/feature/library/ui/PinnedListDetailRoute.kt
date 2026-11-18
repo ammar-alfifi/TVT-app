@@ -51,6 +51,9 @@ fun PinnedListDetailRoute(
 
             PinnedListFeedback.EpisodeRemoved ->
                 resources.getString(R.string.library_rated_episode_removed)
+
+            PinnedListFeedback.WriteFailed ->
+                resources.getString(R.string.library_pinned_write_failed)
         }
         snackbarHostState.showSnackbar(message)
         viewModel.onFeedbackShown()

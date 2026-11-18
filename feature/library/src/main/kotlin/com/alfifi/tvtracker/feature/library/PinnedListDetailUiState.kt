@@ -109,12 +109,15 @@ data class PinnedListDetailUiState(
     val filteredEmpty: Boolean get() = !isWatched && entries.isNotEmpty() && visible.isEmpty()
 }
 
-/** One message for the snackbar after a removal. */
+/** One snackbar message after a removal or a failed personal write. */
 sealed interface PinnedListFeedback {
     data class Removed(val title: String) : PinnedListFeedback
 
     /** An episode's score was cleared; the episode itself and its review stay. */
     data object EpisodeRemoved : PinnedListFeedback
+
+    /** A personal write failed; the row keeps the values it had before the failed attempt. */
+    data object WriteFailed : PinnedListFeedback
 }
 
 /**

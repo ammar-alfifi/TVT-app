@@ -187,7 +187,7 @@ class PinnedListDetailViewModel @Inject constructor(
     /** Flips the like and offers «تراجع» with the value it replaced. */
     fun onToggleLike(entry: LibraryEntry) {
         viewModelScope.launch {
-            details.setLiked(entry.toSummary(), !entry.isLiked)
+            if (!writeOrFail { details.setLiked(entry.toSummary(), !entry.isLiked) }) return@launch
             lastLike = PreviousLike(entry, entry.isLiked)
             _writeEvents.emit(PinnedListWriteEvent.LikeSaved(previousLiked = entry.isLiked))
         }
@@ -197,7 +197,9 @@ class PinnedListDetailViewModel @Inject constructor(
     fun onUndoLike() {
         val previous = lastLike ?: return
         lastLike = null
-        viewModelScope.launch { details.setLiked(previous.entry.toSummary(), previous.liked) }
+        viewModelScope.launch {
+            writeOrFail { details.setLiked(previous.entry.toSummary(), previous.liked) }
+        }
     }
 
     /**
@@ -215,9 +217,14 @@ class PinnedListDetailViewModel @Inject constructor(
         )
         val media = target.toSummary()
         viewModelScope.launch {
-            details.setRating(media, rating)
-            details.setLiked(media, isLiked)
-            details.setReview(media, review)
+            // A failure keeps the sheet open and says so, so the user retries instead of reading
+            // a «saved» that never reached Room.
+            val saved = writeOrFail {
+                details.setRating(media, rating)
+                details.setLiked(media, isLiked)
+                details.setReview(media, review)
+            }
+            if (!saved) return@launch
             lastPersonal = previous
             _writeEvents.emit(
                 PinnedListWriteEvent.PersonalSaved(
@@ -235,10 +242,12 @@ class PinnedListDetailViewModel @Inject constructor(
         val previous = lastPersonal ?: return
         lastPersonal = null
         viewModelScope.launch {
-            val media = previous.entry.toSummary()
-            details.setRating(media, previous.rating)
-            details.setLiked(media, previous.liked)
-            details.setReview(media, previous.review)
+            writeOrFail {
+                val media = previous.entry.toSummary()
+                details.setRating(media, previous.rating)
+                details.setLiked(media, previous.liked)
+                details.setReview(media, previous.review)
+            }
         }
     }
 
@@ -275,12 +284,16 @@ class PinnedListDetailViewModel @Inject constructor(
         val kind = _uiState.value.kind
         val media = entry.toSummary()
         viewModelScope.launch {
-            when (kind) {
-                PinnedListKind.WATCHLIST -> details.setInWatchlist(media, false)
-                PinnedListKind.WATCHED -> details.setWatched(media, false)
-                PinnedListKind.RATED -> details.setRating(media, null)
-                PinnedListKind.LIKED -> details.setLiked(media, false)
+            // «أُزيل» only follows a write Room accepted; a failure keeps the row and says so.
+            val removed = writeOrFail {
+                when (kind) {
+                    PinnedListKind.WATCHLIST -> details.setInWatchlist(media, false)
+                    PinnedListKind.WATCHED -> details.setWatched(media, false)
+                    PinnedListKind.RATED -> details.setRating(media, null)
+                    PinnedListKind.LIKED -> details.setLiked(media, false)
+                }
             }
+            if (!removed) return@launch
             _uiState.update {
                 it.copy(pendingRemoval = null, feedback = PinnedListFeedback.Removed(entry.title))
             }
@@ -294,12 +307,15 @@ class PinnedListDetailViewModel @Inject constructor(
     fun onEpisodeRemoveConfirm() {
         val episode = _uiState.value.pendingRemovalEpisode ?: return
         viewModelScope.launch {
-            writeEpisodeFeedback(
-                episode = episode,
-                rating = null,
-                isLiked = episode.isLiked,
-                review = episode.review,
-            )
+            val removed = writeOrFail {
+                writeEpisodeFeedback(
+                    episode = episode,
+                    rating = null,
+                    isLiked = episode.isLiked,
+                    review = episode.review,
+                )
+            }
+            if (!removed) return@launch
             _uiState.update {
                 it.copy(
                     pendingRemovalEpisode = null,
@@ -307,6 +323,20 @@ class PinnedListDetailViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    /**
+     * Runs one personal write, reporting [PinnedListFeedback.WriteFailed] instead of taking the
+     * screen down. A success snackbar only ever follows a write Room actually accepted.
+     */
+    private suspend fun writeOrFail(write: suspend () -> Unit): Boolean = try {
+        write()
+        true
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        _uiState.update { it.copy(feedback = PinnedListFeedback.WriteFailed) }
+        false
     }
 
     private suspend fun writeEpisodeFeedback(

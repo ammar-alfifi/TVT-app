@@ -195,6 +195,42 @@ class PinnedListDetailViewModelTest {
     }
 
     @Test
+    fun `a failed removal reports the failure instead of announcing it removed`() =
+        runTest(testDispatcher) {
+            val entry = libraryEntry(mediaId = 7, userRating = 8.0)
+            library.rated.value = listOf(entry)
+            details.failWrites = true
+            val viewModel = viewModel()
+            viewModel.bind(PinnedListKind.RATED)
+
+            viewModel.onRemoveRequest(entry)
+            viewModel.onRemoveConfirm()
+
+            assertThat(details.ratings).isEmpty()
+            assertThat(viewModel.uiState.value.feedback)
+                .isEqualTo(PinnedListFeedback.WriteFailed)
+        }
+
+    @Test
+    fun `a failed like flip never announces a saved like`() = runTest(testDispatcher) {
+        val entry = libraryEntry(mediaId = 4, isLiked = false)
+        library.watchlist.value = listOf(entry)
+        details.failWrites = true
+        val viewModel = viewModel()
+        viewModel.bind(PinnedListKind.WATCHLIST)
+        val events = mutableListOf<PinnedListWriteEvent>()
+        val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+        viewModel.onToggleLike(entry)
+
+        assertThat(details.likes).isEmpty()
+        assertThat(events).isEmpty()
+        assertThat(viewModel.uiState.value.feedback)
+            .isEqualTo(PinnedListFeedback.WriteFailed)
+        collector.cancel()
+    }
+
+    @Test
     fun `the view mode starts as rich rows and the toggle persists the grid`() =
         runTest(testDispatcher) {
             val viewModel = viewModel()

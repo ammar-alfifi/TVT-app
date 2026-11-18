@@ -25,6 +25,9 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
     val watchedWrites = mutableListOf<Triple<MediaSummary, Boolean, Long?>>()
     val episodeFeedback = mutableListOf<EpisodeFeedbackWrite>()
 
+    /** Wired by a test to make every write fail, the way a Room call that cannot store would. */
+    var failWrites = false
+
     /** The row as Room holds it after each write, re-emitted to the screen's list flow. */
     private var stored: Personal? = null
 
@@ -65,24 +68,29 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
         emptyFlow()
 
     override suspend fun setInWatchlist(media: MediaSummary, inWatchlist: Boolean) {
+        if (failWrites) error("wired write failure")
         watchlistWrites += media to inWatchlist
     }
 
     override suspend fun setLiked(media: MediaSummary, liked: Boolean) {
+        if (failWrites) error("wired write failure")
         likes += media to liked
         reemit(media) { it.copy(liked = liked) }
     }
 
     override suspend fun setWatched(media: MediaSummary, watched: Boolean, watchedAt: Long?) {
+        if (failWrites) error("wired write failure")
         watchedWrites += Triple(media, watched, watchedAt)
     }
 
     override suspend fun setRating(media: MediaSummary, rating: Double?) {
+        if (failWrites) error("wired write failure")
         ratings += media to rating
         reemit(media) { it.copy(rating = rating) }
     }
 
     override suspend fun setReview(media: MediaSummary, review: String?) {
+        if (failWrites) error("wired write failure")
         reviews += media to review
         reemit(media) { it.copy(review = review) }
     }
@@ -115,6 +123,7 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
         isLiked: Boolean,
         review: String?,
     ) {
+        if (failWrites) error("wired write failure")
         episodeFeedback += EpisodeFeedbackWrite(
             showId = showId,
             mediaType = mediaType,
