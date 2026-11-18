@@ -812,8 +812,12 @@ class DetailsViewModel @Inject constructor(
                 .sortedBy { it.seasonNumber }
             val marks = mutableListOf<EpisodeMark>()
             seasons.forEach { summary ->
+                // A season this screen never opened has to be fetched first, and the store can
+                // refuse: the action leaves quietly instead of taking the screen down with it —
+                // the same guard onMarkSeasonWatched uses for its own fetch.
                 val season = state.seasons[summary.seasonNumber]
-                    ?: repository.season(details.mediaId, summary.seasonNumber)
+                    ?: runCatching { repository.season(details.mediaId, summary.seasonNumber) }
+                        .getOrNull() ?: return@launch
                 val watchedStates = _uiState.value.episodeStates[summary.seasonNumber].orEmpty()
                 season.aired()
                     .filter {

@@ -218,7 +218,7 @@ class CustomListDetailViewModel @Inject constructor(
         _uiState.update { it.copy(reorderMode = false) }
         if (list == null) return
         viewModelScope.launch {
-            repository.updateListView(list.id, mode, list.typeFilter)
+            writeOrFail { repository.updateListView(list.id, mode, list.typeFilter) }
         }
     }
 
@@ -227,7 +227,7 @@ class CustomListDetailViewModel @Inject constructor(
         val list = _uiState.value.list ?: return
         if (list.typeFilter == filter) return
         viewModelScope.launch {
-            repository.updateListView(list.id, list.sortMode, filter)
+            writeOrFail { repository.updateListView(list.id, list.sortMode, filter) }
         }
     }
 
@@ -421,7 +421,13 @@ class CustomListDetailViewModel @Inject constructor(
     fun onRemove(item: ListItem) {
         if (isSmart) return
         viewModelScope.launch {
-            val removed = repository.removeItems(_uiState.value.listId, listOf(item.itemKey))
+            var removed = emptyList<ListItem>()
+            if (!writeOrFail {
+                    removed = repository.removeItems(_uiState.value.listId, listOf(item.itemKey))
+                }
+            ) {
+                return@launch
+            }
             if (removed.isEmpty()) return@launch
             _uiState.update { state ->
                 state.copy(items = state.items.filterNot { row -> row.key == item.itemKey })
@@ -441,7 +447,13 @@ class CustomListDetailViewModel @Inject constructor(
         val keys = _uiState.value.selectedKeys.toList()
         if (keys.isEmpty()) return
         viewModelScope.launch {
-            val removed = repository.removeItems(_uiState.value.listId, keys)
+            var removed = emptyList<ListItem>()
+            if (!writeOrFail {
+                    removed = repository.removeItems(_uiState.value.listId, keys)
+                }
+            ) {
+                return@launch
+            }
             _uiState.update { state ->
                 state.copy(
                     items = state.items.filterNot { row -> row.key in keys },
@@ -456,7 +468,11 @@ class CustomListDetailViewModel @Inject constructor(
         }
     }
 
-    /** Puts the removed items back where they were, without losing a later move. */
+    /**
+     * Puts the removed items back where they were, without losing a later move. A failed restore
+     * puts the removal back up instead of eating the only copy of the rows, so «تراجع» stays on
+     * screen for a retry.
+     */
     fun onUndoRemoval() {
         val items = removedItems
         removedItems = emptyList()
@@ -465,7 +481,9 @@ class CustomListDetailViewModel @Inject constructor(
         val listId = _uiState.value.listId
         val order = mergeIntoCurrentOrder(_uiState.value.items, items)
         viewModelScope.launch {
-            repository.restoreItems(listId, items, order)
+            if (!writeOrFail { repository.restoreItems(listId, items, order) }) {
+                stageUndo(items)
+            }
         }
     }
 

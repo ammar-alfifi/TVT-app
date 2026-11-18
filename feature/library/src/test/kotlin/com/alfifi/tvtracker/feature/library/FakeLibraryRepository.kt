@@ -70,6 +70,15 @@ internal class FakeLibraryRepository : LibraryRepository {
     /** Wired by a test to make every write fail, the way a Room call that cannot store would. */
     var failWrites = false
 
+    /** Wired by a test to make item removals fail, the way a Room call that cannot store would. */
+    var failRemoveItems = false
+
+    /** Wired by a test to make item restorations fail, the way a Room call that cannot store would. */
+    var failRestoreItems = false
+
+    /** Wired by a test to make the list's order/filter update fail, the way a Room call would. */
+    var failViewUpdates = false
+
     /** Every whole-personal write, so a test can assert what an undo wrote back. */
     val personalWrites = mutableListOf<PersonalWrite>()
 
@@ -212,6 +221,7 @@ internal class FakeLibraryRepository : LibraryRepository {
     }
 
     override suspend fun removeItems(listId: Long, itemKeys: List<String>): List<ListItem> {
+        if (failRemoveItems) error("wired write failure")
         val current = listItems.value[listId].orEmpty()
         val taken = current.filter { item -> item.itemKey in itemKeys }
         listItems.value = listItems.value + (listId to current.filterNot { it.itemKey in itemKeys })
@@ -220,6 +230,7 @@ internal class FakeLibraryRepository : LibraryRepository {
     }
 
     override suspend fun restoreItems(listId: Long, items: List<ListItem>, orderedKeys: List<String>) {
+        if (failRestoreItems) error("wired write failure")
         restored += listId to orderedKeys
         val current = listItems.value[listId].orEmpty()
         val merged = (current + items).distinctBy { it.itemKey }
@@ -278,6 +289,7 @@ internal class FakeLibraryRepository : LibraryRepository {
     }
 
     override suspend fun updateListView(id: Long, sortMode: ListSortMode, typeFilter: ListTypeFilter) {
+        if (failViewUpdates) error("wired write failure")
         viewUpdates += Triple(id, sortMode, typeFilter)
         lists.value = lists.value.map { list ->
             if (list.id == id) list.copy(sortMode = sortMode, typeFilter = typeFilter) else list
