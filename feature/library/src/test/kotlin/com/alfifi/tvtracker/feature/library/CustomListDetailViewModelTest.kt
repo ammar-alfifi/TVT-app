@@ -24,6 +24,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -107,6 +109,62 @@ class CustomListDetailViewModelTest {
 
         assertThat(repository.lastReviewed).isTrue()
     }
+
+    @Test
+    fun `a failed sheet save keeps the sheet open and reports the failure`() =
+        runTest(testDispatcher) {
+            repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+            repository.failWrites = true
+            val viewModel = viewModel()
+            val item = viewModel.uiState.value.items.single()
+            val events = mutableListOf<CustomListWriteEvent>()
+            val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+            viewModel.onRatingOpen(item)
+
+            viewModel.onSavePersonal(item, rating = 9.0, isLiked = true, review = "رأي", watchedDate = 500L)
+
+            assertThat(repository.personalWrites).isEmpty()
+            assertThat(viewModel.uiState.value.ratingTarget).isNotNull()
+            assertThat(events).isEmpty()
+            assertThat(viewModel.uiState.value.feedback)
+                .isEqualTo(CustomListFeedback.WriteFailed)
+            collector.cancel()
+        }
+
+    @Test
+    fun `the sheet's undo puts the previous rating, like, review and watched date back`() =
+        runTest(testDispatcher) {
+            // The row was never rated: the undo must return it to exactly that, nulls included.
+            repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+            val viewModel = viewModel()
+            val item = viewModel.uiState.value.items.single()
+            val events = mutableListOf<CustomListWriteEvent>()
+            val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+            viewModel.onRatingOpen(item)
+
+            viewModel.onSavePersonal(item, rating = 9.0, isLiked = true, review = "رأي", watchedDate = 500L)
+            assertThat(viewModel.uiState.value.ratingTarget).isNull()
+            assertThat(events).containsExactly(
+                CustomListWriteEvent.PersonalSaved(
+                    previousRating = null,
+                    previousLiked = false,
+                    previousReview = null,
+                    previousWatchedDate = null,
+                ),
+            )
+
+            viewModel.onUndoPersonal()
+
+            val writes = repository.personalWrites
+            assertThat(writes).hasSize(2)
+            assertThat(writes.first().rating).isEqualTo(9.0)
+            assertThat(writes.first().watchedDate).isEqualTo(500L)
+            assertThat(writes.last().rating).isNull()
+            assertThat(writes.last().isLiked).isFalse()
+            assertThat(writes.last().review).isNull()
+            assertThat(writes.last().watchedDate).isNull()
+            collector.cancel()
+        }
 
     @Test
     fun `a season row paints the series backdrop from the cached show`() = runTest(testDispatcher) {

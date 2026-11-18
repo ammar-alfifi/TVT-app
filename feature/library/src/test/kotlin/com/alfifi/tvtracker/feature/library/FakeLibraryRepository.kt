@@ -67,6 +67,23 @@ internal class FakeLibraryRepository : LibraryRepository {
     val createdSmart = mutableListOf<Triple<String, String?, SmartListRules>>()
     val smartRuleUpdates = mutableListOf<Pair<Long, SmartListRules?>>()
 
+    /** Wired by a test to make every write fail, the way a Room call that cannot store would. */
+    var failWrites = false
+
+    /** Every whole-personal write, so a test can assert what an undo wrote back. */
+    val personalWrites = mutableListOf<PersonalWrite>()
+
+    /** One [setItemPersonal] call, verbatim. */
+    data class PersonalWrite(
+        val listId: Long,
+        val itemKey: String,
+        val rating: Double?,
+        val isLiked: Boolean,
+        val review: String?,
+        val watchedDate: Long?,
+        val reviewed: Boolean,
+    )
+
     /** Every hide the screen asked for, as (listId, mediaType, mediaId). */
     val hidden = mutableListOf<Triple<Long, String, Long>>()
     var restoreHiddenCalls = 0
@@ -214,6 +231,8 @@ internal class FakeLibraryRepository : LibraryRepository {
         watchedDate: Long?,
         reviewed: Boolean,
     ) {
+        if (failWrites) error("wired write failure")
+        personalWrites += PersonalWrite(listId, itemKey, rating, isLiked, review, watchedDate, reviewed)
         itemRatings += Triple(listId, itemKey, rating)
         lastReviewed = reviewed
     }

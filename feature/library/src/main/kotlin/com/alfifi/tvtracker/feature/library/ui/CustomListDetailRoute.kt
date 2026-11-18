@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.library.ui
 
+import android.content.res.Resources
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -12,6 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -23,9 +25,12 @@ import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.feature.library.AddItemsViewModel
 import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
 import com.alfifi.tvtracker.feature.library.CustomListDetailViewModel
+import com.alfifi.tvtracker.feature.library.CustomListFeedback
+import com.alfifi.tvtracker.feature.library.CustomListWriteEvent
 import com.alfifi.tvtracker.feature.library.ItemImageViewModel
 import com.alfifi.tvtracker.feature.library.PendingUndo
 import com.alfifi.tvtracker.feature.library.R
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -55,6 +60,20 @@ fun CustomListDetailRoute(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+
+    // A failed write says so here; a successful one gets its own snackbar below, with «تراجع».
+    LaunchedEffect(state.feedback) {
+        val feedback = state.feedback ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(feedbackMessage(feedback, resources))
+        viewModel.onFeedbackShown()
+    }
+
+    PersonalWriteSnackbar(
+        viewModel.writeEvents,
+        snackbarHostState,
+        viewModel::onUndoPersonal,
+    )
 
     var addItemsOpen by rememberSaveable { mutableStateOf(false) }
     var imageTarget by remember { mutableStateOf<ListItem?>(null) }
@@ -226,3 +245,40 @@ private fun openItem(
 
 /** How long the removal can still be undone. */
 private const val UNDO_WINDOW_MS = 5_000L
+
+/**
+ * The snackbar text of one feedback. A named helper keeps the route composable short and every
+ * feedback's wording next to the others.
+ */
+private fun feedbackMessage(feedback: CustomListFeedback, resources: Resources): String =
+    when (feedback) {
+        CustomListFeedback.WriteFailed ->
+            resources.getString(R.string.library_pinned_write_failed)
+    }
+
+/**
+ * The acknowledgment of a personal write, kept out of the route so every save gets its own effect.
+ * A removal's snackbar and a save's snackbar must not replace each other.
+ */
+@Composable
+private fun PersonalWriteSnackbar(
+    events: SharedFlow<CustomListWriteEvent>,
+    snackbarHostState: SnackbarHostState,
+    onUndoPersonal: () -> Unit,
+) {
+    val undoLabel = stringResource(R.string.library_undo)
+    val savedMessage = stringResource(R.string.library_personal_saved)
+    LaunchedEffect(events, undoLabel, savedMessage, snackbarHostState) {
+        events.collect { event ->
+            val undo = when (event) {
+                is CustomListWriteEvent.PersonalSaved -> onUndoPersonal
+            }
+            val result = snackbarHostState.showSnackbar(
+                message = savedMessage,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) undo()
+        }
+    }
+}

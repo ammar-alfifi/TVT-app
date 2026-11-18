@@ -20,8 +20,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
@@ -31,6 +34,18 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+/** A personal write on a custom list, reported to the screen so it can offer «تراجع». */
+sealed interface CustomListWriteEvent {
+
+    /** A row's sheet was saved; the undo restores the four values it replaced, nulls included. */
+    data class PersonalSaved(
+        val previousRating: Double?,
+        val previousLiked: Boolean,
+        val previousReview: String?,
+        val previousWatchedDate: Long?,
+    ) : CustomListWriteEvent
+}
 
 /**
  * Custom-list state holder. Reordering is applied optimistically to the in-memory list and then
@@ -51,7 +66,13 @@ class CustomListDetailViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(CustomListDetailUiState())
     val uiState: StateFlow<CustomListDetailUiState> = _uiState.asStateFlow()
 
+    private val _writeEvents = MutableSharedFlow<CustomListWriteEvent>(extraBufferCapacity = 1)
+    val writeEvents: SharedFlow<CustomListWriteEvent> = _writeEvents.asSharedFlow()
+
     private var loadJob: Job? = null
+
+    /** The sheet values a row had before the last save, kept for the snackbar's undo. */
+    private var lastPersonal: PreviousPersonal? = null
 
     /** The rows a removal took out, kept until the user undoes it or the window closes. */
     private var removedItems: List<ListItem> = emptyList()
@@ -69,6 +90,8 @@ class CustomListDetailViewModel @Inject constructor(
         // Nothing of the previous list may survive: its undo payload would otherwise be restored
         // into this one, and its selection and reorder picks would point at rows that are not here.
         removedItems = emptyList()
+        // A snackbar from the previous list must never undo a write on the new one.
+        lastPersonal = null
         _uiState.value = CustomListDetailUiState(listId = listId, loading = true)
         loadJob = viewModelScope.launch {
             launch {
@@ -230,7 +253,11 @@ class CustomListDetailViewModel @Inject constructor(
 
     fun onRatingDismiss() = _uiState.update { it.copy(ratingTarget = null) }
 
-    /** The web's whole personal object, saved in one go. */
+    /**
+     * The web's whole personal object, saved in one go, then acknowledged with «تراجع» that puts
+     * the four values it replaced back through the same write. A failure keeps the sheet open and
+     * says so, so the user retries instead of reading a «saved» that never reached Room.
+     */
     fun onSavePersonal(
         item: ListItem,
         rating: Double?,
@@ -239,19 +266,85 @@ class CustomListDetailViewModel @Inject constructor(
         watchedDate: Long?,
     ) {
         if (isSmart) return
+        // Captured before the write: the items flow re-emits the row after it.
+        val previous = PreviousPersonal(
+            item = item,
+            rating = item.personalRating,
+            liked = item.isLiked,
+            review = item.review,
+            watchedDate = item.watchedDate,
+        )
         viewModelScope.launch {
-            repository.setItemPersonal(
-                listId = _uiState.value.listId,
-                itemKey = item.itemKey,
-                rating = rating,
-                isLiked = isLiked,
-                review = review,
-                watchedDate = watchedDate,
-                reviewed = item.reviewed,
+            if (!writeOrFail {
+                    repository.setItemPersonal(
+                        listId = _uiState.value.listId,
+                        itemKey = item.itemKey,
+                        rating = rating,
+                        isLiked = isLiked,
+                        review = review,
+                        watchedDate = watchedDate,
+                        reviewed = item.reviewed,
+                    )
+                }
+            ) {
+                return@launch
+            }
+            lastPersonal = previous
+            _writeEvents.emit(
+                CustomListWriteEvent.PersonalSaved(
+                    previousRating = previous.rating,
+                    previousLiked = previous.liked,
+                    previousReview = previous.review,
+                    previousWatchedDate = previous.watchedDate,
+                ),
             )
             _uiState.update { it.copy(ratingTarget = null) }
         }
     }
+
+    /** Puts the sheet's previous rating, like, review and watched date back — the snackbar's undo. */
+    fun onUndoPersonal() {
+        val previous = lastPersonal ?: return
+        lastPersonal = null
+        viewModelScope.launch {
+            writeOrFail {
+                repository.setItemPersonal(
+                    listId = _uiState.value.listId,
+                    itemKey = previous.item.itemKey,
+                    rating = previous.rating,
+                    isLiked = previous.liked,
+                    review = previous.review,
+                    watchedDate = previous.watchedDate,
+                    reviewed = previous.item.reviewed,
+                )
+            }
+        }
+    }
+
+    private class PreviousPersonal(
+        val item: ListItem,
+        val rating: Double?,
+        val liked: Boolean,
+        val review: String?,
+        val watchedDate: Long?,
+    )
+
+    /**
+     * Runs one write, reporting [CustomListFeedback.WriteFailed] instead of taking the screen down.
+     * A success snackbar only ever follows a write Room actually accepted.
+     */
+    private suspend fun writeOrFail(write: suspend () -> Unit): Boolean = try {
+        write()
+        true
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        _uiState.update { it.copy(feedback = CustomListFeedback.WriteFailed) }
+        false
+    }
+
+    /** The snackbar has shown the feedback; the state goes back to quiet. */
+    fun onFeedbackShown() = _uiState.update { it.copy(feedback = null) }
 
     fun onMove(from: Int, to: Int) {
         val items = _uiState.value.items

@@ -39,6 +39,8 @@ data class CustomListDetailUiState(
     val reorderMode: Boolean = false,
     /** A removal the user can still undo; null when there is nothing to undo. */
     val pendingUndo: PendingUndo? = null,
+    /** One write the screen must announce, because its failure or success is not visible otherwise. */
+    val feedback: CustomListFeedback? = null,
     /** Works the user hid from this smart list; 0 for a plain list, which hides nothing. */
     val hiddenCount: Int = 0,
 ) {
@@ -71,3 +73,15 @@ data class CustomListDetailUiState(
  * snackbar per removal instead of stacking them.
  */
 data class PendingUndo(val id: Long, val count: Int)
+
+/**
+ * One snackbar message about a write on this screen.
+ *
+ * A failure is a state rather than an event, so it survives until the snackbar has actually shown
+ * it — the same contract as the pinned list's feedback.
+ */
+sealed interface CustomListFeedback {
+
+    /** A write failed; the screen keeps the values it had before the failed attempt. */
+    data object WriteFailed : CustomListFeedback
+}
