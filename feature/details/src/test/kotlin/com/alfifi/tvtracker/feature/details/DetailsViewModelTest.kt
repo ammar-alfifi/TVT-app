@@ -41,6 +41,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -875,6 +876,63 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun `a failed episode-ratings request is announced instead of staying silent`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails().copy(
+                externalIds = ExternalIds(imdbId = "tt0903747"),
+            )
+            ratings.errorSeasons = setOf(1)
+
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            assertThat(viewModel.uiState.value.episodeRatingsFailedSeasons).containsExactly(1)
+            assertThat(viewModel.uiState.value.episodeRatings).doesNotContainKey(1)
+        }
+
+    @Test
+    fun `retrying episode ratings asks for the failed season again and clears the failure`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails().copy(
+                externalIds = ExternalIds(imdbId = "tt0903747"),
+            )
+            ratings.errorSeasons = setOf(1)
+            ratings.episodeRatingsBySeason = mapOf(
+                1 to mapOf(1 to RatingValue(value = 8.6, source = RatingSource.IMDB)),
+            )
+
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+            // The second attempt finds the network healthy again.
+            ratings.errorSeasons = emptySet()
+
+            viewModel.onRetryEpisodeRatings()
+
+            // Twice, not once: the first failure must not have left the season behind the guard.
+            assertThat(ratings.requestedSeasons.filter { it == 1 }).hasSize(2)
+            assertThat(viewModel.uiState.value.episodeRatingsFailedSeasons).isEmpty()
+            assertThat(viewModel.uiState.value.episodeRatings[1]?.get(1)?.value).isEqualTo(8.6)
+        }
+
+    @Test
+    fun `a failed season does not erase the ratings of a season that succeeded`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails().copy(
+                externalIds = ExternalIds(imdbId = "tt0903747"),
+            )
+            ratings.errorSeasons = setOf(1)
+            ratings.episodeRatingsBySeason = mapOf(
+                2 to mapOf(1 to RatingValue(value = 9.2, source = RatingSource.IMDB)),
+            )
+
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            assertThat(viewModel.uiState.value.episodeRatingsFailedSeasons).containsExactly(1)
+            assertThat(viewModel.uiState.value.episodeRatings[2]?.get(1)?.value).isEqualTo(9.2)
+        }
+
+    @Test
     fun `episode progress is exposed for the header stats`() = runTest(testDispatcher) {
         repository.refreshResult = seriesDetails()
         repository.episodeStates.value = listOf(
@@ -1345,6 +1403,9 @@ private class FakeRatingsRepository : RatingsRepository {
     /** Seasons the network cannot answer at all. */
     var failSeasons: Set<Int> = emptySet()
 
+    /** Seasons whose request throws, to prove the failure is announced instead of dropped. */
+    var errorSeasons: Set<Int> = emptySet()
+
     override suspend fun enrichBrowse(label: String, items: List<MediaSummary>) = Unit
     override suspend fun resolveBrowse(items: List<MediaSummary>): Map<MediaRef, RatingValue?> = emptyMap()
     override suspend fun enrichLibrary(entries: List<LibraryEntry>) = Unit
@@ -1368,6 +1429,7 @@ private class FakeRatingsRepository : RatingsRepository {
     ): Map<Int, RatingValue> {
         requestedSeasons += season
         if (season in hangSeasons) awaitCancellation()
+        if (season in errorSeasons) throw IOException("network down")
         if (season in failSeasons) return emptyMap()
         return episodeRatingsBySeason[season].orEmpty()
     }
