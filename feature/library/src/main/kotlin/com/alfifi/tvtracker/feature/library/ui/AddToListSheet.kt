@@ -63,7 +63,9 @@ fun AddToListSheet(
     LaunchedEffect(media.mediaId, media.mediaType) { viewModel.load(media) }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    // Opens expanded: the inline «إنشاء وإضافة» row sits at the bottom of the sheet, and a
+    // half-height sheet put it below the fold where only dragging the sheet reaches it.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val feedback = state.feedback
     LaunchedEffect(feedback) {
