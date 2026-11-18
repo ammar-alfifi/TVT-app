@@ -321,6 +321,29 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
+    fun `renaming a smart list reuses its preview until the data changes`() = runTest {
+        smartListDao.previewResult = SmartListPreviewRow(itemCount = 5, coverPath = "/top.jpg")
+        val id = repository.createSmartList("Smart", null, SmartListRules(minImdbRating = 8.0))
+        val names = mutableListOf<String>()
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+            repository.observeLists().collect { lists -> names += lists.first().name }
+        }
+        advanceUntilIdle()
+        assertThat(smartListDao.previewCalls).hasSize(1)
+
+        repository.updateList(id, "Renamed", null, "")
+        advanceUntilIdle()
+        assertThat(names.last()).isEqualTo("Renamed")
+        assertThat(smartListDao.previewCalls).hasSize(1)
+
+        // Room re-emits on every invalidation, including a delete+insert that keeps the count.
+        smartListDao.revisions.value = 1
+        advanceUntilIdle()
+        assertThat(smartListDao.previewCalls).hasSize(2)
+        collector.cancel()
+    }
+
+    @Test
     fun `a plain list never asks the smart engine for a preview`() = runTest {
         repository.createList("Plain", null, null)
 
@@ -1327,7 +1350,9 @@ internal class StubSmartListDao : SmartListDao() {
         return previewResult
     }
 
-    override fun observeCatalogRevision(): Flow<Int> = MutableStateFlow(0)
+    val revisions = MutableStateFlow(0)
+
+    override fun observeCatalogRevision(): Flow<Int> = revisions
 }
 
 /**

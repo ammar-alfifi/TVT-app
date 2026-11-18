@@ -85,39 +85,65 @@ data class SmartListQueryParams(
  */
 object SmartListSql {
 
+    /** Every snapshot a work can come from, before de-duplication. */
+    private const val CATALOG_SOURCES = """
+        SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate,
+               imdbRating, isAdult, NULL AS userRating, fetchedAt AS stamp
+        FROM browse_items
+        WHERE mediaType IN ('movie', 'tv')
+        UNION ALL
+        SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate,
+               imdbRating, isAdult, userRating, updatedAt AS stamp
+        FROM user_media
+        UNION ALL
+        -- A work the user only added to one of their own lists still belongs to "all works".
+        -- Its key is "movie:<id>" / "tv:<id>"; seasons and episodes are excluded by itemType.
+        -- The negative stamp makes this branch a fallback: cached or personal metadata, when
+        -- present, always wins and keeps its year, score and adult flag.
+        SELECT itemType AS mediaType,
+               CAST(substr(itemKey, instr(itemKey, ':') + 1) AS INTEGER) AS mediaId,
+               title, imagePath AS posterPath, NULL AS backdropPath,
+               NULL AS releaseDate, NULL AS imdbRating, 0 AS isAdult, personalRating, -1 AS stamp
+        FROM custom_list_items
+        WHERE itemType IN ('movie', 'tv')
+    """
+
     /** The freshest snapshot of every catalog work, de-duplicated by (kind, id). */
     private const val CATALOG = """
         SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
                isAdult, MAX(stamp) AS stamp
-        FROM (
-            SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate,
-                   imdbRating, isAdult, fetchedAt AS stamp
-            FROM browse_items
-            WHERE mediaType IN ('movie', 'tv')
-            UNION ALL
-            SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate,
-                   imdbRating, isAdult, updatedAt AS stamp
-            FROM user_media
-            UNION ALL
-            -- A work the user only added to one of their own lists still belongs to "all works".
-            -- Its key is "movie:<id>" / "tv:<id>"; seasons and episodes are excluded by itemType.
-            -- The negative stamp makes this branch a fallback: cached or personal metadata, when
-            -- present, always wins and keeps its year, score and adult flag.
-            SELECT itemType AS mediaType,
-                   CAST(substr(itemKey, instr(itemKey, ':') + 1) AS INTEGER) AS mediaId,
-                   title, imagePath AS posterPath, NULL AS backdropPath,
-                   NULL AS releaseDate, NULL AS imdbRating, 0 AS isAdult, -1 AS stamp
-            FROM custom_list_items
-            WHERE itemType IN ('movie', 'tv')
-        )
+        FROM ($CATALOG_SOURCES)
         GROUP BY mediaType, mediaId
     """
+
+    /**
+     * The best known public metadata of each work, merged across every source.
+     *
+     * [CATALOG] must pick one whole row per work to keep a snapshot coherent, so a fresh browse row
+     * with no score hides the score the library already holds — and a "IMDb ≥ 8" rule silently
+     * drops that work. These per-field maxima fill only the gaps: a score and a year survive even
+     * when the winning snapshot does not carry them.
+     */
+    private const val CATALOG_META = """
+        SELECT mediaType, mediaId,
+               MAX(imdbRating) AS imdbRating,
+               MAX(releaseDate) AS releaseDate,
+               MAX(isAdult) AS isAdult,
+               MAX(userRating) AS userRating
+        FROM ($CATALOG_SOURCES)
+        GROUP BY mediaType, mediaId
+    """
+
+    /** The effective values used by the columns, the rules and the order — never three copies. */
+    private const val RATING = "COALESCE(c.imdbRating, m.imdbRating)"
+    private const val YEAR = "COALESCE(c.releaseDate, m.releaseDate)"
+    private const val MY_RATING = "COALESCE(um.userRating, m.userRating)"
 
     private const val WORK_COLUMNS = """
         c.mediaType AS mediaType, c.mediaId AS mediaId, c.title AS title,
         c.posterPath AS posterPath, c.backdropPath AS backdropPath,
-        c.releaseDate AS releaseDate, c.imdbRating AS imdbRating,
-        um.userRating AS userRating,
+        $YEAR AS releaseDate, $RATING AS imdbRating,
+        $MY_RATING AS userRating,
         COALESCE(um.isWatched, 0) AS isWatched,
         COALESCE(um.isInWatchlist, 0) AS isInWatchlist,
         COALESCE(um.isLiked, 0) AS isLiked,
@@ -126,14 +152,16 @@ object SmartListSql {
 
     private const val WORK_FROM = """
         FROM ($CATALOG) AS c
+        LEFT JOIN ($CATALOG_META) AS m
+               ON m.mediaType = c.mediaType AND m.mediaId = c.mediaId
         LEFT JOIN user_media AS um
                ON um.mediaType = c.mediaType AND um.mediaId = c.mediaId
     """
 
     private const val WORK_ORDER = """
-        ORDER BY (c.imdbRating IS NULL), c.imdbRating DESC,
-                 (CASE WHEN length(c.releaseDate) >= 4
-                       THEN CAST(substr(c.releaseDate, 1, 4) AS INTEGER) END) DESC,
+        ORDER BY ($RATING IS NULL), $RATING DESC,
+                 (CASE WHEN length($YEAR) >= 4
+                       THEN CAST(substr($YEAR, 1, 4) AS INTEGER) END) DESC,
                  c.mediaId ASC
     """
 
@@ -148,14 +176,16 @@ object SmartListSql {
             SELECT 'episode' AS mediaType, e.showId AS mediaId,
                    COALESCE(NULLIF(e.title, ''), 'الحلقة ' || e.episode) AS title,
                    e.stillPath AS posterPath, e.stillPath AS backdropPath,
-                   s.releaseDate AS releaseDate, NULL AS imdbRating,
+                   COALESCE(s.releaseDate, sm.releaseDate) AS releaseDate, NULL AS imdbRating,
                    e.userRating AS userRating, e.isWatched AS isWatched,
                    0 AS isInWatchlist, e.isLiked AS isLiked,
-                   COALESCE(s.isAdult, 0) AS isAdult,
+                   MAX(COALESCE(s.isAdult, 0), COALESCE(sm.isAdult, 0)) AS isAdult,
                    e.season AS season, e.episode AS episode, s.title AS showTitle
             FROM episodes AS e
             LEFT JOIN ($CATALOG) AS s
                    ON s.mediaType = 'tv' AND s.mediaId = e.showId
+            LEFT JOIN ($CATALOG_META) AS sm
+                   ON sm.mediaType = 'tv' AND sm.mediaId = e.showId
         ) AS c
     """
 
@@ -239,6 +269,10 @@ object SmartListSql {
      * `SQLiteProgram`, whose boxing of `Int`/`Boolean` is not uniform across Android releases.
      */
     private fun filter(params: SmartListQueryParams, episodes: Boolean): Pair<String, List<Any>> {
+        // The episode source already merged its show's year inside the derived table; it has no
+        // `m` join and never carries a public score, so it must use its own column names here.
+        val rating = if (episodes) "c.imdbRating" else RATING
+        val year = if (episodes) "c.releaseDate" else YEAR
         val conditions = mutableListOf<String>()
         val args = mutableListOf<Any>()
 
@@ -246,26 +280,32 @@ object SmartListSql {
             conditions += "c.mediaType = ?"
             args += it
         }
-        if (params.hideAdult) conditions += "c.isAdult = 0"
+        if (params.hideAdult) {
+            conditions += if (episodes) {
+                "c.isAdult = 0"
+            } else {
+                "c.isAdult = 0 AND COALESCE(m.isAdult, 0) = 0"
+            }
+        }
         params.yearFrom?.let {
-            conditions += "length(c.releaseDate) >= 4 AND " +
-                "CAST(substr(c.releaseDate, 1, 4) AS INTEGER) >= ?"
+            conditions += "length($year) >= 4 AND " +
+                "CAST(substr($year, 1, 4) AS INTEGER) >= ?"
             args += it.toLong()
         }
         params.yearTo?.let {
-            conditions += "length(c.releaseDate) >= 4 AND " +
-                "CAST(substr(c.releaseDate, 1, 4) AS INTEGER) <= ?"
+            conditions += "length($year) >= 4 AND " +
+                "CAST(substr($year, 1, 4) AS INTEGER) <= ?"
             args += it.toLong()
         }
         params.minImdb?.let {
-            conditions += "c.imdbRating IS NOT NULL AND c.imdbRating >= ?"
+            conditions += "$rating IS NOT NULL AND $rating >= ?"
             args += it
         }
         params.minUserRating?.let {
             conditions += if (episodes) {
                 "c.userRating IS NOT NULL AND c.userRating >= ?"
             } else {
-                "um.userRating IS NOT NULL AND um.userRating >= ?"
+                "$MY_RATING IS NOT NULL AND $MY_RATING >= ?"
             }
             args += it
         }

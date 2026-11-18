@@ -87,6 +87,29 @@ class SmartListSqlTest {
     }
 
     @Test
+    fun `a score or year held by another source is never hidden by the winning snapshot`() {
+        val sql = SmartListSql.matches(
+            SmartListQueryParams(hideAdult = true, yearFrom = 2000, minImdb = 8.0),
+        ).sql
+
+        assertThat(sql).contains("MAX(imdbRating)")
+        assertThat(sql).contains("COALESCE(c.imdbRating, m.imdbRating)")
+        assertThat(sql).contains("COALESCE(c.releaseDate, m.releaseDate)")
+        assertThat(sql).contains("COALESCE(m.isAdult, 0) = 0")
+    }
+
+    @Test
+    fun `an episode query never references the work-only metadata join`() {
+        val sql = SmartListSql.matches(
+            SmartListQueryParams(mediaType = SmartListRules.MEDIA_TYPE_EPISODE, yearFrom = 2000),
+        ).sql
+
+        assertThat(sql).doesNotContain("m.imdbRating")
+        assertThat(sql).doesNotContain("COALESCE(m.isAdult")
+        assertThat(sql).contains("COALESCE(s.releaseDate, sm.releaseDate)")
+    }
+
+    @Test
     fun `every placeholder is bound in matches and twice in preview`() {
         val params = SmartListQueryParams(
             mediaType = MEDIA_TYPE,

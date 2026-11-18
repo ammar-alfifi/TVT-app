@@ -58,6 +58,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.scan
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -274,21 +276,42 @@ class LibraryRepositoryImpl @Inject constructor(
         combine(
             customListDao.observeSummaries(),
             contentFilter.hideAdult,
-            smartListDao.observeCatalogRevision(),
-        ) { summaries, hideAdult, _ ->
-            summaries.map { summary -> summary.toCustomList() } to hideAdult
-        }.map { (lists, hideAdult) ->
-            lists.map { list -> list.withSmartPreview(hideAdult, list.id) }
-        }
+            // Count *emissions*, not the count's value: deleting one row and adding another inside
+            // one transaction leaves the number unchanged but still invalidates every preview.
+            smartListDao.observeCatalogRevision().scan(0) { epoch, _ -> epoch + 1 },
+        ) { summaries, hideAdult, epoch -> Triple(summaries, hideAdult, epoch) }
+            .map { (summaries, hideAdult, epoch) ->
+                summaries.map { summary ->
+                    val list = summary.toCustomList()
+                    list.withSmartPreview(hideAdult, list.id, epoch)
+                }
+            }
 
-    private suspend fun CustomList.withSmartPreview(hideAdult: Boolean, listId: Long): CustomList {
-        val preview = rules?.let { smartListDao.preview(it.toQuery(hideAdult, listId)) }
-        return preview?.let {
+    /**
+     * A rename, a cover change or any other list-field write re-emits the summaries but cannot
+     * change what the rules match. Re-running the two-scan preview query for every smart list on
+     * each of those emissions was the cost of editing a name; the epoch only moves on a real data
+     * write, on a rules change or on a filter change.
+     */
+    private suspend fun CustomList.withSmartPreview(
+        hideAdult: Boolean,
+        listId: Long,
+        epoch: Int,
+    ): CustomList {
+        val rules = rules ?: return this
+        val key = SmartPreviewKey(listId, rules, hideAdult, epoch)
+        val preview = smartPreviewCache[key] ?: smartListDao.preview(rules.toQuery(hideAdult, listId))
+            ?.let { row ->
+                SmartListPreview(row.itemCount, row.coverPath).also { smartPreviewCache[key] = it }
+            }
+        return if (preview == null) {
+            this
+        } else {
             copy(
-                itemCount = it.itemCount,
-                coverImagePath = it.coverPath?.takeIf(String::isNotBlank) ?: coverImagePath,
+                itemCount = preview.itemCount,
+                coverImagePath = preview.coverPath?.takeIf(String::isNotBlank) ?: coverImagePath,
             )
-        } ?: this
+        }
     }
 
     /**
@@ -707,6 +730,9 @@ class LibraryRepositoryImpl @Inject constructor(
         return false
     }
 
+    private val smartPreviewCache =
+        ConcurrentHashMap<SmartPreviewKey, SmartListPreview>()
+
     private companion object {
         /** Matches the web's `maxlength="500"` on the review box. */
         const val MAX_REVIEW_LENGTH = 500
@@ -730,5 +756,13 @@ class LibraryRepositoryImpl @Inject constructor(
 
     private data class Counts(val rated: Int, val watched: Int, val watchlist: Int, val liked: Int)
 }
+
+/** A cached tile preview is only valid for the exact rules, filter and data epoch that produced it. */
+private data class SmartPreviewKey(
+    val listId: Long,
+    val rules: SmartListRules,
+    val hideAdult: Boolean,
+    val epoch: Int,
+)
 
 private fun String?.cleaned(): String? = this?.trim()?.takeIf { it.isNotEmpty() }

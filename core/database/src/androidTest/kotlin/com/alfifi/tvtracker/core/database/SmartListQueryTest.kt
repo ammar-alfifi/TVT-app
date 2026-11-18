@@ -131,6 +131,45 @@ class SmartListQueryTest {
     }
 
     @Test
+    fun libraryScoreFillsAFreshUnratedCacheRow() = runBlocking {
+        cached(title = "Work", mediaId = 100, year = "2020", imdb = null)
+        // The library snapshot is older, so the unrated cache row wins the whole-row de-dup.
+        library(mediaId = 100, title = "Work", year = "2020", imdb = 8.7)
+
+        val rows = matches(minImdb = 8.0)
+
+        assertEquals(listOf("Work"), rows.map { it.title })
+        assertEquals(8.7, rows.single().imdbRating)
+    }
+
+    @Test
+    fun aYearKnownOnlyToTheLibraryStillSatisfiesTheYearRule() = runBlocking {
+        cached(title = "Work", mediaId = 101, year = null, imdb = 8.0)
+        library(mediaId = 101, title = "Work", year = "2010", imdb = 8.0)
+
+        assertEquals(listOf("Work"), matches(yearFrom = 2000, yearTo = 2015).map { it.title })
+    }
+
+    @Test
+    fun aRatingOnAManualListRowSatisfiesMyRatingRule() = runBlocking {
+        db.customListDao().upsertItem(
+            CustomListItemEntity(
+                listId = 9L,
+                itemKey = "movie:777",
+                itemType = "movie",
+                position = 0,
+                title = "من قوائمي",
+                imagePath = "poster.jpg",
+                imageKind = "POSTER",
+                personalRating = 9.0,
+                addedAt = 1000,
+            ),
+        )
+
+        assertEquals(listOf("من قوائمي"), matches(minUserRating = 8.5).map { it.title })
+    }
+
+    @Test
     fun myRatingFloorReadsLibraryRowOnly() = runBlocking {
         library(mediaId = 941, title = "Heat", year = "1995", imdb = 8.3, myRating = 9.0)
         library(mediaId = 500, title = "Unrated", year = "1994", imdb = 8.0)

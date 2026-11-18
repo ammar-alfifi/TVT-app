@@ -12,6 +12,7 @@ import com.alfifi.tvtracker.BuildConfig
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.data.repository.EpisodeArtworkRepair
+import com.alfifi.tvtracker.core.data.repository.SmartCatalogSeeder
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
@@ -63,6 +64,9 @@ class TvTrackerApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var episodeArtwork: Lazy<EpisodeArtworkRepair>
 
+    @Inject
+    lateinit var smartCatalogSeeder: Lazy<SmartCatalogSeeder>
+
     /** App-scoped work (the notification schedule follows the settings for the process lifetime). */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -96,6 +100,9 @@ class TvTrackerApplication : Application(), Configuration.Provider {
             warmUpDependencyGraph()
             NotificationChannels.ensure(this@TvTrackerApplication)
             cloudBackupScheduler.get().start()
+            // Offline catalog for the smart-list rules: no network, one small Room write, and only
+            // on the first launch that has no seed rows yet.
+            runCatching { smartCatalogSeeder.get().seedOnce() }
         }
         // Each follower is its own job: both end in a terminal `collect`, so starting the second one
         // after the first would leave it unreachable for the life of the process (the notification
