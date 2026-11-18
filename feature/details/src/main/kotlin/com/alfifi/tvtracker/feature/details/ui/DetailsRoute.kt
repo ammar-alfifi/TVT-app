@@ -283,6 +283,7 @@ fun DetailsRoute(
                 viewModel.loadPosterChoices()
             },
             onRetry = viewModel::onRetry,
+            onRetryEpisodeRatings = viewModel::onRetryEpisodeRatings,
         )
         DetailsTopBar(
             title = state.details?.title ?: stringResource(R.string.details_title),
@@ -400,6 +401,7 @@ private fun DetailsBody(
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
     onChangePoster: () -> Unit,
     onRetry: () -> Unit,
+    onRetryEpisodeRatings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -441,6 +443,7 @@ private fun DetailsBody(
                     onUncompleteSeries = onUncompleteSeries,
                     onOpenEpisodeRating = onOpenEpisodeRating,
                     onChangePoster = onChangePoster,
+                    onRetryEpisodeRatings = onRetryEpisodeRatings,
                     modifier = Modifier
                         .fillMaxSize()
                         .nestedScroll(scrollBehavior.nestedScrollConnection),

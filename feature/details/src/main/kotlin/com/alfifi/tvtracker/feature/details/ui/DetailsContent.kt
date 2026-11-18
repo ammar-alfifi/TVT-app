@@ -56,11 +56,13 @@ private fun RatingsSheetHost(
     state: DetailsUiState,
     onDismiss: () -> Unit,
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
+    onRetryEpisodeRatings: () -> Unit,
 ) {
     DetailsRatingsSheet(
         details = details,
         state = state,
         onDismiss = onDismiss,
+        onRetryEpisodeRatings = onRetryEpisodeRatings,
         onOpenEpisodeRating = { seasonNumber, episodeNumber ->
             state.seasons[seasonNumber]?.episodes
                 ?.firstOrNull { it.episodeNumber == episodeNumber }
@@ -97,6 +99,7 @@ fun DetailsContent(
     onUncompleteSeries: () -> Unit,
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
     onChangePoster: () -> Unit,
+    onRetryEpisodeRatings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (state.blocked) {
@@ -170,6 +173,7 @@ fun DetailsContent(
                 state = state,
                 onDismiss = { ratingsOpen = false },
                 onOpenEpisodeRating = onOpenEpisodeRating,
+                onRetryEpisodeRatings = onRetryEpisodeRatings,
             )
         }
         if (actionsOpen) {

@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -61,6 +62,7 @@ fun DetailsRatingsSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenEpisodeRating: ((season: Int, episode: Int) -> Unit)? = null,
+    onRetryEpisodeRatings: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val histogram = DetailsInsights.ratingHistogram(state.episodeRatings)
@@ -145,6 +147,11 @@ fun DetailsRatingsSheet(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
+                }
+            }
+            if (details.isSeries && state.episodeRatingsFailedSeasons.isNotEmpty()) {
+                item {
+                    EpisodeRatingsFailureRow(onRetry = onRetryEpisodeRatings)
                 }
             }
             if (details.isSeries && ratedEpisodes > 0) {
@@ -418,6 +425,34 @@ private fun QualityOverTime(
 
 /** The scored-episode rows are a shortcut back into the sheet, so they get a real target. */
 private val RATING_ROW_MIN_HEIGHT = 48.dp
+
+/**
+ * A season the store could not answer is announced here instead of staying silent «—» rows: the
+ * message says the ratings did not load, and the button sends the failed seasons out again.
+ */
+@Composable
+private fun EpisodeRatingsFailureRow(onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = RATING_ROW_MIN_HEIGHT),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.details_episode_ratings_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(
+            onClick = { onRetry?.invoke() },
+            modifier = Modifier.heightIn(min = RATING_ROW_MIN_HEIGHT),
+        ) {
+            Text(text = stringResource(R.string.details_poster_choices_retry))
+        }
+    }
+}
 
 @Composable
 private fun SectionHeading(text: String, modifier: Modifier = Modifier) {

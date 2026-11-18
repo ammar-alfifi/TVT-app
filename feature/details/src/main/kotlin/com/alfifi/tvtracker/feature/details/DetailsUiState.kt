@@ -27,6 +27,11 @@ data class DetailsUiState(
     val seasonLoading: Boolean = false,
     /** episodeRatings[season][episode] — IMDb first (MODIFICATIONS §1). */
     val episodeRatings: Map<Int, Map<Int, RatingValue>> = emptyMap(),
+    /**
+     * Seasons whose IMDb episode ratings the network could not answer. Published only from the
+     * request path (a stored season still paints), and cleared only by a successful re-request.
+     */
+    val episodeRatingsFailedSeasons: Set<Int> = emptySet(),
     /** IMDb parents guide, or null when unavailable (falls back to the external IMDb link). */
     val parentsGuide: ParentsGuide? = null,
     val parentsGuideImdbId: String? = null,

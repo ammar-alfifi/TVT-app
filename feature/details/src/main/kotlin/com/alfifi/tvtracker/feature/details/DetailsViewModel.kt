@@ -1147,8 +1147,37 @@ class DetailsViewModel @Inject constructor(
         val fresh = runCatching {
             withTimeout(RATINGS_TIMEOUT_MS) { ratings.episodeRatings(imdbId, seasonNumber, mediaId) }
         }.getOrNull()
+        if (fresh == null) {
+            // The failure is announced, and the guard entry stays: the concurrent matrix asked for
+            // the same seasons and must not send this one out twice. The sheet's retry button is
+            // what clears the guard (onRetryEpisodeRatings); without that, the network stays dead.
+            publishRatingsFailure(mediaId, seasonNumber)
+            return
+        }
+        // The failure flag belongs to the request, so only a successful answer may clear it.
+        publishRatingsSuccess(mediaId, seasonNumber)
         // Merged, not replaced: an answer that covers fewer episodes must not erase stored ones.
-        if (!fresh.isNullOrEmpty()) publishRatings(mediaId, seasonNumber, cached + fresh)
+        if (fresh.isNotEmpty()) publishRatings(mediaId, seasonNumber, cached + fresh)
+    }
+
+    /**
+     * Sends the seasons the ratings sheet could not answer out again. Removing them from
+     * [ratingsRequested] is what makes the retry real: the guard in [loadEpisodeRatings] would
+     * otherwise return at its first line and the network would stay dead.
+     */
+    fun onRetryEpisodeRatings() {
+        val state = _uiState.value
+        val details = state.details
+        val imdbId = details?.externalIds?.imdbId
+        val failed = state.episodeRatingsFailedSeasons
+        if (details != null && imdbId != null && failed.isNotEmpty()) {
+            ratingsRequested.removeAll(failed)
+            viewModelScope.launch {
+                failed.sorted().forEach { seasonNumber ->
+                    loadEpisodeRatings(imdbId, seasonNumber, details.mediaId)
+                }
+            }
+        }
     }
 
     /** Publishes only while the screen still holds the title the answer was asked for. */
@@ -1158,6 +1187,35 @@ class DetailsViewModel @Inject constructor(
                 state
             } else {
                 state.copy(episodeRatings = state.episodeRatings + (seasonNumber to ratingsMap))
+            }
+        }
+    }
+
+    /**
+     * Announces a season the network could not answer, so the ratings sheet can say so and offer a
+     * retry. Stored ratings already painted for it stay on screen (offline-first).
+     */
+    private fun publishRatingsFailure(mediaId: Long, seasonNumber: Int) {
+        _uiState.update { state ->
+            if (state.mediaId != mediaId) {
+                state
+            } else {
+                state.copy(
+                    episodeRatingsFailedSeasons = state.episodeRatingsFailedSeasons + seasonNumber,
+                )
+            }
+        }
+    }
+
+    /** Only a successful answer clears the season's failure flag. */
+    private fun publishRatingsSuccess(mediaId: Long, seasonNumber: Int) {
+        _uiState.update { state ->
+            if (state.mediaId != mediaId || seasonNumber !in state.episodeRatingsFailedSeasons) {
+                state
+            } else {
+                state.copy(
+                    episodeRatingsFailedSeasons = state.episodeRatingsFailedSeasons - seasonNumber,
+                )
             }
         }
     }
