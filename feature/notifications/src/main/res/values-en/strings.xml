@@ -30,10 +30,10 @@
     <string name="notifications_permission_grant">Allow</string>
     <string name="notifications_permission_settings">Device settings</string>
 
-    <string name="notifications_settings_title">Settings</string>
+    <string name="notifications_settings_title">Notifications</string>
     <string name="notifications_settings_enabled_desc">The main control; turning it off stops every type and the periodic check.</string>
     <string name="notifications_settings_subscriptions">Followed titles: %1$d</string>
-    <string name="notifications_settings_kinds_show">Types (%1$d of %2$d on)</string>
+    <string name="notifications_settings_kinds_show">Types (%1$d of %2$d)</string>
     <string name="notifications_settings_quiet">Quiet hours</string>
     <string name="notifications_settings_quiet_desc">No notifications arrive during this window; they still appear in your history.</string>
     <string name="notifications_settings_quiet_window">From %1$s to %2$s</string>
@@ -47,7 +47,6 @@
         <item quantity="one">Periodic check: every hour</item>
         <item quantity="other">Periodic check: every %1$d hours</item>
     </plurals>
-    <string name="notifications_settings_scan_hint">The check may be delayed to save battery. “Check now” runs it straight away.</string>
     <string name="notifications_settings_test_title">Test notification</string>
     <string name="notifications_settings_test_desc">Send one now to make sure it arrives.</string>
     <string name="notifications_settings_test_action">Send</string>

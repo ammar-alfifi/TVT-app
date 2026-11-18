@@ -60,6 +60,7 @@
     <string name="settings_cloud_open">Open account</string>
     <string name="settings_backup_now">Back up now</string>
     <string name="settings_restore">Restore</string>
+    <string name="settings_restore_hint">Restore replaces your current lists and items with the backup\'s content.</string>
     <string name="settings_sign_out">Sign out</string>
 
     <!-- Data -->
@@ -84,7 +85,7 @@
     <string name="settings_version">Version %1$s</string>
 
     <!-- Feedback -->
-    <string name="settings_exported">Copy created.</string>
+    <string name="settings_exported">Backup copied to the clipboard.</string>
     <string name="settings_export_empty">Nothing to export yet.</string>
     <string name="settings_backed_up">Backup saved.</string>
     <string name="settings_restored">Restored %1$d lists and %2$d items.</string>

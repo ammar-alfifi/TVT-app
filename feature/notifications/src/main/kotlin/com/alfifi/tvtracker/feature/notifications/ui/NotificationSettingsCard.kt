@@ -302,10 +302,6 @@ private fun LimitsSection(
             steps = MAX_SCAN_INTERVAL_HOURS - MIN_SCAN_INTERVAL_HOURS - 1,
             enabled = preferences.enabled,
         )
-        Text(
-            text = stringResource(R.string.notifications_settings_scan_hint),
-            style = MaterialTheme.typography.labelSmall,
-        )
     }
 }
 

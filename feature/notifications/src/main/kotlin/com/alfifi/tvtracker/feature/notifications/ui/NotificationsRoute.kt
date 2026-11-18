@@ -26,8 +26,9 @@ import com.alfifi.tvtracker.feature.notifications.NotificationsViewModel
 import com.alfifi.tvtracker.feature.notifications.R
 
 /**
- * Public entry point of the notification centre. The permission is requested contextually here,
- * never at app startup; returning from system settings refreshes the banner through ON_RESUME.
+ * Public entry point of the notification centre. The permission is requested from two places:
+ * once at first launch (MainActivity.askForNotificationsOnce) and contextually here while the
+ * tab is open; returning from system settings refreshes the banner through ON_RESUME.
  */
 @Suppress("LongMethod") // the screen's wiring is the contract; splitting it would hide callbacks.
 @Composable

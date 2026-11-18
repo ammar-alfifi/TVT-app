@@ -25,7 +25,7 @@
     <string name="details_series_complete_confirm">تعليم الكل</string>
     <string name="details_series_uncomplete_title">إلغاء إكمال المسلسل؟</string>
     <string name="details_series_uncomplete_desc">سيُلغى تعليم المسلسل وكل حلقاته، مع الحفاظ على تقييماتك.</string>
-    <string name="details_series_uncomplete_confirm">إلغاء المشاهدة</string>
+    <string name="details_series_uncomplete_confirm">إلغاء إكمال المسلسل</string>
     <string name="details_series_cancel">إلغاء</string>
     <string name="details_series_completed_message">تم تعليم المسلسل كاملاً.</string>
     <string name="details_series_uncompleted_message">أُلغي تعليم المسلسل.</string>

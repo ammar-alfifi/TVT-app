@@ -355,7 +355,6 @@ private fun FilterRow(
                 label = {
                     Text(
                         text = if (unread > 0) "${filter.label()} ($unread)" else filter.label(),
-                        maxLines = 1,
                     )
                 },
             )

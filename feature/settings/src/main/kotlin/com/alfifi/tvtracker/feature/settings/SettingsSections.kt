@@ -137,6 +137,11 @@ internal fun CloudSection(state: SettingsUiState, actions: SettingsActions) {
                     Text(stringResource(R.string.settings_sign_out))
                 }
             }
+            Text(
+                text = stringResource(R.string.settings_restore_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

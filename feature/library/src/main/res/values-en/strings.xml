@@ -280,7 +280,7 @@
     <string name="library_editor_name_required">A name is required.</string>
 
     <string name="library_add_to_list_title">Add “%1$s” to a list</string>
-    <string name="library_add_to_list_new">New list…</string>
+    <string name="library_add_to_list_new">New list</string>
     <string name="library_add_to_list_create">Create &amp; add</string>
     <string name="library_add_to_list_added_named">Added to “%1$s”</string>
     <string name="library_add_to_list_removed_named">Removed from “%1$s”</string>
@@ -489,5 +489,5 @@
     <string name="library_pinned_remove_liked">The title stays in your library but leaves Liked.</string>
     <string name="library_pinned_removed">Removed “%1$s”</string>
     <string name="library_pinned_write_failed">Couldn’t save the change. Try again.</string>
-    <string name="library_shared_list_count">Shared list: %1$d works</string>
+    <string name="library_shared_list_count">Shared list — works: %1$d</string>
 </resources>

@@ -254,7 +254,7 @@
     <string name="library_import_retry">إعادة المحاولة</string>
 
     <string name="library_enrich_pending">جارٍ تحميل التفاصيل… %1$d</string>
-    <string name="library_enrich_more">متابعة</string>
+    <string name="library_enrich_more">متابعة التحميل</string>
     <string name="library_rating_value_desc">تقييمك: %1$s من %2$s</string>
     <string name="library_remove_item">إزالة من القائمة</string>
     <string name="library_drag_handle">إعادة الترتيب</string>
@@ -343,7 +343,7 @@
 
     <!-- Add to list -->
     <string name="library_add_to_list_title">أضف «%1$s» إلى قائمة</string>
-    <string name="library_add_to_list_new">قائمة جديدة…</string>
+    <string name="library_add_to_list_new">قائمة جديدة</string>
     <string name="library_add_to_list_create">إنشاء وإضافة</string>
     <string name="library_add_to_list_added_named">أُضيف إلى «%1$s»</string>
     <string name="library_add_to_list_removed_named">أُزيل من «%1$s»</string>
@@ -551,5 +551,5 @@
     <string name="library_pinned_remove_liked">سيبقى العمل في مكتبتك، لكنه لن يظهر في أعجبني.</string>
     <string name="library_pinned_removed">أُزيل «%1$s»</string>
     <string name="library_pinned_write_failed">تعذّر حفظ التغيير. حاول مجدداً.</string>
-    <string name="library_shared_list_count">قائمة مشتركة: %1$d عملاً</string>
+    <string name="library_shared_list_count">قائمة مشتركة — الأعمال: %1$d</string>
 </resources>
