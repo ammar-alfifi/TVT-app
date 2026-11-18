@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.explore.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -108,7 +109,9 @@ internal fun ExploreSectionHeader(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .clickable(onClick = onSeeAll, onClickLabel = stringResource(R.string.explore_see_all)),
         ) {
             Text(
                 text = title,

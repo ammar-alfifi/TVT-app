@@ -221,7 +221,7 @@ private fun MediaThumb(entry: MediaEntry, onClick: () -> Unit, modifier: Modifie
 
             is MediaEntry.Image -> TvRemoteImage(
                 url = TmdbImages.backdrop(entry.item.filePath),
-                contentDescription = null,
+                contentDescription = stringResource(R.string.details_media_images),
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -363,7 +363,7 @@ private fun ZoomableImage(item: ImageItem, modifier: Modifier = Modifier) {
     ) {
         TvRemoteImage(
             url = url,
-            contentDescription = null,
+            contentDescription = stringResource(R.string.details_media_images),
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()

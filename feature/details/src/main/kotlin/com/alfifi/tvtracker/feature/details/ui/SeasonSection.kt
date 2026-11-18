@@ -128,7 +128,13 @@ fun SeasonSection(
             NextUpCard(
                 nextUp = next,
                 onMark = onMarkNext,
-                onOpenSeason = onOpenNext,
+                // Ride the same dive the ratings matrix performs: land on the episodes tab with
+                // the row focused; onOpenNext still switches the season via onSelectSeason.
+                onOpenSeason = {
+                    tab = SeasonTab.Episodes
+                    focusEpisode = next.episodeNumber
+                    onOpenNext()
+                },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
@@ -460,20 +466,6 @@ private fun EpisodeRow(
     onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var dateOpen by remember { mutableStateOf(false) }
-    if (dateOpen) {
-        WatchDateDialog(
-            title = stringResource(R.string.details_episode_date_title),
-            description = stringResource(R.string.details_episode_date_desc),
-            confirmLabel = stringResource(R.string.details_season_date_confirm),
-            onDismiss = { dateOpen = false },
-            onConfirm = { date ->
-                dateOpen = false
-                onWatchDate(date)
-            },
-            initialMillis = watchedAt,
-        )
-    }
     val highlight by animateColorAsState(
         targetValue = if (highlighted) {
             MaterialTheme.colorScheme.secondaryContainer
