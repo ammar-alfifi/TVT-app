@@ -67,13 +67,18 @@ class CustomListDetailViewModelTest {
     fun `a view mode write reaches the screen without a rules change`() = runTest(testDispatcher) {
         val list = customList(id = LIST_ID, name = "A", itemCount = 1)
         repository.lists.value = listOf(list)
+        repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
         val model = viewModel()
         assertThat(model.uiState.value.list?.viewMode).isEqualTo(ListViewMode.CARDS)
+        assertThat(model.uiState.value.itemsLoaded).isTrue()
 
         repository.lists.value = listOf(list.copy(viewMode = ListViewMode.LIST))
         advanceUntilIdle()
 
         assertThat(model.uiState.value.list?.viewMode).isEqualTo(ListViewMode.LIST)
+        // A view-only write must not cancel or restart the row collector.
+        assertThat(model.uiState.value.itemsLoaded).isTrue()
+        assertThat(model.uiState.value.items.map { it.itemKey }).containsExactly("movie:1")
     }
 
     @Test

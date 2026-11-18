@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -77,9 +78,6 @@ class CustomListDetailViewModel @Inject constructor(
 
     private var loadJob: Job? = null
 
-    /** The last rules/sort/filter that actually started the row collector. */
-    private var lastItemQueryKey: Any? = Any()
-
     /** The sheet values a row had before the last save, kept for the snackbar's undo. */
     private var lastPersonal: PreviousPersonal? = null
 
@@ -99,7 +97,6 @@ class CustomListDetailViewModel @Inject constructor(
     fun load(listId: Long) {
         if (loadJob != null && _uiState.value.listId == listId) return
         loadJob?.cancel()
-        lastItemQueryKey = Any()
         // Nothing of the previous list may survive: its undo payload would otherwise be restored
         // into this one, and its selection and reorder picks would point at rows that are not here.
         removedItems = emptyList()
@@ -108,21 +105,27 @@ class CustomListDetailViewModel @Inject constructor(
         lastLike = null
         _uiState.value = CustomListDetailUiState(listId = listId, loading = true)
         loadJob = viewModelScope.launch {
+            // One collector keeps the screen's header in step with *every* list-field write,
+            // including the view mode and the sort label. The row collector below is keyed only
+            // by fields that can change the rows, so a rename cannot cancel it mid-query.
             launch {
                 repository.observeLists()
                     .map { lists -> lists.firstOrNull { list -> list.id == listId } }
+                    .distinctUntilChanged()
                     .catch { fail(it) }
-                    .collectLatest { list ->
-                        // Every list-field write re-emits the summaries. The screen must see a new
-                        // view mode or sort label at once, but only a change that can affect the
-                        // rows re-runs their query — renaming a list must not restart it.
+                    .collect { list ->
                         _uiState.update { state -> state.copy(list = list, loading = false) }
-                        val queryKey = list?.let { Triple(it.rules, it.sortMode, it.typeFilter) }
-                        if (queryKey != lastItemQueryKey) {
-                            lastItemQueryKey = queryKey
-                            collectItems(list)
-                        }
                     }
+            }
+            launch {
+                repository.observeLists()
+                    .map { lists -> lists.firstOrNull { list -> list.id == listId } }
+                    .map { list ->
+                        list?.let { Triple(it.rules, it.sortMode, it.typeFilter) } to list
+                    }
+                    .distinctUntilChanged { old, new -> old.first == new.first }
+                    .catch { fail(it) }
+                    .collectLatest { (_, list) -> collectItems(list) }
             }
             launch {
                 repository.observeHiddenSmartItems(listId)
