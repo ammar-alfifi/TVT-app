@@ -75,7 +75,7 @@ private fun RatingsSheetHost(
 }
 
 /** Scrollable details body: Trakt-style hero, sections, and the M3 sheets those sections open. */
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 fun DetailsContent(
     state: DetailsUiState,

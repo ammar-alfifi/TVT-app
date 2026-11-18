@@ -47,10 +47,10 @@ import com.alfifi.tvtracker.core.ui.R
  *
  * [onSelect] receives the value on the app's 0.5 grid (or `null` when the active value is tapped
  * again). [contentDescription] and [clearContentDescription] come from the caller so each screen
- * keeps its own wording and scale label.
+ * keeps its own wording and scale label. The parameters are the one control's whole surface: the
+ * rating, its callback, its sizing and the caller's wording.
  */
 @Composable
-@Suppress("LongParameterList") // one control: rating, callback, sizing and the caller's wording.
 fun RatingStars(
     rating: Double?,
     onSelect: (Double?) -> Unit,

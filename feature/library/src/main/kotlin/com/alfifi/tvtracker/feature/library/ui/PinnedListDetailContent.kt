@@ -56,7 +56,7 @@ import com.alfifi.tvtracker.feature.library.toRow
  * row. Both shapes read [PinnedListDetailUiState.visible], so switching the shape never changes
  * which works the list holds.
  */
-@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun PinnedListDetailContent(
     state: PinnedListDetailUiState,

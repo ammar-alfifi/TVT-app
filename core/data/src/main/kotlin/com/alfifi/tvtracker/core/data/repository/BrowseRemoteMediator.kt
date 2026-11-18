@@ -156,7 +156,7 @@ internal class BrowseRemoteMediator(
         }
     }
 
-    @Suppress("TooGenericExceptionCaught") // retrofit + okio surface IOException/HttpException here
+    // Retrofit + okio surface IOException/HttpException here.
     private suspend fun loadPage(page: Int, loadType: LoadType): MediatorResult = try {
         // The two IMDb rows of the explore feed are the local ranking itself: they are served
         // from the bundled seed (and the refreshed `/top` answer), never from TMDB — so the

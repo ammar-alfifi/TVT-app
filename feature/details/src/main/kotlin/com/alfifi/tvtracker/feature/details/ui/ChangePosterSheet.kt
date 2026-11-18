@@ -44,11 +44,12 @@ import com.alfifi.tvtracker.feature.details.R
 /**
  * Replaces the title's artwork with a TMDB poster or a picture from the device. A picked file is
  * copied into app storage by the ViewModel, so the choice survives a restart and reaches every
- * poster surface.
+ * poster surface. The sheet owns the whole choice flow: the picker, the remote choices and their
+ * exits.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("LongParameterList", "LongMethod") // the sheet owns the picker, the remote choices and their exits.
+@Suppress("LongMethod")
 fun ChangePosterSheet(
     details: MediaDetails,
     customPosterUrl: String?,

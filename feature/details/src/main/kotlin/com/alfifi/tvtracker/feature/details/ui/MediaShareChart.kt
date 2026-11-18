@@ -50,7 +50,7 @@ import java.util.Locale
  * It is deliberately not a copy of another app's poster: no poster, no averages row, no marketing
  * footer — just the show, its IMDb headline and the grid, on a quiet dark surface.
  */
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 internal fun ShareChartCard(
     details: MediaDetails,
@@ -244,7 +244,7 @@ private fun ChartHeader(buckets: List<RatingBucket>, modifier: Modifier = Modifi
     }
 }
 
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 private fun ChartMatrix(
     columns: List<SeasonRatingPoint>,

@@ -57,7 +57,6 @@ import java.util.Locale
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("LongParameterList") // one sheet: the draft, its identity, the header copy and the exits.
 fun RatingFeedbackSheet(
     initialRating: Double?,
     initialLiked: Boolean,

@@ -84,9 +84,10 @@ import kotlinx.coroutines.launch
  *
  * Navigation is explicit — a breadcrumb trail plus a back button in the section header — because
  * folders nest arbitrarily deep. Creating a list or a folder never requires scrolling to the end
- * of a hundred-tile grid: both live in the section header's own add button.
+ * of a hundred-tile grid: both live in the section header's own add button. The parameters are
+ * one board's whole wiring: the state, the dialogs and the grid.
  */
-@Suppress("LongParameterList", "LongMethod") // one board's wiring: state, dialogs and the grid.
+@Suppress("LongMethod")
 @Composable
 internal fun LibraryBoard(
     hub: ListsHubNode,

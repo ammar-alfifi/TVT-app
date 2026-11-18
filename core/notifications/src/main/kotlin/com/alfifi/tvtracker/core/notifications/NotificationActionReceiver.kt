@@ -56,7 +56,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
     private suspend fun markWatched(id: Long) {
         val item = repository.get(id)
         // One pair narrows both nullable fields, so the guard stays one readable condition and the
-        // write below needs no `!!`.
+        // write below needs no not-null assertion.
         val target = item?.episode?.let { episode -> item.mediaId?.let { showId -> episode to showId } }
         if (item == null || !item.canMarkWatched || target == null) {
             // Nothing to write. The row used to be marked read anyway, so the notification

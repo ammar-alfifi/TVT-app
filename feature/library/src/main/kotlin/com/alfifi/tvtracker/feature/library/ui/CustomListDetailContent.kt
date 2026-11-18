@@ -90,7 +90,7 @@ import kotlinx.coroutines.delay
  * message. Adding items is the primary action of the screen, so it lives in a floating button
  * within thumb reach instead of one more glyph in the app bar.
  */
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CustomListDetailContent(

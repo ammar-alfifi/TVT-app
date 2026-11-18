@@ -80,7 +80,7 @@ import java.util.Locale
  * rating button that opens the shared feedback sheet.
  * Secondary actions live in [DetailsActionsSheet].
  */
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 fun DetailsHero(
     details: MediaDetails,

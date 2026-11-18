@@ -205,7 +205,7 @@ private fun AsyncImagePainter.settled(url: String?): Boolean =
         state is AsyncImagePainter.State.Success ||
         state is AsyncImagePainter.State.Error
 
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 private fun CardPreview(
     details: MediaDetails,
@@ -297,7 +297,7 @@ private fun CardPreview(
  * Poster fallback for movies and series without episode ratings. No season strip: the ratings
  * matrix lives in the chart image, and a half-baked mini-chart here would only duplicate it.
  */
-@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun ShareMediaCard(
     details: MediaDetails,
