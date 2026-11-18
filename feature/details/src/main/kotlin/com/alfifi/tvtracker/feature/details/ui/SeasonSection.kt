@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -687,7 +688,7 @@ private fun EpisodeRatingLine(
     }
     Row(
         modifier = modifier
-            .padding(vertical = -RATING_LINE_OPTICAL_INSET)
+            .offset(y = -RATING_LINE_OPTICAL_INSET)
             .heightIn(min = RATING_LINE_MIN_HEIGHT)
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClick = onEditRating),

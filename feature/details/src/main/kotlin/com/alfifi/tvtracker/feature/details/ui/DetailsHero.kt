@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -366,16 +367,21 @@ private fun MetadataLine(
             )
             AgeRatingText(rating = rating)
         }
-        IconButton(
-            onClick = onOpenInfo,
-            modifier = Modifier.padding(-INFO_BUTTON_OPTICAL_INSET),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.details_info),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(INFO_ICON_SIZE),
-            )
+        // The 48dp touch target is centred in the old 28dp slot: the glyph keeps its place and the
+        // metadata row keeps its width. Never express this as a negative padding — Compose rejects
+        // it and the whole details screen dies while being composed.
+        Box(modifier = Modifier.size(INFO_BUTTON_SLOT_SIZE), contentAlignment = Alignment.Center) {
+            IconButton(
+                onClick = onOpenInfo,
+                modifier = Modifier.requiredSize(INFO_TOUCH_TARGET_SIZE),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = stringResource(R.string.details_info),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(INFO_ICON_SIZE),
+                )
+            }
         }
     }
 }
@@ -666,7 +672,6 @@ private val LOGO_PLATE_COLOR = Color.Black.copy(alpha = 0.55f)
 private const val YEAR_LENGTH = 4
 private const val SEPARATOR = " • "
 private val INFO_ICON_SIZE = 18.dp
-
-/** Default 48dp icon button inset by 10dp so the glyph keeps its former 28dp slot. */
-private val INFO_BUTTON_OPTICAL_INSET = 10.dp
+private val INFO_BUTTON_SLOT_SIZE = 28.dp
+private val INFO_TOUCH_TARGET_SIZE = 48.dp
 private val ACTION_WIDTH = 56.dp
