@@ -45,6 +45,12 @@ sealed interface CustomListWriteEvent {
         val previousReview: String?,
         val previousWatchedDate: Long?,
     ) : CustomListWriteEvent
+
+    /** A row's like was flipped; the undo restores [previousLiked]. */
+    data class LikeSaved(val previousLiked: Boolean) : CustomListWriteEvent
+
+    /** An item's own rating was saved; it is a single column, so there is nothing to undo. */
+    data object RatingSaved : CustomListWriteEvent
 }
 
 /**
@@ -74,6 +80,9 @@ class CustomListDetailViewModel @Inject constructor(
     /** The sheet values a row had before the last save, kept for the snackbar's undo. */
     private var lastPersonal: PreviousPersonal? = null
 
+    /** The like a row had before the last flip, kept for the snackbar's undo. */
+    private var lastLike: PreviousLike? = null
+
     /** The rows a removal took out, kept until the user undoes it or the window closes. */
     private var removedItems: List<ListItem> = emptyList()
 
@@ -92,6 +101,7 @@ class CustomListDetailViewModel @Inject constructor(
         removedItems = emptyList()
         // A snackbar from the previous list must never undo a write on the new one.
         lastPersonal = null
+        lastLike = null
         _uiState.value = CustomListDetailUiState(listId = listId, loading = true)
         loadJob = viewModelScope.launch {
             launch {
@@ -359,23 +369,52 @@ class CustomListDetailViewModel @Inject constructor(
     }
 
     /**
-     * One-tap like from a card or row. Reuses the same personal-object write as the rating sheet so
-     * the rating, review and watched date survive untouched.
+     * One-tap like from a card or row, acknowledged with «تراجع» that puts the like it replaced
+     * back. Reuses the same personal-object write as the rating sheet so the rating, review and
+     * watched date survive untouched.
      */
     fun onToggleLike(item: ListItem) {
         if (isSmart) return
         viewModelScope.launch {
-            repository.setItemPersonal(
-                listId = _uiState.value.listId,
-                itemKey = item.itemKey,
-                rating = item.personalRating,
-                isLiked = !item.isLiked,
-                review = item.review,
-                watchedDate = item.watchedDate,
-                reviewed = item.reviewed,
-            )
+            if (!writeOrFail {
+                    repository.setItemPersonal(
+                        listId = _uiState.value.listId,
+                        itemKey = item.itemKey,
+                        rating = item.personalRating,
+                        isLiked = !item.isLiked,
+                        review = item.review,
+                        watchedDate = item.watchedDate,
+                        reviewed = item.reviewed,
+                    )
+                }
+            ) {
+                return@launch
+            }
+            lastLike = PreviousLike(item, item.isLiked)
+            _writeEvents.emit(CustomListWriteEvent.LikeSaved(previousLiked = item.isLiked))
         }
     }
+
+    /** Puts the like back — the snackbar's undo action. */
+    fun onUndoLike() {
+        val previous = lastLike ?: return
+        lastLike = null
+        viewModelScope.launch {
+            writeOrFail {
+                repository.setItemPersonal(
+                    listId = _uiState.value.listId,
+                    itemKey = previous.item.itemKey,
+                    rating = previous.item.personalRating,
+                    isLiked = previous.liked,
+                    review = previous.item.review,
+                    watchedDate = previous.item.watchedDate,
+                    reviewed = previous.item.reviewed,
+                )
+            }
+        }
+    }
+
+    private class PreviousLike(val item: ListItem, val liked: Boolean)
 
     /**
      * Removes one item — immediately, without a confirmation dialog — and offers the undo.
@@ -513,10 +552,16 @@ class CustomListDetailViewModel @Inject constructor(
         }
     }
 
-    /** Per-item personal rating (MODIFICATIONS §2.3). */
+    /** Per-item personal rating (MODIFICATIONS §2.3), acknowledged only after Room took it. */
     fun onSetItemRating(item: ListItem, rating: Double?) {
         viewModelScope.launch {
-            repository.setItemRating(_uiState.value.listId, item.itemKey, rating)
+            if (!writeOrFail {
+                    repository.setItemRating(_uiState.value.listId, item.itemKey, rating)
+                }
+            ) {
+                return@launch
+            }
+            _writeEvents.emit(CustomListWriteEvent.RatingSaved)
         }
     }
 

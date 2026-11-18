@@ -111,6 +111,72 @@ class CustomListDetailViewModelTest {
     }
 
     @Test
+    fun `a like flip is acknowledged and its undo writes the previous like back`() =
+        runTest(testDispatcher) {
+            repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+            val viewModel = viewModel()
+            val events = mutableListOf<CustomListWriteEvent>()
+            val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+            val item = viewModel.uiState.value.items.single()
+
+            viewModel.onToggleLike(item)
+            viewModel.onUndoLike()
+
+            assertThat(events).containsExactly(CustomListWriteEvent.LikeSaved(previousLiked = false))
+            val writes = repository.personalWrites
+            assertThat(writes).hasSize(2)
+            assertThat(writes.first().isLiked).isTrue()
+            assertThat(writes.last().isLiked).isFalse()
+            collector.cancel()
+        }
+
+    @Test
+    fun `a failed like flip never announces a saved like`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+        repository.failWrites = true
+        val viewModel = viewModel()
+        val events = mutableListOf<CustomListWriteEvent>()
+        val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+        viewModel.onToggleLike(viewModel.uiState.value.items.single())
+
+        assertThat(events).isEmpty()
+        assertThat(viewModel.uiState.value.feedback)
+            .isEqualTo(CustomListFeedback.WriteFailed)
+        collector.cancel()
+    }
+
+    @Test
+    fun `a failed item rating never announces a saved rating`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+        repository.failWrites = true
+        val viewModel = viewModel()
+        val events = mutableListOf<CustomListWriteEvent>()
+        val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+        viewModel.onSetItemRating(viewModel.uiState.value.items.single(), rating = 8.0)
+
+        assertThat(events).isEmpty()
+        assertThat(viewModel.uiState.value.feedback)
+            .isEqualTo(CustomListFeedback.WriteFailed)
+        collector.cancel()
+    }
+
+    @Test
+    fun `a saved item rating is acknowledged`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+        val viewModel = viewModel()
+        val events = mutableListOf<CustomListWriteEvent>()
+        val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+        viewModel.onSetItemRating(viewModel.uiState.value.items.single(), rating = 8.0)
+
+        assertThat(events).containsExactly(CustomListWriteEvent.RatingSaved)
+        assertThat(viewModel.uiState.value.feedback).isNull()
+        collector.cancel()
+    }
+
+    @Test
     fun `a failed sheet save keeps the sheet open and reports the failure`() =
         runTest(testDispatcher) {
             repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))

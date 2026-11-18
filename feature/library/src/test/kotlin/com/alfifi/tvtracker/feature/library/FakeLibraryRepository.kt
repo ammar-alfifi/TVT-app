@@ -217,6 +217,7 @@ internal class FakeLibraryRepository : LibraryRepository {
     }
 
     override suspend fun setItemRating(listId: Long, itemKey: String, rating: Double?) {
+        if (failWrites) error("wired write failure")
         itemRatings += Triple(listId, itemKey, rating)
     }
 

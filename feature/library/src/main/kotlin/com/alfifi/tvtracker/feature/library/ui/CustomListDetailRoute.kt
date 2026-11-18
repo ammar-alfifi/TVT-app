@@ -60,18 +60,14 @@ fun CustomListDetailRoute(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val resources = LocalResources.current
 
     // A failed write says so here; a successful one gets its own snackbar below, with «تراجع».
-    LaunchedEffect(state.feedback) {
-        val feedback = state.feedback ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(feedbackMessage(feedback, resources))
-        viewModel.onFeedbackShown()
-    }
+    WriteFailedFeedbackSnackbar(state.feedback, snackbarHostState, viewModel::onFeedbackShown)
 
     PersonalWriteSnackbar(
         viewModel.writeEvents,
         snackbarHostState,
+        viewModel::onUndoLike,
         viewModel::onUndoPersonal,
     )
 
@@ -257,6 +253,26 @@ private fun feedbackMessage(feedback: CustomListFeedback, resources: Resources):
     }
 
 /**
+ * A failed write's own snackbar, kept out of the route so the route body stays short and this
+ * effect is the one place that clears the feedback after showing it.
+ */
+@Composable
+private fun WriteFailedFeedbackSnackbar(
+    feedback: CustomListFeedback?,
+    snackbarHostState: SnackbarHostState,
+    onShow: () -> Unit,
+) {
+    val resources = LocalResources.current
+    // The callback is read inside a restarting effect, so it travels as a current value.
+    val show = rememberUpdatedState(onShow)
+    LaunchedEffect(feedback, snackbarHostState, resources) {
+        val current = feedback ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(feedbackMessage(current, resources))
+        show.value()
+    }
+}
+
+/**
  * The acknowledgment of a personal write, kept out of the route so every save gets its own effect.
  * A removal's snackbar and a save's snackbar must not replace each other.
  */
@@ -264,6 +280,7 @@ private fun feedbackMessage(feedback: CustomListFeedback, resources: Resources):
 private fun PersonalWriteSnackbar(
     events: SharedFlow<CustomListWriteEvent>,
     snackbarHostState: SnackbarHostState,
+    onUndoLike: () -> Unit,
     onUndoPersonal: () -> Unit,
 ) {
     val undoLabel = stringResource(R.string.library_undo)
@@ -271,14 +288,16 @@ private fun PersonalWriteSnackbar(
     LaunchedEffect(events, undoLabel, savedMessage, snackbarHostState) {
         events.collect { event ->
             val undo = when (event) {
+                is CustomListWriteEvent.LikeSaved -> onUndoLike
                 is CustomListWriteEvent.PersonalSaved -> onUndoPersonal
+                is CustomListWriteEvent.RatingSaved -> null
             }
             val result = snackbarHostState.showSnackbar(
                 message = savedMessage,
-                actionLabel = undoLabel,
+                actionLabel = undo?.let { undoLabel },
                 duration = SnackbarDuration.Short,
             )
-            if (result == SnackbarResult.ActionPerformed) undo()
+            if (result == SnackbarResult.ActionPerformed) undo?.invoke()
         }
     }
 }
