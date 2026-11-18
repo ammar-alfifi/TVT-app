@@ -49,6 +49,15 @@ import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.library.R
 
 /**
+ * Whether the resume point is a hole the user left under their latest viewing — the one case
+ * where «التالي» names an episode that certainly exists to watch. A sequential next (or the
+ * next season's premiere) may not have aired yet, so the badge states where the user stopped.
+ */
+internal fun nextIsConfirmedHole(show: ContinueWatchingShow): Boolean =
+    show.nextSeason < show.lastSeason ||
+        (show.nextSeason == show.lastSeason && show.nextEpisode < show.lastEpisode)
+
+/**
  * In-progress series as a rail of wide cards.
  *
  * The card follows the app's own media card (`ProfileMediaCard`): the work's 16:9 still with a
@@ -147,8 +156,8 @@ private fun ContinueWatchingHeader(
 }
 
 /**
- * One wide card: the episode still, then the show and the two facts the user needs to resume — the
- * next episode and how far they are.
+ * One wide card: the episode still, then the show and the two facts the user needs to resume —
+ * the resume badge and how far they are.
  */
 @Composable
 private fun ContinueCard(
@@ -189,7 +198,7 @@ private fun ContinueCard(
     }
 }
 
-/** The card's art with its two facts: the next episode and the dismiss control. */
+/** The card's art with its two facts: the resume badge and the dismiss control. */
 @Composable
 private fun ContinueArt(
     show: ContinueWatchingShow,
@@ -213,11 +222,12 @@ private fun ContinueArt(
                 .padding(LibrarySpacing.Item),
         ) {
             Text(
-                text = stringResource(
-                    R.string.library_continue_next,
-                    show.nextSeason,
-                    show.nextEpisode,
-                ),
+                text = if (nextIsConfirmedHole(show)) {
+                    stringResource(R.string.library_continue_next, show.nextSeason, show.nextEpisode)
+                } else {
+                    // A sequential next may not have aired yet: state the stop, promise nothing.
+                    stringResource(R.string.library_continue_last, show.lastSeason, show.lastEpisode)
+                },
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
             )

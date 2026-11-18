@@ -71,6 +71,53 @@ class DetailsInsightsTest {
     }
 
     @Test
+    fun `season progress ignores unaired episodes in the total`() {
+        val airedEpisodes = 10
+        val aired = "2001-01-01"
+        val future = "2999-01-01"
+        val episodes = (1..12).map { number ->
+            episode(number, runtime = 45).copy(
+                airDate = if (number <= airedEpisodes) aired else future,
+            )
+        }
+        val states = mapOf(1 to (1..12).associate { it to watched(it) })
+
+        val progress = DetailsInsights.seasonProgress(episodes, states, seasonNumber = 1)
+
+        // A season caught up with broadcast completes at its last aired episode: the two
+        // announced ones are neither viewings nor debt, exactly as the mark action treats them.
+        assertThat(progress.watched).isEqualTo(airedEpisodes)
+        assertThat(progress.total).isEqualTo(airedEpisodes)
+        assertThat(progress.minutesLeft).isEqualTo(0)
+        assertThat(progress.fraction).isEqualTo(1f)
+    }
+
+    @Test
+    fun `season progress leaves minutes only for the aired remainder`() {
+        val airedEpisodes = 10
+        val aired = "2001-01-01"
+        val future = "2999-01-01"
+        val episodes = (1..12).map { number ->
+            val runtime = if (number in 9..10) 40 else 999
+            episode(number, runtime = runtime).copy(
+                airDate = if (number <= airedEpisodes) aired else future,
+            )
+        }
+        val states = mapOf(1 to (1..8).associate { it to watched(it) })
+
+        val progress = DetailsInsights.seasonProgress(episodes, states, seasonNumber = 1)
+
+        // Episodes 9 and 10 are the only watchable unwatched ones; the future 11 and 12 owe
+        // nothing, even though every unaired row carries a heavy runtime.
+        assertThat(progress.watched).isEqualTo(8)
+        assertThat(progress.total).isEqualTo(airedEpisodes)
+        val expectedMinutes = episodes
+            .filter { it.episodeNumber in 9..10 }
+            .sumOf { it.runtime ?: 0 }
+        assertThat(progress.minutesLeft).isEqualTo(expectedMinutes)
+    }
+
+    @Test
     fun `main cast splits at the tenth billing position`() {
         val cast = (0..11).map { index ->
             CastMember(

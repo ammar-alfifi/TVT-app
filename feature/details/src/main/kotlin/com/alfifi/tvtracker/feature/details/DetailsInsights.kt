@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.details
 
+import com.alfifi.tvtracker.core.domain.format.AirTimeFormatter
 import com.alfifi.tvtracker.core.domain.model.CastMember
 import com.alfifi.tvtracker.core.domain.model.CrewMember
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
@@ -98,18 +99,24 @@ object DetailsInsights {
         )
     }
 
-    /** The watched count, episode count and remaining runtime of [seasonNumber]. */
+    /** The watched count, episode count and remaining runtime of [seasonNumber]'s aired episodes. */
     fun seasonProgress(
         episodes: List<EpisodeItem>,
         states: Map<Int, Map<Int, EpisodeWatchState>>,
         seasonNumber: Int,
     ): SeasonProgress {
         val seasonStates = states[seasonNumber].orEmpty()
-        val watched = episodes.count { seasonStates[it.episodeNumber]?.isWatched == true }
-        val remaining = episodes.filter { seasonStates[it.episodeNumber]?.isWatched != true }
+        // The card counts only what the user can watch: an announced episode with a future air
+        // date is neither progress nor debt — the same aired() rule the mark action applies, so
+        // a season caught up with broadcast can actually complete. Undated episodes stay in: a
+        // missing air date must not hide a real episode.
+        val now = System.currentTimeMillis()
+        val aired = episodes.filter { AirTimeFormatter.hasAired(it.airDate, now) }
+        val watched = aired.count { seasonStates[it.episodeNumber]?.isWatched == true }
+        val remaining = aired.filter { seasonStates[it.episodeNumber]?.isWatched != true }
         return SeasonProgress(
             watched = watched,
-            total = episodes.size,
+            total = aired.size,
             minutesLeft = remaining.sumOf { it.runtime ?: 0 },
             // A missing runtime is not zero minutes; say the number is approximate instead.
             partial = remaining.any { it.runtime == null },

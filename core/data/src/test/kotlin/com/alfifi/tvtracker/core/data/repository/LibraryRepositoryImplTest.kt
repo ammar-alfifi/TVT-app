@@ -733,7 +733,7 @@ private fun userRow(
     updatedAt = 1L,
 )
 
-private fun episodeRow(
+internal fun episodeRow(
     episodeId: Long,
     season: Int,
     episode: Int,
@@ -759,9 +759,9 @@ private fun episodeRow(
     stillPath = stillPath,
 )
 
-private const val SHOW_ID = 9L
+internal const val SHOW_ID = 9L
 
-private class StubUserMediaDao : UserMediaDao {
+internal class StubUserMediaDao : UserMediaDao {
 
     private val rows = MutableStateFlow<List<UserMediaEntity>>(emptyList())
 
@@ -873,7 +873,7 @@ private class StubUserMediaDao : UserMediaDao {
     }
 }
 
-private class StubEpisodeDao : EpisodeDao {
+internal class StubEpisodeDao : EpisodeDao {
     override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
 
     private val rows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
@@ -933,7 +933,7 @@ private class StubEpisodeDao : EpisodeDao {
     }
 }
 
-private class StubCustomListDao : CustomListDao {
+internal class StubCustomListDao : CustomListDao {
 
     private val listRows = MutableStateFlow<List<CustomListEntity>>(emptyList())
     private val itemRows = MutableStateFlow<List<CustomListItemEntity>>(emptyList())
@@ -1234,7 +1234,7 @@ private class StubCustomListDao : CustomListDao {
     private fun CustomListItemEntity.isUndrawn(): Boolean = title == itemKey || title.isBlank()
 }
 
-private class StubListFolderDao : ListFolderDao {
+internal class StubListFolderDao : ListFolderDao {
 
     private val rows = MutableStateFlow<List<ListFolderEntity>>(emptyList())
     private var nextId = 1L
@@ -1306,7 +1306,7 @@ private fun row(
  * The smart-list engine, doubled: it records the rule set the repository bound and returns the rows
  * the test queued, so the rules-to-query step is visible without a database.
  */
-private class StubSmartListDao : SmartListDao() {
+internal class StubSmartListDao : SmartListDao() {
 
     val rows = MutableStateFlow<List<SmartListItemRow>>(emptyList())
     val calls = mutableListOf<SmartListQueryParams>()
@@ -1334,7 +1334,7 @@ private class StubSmartListDao : SmartListDao() {
  * The exclusion rows a test writes: enough to assert that hiding reaches the DAO with the list it
  * belongs to, and that the count is read back from the same place.
  */
-private class StubCustomListExclusionDao : CustomListExclusionDao {
+internal class StubCustomListExclusionDao : CustomListExclusionDao {
 
     val rows = MutableStateFlow<Map<Pair<Long, String>, Set<Long>>>(emptyMap())
 
@@ -1360,7 +1360,7 @@ private class StubCustomListExclusionDao : CustomListExclusionDao {
         rows.map { current -> current.filterKeys { (owner, _) -> owner == listId }.values.sumOf { it.size } }
 }
 
-private class FakeContentFilterSettings : ContentFilterSettings {
+internal class FakeContentFilterSettings : ContentFilterSettings {
 
     override val hideAdult: StateFlow<Boolean> = MutableStateFlow(true)
 

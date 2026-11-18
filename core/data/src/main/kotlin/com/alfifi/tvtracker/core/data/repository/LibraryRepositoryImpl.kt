@@ -143,6 +143,7 @@ class LibraryRepositoryImpl @Inject constructor(
                         lastWatchedAt = last.watchedAt ?: 0L,
                     )
                 }
+                // The stored watch date orders the rail on purpose: an edited old date moves the log, never the rail.
                 .sortedByDescending { it.lastWatchedAt }
         }
 
@@ -193,7 +194,9 @@ class LibraryRepositoryImpl @Inject constructor(
                     )
                 }
             }.sortedWith(
-                compareByDescending<WatchLogEntry> { it.watchedAt }.thenByDescending { it.key },
+                compareByDescending<WatchLogEntry> { it.watchedAt }
+                    .thenByDescending { it.season ?: -1 }
+                    .thenByDescending { it.episode ?: -1 },
             )
         }
             // Collectors live in `viewModelScope` (Main): a history of a few thousand rows must not
