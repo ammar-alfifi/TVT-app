@@ -47,6 +47,16 @@ class SmartListRulesTest {
     }
 
     @Test
+    fun `an episode list is named with the episodes word`() {
+        assertThat(
+            SmartListRules(
+                mediaType = SmartListRules.MEDIA_TYPE_EPISODE,
+                status = SmartListStatus.UNWATCHED,
+            ).suggestedName(),
+        ).isEqualTo("لم أشاهدها · حلقات")
+    }
+
+    @Test
     fun `the liked state names the list with the glossary word for a heart`() {
         // «مفضّلة» is a banned synonym: the heart is «أعجبني» everywhere, including a saved name.
         assertThat(SmartListRules(status = SmartListStatus.LIKED).suggestedName())

@@ -62,8 +62,17 @@ data class CustomListDetailUiState(
     /** True when the list is not in the user's own order, so dragging would be meaningless. */
     val isManualOrder: Boolean get() = sortMode == ListSortMode.MANUAL
 
-    /** The items the screen shows: the list's own filter and order applied to its rows. */
-    val visibleItems: List<ListItem> get() = items.applyListView(sortMode, typeFilter)
+    /**
+     * The items the screen shows. A smart list's rows are already the answer to its rules: applying
+     * a saved type filter on top could paint «لا شيء يطابق الشروط» while the tile counts the works,
+     * so its query order and full result set are used as they arrived.
+     */
+    val visibleItems: List<ListItem>
+        get() = if (isSmart) {
+            items
+        } else {
+            items.applyListView(sortMode, typeFilter)
+        }
 }
 
 /**

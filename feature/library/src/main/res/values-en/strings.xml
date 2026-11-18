@@ -444,6 +444,7 @@
     <string name="library_smart_type_all">All</string>
     <string name="library_smart_type_movie">Movies</string>
     <string name="library_smart_type_tv">Series</string>
+    <string name="library_smart_type_episode">Episodes</string>
     <string name="library_smart_section_years">Release year</string>
     <string name="library_smart_year_from">From</string>
     <string name="library_smart_year_to">To</string>
@@ -463,6 +464,7 @@
     <string name="library_smart_empty_title">Nothing matches the rules</string>
     <string name="library_smart_empty_desc">Loosen the rules to bring something back.</string>
     <string name="library_smart_note">The list refreshes itself whenever your works or your rules change.</string>
+    <string name="library_smart_episode_note">Shows the episodes of the series you follow. There is no per-episode IMDb score in your data and no watchlist for episodes; the year is the series’ year.</string>
     <string name="library_smart_preview_count">Matches now: %1$s</string>
     <string name="library_smart_delete_text">The smart list “%1$s” will be removed. No works are deleted.</string>
     <string name="library_smart_tile_subtitle">Smart list · %1$s</string>

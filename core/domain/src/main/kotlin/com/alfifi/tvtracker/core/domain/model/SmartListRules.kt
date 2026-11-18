@@ -55,6 +55,7 @@ data class SmartListRules(
     private fun mediaTypeLabel(): String? = when (mediaType) {
         MEDIA_TYPE_MOVIE -> "أفلام"
         MEDIA_TYPE_TV -> "مسلسلات"
+        MEDIA_TYPE_EPISODE -> "حلقات"
         else -> null
     }
 
@@ -73,6 +74,9 @@ data class SmartListRules(
     companion object {
         const val MEDIA_TYPE_MOVIE = "movie"
         const val MEDIA_TYPE_TV = "tv"
+
+        /** A smart list of episodes, read from the tracked `episodes` instead of the catalog. */
+        const val MEDIA_TYPE_EPISODE = "episode"
 
         /** The separator of the generated name; also the one the list screens use. */
         const val NAME_SEPARATOR = " · "

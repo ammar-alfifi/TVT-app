@@ -658,14 +658,16 @@ private fun ListToolbar(
                 }
                 Spacer(modifier = Modifier.weight(1f))
             }
-            FilterMenuButton(
-                items = state.items,
-                typeFilter = state.typeFilter,
-                onTypeFilterChange = onTypeFilterChange,
-            )
-            // A smart list's order is the query's own: sorting would rewrite a view the rules
-            // already fix, and there is no row to select or drag.
+            // The rules already choose the kinds and the order; a second filter bar would only be
+            // able to contradict the count on the hub tile.
             if (!modes.readOnly) {
+                FilterMenuButton(
+                    items = state.items,
+                    typeFilter = state.typeFilter,
+                    onTypeFilterChange = onTypeFilterChange,
+                )
+                // A smart list's order is the query's own: sorting would rewrite a view the rules
+                // already fix, and there is no row to select or drag.
                 SortMenuButton(
                     sortMode = state.sortMode,
                     onSortModeChange = onSortModeChange,
@@ -958,6 +960,7 @@ private fun smartStatusLabel(status: SmartListStatus): String? = when (status) {
 private fun smartKindLabel(mediaType: String?): String? = when (mediaType) {
     SmartListRules.MEDIA_TYPE_MOVIE -> stringResource(R.string.library_smart_type_movie)
     SmartListRules.MEDIA_TYPE_TV -> stringResource(R.string.library_smart_type_tv)
+    SmartListRules.MEDIA_TYPE_EPISODE -> stringResource(R.string.library_smart_type_episode)
     else -> null
 }
 

@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
 import com.alfifi.tvtracker.core.ui.component.PosterPlaceholder
 import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
@@ -159,10 +160,14 @@ internal fun itemActions(
         onToggleSelection = { callbacks.onToggleSelection(item) },
         onToggleCover = if (modes.flagBacked) null else ({ callbacks.onToggleCover(item) }),
         isCover = modes.coverKey == item.key,
-        onHide = if (modes.readOnly) {
+        onHide = if (modes.readOnly &&
+            (item.itemType == ListItemType.MOVIE || item.itemType == ListItemType.TV)
+        ) {
             val hide: () -> Unit = { callbacks.onHide(item) }
             hide
         } else {
+            // An episode cannot be hidden from a smart list: exclusions key a work, so hiding one
+            // by its show id would push out the whole series. Offer no action that does nothing.
             null
         },
     )

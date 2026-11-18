@@ -98,8 +98,20 @@ class SmartListEditorViewModel @Inject constructor(
     fun onDescriptionChange(value: String) =
         _uiState.update { it.copy(description = value, dirty = true) }
 
-    fun onMediaTypeSelect(mediaType: String?) = _uiState.update {
-        it.copy(mediaType = mediaType, dirty = true).named()
+    fun onMediaTypeSelect(mediaType: String?) = _uiState.update { state ->
+        // Episodes have no per-episode IMDb score and no watchlist row in the local store. Clear
+        // those rules when the kind changes so the saved list never carries a rule it cannot honour.
+        val episodes = mediaType == SmartListRules.MEDIA_TYPE_EPISODE
+        state.copy(
+            mediaType = mediaType,
+            minImdb = if (episodes) "" else state.minImdb,
+            status = if (episodes && state.status == SmartListStatus.WATCHLIST) {
+                SmartListStatus.ANY
+            } else {
+                state.status
+            },
+            dirty = state.dirty || mediaType != state.mediaType,
+        ).named()
     }
 
     /** One entry point for the four number boxes; each one writes its own field. */

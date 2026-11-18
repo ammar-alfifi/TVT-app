@@ -4,6 +4,7 @@ import androidx.sqlite.db.SupportSQLiteProgram
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.alfifi.tvtracker.core.database.dao.SmartListQueryParams
 import com.alfifi.tvtracker.core.database.dao.SmartListSql
+import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -26,6 +27,40 @@ class SmartListSqlTest {
         assertThat(sql).contains("NOT EXISTS (SELECT 1 FROM episodes")
         assertThat(sql).contains("e.isWatched = 1")
         assertThat(sql).contains("COALESCE(um.isWatched, 0) = 0")
+    }
+
+    @Test
+    fun `an episode list reads the episodes table and keeps episode identity`() {
+        val sql = SmartListSql.matches(
+            SmartListQueryParams(mediaType = SmartListRules.MEDIA_TYPE_EPISODE),
+        ).sql
+
+        assertThat(sql).contains("FROM episodes AS e")
+        assertThat(sql).contains("e.season AS season")
+        assertThat(sql).contains("e.episode AS episode")
+        assertThat(sql).contains("s.title AS showTitle")
+        assertThat(sql).contains("c.season, c.episode")
+    }
+
+    @Test
+    fun `an episode's own flag decides watched and unwatched lists`() {
+        val episodes = SmartListQueryParams(mediaType = SmartListRules.MEDIA_TYPE_EPISODE)
+        assertThat(SmartListSql.matches(episodes.copy(status = 1)).sql).contains("c.isWatched = 0")
+        assertThat(SmartListSql.matches(episodes.copy(status = 2)).sql).contains("c.isWatched = 1")
+    }
+
+    @Test
+    fun `a work exclusion never drops an episode`() {
+        // Exclusions are keyed by (kind, work id); an episode has no such key. Applying one by the
+        // show's id would silently empty the list of every episode of that series.
+        val sql = SmartListSql.matches(
+            SmartListQueryParams(
+                mediaType = SmartListRules.MEDIA_TYPE_EPISODE,
+                excludedListId = LIST_ID,
+            ),
+        ).sql
+
+        assertThat(sql).doesNotContain("custom_list_exclusions")
     }
 
     @Test

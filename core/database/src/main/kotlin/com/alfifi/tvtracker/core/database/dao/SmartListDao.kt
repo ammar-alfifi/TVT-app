@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -29,6 +30,11 @@ data class SmartListItemRow(
     val isWatched: Boolean,
     val isInWatchlist: Boolean,
     val isLiked: Boolean,
+    /** Non-null only for an episode row; identity is the (show, season, episode) triple. */
+    val season: Int? = null,
+    val episode: Int? = null,
+    /** The series an episode belongs to, drawn as the row's work title. */
+    val showTitle: String? = null,
 )
 
 /** How many works a rule set matches, and the poster of its first one — the hub tile's facts. */
@@ -78,41 +84,82 @@ data class SmartListQueryParams(
  */
 object SmartListSql {
 
-    private const val COLUMNS = """
+    /** The freshest snapshot of every catalog work, de-duplicated by (kind, id). */
+    private const val CATALOG = """
+        SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
+               isAdult, MAX(stamp) AS stamp
+        FROM (
+            SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate,
+                   imdbRating, isAdult, fetchedAt AS stamp
+            FROM browse_items
+            WHERE mediaType IN ('movie', 'tv')
+            UNION ALL
+            SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate,
+                   imdbRating, isAdult, updatedAt AS stamp
+            FROM user_media
+        )
+        GROUP BY mediaType, mediaId
+    """
+
+    private const val WORK_COLUMNS = """
         c.mediaType AS mediaType, c.mediaId AS mediaId, c.title AS title,
         c.posterPath AS posterPath, c.backdropPath AS backdropPath,
         c.releaseDate AS releaseDate, c.imdbRating AS imdbRating,
         um.userRating AS userRating,
         COALESCE(um.isWatched, 0) AS isWatched,
         COALESCE(um.isInWatchlist, 0) AS isInWatchlist,
-        COALESCE(um.isLiked, 0) AS isLiked
+        COALESCE(um.isLiked, 0) AS isLiked,
+        NULL AS season, NULL AS episode, NULL AS showTitle
     """
 
-    private const val FROM = """
-        FROM (
-            SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
-                   isAdult, MAX(stamp) AS stamp
-            FROM (
-                SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate,
-                       imdbRating, isAdult, fetchedAt AS stamp
-                FROM browse_items
-                WHERE mediaType IN ('movie', 'tv')
-                UNION ALL
-                SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate,
-                       imdbRating, isAdult, updatedAt AS stamp
-                FROM user_media
-            )
-            GROUP BY mediaType, mediaId
-        ) AS c
+    private const val WORK_FROM = """
+        FROM ($CATALOG) AS c
         LEFT JOIN user_media AS um
                ON um.mediaType = c.mediaType AND um.mediaId = c.mediaId
     """
 
-    private const val ORDER = """
+    private const val WORK_ORDER = """
         ORDER BY (c.imdbRating IS NULL), c.imdbRating DESC,
                  (CASE WHEN length(c.releaseDate) >= 4
                        THEN CAST(substr(c.releaseDate, 1, 4) AS INTEGER) END) DESC,
                  c.mediaId ASC
+    """
+
+    /**
+     * Episodes are their own source: the `episodes` table is the only place that knows which ones
+     * the user tracks, and its identity is (show, season, number), never TMDB's re-numberable id.
+     * Show metadata is joined in for the year, the adult filter and the work title; an episode has
+     * no watchlist row and no per-episode IMDb score in the local store.
+     */
+    private const val EPISODE_FROM = """
+        FROM (
+            SELECT 'episode' AS mediaType, e.showId AS mediaId,
+                   COALESCE(NULLIF(e.title, ''), 'الحلقة ' || e.episode) AS title,
+                   e.stillPath AS posterPath, e.stillPath AS backdropPath,
+                   s.releaseDate AS releaseDate, NULL AS imdbRating,
+                   e.userRating AS userRating, e.isWatched AS isWatched,
+                   0 AS isInWatchlist, e.isLiked AS isLiked,
+                   COALESCE(s.isAdult, 0) AS isAdult,
+                   e.season AS season, e.episode AS episode, s.title AS showTitle
+            FROM episodes AS e
+            LEFT JOIN ($CATALOG) AS s
+                   ON s.mediaType = 'tv' AND s.mediaId = e.showId
+        ) AS c
+    """
+
+    private const val EPISODE_COLUMNS = """
+        c.mediaType AS mediaType, c.mediaId AS mediaId, c.title AS title,
+        c.posterPath AS posterPath, c.backdropPath AS backdropPath,
+        c.releaseDate AS releaseDate, c.imdbRating AS imdbRating,
+        c.userRating AS userRating, c.isWatched AS isWatched,
+        c.isInWatchlist AS isInWatchlist, c.isLiked AS isLiked,
+        c.season AS season, c.episode AS episode, c.showTitle AS showTitle
+    """
+
+    /** Episodes read as a watch log: grouped by series, then in broadcast order. */
+    private const val EPISODE_ORDER = """
+        ORDER BY (c.showTitle IS NULL), c.showTitle COLLATE NOCASE,
+                 c.season, c.episode, c.mediaId
     """
 
     /**
@@ -127,8 +174,11 @@ object SmartListSql {
 
     /** The rule set of a smart list, bound and ready to run. */
     fun matches(params: SmartListQueryParams): SupportSQLiteQuery {
-        val (where, args) = filter(params)
-        return SimpleSQLiteQuery("SELECT $COLUMNS $FROM WHERE $where $ORDER", args.toTypedArray())
+        val piece = pieceFor(params)
+        return SimpleSQLiteQuery(
+            "SELECT ${piece.columns} ${piece.source} WHERE ${piece.where} ${piece.order}",
+            piece.args.toTypedArray(),
+        )
     }
 
     /**
@@ -138,14 +188,35 @@ object SmartListSql {
      * the artwork of the best work it holds instead of a placeholder.
      */
     fun preview(params: SmartListQueryParams): SupportSQLiteQuery {
-        val (where, args) = filter(params)
-        val matched = "SELECT $COLUMNS $FROM WHERE $where"
+        val piece = pieceFor(params)
+        val matched = "SELECT ${piece.columns} ${piece.source} WHERE ${piece.where}"
         val sql = """
             SELECT (SELECT COUNT(*) FROM ($matched)) AS itemCount,
-                   (SELECT posterPath FROM ($matched $ORDER) LIMIT 1) AS coverPath
+                   (SELECT posterPath FROM ($matched ${piece.order}) LIMIT 1) AS coverPath
         """
         // The rule values appear once per copy of the match query above.
-        return SimpleSQLiteQuery(sql, (args + args).toTypedArray())
+        return SimpleSQLiteQuery(sql, (piece.args + piece.args).toTypedArray())
+    }
+
+    /** One compiled shape: the works query and the episodes query share only the rule binder. */
+    private data class QueryPiece(
+        val columns: String,
+        val source: String,
+        val where: String,
+        val order: String,
+        val args: List<Any>,
+    )
+
+    private fun pieceFor(params: SmartListQueryParams): QueryPiece {
+        val episodes = params.mediaType == SmartListRules.MEDIA_TYPE_EPISODE
+        val (where, args) = filter(params, episodes)
+        return QueryPiece(
+            columns = if (episodes) EPISODE_COLUMNS else WORK_COLUMNS,
+            source = if (episodes) EPISODE_FROM else WORK_FROM,
+            where = where,
+            order = if (episodes) EPISODE_ORDER else WORK_ORDER,
+            args = args,
+        )
     }
 
     /**
@@ -154,7 +225,7 @@ object SmartListSql {
      * Values are bound as `Long`/`Double`/`String` on purpose: `SimpleSQLiteQuery` hands them to
      * `SQLiteProgram`, whose boxing of `Int`/`Boolean` is not uniform across Android releases.
      */
-    private fun filter(params: SmartListQueryParams): Pair<String, List<Any>> {
+    private fun filter(params: SmartListQueryParams, episodes: Boolean): Pair<String, List<Any>> {
         val conditions = mutableListOf<String>()
         val args = mutableListOf<Any>()
 
@@ -178,14 +249,25 @@ object SmartListSql {
             args += it
         }
         params.minUserRating?.let {
-            conditions += "um.userRating IS NOT NULL AND um.userRating >= ?"
+            conditions += if (episodes) {
+                "c.userRating IS NOT NULL AND c.userRating >= ?"
+            } else {
+                "um.userRating IS NOT NULL AND um.userRating >= ?"
+            }
             args += it
         }
-        statusCondition(params.status)?.let(conditions::add)
-        params.excludedListId?.let { listId ->
-            conditions += "NOT EXISTS (SELECT 1 FROM custom_list_exclusions AS x " +
-                "WHERE x.listId = ? AND x.mediaType = c.mediaType AND x.mediaId = c.mediaId)"
-            args += listId
+        if (episodes) {
+            episodeStatusCondition(params.status)?.let(conditions::add)
+        } else {
+            statusCondition(params.status)?.let(conditions::add)
+            // An exclusion is keyed by (work kind, work id). An episode has no such key: hiding one
+            // by its show's id would push out every episode of the series, so episode lists have no
+            // hide action and no exclusion clause.
+            params.excludedListId?.let { listId ->
+                conditions += "NOT EXISTS (SELECT 1 FROM custom_list_exclusions AS x " +
+                    "WHERE x.listId = ? AND x.mediaType = c.mediaType AND x.mediaId = c.mediaId)"
+                args += listId
+            }
         }
 
         // A rule set with everything off still needs a clause: `WHERE 1 = 1` keeps the SQL valid.
@@ -210,6 +292,15 @@ object SmartListSql {
         2 -> "(um.isWatched = 1 OR $WATCHED_EPISODE_SQL)"
         3 -> "um.isInWatchlist = 1"
         4 -> "um.isLiked = 1"
+        else -> null
+    }
+
+    /** An episode's own state is already a column of the source; there is no show-level flag. */
+    private fun episodeStatusCondition(status: Int): String? = when (status) {
+        1 -> "c.isWatched = 0"
+        2 -> "c.isWatched = 1"
+        3 -> "1 = 0" // an episode can never be on the works watchlist
+        4 -> "c.isLiked = 1"
         else -> null
     }
 }

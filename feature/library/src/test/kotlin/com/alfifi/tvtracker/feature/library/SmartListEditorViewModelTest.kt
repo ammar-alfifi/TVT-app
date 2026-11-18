@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
+import com.alfifi.tvtracker.core.domain.model.SmartListStatus
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,6 +39,26 @@ class SmartListEditorViewModelTest {
         assertThat(viewModel.uiState.value.matchCount).isEqualTo(2)
         assertThat(repository.previewRequests.last().mediaType)
             .isEqualTo(SmartListRules.MEDIA_TYPE_TV)
+    }
+
+    @Test
+    fun `an episode list drops the rules it cannot honour`() = runTest(testDispatcher) {
+        val viewModel = SmartListEditorViewModel(repository)
+        viewModel.load(null)
+        viewModel.onNumberChange(SmartRuleField.MIN_IMDB, "8")
+        viewModel.onStatusSelect(SmartListStatus.WATCHLIST)
+        advanceUntilIdle()
+
+        viewModel.onMediaTypeSelect(SmartListRules.MEDIA_TYPE_EPISODE)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.minImdb).isEmpty()
+        assertThat(state.status).isEqualTo(SmartListStatus.ANY)
+        assertThat(state.rules.minImdbRating).isNull()
+        assertThat(state.rules.mediaType).isEqualTo(SmartListRules.MEDIA_TYPE_EPISODE)
+        assertThat(repository.previewRequests.last().mediaType)
+            .isEqualTo(SmartListRules.MEDIA_TYPE_EPISODE)
     }
 
     @Test

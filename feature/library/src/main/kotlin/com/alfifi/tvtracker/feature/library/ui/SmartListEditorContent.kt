@@ -281,6 +281,11 @@ private fun SmartKindAndYears(
         selected = state.mediaType == SmartListRules.MEDIA_TYPE_TV,
         onSelect = { onMediaTypeSelect(SmartListRules.MEDIA_TYPE_TV) },
     )
+    SmartOption(
+        label = stringResource(R.string.library_smart_type_episode),
+        selected = state.mediaType == SmartListRules.MEDIA_TYPE_EPISODE,
+        onSelect = { onMediaTypeSelect(SmartListRules.MEDIA_TYPE_EPISODE) },
+    )
 
     SmartSection(title = stringResource(R.string.library_smart_section_years))
     Row(
@@ -316,17 +321,20 @@ private fun SmartScoresAndStatus(
     onStatusSelect: (SmartListStatus) -> Unit,
 ) {
     SmartSection(title = stringResource(R.string.library_smart_section_ratings))
+    val episodes = state.mediaType == SmartListRules.MEDIA_TYPE_EPISODE
     Row(
         horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        SmartNumberField(
-            value = state.minImdb,
-            onValueChange = { onNumberChange(SmartRuleField.MIN_IMDB, it) },
-            label = R.string.library_smart_min_imdb,
-            isError = state.ratingError,
-            modifier = Modifier.weight(1f),
-        )
+        if (!episodes) {
+            SmartNumberField(
+                value = state.minImdb,
+                onValueChange = { onNumberChange(SmartRuleField.MIN_IMDB, it) },
+                label = R.string.library_smart_min_imdb,
+                isError = state.ratingError,
+                modifier = Modifier.weight(1f),
+            )
+        }
         SmartNumberField(
             value = state.minUserRating,
             onValueChange = { onNumberChange(SmartRuleField.MIN_USER_RATING, it) },
@@ -340,16 +348,25 @@ private fun SmartScoresAndStatus(
     }
 
     SmartSection(title = stringResource(R.string.library_smart_section_status))
-    SmartListStatus.entries.forEach { status ->
-        SmartOption(
-            label = stringResource(status.labelRes()),
-            selected = state.status == status,
-            onSelect = { onStatusSelect(status) },
-        )
-    }
+    SmartListStatus.entries
+        // An episode has no watchlist row; offering it would promise a list that stays empty.
+        .filterNot { episodes && it == SmartListStatus.WATCHLIST }
+        .forEach { status ->
+            SmartOption(
+                label = stringResource(status.labelRes()),
+                selected = state.status == status,
+                onSelect = { onStatusSelect(status) },
+            )
+        }
 
     Text(
-        text = stringResource(R.string.library_smart_note),
+        text = stringResource(
+            if (episodes) {
+                R.string.library_smart_episode_note
+            } else {
+                R.string.library_smart_note
+            },
+        ),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(bottom = LibrarySpacing.FabInset),

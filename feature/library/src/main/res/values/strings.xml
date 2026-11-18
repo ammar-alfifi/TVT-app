@@ -506,6 +506,7 @@
     <string name="library_smart_type_all">الكل</string>
     <string name="library_smart_type_movie">أفلام</string>
     <string name="library_smart_type_tv">مسلسلات</string>
+    <string name="library_smart_type_episode">حلقات</string>
     <string name="library_smart_section_years">سنة الإصدار</string>
     <string name="library_smart_year_from">من</string>
     <string name="library_smart_year_to">إلى</string>
@@ -525,6 +526,7 @@
     <string name="library_smart_empty_title">لا شيء يطابق الشروط</string>
     <string name="library_smart_empty_desc">خفّف الشروط ليعود شيء إلى القائمة.</string>
     <string name="library_smart_note">تتحدّث القائمة تلقائياً كلما تغيّرت أعمالك أو شروطك.</string>
+    <string name="library_smart_episode_note">تُعرض حلقات المسلسلات التي تتابعها. لا تقييم IMDb لكل حلقة في بياناتك، ولا قائمة انتظار للحلقات؛ والسنة هي سنة المسلسل.</string>
     <string name="library_smart_preview_count">يُطابق الآن %1$s</string>
     <string name="library_smart_delete_text">ستُحذف القائمة الذكية «%1$s» نهائياً. لا تُحذف أي أعمال.</string>
     <string name="library_smart_tile_subtitle">قائمة ذكية · %1$s</string>

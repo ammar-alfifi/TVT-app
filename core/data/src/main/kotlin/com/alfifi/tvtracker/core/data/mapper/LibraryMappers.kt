@@ -12,6 +12,7 @@ import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListFolder
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
@@ -129,26 +130,32 @@ internal fun CustomListSummary.toCustomList(): CustomList = CustomList(
  * from the `user_media` side of the join, and the public score/year go into the row's chips
  * exactly as an enriched item would carry them.
  */
-internal fun SmartListItemRow.toListItem(position: Int): ListItem = ListItem(
-    itemKey = libraryKey(mediaType, mediaId),
-    itemType = ListItemType.fromRaw(mediaType) ?: ListItemType.MOVIE,
-    title = title,
-    subtitle = null,
-    workTitle = null,
-    imagePath = posterPath,
-    imageKind = ListImageKind.POSTER,
-    personalRating = userRating,
-    customImagePath = null,
-    position = position,
-    isLiked = isLiked,
-    meta = ListMeta(
-        rating = imdbRating,
-        year = releaseDate?.take(4)?.toIntOrNull(),
-        overview = null,
-        isAdult = false,
-        stillPath = backdropPath,
-    ),
-)
+internal fun SmartListItemRow.toListItem(position: Int): ListItem {
+    // An episode's identity is (show, season, number); a `tv:showId` key would open the series and
+    // silently lose which episode the row meant. Works keep their ordinary library key.
+    val episodeRef = season?.let { s -> episode?.let { e -> ListItemRef.Episode(mediaId, s, e) } }
+    return ListItem(
+        itemKey = episodeRef?.itemKey ?: libraryKey(mediaType, mediaId),
+        itemType = episodeRef?.itemType ?: (ListItemType.fromRaw(mediaType) ?: ListItemType.MOVIE),
+        title = title,
+        subtitle = null,
+        workTitle = episodeRef?.let { showTitle },
+        imagePath = posterPath,
+        imageKind = if (episodeRef != null) ListImageKind.STILL else ListImageKind.POSTER,
+        personalRating = userRating,
+        customImagePath = null,
+        position = position,
+        isLiked = isLiked,
+        meta = ListMeta(
+            // The local store has no per-episode IMDb score; the show's score would be a lie here.
+            rating = if (episodeRef != null) null else imdbRating,
+            year = releaseDate?.take(4)?.toIntOrNull(),
+            overview = null,
+            isAdult = false,
+            stillPath = if (episodeRef != null) null else backdropPath,
+        ),
+    )
+}
 
 /** `list_folders` → hub node data. */
 internal fun ListFolderEntity.toListFolder(): ListFolder = ListFolder(
