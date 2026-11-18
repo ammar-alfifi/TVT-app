@@ -64,6 +64,19 @@ class CustomListDetailViewModelTest {
     }
 
     @Test
+    fun `a view mode write reaches the screen without a rules change`() = runTest(testDispatcher) {
+        val list = customList(id = LIST_ID, name = "A", itemCount = 1)
+        repository.lists.value = listOf(list)
+        val model = viewModel()
+        assertThat(model.uiState.value.list?.viewMode).isEqualTo(ListViewMode.CARDS)
+
+        repository.lists.value = listOf(list.copy(viewMode = ListViewMode.LIST))
+        advanceUntilIdle()
+
+        assertThat(model.uiState.value.list?.viewMode).isEqualTo(ListViewMode.LIST)
+    }
+
+    @Test
     fun `load observes the list and its items`() = runTest(testDispatcher) {
         repository.lists.value = listOf(customList(id = LIST_ID, name = "A", itemCount = 2))
         repository.listItems.value = mapOf(
