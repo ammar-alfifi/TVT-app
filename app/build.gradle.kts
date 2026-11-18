@@ -13,10 +13,10 @@ plugins {
  * Versioning policy: `MAJOR.MINOR.PATCH` → `MAJOR * 10_000 + MINOR * 100 + PATCH`, so a Play
  * upload only needs the name bumped and the code always moves forward. 1.0.0 → 10000.
  */
-val appVersionName = "1.0.5"
+val appVersionName = "1.0.6"
 // The version *code* must keep rising or Android refuses the update; the published *name* is
 // what the user asked for, so it moves with the name and always past builds already out.
-val appVersionCode = 10010
+val appVersionCode = 10011
 
 /**
  * Release signing never lives in the repository: the keystore sits outside it and is referenced
