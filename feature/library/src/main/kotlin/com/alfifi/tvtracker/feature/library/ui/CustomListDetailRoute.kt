@@ -195,7 +195,6 @@ private fun ListDetailScreen(
         onAddItems = onAddItems,
         onExport = viewModel::onExport,
         onEdit = onEdit,
-        onViewModeToggle = viewModel::onViewModeToggle,
         onSortModeChange = viewModel::onSortModeChange,
         onTypeFilterChange = viewModel::onTypeFilterChange,
         onStartSelection = viewModel::onStartSelection,

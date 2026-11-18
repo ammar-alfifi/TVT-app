@@ -10,7 +10,6 @@ import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
-import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
@@ -28,7 +27,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -50,35 +48,6 @@ class CustomListDetailViewModelTest {
         val viewModel = CustomListDetailViewModel(repository, enrichment, FakeWebExportRepository(), details)
         viewModel.load(LIST_ID)
         return viewModel
-    }
-
-    @Test
-    fun `view toggle saves the web view type on the list`() = runTest(testDispatcher) {
-        repository.lists.value = listOf(customList(id = LIST_ID, name = "A", itemCount = 2))
-        val model = viewModel()
-
-        model.onViewModeToggle()
-        advanceUntilIdle()
-
-        assertThat(repository.presentationModes).containsExactly(ListViewMode.LIST)
-    }
-
-    @Test
-    fun `a view mode write reaches the screen without a rules change`() = runTest(testDispatcher) {
-        val list = customList(id = LIST_ID, name = "A", itemCount = 1)
-        repository.lists.value = listOf(list)
-        repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
-        val model = viewModel()
-        assertThat(model.uiState.value.list?.viewMode).isEqualTo(ListViewMode.CARDS)
-        assertThat(model.uiState.value.itemsLoaded).isTrue()
-
-        repository.lists.value = listOf(list.copy(viewMode = ListViewMode.LIST))
-        advanceUntilIdle()
-
-        assertThat(model.uiState.value.list?.viewMode).isEqualTo(ListViewMode.LIST)
-        // A view-only write must not cancel or restart the row collector.
-        assertThat(model.uiState.value.itemsLoaded).isTrue()
-        assertThat(model.uiState.value.items.map { it.itemKey }).containsExactly("movie:1")
     }
 
     @Test

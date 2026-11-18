@@ -11,7 +11,6 @@ import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
-import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
@@ -105,27 +104,17 @@ class CustomListDetailViewModel @Inject constructor(
         lastLike = null
         _uiState.value = CustomListDetailUiState(listId = listId, loading = true)
         loadJob = viewModelScope.launch {
-            // One collector keeps the screen's header in step with *every* list-field write,
-            // including the view mode and the sort label. The row collector below is keyed only
-            // by fields that can change the rows, so a rename cannot cancel it mid-query.
             launch {
                 repository.observeLists()
                     .map { lists -> lists.firstOrNull { list -> list.id == listId } }
-                    .distinctUntilChanged()
+                    // Only a change of the rule set re-reads the items: renaming a smart list must
+                    // not restart its query.
+                    .distinctUntilChanged { old, new -> old?.rules == new?.rules }
                     .catch { fail(it) }
-                    .collect { list ->
+                    .collectLatest { list ->
                         _uiState.update { state -> state.copy(list = list, loading = false) }
+                        collectItems(list)
                     }
-            }
-            launch {
-                repository.observeLists()
-                    .map { lists -> lists.firstOrNull { list -> list.id == listId } }
-                    .map { list ->
-                        list?.let { Triple(it.rules, it.sortMode, it.typeFilter) } to list
-                    }
-                    .distinctUntilChanged { old, new -> old.first == new.first }
-                    .catch { fail(it) }
-                    .collectLatest { (_, list) -> collectItems(list) }
             }
             launch {
                 repository.observeHiddenSmartItems(listId)
@@ -643,27 +632,6 @@ class CustomListDetailViewModel @Inject constructor(
                 contentType = list.contentType,
                 coverMode = if (isCover) ListCoverMode.AUTO else ListCoverMode.ITEM,
                 coverItemKey = if (isCover) null else item.itemKey,
-            )
-        }
-    }
-
-    /**
-     * The cards/rows choice is the web's `viewType`, so it is saved on the list itself — the same
-     * field a restored backup carries — instead of living only in this screen's memory.
-     */
-    fun onViewModeToggle() {
-        val list = _uiState.value.list ?: return
-        val next = when (list.viewMode) {
-            ListViewMode.LIST -> ListViewMode.CARDS
-            ListViewMode.CARDS -> ListViewMode.LIST
-        }
-        viewModelScope.launch {
-            repository.updatePresentation(
-                id = list.id,
-                viewMode = next,
-                contentType = list.contentType,
-                coverMode = list.coverMode,
-                coverItemKey = list.coverItemKey,
             )
         }
     }
