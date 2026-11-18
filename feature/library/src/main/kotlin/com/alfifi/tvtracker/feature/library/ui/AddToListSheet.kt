@@ -155,7 +155,13 @@ fun AddToListSheet(
                             stringResource(R.string.library_pinned_write_failed)
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    // A failure is not a confirmation: the module tints its error rows with the
+                    // theme's error role already (ListItems, RatedEpisodes), so this one matches.
+                    color = if (message is AddToListFeedback.WriteFailed) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
