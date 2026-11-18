@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,11 +59,15 @@ class AddToListViewModel @Inject constructor(
         val isMember = listId in state.memberListIds
         val listName = state.lists.firstOrNull { it.id == listId }?.name.orEmpty()
         viewModelScope.launch {
-            if (isMember) {
-                repository.removeFromList(listId, media.toListItemRef().itemKey)
-            } else {
-                repository.addToList(listId, media.toListItemRef(), media.toListItemSnapshot())
+            // «أُضيف»/«أُزيل» only follow a write Room accepted; a failure says so instead.
+            val written = writeOrFail {
+                if (isMember) {
+                    repository.removeFromList(listId, media.toListItemRef().itemKey)
+                } else {
+                    repository.addToList(listId, media.toListItemRef(), media.toListItemSnapshot())
+                }
             }
+            if (!written) return@launch
             _uiState.update {
                 it.copy(
                     feedback = if (isMember) {
@@ -85,12 +90,36 @@ class AddToListViewModel @Inject constructor(
         val name = _uiState.value.newListName.trim()
         if (name.isEmpty()) return
         viewModelScope.launch {
-            val listId = repository.createList(name, null, null)
-            repository.addToList(listId, media.toListItemRef(), media.toListItemSnapshot())
+            // One transaction: a failed add rolls the fresh list back instead of leaving an
+            // empty list behind while the user reads «أُضيفت».
+            val written = writeOrFail {
+                repository.createListWithItem(
+                    name,
+                    null,
+                    null,
+                    media.toListItemRef(),
+                    media.toListItemSnapshot(),
+                )
+            }
+            if (!written) return@launch
             _uiState.update {
                 it.copy(newListName = "", feedback = AddToListFeedback.Added(name))
             }
         }
+    }
+
+    /**
+     * Runs one membership write, reporting [AddToListFeedback.WriteFailed] instead of killing the
+     * coroutine silently. A success confirmation only ever follows a write Room accepted.
+     */
+    private suspend fun writeOrFail(write: suspend () -> Unit): Boolean = try {
+        write()
+        true
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        _uiState.update { it.copy(feedback = AddToListFeedback.WriteFailed) }
+        false
     }
 }
 

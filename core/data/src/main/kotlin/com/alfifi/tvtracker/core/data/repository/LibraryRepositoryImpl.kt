@@ -385,6 +385,21 @@ class LibraryRepositoryImpl @Inject constructor(
         return created
     }
 
+    override suspend fun createListWithItem(
+        name: String,
+        description: String?,
+        coverUrl: String?,
+        ref: ListItemRef,
+        snapshot: ListItemSnapshot,
+    ): Long {
+        var id = 0L
+        transactionRunner.run {
+            id = createList(name, description, coverUrl)
+            addToList(id, ref, snapshot)
+        }
+        return id
+    }
+
     override suspend fun updateSmartRules(id: Long, rules: SmartListRules?) =
         customListDao.updateRules(id, SmartListRulesCodec.encode(rules), now())
 

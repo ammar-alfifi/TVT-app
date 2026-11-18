@@ -151,6 +151,20 @@ internal class FakeLibraryRepository : LibraryRepository {
         return nextListId++
     }
 
+    override suspend fun createListWithItem(
+        name: String,
+        description: String?,
+        coverUrl: String?,
+        ref: ListItemRef,
+        snapshot: ListItemSnapshot,
+    ): Long {
+        // Atomic like the Room transaction: a failing write rolls the fresh list back with it.
+        if (failWrites) error("wired write failure")
+        val id = createList(name, description, coverUrl)
+        addToList(id, ref, snapshot)
+        return id
+    }
+
     override suspend fun updateList(id: Long, name: String, description: String?, coverUrl: String?) {
         updated += id
     }
@@ -173,6 +187,7 @@ internal class FakeLibraryRepository : LibraryRepository {
     }
 
     override suspend fun addToList(listId: Long, ref: ListItemRef, snapshot: ListItemSnapshot) {
+        if (failWrites) error("wired write failure")
         added += listId to ref.itemKey
     }
 
@@ -192,6 +207,7 @@ internal class FakeLibraryRepository : LibraryRepository {
     }
 
     override suspend fun removeFromList(listId: Long, itemKey: String) {
+        if (failWrites) error("wired write failure")
         removed += listId to itemKey
     }
 

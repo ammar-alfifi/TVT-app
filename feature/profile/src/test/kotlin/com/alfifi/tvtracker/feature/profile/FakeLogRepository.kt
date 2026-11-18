@@ -133,6 +133,14 @@ internal class FakeLogRepository : LibraryRepository {
         snapshot: ListItemSnapshot,
     ) = unused()
 
+    override suspend fun createListWithItem(
+        name: String,
+        description: String?,
+        coverUrl: String?,
+        ref: ListItemRef,
+        snapshot: ListItemSnapshot,
+    ): Long = unused()
+
     override suspend fun addItems(
         listId: Long,
         items: List<Pair<ListItemRef, ListItemSnapshot>>,

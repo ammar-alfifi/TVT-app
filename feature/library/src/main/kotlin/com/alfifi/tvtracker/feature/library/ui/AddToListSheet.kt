@@ -151,6 +151,8 @@ fun AddToListSheet(
                             stringResource(R.string.library_add_to_list_added_named, message.listName)
                         is AddToListFeedback.Removed ->
                             stringResource(R.string.library_add_to_list_removed_named, message.listName)
+                        is AddToListFeedback.WriteFailed ->
+                            stringResource(R.string.library_pinned_write_failed)
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,

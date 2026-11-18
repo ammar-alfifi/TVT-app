@@ -119,6 +119,18 @@ interface LibraryRepository {
 
     suspend fun createList(name: String, description: String?, coverUrl: String?): Long
 
+    /**
+     * Creates a list and adds one item to it in a single transaction: a failure in either write
+     * rolls both back, so a failed add can never leave behind an empty list nobody asked for.
+     */
+    suspend fun createListWithItem(
+        name: String,
+        description: String?,
+        coverUrl: String?,
+        ref: ListItemRef,
+        snapshot: ListItemSnapshot,
+    ): Long
+
     /** Creates a list backed by [rules]; its items are computed, never stored. */
     suspend fun createSmartList(name: String, description: String?, rules: SmartListRules): Long
 
