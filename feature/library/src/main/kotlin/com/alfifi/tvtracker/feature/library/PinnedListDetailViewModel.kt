@@ -37,6 +37,13 @@ sealed interface PinnedListWriteEvent {
         val previousLiked: Boolean,
         val previousReview: String?,
     ) : PinnedListWriteEvent
+
+    /** An episode's sheet was saved; the undo restores the three values it replaced. */
+    data class EpisodePersonalSaved(
+        val previousRating: Double?,
+        val previousLiked: Boolean,
+        val previousReview: String?,
+    ) : PinnedListWriteEvent
 }
 
 /**
@@ -67,10 +74,20 @@ class PinnedListDetailViewModel @Inject constructor(
     /** The sheet values a row had before the last save, kept for the snackbar's undo. */
     private var lastPersonal: PreviousPersonal? = null
 
+    /** The sheet values an episode had before the last save, kept for the snackbar's undo. */
+    private var lastEpisodePersonal: PreviousEpisodePersonal? = null
+
     private class PreviousLike(val entry: LibraryEntry, val liked: Boolean)
 
     private class PreviousPersonal(
         val entry: LibraryEntry,
+        val rating: Double?,
+        val liked: Boolean,
+        val review: String?,
+    )
+
+    private class PreviousEpisodePersonal(
+        val episode: RatedEpisode,
         val rating: Double?,
         val liked: Boolean,
         val review: String?,
@@ -100,6 +117,7 @@ class PinnedListDetailViewModel @Inject constructor(
         // A snackbar from the previous list must never undo a write on the new one.
         lastLike = null
         lastPersonal = null
+        lastEpisodePersonal = null
         _uiState.update { state ->
             state.copy(
                 kind = kind,
@@ -257,12 +275,49 @@ class PinnedListDetailViewModel @Inject constructor(
 
     fun onEpisodeRatingDismiss() = _uiState.update { it.copy(ratingTargetEpisode = null) }
 
-    /** Saves the episode sheet's score, like and review through the global episode write. */
+    /**
+     * Saves the episode sheet's score, like and review through the global episode write, then
+     * offers «تراجع» with the values they replaced — the same contract as the title sheet. A
+     * failure keeps the sheet open and reports itself instead of announcing a save.
+     */
     fun onSaveEpisodePersonal(rating: Double?, isLiked: Boolean, review: String?) {
         val target = _uiState.value.ratingTargetEpisode ?: return
+        // Captured before the write: the episodes flow re-emits the row after it.
+        val previous = PreviousEpisodePersonal(
+            episode = target,
+            rating = target.rating,
+            liked = target.isLiked,
+            review = target.review,
+        )
         viewModelScope.launch {
-            writeEpisodeFeedback(target, rating, isLiked, review)
+            if (!writeOrFail { writeEpisodeFeedback(target, rating, isLiked, review) }) {
+                return@launch
+            }
+            lastEpisodePersonal = previous
+            _writeEvents.emit(
+                PinnedListWriteEvent.EpisodePersonalSaved(
+                    previousRating = previous.rating,
+                    previousLiked = previous.liked,
+                    previousReview = previous.review,
+                ),
+            )
             _uiState.update { it.copy(ratingTargetEpisode = null) }
+        }
+    }
+
+    /** Puts the episode sheet's previous rating, like and review back — the snackbar's undo. */
+    fun onUndoEpisodePersonal() {
+        val previous = lastEpisodePersonal ?: return
+        lastEpisodePersonal = null
+        viewModelScope.launch {
+            writeOrFail {
+                writeEpisodeFeedback(
+                    episode = previous.episode,
+                    rating = previous.rating,
+                    isLiked = previous.liked,
+                    review = previous.review,
+                )
+            }
         }
     }
 

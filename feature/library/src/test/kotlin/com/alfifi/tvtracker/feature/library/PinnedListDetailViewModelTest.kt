@@ -316,6 +316,41 @@ class PinnedListDetailViewModelTest {
     }
 
     @Test
+    fun `saving an episode sheet offers undo with the values it replaced`() =
+        runTest(testDispatcher) {
+            val episode = ratedEpisode(season = 2, episode = 5, rating = null)
+            library.ratedEpisodes.value = listOf(episode)
+            val viewModel = viewModel()
+            viewModel.bind(PinnedListKind.RATED, RatedCategory.EPISODES)
+            val events = mutableListOf<PinnedListWriteEvent>()
+            val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+            viewModel.onEpisodeRatingOpen(episode)
+            viewModel.onSaveEpisodePersonal(rating = 9.5, isLiked = true, review = "جديدة")
+
+            assertThat(events).containsExactly(
+                PinnedListWriteEvent.EpisodePersonalSaved(
+                    previousRating = null,
+                    previousLiked = false,
+                    previousReview = null,
+                ),
+            )
+            assertThat(viewModel.uiState.value.ratingTargetEpisode).isNull()
+
+            viewModel.onUndoEpisodePersonal()
+
+            // The undo puts the exact snapshot back through the same write: unrated, unliked,
+            // no review.
+            val writes = details.episodeFeedback
+            assertThat(writes).hasSize(2)
+            assertThat(writes.first().rating).isEqualTo(9.5)
+            assertThat(writes.last().rating).isNull()
+            assertThat(writes.last().isLiked).isFalse()
+            assertThat(writes.last().review).isNull()
+            collector.cancel()
+        }
+
+    @Test
     fun `clearing an episode rating keeps its like and review`() = runTest(testDispatcher) {
         val episode = ratedEpisode(rating = 7.0, isLiked = true, review = "kept")
         library.ratedEpisodes.value = listOf(episode)

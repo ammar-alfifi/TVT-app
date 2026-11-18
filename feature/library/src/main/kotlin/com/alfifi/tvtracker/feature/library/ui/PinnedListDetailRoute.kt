@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.library.ui
 
+import android.content.res.Resources
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -45,21 +46,17 @@ fun PinnedListDetailRoute(
 
     LaunchedEffect(state.feedback) {
         val feedback = state.feedback ?: return@LaunchedEffect
-        val message = when (feedback) {
-            is PinnedListFeedback.Removed ->
-                resources.getString(R.string.library_pinned_removed, feedback.title)
-
-            PinnedListFeedback.EpisodeRemoved ->
-                resources.getString(R.string.library_rated_episode_removed)
-
-            PinnedListFeedback.WriteFailed ->
-                resources.getString(R.string.library_pinned_write_failed)
-        }
-        snackbarHostState.showSnackbar(message)
+        snackbarHostState.showSnackbar(feedbackMessage(feedback, resources))
         viewModel.onFeedbackShown()
     }
 
-    PersonalWriteSnackbar(viewModel.writeEvents, snackbarHostState, viewModel::onUndoLike, viewModel::onUndoPersonal)
+    PersonalWriteSnackbar(
+        viewModel.writeEvents,
+        snackbarHostState,
+        viewModel::onUndoLike,
+        viewModel::onUndoPersonal,
+        viewModel::onUndoEpisodePersonal,
+    )
 
     // Rows are keyed by the same key the media row uses, so the callbacks resolve the entry that
     // produced the row without carrying a parallel list through the renderer.
@@ -105,6 +102,22 @@ fun PinnedListDetailRoute(
 }
 
 /**
+ * The snackbar text of one feedback. A named helper keeps the route composable short and every
+ * feedback's wording next to the others.
+ */
+private fun feedbackMessage(feedback: PinnedListFeedback, resources: Resources): String =
+    when (feedback) {
+        is PinnedListFeedback.Removed ->
+            resources.getString(R.string.library_pinned_removed, feedback.title)
+
+        PinnedListFeedback.EpisodeRemoved ->
+            resources.getString(R.string.library_rated_episode_removed)
+
+        PinnedListFeedback.WriteFailed ->
+            resources.getString(R.string.library_pinned_write_failed)
+    }
+
+/**
  * The undo window for a personal write, kept out of the route so every save gets its own effect.
  * A removal's snackbar and a rating's snackbar must not replace each other.
  */
@@ -114,6 +127,7 @@ private fun PersonalWriteSnackbar(
     snackbarHostState: SnackbarHostState,
     onUndoLike: () -> Unit,
     onUndoPersonal: () -> Unit,
+    onUndoEpisodePersonal: () -> Unit,
 ) {
     val undoLabel = stringResource(R.string.library_undo)
     val savedMessage = stringResource(R.string.library_personal_saved)
@@ -122,6 +136,7 @@ private fun PersonalWriteSnackbar(
             val undo = when (event) {
                 is PinnedListWriteEvent.LikeSaved -> onUndoLike
                 is PinnedListWriteEvent.PersonalSaved -> onUndoPersonal
+                is PinnedListWriteEvent.EpisodePersonalSaved -> onUndoEpisodePersonal
             }
             val result = snackbarHostState.showSnackbar(
                 message = savedMessage,

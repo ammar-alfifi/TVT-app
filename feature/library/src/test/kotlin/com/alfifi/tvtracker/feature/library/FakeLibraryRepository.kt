@@ -304,7 +304,7 @@ internal fun ratedEpisode(
     episode: Int = 1,
     showTitle: String = "Show $showId",
     episodeTitle: String? = "Episode $episode",
-    rating: Double = 8.0,
+    rating: Double? = 8.0,
     isLiked: Boolean = false,
     review: String? = null,
     ratedAt: Long? = 100L,
