@@ -4,12 +4,15 @@ package com.alfifi.tvtracker.feature.library.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,21 +20,27 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.CircularProgressIndicator
@@ -71,15 +80,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.SmartListStatus
+import com.alfifi.tvtracker.core.domain.model.parseListItemKey
+import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
+import com.alfifi.tvtracker.core.ui.component.PosterPlaceholder
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 /**
  * One custom list: its collapsing header, its items and the toolbar that sorts, filters, selects
@@ -109,6 +124,7 @@ internal fun CustomListDetailContent(
     onAddItems: () -> Unit,
     onExport: () -> Unit,
     onEdit: () -> Unit,
+    onViewModeToggle: () -> Unit,
     onSortModeChange: (ListSortMode) -> Unit,
     onTypeFilterChange: (ListTypeFilter) -> Unit,
     onStartSelection: () -> Unit,
@@ -185,6 +201,8 @@ internal fun CustomListDetailContent(
                     // A hidden work is a fact of this list only; the count is the whole remedy.
                     onUnhideAll = onUnhideAll.takeIf { state.hiddenCount > 0 },
                     hiddenCount = state.hiddenCount,
+                    viewMode = state.list?.viewMode ?: ListViewMode.LIST,
+                    onViewModeToggle = onViewModeToggle,
                     scrollBehavior = scrollBehavior,
                 )
             },
@@ -374,6 +392,7 @@ private fun ListScreenBody(
  * different messages: the first one invites adding items, the other two invite changing the
  * filter or the word.
  */
+@Suppress("LongMethod")
 @Composable
 private fun ListContent(
     state: CustomListDetailUiState,
@@ -435,6 +454,13 @@ private fun ListContent(
                     onAction = onClearSearch,
                 )
             }
+
+            state.list?.viewMode == ListViewMode.CARDS &&
+                !modes.selectionMode && !modes.reorderMode -> CardsBody(
+                header = header,
+                items = filtered,
+                onItemClick = callbacks.onItemClick,
+            )
 
             else -> ReorderableItemList(
                 items = filtered,
@@ -498,6 +524,8 @@ private fun CustomListTopBar(
     onEdit: () -> Unit,
     onUnhideAll: (() -> Unit)?,
     hiddenCount: Int,
+    viewMode: ListViewMode,
+    onViewModeToggle: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
 ) {
@@ -529,6 +557,19 @@ private fun CustomListTopBar(
             }
         },
         actions = {
+            IconButton(onClick = onViewModeToggle) {
+                when (viewMode) {
+                    ListViewMode.LIST -> Icon(
+                        imageVector = Icons.Filled.GridView,
+                        contentDescription = stringResource(R.string.library_pinned_view_grid),
+                    )
+
+                    ListViewMode.CARDS -> Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ViewList,
+                        contentDescription = stringResource(R.string.library_pinned_view_rows),
+                    )
+                }
+            }
             ListActionsMenu(
                 title = title,
                 menuOpen = menuOpen,
@@ -612,6 +653,7 @@ private fun ListActionsMenu(
  * replaces the bar with its own instruction while it is active. Two stacked rows of icons made the
  * eye choose between controls that all act on the same items.
  */
+@Suppress("LongMethod")
 @Composable
 private fun ListToolbar(
     state: CustomListDetailUiState,
@@ -668,12 +710,22 @@ private fun ListToolbar(
                 )
                 // A smart list's order is the query's own: sorting would rewrite a view the rules
                 // already fix, and there is no row to select or drag.
-                SortMenuButton(
-                    sortMode = state.sortMode,
-                    onSortModeChange = onSortModeChange,
-                    canReorder = modes.reorderEnabled,
-                    onToggleReorder = onToggleReorderMode,
+                // A bare icon never said which order was active; the shared chip names it, as on
+                // the hub and the pinned lists. «ترتيبي» returns to the rows the user dragged.
+                SortMenu(
+                    options = ListSortMode.entries.map { stringResource(it.labelRes()) },
+                    selectedIndex = ListSortMode.entries.indexOf(state.sortMode),
+                    onSelect = { index -> onSortModeChange(ListSortMode.entries[index]) },
+                    contentDescription = stringResource(R.string.library_list_sort_menu),
                 )
+                if (modes.reorderEnabled) {
+                    IconButton(onClick = onToggleReorderMode) {
+                        Icon(
+                            imageVector = Icons.Filled.SwapVert,
+                            contentDescription = stringResource(R.string.library_list_reorder_start),
+                        )
+                    }
+                }
                 IconButton(onClick = onStartSelection) {
                     Icon(
                         imageVector = Icons.Filled.Checklist,
@@ -762,56 +814,7 @@ private fun FilterMenuButton(
     }
 }
 
-/**
- * The sort menu: the user's own order, the name, the date they added the item, their rating and
- * the year. The active one carries a mark, so the current order is readable without opening it.
- *
- * Reorder lives here because it is the one action that only means something under the user's own
- * order: the entry appears exactly when a drag would not be thrown away by the active sort.
- */
-@Composable
-private fun SortMenuButton(
-    sortMode: ListSortMode,
-    onSortModeChange: (ListSortMode) -> Unit,
-    canReorder: Boolean,
-    onToggleReorder: () -> Unit,
-) {
-    var menuOpen by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { menuOpen = true }) {
-            Icon(
-                imageVector = Icons.Filled.Sort,
-                contentDescription = stringResource(R.string.library_list_sort_menu),
-            )
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            ListSortMode.entries.forEach { mode ->
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(mode.labelRes())) },
-                    leadingIcon = { SortMark(active = mode == sortMode) },
-                    onClick = {
-                        menuOpen = false
-                        onSortModeChange(mode)
-                    },
-                )
-            }
-            if (canReorder) {
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.library_list_reorder_start)) },
-                    leadingIcon = {
-                        Icon(imageVector = Icons.Filled.SwapVert, contentDescription = null)
-                    },
-                    onClick = {
-                        menuOpen = false
-                        onToggleReorder()
-                    },
-                )
-            }
-        }
-    }
-}
-
-/** The check of the active sort; the empty space keeps the labels aligned with it. */
+/** The check of the active choice; the empty space keeps the labels aligned with it. */
 @Composable
 private fun SortMark(active: Boolean) {
     if (active) {
@@ -1203,3 +1206,116 @@ private const val META_SEPARATOR = " · "
 /** Long enough that a normal Room read never shows a spinner, short enough to still explain a wait. */
 private const val LOADER_DELAY_MS = 250L
 private val HEADER_COVER_SIZE = 96.dp
+
+/** The list header above its cards: the same header the rows draw, then the grid. */
+@Composable
+private fun CardsBody(
+    header: ListHeaderData,
+    items: List<ListItem>,
+    onItemClick: (ListItem) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        ListHeader(data = header)
+        ListItemGrid(items = items, onItemClick = onItemClick, modifier = Modifier.weight(1f))
+    }
+}
+
+/**
+ * The web's `cards` view: one poster per work, in an adaptive grid. The same list, the same order
+ * and the same tap as the rows — only the shape changes, so the two modes can never disagree about
+ * what the list contains.
+ */
+@Composable
+private fun ListItemGrid(
+    items: List<ListItem>,
+    onItemClick: (ListItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val gridState = rememberLazyGridState()
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 140.dp),
+        state = gridState,
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(
+            start = LibrarySpacing.Screen,
+            end = LibrarySpacing.Screen,
+            top = LibrarySpacing.Item,
+            bottom = LibrarySpacing.FabInset,
+        ),
+        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+    ) {
+        items(items, key = { it.key }) { item -> ListItemCard(item = item, onClick = { onItemClick(item) }) }
+    }
+}
+
+/** A card keeps the poster, the title under it and the personal score the web shows on its card. */
+@Suppress("LongMethod")
+@Composable
+private fun ListItemCard(
+    item: ListItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            val poster = item.effectiveImagePath
+            if (poster != null) {
+                val ref = parseListItemKey(item.itemKey)
+                CoilAsyncPoster(
+                    path = poster,
+                    contentDescription = item.title,
+                    mediaType = when (ref) {
+                        is ListItemRef.Movie -> "movie"
+                        is ListItemRef.Series,
+                        is ListItemRef.Season,
+                        is ListItemRef.Episode -> "tv"
+                        else -> null
+                    },
+                    mediaId = when (ref) {
+                        is ListItemRef.Movie -> ref.mediaId
+                        is ListItemRef.Series -> ref.mediaId
+                        is ListItemRef.Season -> ref.showId
+                        is ListItemRef.Episode -> ref.showId
+                        else -> null
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                PosterPlaceholder(title = item.title, modifier = Modifier.fillMaxSize())
+            }
+            val rating = item.personalRating
+            if (rating != null && rating > 0.0) {
+                Surface(
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(8.dp),
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "★ %.1f", rating),
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

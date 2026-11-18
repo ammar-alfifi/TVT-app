@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
+import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
@@ -10,7 +11,6 @@ import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.feature.library.data.PinnedListPreferences
-import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -170,13 +170,13 @@ internal data class EpisodeFeedbackWrite(
 /** In-memory view-mode store; records every write so the toggle is assertable. */
 internal class FakePinnedListPreferences : PinnedListPreferences {
 
-    private val mode = MutableStateFlow(PinnedListViewMode.ROWS)
+    private val mode = MutableStateFlow(ListViewMode.LIST)
 
-    val writes = mutableListOf<PinnedListViewMode>()
+    val writes = mutableListOf<ListViewMode>()
 
-    override val viewMode: Flow<PinnedListViewMode> = mode
+    override val viewMode: Flow<ListViewMode> = mode
 
-    override suspend fun setViewMode(mode: PinnedListViewMode) {
+    override suspend fun setViewMode(mode: ListViewMode) {
         writes += mode
         this.mode.value = mode
     }

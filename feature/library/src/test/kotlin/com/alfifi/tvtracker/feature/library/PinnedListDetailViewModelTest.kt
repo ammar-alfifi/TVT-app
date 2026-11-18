@@ -1,8 +1,8 @@
 package com.alfifi.tvtracker.feature.library
 
+import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
-import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -236,12 +236,12 @@ class PinnedListDetailViewModelTest {
             val viewModel = viewModel()
             viewModel.bind(PinnedListKind.WATCHLIST)
 
-            assertThat(viewModel.uiState.value.viewMode).isEqualTo(PinnedListViewMode.ROWS)
+            assertThat(viewModel.uiState.value.viewMode).isEqualTo(ListViewMode.LIST)
 
             viewModel.onViewModeToggle()
 
-            assertThat(viewModel.uiState.value.viewMode).isEqualTo(PinnedListViewMode.GRID)
-            assertThat(preferences.writes).containsExactly(PinnedListViewMode.GRID)
+            assertThat(viewModel.uiState.value.viewMode).isEqualTo(ListViewMode.CARDS)
+            assertThat(preferences.writes).containsExactly(ListViewMode.CARDS)
         }
 
     @Test

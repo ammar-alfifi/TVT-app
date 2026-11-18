@@ -56,6 +56,7 @@ internal class FakeLibraryRepository : LibraryRepository {
     val fieldUpdates = mutableListOf<Pair<Long, Set<ListField>>>()
     val folders = MutableStateFlow<List<ListFolder>>(emptyList())
     val presentations = mutableListOf<Long>()
+    val presentationModes = mutableListOf<ListViewMode>()
     val coverUpdates = mutableListOf<Triple<Long, ListCoverMode, String?>>()
     val restored = mutableListOf<Pair<Long, List<String>>>()
     val viewUpdates = mutableListOf<Triple<Long, ListSortMode, ListTypeFilter>>()
@@ -299,6 +300,7 @@ internal class FakeLibraryRepository : LibraryRepository {
         coverItemKey: String?,
     ) {
         presentations += id
+        presentationModes += viewMode
         coverUpdates += Triple(id, coverMode, coverItemKey)
     }
 

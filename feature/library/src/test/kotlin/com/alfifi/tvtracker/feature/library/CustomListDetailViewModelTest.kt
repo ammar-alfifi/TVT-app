@@ -10,6 +10,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +50,17 @@ class CustomListDetailViewModelTest {
         val viewModel = CustomListDetailViewModel(repository, enrichment, FakeWebExportRepository(), details)
         viewModel.load(LIST_ID)
         return viewModel
+    }
+
+    @Test
+    fun `view toggle saves the web view type on the list`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(customList(id = LIST_ID, name = "A", itemCount = 2))
+        val model = viewModel()
+
+        model.onViewModeToggle()
+        advanceUntilIdle()
+
+        assertThat(repository.presentationModes).containsExactly(ListViewMode.LIST)
     }
 
     @Test

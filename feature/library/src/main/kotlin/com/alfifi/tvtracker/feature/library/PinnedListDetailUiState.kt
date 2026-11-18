@@ -5,9 +5,9 @@ import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
+import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
-import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 
 /**
  * State of one pinned list: its rows, how they are drawn and the pending personal edit.
@@ -19,7 +19,7 @@ import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 data class PinnedListDetailUiState(
     val kind: PinnedListKind = PinnedListKind.WATCHLIST,
     val entries: List<LibraryEntry> = emptyList(),
-    val viewMode: PinnedListViewMode = PinnedListViewMode.ROWS,
+    val viewMode: ListViewMode = ListViewMode.LIST,
     val kindFilter: MediaKind? = null,
     val sort: PinnedSort = PinnedSort.RECENT,
     val loading: Boolean = true,

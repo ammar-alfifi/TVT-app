@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
@@ -46,7 +47,6 @@ import com.alfifi.tvtracker.feature.library.PinnedSort
 import com.alfifi.tvtracker.feature.library.R
 import com.alfifi.tvtracker.feature.library.RatedCategory
 import com.alfifi.tvtracker.feature.library.WatchedCategory
-import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 import com.alfifi.tvtracker.feature.library.toRow
 
 /**
@@ -261,7 +261,7 @@ internal fun PinnedListDetailContent(
 @Composable
 private fun PinnedListTopBar(
     title: String,
-    viewMode: PinnedListViewMode,
+    viewMode: ListViewMode,
     showViewToggle: Boolean,
     onBack: () -> Unit,
     onViewModeToggle: () -> Unit,
@@ -286,12 +286,12 @@ private fun PinnedListTopBar(
             if (showViewToggle) {
                 IconButton(onClick = onViewModeToggle) {
                     when (viewMode) {
-                        PinnedListViewMode.ROWS -> Icon(
+                        ListViewMode.LIST -> Icon(
                             imageVector = Icons.Filled.GridView,
                             contentDescription = stringResource(R.string.library_pinned_view_grid),
                         )
 
-                        PinnedListViewMode.GRID -> Icon(
+                        ListViewMode.CARDS -> Icon(
                             imageVector = Icons.AutoMirrored.Filled.ViewList,
                             contentDescription = stringResource(R.string.library_pinned_view_rows),
                         )
@@ -361,9 +361,10 @@ private fun KindChip(label: String, selected: Boolean, onClick: () -> Unit) {
 internal fun sortOptions(): List<String> = PinnedSort.entries.map { sort ->
     stringResource(
         when (sort) {
-            PinnedSort.RECENT -> R.string.library_sort_recent
-            PinnedSort.TITLE -> R.string.library_sort_title
-            PinnedSort.HIGHEST -> R.string.library_sort_highest
+            // The web's custom-sort labels, so the same three orders read the same everywhere.
+            PinnedSort.RECENT -> R.string.library_list_sort_added
+            PinnedSort.TITLE -> R.string.library_list_sort_name
+            PinnedSort.HIGHEST -> R.string.library_list_sort_rating
             PinnedSort.LOWEST -> R.string.library_sort_lowest
         },
     )
@@ -390,13 +391,13 @@ private fun RatedTitlesBody(
         return
     }
     when (state.viewMode) {
-        PinnedListViewMode.GRID -> PinnedListGrid(
+        ListViewMode.CARDS -> PinnedListGrid(
             state = state,
             onMediaClick = onMediaClick,
             modifier = modifier,
         )
 
-        PinnedListViewMode.ROWS -> ReorderableItemList(
+        ListViewMode.LIST -> ReorderableItemList(
             items = state.rows,
             modes = ListModes(
                 reorderEnabled = false,
@@ -424,7 +425,7 @@ private fun PinnedListBody(
             onClearFilter = onClearFilter,
         )
 
-        state.viewMode == PinnedListViewMode.GRID -> PinnedListGrid(
+        state.viewMode == ListViewMode.CARDS -> PinnedListGrid(
             state = state,
             onMediaClick = onMediaClick,
             modifier = modifier,

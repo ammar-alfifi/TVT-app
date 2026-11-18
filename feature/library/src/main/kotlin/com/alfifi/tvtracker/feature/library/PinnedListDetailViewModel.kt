@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.feature.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
+import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
@@ -10,7 +11,6 @@ import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.feature.library.data.PinnedListPreferences
-import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -188,11 +188,11 @@ class PinnedListDetailViewModel @Inject constructor(
 
     fun onSort(sort: PinnedSort) = _uiState.update { it.copy(sort = sort) }
 
-    /** Flips between the rich rows (default) and the poster grid; the choice is remembered. */
+    /** Flips between rows and cards — the same two modes a custom list offers; the choice is kept. */
     fun onViewModeToggle() {
         val next = when (_uiState.value.viewMode) {
-            PinnedListViewMode.ROWS -> PinnedListViewMode.GRID
-            PinnedListViewMode.GRID -> PinnedListViewMode.ROWS
+            ListViewMode.LIST -> ListViewMode.CARDS
+            ListViewMode.CARDS -> ListViewMode.LIST
         }
         _uiState.update { it.copy(viewMode = next) }
         viewModelScope.launch { preferences.setViewMode(next) }

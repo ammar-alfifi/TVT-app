@@ -11,6 +11,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
@@ -632,6 +633,27 @@ class CustomListDetailViewModel @Inject constructor(
                 contentType = list.contentType,
                 coverMode = if (isCover) ListCoverMode.AUTO else ListCoverMode.ITEM,
                 coverItemKey = if (isCover) null else item.itemKey,
+            )
+        }
+    }
+
+    /**
+     * The cards/rows choice is the web's `viewType`, so it is saved on the list itself — the same
+     * field a restored backup carries — instead of living only in this screen's memory.
+     */
+    fun onViewModeToggle() {
+        val list = _uiState.value.list ?: return
+        val next = when (list.viewMode) {
+            ListViewMode.LIST -> ListViewMode.CARDS
+            ListViewMode.CARDS -> ListViewMode.LIST
+        }
+        viewModelScope.launch {
+            repository.updatePresentation(
+                id = list.id,
+                viewMode = next,
+                contentType = list.contentType,
+                coverMode = list.coverMode,
+                coverItemKey = list.coverItemKey,
             )
         }
     }
