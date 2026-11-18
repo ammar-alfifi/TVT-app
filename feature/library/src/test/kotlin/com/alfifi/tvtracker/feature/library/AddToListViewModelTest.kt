@@ -79,4 +79,41 @@ class AddToListViewModelTest {
         assertThat(repository.created).isEmpty()
         assertThat(repository.added).isEmpty()
     }
+
+    @Test
+    fun `a failing add reports the failure instead of Added`() = runTest(testDispatcher) {
+        repository.failWrites = true
+        val viewModel = viewModel()
+
+        viewModel.onToggleMembership(3L)
+
+        assertThat(viewModel.uiState.value.feedback).isEqualTo(AddToListFeedback.WriteFailed)
+        assertThat(repository.added).isEmpty()
+    }
+
+    @Test
+    fun `a failing remove reports the failure instead of Removed`() = runTest(testDispatcher) {
+        repository.memberships.value = setOf(3L)
+        repository.failWrites = true
+        val viewModel = viewModel()
+
+        viewModel.onToggleMembership(3L)
+
+        assertThat(viewModel.uiState.value.feedback).isEqualTo(AddToListFeedback.WriteFailed)
+        assertThat(repository.removed).isEmpty()
+    }
+
+    @Test
+    fun `a failing create-and-add leaves no empty list behind`() = runTest(testDispatcher) {
+        repository.failWrites = true
+        val viewModel = viewModel()
+
+        viewModel.onNewListNameChange("قائمة")
+        viewModel.onCreateAndAdd()
+
+        assertThat(repository.created).isEmpty()
+        assertThat(repository.added).isEmpty()
+        assertThat(viewModel.uiState.value.feedback).isEqualTo(AddToListFeedback.WriteFailed)
+        assertThat(viewModel.uiState.value.newListName).isEqualTo("قائمة")
+    }
 }
