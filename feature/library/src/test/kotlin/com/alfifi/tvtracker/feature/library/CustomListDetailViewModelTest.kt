@@ -312,6 +312,28 @@ class CustomListDetailViewModelTest {
     }
 
     @Test
+    fun `a failed reorder puts the previous order back and reports the failure`() =
+        runTest(testDispatcher) {
+            repository.listItems.value = mapOf(
+                LIST_ID to listOf(
+                    libraryItem(1, position = 0),
+                    libraryItem(2, position = 1),
+                    libraryItem(3, position = 2),
+                ),
+            )
+            repository.failWrites = true
+            val viewModel = viewModel()
+
+            viewModel.onMove(from = 0, to = 2)
+
+            // The screen goes back to what Room still holds instead of keeping the phantom order.
+            assertThat(viewModel.uiState.value.items.map { it.itemKey })
+                .containsExactly("movie:1", "movie:2", "movie:3").inOrder()
+            assertThat(viewModel.uiState.value.feedback)
+                .isEqualTo(CustomListFeedback.WriteFailed)
+        }
+
+    @Test
     fun `a move with an out of range source is ignored`() = runTest(testDispatcher) {
         repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
         val viewModel = viewModel()

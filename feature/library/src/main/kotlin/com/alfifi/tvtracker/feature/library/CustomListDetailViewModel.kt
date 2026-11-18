@@ -361,11 +361,7 @@ class CustomListDetailViewModel @Inject constructor(
         if (isSmart || from !in items.indices) return
         val target = to.coerceIn(0, items.lastIndex)
         if (from == target) return
-        val reordered = items.moved(from, target)
-        _uiState.update { it.copy(items = reordered) }
-        viewModelScope.launch {
-            repository.reorderList(_uiState.value.listId, reordered.map { item -> item.key })
-        }
+        persistReorder(items, items.moved(from, target))
     }
 
     /**
@@ -545,10 +541,21 @@ class CustomListDetailViewModel @Inject constructor(
         val from = items.indexOfFirst { it.key == sourceKey }
         val to = items.indexOfFirst { it.key == targetKey }
         if (from < 0 || to < 0 || from == to) return
-        val reordered = items.moved(from, to)
+        persistReorder(items, items.moved(from, to))
+    }
+
+    /**
+     * Applies the new order on screen, then persists it. A write Room refuses leaves the screen in
+     * the order the database still holds: the optimistic rows go back and the failure says itself,
+     * so the list on screen never disagrees with the list in Room.
+     */
+    private fun persistReorder(previous: List<ListItem>, reordered: List<ListItem>) {
         _uiState.update { it.copy(items = reordered) }
         viewModelScope.launch {
-            repository.reorderList(_uiState.value.listId, reordered.map { item -> item.key })
+            val saved = writeOrFail {
+                repository.reorderList(_uiState.value.listId, reordered.map { item -> item.key })
+            }
+            if (!saved) _uiState.update { it.copy(items = previous) }
         }
     }
 

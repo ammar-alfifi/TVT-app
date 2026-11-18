@@ -213,6 +213,7 @@ internal class FakeLibraryRepository : LibraryRepository {
     }
 
     override suspend fun reorderList(listId: Long, orderedKeys: List<String>) {
+        if (failWrites) error("wired write failure")
         reordered += listId to orderedKeys
     }
 
