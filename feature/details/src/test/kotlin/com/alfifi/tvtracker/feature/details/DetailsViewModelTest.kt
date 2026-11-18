@@ -237,6 +237,45 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun `undoing a watched toggle restores the flag and its date`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = movieDetails()
+            repository.seedUserState(
+                UserMediaState(
+                    mediaId = MEDIA_ID,
+                    mediaType = MEDIA_TYPE,
+                    userRating = null,
+                    review = null,
+                    isLiked = false,
+                    isInWatchlist = false,
+                    isWatched = true,
+                    watchedAt = OLD_WATCH_DATE,
+                ),
+            )
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+            viewModel.titleEvents.test {
+                viewModel.onToggleWatchStatus()
+                assertThat(awaitItem()).isEqualTo(
+                    DetailsViewModel.TitleEvent.WatchStatusChanged(
+                        previousWatched = true,
+                        previousWatchedAt = OLD_WATCH_DATE,
+                    ),
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            viewModel.onUndoWatchStatus(previousWatched = true, previousWatchedAt = OLD_WATCH_DATE)
+
+            // The undo writes the captured snapshot back, not a fresh «now» stamp.
+            assertThat(repository.watchedCalls)
+                .containsExactly(MEDIA_ID to false, MEDIA_ID to true)
+                .inOrder()
+            assertThat(repository.watchedAtCalls).containsExactly(null, OLD_WATCH_DATE).inOrder()
+        }
+
+    @Test
     fun `episode watched toggle writes through with the flipped value`() = runTest(testDispatcher) {
         repository.refreshResult = seriesDetails()
         val viewModel = viewModel()
@@ -934,6 +973,7 @@ class DetailsViewModelTest {
 private const val SEASON_EPISODE_COUNT = 2
 private const val SERIES_SEASON_COUNT = 2
 private const val COMPLETION_DATE = 1_700_000_000_000L
+private const val OLD_WATCH_DATE = 1_600_000_000_000L
 private const val FUTURE_AIR_DATE = "2030-01-01"
 
 private fun episodeTwo() = EpisodeItem(

@@ -109,6 +109,16 @@ class DetailsViewModel @Inject constructor(
     sealed interface TitleEvent {
         data class WatchlistChanged(val previous: Boolean) : TitleEvent
 
+        /**
+         * The title's watched flag was written. The undo restores both the flag and its date:
+         * `setWatched` clears the date with the flag and stamps today without one, so putting
+         * the flag back alone would lose when the title was actually watched.
+         */
+        data class WatchStatusChanged(
+            val previousWatched: Boolean,
+            val previousWatchedAt: Long?,
+        ) : TitleEvent
+
         data object Failed : TitleEvent
     }
 
@@ -295,8 +305,43 @@ class DetailsViewModel @Inject constructor(
 
     fun onToggleWatchStatus() {
         val details = _uiState.value.details ?: return
-        val next = !_uiState.value.watched
-        viewModelScope.launch { repository.setWatched(details.toSummary(), next) }
+        // Captured before the write: the flag and its date are what the undo must put back.
+        val userState = _uiState.value.userState
+        val previousWatched = userState?.isWatched == true
+        val previousWatchedAt = userState?.watchedAt
+        viewModelScope.launch {
+            try {
+                repository.setWatched(details.toSummary(), !previousWatched)
+                _titleEvents.emit(
+                    TitleEvent.WatchStatusChanged(
+                        previousWatched = previousWatched,
+                        previousWatchedAt = previousWatchedAt,
+                    ),
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _titleEvents.emit(TitleEvent.Failed)
+            }
+        }
+    }
+
+    /** Puts the watched flag and its date back — the snackbar's undo action. */
+    fun onUndoWatchStatus(previousWatched: Boolean, previousWatchedAt: Long?) {
+        val details = _uiState.value.details ?: return
+        viewModelScope.launch {
+            try {
+                repository.setWatched(
+                    details.toSummary(),
+                    watched = previousWatched,
+                    watchedAt = previousWatchedAt,
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _titleEvents.emit(TitleEvent.Failed)
+            }
+        }
     }
 
     /**
