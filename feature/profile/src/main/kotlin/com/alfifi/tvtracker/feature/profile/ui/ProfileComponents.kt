@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Star
@@ -151,8 +153,8 @@ internal fun <T> ProfileRail(
  * The account rail card: a landscape still first, then a two-line title and an optional caption.
  *
  * The artwork is the work's wide cover (backdrop) on a 16:9 box, because episode stills are 16:9 —
- * a poster would have to be cropped to fit here, and a still would break a 2:3 card. The rating pill
- * and the bottom code pill are overlays so a row of cards stays visually quiet.
+ * a poster would have to be cropped to fit here, and a still would break a 2:3 card. The rating
+ * pill, the like pill and the bottom code pill are overlays so a row of cards stays visually quiet.
  */
 @Composable
 internal fun ProfileMediaCard(
@@ -161,6 +163,7 @@ internal fun ProfileMediaCard(
     modifier: Modifier = Modifier,
     caption: String? = null,
     rating: Double? = null,
+    liked: Boolean = false,
     bottomBadge: String? = null,
     stillPath: String? = null,
     logoPath: String? = null,
@@ -188,53 +191,7 @@ internal fun ProfileMediaCard(
                 mediaId = media.mediaId,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (rating != null) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp),
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Star,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(11.dp),
-                        )
-                        Text(
-                            text = formatRating(rating),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-            }
-            if (bottomBadge != null) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(6.dp),
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
-                            text = bottomBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
+            CardArtPills(liked = liked, rating = rating, bottomBadge = bottomBadge)
         }
         Text(
             text = media.title,
@@ -251,6 +208,73 @@ internal fun ProfileMediaCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/**
+ * The marks a card's artwork can carry: the liked episode's heart at the start corner, the score's
+ * star pill at the end corner, and the S/E code at the bottom. The heart is the rating pill's twin
+ * — same 50dp-corner shape and same 6dp inset — on the opposite corner so both marks can coexist.
+ */
+@Composable
+private fun BoxScope.CardArtPills(liked: Boolean, rating: Double?, bottomBadge: String?) {
+    if (liked) {
+        Surface(
+            modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Favorite,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp).size(11.dp),
+            )
+        }
+    }
+    if (rating != null) {
+        Surface(
+            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(11.dp),
+                )
+                Text(
+                    text = formatRating(rating),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+    if (bottomBadge != null) {
+        Surface(
+            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+            shape = RoundedCornerShape(6.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(
+                    text = bottomBadge,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
         }
     }
 }

@@ -969,6 +969,7 @@ private fun RatedEpisodeCard(
         media = media,
         caption = episode.episodeTitle?.takeIf { it.isNotBlank() },
         rating = episode.rating,
+        liked = episode.isLiked,
         bottomBadge = stringResource(
             R.string.profile_episode_code,
             episode.season,

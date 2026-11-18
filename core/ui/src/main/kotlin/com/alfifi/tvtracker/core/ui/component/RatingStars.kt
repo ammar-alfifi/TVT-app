@@ -212,5 +212,7 @@ private const val HALF = 0.5f
 private const val ICON_RATIO = 0.82f
 private const val FILL_COMPRESSION = 0.6f
 private const val EMPTY_STAR_ALPHA = 0.38f
-private val STAR_BUTTON_SIZE = 38.dp
+
+// The clear button is a touch target by default, not an afterthought of the caller's starSize.
+private val STAR_BUTTON_SIZE = 48.dp
 private val STAR_GAP = 4.dp
