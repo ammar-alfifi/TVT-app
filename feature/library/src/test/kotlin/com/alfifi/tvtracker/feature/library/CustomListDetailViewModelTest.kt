@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -62,6 +63,27 @@ class CustomListDetailViewModelTest {
         assertThat(state.list?.name).isEqualTo("A")
         assertThat(state.items.map { it.itemKey }).containsExactly("movie:1", "movie:2").inOrder()
         assertThat(state.loading).isFalse()
+    }
+
+    @Test
+    fun `a sort change reaches the screen without a rules change`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(customList(id = LIST_ID, name = "A"))
+        repository.listItems.value = mapOf(
+            LIST_ID to listOf(
+                libraryItem(2, position = 0, title = "Zebra"),
+                libraryItem(1, position = 1, title = "Alpha"),
+            ),
+        )
+        val model = viewModel()
+        assertThat(model.uiState.value.visibleItems.map { it.itemKey })
+            .containsExactly("movie:2", "movie:1").inOrder()
+
+        model.onSortModeChange(ListSortMode.NAME)
+        advanceUntilIdle()
+
+        assertThat(model.uiState.value.list?.sortMode).isEqualTo(ListSortMode.NAME)
+        assertThat(model.uiState.value.visibleItems.map { it.itemKey })
+            .containsExactly("movie:1", "movie:2").inOrder()
     }
 
     @Test

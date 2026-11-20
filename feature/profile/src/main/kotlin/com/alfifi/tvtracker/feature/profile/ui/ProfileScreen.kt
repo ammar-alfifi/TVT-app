@@ -242,6 +242,16 @@ private fun LazyListScope.identityItems(
             modifier = Modifier.padding(horizontal = 20.dp),
         )
     }
+    if (sections.failed) {
+        item(key = "rails-failed") {
+            Text(
+                text = stringResource(R.string.profile_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+        }
+    }
     item(key = "favorites") {
         FavoritesSection(
             sections = sections,

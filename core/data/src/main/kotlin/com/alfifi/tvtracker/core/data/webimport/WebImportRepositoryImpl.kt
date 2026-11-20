@@ -57,13 +57,14 @@ class WebImportRepositoryImpl @Inject constructor(
     private val profileHeaderStore: ProfileHeaderStore,
     private val customPosters: CustomPosterRepository,
     private val transactionRunner: TransactionRunner,
+    private val text: WebImportText,
 ) : WebImportRepository {
 
     override suspend fun inspect(payload: String): WebImportPreview? {
         // Parsing a multi-MB backup builds a JSON tree roughly ten times the payload, and planning
         // walks the whole library: on the caller's Main dispatcher that is a frozen spinner.
         val parsed = withContext(Dispatchers.Default) {
-            WebBackupReader.read(payload)?.let { backup -> backup to WebImportPlanner.plan(backup) }
+            WebBackupReader.read(payload, text)?.let { backup -> backup to WebImportPlanner.plan(backup, text) }
         } ?: return null
         val backup = parsed.first
         val plan = parsed.second
@@ -92,7 +93,7 @@ class WebImportRepositoryImpl @Inject constructor(
         mode: WebImportMode,
     ): WebImportReport? {
         val parsed = withContext(Dispatchers.Default) {
-            WebBackupReader.read(payload)?.let { backup -> backup to WebImportPlanner.plan(backup) }
+            WebBackupReader.read(payload, text)?.let { backup -> backup to WebImportPlanner.plan(backup, text) }
         } ?: return null
         val backup = parsed.first
         val plan = parsed.second

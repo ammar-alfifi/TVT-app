@@ -2,11 +2,17 @@ package com.alfifi.tvtracker.feature.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
+import com.alfifi.tvtracker.core.domain.model.LibraryEntry
+import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
@@ -23,16 +29,28 @@ class ProfileSectionsViewModel @Inject constructor(
 ) : ViewModel() {
 
     val uiState: StateFlow<ProfileSections> = combine(
-        library.observeAllEntries(),
-        library.observeWatchLog(),
-        library.observeContinueWatching(),
-        library.observeRatedEpisodes(),
-    ) { entries, history, continueWatching, ratedEpisodes ->
+        library.observeAllEntries().map { it to false }
+            .catch { emit(emptyList<LibraryEntry>() to true) },
+        library.observeWatchLog().map { it to false }
+            .catch { emit(emptyList<WatchLogEntry>() to true) },
+        library.observeContinueWatching().map { it to false }
+            .catch { emit(emptyList<ContinueWatchingShow>() to true) },
+        library.observeRatedEpisodes().map { it to false }
+            .catch { emit(emptyList<RatedEpisode>() to true) },
+    ) { entriesResult, historyResult, continueResult, episodesResult ->
+        val (entries, entriesFailed) = entriesResult
+        val (history, historyFailed) = historyResult
+        val (continueWatching, continueFailed) = continueResult
+        val (ratedEpisodes, episodesFailed) = episodesResult
+        // One broken stream used to terminate the whole combine and leave `loaded = false`
+        // forever: the account tab showed skeletons instead of the rest of the user's rails.
+        // Each stream now reports its own failure and contributes empty rows instead.
         // Every rail dates itself by its own field. Sorting them all by `updatedAt` meant that
         // toggling a watchlist flag or editing a like reordered «تقييماتي» although no rating had
         // changed, and the twelve shown were the twelve most recently *touched* titles.
         ProfileSections(
             loaded = true,
+            failed = entriesFailed || historyFailed || continueFailed || episodesFailed,
             favorites = entries.filter { it.isLiked }.sortedByDescending { it.updatedAt },
             history = history,
             continueWatching = continueWatching,

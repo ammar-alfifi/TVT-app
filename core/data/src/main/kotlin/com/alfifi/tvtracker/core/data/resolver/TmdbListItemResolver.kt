@@ -1,5 +1,10 @@
 package com.alfifi.tvtracker.core.data.resolver
 
+import android.content.Context
+import android.content.res.Configuration
+import androidx.core.os.ConfigurationCompat
+import com.alfifi.tvtracker.core.data.R
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
@@ -13,6 +18,7 @@ import com.alfifi.tvtracker.core.domain.repository.CharacterCastRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.ListItemResolver
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -42,7 +48,11 @@ class TmdbListItemResolver @Inject constructor(
     private val browseRepository: BrowseRepository,
     private val ratingsRepository: RatingsRepository,
     private val characterCastRepository: CharacterCastRepository,
+    @ApplicationContext context: Context,
 ) : ListItemResolver {
+
+    // R5 keeps numerals Western in both locales, as it does for generated notification text.
+    private val westernContext: Context = westernContext(context)
 
     override suspend fun resolve(ref: ListItemRef): ListItemSnapshot? = withContext(Dispatchers.IO) {
         runCatching { resolveOrNull(ref) }
@@ -75,7 +85,8 @@ class TmdbListItemResolver @Inject constructor(
         val show = detailsRepository.refreshDetails("tv", ref.showId) ?: return null
         val season = show.seasons.firstOrNull { it.seasonNumber == ref.seasonNumber }
         return ListItemSnapshot(
-            title = season?.name?.takeIf { it.isNotBlank() } ?: "الموسم ${ref.seasonNumber}",
+            title = season?.name?.takeIf { it.isNotBlank() }
+                ?: westernContext.getString(R.string.web_fallback_season, ref.seasonNumber),
             // No subtitle: it would only repeat the title, and the season number is a chip.
             workTitle = show.title,
             imagePath = season?.posterPath ?: show.posterPath,
@@ -96,7 +107,7 @@ class TmdbListItemResolver @Inject constructor(
             ?: return show?.let {
                 // The episode is unknown to TMDB but the series is not: keep the series context.
                 ListItemSnapshot(
-                    title = "الحلقة ${ref.episodeNumber}",
+                    title = westernContext.getString(R.string.web_fallback_episode, ref.episodeNumber),
                     // The S/E chip carries the numbers, exactly as the web's `episodeMetaHtml` does.
                     workTitle = it.title,
                     imagePath = it.posterPath,
@@ -105,7 +116,8 @@ class TmdbListItemResolver @Inject constructor(
                 )
             }
         return ListItemSnapshot(
-            title = episode.name?.takeIf { it.isNotBlank() } ?: "الحلقة ${ref.episodeNumber}",
+            title = episode.name?.takeIf { it.isNotBlank() }
+                ?: westernContext.getString(R.string.web_fallback_episode, ref.episodeNumber),
             workTitle = show?.title ?: season.name,
             imagePath = episode.stillPath ?: season.posterPath ?: show?.posterPath,
             imageKind = ListImageKind.STILL,
@@ -206,3 +218,11 @@ private fun EpisodeItem.toListMeta(show: MediaDetails?, imdbRating: RatingValue?
 /** The series meta with the episode's own IMDb score where the source has one. */
 private fun ListMeta.withRating(rating: RatingValue?): ListMeta =
     if (rating == null) this else copy(rating = rating.value, votes = rating.votes)
+
+/** The same UI language with Western digits; `nu-arab` is the only thing dropped. */
+private fun westernContext(context: Context): Context {
+    val configuration = Configuration(context.resources.configuration)
+    val locale = ConfigurationCompat.getLocales(configuration)[0] ?: return context
+    configuration.setLocale(locale.withWesternDigits())
+    return context.createConfigurationContext(configuration)
+}

@@ -21,4 +21,15 @@
     <string name="notif_body_weekly_digest">This week you watched %1$d episodes and %2$d movies.</string>
     <string name="notif_body_test">This is a test notification from TVTracker. Everything works.</string>
     <string name="notif_episode_code">Season %1$d · Episode %2$d</string>
+
+    <string name="web_import_fallback_list">Untitled list</string>
+    <string name="web_import_fallback_shared_list">Shared list</string>
+    <string name="web_import_fallback_folder">Untitled folder</string>
+    <string name="web_import_warning_tabs">Could not read one of the lists.</string>
+    <string name="web_import_warning_items">Could not read the items of one of the lists.</string>
+    <string name="web_import_warning_episodes">Could not read the watch history.</string>
+    <string name="web_import_warning_value">Unrecognized value: %1$s</string>
+    <string name="web_import_warning_ref">Unrecognized reference: %1$s</string>
+    <string name="web_fallback_season">Season %1$d</string>
+    <string name="web_fallback_episode">Episode %1$d</string>
 </resources>

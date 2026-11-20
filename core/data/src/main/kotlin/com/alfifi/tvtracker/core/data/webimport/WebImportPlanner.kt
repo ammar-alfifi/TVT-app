@@ -139,7 +139,10 @@ internal data class WebImportPlan(
  * - a personal rating is converted from the web's scale to the app's single 10-point scale,
  * - the web's `details` object becomes the app's field set through [ListFieldsCodec], which keeps
  *   every flag — including the two the web's editor never showed.
+ *
+ * One importer pass, expressed as one private function per payload section.
  */
+@Suppress("TooManyFunctions")
 internal object WebImportPlanner {
 
     private const val MAX_REVIEW_LENGTH = 500
@@ -147,77 +150,94 @@ internal object WebImportPlanner {
     /** App-only toggles a web list always implies (a poster column and a metadata line). */
     private val APP_LAYOUT_FIELDS = setOf(ListField.IMAGE, ListField.SUBTITLE, ListField.WORK_TITLE)
 
-    fun plan(backup: WebBackup): WebImportPlan {
+    fun plan(backup: WebBackup, text: WebImportText = DefaultWebImportText): WebImportPlan {
         val warnings = backup.warnings.toMutableList()
-        val folders = backup.folders.mapIndexed { index, folder ->
-            PlannedFolder(
-                sourceId = folder.sourceId,
-                name = folder.name.ifBlank { "مجلد" },
-                parentSourceId = folder.parentSourceId,
-                sortOrder = index,
-                createdAt = folder.createdAt,
-            )
-        }
-        val foldersById = backup.folders.associateBy { it.sourceId }
-        val lists = backup.lists.mapIndexed { index, list ->
-            val items = list.itemKeys.mapNotNull { key ->
-                val ref = parseListItemKey(key)
-                if (ref == null) {
-                    warnings += "مرجع غير مفهوم: $key"
-                    return@mapNotNull null
-                }
-                item(
-                    backup = backup,
-                    listSourceId = list.sourceId,
-                    key = key,
-                    ref = ref,
-                    position = 0,
-                )
-            }.withPositions()
-            PlannedList(
-                sourceId = list.sourceId,
-                name = list.name,
-                viewMode = ListViewMode.fromRaw(list.viewType),
-                contentType = list.contentType?.takeIf { it.isNotBlank() },
-                fields = fieldsOf(list),
-                parentSourceId = list.parentSourceId?.takeIf { it in foldersById },
-                sortOrder = index,
-                createdAt = list.createdAt,
-                items = items,
-            )
-        }
+        val folders = plannedFolders(backup, text)
         // A list whose folder never made it into the payload is promoted to the root instead of
         // being dropped by a missing foreign key.
+        val lists = plannedLists(backup, backup.folders.associateBy { it.sourceId }, warnings, text)
         return WebImportPlan(
             folders = folders,
             lists = lists,
             userMedia = userMedia(backup),
-            favoritePeople = backup.favoritePeople.map { person ->
-                PlannedFavoritePerson(
-                    personId = person.personId,
-                    name = person.name,
-                    profilePath = person.profilePath,
-                    lastCheckedWorkIds = person.lastCheckedWorkIds,
-                )
-            },
-            subscriptions = backup.subscriptions.map { subscription ->
-                PlannedSubscription(
-                    mediaId = subscription.mediaId,
-                    mediaType = subscription.mediaType,
-                    title = subscription.title,
-                    posterPath = subscription.posterPath,
-                    lastKnownSeason = subscription.lastKnownSeason,
-                    lastKnownEpisode = subscription.lastKnownEpisode,
-                    lastAnnouncedSeason = subscription.lastAnnouncedSeason,
-                    notifyNewSeason = subscription.notifyNewSeason,
-                    notifyNewEpisodes = subscription.notifyNewEpisodes,
-                    createdAt = WebDates.parseInstant(subscription.subscribedAt),
-                )
-            },
+            favoritePeople = plannedFavoritePeople(backup),
+            subscriptions = plannedSubscriptions(backup),
             episodes = episodesOf(backup),
             warnings = warnings.distinct(),
         )
     }
+
+    private fun plannedFolders(
+        backup: WebBackup,
+        text: WebImportText,
+    ): List<PlannedFolder> = backup.folders.mapIndexed { index, folder ->
+        PlannedFolder(
+            sourceId = folder.sourceId,
+            name = folder.name.ifBlank { text.folderFallback() },
+            parentSourceId = folder.parentSourceId,
+            sortOrder = index,
+            createdAt = folder.createdAt,
+        )
+    }
+
+    private fun plannedLists(
+        backup: WebBackup,
+        foldersById: Map<String, WebFolderRecord>,
+        warnings: MutableList<String>,
+        text: WebImportText,
+    ): List<PlannedList> = backup.lists.mapIndexed { index, list ->
+        val items = list.itemKeys.mapNotNull { key ->
+            val ref = parseListItemKey(key)
+            if (ref == null) {
+                warnings += text.unreadableRef(key)
+                return@mapNotNull null
+            }
+            item(
+                backup = backup,
+                listSourceId = list.sourceId,
+                key = key,
+                ref = ref,
+                position = 0,
+            )
+        }.withPositions()
+        PlannedList(
+            sourceId = list.sourceId,
+            name = list.name,
+            viewMode = ListViewMode.fromRaw(list.viewType),
+            contentType = list.contentType?.takeIf { it.isNotBlank() },
+            fields = fieldsOf(list),
+            parentSourceId = list.parentSourceId?.takeIf { it in foldersById },
+            sortOrder = index,
+            createdAt = list.createdAt,
+            items = items,
+        )
+    }
+
+    private fun plannedFavoritePeople(backup: WebBackup): List<PlannedFavoritePerson> =
+        backup.favoritePeople.map { person ->
+            PlannedFavoritePerson(
+                personId = person.personId,
+                name = person.name,
+                profilePath = person.profilePath,
+                lastCheckedWorkIds = person.lastCheckedWorkIds,
+            )
+        }
+
+    private fun plannedSubscriptions(backup: WebBackup): List<PlannedSubscription> =
+        backup.subscriptions.map { subscription ->
+            PlannedSubscription(
+                mediaId = subscription.mediaId,
+                mediaType = subscription.mediaType,
+                title = subscription.title,
+                posterPath = subscription.posterPath,
+                lastKnownSeason = subscription.lastKnownSeason,
+                lastKnownEpisode = subscription.lastKnownEpisode,
+                lastAnnouncedSeason = subscription.lastAnnouncedSeason,
+                notifyNewSeason = subscription.notifyNewSeason,
+                notifyNewEpisodes = subscription.notifyNewEpisodes,
+                createdAt = WebDates.parseInstant(subscription.subscribedAt),
+            )
+        }
 
     /**
      * Every episode the payload carries a decision for.

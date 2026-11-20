@@ -104,17 +104,25 @@ class CustomListDetailViewModel @Inject constructor(
         lastLike = null
         _uiState.value = CustomListDetailUiState(listId = listId, loading = true)
         loadJob = viewModelScope.launch {
+            // The header follows every list-field write, so a new sort mode, type filter or name
+            // reaches the screen at once. The row collector below is keyed only by fields that can
+            // change the rows: renaming a smart list updates the title without restarting its query.
             launch {
                 repository.observeLists()
                     .map { lists -> lists.firstOrNull { list -> list.id == listId } }
-                    // Only a change of the rule set re-reads the items: renaming a smart list must
-                    // not restart its query.
-                    .distinctUntilChanged { old, new -> old?.rules == new?.rules }
+                    .distinctUntilChanged()
                     .catch { fail(it) }
-                    .collectLatest { list ->
+                    .collect { list ->
                         _uiState.update { state -> state.copy(list = list, loading = false) }
-                        collectItems(list)
                     }
+            }
+            launch {
+                repository.observeLists()
+                    .map { lists -> lists.firstOrNull { list -> list.id == listId } }
+                    .map { list -> list?.let { Triple(it.rules, it.sortMode, it.typeFilter) } to list }
+                    .distinctUntilChanged { old, new -> old.first == new.first }
+                    .catch { fail(it) }
+                    .collectLatest { (_, list) -> collectItems(list) }
             }
             launch {
                 repository.observeHiddenSmartItems(listId)

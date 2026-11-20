@@ -394,7 +394,7 @@ abstract class SmartListDao {
      * A value that changes whenever any table the match query reads is written, used to re-run the
      * previews of every smart list on the hub.
      *
-     * The four counts exist only to make Room watch `browse_items`, `user_media`, `episodes` and
+     * The counts exist only to make Room watch `browse_items`, `user_media`, `episodes`,
      * `custom_list_exclusions`; the number itself is never shown. A watched episode or a hidden
      * work leaves the first two counts untouched, so watching only those two tables here made the
      * hub's count and cover stale until some unrelated write happened.

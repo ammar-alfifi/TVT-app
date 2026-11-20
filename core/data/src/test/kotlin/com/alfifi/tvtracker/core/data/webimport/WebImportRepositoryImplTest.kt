@@ -83,6 +83,7 @@ class WebImportRepositoryImplTest {
         profileHeaderStore = profileHeader,
         customPosters = posters,
         transactionRunner = transactions,
+        text = DefaultWebImportText,
     )
 
     @Test

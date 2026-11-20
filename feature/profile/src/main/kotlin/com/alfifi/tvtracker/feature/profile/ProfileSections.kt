@@ -16,6 +16,8 @@ import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 data class ProfileSections(
     /** False until the first combined emission, so rails show skeletons instead of empty states. */
     val loaded: Boolean = false,
+    /** True when at least one rail stream failed; the other rails still render their own rows. */
+    val failed: Boolean = false,
     /** Watched titles the user liked — the app's version of Trakt's favourites. */
     val favorites: List<LibraryEntry> = emptyList(),
     val history: List<WatchLogEntry> = emptyList(),

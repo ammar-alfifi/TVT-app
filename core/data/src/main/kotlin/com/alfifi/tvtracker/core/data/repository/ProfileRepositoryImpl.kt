@@ -160,7 +160,6 @@ class ProfileRepositoryImpl @Inject constructor(
 
         val today = Instant.now().atZone(ZONE).toLocalDate()
         val monthStart = today.withDayOfMonth(1).atStartOfDay(ZONE).toInstant().toEpochMilli()
-        val yearStart = today.withDayOfYear(1).atStartOfDay(ZONE).toInstant().toEpochMilli()
         val cached = cachedTitleData(
             tracked = rows.mapTo(HashSet()) { libraryKey(it.mediaType, it.mediaId) },
             watchedShows = episodes.mapTo(HashSet()) { libraryKey(it.mediaType, it.showId) },
@@ -211,8 +210,6 @@ class ProfileRepositoryImpl @Inject constructor(
             monthEpisodeRatings = episodes.count {
                 it.userRating != null && (it.ratedAt ?: 0) >= monthStart
             },
-            yearWatched = rows.count { it.isWatched && (it.watchedAt ?: 0) >= yearStart },
-            yearRated = rated.count { (it.ratedAt ?: 0) >= yearStart },
             topRated = rated.sortedByDescending { it.userRating }
                 .take(HIGHLIGHTS)
                 .map { it.toDashboardSummary() },

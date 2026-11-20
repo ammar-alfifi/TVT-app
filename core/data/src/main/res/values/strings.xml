@@ -21,4 +21,15 @@
     <string name="notif_body_weekly_digest">هذا الأسبوع شاهدت %1$d من الحلقات و%2$d من الأفلام.</string>
     <string name="notif_body_test">هذا إشعار تجريبي من مُتتبِّع المشاهدة. كل شيء يعمل.</string>
     <string name="notif_episode_code">الموسم %1$d · الحلقة %2$d</string>
+
+    <string name="web_import_fallback_list">قائمة</string>
+    <string name="web_import_fallback_shared_list">قائمة مشتركة</string>
+    <string name="web_import_fallback_folder">مجلد</string>
+    <string name="web_import_warning_tabs">تعذّرت قراءة إحدى القوائم.</string>
+    <string name="web_import_warning_items">تعذّر قراءة عناصر إحدى القوائم.</string>
+    <string name="web_import_warning_episodes">تعذّرت قراءة سجل الحلقات.</string>
+    <string name="web_import_warning_value">قيمة غير مفهومة: %1$s</string>
+    <string name="web_import_warning_ref">مرجع غير مفهوم: %1$s</string>
+    <string name="web_fallback_season">الموسم %1$d</string>
+    <string name="web_fallback_episode">الحلقة %1$d</string>
 </resources>

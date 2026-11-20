@@ -126,23 +126,23 @@ internal object WebBackupReader {
     private const val KEY_DATA_PREFIX = "data="
 
     /** Entry point: accepts a backup file body, a share link, or a bare base64 payload. */
-    fun read(payload: String): WebBackup? {
+    fun read(payload: String, text: WebImportText = DefaultWebImportText): WebBackup? {
         val trimmed = payload.trim()
-        if (trimmed.isEmpty()) return null
-        if (trimmed.startsWith("{")) {
-            return readBackupObject(trimmed)
+        return when {
+            trimmed.isEmpty() -> null
+            trimmed.startsWith("{") -> readBackupObject(trimmed, text)
+            else -> readShareLink(trimmed, text)
         }
-        return readShareLink(trimmed)
     }
 
     /** The `backup.json` body: a flat `key → stringValue` map. */
-    fun readBackupObject(body: String): WebBackup? {
+    fun readBackupObject(body: String, text: WebImportText = DefaultWebImportText): WebBackup? {
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
         // A backup stores every value as the string localStorage held; anything else is ignored.
         val values = root.mapNotNull { (key, element) -> element.stringValue()?.let { key to it } }.toMap()
         val warnings = mutableListOf<String>()
 
-        val tabs = parseTabs(values[KEY_TABS], warnings)
+        val tabs = parseTabs(values[KEY_TABS], warnings, text)
         val itemsByTab = values
             .filterKeys { it.startsWith(KEY_ITEMS_PREFIX) }
             .mapKeys { (key, _) -> key.removePrefix(KEY_ITEMS_PREFIX) }
@@ -169,17 +169,17 @@ internal object WebBackupReader {
             val rawItems = itemsByTab[sourceId] ?: itemsByTab[index.toString()]
             lists += WebListRecord(
                 sourceId = sourceId,
-                name = tab.name.ifBlank { "قائمة" },
+                name = tab.name.ifBlank { text.listFallback() },
                 viewType = tab.viewType,
                 contentType = tab.contentType,
                 details = tab.details,
-                itemKeys = parseItemKeys(rawItems, warnings),
+                itemKeys = parseItemKeys(rawItems, warnings, text),
                 parentSourceId = tab.parentId?.takeIf { it.isNotBlank() },
                 createdAt = tab.createdAt,
             )
         }
 
-        val personal = parsePersonalKeys(values, warnings, legacyIndexes)
+        val personal = parsePersonalKeys(values, warnings, legacyIndexes, text)
         return WebBackup(
             lists = lists,
             folders = folders,
@@ -192,7 +192,7 @@ internal object WebBackupReader {
             ratingScale = values[KEY_RATING_SCALE]?.toIntOrNull() ?: 5,
             watchlistMovieIds = parseIdList(values[KEY_WATCHLIST_MOVIES]),
             watchlistSeriesIds = parseIdList(values[KEY_WATCHLIST_SERIES]),
-            episodes = parseEpisodes(values[WebPayloadRules.KEY_EPISODE_PROGRESS], warnings),
+            episodes = parseEpisodes(values[WebPayloadRules.KEY_EPISODE_PROGRESS], warnings, text),
             raw = root.filterKeys { key -> !WebPayloadRules.isModelled(key) },
             warnings = warnings,
         )
@@ -200,7 +200,10 @@ internal object WebBackupReader {
 
     /** A `?data=` link (or the bare payload): base64(UTF-8 JSON) of one list. */
     @OptIn(ExperimentalEncodingApi::class)
-    fun readShareLink(payload: String): WebBackup? {
+    fun readShareLink(
+        payload: String,
+        text: WebImportText = DefaultWebImportText,
+    ): WebBackup? {
         val encoded = payload.substringAfter(KEY_DATA_PREFIX, payload)
             .substringBefore('&')
             .trim()
@@ -210,8 +213,10 @@ internal object WebBackupReader {
             Base64.decode(encoded.percentDecoded()).decodeToString()
         }.getOrNull() ?: runCatching {
             Base64.decode(encoded).decodeToString()
-        }.getOrNull() ?: return null
-        val root = runCatching { json.parseToJsonElement(decoded).jsonObject }.getOrNull() ?: return null
+        }.getOrNull()
+        val root = decoded
+            ?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+            ?: return null
         val warnings = mutableListOf<String>()
 
         val sourceId = root["id"].stringValue()?.takeIf { it.isNotBlank() } ?: "shared"
@@ -227,7 +232,7 @@ internal object WebBackupReader {
 
         val list = WebListRecord(
             sourceId = sourceId,
-            name = root["name"].stringValue()?.ifBlank { null } ?: "قائمة مشتركة",
+            name = root["name"].stringValue()?.ifBlank { null } ?: text.sharedListFallback(),
             viewType = root["viewType"].stringValue() ?: "cards",
             // The app's own link writes `contentType`, the web's writes `type`.
             contentType = root["contentType"].stringValue() ?: root["type"].stringValue(),
@@ -241,7 +246,7 @@ internal object WebBackupReader {
         val extra = (root["extraData"] as? JsonObject)
             ?.mapNotNull { (key, element) -> element.stringValue()?.let { key to it } }
             ?.toMap() ?: emptyMap()
-        val personal = parsePersonalKeys(extra, warnings)
+        val personal = parsePersonalKeys(extra, warnings, text = text)
         return WebBackup(
             lists = listOf(list),
             folders = emptyList(),
@@ -257,34 +262,45 @@ internal object WebBackupReader {
         )
     }
 
-    private fun parseTabs(raw: String?, warnings: MutableList<String>): List<TabRecord> {
-        if (raw.isNullOrBlank()) return emptyList()
-        val array = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull()
+    private fun parseTabs(
+        raw: String?,
+        warnings: MutableList<String>,
+        text: WebImportText,
+    ): List<TabRecord> {
+        val array = raw?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { json.parseToJsonElement(it).jsonArray }.getOrNull() }
         if (array == null) {
-            warnings += "تعذّرت قراءة إحدى القوائم."
+            if (!raw.isNullOrBlank()) warnings += text.unreadableTabs()
             return emptyList()
         }
         return array.mapNotNull { element ->
-            val obj = element as? JsonObject ?: return@mapNotNull null
-            val type = obj["type"].stringValue()
-            TabRecord(
-                id = obj["id"].stringValue()?.takeIf { it.isNotBlank() },
-                name = obj["tabName"].stringValue().orEmpty(),
-                isFolder = type.equals("folder", ignoreCase = true),
-                parentId = obj["parentId"].stringValue()?.takeIf { it.isNotBlank() && it != "null" },
-                viewType = obj["viewType"].stringValue() ?: "cards",
-                contentType = obj["contentType"].stringValue(),
-                details = obj["details"] as? JsonObject,
-                createdAt = obj["createdAt"].longValue() ?: 0L,
-            )
+            (element as? JsonObject)?.let { obj ->
+                val type = obj["type"].stringValue()
+                TabRecord(
+                    id = obj["id"].stringValue()?.takeIf { it.isNotBlank() },
+                    name = obj["tabName"].stringValue().orEmpty(),
+                    isFolder = type.equals("folder", ignoreCase = true),
+                    parentId = obj["parentId"].stringValue()?.takeIf {
+                        it.isNotBlank() && it != "null"
+                    },
+                    viewType = obj["viewType"].stringValue() ?: "cards",
+                    contentType = obj["contentType"].stringValue(),
+                    details = obj["details"] as? JsonObject,
+                    createdAt = obj["createdAt"].longValue() ?: 0L,
+                )
+            }
         }
     }
 
-    private fun parseItemKeys(raw: String?, warnings: MutableList<String>): List<String> {
-        if (raw.isNullOrBlank()) return emptyList()
-        val array = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull()
+    private fun parseItemKeys(
+        raw: String?,
+        warnings: MutableList<String>,
+        text: WebImportText,
+    ): List<String> {
+        val array = raw?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { json.parseToJsonElement(it).jsonArray }.getOrNull() }
         if (array == null) {
-            warnings += "تعذّر قراءة عناصر إحدى القوائم."
+            if (!raw.isNullOrBlank()) warnings += text.unreadableItems()
             return emptyList()
         }
         return array.mapNotNull { it.stringValue()?.takeIf { key -> key.isNotBlank() } }
@@ -297,11 +313,15 @@ internal object WebBackupReader {
      * unreadable block is reported and skipped, and an entry without a season/episode pair (the two
      * keys that identify the row) is dropped.
      */
-    private fun parseEpisodes(raw: String?, warnings: MutableList<String>): List<WebEpisodeRecord> {
-        val text = raw?.takeIf { it.isNotBlank() }
-        val root = text?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+    private fun parseEpisodes(
+        raw: String?,
+        warnings: MutableList<String>,
+        labels: WebImportText,
+    ): List<WebEpisodeRecord> {
+        val rawText = raw?.takeIf { it.isNotBlank() }
+        val root = rawText?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
         if (root == null) {
-            if (text != null) warnings += "تعذّرت قراءة سجل الحلقات."
+            if (rawText != null) warnings += labels.unreadableEpisodes()
             return emptyList()
         }
         return root.flatMap { (key, element) -> parseEpisodeSeries(key, element) }
@@ -346,6 +366,7 @@ internal object WebBackupReader {
         values: Map<String, String>,
         warnings: MutableList<String>,
         legacyIndexes: Set<String> = emptySet(),
+        text: WebImportText = DefaultWebImportText,
     ): Pair<Map<String, WebPersonalRecord>, Map<String, WebPersonalRecord>> {
         val scoped = mutableMapOf<String, WebPersonalRecord>()
         val global = mutableMapOf<String, WebPersonalRecord>()
@@ -353,7 +374,7 @@ internal object WebBackupReader {
             if (!key.startsWith(KEY_PERSONAL_PREFIX)) return@forEach
             val record = parsePersonal(value)
             if (record == null) {
-                warnings += "قيمة غير مفهومة: $key"
+                warnings += text.unreadableValue(key)
                 return@forEach
             }
             val remainder = key.removePrefix(KEY_PERSONAL_PREFIX)

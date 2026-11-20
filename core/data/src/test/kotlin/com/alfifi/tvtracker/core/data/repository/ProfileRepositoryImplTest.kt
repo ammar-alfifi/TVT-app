@@ -246,7 +246,6 @@ class ProfileRepositoryImplTest {
         val dashboard = repository.observeDashboard().first()
 
         assertThat(dashboard.monthRated).isEqualTo(1)
-        assertThat(dashboard.yearRated).isEqualTo(1)
     }
 
     @Test
