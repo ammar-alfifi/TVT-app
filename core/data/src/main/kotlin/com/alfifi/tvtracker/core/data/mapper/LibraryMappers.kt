@@ -214,4 +214,4 @@ internal fun EpisodeEntity.toRatedEpisode(show: UserMediaEntity?): RatedEpisode 
 internal fun String?.webTitleOrEmpty(): String =
     orEmpty().takeUnless { WEB_KEY.matches(it) }.orEmpty()
 
-private val WEB_KEY = Regex("^(tv|movie):\\d{1,12}$")
+internal val WEB_KEY = Regex("^(tv|movie):\\d{1,12}$")

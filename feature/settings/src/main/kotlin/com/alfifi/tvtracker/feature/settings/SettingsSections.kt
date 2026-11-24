@@ -120,7 +120,7 @@ internal fun CloudSection(state: SettingsUiState, actions: SettingsActions) {
         )
         Text(
             text = state.lastBackupAt?.let { stamp ->
-                stringResource(R.string.settings_cloud_last_backup, formatStamp(stamp))
+                stringResource(R.string.settings_cloud_last_backup, formatShortDateTime(stamp))
             } ?: stringResource(R.string.settings_cloud_never),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -258,8 +258,6 @@ internal fun NavigationRow(title: String, subtitle: String?, onClick: () -> Unit
         Icon(imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
     }
 }
-
-private fun formatStamp(millis: Long): String = formatShortDateTime(millis)
 
 private const val LANGUAGE_AR = "ar"
 private const val LANGUAGE_EN = "en"

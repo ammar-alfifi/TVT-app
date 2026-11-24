@@ -27,7 +27,6 @@ import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.R
-import java.util.Locale
 
 /**
  * Trakt's "Details" sheet: real TMDB metadata and outbound links, never invented counters.
@@ -75,7 +74,7 @@ fun DetailsInfoSheet(
                 item {
                     InfoRow(
                         label = stringResource(R.string.details_status),
-                        value = statusLabel(status),
+                        value = statusLabel(status) ?: status,
                     )
                 }
             }
@@ -189,21 +188,6 @@ private fun LinkChips(links: List<Pair<Int, String>>, onOpenUrl: (String) -> Uni
             )
         }
     }
-}
-
-@Composable
-private fun statusLabel(status: String): String = when (status.lowercase(Locale.US)) {
-    "released" -> stringResource(R.string.details_status_released)
-    "ended" -> stringResource(R.string.details_status_ended)
-    "returning series" -> stringResource(R.string.details_status_returning)
-    "canceled", "cancelled" -> stringResource(R.string.details_status_canceled)
-    "in production" -> stringResource(R.string.details_status_in_production)
-    "planned" -> stringResource(R.string.details_status_planned)
-    "rumored" -> stringResource(R.string.details_status_rumored)
-    "pilot" -> stringResource(R.string.details_status_pilot)
-    "upcoming" -> stringResource(R.string.details_status_upcoming)
-    "post production" -> stringResource(R.string.details_status_post_production)
-    else -> status
 }
 
 private fun buildLinks(details: MediaDetails): List<Pair<Int, String>> = buildList {

@@ -1,9 +1,5 @@
 package com.alfifi.tvtracker.feature.library.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +40,8 @@ import com.alfifi.tvtracker.core.domain.AppLinks
 import com.alfifi.tvtracker.core.domain.format.toJson
 import com.alfifi.tvtracker.core.domain.format.toPlainText
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
+import com.alfifi.tvtracker.core.ui.share.copyToClipboard
+import com.alfifi.tvtracker.core.ui.share.shareText
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.delay
 
@@ -275,19 +273,6 @@ private fun CopyAction(copied: Boolean, onCopy: () -> Unit) {
             ),
         )
     }
-}
-
-private fun copyToClipboard(context: Context, label: String, text: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
-}
-
-private fun shareText(context: Context, text: String) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    context.startActivity(Intent.createChooser(intent, null))
 }
 
 /** The three payloads the dialog can show: the app's two, plus the web's backup shape. */

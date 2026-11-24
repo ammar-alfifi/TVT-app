@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -43,12 +44,14 @@ fun BoxScope.ArtBackdrop(
 @Composable
 private fun artScrim(rtl: Boolean): Brush {
     val veil = MaterialTheme.colorScheme.surface
-    val stops = if (rtl) {
-        arrayOf(0f to 0.95f, 0.55f to 0.86f, 1f to 0.55f)
-    } else {
-        arrayOf(0f to 0.55f, 0.45f to 0.86f, 1f to 0.95f)
+    return remember(rtl, veil) {
+        val stops = if (rtl) {
+            arrayOf(0f to 0.95f, 0.55f to 0.86f, 1f to 0.55f)
+        } else {
+            arrayOf(0f to 0.55f, 0.45f to 0.86f, 1f to 0.95f)
+        }
+        Brush.horizontalGradient(*stops.map { (at, alpha) -> at to veil.copy(alpha = alpha) }.toTypedArray())
     }
-    return Brush.horizontalGradient(*stops.map { (at, alpha) -> at to veil.copy(alpha = alpha) }.toTypedArray())
 }
 
 /** True when the stored path is already a loadable URL rather than a TMDB `poster_path`. */

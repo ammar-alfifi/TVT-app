@@ -22,6 +22,8 @@ class TerminologyTest {
             addAll(tag("R1", checkBannedTerms(modules, glossary)))
             addAll(tag("R8", checkLatinOnlyDefaults(modules, glossary)))
             addAll(tag("R8b", checkLocaleParity(modules)))
+            addAll(tag("R8c", checkPlaceholderParity(modules)))
+            addAll(tag("R8d", checkQuantityParity(modules)))
             addAll(tag("R1b", checkDuplicateNames(modules)))
             addAll(tag("R5", checkArabicIndicDigits(modules)))
             addAll(tag("R4", checkNumberBeforeSingular(modules)))
@@ -71,6 +73,55 @@ class TerminologyTest {
         val missingEnglish = (arabic - english).sorted().map { "${module.path}: $it has no values-en" }
         val missingArabic = (english - arabic).sorted().map { "${module.path}: $it has no Arabic value" }
         missingEnglish + missingArabic
+    }
+
+    /**
+     * A plural's Arabic `one` often omits the number the English `one` keeps, so each quantity is
+     * checked as part of the name's whole set of format slots, not item by item.
+     */
+    private fun checkPlaceholderParity(modules: List<Module>): List<String> = modules.flatMap { module ->
+        val arabic = placeholders(module, default = true)
+        val english = placeholders(module, default = false)
+        (arabic.keys + english.keys).distinct().sorted().mapNotNull { name ->
+            val a = arabic[name].orEmpty()
+            val b = english[name].orEmpty()
+            if (a == b) {
+                null
+            } else {
+                "${module.path}: $name placeholders ${a.sorted()} / values-en ${b.sorted()}"
+            }
+        }
+    }
+
+    /** Android needs `other` in both locales and `one` in English; other Arabic forms are optional. */
+    private fun checkQuantityParity(modules: List<Module>): List<String> = modules.flatMap { module ->
+        val arabic = categories(module, default = true)
+        val english = categories(module, default = false)
+        (arabic.keys + english.keys).distinct().sorted().flatMap { name ->
+            val a = arabic[name].orEmpty()
+            val b = english[name].orEmpty()
+            buildList {
+                if ("other" !in a) add("${module.path}: $name has no values «other»")
+                if ("other" !in b) add("${module.path}: $name has no values-en «other»")
+                if (b.isNotEmpty() && "one" !in b) add("${module.path}: $name has no values-en «one»")
+            }
+        }
+    }
+
+    private fun placeholders(module: Module, default: Boolean): Map<String, Set<String>> {
+        val result = mutableMapOf<String, MutableSet<String>>()
+        module.resources.filter { it.isDefault == default }.forEach { resource ->
+            result.getOrPut(resource.name) { mutableSetOf() }.addAll(resource.placeholders)
+        }
+        return result
+    }
+
+    private fun categories(module: Module, default: Boolean): Map<String, Set<String>> {
+        val result = mutableMapOf<String, MutableSet<String>>()
+        module.resources.filter { it.isPlural && it.isDefault == default }.forEach { resource ->
+            resource.quantity?.let { result.getOrPut(resource.name) { mutableSetOf() }.add(it) }
+        }
+        return result
     }
 
     private fun checkDuplicateNames(modules: List<Module>): List<String> {
@@ -148,7 +199,13 @@ class TerminologyTest {
         }
         val plurals = PLURALS.findAll(text).flatMap { block ->
             ITEM.findAll(block.value).map { item ->
-                Resource(block.groupValues[1], item.groupValues[1].trim(), isDefault, isPlural = true)
+                Resource(
+                    block.groupValues[1],
+                    item.groupValues[2].trim(),
+                    isDefault,
+                    isPlural = true,
+                    quantity = item.groupValues[1],
+                )
             }
         }
         return (strings + plurals).toList()
@@ -182,7 +239,13 @@ class TerminologyTest {
         val value: String,
         val isDefault: Boolean,
         val isPlural: Boolean,
-    )
+        val quantity: String? = null,
+    ) {
+        /** Format specifiers with their positions removed: `%1$s` and `%s` are the same slot. */
+        val placeholders: Set<String> get() = PLACEHOLDER.findAll(value)
+            .map { it.value.replace(Regex("%\\d+\\$"), "%") }
+            .toSet()
+    }
 
     private class Glossary(val banned: List<String>, val allowedLatin: List<String>) {
         companion object {
@@ -225,7 +288,7 @@ class TerminologyTest {
         val COMMENT = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
         val STRING = Regex("<string name=\"([^\"]+)\"[^>]*>(.*?)</string>", RegexOption.DOT_MATCHES_ALL)
         val PLURALS = Regex("<plurals name=\"([^\"]+)\"[^>]*>(.*?)</plurals>", RegexOption.DOT_MATCHES_ALL)
-        val ITEM = Regex("<item quantity=\"[^\"]+\">(.*?)</item>", RegexOption.DOT_MATCHES_ALL)
+        val ITEM = Regex("<item quantity=\"([^\"]+)\">(.*?)</item>", RegexOption.DOT_MATCHES_ALL)
         val BACKTICK = Regex("`([^`]+)`")
         val PLACEHOLDER = Regex("%(?:\\d+\\$)?[a-zA-Z]")
 

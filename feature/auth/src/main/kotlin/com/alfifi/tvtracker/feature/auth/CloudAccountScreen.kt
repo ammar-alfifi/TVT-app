@@ -164,7 +164,7 @@ private fun SignedInCard(
             )
             Text(
                 text = lastBackupAt?.let { stamp ->
-                    stringResource(R.string.cloud_last_backup, formatStamp(stamp))
+                    stringResource(R.string.cloud_last_backup, formatShortDateTime(stamp))
                 } ?: stringResource(R.string.cloud_never_backed_up),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -390,5 +390,3 @@ private fun errorText(failure: CloudFailure): Int = when (failure) {
     CloudFailure.CORRUPT_PAYLOAD -> R.string.cloud_error_corrupt
     CloudFailure.RESTORE_IN_PROGRESS -> R.string.cloud_error_busy
 }
-
-private fun formatStamp(millis: Long): String = formatShortDateTime(millis)

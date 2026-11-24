@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -56,12 +57,15 @@ internal fun ExploreHeroSkeleton(sweep: Float, modifier: Modifier = Modifier) {
 }
 
 /** The scrim the hero paints over its backdrop — the placeholder keeps the same gradient. */
-internal fun exploreHeroScrim(background: Color): Brush = Brush.verticalGradient(
-    0f to Color.Transparent,
-    0.4f to background.copy(alpha = 0.45f),
-    0.72f to background.copy(alpha = 0.88f),
-    1f to background,
-)
+@Composable
+internal fun exploreHeroScrim(background: Color): Brush = remember(background) {
+    Brush.verticalGradient(
+        0f to Color.Transparent,
+        0.4f to background.copy(alpha = 0.45f),
+        0.72f to background.copy(alpha = 0.88f),
+        1f to background,
+    )
+}
 
 /**
  * A text line placeholder. It is a flat tint rather than a shimmer: it sits over the shimmering

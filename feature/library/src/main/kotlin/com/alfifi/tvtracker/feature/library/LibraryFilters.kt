@@ -3,8 +3,7 @@ package com.alfifi.tvtracker.feature.library
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
-import java.text.Collator
-import java.util.Locale
+import com.alfifi.tvtracker.feature.library.ui.arabicCollator
 
 /**
  * The three lists "مكتبتي" pins at the top of its surface.
@@ -149,26 +148,17 @@ fun PinnedSort.episodeComparator(): Comparator<RatedEpisode> = when (this) {
         .thenByDescending { it.date ?: 0L }
 }
 
-private fun titleComparator(): Comparator<LibraryEntry> {
-    val collator = arabicCollator()
-    return Comparator { left, right -> collator.compare(left.title, right.title) }
-}
+private fun titleComparator(): Comparator<LibraryEntry> =
+    Comparator { left, right -> arabicCollator.compare(left.title, right.title) }
 
-private fun episodeTitleComparator(): Comparator<RatedEpisode> {
-    val collator = arabicCollator()
-    return Comparator { left, right ->
-        val byShow = collator.compare(left.showTitle, right.showTitle)
+private fun episodeTitleComparator(): Comparator<RatedEpisode> =
+    Comparator { left, right ->
+        val byShow = arabicCollator.compare(left.showTitle, right.showTitle)
         if (byShow != 0) return@Comparator byShow
         val bySeason = left.season.compareTo(right.season)
         if (bySeason != 0) return@Comparator bySeason
         left.episode.compareTo(right.episode)
     }
-}
-
-private fun arabicCollator(): Collator = Collator.getInstance(Locale.forLanguageTag("ar")).apply {
-    // Letters that differ only by a hamza or a diacritic sort as one letter, as a reader expects.
-    strength = Collator.PRIMARY
-}
 
 /** Applies the kind filter shared by the pinned lists; `null` means «الكل». */
 fun List<LibraryEntry>.withKind(kind: MediaKind?): List<LibraryEntry> =

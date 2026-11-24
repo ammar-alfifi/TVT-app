@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.webimport
 
+import com.alfifi.tvtracker.core.data.mapper.WEB_KEY
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
@@ -64,5 +65,3 @@ internal fun UserMediaEntity?.needsName(): Boolean {
     if (this == null || title.isBlank()) return true
     return WEB_KEY.matches(title)
 }
-
-private val WEB_KEY = Regex("^(tv|movie):\\d{1,12}$")
