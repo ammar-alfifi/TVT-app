@@ -28,6 +28,19 @@ class ModuleGraphTest {
         assertWithMessage("$leaks").that(leaks).isEmpty()
     }
 
+    @Test
+    fun `feature modules do not reach storage or network modules`() {
+        val leaks = mutableListOf<String>()
+        graph().forEach { (name, dependencies) ->
+            if (name.startsWith(":feature:")) {
+                dependencies.filter { it == ":core:database" || it == ":core:network" }.forEach {
+                    leaks.add("$name -> $it")
+                }
+            }
+        }
+        assertWithMessage("$leaks").that(leaks).isEmpty()
+    }
+
     private fun graph(): Map<String, List<String>> {
         val result = mutableMapOf<String, List<String>>()
         modules().forEach { name ->

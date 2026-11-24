@@ -10,21 +10,20 @@ import androidx.lifecycle.viewModelScope
 import coil.Coil
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
-import com.alfifi.tvtracker.core.database.TvDatabase
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
+import com.alfifi.tvtracker.core.domain.repository.LibraryMaintenanceRepository
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
+import com.alfifi.tvtracker.core.domain.repository.TmdbLanguageStore
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
-import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.zaki.dynamic.core.controller.ThemeController
 import com.zaki.dynamic.core.model.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +32,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -53,7 +51,8 @@ class SettingsViewModel @Inject constructor(
     private val exporter: WebExportRepository,
     private val importer: WebImportRepository,
     private val localizer: TitleLocalizationRepository,
-    private val database: TvDatabase,
+    private val maintenance: LibraryMaintenanceRepository,
+    private val languageStore: TmdbLanguageStore,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -184,7 +183,7 @@ class SettingsViewModel @Inject constructor(
     fun cancelWipe() = local.update { it.copy(confirmingWipe = false) }
 
     fun confirmWipe() = launch {
-        withContext(Dispatchers.IO) { database.clearAllTables() }
+        maintenance.clearAll()
         accounts.logout()
         themeController.setMode(ThemeMode.SYSTEM)
         themeController.setExplicitTheme(null)
@@ -203,7 +202,7 @@ class SettingsViewModel @Inject constructor(
      */
     private suspend fun applyTmdbLanguages() {
         val current = preferences.preferences.first()
-        TmdbLanguage.update(current.titleLanguage, current.posterLanguage)
+        languageStore.update(current.titleLanguage, current.posterLanguage)
     }
 
     /** Marks work in flight, runs [block], and leaves the result as the visible message. */

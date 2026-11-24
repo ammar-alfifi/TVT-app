@@ -8,6 +8,7 @@ import com.alfifi.tvtracker.core.data.repository.DetailsRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.DetailsTitleSnapshotSource
 import com.alfifi.tvtracker.core.data.repository.ExploreRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ImageChoicesRepositoryImpl
+import com.alfifi.tvtracker.core.data.repository.LibraryMaintenanceRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.LibraryRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ListEnrichmentRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.LocalizationRefresher
@@ -18,8 +19,10 @@ import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.repository.ProfileRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ProfileStore
 import com.alfifi.tvtracker.core.data.repository.RatingsRepositoryImpl
+import com.alfifi.tvtracker.core.data.repository.RoomLibraryChangeTracker
 import com.alfifi.tvtracker.core.data.repository.RoomLibrarySnapshotStore
 import com.alfifi.tvtracker.core.data.repository.RoomTransactionRunner
+import com.alfifi.tvtracker.core.data.repository.TmdbLanguageStoreImpl
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
 import com.alfifi.tvtracker.core.data.resolver.TmdbListItemResolver
 import com.alfifi.tvtracker.core.data.webimport.WebExportRepositoryImpl
@@ -31,6 +34,8 @@ import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
 import com.alfifi.tvtracker.core.domain.repository.ImageChoicesRepository
+import com.alfifi.tvtracker.core.domain.repository.LibraryChangeTracker
+import com.alfifi.tvtracker.core.domain.repository.LibraryMaintenanceRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.LibrarySnapshotStore
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
@@ -40,6 +45,7 @@ import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.domain.repository.TitleSnapshotSource
+import com.alfifi.tvtracker.core.domain.repository.TmdbLanguageStore
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import dagger.Binds
@@ -126,6 +132,20 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindTransactionRunner(impl: RoomTransactionRunner): TransactionRunner
+
+    @Binds
+    @Singleton
+    abstract fun bindLibraryChangeTracker(impl: RoomLibraryChangeTracker): LibraryChangeTracker
+
+    @Binds
+    @Singleton
+    abstract fun bindLibraryMaintenanceRepository(
+        impl: LibraryMaintenanceRepositoryImpl,
+    ): LibraryMaintenanceRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTmdbLanguageStore(impl: TmdbLanguageStoreImpl): TmdbLanguageStore
 
     @Binds
     @Singleton

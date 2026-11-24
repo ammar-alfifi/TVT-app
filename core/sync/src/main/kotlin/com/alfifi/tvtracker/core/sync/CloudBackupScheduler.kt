@@ -6,8 +6,8 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import com.alfifi.tvtracker.core.database.TvDatabase
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
+import com.alfifi.tvtracker.core.domain.repository.LibraryChangeTracker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +16,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,7 +30,7 @@ import javax.inject.Singleton
 @Singleton
 class CloudBackupScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val database: TvDatabase,
+    private val changes: LibraryChangeTracker,
     private val sessions: SessionStorage,
     private val customPosters: CustomPosterRepository,
 ) {
@@ -44,9 +43,7 @@ class CloudBackupScheduler @Inject constructor(
         if (started) return
         started = true
         scope.launch {
-            database.invalidationTracker
-                .createFlow(*BackupTriggerPolicy.WATCHED_TABLES)
-                .map { }
+            changes.watchedTablesFlow(*BackupTriggerPolicy.WATCHED_TABLES)
                 .debounce(BackupTriggerPolicy.DEBOUNCE_MILLIS)
                 .collect { _ -> if (BackupTriggerPolicy.shouldEnqueue(sessions.current() != null)) enqueue() }
         }
