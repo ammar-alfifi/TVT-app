@@ -17,8 +17,4 @@ data class CharacterCastMember(
 ) {
     /** The picture to store on the list item: the role first, the actor second. */
     val imagePath: String? get() = characterImageUrl ?: actorProfilePath
-
-    /** The web's character key for this role in [workId]. */
-    fun itemRef(workId: Long, isMovie: Boolean): ListItemRef.Character =
-        ListItemRef.Character(personId = personId, workId = workId, isMovie = isMovie)
 }

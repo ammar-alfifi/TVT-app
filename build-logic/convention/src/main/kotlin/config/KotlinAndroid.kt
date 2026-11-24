@@ -41,20 +41,3 @@ internal fun Project.configureKotlinAndroid(
         add("coreLibraryDesugaring", libs.findLibrary("androidx.core.desugaring").get())
     }
 }
-
-internal fun Project.configureKotlinJvm() {
-    extensions.configure<JavaPluginExtension> {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    extensions.configure<KotlinJvmProjectExtension> {
-        compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_17)
-
-            freeCompilerArgs.addAll(
-                "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
-            )
-        }
-    }
-}

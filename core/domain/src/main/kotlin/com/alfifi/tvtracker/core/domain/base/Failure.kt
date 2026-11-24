@@ -5,8 +5,6 @@ sealed class Failure(
     val retryAction: () -> Unit = {},
 ) : Throwable() {
 
-    class Api(msg: String? = null, retryAction: () -> Unit = {}) : Failure(msg, retryAction)
-
     class Timeout(msg: String? = null, retryAction: () -> Unit = {}) : Failure(msg, retryAction)
 
     class NoInternet(msg: String? = null, retryAction: () -> Unit = {}) : Failure(msg, retryAction)

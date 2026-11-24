@@ -60,10 +60,6 @@ class CloudAccountViewModel @Inject constructor(
         form.update { it.copy(syncCode = value.filter { character -> character.isDigit() }) }
     }
 
-    fun dismissFeedback() {
-        form.update { it.copy(error = null, validation = null, notice = null) }
-    }
-
     fun submit() {
         val value = form.value
         val validation = validate(value)

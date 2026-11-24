@@ -184,29 +184,6 @@ class ExploreRepositoryImpl @Inject constructor(
         rankRepository.works(by = by, kind = kind, limit = MAX_ITEMS_PER_SECTION)
             .mapNotNull { entry -> titleArt.localize(entry, kind) }
 
-    /** One discover query, mapped to the domain summaries. */
-    private suspend fun discoverRows(
-        kind: MediaKind,
-        language: String,
-        sortBy: String,
-        floor: LocalDate?,
-        regionScoped: Boolean,
-        voteCountGte: Int? = null,
-    ): List<MediaSummary> {
-        val response = tmdbApi.discover(
-            kind = kind.raw,
-            language = language,
-            sortBy = sortBy,
-            withoutGenres = ANIMATION_GENRE_ID.toString(),
-            watchRegion = WATCH_REGION.takeIf { regionScoped },
-            monetization = MONETIZATION_FLATRATE.takeIf { regionScoped },
-            releaseDateGte = floor?.toString()?.takeIf { kind == MediaKind.MOVIE },
-            firstAirDateGte = floor?.toString()?.takeIf { kind == MediaKind.SERIES },
-            voteCountGte = voteCountGte,
-        )
-        return response.results.toSummaries(kind)
-    }
-
     /**
      * Maps the provider rows to the domain, applying the app's content rules: no adult titles and
      * no animation (the app excludes it by default).

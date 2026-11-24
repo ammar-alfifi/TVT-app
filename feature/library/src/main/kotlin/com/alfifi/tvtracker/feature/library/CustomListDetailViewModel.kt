@@ -561,15 +561,6 @@ class CustomListDetailViewModel @Inject constructor(
         _uiState.update { it.copy(reorderMode = !it.reorderMode) }
     }
 
-    /** Moves one item onto the position of another and saves the new order. */
-    private fun moveItem(sourceKey: String, targetKey: String) {
-        val items = _uiState.value.items
-        val from = items.indexOfFirst { it.key == sourceKey }
-        val to = items.indexOfFirst { it.key == targetKey }
-        if (from < 0 || to < 0 || from == to) return
-        persistReorder(items, items.moved(from, to))
-    }
-
     /**
      * Applies the new order on screen, then persists it. A write Room refuses leaves the screen in
      * the order the database still holds: the optimistic rows go back and the failure says itself,

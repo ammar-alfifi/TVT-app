@@ -511,10 +511,3 @@ data class CustomListExport(
 
 /** Shared key format so Room rows and UI state agree on identity. */
 fun libraryKey(mediaType: String, mediaId: Long): String = "$mediaType:$mediaId"
-
-/** Splits a [libraryKey] back into `mediaType to mediaId`. */
-fun parseLibraryKey(key: String): Pair<String, Long>? {
-    val separator = key.indexOf(':')
-    val mediaId = if (separator > 0) key.substring(separator + 1).toLongOrNull() else null
-    return mediaId?.let { key.substring(0, separator) to it }
-}

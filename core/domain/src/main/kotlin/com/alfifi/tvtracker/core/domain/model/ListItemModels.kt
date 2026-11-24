@@ -265,13 +265,6 @@ object RatingScale {
         return normalize(if (webScale == LEGACY_WEB_SCALE) value * 2 else value)
     }
 
-    /** The value to write into a web backup, which announces [WEB_SCALE]. */
-    fun toWeb(value: Double?): Double? = normalize(value)
-
-    /** Whether [value] sits on the half-star grid (the UI offers full and half stars only). */
-    fun isHalfStep(value: Double): Boolean =
-        kotlin.math.abs(value * 2 - kotlin.math.round(value * 2)) < 1e-6
-
     /**
      * The input step of [scale], expressed on the stored 0–10 grid.
      *

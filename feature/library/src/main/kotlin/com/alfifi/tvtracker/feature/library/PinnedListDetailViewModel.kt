@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
-import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
@@ -419,19 +418,6 @@ class PinnedListDetailViewModel @Inject constructor(
     }
 
     fun onFeedbackShown() = _uiState.update { it.copy(feedback = null) }
-
-    /** The same row shape the watch log writes, so one repository method owns both surfaces. */
-    private fun WatchedEpisode.toLogEntry(): WatchLogEntry = WatchLogEntry(
-        mediaId = showId,
-        mediaType = mediaType,
-        title = showTitle(),
-        posterPath = null,
-        stillPath = stillPath,
-        season = season,
-        episode = episode,
-        episodeTitle = title,
-        watchedAt = watchedAt ?: 0L,
-    )
 
     private fun WatchedEpisode.showTitle(): String =
         _uiState.value.entries
