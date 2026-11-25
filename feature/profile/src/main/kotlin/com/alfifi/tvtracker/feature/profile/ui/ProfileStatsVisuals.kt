@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,6 +95,7 @@ internal fun StatsChip(
     unit: String,
     modifier: Modifier = Modifier,
 ) {
+    val compact = LocalDensity.current.fontScale > COMPACT_FONT_SCALE
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
@@ -101,17 +103,25 @@ internal fun StatsChip(
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 4.dp else 8.dp,
+                vertical = 9.dp,
+            ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-            )
+            if (!compact) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
             Text(
                 text = unit,
+                // The number is measured before this flexible label, so a larger system font
+                // ellipsizes the label instead of clipping the last digit of the count.
+                modifier = Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                 maxLines = 1,
@@ -122,6 +132,7 @@ internal fun StatsChip(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -170,6 +181,9 @@ internal fun PagerDots(
         }
     }
 }
+
+/** Above this system font scale the chips drop decorative icons to protect the count. */
+private const val COMPACT_FONT_SCALE = 1.1f
 
 /** Drawn while the month's aggregate is still computing — an em dash, never a false zero. */
 private const val PLACEHOLDER_VALUE = "—"
