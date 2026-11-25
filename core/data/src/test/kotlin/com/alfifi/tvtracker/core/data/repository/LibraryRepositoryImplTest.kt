@@ -4,6 +4,7 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.CustomListExclusionDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
@@ -897,6 +898,7 @@ internal class StubUserMediaDao : UserMediaDao {
 }
 
 internal class StubEpisodeDao : EpisodeDao {
+    override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
     override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
 
     private val rows = MutableStateFlow<List<EpisodeEntity>>(emptyList())

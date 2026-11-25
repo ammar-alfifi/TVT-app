@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
@@ -1316,6 +1317,7 @@ private class ImportUserMediaDao : UserMediaDao {
 
 /** Materialized episode rows, keyed like the DAO reads them (all four identity columns). */
 private class ImportEpisodeDao : EpisodeDao {
+    override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
 
     val rows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
 

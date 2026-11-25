@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.domain.repository
 
 import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.recommendation.RecommendationFeed
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -21,4 +22,7 @@ interface ExploreRepository {
      * follows with the same rows and the posters rewritten in the chosen language.
      */
     fun feed(kind: MediaKind): Flow<List<ExploreSection>>
+
+    /** Personalized candidates for the «مختار لك» row, ranked from the user's local taste. */
+    suspend fun recommendations(kind: MediaKind, limit: Int): RecommendationFeed
 }

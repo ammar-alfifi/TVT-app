@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.core.data.repository
 import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
@@ -636,6 +637,7 @@ private class FakeUserMediaDao : UserMediaDao {
 }
 
 private class FakeEpisodeDao : EpisodeDao {
+    override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
     override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
 
     private val rows = mutableMapOf<String, EpisodeEntity>()

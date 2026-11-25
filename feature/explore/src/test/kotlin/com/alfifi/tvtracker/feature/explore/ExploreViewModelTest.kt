@@ -6,6 +6,9 @@ import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
+import com.alfifi.tvtracker.core.domain.recommendation.RecommendationFeed
+import com.alfifi.tvtracker.core.domain.recommendation.RecommendationReason
 import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
@@ -129,6 +132,63 @@ class ExploreViewModelTest {
     }
 
     @Test
+    fun `recommendations load independently from the editorial feed`() = runTest(testDispatcher) {
+        repository.recommendationFeed = RecommendationFeed(
+            personalized = true,
+            items = listOf(recommendation(901)),
+        )
+
+        val viewModel = viewModel()
+        runCurrent()
+
+        assertThat(viewModel.uiState.value.recommendations.loading).isFalse()
+        assertThat(viewModel.uiState.value.recommendations.items.map { it.media.mediaId })
+            .containsExactly(901L)
+        assertThat(repository.recommendationRequests.map { it.first }).containsExactly(MediaKind.MOVIE)
+
+        repository.publish(MediaKind.MOVIE, feed())
+        runCurrent()
+        assertThat(viewModel.uiState.value.sections).isNotEmpty()
+    }
+
+    @Test
+    fun `a recommendation failure does not fail the editorial feed`() = runTest(testDispatcher) {
+        repository.recommendationFailure = IOException("offline")
+
+        val viewModel = viewModel()
+        runCurrent()
+
+        assertThat(viewModel.uiState.value.recommendations.failed).isTrue()
+        assertThat(viewModel.uiState.value.recommendations.loading).isFalse()
+        assertThat(viewModel.uiState.value.failed).isFalse()
+
+        repository.publish(MediaKind.MOVIE, feed())
+        runCurrent()
+        assertThat(viewModel.uiState.value.sections).isNotEmpty()
+        assertThat(viewModel.uiState.value.failed).isFalse()
+    }
+
+    @Test
+    fun `retrying recommendations does not reload the editorial feed`() = runTest(testDispatcher) {
+        repository.recommendationFailure = IOException("offline")
+        val viewModel = viewModel()
+        runCurrent()
+        repository.feedRequests.clear()
+        repository.recommendationRequests.clear()
+        repository.recommendationFailure = null
+        repository.recommendationFeed = RecommendationFeed(false, listOf(recommendation(902)))
+
+        viewModel.onRetryRecommendations()
+        runCurrent()
+
+        assertThat(repository.recommendationRequests.map { it.first }).containsExactly(MediaKind.MOVIE)
+        assertThat(repository.feedRequests).isEmpty()
+        assertThat(viewModel.uiState.value.recommendations.items.map { it.media.mediaId })
+            .containsExactly(902L)
+        assertThat(viewModel.uiState.value.recommendations.failed).isFalse()
+    }
+
+    @Test
     fun `a broken preference stream is reported instead of escaping the scope`() = runTest(testDispatcher) {
         val warnings = RecordingTree()
         Timber.plant(warnings)
@@ -217,6 +277,12 @@ class ExploreViewModelTest {
         releaseDate = "2024-01-01",
     )
 
+    private fun recommendation(id: Long) = Recommendation(
+        media = media(id),
+        reason = RecommendationReason.Trending,
+        score = 1.0,
+    )
+
     private companion object {
         const val DELIVERED_SECTIONS = 2
         const val IDS_PER_SECTION = 10
@@ -228,13 +294,24 @@ class ExploreViewModelTest {
 private class FakeExploreRepository : ExploreRepository {
 
     private val streams = mutableMapOf<MediaKind, MutableSharedFlow<List<ExploreSection>>>()
+    val feedRequests = mutableListOf<MediaKind>()
+    val recommendationRequests = mutableListOf<Pair<MediaKind, Int>>()
 
     /** When set, the next collection fails at once — the shape of a dead connection. */
     var failure: Throwable? = null
+    var recommendationFailure: Throwable? = null
+    var recommendationFeed = RecommendationFeed(false, emptyList())
 
     override fun feed(kind: MediaKind): Flow<List<ExploreSection>> = flow {
+        feedRequests += kind
         failure?.let { throw it }
         emitAll(stream(kind))
+    }
+
+    override suspend fun recommendations(kind: MediaKind, limit: Int): RecommendationFeed {
+        recommendationRequests += kind to limit
+        recommendationFailure?.let { throw it }
+        return recommendationFeed.copy(items = recommendationFeed.items.take(limit))
     }
 
     suspend fun publish(kind: MediaKind, sections: List<ExploreSection>) {

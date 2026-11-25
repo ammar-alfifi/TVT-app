@@ -46,6 +46,7 @@ class ExploreViewModel @Inject constructor(
      * runs behind them.
      */
     private val feedCache = mutableMapOf<MediaKind, List<ExploreSectionState>>()
+    private val recommendationCache = mutableMapOf<MediaKind, RecommendationUiState>()
 
     init {
         load(MediaKind.MOVIE)
@@ -76,6 +77,7 @@ class ExploreViewModel @Inject constructor(
                 refreshing = false,
                 failed = false,
                 refreshFailed = false,
+                recommendations = recommendationCache[kind] ?: RecommendationUiState(),
             )
         }
         load(kind)
@@ -97,12 +99,18 @@ class ExploreViewModel @Inject constructor(
         load(_uiState.value.kind)
     }
 
+    /** Retries only the personalized row; the editorial feed stays untouched. */
+    fun onRetryRecommendations() {
+        loadRecommendations(_uiState.value.kind)
+    }
+
     /** The failure snackbar was shown; the next one needs a new failure to fire. */
     fun onRefreshFailureDismissed() {
         _uiState.update { it.copy(refreshFailed = false) }
     }
 
     private var loadJob: Job? = null
+    private var recommendationJob: Job? = null
 
     private fun load(kind: MediaKind) {
         loadJob?.cancel()
@@ -115,8 +123,10 @@ class ExploreViewModel @Inject constructor(
                     refreshing = hasRows,
                     failed = false,
                     refreshFailed = false,
+                    recommendations = recommendationCache[kind] ?: RecommendationUiState(),
                 )
             }
+            loadRecommendations(kind)
             repository.feed(kind)
                 .catch { throwable ->
                     // A cancelled load is the previous job stepping aside, not a failure to report.
@@ -132,6 +142,51 @@ class ExploreViewModel @Inject constructor(
                     }
                 }
                 .collect { sections -> applySections(kind, sections) }
+        }
+    }
+
+    private fun loadRecommendations(kind: MediaKind) {
+        recommendationJob?.cancel()
+        recommendationJob = viewModelScope.launch {
+            val cached = recommendationCache[kind]
+            _uiState.update { state ->
+                if (state.kind != kind) return@update state
+                state.copy(
+                    recommendations = (cached ?: state.recommendations).copy(
+                        loading = cached == null && state.recommendations.items.isEmpty(),
+                        refreshing = cached != null,
+                        failed = false,
+                    ),
+                )
+            }
+            try {
+                val feed = repository.recommendations(kind, RECOMMENDATION_LIMIT)
+                val loaded = RecommendationUiState(
+                    loading = false,
+                    personalized = feed.personalized,
+                    items = feed.items,
+                )
+                recommendationCache[kind] = loaded
+                _uiState.update { state ->
+                    if (state.kind != kind) state else state.copy(recommendations = loaded)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { state ->
+                    if (state.kind != kind) {
+                        state
+                    } else {
+                        state.copy(
+                            recommendations = state.recommendations.copy(
+                                loading = false,
+                                refreshing = false,
+                                failed = state.recommendations.items.isEmpty(),
+                            ),
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -180,5 +235,9 @@ class ExploreViewModel @Inject constructor(
                 refreshFailed = false,
             )
         }
+    }
+
+    private companion object {
+        const val RECOMMENDATION_LIMIT = 14
     }
 }
