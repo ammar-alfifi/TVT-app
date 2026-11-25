@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
@@ -460,6 +461,7 @@ private class ProfileUserMediaDao : UserMediaDao {
 }
 
 private class ProfileEpisodeDao : EpisodeDao {
+    override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
     override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
 
     val watchedEpisodes = MutableStateFlow(0)

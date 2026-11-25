@@ -1,21 +1,42 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
+import com.alfifi.tvtracker.core.data.mapper.detailsCacheKey
 import com.alfifi.tvtracker.core.data.mapper.toSummary
+import com.alfifi.tvtracker.core.data.util.mapParallel
+import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
+import com.alfifi.tvtracker.core.database.dao.UserMediaDao
+import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RankBy
+import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
+import com.alfifi.tvtracker.core.domain.recommendation.RecommendationCandidate
+import com.alfifi.tvtracker.core.domain.recommendation.RecommendationFeed
+import com.alfifi.tvtracker.core.domain.recommendation.RecommendationRanker
+import com.alfifi.tvtracker.core.domain.recommendation.RecommendationSignal
+import com.alfifi.tvtracker.core.domain.recommendation.RecommendationSource
 import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
 import com.alfifi.tvtracker.core.domain.repository.RankRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
 import java.time.Clock
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
@@ -45,12 +66,17 @@ import javax.inject.Singleton
  * back from the search — shows the rows instantly instead of re-running four requests.
  */
 @Singleton
+@Suppress("TooManyFunctions") // feed sections plus the personalized candidate pipeline.
 class ExploreRepositoryImpl @Inject constructor(
     private val tmdbApi: TmdbApi,
     private val rankRepository: RankRepository,
     private val ratingsRepository: RatingsRepository,
     private val titleArt: TitleArtLocalizer,
     private val clock: Clock,
+    private val userMediaDao: UserMediaDao,
+    private val detailCacheDao: DetailCacheDao,
+    private val episodeDao: EpisodeDao,
+    private val json: Json,
 ) : ExploreRepository {
 
     /** The cached rows of one kind, with the moment they were fetched. */
@@ -76,6 +102,163 @@ class ExploreRepositoryImpl @Inject constructor(
             val reposted = titleArt.repostered(published, kind)
             if (reposted != published) emit(reposted)
         }
+    }
+
+    /** Local taste and cached item-to-item evidence choose candidates; TMDB fills the gaps. */
+    override suspend fun recommendations(kind: MediaKind, limit: Int): RecommendationFeed {
+        val nowMillis = clock.millis()
+        val episodeTaste = episodeDao.tasteSummary().associateBy { "${it.mediaType}:${it.showId}" }
+        val signals = userMediaDao.observeAllRows().first().map { entity ->
+            entity.toRecommendationSignal(episodeTaste["${entity.mediaType}:${entity.mediaId}"], nowMillis)
+        }
+        val candidates = if (RecommendationRanker.hasTaste(signals, nowMillis)) {
+            personalizedCandidates(kind, signals, nowMillis)
+        } else {
+            trendingCandidates(kind)
+        }
+        val ranked = RecommendationRanker.rank(signals, withRatings(candidates), limit, nowMillis)
+        return ranked.copy(items = withLocalizedPosters(kind, ranked.items))
+    }
+
+    private suspend fun personalizedCandidates(
+        kind: MediaKind,
+        signals: List<RecommendationSignal>,
+        nowMillis: Long,
+    ): List<RecommendationCandidate> = coroutineScope {
+        val anchors = RecommendationRanker.anchors(signals, kind, MAX_ANCHORS, nowMillis)
+        val genres = RecommendationRanker.favoriteGenres(signals, MAX_GENRES, nowMillis)
+        val fromAnchors = async { anchorCandidates(kind, anchors) }
+        val fromCache = async { cachedCandidates(kind, anchors) }
+        val fromGenres = async { genreCandidates(kind, genres) }
+        val fromTrending = async { trendingCandidates(kind) }
+        listOf(fromAnchors, fromCache, fromGenres, fromTrending).awaitAll().flatten()
+    }
+
+    private suspend fun anchorCandidates(
+        kind: MediaKind,
+        anchors: List<RecommendationSignal>,
+    ): List<RecommendationCandidate> = anchors.mapParallel(MAX_PARALLELISM) { anchor ->
+        val response = bestEffort {
+            tmdbApi.recommendations(
+                kind = kind.raw,
+                id = anchor.mediaId,
+                language = TmdbLanguage.title,
+            )
+        } ?: return@mapParallel emptyList()
+        response.results.toCandidates(
+            kind = kind,
+            source = RecommendationSource.ANCHOR,
+            anchorTitle = anchor.title,
+            anchorLiked = anchor.isLiked,
+        )
+    }.flatten()
+
+    private suspend fun cachedCandidates(
+        kind: MediaKind,
+        anchors: List<RecommendationSignal>,
+    ): List<RecommendationCandidate> {
+        if (anchors.isEmpty()) return emptyList()
+        val candidates = anchors.mapParallel(MAX_PARALLELISM) { anchor ->
+            val entity = detailCacheDao.get(detailsCacheKey(anchor.mediaType, anchor.mediaId))
+                ?: return@mapParallel emptyList()
+            val payload = runCatching {
+                json.decodeFromString(CachedDetailsPayload.serializer(), entity.payload)
+            }.getOrNull() ?: return@mapParallel emptyList()
+            val items = payload.details.recommendations?.results.orEmpty() +
+                payload.details.similar?.results.orEmpty()
+            items.toCandidates(
+                kind = kind,
+                source = RecommendationSource.CACHED,
+                anchorTitle = anchor.title,
+                anchorLiked = anchor.isLiked,
+            )
+        }.flatten()
+        return candidates.take(MAX_CACHED_CANDIDATES).mapIndexed { rank, candidate ->
+            candidate.copy(sourceRank = rank)
+        }
+    }
+
+    private suspend fun genreCandidates(
+        kind: MediaKind,
+        genres: List<Int>,
+    ): List<RecommendationCandidate> {
+        if (genres.isEmpty()) return emptyList()
+        val response = bestEffort {
+            tmdbApi.discover(
+                kind = kind.raw,
+                language = TmdbLanguage.title,
+                sortBy = POPULARITY_SORT,
+                withGenres = genres.joinToString(","),
+                withoutGenres = ANIMATION_GENRE_ID.toString(),
+                voteCountGte = MIN_RECOMMENDATION_VOTES,
+            )
+        }
+        return response?.results.orEmpty().toCandidates(kind, RecommendationSource.GENRE)
+    }
+
+    private suspend fun trendingCandidates(kind: MediaKind): List<RecommendationCandidate> {
+        val response = bestEffort {
+            when (kind) {
+                MediaKind.MOVIE -> tmdbApi.trendingMovies(language = TmdbLanguage.title)
+                MediaKind.SERIES -> tmdbApi.trendingSeries(language = TmdbLanguage.title)
+            }
+        } ?: return emptyList()
+        return response.results.toCandidates(kind, RecommendationSource.TRENDING)
+    }
+
+    private fun List<TmdbMediaDto>.toCandidates(
+        kind: MediaKind,
+        source: RecommendationSource,
+        anchorTitle: String? = null,
+        anchorLiked: Boolean = false,
+    ): List<RecommendationCandidate> = take(MAX_CANDIDATES_PER_SOURCE)
+        .mapIndexed { rank, item ->
+            RecommendationCandidate(
+                media = item.toSummary(fallbackMediaType = kind.raw).copy(mediaType = kind.raw),
+                source = source,
+                sourceRank = rank,
+                anchorTitle = anchorTitle,
+                anchorLiked = anchorLiked,
+            )
+        }
+
+    private suspend fun withRatings(candidates: List<RecommendationCandidate>): List<RecommendationCandidate> {
+        if (candidates.isEmpty()) return candidates
+        val values = ratingsRepository.resolveBrowse(candidates.map { it.media })
+        return candidates.map { candidate ->
+            val ref = MediaRef(candidate.media.mediaType, candidate.media.mediaId)
+            val rating = values[ref] ?: return@map candidate
+            candidate.copy(
+                media = candidate.media.copy(
+                    imdbRating = rating.value,
+                    imdbVotes = rating.votes,
+                    ratingSource = rating.source,
+                ),
+            )
+        }
+    }
+
+    private suspend fun withLocalizedPosters(
+        kind: MediaKind,
+        items: List<Recommendation>,
+    ): List<Recommendation> {
+        if (!titleArt.posterLanguageDiffersFromTitle()) return items
+        return items.mapParallel(MAX_PARALLELISM) { recommendation ->
+            val poster = bestEffort { titleArt.posterFor(kind, recommendation.media.mediaId) }
+            if (poster.isNullOrBlank()) {
+                recommendation
+            } else {
+                recommendation.copy(media = recommendation.media.copy(posterPath = poster))
+            }
+        }
+    }
+
+    private suspend fun <T> bestEffort(block: suspend () -> T): T? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
     }
 
     /**
@@ -223,6 +406,14 @@ class ExploreRepositoryImpl @Inject constructor(
         /** One horizontal row shows a handful of posters; the grid refetches the rest itself. */
         const val MAX_ITEMS_PER_SECTION = 14
 
+        /** Candidate-pool bounds: three anchors, three favorite genres, twenty rows per source. */
+        const val MAX_ANCHORS = 3
+        const val MAX_GENRES = 3
+        const val MAX_CANDIDATES_PER_SOURCE = 20
+        const val MAX_CACHED_CANDIDATES = 30
+        const val MAX_PARALLELISM = 4
+        const val MIN_RECOMMENDATION_VOTES = 100
+
         /** A row shorter than this is not worth showing — the signal falls back to another one. */
         const val MIN_ROWS_PER_SECTION = 8
 
@@ -236,3 +427,38 @@ class ExploreRepositoryImpl @Inject constructor(
  * language's rows from the in-memory cache for the rest of the TTL.
  */
 private fun exploreCacheKey(kind: MediaKind): String = "${kind.raw}|${TmdbLanguage.title}"
+
+private fun UserMediaEntity.toRecommendationSignal(
+    episode: EpisodeTasteProjection?,
+    nowMillis: Long,
+): RecommendationSignal {
+    val completion = if (episode != null && episode.totalEpisodes > 0) {
+        episode.watchedEpisodes.toDouble() / episode.totalEpisodes
+    } else {
+        0.0
+    }
+    val abandoned = episode != null &&
+        episode.watchedEpisodes > 0 &&
+        completion < ABANDONED_COMPLETION &&
+        episode.lastActivityAt > 0L &&
+        nowMillis - episode.lastActivityAt > ABANDONED_AFTER_MILLIS
+    return RecommendationSignal(
+        mediaId = mediaId,
+        mediaType = mediaType,
+        title = title,
+        genreIds = genres?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.distinct().orEmpty(),
+        releaseDate = releaseDate,
+        runtimeMinutes = runtimeMinutes,
+        isLiked = isLiked,
+        rating = userRating,
+        isWatched = isWatched,
+        inWatchlist = isInWatchlist,
+        updatedAt = maxOf(updatedAt, episode?.lastActivityAt ?: 0L),
+        episodeCompletion = completion,
+        episodeRating = episode?.topRating,
+        abandoned = abandoned,
+    )
+}
+
+private const val ABANDONED_COMPLETION = 0.3
+private const val ABANDONED_AFTER_MILLIS = 90L * 24 * 60 * 60 * 1000

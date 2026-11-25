@@ -1,7 +1,5 @@
 package com.alfifi.tvtracker.feature.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -130,16 +128,18 @@ class SettingsViewModel @Inject constructor(
         finish(null)
     }
 
-    fun exportJson() = perform {
+    fun exportJson(onPayload: (String) -> Unit) = perform {
         val payload = exporter.exportBackup()
         if (payload == null) {
             finish(SettingsMessage.ExportEmpty)
             return@perform
         }
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard?.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, payload))
-        finish(SettingsMessage.Exported)
+        onPayload(payload)
     }
+
+    fun completeExport(saved: Boolean) = finish(if (saved) SettingsMessage.Exported else SettingsMessage.Failed)
+
+    fun cancelExport() = finish(null)
 
     /**
      * "استيراد نسخة": applies a backup file the user picked, the counterpart of [exportJson].
@@ -233,6 +233,5 @@ class SettingsViewModel @Inject constructor(
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
-        const val CLIP_LABEL = "TVTracker backup"
     }
 }

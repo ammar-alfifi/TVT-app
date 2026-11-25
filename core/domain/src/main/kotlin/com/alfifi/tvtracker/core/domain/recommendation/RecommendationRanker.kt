@@ -1,0 +1,365 @@
+package com.alfifi.tvtracker.core.domain.recommendation
+
+import com.alfifi.tvtracker.core.domain.model.BrowseFilters
+import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.pow
+
+/**
+ * Local hybrid ranker: explicit taste first, provider similarity second, quality as a tie-breaker.
+ *
+ * It deliberately has no model file or remote profile. The user's library is the training data,
+ * TMDB supplies candidates, and a small greedy pass keeps the row from becoming fourteen copies
+ * of the same genre. Everything here is pure so the ranking can be tested without Android.
+ */
+@Suppress("TooManyFunctions") // one small step per ranking concern.
+object RecommendationRanker {
+
+    fun hasTaste(signals: List<RecommendationSignal>, nowMillis: Long): Boolean =
+        confidence(signals, nowMillis) != RecommendationConfidence.COLD
+
+    fun anchors(
+        signals: List<RecommendationSignal>,
+        kind: MediaKind,
+        limit: Int,
+        nowMillis: Long,
+    ): List<RecommendationSignal> = signals
+        .filter { it.mediaType == kind.raw && decayedAffinity(it, nowMillis) >= MIN_ANCHOR_AFFINITY }
+        .sortedWith(
+            compareByDescending<RecommendationSignal> { decayedAffinity(it, nowMillis) }
+                .thenByDescending { it.updatedAt },
+        )
+        .take(limit.coerceAtLeast(0))
+
+    fun favoriteGenres(
+        signals: List<RecommendationSignal>,
+        limit: Int,
+        nowMillis: Long,
+    ): List<Int> = genreWeights(signals, nowMillis).entries
+        .filter { it.value > MIN_GENRE_WEIGHT }
+        .sortedWith(compareByDescending<Map.Entry<Int, Double>> { it.value }.thenBy { it.key })
+        .take(limit.coerceAtLeast(0))
+        .map { it.key }
+
+    fun rank(
+        signals: List<RecommendationSignal>,
+        candidates: List<RecommendationCandidate>,
+        limit: Int,
+        nowMillis: Long,
+    ): RecommendationFeed {
+        val profile = TasteProfile.from(signals, nowMillis)
+        if (limit <= 0) return RecommendationFeed(profile.personalized, emptyList(), profile.confidence)
+        val tracked = signals.mapTo(HashSet()) { it.key }
+        val unique = candidates
+            .asSequence()
+            .filter { it.media.key !in tracked }
+            .filterNot { it.media.isAdult }
+            .filterNot { BrowseFilters.ANIMATION_GENRE_ID in it.media.genreIds }
+            .sortedWith(
+                compareBy<RecommendationCandidate> { sourcePriority(it.source) }
+                    .thenBy { it.sourceRank },
+            )
+            .distinctBy { it.media.key }
+            .toList()
+        val scored = unique.map { candidate ->
+            ScoredCandidate(candidate, score(profile, candidate), reason(profile, candidate))
+        }
+        val remaining = scored.toMutableList()
+        val selected = mutableListOf<Recommendation>()
+        val genreCounts = mutableMapOf<Int, Int>()
+        val decadeCounts = mutableMapOf<Int, Int>()
+        val explorationSlots = if (
+            profile.confidence != RecommendationConfidence.COLD &&
+            limit >= MIN_EXPLORATION_LIMIT
+        ) {
+            ceil(limit * EXPLORATION_RATIO).toInt()
+        } else {
+            0
+        }
+        val mainLimit = limit - explorationSlots
+
+        while (selected.size < mainLimit && remaining.isNotEmpty()) {
+            val pool = if (
+                explorationSlots > 0 &&
+                remaining.any { profile.positiveGenreMatch(it.candidate.media.genreIds) > 0.0 }
+            ) {
+                remaining.filter { profile.positiveGenreMatch(it.candidate.media.genreIds) > 0.0 }
+            } else {
+                remaining
+            }
+            selectNext(pool, remaining, selected, profile, genreCounts, decadeCounts)
+        }
+        if (explorationSlots > 0) {
+            selected += takeExploration(profile, remaining, explorationSlots, nowMillis)
+        }
+        while (selected.size < limit && remaining.isNotEmpty()) {
+            selectNext(remaining, remaining, selected, profile, genreCounts, decadeCounts)
+        }
+        return RecommendationFeed(profile.personalized, selected, profile.confidence)
+    }
+
+    private fun selectNext(
+        pool: List<ScoredCandidate>,
+        remaining: MutableList<ScoredCandidate>,
+        selected: MutableList<Recommendation>,
+        profile: TasteProfile,
+        genreCounts: MutableMap<Int, Int>,
+        decadeCounts: MutableMap<Int, Int>,
+    ) {
+        val next = pool.maxBy { candidate ->
+            candidate.baseScore - diversityPenalty(candidate, profile, genreCounts, decadeCounts)
+        }
+        remaining.remove(next)
+        val penalty = diversityPenalty(next, profile, genreCounts, decadeCounts)
+        selected += Recommendation(next.candidate.media, next.reason, next.baseScore - penalty)
+        next.candidate.media.primaryGenre(profile)?.let { genre ->
+            genreCounts[genre] = (genreCounts[genre] ?: 0) + 1
+        }
+        next.candidate.media.decade()?.let { decade -> decadeCounts[decade] = (decadeCounts[decade] ?: 0) + 1 }
+    }
+
+    private fun takeExploration(
+        profile: TasteProfile,
+        remaining: MutableList<ScoredCandidate>,
+        slots: Int,
+        nowMillis: Long,
+    ): List<Recommendation> {
+        val pool = remaining
+            .filter { profile.positiveGenreMatch(it.candidate.media.genreIds) <= 0.0 }
+            .sortedWith(compareByDescending<ScoredCandidate> { it.baseScore }.thenBy { it.candidate.media.key })
+        if (pool.isEmpty()) return emptyList()
+        val day = Instant.ofEpochMilli(nowMillis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+        val offset = ((day % pool.size).toInt() + pool.size) % pool.size
+        val rotated = pool.drop(offset) + pool.take(offset)
+        val chosen = rotated.take(slots)
+        remaining.removeAll(chosen)
+        return chosen.map { candidate ->
+            Recommendation(candidate.candidate.media, RecommendationReason.Discovery, candidate.baseScore)
+        }
+    }
+
+    private fun score(profile: TasteProfile, candidate: RecommendationCandidate): Double {
+        val media = candidate.media
+        val quality = quality(media)
+        val providerRank = (
+            1.0 - candidate.sourceRank.coerceIn(0, PROVIDER_RANK_WINDOW.toInt()) / PROVIDER_RANK_WINDOW
+            ).coerceIn(0.0, 1.0)
+        if (profile.confidence == RecommendationConfidence.COLD) {
+            return quality * QUALITY_WEIGHT + providerRank * PROVIDER_RANK_WEIGHT
+        }
+        val genre = profile.positiveGenreMatch(media.genreIds)
+        val dislike = profile.negativeGenreMatch(media.genreIds)
+        val decade = profile.decadeScores[media.decade()]?.coerceAtLeast(0.0) ?: 0.0
+        val runtime = profile.runtimeMinutes?.let { preferred ->
+            media.runtimeMinutes?.let { actual ->
+                (1.0 - abs(actual - preferred) / RUNTIME_TOLERANCE_MINUTES).coerceIn(0.0, 1.0)
+            } ?: NEUTRAL
+        } ?: NEUTRAL
+        val genreWeight = if (profile.confidence == RecommendationConfidence.GROWING) {
+            GENRE_WEIGHT * GROWING_TASTE_MULTIPLIER
+        } else {
+            GENRE_WEIGHT
+        }
+        return sourceBoost(profile.confidence, candidate.source) +
+            genre * genreWeight + decade * DECADE_WEIGHT + runtime * RUNTIME_WEIGHT +
+            quality * QUALITY_WEIGHT + providerRank * PROVIDER_RANK_WEIGHT - dislike * DISLIKE_PENALTY
+    }
+
+    @Suppress("ReturnCount") // missing rating and missing votes are distinct neutral fallbacks.
+    private fun quality(media: MediaSummary): Double {
+        val rating = media.imdbRating?.coerceIn(0.0, 10.0) ?: return NEUTRAL
+        val votes = media.imdbVotes ?: return rating / 10.0
+        val safeVotes = votes.coerceAtLeast(0)
+        val shrunk = (rating * safeVotes + QUALITY_PRIOR * QUALITY_PRIOR_VOTES) /
+            (safeVotes + QUALITY_PRIOR_VOTES)
+        return (shrunk / 10.0).coerceIn(0.0, 1.0)
+    }
+
+    private fun sourceBoost(confidence: RecommendationConfidence, source: RecommendationSource): Double =
+        when (source) {
+            RecommendationSource.ANCHOR -> if (confidence == RecommendationConfidence.GROWING) {
+                ANCHOR_BOOST * GROWING_ANCHOR_MULTIPLIER
+            } else {
+                ANCHOR_BOOST
+            }
+
+            RecommendationSource.CACHED -> CACHED_BOOST
+            RecommendationSource.GENRE -> GENRE_BOOST
+            RecommendationSource.TRENDING -> TRENDING_BOOST
+        }
+
+    @Suppress("ReturnCount") // cold start and item-to-item evidence are explicit early exits.
+    private fun reason(profile: TasteProfile, candidate: RecommendationCandidate): RecommendationReason {
+        if (profile.confidence == RecommendationConfidence.COLD) return RecommendationReason.Trending
+        val anchor = candidate.anchorTitle?.takeIf { it.isNotBlank() }
+        if ((candidate.source == RecommendationSource.ANCHOR || candidate.source == RecommendationSource.CACHED) &&
+            anchor != null
+        ) {
+            return RecommendationReason.SimilarTo(anchor, candidate.anchorLiked)
+        }
+        val genre = profile.matchingFavoriteGenre(candidate.media.genreIds)
+        return if (genre != null && candidate.source != RecommendationSource.TRENDING) {
+            RecommendationReason.FavoriteGenre(genre)
+        } else {
+            RecommendationReason.Trending
+        }
+    }
+
+    private fun diversityPenalty(
+        candidate: ScoredCandidate,
+        profile: TasteProfile,
+        genreCounts: Map<Int, Int>,
+        decadeCounts: Map<Int, Int>,
+    ): Double {
+        val genreRepeat = candidate.candidate.media.primaryGenre(profile)?.let { genreCounts[it] } ?: 0
+        val decadeRepeat = candidate.candidate.media.decade()?.let { decadeCounts[it] } ?: 0
+        val genrePenalty = if (genreRepeat > 0) {
+            GENRE_OVERUSE_PENALTY + (genreRepeat - 1) * GENRE_REPEAT_PENALTY
+        } else {
+            0.0
+        }
+        return genrePenalty + decadeRepeat * DECADE_REPEAT_PENALTY
+    }
+
+    private fun confidence(signals: List<RecommendationSignal>, nowMillis: Long): RecommendationConfidence {
+        val strength = signals.sumOf { abs(decayedAffinity(it, nowMillis)) }
+        return when {
+            strength < COLD_STRENGTH -> RecommendationConfidence.COLD
+            strength < STRONG_STRENGTH -> RecommendationConfidence.GROWING
+            else -> RecommendationConfidence.STRONG
+        }
+    }
+
+    private fun decayedAffinity(signal: RecommendationSignal, nowMillis: Long): Double {
+        if (signal.updatedAt <= 0L) return signal.affinity
+        val ageDays = ((nowMillis - signal.updatedAt).coerceAtLeast(0L) / DAY_MILLIS).toDouble()
+        val decay = 0.5.pow(ageDays / DECAY_HALF_LIFE_DAYS).coerceIn(DECAY_FLOOR, 1.0)
+        return signal.affinity * decay
+    }
+
+    private fun genreWeights(signals: List<RecommendationSignal>, nowMillis: Long): Map<Int, Double> {
+        val weights = mutableMapOf<Int, Double>()
+        signals.forEach { signal ->
+            val affinity = decayedAffinity(signal, nowMillis)
+            signal.genreIds.forEach { genre -> weights[genre] = (weights[genre] ?: 0.0) + affinity }
+        }
+        return weights
+    }
+
+    private fun sourcePriority(source: RecommendationSource): Int = when (source) {
+        RecommendationSource.ANCHOR -> 0
+        RecommendationSource.CACHED -> 1
+        RecommendationSource.GENRE -> 2
+        RecommendationSource.TRENDING -> 3
+    }
+
+    private val MediaSummary.key: String get() = "$mediaType:$mediaId"
+
+    private fun MediaSummary.decade(): Int? =
+        releaseDate?.take(YEAR_LENGTH)?.toIntOrNull()?.let { it / 10 * 10 }
+
+    private fun MediaSummary.primaryGenre(profile: TasteProfile): Int? =
+        genreIds.firstOrNull { it in profile.genreScores } ?: genreIds.firstOrNull()
+
+    private data class TasteProfile(
+        val personalized: Boolean,
+        val confidence: RecommendationConfidence,
+        val genreScores: Map<Int, Double>,
+        val decadeScores: Map<Int, Double>,
+        val runtimeMinutes: Double?,
+    ) {
+        fun positiveGenreMatch(genres: List<Int>): Double =
+            genres.mapNotNull { genreScores[it] }.filter { it > 0.0 }
+                .sortedDescending().take(TOP_GENRE_MATCHES).averageOrNull() ?: 0.0
+
+        fun negativeGenreMatch(genres: List<Int>): Double =
+            genres.mapNotNull { genreScores[it] }.filter { it < 0.0 }
+                .minOrNull()?.let { abs(it) } ?: 0.0
+
+        fun matchingFavoriteGenre(genres: List<Int>): Int? =
+            genres.filter { (genreScores[it] ?: 0.0) > 0.0 }
+                .maxByOrNull { genreScores.getValue(it) }
+
+        companion object {
+            fun from(signals: List<RecommendationSignal>, nowMillis: Long): TasteProfile {
+                val confidence = confidence(signals, nowMillis)
+                val rawGenres = genreWeights(signals, nowMillis)
+                val genreScale = maxOf(
+                    rawGenres.values.maxOfOrNull { it } ?: 0.0,
+                    rawGenres.values.maxOfOrNull { abs(it) } ?: 0.0,
+                    1.0,
+                )
+                val rawDecades = mutableMapOf<Int, Double>()
+                signals.forEach { signal ->
+                    val decade = signal.releaseDate?.take(YEAR_LENGTH)?.toIntOrNull()?.let { it / 10 * 10 }
+                    if (decade != null) {
+                        rawDecades[decade] = (rawDecades[decade] ?: 0.0) + decayedAffinity(signal, nowMillis)
+                    }
+                }
+                val decadeScale = maxOf(
+                    rawDecades.values.maxOfOrNull { it } ?: 0.0,
+                    rawDecades.values.maxOfOrNull { abs(it) } ?: 0.0,
+                    1.0,
+                )
+                val positive = signals.filter { decayedAffinity(it, nowMillis) > 0.0 && it.runtimeMinutes != null }
+                val weight = positive.sumOf { decayedAffinity(it, nowMillis) }
+                val runtime = if (weight > 0.0) {
+                    positive.sumOf { it.runtimeMinutes!! * decayedAffinity(it, nowMillis) } / weight
+                } else {
+                    null
+                }
+                return TasteProfile(
+                    personalized = confidence != RecommendationConfidence.COLD,
+                    confidence = confidence,
+                    genreScores = rawGenres.mapValues { (_, value) -> (value / genreScale).coerceIn(-1.0, 1.0) },
+                    decadeScores = rawDecades.mapValues { (_, value) -> (value / decadeScale).coerceIn(-1.0, 1.0) },
+                    runtimeMinutes = runtime,
+                )
+            }
+        }
+    }
+
+    private data class ScoredCandidate(
+        val candidate: RecommendationCandidate,
+        val baseScore: Double,
+        val reason: RecommendationReason,
+    )
+
+    private fun List<Double>.averageOrNull(): Double? = if (isEmpty()) null else sum() / size
+
+    private const val YEAR_LENGTH = 4
+    private const val TOP_GENRE_MATCHES = 2
+    private const val PROVIDER_RANK_WINDOW = 20.0
+    private const val RUNTIME_TOLERANCE_MINUTES = 120.0
+    private const val MIN_ANCHOR_AFFINITY = 0.45
+    private const val MIN_GENRE_WEIGHT = 0.1
+    private const val NEUTRAL = 0.5
+    private const val ANCHOR_BOOST = 0.28
+    private const val CACHED_BOOST = 0.22
+    private const val GENRE_BOOST = 0.16
+    private const val TRENDING_BOOST = 0.03
+    private const val GENRE_WEIGHT = 0.34
+    private const val DECADE_WEIGHT = 0.10
+    private const val RUNTIME_WEIGHT = 0.08
+    private const val QUALITY_WEIGHT = 0.18
+    private const val PROVIDER_RANK_WEIGHT = 0.07
+    private const val DISLIKE_PENALTY = 1.0
+    private const val GENRE_OVERUSE_PENALTY = 0.65
+    private const val GENRE_REPEAT_PENALTY = 0.08
+    private const val DECADE_REPEAT_PENALTY = 0.02
+    private const val GROWING_TASTE_MULTIPLIER = 0.6
+    private const val GROWING_ANCHOR_MULTIPLIER = 0.8
+    private const val COLD_STRENGTH = 0.5
+    private const val STRONG_STRENGTH = 5.0
+    private const val DECAY_HALF_LIFE_DAYS = 60.0
+    private const val DECAY_FLOOR = 0.3
+    private const val DAY_MILLIS = 86_400_000L
+    private const val QUALITY_PRIOR = 6.8
+    private const val QUALITY_PRIOR_VOTES = 400.0
+    private const val EXPLORATION_RATIO = 0.15
+    private const val MIN_EXPLORATION_LIMIT = 8
+}

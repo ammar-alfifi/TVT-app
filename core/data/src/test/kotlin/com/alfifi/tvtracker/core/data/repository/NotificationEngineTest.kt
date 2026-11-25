@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.core.data.repository
 import com.alfifi.tvtracker.core.data.notification.FakeNotificationText
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationCheckpointDao
 import com.alfifi.tvtracker.core.database.dao.NotificationInboxDao
@@ -627,6 +628,7 @@ private class EngineBadgeDao(initial: List<BadgeEntity>) : BadgeDao {
 }
 
 private class EngineEpisodeDao(initial: List<EpisodeEntity>) : EpisodeDao {
+    override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
     private val state = MutableStateFlow(initial.toList())
 
     fun upsert(entity: EpisodeEntity) {

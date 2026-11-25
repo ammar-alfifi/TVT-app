@@ -16,6 +16,16 @@ import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.SearchHistoryEntity
 import kotlinx.coroutines.flow.Flow
 
+/** Aggregated episode evidence used by the local recommendation profile. */
+data class EpisodeTasteProjection(
+    val showId: Long,
+    val mediaType: String,
+    val totalEpisodes: Int,
+    val watchedEpisodes: Int,
+    val topRating: Double?,
+    val lastActivityAt: Long,
+)
+
 /** Episodes watched/rated by the user (mirrors watched_tv_* of the web). */
 @Suppress("TooManyFunctions") // one accessor per counter keeps the shared DAO idiom.
 @Dao
@@ -49,6 +59,22 @@ interface EpisodeDao {
         """,
     )
     suspend fun allWithUserData(): List<EpisodeEntity>
+
+    /** One row per series: completion, strongest episode score and latest activity. */
+    @Query(
+        """
+        SELECT e.showId,
+               e.mediaType,
+               COUNT(*) AS totalEpisodes,
+               SUM(CASE WHEN e.isWatched = 1 THEN 1 ELSE 0 END) AS watchedEpisodes,
+               MAX(CASE WHEN e.userRating IS NOT NULL THEN e.userRating END) AS topRating,
+               MAX(COALESCE(e.ratedAt, e.watchedAt, 0)) AS lastActivityAt
+        FROM episodes AS e
+        INNER JOIN user_media AS u ON u.mediaId = e.showId AND u.mediaType = e.mediaType
+        GROUP BY e.showId, e.mediaType
+        """,
+    )
+    suspend fun tasteSummary(): List<EpisodeTasteProjection>
 
     @Query("SELECT * FROM episodes WHERE isWatched = 1 ORDER BY watchedAt DESC")
     fun observeWatched(): Flow<List<EpisodeEntity>>

@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.core.data.webimport
 import com.alfifi.tvtracker.core.data.mapper.ListFieldsCodec
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
+import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
@@ -798,6 +799,7 @@ private class ExportPosters(
 
 /** Read-only episode fixture: the export only ever asks for the rows that carry user data. */
 private class ExportEpisodeDao(private val rows: List<EpisodeEntity>) : EpisodeDao {
+    override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
 
     override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
 

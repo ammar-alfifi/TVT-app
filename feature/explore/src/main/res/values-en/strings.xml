@@ -17,4 +17,16 @@
     <!-- States -->
     <string name="explore_error">Could not load Explore. Check your connection.</string>
     <string name="explore_refresh_failed">Could not refresh Explore. Check your connection.</string>
+
+    <!-- Personalized recommendations -->
+    <string name="recommendations_title">For you</string>
+    <string name="recommendations_personalized_subtitle">Titles picked for your taste</string>
+    <string name="recommendations_starter_subtitle">Trending titles to start with</string>
+    <string name="recommendations_empty">No suitable recommendations right now</string>
+    <string name="recommendations_failed">Could not load recommendations</string>
+    <string name="recommendations_reason_liked">Because you liked %1$s</string>
+    <string name="recommendations_reason_rated">Because you rated %1$s highly</string>
+    <string name="recommendations_reason_genre">From the %1$s genre you prefer</string>
+    <string name="recommendations_reason_trending">Trending now</string>
+    <string name="recommendations_reason_discovery">A discovery outside your usual taste</string>
 </resources>

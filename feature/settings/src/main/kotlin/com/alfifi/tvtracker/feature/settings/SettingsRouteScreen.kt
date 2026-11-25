@@ -63,6 +63,20 @@ fun SettingsRoute(
             }
         }
     }
+    val exportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(BACKUP_MIME_TYPE),
+    ) { uri ->
+        if (uri == null) {
+            viewModel.cancelExport()
+        } else {
+            viewModel.exportJson { payload ->
+                scope.launch {
+                    val saved = withContext(Dispatchers.IO) { writeBackup(context, uri, payload) }
+                    viewModel.completeExport(saved)
+                }
+            }
+        }
+    }
     val actions = remember(viewModel, onOpenNotifications) {
         SettingsActions(
             onBack = onBack,
@@ -77,7 +91,7 @@ fun SettingsRoute(
             onBackup = viewModel::backupNow,
             onRestore = viewModel::restore,
             onSignOut = viewModel::signOut,
-            onExport = viewModel::exportJson,
+            onExport = { exportPicker.launch(backupFileName()) },
             onImport = { importPicker.launch(BACKUP_MIME_TYPES) },
             onClearCache = viewModel::clearImageCache,
             onRequestWipe = viewModel::requestWipe,
@@ -231,6 +245,13 @@ private fun messageText(message: SettingsMessage?): String? = when (message) {
 
 /** The app's own export, plus anything a file manager reports as text. */
 private val BACKUP_MIME_TYPES = arrayOf("application/json", "text/plain", "*/*")
+private const val BACKUP_MIME_TYPE = "application/json"
+
+/** Writes to the location chosen by the system save sheet, then reports the real result. */
+private fun writeBackup(context: Context, uri: Uri, payload: String): Boolean = runCatching {
+    val output = context.contentResolver.openOutputStream(uri) ?: return@runCatching false
+    writeBackup(payload, output)
+}.getOrDefault(false)
 
 /**
  * Reads a picked backup, refusing anything over [MAX_BACKUP_BYTES] instead of quietly truncating

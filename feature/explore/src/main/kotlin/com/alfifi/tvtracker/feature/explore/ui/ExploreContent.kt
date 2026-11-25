@@ -51,6 +51,7 @@ import com.alfifi.tvtracker.core.ui.component.title
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.feature.explore.ExploreUiState
 import com.alfifi.tvtracker.feature.explore.R
+import com.alfifi.tvtracker.feature.explore.RecommendationUiState
 
 /**
  * The explore screen.
@@ -72,6 +73,7 @@ internal fun ExploreContent(
     onSeeAllSection: (ExploreSectionType) -> Unit,
     onSearchClick: () -> Unit,
     onRefresh: () -> Unit,
+    onRetryRecommendations: () -> Unit,
     onDismissRefreshFailure: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
@@ -114,12 +116,17 @@ internal fun ExploreContent(
                         onToggleSection = onToggleSection,
                         onSeeAll = onSeeAllSection,
                         onRetry = onRefresh,
+                        onRetryRecommendations = onRetryRecommendations,
                         onMediaClick = onMediaClick,
                         onMediaLongClick = onMediaLongClick,
                         modifier = Modifier.weight(1f),
                     )
 
                     state.loading -> ExploreSkeletonFeed(
+                        recommendations = state.recommendations,
+                        onRetryRecommendations = onRetryRecommendations,
+                        onMediaClick = onMediaClick,
+                        onMediaLongClick = onMediaLongClick,
                         onSeeAll = onSeeAllSection,
                         modifier = Modifier.weight(1f),
                     )
@@ -142,6 +149,7 @@ private fun ExploreFeed(
     onToggleSection: (ExploreSectionType) -> Unit,
     onSeeAll: (ExploreSectionType) -> Unit,
     onRetry: () -> Unit,
+    onRetryRecommendations: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
@@ -154,6 +162,14 @@ private fun ExploreFeed(
     ) {
         item(key = HERO_KEY) {
             ExploreHero(hero = state.hero)
+        }
+        item(key = RECOMMENDATIONS_KEY) {
+            ForYouBlock(
+                state = state.recommendations,
+                onRetry = onRetryRecommendations,
+                onMediaClick = onMediaClick,
+                onMediaLongClick = onMediaLongClick,
+            )
         }
         items(items = state.sections, key = { it.type.name }) { section ->
             ExploreSectionBlock(
@@ -176,7 +192,14 @@ private fun ExploreFeed(
  * Everything shares one sweep, so the feed glints as a single wave.
  */
 @Composable
-private fun ExploreSkeletonFeed(onSeeAll: (ExploreSectionType) -> Unit, modifier: Modifier = Modifier) {
+private fun ExploreSkeletonFeed(
+    recommendations: RecommendationUiState,
+    onRetryRecommendations: () -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    onMediaLongClick: (MediaSummary) -> Unit,
+    onSeeAll: (ExploreSectionType) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val sweep = rememberShimmerSweep()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -185,6 +208,14 @@ private fun ExploreSkeletonFeed(onSeeAll: (ExploreSectionType) -> Unit, modifier
     ) {
         item(key = HERO_KEY) {
             ExploreHeroSkeleton(sweep = sweep)
+        }
+        item(key = RECOMMENDATIONS_KEY) {
+            ForYouBlock(
+                state = recommendations,
+                onRetry = onRetryRecommendations,
+                onMediaClick = onMediaClick,
+                onMediaLongClick = onMediaLongClick,
+            )
         }
         items(items = ExploreSectionType.entries, key = { it.name }) { type ->
             Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
@@ -279,6 +310,7 @@ private fun ExploreHero(hero: MediaSummary?, modifier: Modifier = Modifier) {
 }
 
 private const val HERO_KEY = "hero"
+private const val RECOMMENDATIONS_KEY = "recommendations"
 private val FEED_SPACING = 28.dp
 private val SECTION_GAP = 12.dp
 private val FEED_BOTTOM_PADDING = 32.dp

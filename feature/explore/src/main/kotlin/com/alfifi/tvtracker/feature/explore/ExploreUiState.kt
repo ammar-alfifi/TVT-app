@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
 
 /**
  * Immutable state of the explore screen.
@@ -29,11 +30,23 @@ data class ExploreUiState(
     val failed: Boolean = false,
     /** One-shot: a reload failed while rows were on screen, so they stayed and the bar reports it. */
     val refreshFailed: Boolean = false,
+    /** Independent personalized row; its failure never blanks the editorial feed. */
+    val recommendations: RecommendationUiState = RecommendationUiState(),
 ) {
     /** The trending row, used for the header backdrop. */
     val hero: MediaSummary?
         get() = sections.firstOrNull { it.type == ExploreSectionType.TRENDING }?.items?.firstOrNull()
 }
+
+/** State of the personalized recommendation row. */
+@Immutable
+data class RecommendationUiState(
+    val loading: Boolean = true,
+    val refreshing: Boolean = false,
+    val failed: Boolean = false,
+    val personalized: Boolean = false,
+    val items: List<Recommendation> = emptyList(),
+)
 
 /** State of a single explore section (one horizontal row of posters). */
 @Immutable
