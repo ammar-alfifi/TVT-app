@@ -66,7 +66,7 @@
     <!-- Data -->
     <string name="settings_data">البيانات</string>
     <string name="settings_export">تصدير نسخة</string>
-    <string name="settings_export_hint">تُنسخ نسخة كاملة من بياناتك.</string>
+    <string name="settings_export_hint">تُحفظ نسخة كاملة من بياناتك في الموقع الذي تختاره.</string>
     <string name="settings_import">استيراد نسخة</string>
     <string name="settings_import_hint">يقرأ ملف نسخة ويضيف ما فيه دون حذف شيء.</string>
     <string name="settings_imported">تم الاستيراد: القوائم %1$d، العناصر %2$d، التقييمات %3$d.</string>
@@ -85,7 +85,7 @@
     <string name="settings_version">الإصدار %1$s</string>
 
     <!-- Feedback -->
-    <string name="settings_exported">نُسخت النسخة، جاهزة للصق في أي تطبيق.</string>
+    <string name="settings_exported">تم حفظ النسخة الاحتياطية على الجهاز.</string>
     <string name="settings_export_empty">لا توجد بيانات لتصديرها.</string>
     <string name="settings_backed_up">حُفظت النسخة الاحتياطية.</string>
     <string name="settings_restored">تمت الاستعادة: القوائم %1$d، العناصر %2$d.</string>
