@@ -40,13 +40,23 @@ object WebPayloadSupport {
      */
     fun cloudProfile(payload: String): CloudProfile? {
         val root = runCatching { json.parseToJsonElement(payload).jsonObject }.getOrNull()
-            ?: return null
-        val profile = root[WebPayloadRules.KEY_PROFILE] as? JsonObject
+        val profile = root?.get(WebPayloadRules.KEY_PROFILE) as? JsonObject
         fun text(element: JsonElement?): String? =
             (element as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it != "null" }
-        val image = text(profile?.get("profileImage")) ?: text(root["cloud_profile_image"])
-        return image?.let(::CloudProfile)
+        val image = when {
+            profile?.containsKey("profileImage") == true -> text(profile["profileImage"])
+            root?.containsKey("cloud_profile_image") == true -> text(root["cloud_profile_image"])
+            else -> return null
+        }
+        return CloudProfile(image)
     }
+
+    /** A valid empty document the sync layer can enrich with an account-only avatar. */
+    fun emptyBackup(): String = WebBackupWriter.write(
+        folders = emptyList(),
+        lists = emptyList(),
+        items = emptyList(),
+    )
 
     /**
      * Merges [extra] into [payload] and re-encodes it.
@@ -209,10 +219,11 @@ object WebPayloadSupport {
         passwordHash: String,
         profileImage: String?,
         updatedAt: String,
+        includeProfileImage: Boolean = true,
     ): JsonObject = buildJsonObject {
         put("username", username)
         put("passwordHash", passwordHash)
-        put("profileImage", profileImage.orEmpty())
+        if (includeProfileImage) put("profileImage", profileImage.orEmpty())
         put("updatedAt", updatedAt)
     }
 }

@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Test
@@ -688,6 +690,43 @@ class WebImportRepositoryImplTest {
             ?: error("payload was rejected")
 
         assertThat(profileHeader.syncCalls).containsExactly("data:image/png;base64,AA")
+    }
+
+    @Test
+    fun `a profile-only payload restores the avatar`() = runTest {
+        val payload = """{"_profile":{"username":"u","profileImage":"data:image/png;base64,AA"}}"""
+
+        val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+
+        assertThat(report).isNotNull()
+        assertThat(profileHeader.syncCalls).containsExactly("data:image/png;base64,AA")
+    }
+
+    @Test
+    fun `a blank cloud avatar clears the local header`() = runTest {
+        val tab = buildJsonObject {
+            put("id", LIST_A)
+            put("type", "list")
+            put("tabName", "قائمة")
+            put("viewType", "cards")
+            put("createdAt", 1)
+        }
+        val payload = buildJsonObject {
+            put("customTabs", buildJsonArray { add(tab) }.toString())
+            put("customTabItems_$LIST_A", "[]")
+            put(
+                "_profile",
+                buildJsonObject {
+                    put("username", "u")
+                    put("profileImage", "")
+                },
+            )
+        }.toString()
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        assertThat(profileHeader.syncCalls).containsExactly(null)
     }
 
     @Test

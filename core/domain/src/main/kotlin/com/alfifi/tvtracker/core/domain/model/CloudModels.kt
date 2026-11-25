@@ -6,6 +6,12 @@ data class CloudSession(
     val passwordHash: String,
     val syncCode: Long,
     val profileImage: String? = null,
+    /**
+     * True once an avatar choice was recorded — a real picture or an explicit clear ("" counts as
+     * set). A session that never had one must not upload a blank tombstone over the web account's
+     * own picture; [SessionStore] derives it from the stored key's presence, not the value.
+     */
+    val profileImageSet: Boolean = profileImage != null,
 ) {
     val isProfileImageMissing: Boolean get() = profileImage.isNullOrBlank()
 }

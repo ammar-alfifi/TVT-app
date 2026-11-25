@@ -159,6 +159,8 @@ class CloudAccountViewModelTest {
             return loginResult
         }
 
+        override suspend fun updateProfileImage(imageUrl: String?) = Unit
+
         override suspend fun logout() {
             loggedOut = true
         }

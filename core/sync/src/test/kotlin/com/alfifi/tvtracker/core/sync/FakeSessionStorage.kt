@@ -23,6 +23,14 @@ class FakeSessionStorage : SessionStorage {
         state.value = session
     }
 
+    override suspend fun updateProfileImage(imageUrl: String?) {
+        state.value = state.value?.copy(
+            profileImage = imageUrl?.trim().orEmpty(),
+            // Mirrors the store: the key is always written for a signed-in session, "" included.
+            profileImageSet = true,
+        )
+    }
+
     override suspend fun updateSyncCode(syncCode: Long) {
         state.value = state.value?.copy(syncCode = syncCode)
     }

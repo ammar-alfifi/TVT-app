@@ -92,6 +92,18 @@
     <string name="profile_edit_image_hint">أدخل رابط الصورة (اختياري)</string>
     <string name="profile_edit_save">حفظ</string>
     <string name="profile_edit_cancel">إلغاء</string>
+    <string name="profile_edit_pick_image">اختيار صورة من الجهاز</string>
+    <string name="profile_edit_remove_image">إزالة الصورة</string>
+    <string name="profile_edit_local_hint">اختر صورة من جهازك؛ ستظهر بشكل دائري.</string>
+    <string name="profile_edit_copying">جارٍ تجهيز الصورة…</string>
+    <string name="profile_edit_saving">جارٍ الحفظ…</string>
+    <string name="profile_edit_image_failed">تعذّرت قراءة الصورة. اختر صورة أخرى.</string>
+    <string name="profile_edit_image_too_large">الصورة أكبر من الحد المسموح. اختر صورة أصغر.</string>
+    <string name="profile_edit_save_failed">تعذّر حفظ الصورة. حاول مرة أخرى.</string>
+    <string name="profile_edit_cloud_linked">ستُحفظ على جهازك وتُرفع تلقائياً إلى الحساب السحابي.</string>
+    <string name="profile_edit_cloud_local">ستُحفظ الصورة على هذا الجهاز.</string>
+    <string name="profile_save_success">تم حفظ صورة الملف الشخصي.</string>
+    <string name="profile_save_cloud_failed">تم حفظ الصورة محلياً، وتعذّر رفعها إلى السحابة. حاول حفظها لاحقاً.</string>
 
     <!-- Badges -->
     <string name="badges_title">الشارات</string>

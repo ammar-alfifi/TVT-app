@@ -14,6 +14,7 @@ class FakeCloudAccountRepository : CloudAccountRepository {
     var sessionFailure: Throwable? = null
 
     private val sessionState = MutableStateFlow<CloudSession?>(null)
+    val savedImages = mutableListOf<String?>()
 
     override val session: MutableStateFlow<CloudSession?> =
         FailingSessionFlow(sessionState) { sessionFailure }
@@ -26,6 +27,10 @@ class FakeCloudAccountRepository : CloudAccountRepository {
         password: String,
         syncCode: Long?,
     ): CloudResult<CloudSession> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun updateProfileImage(imageUrl: String?) {
+        savedImages += imageUrl
+    }
 
     override suspend fun logout() = Unit
 

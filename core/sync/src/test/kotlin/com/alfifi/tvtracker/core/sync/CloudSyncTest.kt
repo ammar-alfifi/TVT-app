@@ -91,6 +91,122 @@ class CloudSyncTest {
     }
 
     @Test
+    fun `an avatar-only account uploads even with an empty library`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(
+            CloudSession(
+                username = "ammar",
+                passwordHash = WebPasswordHasher.hash("Secret123"),
+                syncCode = 5,
+                profileImage = "data:image/png;base64,AA",
+            ),
+        )
+        fixture.export.payload = null
+
+        val result = fixture.backups.backupNow()
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(backup).contains("\"profileImage\":\"data:image/png;base64,AA\"")
+        assertThat(backup).contains("\"cloud_profile_image\":\"data:image/png;base64,AA\"")
+    }
+
+    @Test
+    fun `an explicit avatar clear is uploaded as a blank cloud value`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(
+            CloudSession(
+                username = "ammar",
+                passwordHash = WebPasswordHasher.hash("Secret123"),
+                syncCode = 5,
+                profileImage = "",
+            ),
+        )
+        fixture.export.payload = null
+        fixture.storage.savePendingPayload(
+            """{"_profile":{"username":"ammar","profileImage":"data:image/png;base64,AA"}}""",
+        )
+
+        val result = fixture.backups.backupNow()
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(backup).contains("\"profileImage\":\"\"")
+        assertThat(backup).contains("\"cloud_profile_image\":\"\"")
+    }
+
+    @Test
+    fun `a fresh register with an empty library uploads no avatar tombstone`() = runTest {
+        val fixture = Fixture()
+        fixture.export.payload = null
+
+        val result = fixture.accounts.register("ammar", "Secret123")
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        // A fresh account records no avatar choice: the session must not read as one, or the
+        // first upload would carry a blank `_profile.profileImage` tombstone.
+        assertThat(fixture.storage.current()!!.profileImage).isNull()
+        assertThat(fixture.storage.current()!!.profileImageSet).isFalse()
+        // Only the init placeholder travels; the first backup is skipped because there is
+        // nothing to upload — not even a blank `_profile.profileImage`.
+        val documents = fixture.api.documents.values.filter { it.caption != "CLOUD_INDEX" }
+        assertThat(documents).hasSize(1)
+        assertThat(documents.single().body).doesNotContain("profileImage")
+    }
+
+    @Test
+    fun `a session without an avatar choice omits avatar keys instead of blanking the web`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+
+        val result = fixture.backups.backupNow()
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(backup).doesNotContain("\"profileImage\"")
+        assertThat(backup).doesNotContain("cloud_profile_image")
+    }
+
+    @Test
+    fun `a session without an avatar choice carries forward a restored web avatar`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+        fixture.storage.savePendingPayload(
+            buildJsonObject {
+                put(
+                    "_profile",
+                    buildJsonObject {
+                        put("profileImage", "data:image/png;base64,AA")
+                    },
+                )
+                put("cloud_profile_image", "data:image/png;base64,AA")
+            }.toString(),
+        )
+
+        val result = fixture.backups.backupNow()
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(backup).contains("\"profileImage\":\"data:image/png;base64,AA\"")
+        assertThat(backup).contains("\"cloud_profile_image\":\"data:image/png;base64,AA\"")
+    }
+
+    @Test
+    fun `an explicit avatar clear while signed in still uploads the blank tombstone`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+        fixture.export.payload = null
+        fixture.storage.updateProfileImage(null)
+
+        val result = fixture.backups.backupNow()
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(backup).contains("\"profileImage\":\"\"")
+        assertThat(backup).contains("\"cloud_profile_image\":\"\"")
+    }
+
+    @Test
     fun `a preferences-only payload is refused`() = runTest {
         val fixture = Fixture()
         fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
@@ -265,7 +381,13 @@ class CloudSyncTest {
 
         val right = fixture.accounts.login("ammar", "Secret123")
         assertThat(right).isInstanceOf(CloudResult.Success::class.java)
-        assertThat(fixture.storage.current()).isEqualTo(session)
+        // The backup document carries a blank avatar slot for an account with no picture. Login
+        // must not promote that default to an explicit clear: a fresh account has no avatar choice
+        // and uploads no tombstone.
+        val signedIn = fixture.storage.current()!!
+        assertThat(signedIn).isEqualTo(session)
+        assertThat(signedIn.profileImage).isNull()
+        assertThat(signedIn.profileImageSet).isFalse()
     }
 
     @Test

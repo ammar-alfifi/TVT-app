@@ -19,6 +19,9 @@ interface SessionStorage {
 
     suspend fun save(session: CloudSession)
 
+    /** Updates only the avatar; null is an explicit cloud tombstone, not “keep the old one”. */
+    suspend fun updateProfileImage(imageUrl: String?)
+
     suspend fun updateSyncCode(syncCode: Long)
 
     suspend fun markBackedUp(at: Long)

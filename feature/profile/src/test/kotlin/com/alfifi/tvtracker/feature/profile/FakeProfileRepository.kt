@@ -10,6 +10,7 @@ import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -29,6 +30,8 @@ internal class FakeProfileRepository : ProfileRepository {
     var earned: List<BadgeDefinition> = emptyList()
     var badgeStatsFailure: Throwable? = null
     var profileFailure: Throwable? = null
+    var saveFailure: Throwable? = null
+    var saveGate: CompletableDeferred<Unit>? = null
     var statsFailure: Throwable? = null
     var badgesFailure: Throwable? = null
     var dashboardFailure: Throwable? = null
@@ -67,6 +70,8 @@ internal class FakeProfileRepository : ProfileRepository {
     }
 
     override suspend fun updateProfile(imageUrl: String?) {
+        saveFailure?.let { throw it }
+        saveGate?.await()
         saved += imageUrl
     }
 
