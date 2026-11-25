@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
  * Media taps go to the details screen; library shortcuts switch to the library.
  */
 @Composable
+@Suppress("LongMethod") // the route owns lifecycle, one-shot save acknowledgement and both dialogs.
 fun ProfileRoute(
     onMediaClick: (MediaSummary) -> Unit,
     onBadges: () -> Unit,
@@ -45,6 +47,7 @@ fun ProfileRoute(
     val sections by sectionsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -55,14 +58,36 @@ fun ProfileRoute(
     }
 
     var editOpen by rememberSaveable { mutableStateOf(false) }
+    var editingAvatar by rememberSaveable { mutableStateOf<String?>(null) }
+    var savePending by rememberSaveable { mutableStateOf(false) }
+    var pendingAvatar by rememberSaveable { mutableStateOf<String?>(null) }
     var shareOpen by rememberSaveable { mutableStateOf(false) }
     var shareLink by remember { mutableStateOf<String?>(null) }
 
     val copiedMessage = stringResource(R.string.share_copied)
     val failedMessage = stringResource(R.string.share_failed)
+    val avatarSavedMessage = stringResource(R.string.profile_save_success)
+    val avatarCloudFailedMessage = stringResource(R.string.profile_save_cloud_failed)
 
     LaunchedEffect(shareOpen) {
         if (shareOpen) shareLink = viewModel.shareLink()
+    }
+
+    LaunchedEffect(state.profileSaveCompleted) {
+        if (state.profileSaveCompleted > 0 && savePending) {
+            val previous = editingAvatar
+            val current = pendingAvatar
+            val cloudFailed = state.profileCloudSyncFailed
+            editOpen = false
+            editingAvatar = null
+            savePending = false
+            pendingAvatar = null
+            viewModel.onProfileSaveHandled()
+            if (previous != null && previous != current) deleteProfileImage(context.filesDir, previous)
+            snackbarHostState.showSnackbar(
+                if (cloudFailed) avatarCloudFailedMessage else avatarSavedMessage,
+            )
+        }
     }
 
     ProfileScreen(
@@ -70,7 +95,12 @@ fun ProfileRoute(
         sections = sections,
         snackbarHostState = snackbarHostState,
         onMediaClick = onMediaClick,
-        onEdit = { editOpen = true },
+        onEdit = {
+            editingAvatar = state.profile.imageUrl
+            savePending = false
+            pendingAvatar = null
+            editOpen = true
+        },
         onBadges = onBadges,
         onShare = { shareOpen = true },
         onOpenLibrary = onOpenLibrary,
@@ -85,10 +115,16 @@ fun ProfileRoute(
     if (editOpen) {
         ProfileEditDialog(
             profile = state.profile,
+            displayName = state.displayName,
+            initialCloudImage = state.cloudProfileImage,
+            cloudLinked = state.cloudUsername != null,
+            saving = state.profileSaving,
+            saveFailed = state.profileSaveFailed,
             onDismiss = { editOpen = false },
-            onSave = { imageUrl ->
-                editOpen = false
-                viewModel.onSaveProfile(imageUrl)
+            onSave = { localImage, cloudImage ->
+                savePending = true
+                pendingAvatar = localImage
+                viewModel.onSaveProfile(localImage, cloudImage)
             },
         )
     }

@@ -92,6 +92,18 @@
     <string name="profile_edit_image_hint">https://… (optional)</string>
     <string name="profile_edit_save">Save</string>
     <string name="profile_edit_cancel">Cancel</string>
+    <string name="profile_edit_pick_image">Choose from device</string>
+    <string name="profile_edit_remove_image">Remove picture</string>
+    <string name="profile_edit_local_hint">Choose a picture from your device; it will appear in a circle.</string>
+    <string name="profile_edit_copying">Preparing picture…</string>
+    <string name="profile_edit_saving">Saving…</string>
+    <string name="profile_edit_image_failed">Could not read the picture. Choose another one.</string>
+    <string name="profile_edit_image_too_large">The picture is too large. Choose a smaller one.</string>
+    <string name="profile_edit_save_failed">Could not save the picture. Try again.</string>
+    <string name="profile_edit_cloud_linked">It will be saved on your device and uploaded to your cloud account automatically.</string>
+    <string name="profile_edit_cloud_local">The picture will be saved on this device.</string>
+    <string name="profile_save_success">Profile picture saved.</string>
+    <string name="profile_save_cloud_failed">The picture was saved locally, but the cloud upload failed. Try saving it again later.</string>
 
     <!-- Badges -->
     <string name="badges_title">Badges</string>

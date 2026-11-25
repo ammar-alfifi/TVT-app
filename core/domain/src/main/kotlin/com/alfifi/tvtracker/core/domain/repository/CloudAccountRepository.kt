@@ -29,6 +29,9 @@ interface CloudAccountRepository {
     /** Clears the session keys only; local lists stay. */
     suspend fun logout()
 
+    /** Updates the avatar used by the next cloud backup; null writes an explicit clear. */
+    suspend fun updateProfileImage(imageUrl: String?)
+
     /** Finds the account's newest backup id from the pinned index. */
     suspend fun recoverSyncCode(username: String): CloudResult<Long>
 

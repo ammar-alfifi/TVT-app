@@ -133,7 +133,7 @@ class CloudAccountRepositoryImpl @Inject constructor(
             username = normalized,
             passwordHash = hash,
             syncCode = code,
-            profileImage = (profile?.get("profileImage") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() },
+            profileImage = (profile.get("profileImage") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() },
         )
         sessions.save(session)
         // A restore failure leaves the user signed in, exactly like the web: the session is valid,
@@ -144,6 +144,10 @@ class CloudAccountRepositoryImpl @Inject constructor(
 
     override suspend fun logout() {
         sessions.clear()
+    }
+
+    override suspend fun updateProfileImage(imageUrl: String?) {
+        sessions.updateProfileImage(imageUrl)
     }
 
     override suspend fun recoverSyncCode(username: String): CloudResult<Long> {

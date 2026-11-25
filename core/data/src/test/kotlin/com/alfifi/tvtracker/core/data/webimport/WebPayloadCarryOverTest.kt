@@ -101,6 +101,16 @@ class WebPayloadCarryOverTest {
     }
 
     @Test
+    fun `an explicit blank cloud avatar is a clear tombstone`() {
+        val profile = WebPayloadSupport.cloudProfile(
+            """{"_profile":{"username":"عمار","profileImage":""}}""",
+        )
+
+        assertThat(profile).isNotNull()
+        assertThat(profile!!.imageUrl).isNull()
+    }
+
+    @Test
     fun `a name or cover alone is not an app profile header`() {
         assertThat(
             WebPayloadSupport.cloudProfile("""{"cloud_username":"عمار"}"""),

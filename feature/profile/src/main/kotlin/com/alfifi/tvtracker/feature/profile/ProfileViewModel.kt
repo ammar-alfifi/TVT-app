@@ -2,7 +2,9 @@ package com.alfifi.tvtracker.feature.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
+import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -11,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -28,6 +31,7 @@ import javax.inject.Inject
 class ProfileViewModel @Inject constructor(
     private val profiles: ProfileRepository,
     private val accounts: CloudAccountRepository,
+    private val backups: CloudBackupRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState())
@@ -55,7 +59,11 @@ class ProfileViewModel @Inject constructor(
         }
         viewModelScope.launch {
             reload.flatMapLatest { accounts.session.catch { onStreamError(it) } }
-                .collect { session -> _uiState.update { it.copy(cloudUsername = session?.username) } }
+                .collect { session ->
+                    _uiState.update {
+                        it.copy(cloudUsername = session?.username, cloudProfileImage = session?.profileImage)
+                    }
+                }
         }
         viewModelScope.launch {
             reload.flatMapLatest { profiles.observeDashboard().catch { onStreamError(it) } }
@@ -77,9 +85,61 @@ class ProfileViewModel @Inject constructor(
         reload.value += 1
     }
 
-    fun onSaveProfile(imageUrl: String) {
-        viewModelScope.launch { profiles.updateProfile(imageUrl) }
+    fun onSaveProfile(imageUrl: String?, cloudImage: String? = imageUrl) {
+        if (uiState.value.profileSaving) return
+        _uiState.update {
+            it.copy(profileSaving = true, profileSaveFailed = false, profileCloudSyncFailed = false)
+        }
+        viewModelScope.launch {
+            val localSaved = runCatching { profiles.updateProfile(imageUrl) }
+            localSaved.exceptionOrNull()?.let { error ->
+                if (error is CancellationException) throw error
+            }
+            if (localSaved.isFailure) {
+                _uiState.update { it.copy(profileSaving = false, profileSaveFailed = true) }
+                return@launch
+            }
+            val cloudSaved = runCatching { accounts.updateProfileImage(cloudImage) }
+            cloudSaved.exceptionOrNull()?.let { error ->
+                if (error is CancellationException) throw error
+            }
+            val uploadFailed = cloudSyncFailed(cloudSaved)
+            _uiState.update {
+                it.copy(
+                    profileSaving = false,
+                    profileCloudSyncFailed = uploadFailed,
+                    profileSaveCompleted = it.profileSaveCompleted + 1,
+                )
+            }
+        }
     }
+
+    /** Consumes the one-shot save acknowledgement after the route closes the editor. */
+    fun onProfileSaveHandled() {
+        _uiState.update {
+            it.copy(profileSaveCompleted = 0, profileSaveFailed = false, profileCloudSyncFailed = false)
+        }
+    }
+
+    /**
+     * True when the cloud avatar or its immediate upload failed — including a session read or a
+     * backup that crashed mid-save, which must surface as a sync failure the banner can name
+     * instead of a spinner that never clears. Cancellation escapes untouched: the scope is
+     * going away, not the save failing.
+     */
+    private suspend fun cloudSyncFailed(cloudSaved: Result<Unit>): Boolean = runCatching {
+        if (cloudSaved.isSuccess && accounts.session.first() != null) {
+            backups.backupNow() is CloudResult.Failure
+        } else {
+            !cloudSaved.isSuccess
+        }
+    }.fold(
+        onSuccess = { it },
+        onFailure = { error ->
+            if (error is CancellationException) throw error
+            true
+        },
+    )
 
     /** Builds the self-contained share link for the current account name. */
     suspend fun shareLink(): String = profiles.shareLink(uiState.value.displayName)

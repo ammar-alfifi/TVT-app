@@ -23,8 +23,18 @@ data class ProfileUiState(
     val dashboardLoaded: Boolean = false,
     /** The linked Telegram account, or null when the user keeps everything on the device. */
     val cloudUsername: String? = null,
+    /** Portable avatar source used by the cloud document; the local profile keeps its file URI. */
+    val cloudProfileImage: String? = null,
     /** Set when a profile stream fails, so the screen shows a failure instead of a skeleton or zeroes. */
     val failed: Boolean = false,
+    /** Avatar write in flight; the editor stays open and disables duplicate saves. */
+    val profileSaving: Boolean = false,
+    /** The local avatar write failed; the cloud value must not be overwritten. */
+    val profileSaveFailed: Boolean = false,
+    /** Local save succeeded but the immediate cloud upload did not. */
+    val profileCloudSyncFailed: Boolean = false,
+    /** Incremented after each successful local save so the route can close and acknowledge it. */
+    val profileSaveCompleted: Int = 0,
 ) {
 
     /** One name only: the account username, or the guest fallback before signing in. */

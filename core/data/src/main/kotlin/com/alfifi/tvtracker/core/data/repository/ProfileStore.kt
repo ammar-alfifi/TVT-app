@@ -48,8 +48,10 @@ class ProfileStore @Inject constructor(
     }
 
     override suspend fun syncCloud(imageUrl: String?) {
-        val image = imageUrl?.takeIf { it.isNotBlank() }?.let { localHeaderImage(it) } ?: return
-        store.edit { preferences -> preferences[IMAGE_URL] = image }
+        val image = imageUrl?.takeIf { it.isNotBlank() }?.let { localHeaderImage(it) }
+        store.edit { preferences ->
+            if (image == null) preferences.remove(IMAGE_URL) else preferences[IMAGE_URL] = image
+        }
     }
 
     /**

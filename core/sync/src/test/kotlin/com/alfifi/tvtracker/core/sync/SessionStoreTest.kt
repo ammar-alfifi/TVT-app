@@ -41,6 +41,9 @@ class SessionStoreTest {
         store.save(CloudSession("ammar", "hash-1", syncCode = 42))
 
         assertThat(store.current()!!.profileImage).isNull()
+        // The register path relies on this: no avatar choice was recorded, so the session must
+        // not upload a blank tombstone over the web account's own picture.
+        assertThat(store.current()!!.profileImageSet).isFalse()
     }
 
     @Test
@@ -51,13 +54,37 @@ class SessionStoreTest {
     }
 
     @Test
-    fun `saving without an image keeps the previous one`() = runTest {
+    fun `saving a new session without an image clears the previous account avatar`() = runTest {
         val withImage = CloudSession("ammar", "hash-1", syncCode = 42, profileImage = "img.png")
         store.save(withImage)
 
-        store.save(withImage.copy(profileImage = null))
+        store.save(CloudSession("sara", "hash-2", syncCode = 43))
 
-        assertThat(store.current()!!.profileImage).isEqualTo("img.png")
+        assertThat(store.current()!!.profileImage).isNull()
+        assertThat(store.current()!!.profileImageSet).isFalse()
+    }
+
+    @Test
+    fun `updating the avatar to null records an explicit cloud clear`() = runTest {
+        store.save(CloudSession("ammar", "hash-1", syncCode = 42, profileImage = "img.png"))
+
+        store.updateProfileImage(null)
+
+        assertThat(store.current()!!.profileImage).isEmpty()
+        assertThat(store.current()!!.isProfileImageMissing).isTrue()
+        assertThat(store.current()!!.profileImageSet).isTrue()
+    }
+
+    @Test
+    fun `updating the avatar while signed out writes nothing`() = runTest {
+        store.updateProfileImage("data:image/png;base64,AA")
+
+        assertThat(store.current()).isNull()
+
+        // A signed-out write must not survive into the next account's session.
+        store.save(CloudSession("ammar", "hash-1", syncCode = 42))
+
+        assertThat(store.current()!!.profileImage).isNull()
     }
 
     @Test

@@ -43,11 +43,16 @@ class SessionStore @Inject constructor(
             val username = preferences[USERNAME] ?: return@map null
             val hash = preferences[PASSWORD_HASH] ?: return@map null
             val code = preferences[SYNC_CODE]?.toLongOrNull() ?: return@map null
+            // The key's presence — not its value — records that an avatar choice was made: an
+            // explicit clear stores "" and must still travel as a tombstone, while a session saved
+            // without an avatar must not upload a blank over a web account that has one.
+            val storedImage = preferences[PROFILE_IMAGE]
             CloudSession(
                 username = username,
                 passwordHash = hash,
                 syncCode = code,
-                profileImage = preferences[PROFILE_IMAGE]?.takeIf { it.isNotBlank() },
+                profileImage = storedImage,
+                profileImageSet = storedImage != null,
             )
         }
         .distinctUntilChanged()
@@ -66,7 +71,25 @@ class SessionStore @Inject constructor(
             preferences[USERNAME] = session.username
             preferences[PASSWORD_HASH] = session.passwordHash
             preferences[SYNC_CODE] = session.syncCode.toString()
-            session.profileImage?.let { image -> preferences[PROFILE_IMAGE] = image }
+            if (session.profileImageSet) {
+                preferences[PROFILE_IMAGE] = session.profileImage.orEmpty()
+            } else {
+                preferences.remove(PROFILE_IMAGE)
+            }
+        }
+    }
+
+    override suspend fun updateProfileImage(imageUrl: String?) {
+        context.cloudSessionStore.edit { preferences ->
+            // Guarded on a live session: a write while signed out would outlive the account —
+            // [save] never clears this key on its own, so the avatar would leak into whichever
+            // account signs in next.
+            val signedIn = preferences[USERNAME] != null &&
+                preferences[PASSWORD_HASH] != null &&
+                preferences[SYNC_CODE] != null
+            if (signedIn) {
+                preferences[PROFILE_IMAGE] = imageUrl?.trim().orEmpty()
+            }
         }
     }
 

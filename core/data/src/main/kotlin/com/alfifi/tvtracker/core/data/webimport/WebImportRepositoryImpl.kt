@@ -68,8 +68,9 @@ class WebImportRepositoryImpl @Inject constructor(
         } ?: return null
         val backup = parsed.first
         val plan = parsed.second
+        val cloudProfile = WebPayloadSupport.cloudProfile(payload)
         if (listOf(plan.lists, plan.folders, plan.userMedia, plan.episodes).all { it.isEmpty() } &&
-            backup.images.isEmpty()
+            backup.images.isEmpty() && cloudProfile == null
         ) {
             return null
         }
@@ -97,8 +98,9 @@ class WebImportRepositoryImpl @Inject constructor(
         } ?: return null
         val backup = parsed.first
         val plan = parsed.second
+        val cloudProfile = WebPayloadSupport.cloudProfile(payload)
         if (listOf(plan.lists, plan.folders, plan.userMedia, plan.episodes).all { it.isEmpty() } &&
-            backup.images.isEmpty()
+            backup.images.isEmpty() && cloudProfile == null
         ) {
             return null
         }
@@ -120,7 +122,7 @@ class WebImportRepositoryImpl @Inject constructor(
         enrichTitles(plan, counters)
         enrichEpisodes(plan.episodes)
         enrichShows(plan.episodes)
-        WebPayloadSupport.cloudProfile(payload)?.let { profile ->
+        cloudProfile?.let { profile ->
             runCatching {
                 profileHeaderStore.syncCloud(profile.imageUrl)
             }

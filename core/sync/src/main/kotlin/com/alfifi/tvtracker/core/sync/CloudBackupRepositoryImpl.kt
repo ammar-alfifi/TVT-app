@@ -71,11 +71,16 @@ class CloudBackupRepositoryImpl @Inject constructor(
             if (restoring) {
                 return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
             }
-            val base = exportRepository.exportBackup()
-                ?: return@withLock CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD)
+            val hasProfile = session.profileImageSet
+            val base = exportRepository.exportBackup() ?: if (hasProfile) {
+                WebPayloadSupport.emptyBackup()
+            } else {
+                return@withLock CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD)
+            }
             // The web's gate runs on the user's own keys *before* `_profile` is appended
-            // (`js/database.js:660-681`); checking after the merge would always pass.
-            if (!WebPayloadSupport.isUploadable(base)) {
+            // (`js/database.js:660-681`); checking after the merge would always pass. An avatar
+            // is account data too, so a profile-only account still has something worth restoring.
+            if (!WebPayloadSupport.isUploadable(base) && !hasProfile) {
                 return@withLock CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD)
             }
             val merged = WebPayloadSupport.merge(base, extraKeys(session))
@@ -235,19 +240,30 @@ class CloudBackupRepositoryImpl @Inject constructor(
      * Without this a restore followed by an upload would drop the user's web settings.
      */
     private suspend fun extraKeys(session: CloudSession): Map<String, JsonElement> {
-        val stored = sessions.pendingPayload()
+        val pending = sessions.pendingPayload()
+        val stored = pending
             ?.let { raw -> runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() }
             .orEmpty()
+        val carriedImage = pending?.let { WebPayloadSupport.cloudProfile(it)?.imageUrl }
+        val image = if (session.profileImageSet) session.profileImage else carriedImage
+        val includeImage = session.profileImageSet || carriedImage != null
         val extra: MutableMap<String, JsonElement> = stored.toMutableMap()
         extra[PROFILE_KEY] = WebPayloadSupport.profile(
             username = session.username,
             passwordHash = session.passwordHash,
-            profileImage = session.profileImage,
+            profileImage = image,
             updatedAt = Instant.now().toString(),
+            includeProfileImage = includeImage,
         )
         extra["cloud_username"] = JsonPrimitive(session.username)
         extra["cloud_password_hash"] = JsonPrimitive(session.passwordHash)
-        extra["cloud_profile_image"] = JsonPrimitive(session.profileImage.orEmpty())
+        if (includeImage) {
+            extra["cloud_profile_image"] = JsonPrimitive(image.orEmpty())
+        } else {
+            // No local avatar choice and no restored value: omitting the keys is the only safe
+            // answer. A blank here would erase an avatar the user may have set later on the web.
+            extra.remove("cloud_profile_image")
+        }
         // The settings screen writes these keys, and the web reads them from the same backup, so a
         // change made here has to travel in the document — not stay in this app's DataStore.
         val current = settings.snapshot()
