@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.NotificationCheckpointDao
 import com.alfifi.tvtracker.core.database.dao.NotificationInboxDao
+import com.alfifi.tvtracker.core.database.dao.NotificationKindCount
 import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
@@ -541,10 +542,14 @@ private class EngineInboxDao : NotificationInboxDao {
 
     override fun observeInbox(now: Long, limit: Int): Flow<List<NotificationInboxEntity>> = engineUnused()
     override fun observeUnreadCount(now: Long): Flow<Int> = engineUnused()
+    override fun observeUnreadCountsByKind(now: Long): Flow<List<NotificationKindCount>> = engineUnused()
+    override fun search(pattern: String, now: Long, limit: Int): Flow<List<NotificationInboxEntity>> =
+        engineUnused()
     override suspend fun pendingForDelivery(since: Long, now: Long): List<NotificationInboxEntity> = engineUnused()
     override suspend fun deliveredSince(since: Long): Int = engineUnused()
     override suspend fun get(id: Long): NotificationInboxEntity? = engineUnused()
     override suspend fun markRead(id: Long, at: Long) = engineUnused()
+    override suspend fun markUnread(id: Long) = engineUnused()
     override suspend fun markAllRead(at: Long) = engineUnused()
     override suspend fun snooze(id: Long, until: Long) = engineUnused()
     override suspend fun markDelivered(ids: List<Long>, at: Long) = engineUnused()
@@ -572,10 +577,12 @@ private class EngineSubscriptionDao(initial: List<NotificationSubscriptionEntity
         mediaType: String,
     ): Flow<NotificationSubscriptionEntity?> = engineUnused()
     override fun observeCount(): Flow<Int> = engineUnused()
+    override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) =
+        engineUnused()
     override suspend fun remove(mediaId: Long, mediaType: String) = engineUnused()
 }
 
-private class EngineCheckpointDao : NotificationCheckpointDao {
+internal class EngineCheckpointDao : NotificationCheckpointDao {
     val values = mutableMapOf<String, String>()
 
     override suspend fun get(key: String): String? = values[key]
@@ -589,7 +596,7 @@ private class EngineCheckpointDao : NotificationCheckpointDao {
     }
 }
 
-private class EnginePersonDao(initial: List<FavoritePersonEntity>) : FavoritePersonDao {
+internal class EnginePersonDao(initial: List<FavoritePersonEntity>) : FavoritePersonDao {
     private val state = MutableStateFlow(initial.toList())
     val rows: List<FavoritePersonEntity> get() = state.value
 
@@ -609,7 +616,7 @@ private class EnginePersonDao(initial: List<FavoritePersonEntity>) : FavoritePer
     override suspend fun remove(personId: Long) = engineUnused()
 }
 
-private class EngineBadgeDao(initial: List<BadgeEntity>) : BadgeDao {
+internal class EngineBadgeDao(initial: List<BadgeEntity>) : BadgeDao {
     private val state = MutableStateFlow(initial.toList())
 
     override fun observeAll(): Flow<List<BadgeEntity>> = state
@@ -627,7 +634,7 @@ private class EngineBadgeDao(initial: List<BadgeEntity>) : BadgeDao {
     override suspend fun get(badgeId: String): BadgeEntity? = state.value.firstOrNull { it.badgeId == badgeId }
 }
 
-private class EngineEpisodeDao(initial: List<EpisodeEntity>) : EpisodeDao {
+internal class EngineEpisodeDao(initial: List<EpisodeEntity>) : EpisodeDao {
     override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
     private val state = MutableStateFlow(initial.toList())
 
@@ -669,7 +676,7 @@ private class EngineEpisodeDao(initial: List<EpisodeEntity>) : EpisodeDao {
     override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = engineUnused()
 }
 
-private class EngineUserMediaDao(initial: List<UserMediaEntity>) : UserMediaDao {
+internal class EngineUserMediaDao(initial: List<UserMediaEntity>) : UserMediaDao {
     private val state = MutableStateFlow(initial.toList())
 
     fun put(entity: UserMediaEntity) {
@@ -719,7 +726,7 @@ private class EngineUserMediaDao(initial: List<UserMediaEntity>) : UserMediaDao 
     override suspend fun insertReplace(entity: UserMediaEntity) = engineUnused()
 }
 
-private class EngineTmdbApi(
+internal class EngineTmdbApi(
     private val shows: MutableMap<Long, TmdbShowResponse>,
     private val people: MutableMap<Long, TmdbPersonResponse>,
 ) : TmdbApi {

@@ -12,10 +12,12 @@ import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.notification.EpisodeRef
 import com.alfifi.tvtracker.core.domain.notification.InboxNotification
 import com.alfifi.tvtracker.core.domain.notification.NotificationAction
+import com.alfifi.tvtracker.core.domain.notification.NotificationCategory
 import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.domain.notification.NotificationPriority
 import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.NotificationUnreadCounts
 import com.alfifi.tvtracker.core.domain.notification.TestNotificationResult
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
@@ -32,6 +34,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -65,6 +69,7 @@ class NotificationsViewModelTest {
             item(1, Kind.NEW_EPISODE, read = false),
             item(2, Kind.BACKLOG, read = true),
         )
+        repository.counts.value = NotificationUnreadCounts(mapOf(NotificationCategory.EPISODES to 1))
         val viewModel = viewModel()
         observe(viewModel)
 
@@ -114,6 +119,228 @@ class NotificationsViewModelTest {
 
         viewModel.onFilterSelect(NotificationFilter.REMINDERS)
         assertThat(viewModel.uiState.value.visible.map { it.id }).containsExactly(3L)
+    }
+
+    @Test
+    fun `filter counts come from the repository, not from the loaded window`() = runTest(testDispatcher) {
+        repository.inbox.value = listOf(
+            item(1, Kind.NEW_EPISODE, read = false),
+            item(2, Kind.NEW_EPISODE, read = true),
+            item(3, Kind.BACKLOG, read = false),
+        )
+        repository.counts.value = NotificationUnreadCounts(
+            mapOf(NotificationCategory.EPISODES to 7, NotificationCategory.REMINDERS to 2),
+        )
+        val viewModel = viewModel()
+        observe(viewModel)
+
+        assertThat(viewModel.uiState.value.unreadCount).isEqualTo(9)
+        assertThat(viewModel.uiState.value.unreadOf(NotificationFilter.EPISODES)).isEqualTo(7)
+        assertThat(viewModel.uiState.value.unreadOf(NotificationFilter.REMINDERS)).isEqualTo(2)
+        assertThat(viewModel.uiState.value.unreadOf(NotificationFilter.ALL)).isEqualTo(9)
+
+        viewModel.onFilterSelect(NotificationFilter.EPISODES)
+        assertThat(viewModel.uiState.value.visible.map { it.id }).containsExactly(1L, 2L)
+    }
+
+    @Test
+    fun `search debounces before querying the repository`() = runTest(testDispatcher) {
+        repository.inbox.value = listOf(
+            item(1, Kind.NEW_EPISODE, read = false, title = "alpha show"),
+            item(2, Kind.NEW_EPISODE, read = false, title = "beta show"),
+        )
+        val viewModel = viewModel()
+        observe(viewModel)
+
+        viewModel.onSearchQueryChange("alpha")
+        advanceTimeBy(SEARCH_DEBOUNCE_MILLIS - 1)
+        runCurrent()
+
+        assertThat(repository.searched).isEmpty()
+        assertThat(viewModel.uiState.value.visible).hasSize(2)
+
+        advanceTimeBy(1)
+        runCurrent()
+
+        assertThat(repository.searched.map { it.first }).containsExactly("alpha")
+        assertThat(viewModel.uiState.value.visible.map { it.id }).containsExactly(1L)
+        assertThat(viewModel.uiState.value.searchQuery).isEqualTo("alpha")
+    }
+
+    @Test
+    fun `clearing the search restores the full feed`() = runTest(testDispatcher) {
+        repository.inbox.value = listOf(
+            item(1, Kind.NEW_EPISODE, read = false, title = "alpha show"),
+            item(2, Kind.NEW_EPISODE, read = false, title = "beta show"),
+        )
+        val viewModel = viewModel()
+        observe(viewModel)
+
+        viewModel.onSearchQueryChange("alpha")
+        advanceTimeBy(SEARCH_DEBOUNCE_MILLIS)
+        runCurrent()
+        assertThat(viewModel.uiState.value.visible.map { it.id }).containsExactly(1L)
+
+        viewModel.onClearSearch()
+
+        assertThat(viewModel.uiState.value.searchQuery).isEmpty()
+        assertThat(viewModel.uiState.value.visible.map { it.id }).containsExactly(1L, 2L)
+    }
+
+    @Test
+    fun `paging grows the window to the repository cap and stops`() = runTest(testDispatcher) {
+        repository.inbox.value = (1L..400L).map { id -> item(id, Kind.NEW_EPISODE, read = false) }
+        val viewModel = viewModel()
+        observe(viewModel)
+
+        assertThat(viewModel.uiState.value.items).hasSize(FEED_PAGE_SIZE)
+
+        repeat(10) { viewModel.onLoadMore() }
+
+        assertThat(viewModel.uiState.value.windowSize)
+            .isEqualTo(NotificationRepository.DEFAULT_INBOX_LIMIT)
+        assertThat(viewModel.uiState.value.items)
+            .hasSize(NotificationRepository.DEFAULT_INBOX_LIMIT)
+
+        viewModel.onLoadMore()
+
+        assertThat(viewModel.uiState.value.windowSize)
+            .isEqualTo(NotificationRepository.DEFAULT_INBOX_LIMIT)
+    }
+
+    @Test
+    fun `a sparse filter extends the window until a screenful is visible`() = runTest(testDispatcher) {
+        val people = (1L..60L).map { id -> item(id, Kind.FAVORITE_WORK, read = false) }
+        val episodes = (61L..120L).map { id -> item(id, Kind.NEW_EPISODE, read = false) }
+        repository.inbox.value = people + episodes
+        val viewModel = viewModel()
+        observe(viewModel)
+
+        assertThat(viewModel.uiState.value.windowSize).isEqualTo(FEED_PAGE_SIZE)
+
+        viewModel.onFilterSelect(NotificationFilter.EPISODES)
+        runCurrent()
+
+        assertThat(viewModel.uiState.value.windowSize).isEqualTo(FEED_PAGE_SIZE * 2)
+        assertThat(viewModel.uiState.value.visible).hasSize(20)
+    }
+
+    @Test
+    fun `toggle read calls markUnread for a read row and markRead for an unread row`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+
+            viewModel.onToggleRead(item(7, Kind.NEW_EPISODE, read = true))
+            viewModel.onToggleRead(item(8, Kind.NEW_EPISODE, read = false))
+
+            assertThat(repository.markUnreadIds).containsExactly(7L)
+            assertThat(repository.readIds).containsExactly(8L)
+        }
+
+    @Test
+    fun `delete hides the row immediately and commits only after the undo window`() =
+        runTest(testDispatcher) {
+            repository.inbox.value = listOf(
+                item(1, Kind.NEW_EPISODE, read = false),
+                item(2, Kind.NEW_EPISODE, read = false),
+            )
+            val viewModel = viewModel()
+            observe(viewModel)
+
+            viewModel.onDelete(1)
+
+            assertThat(viewModel.uiState.value.visible.map { it.id }).containsExactly(2L)
+            assertThat(repository.deletedIds).isEmpty()
+
+            advanceTimeBy(UNDO_WINDOW_MILLIS - 1)
+            runCurrent()
+            assertThat(repository.deletedIds).isEmpty()
+
+            advanceTimeBy(1)
+            runCurrent()
+            assertThat(repository.deletedIds).containsExactly(1L)
+            assertThat(viewModel.uiState.value.pendingDeletes).isEmpty()
+        }
+
+    @Test
+    fun `undoing a delete cancels the pending repository write`() = runTest(testDispatcher) {
+        repository.inbox.value = listOf(
+            item(1, Kind.NEW_EPISODE, read = false),
+            item(2, Kind.NEW_EPISODE, read = false),
+        )
+        val viewModel = viewModel()
+        observe(viewModel)
+
+        viewModel.onDelete(1)
+        viewModel.onUndoDelete(1)
+        advanceTimeBy(UNDO_WINDOW_MILLIS)
+        runCurrent()
+
+        assertThat(repository.deletedIds).isEmpty()
+        assertThat(viewModel.uiState.value.visible.map { it.id }).containsExactly(1L, 2L)
+    }
+
+    @Test
+    fun `repeated delete of one row keeps a single write that undo can cancel`() =
+        runTest(testDispatcher) {
+            repository.inbox.value = listOf(
+                item(1, Kind.NEW_EPISODE, read = false),
+                item(2, Kind.NEW_EPISODE, read = false),
+            )
+            val viewModel = viewModel()
+            observe(viewModel)
+
+            // Material3's SwipeToDismissBox can resolve one gesture more than once; every repeat
+            // used to queue another delete job, so undo cancelled only the last one and the row
+            // still disappeared when the undo window closed.
+            viewModel.events.test {
+                viewModel.onDelete(1)
+                viewModel.onDelete(1)
+                viewModel.onDelete(1)
+                assertThat(awaitItem()).isEqualTo(NotificationsEvent.DeletePending(1))
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            viewModel.onUndoDelete(1)
+            advanceTimeBy(UNDO_WINDOW_MILLIS)
+            runCurrent()
+
+            assertThat(repository.deletedIds).isEmpty()
+            assertThat(viewModel.uiState.value.visible.map { it.id }).containsExactly(1L, 2L)
+        }
+
+    @Test
+    fun `clearing the history waits for the undo window before writing`() = runTest(testDispatcher) {
+        repository.inbox.value = listOf(item(1, Kind.NEW_EPISODE, read = false))
+        val viewModel = viewModel()
+        observe(viewModel)
+
+        viewModel.onClearInbox()
+
+        assertThat(viewModel.uiState.value.visible).isEmpty()
+        assertThat(repository.cleared).isFalse()
+
+        advanceTimeBy(UNDO_WINDOW_MILLIS)
+        runCurrent()
+
+        assertThat(repository.cleared).isTrue()
+        assertThat(viewModel.uiState.value.pendingClear).isFalse()
+    }
+
+    @Test
+    fun `undoing a clear restores the feed without writing`() = runTest(testDispatcher) {
+        repository.inbox.value = listOf(item(1, Kind.NEW_EPISODE, read = false))
+        val viewModel = viewModel()
+        observe(viewModel)
+
+        viewModel.onClearInbox()
+        viewModel.onUndoClear()
+        advanceTimeBy(UNDO_WINDOW_MILLIS)
+        runCurrent()
+
+        assertThat(repository.cleared).isFalse()
+        assertThat(viewModel.uiState.value.visible).hasSize(1)
     }
 
     @Test
@@ -194,6 +421,15 @@ class NotificationsViewModelTest {
     }
 
     @Test
+    fun `mark all read delegates to the repository`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.onClearUnread()
+
+        assertThat(repository.markedAll).isTrue()
+    }
+
+    @Test
     fun `settings changes are written through`() = runTest(testDispatcher) {
         val viewModel = viewModel()
 
@@ -201,46 +437,85 @@ class NotificationsViewModelTest {
         viewModel.onToggleKind(Kind.BACKLOG, false)
         viewModel.onDailyLimitChange(3)
         viewModel.onScanIntervalChange(99)
-        viewModel.onQuietStartHour(21)
-        viewModel.onQuietEndHour(7)
+        viewModel.onQuietStartMinute(21 * 60 + 30)
+        viewModel.onQuietEndMinute(7 * 60 + 15)
 
         val saved = repository.saved.last()
         assertThat(saved.enabled).isFalse()
         assertThat(saved.kinds[Kind.BACKLOG]).isFalse()
         assertThat(saved.dailyLimit).isEqualTo(3)
         assertThat(saved.scanIntervalHours).isEqualTo(24)
-        assertThat(saved.quietHours.startMinute).isEqualTo(21 * 60)
-        assertThat(saved.quietHours.endMinute).isEqualTo(7 * 60)
+        assertThat(saved.quietHours.startMinute).isEqualTo(21 * 60 + 30)
+        assertThat(saved.quietHours.endMinute).isEqualTo(7 * 60 + 15)
     }
 
     @Test
-    fun `clear and delete delegate to the repository`() = runTest(testDispatcher) {
+    fun `muting a followed work silences its alerts`() = runTest(testDispatcher) {
         val viewModel = viewModel()
 
-        viewModel.onClearUnread()
-        viewModel.onDelete(9)
-        viewModel.onClearInbox()
+        viewModel.onSubscriptionMute(subscription(), muted = true)
 
-        assertThat(repository.markedAll).isTrue()
-        assertThat(repository.deletedIds).containsExactly(9L)
-        assertThat(repository.cleared).isTrue()
-        assertThat(tray.cancelledAll).isTrue()
+        assertThat(repository.subscriptionWrites)
+            .containsExactly(Triple(21L, "tv", false))
+    }
+
+    @Test
+    fun `unmuting a followed work restores its alerts`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.onSubscriptionMute(subscription(), muted = false)
+
+        assertThat(repository.subscriptionWrites)
+            .containsExactly(Triple(21L, "tv", true))
+    }
+
+    @Test
+    fun `unfollow removes the followed work`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.onUnfollow(subscription())
+
+        assertThat(repository.unfollowed).containsExactly(21L to "tv")
+    }
+
+    @Test
+    fun `undoing an unfollow re-subscribes the same work`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.onRestoreSubscription(subscription())
+
+        val restored = repository.subscribed.single()
+        assertThat(restored.mediaId).isEqualTo(21L)
+        assertThat(restored.mediaType).isEqualTo("tv")
+        assertThat(restored.title).isEqualTo("followed title")
+        assertThat(restored.posterPath).isEqualTo("/poster.jpg")
     }
 
     private fun TestScope.observe(viewModel: NotificationsViewModel) {
         backgroundScope.launch(testDispatcher) { viewModel.uiState.collect { } }
     }
 
+    private fun subscription(): NotificationSubscription = NotificationSubscription(
+        mediaId = 21,
+        mediaType = "tv",
+        title = "followed title",
+        posterPath = "/poster.jpg",
+        createdAt = 0,
+        nextAirAt = 1_700_000_000_000,
+    )
+
     private fun item(
         id: Long,
         kind: Kind,
         read: Boolean,
+        title: String = "title",
+        body: String = "body",
     ): InboxNotification = InboxNotification(
         id = id,
         eventKey = "event_$id",
         kind = kind,
-        title = "title",
-        body = "body",
+        title = title,
+        body = body,
         mediaId = 11,
         mediaType = "tv",
         posterPath = null,
@@ -295,26 +570,60 @@ private class FakeTray : NotificationTray {
 
 private class FakeNotificationRepository : NotificationRepository {
     val inbox = MutableStateFlow<List<InboxNotification>>(emptyList())
+    val counts = MutableStateFlow(NotificationUnreadCounts.EMPTY)
     var inboxFailure: Throwable? = null
     val preferences = MutableStateFlow(NotificationPreferences())
     val subscriptions = MutableStateFlow<List<NotificationSubscription>>(emptyList())
     val readIds = mutableListOf<Long>()
+    val markUnreadIds = mutableListOf<Long>()
     val deletedIds = mutableListOf<Long>()
     val snoozed = mutableListOf<Pair<Long, Long>>()
     val saved = mutableListOf<NotificationPreferences>()
+    val subscriptionWrites = mutableListOf<Triple<Long, String, Boolean>>()
+    val unfollowed = mutableListOf<Pair<Long, String>>()
+    val subscribed = mutableListOf<MediaSummary>()
+    val searched = mutableListOf<Pair<String, Int>>()
     var markedAll = false
     var cleared = false
 
     override fun observeInbox(limit: Int): Flow<List<InboxNotification>> {
         val failure = inboxFailure
-        return if (failure != null) flow { throw failure } else inbox
+        return if (failure != null) {
+            flow { throw failure }
+        } else {
+            inbox.map { rows -> rows.take(limit) }
+        }
     }
+
     override fun observeUnreadCount(): Flow<Int> = inbox.map { rows -> rows.count { !it.isRead } }
+    override fun observeUnreadCounts(): Flow<NotificationUnreadCounts> = counts
+
+    override fun searchInbox(query: String, limit: Int): Flow<List<InboxNotification>> {
+        searched += query to limit
+        return inbox.map { rows ->
+            rows.filter { row ->
+                row.title.contains(query, ignoreCase = true) || row.body.contains(query, ignoreCase = true)
+            }.take(limit)
+        }
+    }
+
     override fun observePreferences(): Flow<NotificationPreferences> = preferences
     override fun observeSubscriptions(): Flow<List<NotificationSubscription>> = subscriptions
     override fun observeSubscription(mediaId: Long, mediaType: String) = unused()
-    override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean) = unused()
+    override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean): Boolean {
+        this.subscribed += media
+        return subscribed
+    }
+
     override suspend fun toggleSubscription(media: MediaSummary) = unused()
+    override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) {
+        subscriptionWrites += Triple(mediaId, mediaType, enabled)
+    }
+
+    override suspend fun unfollow(mediaId: Long, mediaType: String) {
+        unfollowed += mediaId to mediaType
+    }
+
     override suspend fun updatePreferences(preferences: NotificationPreferences) {
         this.preferences.value = preferences.sanitized()
         saved += this.preferences.value
@@ -325,8 +634,15 @@ private class FakeNotificationRepository : NotificationRepository {
     override suspend fun deliveredSince(since: Long) = unused()
     override suspend fun markDelivered(ids: List<Long>, at: Long) = unused()
     override suspend fun get(id: Long) = unused()
+
     override suspend fun markRead(id: Long) {
         readIds += id
+        inbox.value = inbox.value.map { row -> if (row.id == id) row.copy(readAt = 1L) else row }
+    }
+
+    override suspend fun markUnread(id: Long) {
+        markUnreadIds += id
+        inbox.value = inbox.value.map { row -> if (row.id == id) row.copy(readAt = null) else row }
     }
 
     override suspend fun markAllRead() {
@@ -339,10 +655,12 @@ private class FakeNotificationRepository : NotificationRepository {
 
     override suspend fun delete(id: Long) {
         deletedIds += id
+        inbox.value = inbox.value.filterNot { row -> row.id == id }
     }
 
     override suspend fun clearInbox() {
         cleared = true
+        inbox.value = emptyList()
     }
 
     override suspend fun createTestNotification() = unused()

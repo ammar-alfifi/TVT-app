@@ -33,7 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,7 +83,8 @@ fun DetailsRoute(
     val seriesCompletedMessage = stringResource(R.string.details_series_completed_message)
     val seriesUncompletedMessage = stringResource(R.string.details_series_uncompleted_message)
     val seriesBulkFailedMessage = stringResource(R.string.details_series_bulk_failed)
-    val context = LocalContext.current
+    // Captured in composition: the episode event collector below runs outside composition.
+    val resources = LocalResources.current
     val undoLabel = stringResource(R.string.details_undo)
     val writeFailedMessage = stringResource(R.string.details_write_failed)
     val offlineMessage = stringResource(R.string.details_episode_offline)
@@ -113,28 +114,28 @@ fun DetailsRoute(
         viewModel.episodeEvents.collect { event ->
             when (event) {
                 is DetailsViewModel.EpisodeEvent.Changed -> {
-                    // Not composable here: the message is resolved from the context.
+                    // Not composable here: the message is resolved from the captured resources.
                     val message = when {
-                        event.count == 1 && event.watched -> context.getString(
+                        event.count == 1 && event.watched -> resources.getString(
                             R.string.details_episode_marked,
                             event.season,
                             event.episode,
                         )
 
-                        event.count == 1 -> context.getString(
+                        event.count == 1 -> resources.getString(
                             R.string.details_episode_unmarked,
                             event.season,
                             event.episode,
                         )
 
-                        event.watched -> context.resources.getQuantityString(
+                        event.watched -> resources.getQuantityString(
                             R.plurals.details_season_marked,
                             event.count,
                             event.count,
                             event.season,
                         )
 
-                        else -> context.resources.getQuantityString(
+                        else -> resources.getQuantityString(
                             R.plurals.details_season_unmarked,
                             event.count,
                             event.count,

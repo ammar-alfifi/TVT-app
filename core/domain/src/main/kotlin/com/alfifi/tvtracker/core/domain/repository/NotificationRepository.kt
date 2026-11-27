@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.domain.notification.InboxNotification
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.domain.notification.NotificationScanSummary
 import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.NotificationUnreadCounts
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -23,6 +24,21 @@ interface NotificationRepository {
 
     fun observeUnreadCount(): Flow<Int>
 
+    /**
+     * Unread rows per category for the centre's tabs. Read rows and rows still snoozed are
+     * excluded, exactly like [observeUnreadCount].
+     */
+    fun observeUnreadCounts(): Flow<NotificationUnreadCounts>
+
+    /**
+     * Title/body search over the visible inbox, newest first. A blank [query] yields no rows; any
+     * `%` or `_` typed by the user is matched literally.
+     */
+    fun searchInbox(
+        query: String,
+        limit: Int = DEFAULT_SEARCH_LIMIT,
+    ): Flow<List<InboxNotification>>
+
     fun observePreferences(): Flow<NotificationPreferences>
 
     fun observeSubscriptions(): Flow<List<NotificationSubscription>>
@@ -32,6 +48,15 @@ interface NotificationRepository {
     suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean): Boolean
 
     suspend fun toggleSubscription(media: MediaSummary): Boolean
+
+    /**
+     * Turns the three alert families of a followed title on or off in one write. The subscription
+     * itself survives, so the user does not lose the show by silencing it.
+     */
+    suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean)
+
+    /** Stops following the title; [setSubscriptionEnabled] is the non-destructive alternative. */
+    suspend fun unfollow(mediaId: Long, mediaType: String)
 
     suspend fun updatePreferences(preferences: NotificationPreferences)
 
@@ -48,6 +73,9 @@ interface NotificationRepository {
     suspend fun get(id: Long): InboxNotification?
 
     suspend fun markRead(id: Long)
+
+    /** Puts a read row back into the unread count, so the toggle is symmetric. */
+    suspend fun markUnread(id: Long)
 
     suspend fun markAllRead()
 
@@ -66,6 +94,7 @@ interface NotificationRepository {
 
     companion object {
         const val DEFAULT_INBOX_LIMIT = 300
+        const val DEFAULT_SEARCH_LIMIT = 100
         const val PENDING_WINDOW_MILLIS = 48 * 60 * 60 * 1000L
     }
 }

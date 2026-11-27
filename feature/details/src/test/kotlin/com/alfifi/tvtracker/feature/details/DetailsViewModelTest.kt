@@ -1360,8 +1360,13 @@ private class FakeNotificationRepository : NotificationRepository {
 
     override fun observeInbox(limit: Int) = unusedNotifications()
     override fun observeUnreadCount() = unusedNotifications()
+    override fun observeUnreadCounts() = unusedNotifications()
+    override fun searchInbox(query: String, limit: Int) = unusedNotifications()
     override fun observePreferences() = unusedNotifications()
     override fun observeSubscriptions() = unusedNotifications()
+    override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) =
+        unusedNotifications()
+    override suspend fun unfollow(mediaId: Long, mediaType: String) = unusedNotifications()
     override suspend fun updatePreferences(preferences: NotificationPreferences) =
         unusedNotifications()
     override suspend fun scan(force: Boolean) = unusedNotifications()
@@ -1370,6 +1375,7 @@ private class FakeNotificationRepository : NotificationRepository {
     override suspend fun markDelivered(ids: List<Long>, at: Long) = unusedNotifications()
     override suspend fun get(id: Long) = unusedNotifications()
     override suspend fun markRead(id: Long) = unusedNotifications()
+    override suspend fun markUnread(id: Long) = unusedNotifications()
     override suspend fun markAllRead() = unusedNotifications()
     override suspend fun snooze(id: Long, until: Long) = unusedNotifications()
     override suspend fun delete(id: Long) = unusedNotifications()

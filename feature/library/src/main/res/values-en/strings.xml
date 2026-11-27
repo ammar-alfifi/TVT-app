@@ -96,10 +96,6 @@
         <item quantity="one">%1$d list</item>
         <item quantity="other">%1$d lists</item>
     </plurals>
-    <plurals name="library_liked_episodes_count">
-        <item quantity="one">%1$d liked episode</item>
-        <item quantity="other">%1$d liked episodes</item>
-    </plurals>
     <plurals name="library_likes_count">
         <item quantity="one">%1$d liked work</item>
         <item quantity="other">%1$d liked works</item>
@@ -125,7 +121,6 @@
     <string name="library_list_delete_title">Delete this list?</string>
     <string name="library_list_delete_text">“%1$s” and all of its items will be removed.</string>
     <string name="library_delete">Delete</string>
-    <string name="library_date_save">Save</string>
     <string name="library_cancel">Cancel</string>
     <string name="library_list_deleted">List deleted.</string>
     <string name="library_list_actions">Options for %1$s</string>
@@ -196,7 +191,10 @@
     <string name="library_import_preview_empty">There is nothing to import in this backup.</string>
     <string name="library_import_retry">Try again</string>
 
-    <string name="library_enrich_pending">Loading details for %1$d items…</string>
+    <plurals name="library_enrich_pending">
+        <item quantity="one">Loading details for %1$d item…</item>
+        <item quantity="other">Loading details for %1$d items…</item>
+    </plurals>
     <string name="library_enrich_more">Continue</string>
     <string name="library_rating_value_desc">Your rating: %1$s of %2$s</string>
     <string name="library_remove_item">Remove from list</string>
@@ -385,7 +383,10 @@
     <string name="library_list_select_start">Select</string>
     <string name="library_list_select_exit">Done</string>
     <string name="library_list_select_all">Select all</string>
-    <string name="library_list_selected_count">%1$d selected</string>
+    <plurals name="library_list_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <string name="library_list_delete_selected">Delete selected (%1$d)</string>
     <string name="library_list_item_removed">Item removed from the list.</string>
     <string name="library_list_reorder_start">Reorder</string>
@@ -393,10 +394,6 @@
     <string name="library_list_reorder_hint">Drag a row’s handle to move it.</string>
     <string name="library_row_minutes">%1$s min</string>
     <string name="library_row_dated_added">Added %1$s</string>
-    <string name="library_empty_watched_episodes_title">No watched episodes yet</string>
-    <string name="library_empty_watched_episodes_desc">Open a series and mark its episodes to see them here in viewing order.</string>
-    <string name="library_change_watch_date">Change watch date</string>
-    <string name="library_unwatch_episode">Remove from watched</string>
     <string name="library_row_dated_watched">Watched on %1$s</string>
     <string name="library_row_dated_rated">Rated %1$s</string>
     <string name="library_row_rating_desc">IMDb rating %1$s</string>

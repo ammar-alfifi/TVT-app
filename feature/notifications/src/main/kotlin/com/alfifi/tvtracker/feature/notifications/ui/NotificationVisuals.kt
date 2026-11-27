@@ -69,17 +69,17 @@ fun relativeTime(epochMillis: Long, now: Long): String {
         minutes < MINUTES_PER_HOUR -> pluralStringResource(
             R.plurals.notifications_time_minutes,
             minutes.toInt(),
-            minutes.toInt(),
+            minutes.toString(),
         )
         minutes < MINUTES_PER_DAY -> pluralStringResource(
             R.plurals.notifications_time_hours,
             (minutes / MINUTES_PER_HOUR).toInt(),
-            (minutes / MINUTES_PER_HOUR).toInt(),
+            (minutes / MINUTES_PER_HOUR).toString(),
         )
         minutes < MINUTES_PER_WEEK -> pluralStringResource(
             R.plurals.notifications_time_days,
             (minutes / MINUTES_PER_DAY).toInt(),
-            (minutes / MINUTES_PER_DAY).toInt(),
+            (minutes / MINUTES_PER_DAY).toString(),
         )
         else -> formatShortDate(epochMillis).orEmpty()
     }

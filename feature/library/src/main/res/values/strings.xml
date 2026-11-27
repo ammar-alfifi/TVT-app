@@ -130,14 +130,6 @@
         <item quantity="many">%1$d قائمة</item>
         <item quantity="other">%1$d قائمة</item>
     </plurals>
-    <plurals name="library_liked_episodes_count">
-        <item quantity="zero">لا حلقات في أعجبني</item>
-        <item quantity="one">حلقة واحدة في أعجبني</item>
-        <item quantity="two">حلقتان في أعجبني</item>
-        <item quantity="few">%1$d حلقات في أعجبني</item>
-        <item quantity="many">%1$d حلقة في أعجبني</item>
-        <item quantity="other">%1$d حلقة في أعجبني</item>
-    </plurals>
     <plurals name="library_likes_count">
         <item quantity="zero">لا شيء في أعجبني</item>
         <item quantity="one">عمل واحد في أعجبني</item>
@@ -180,7 +172,6 @@
     <string name="library_list_delete_title">حذف القائمة؟</string>
     <string name="library_list_delete_text">ستُحذف «%1$s» وعناصرها نهائياً.</string>
     <string name="library_delete">حذف</string>
-    <string name="library_date_save">حفظ</string>
     <string name="library_cancel">إلغاء</string>
     <string name="library_list_deleted">حُذفت القائمة.</string>
     <string name="library_list_actions">خيارات %1$s</string>
@@ -253,7 +244,14 @@
     <string name="library_import_preview_empty">لا يوجد ما يمكن استيراده في هذه النسخة.</string>
     <string name="library_import_retry">إعادة المحاولة</string>
 
-    <string name="library_enrich_pending">جارٍ تحميل التفاصيل… %1$d</string>
+    <plurals name="library_enrich_pending">
+        <item quantity="zero">جارٍ تحميل التفاصيل… %1$d</item>
+        <item quantity="one">جارٍ تحميل التفاصيل… %1$d</item>
+        <item quantity="two">جارٍ تحميل التفاصيل… %1$d</item>
+        <item quantity="few">جارٍ تحميل التفاصيل… %1$d</item>
+        <item quantity="many">جارٍ تحميل التفاصيل… %1$d</item>
+        <item quantity="other">جارٍ تحميل التفاصيل… %1$d</item>
+    </plurals>
     <string name="library_enrich_more">متابعة التحميل</string>
     <string name="library_rating_value_desc">تقييمك: %1$s من %2$s</string>
     <string name="library_remove_item">إزالة من القائمة</string>
@@ -446,7 +444,14 @@
     <string name="library_list_select_start">تحديد متعدد</string>
     <string name="library_list_select_exit">إنهاء التحديد</string>
     <string name="library_list_select_all">تحديد الكل</string>
-    <string name="library_list_selected_count">المحدد: %1$d</string>
+    <plurals name="library_list_selected_count">
+        <item quantity="zero">المحدد: %1$d</item>
+        <item quantity="one">المحدد: %1$d</item>
+        <item quantity="two">المحدد: %1$d</item>
+        <item quantity="few">المحدد: %1$d</item>
+        <item quantity="many">المحدد: %1$d</item>
+        <item quantity="other">المحدد: %1$d</item>
+    </plurals>
     <string name="library_list_delete_selected">حذف المحدد (%1$d)</string>
     <string name="library_list_item_removed">أُزيل العنصر من القائمة.</string>
     <string name="library_list_reorder_start">وضع الترتيب</string>
@@ -454,10 +459,6 @@
     <string name="library_list_reorder_hint">اسحب مقبض الصف لتغيير ترتيبه.</string>
     <string name="library_row_minutes">%1$s د</string>
     <string name="library_row_dated_added">أضيف في %1$s</string>
-    <string name="library_empty_watched_episodes_title">لا حلقات مشاهدة بعد</string>
-    <string name="library_empty_watched_episodes_desc">افتح مسلسلاً وعلّم حلقاته لتظهر هنا بترتيب المشاهدة.</string>
-    <string name="library_change_watch_date">تعديل تاريخ المشاهدة</string>
-    <string name="library_unwatch_episode">إزالة من المشاهدة</string>
     <string name="library_row_dated_watched">تمت المشاهدة في %1$s</string>
     <string name="library_row_dated_rated">قيّم في %1$s</string>
     <string name="library_row_rating_desc">تقييم IMDb %1$s</string>
