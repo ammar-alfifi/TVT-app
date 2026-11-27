@@ -22,6 +22,7 @@ import com.zaki.dynamic.core.controller.ThemeController
 import com.zaki.dynamic.core.model.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +31,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.logging.Level
+import java.util.logging.Logger
 import javax.inject.Inject
 
 /**
@@ -205,15 +208,40 @@ class SettingsViewModel @Inject constructor(
         languageStore.update(current.titleLanguage, current.posterLanguage)
     }
 
-    /** Marks work in flight, runs [block], and leaves the result as the visible message. */
+    /**
+     * Marks work in flight, runs [block], and leaves the result as the visible message.
+     *
+     * Failure is part of the contract: a repository that throws must not leave the screen spinning
+     * with no answer, so every action runs through [guarded] and ends in a message either way.
+     */
     private fun perform(block: suspend () -> Unit) {
         if (local.value.busy) return
         local.update { it.copy(busy = true, message = null) }
-        viewModelScope.launch { block() }
+        viewModelScope.launch { guarded(block) }
     }
 
     private fun launch(block: suspend () -> Unit) {
-        viewModelScope.launch { block() }
+        viewModelScope.launch { guarded(block) }
+    }
+
+    /**
+     * The one failure policy for every action: log the throw, clear `busy`, and tell the user.
+     *
+     * `CancellationException` is rethrown untouched — it means the scope is going away, not that the
+     * action failed, and a bare `runCatching` here would flash a spurious failure message.
+     * There is no Timber on this module's classpath and the card forbids a new dependency, so the
+     * logger is the JDK's, which is also the only one that works in these JVM tests.
+     */
+    @Suppress("TooGenericExceptionCaught") // any repository throwable must stop here.
+    private suspend fun guarded(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            LOGGER.log(Level.WARNING, "Settings action failed", error)
+            finish(SettingsMessage.Failed)
+        }
     }
 
     private fun finish(message: SettingsMessage?) {
@@ -233,5 +261,8 @@ class SettingsViewModel @Inject constructor(
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
+
+        /** Screen-scoped logger: the JDK's, because this module carries no Timber dependency. */
+        val LOGGER: Logger = Logger.getLogger("SettingsViewModel")
     }
 }
