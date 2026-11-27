@@ -59,6 +59,7 @@ import com.alfifi.tvtracker.feature.library.ui.ListEditorRoute
 import com.alfifi.tvtracker.feature.library.ui.PinnedListDetailRoute
 import com.alfifi.tvtracker.feature.library.ui.SharedListRoute
 import com.alfifi.tvtracker.feature.library.ui.SmartListEditorRoute
+import com.alfifi.tvtracker.feature.notifications.ui.NotificationSettingsRoute
 import com.alfifi.tvtracker.feature.notifications.ui.NotificationsRoute
 import com.alfifi.tvtracker.feature.profile.BadgeWatcherViewModel
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
@@ -125,6 +126,7 @@ fun AppNavigation(
     }
     val unreadNotifications = rememberUnreadNotificationCount(deepLinkRequest)
     val openLibraryTab: () -> Unit = remember { { activeTab = TAB_LIBRARY } }
+    val openExploreTab: () -> Unit = remember { { activeTab = TAB_HOME } }
 
     // A link that arrives while the app is alive (singleTop + onNewIntent) pushes its destination
     // onto the tab the user is in. The token makes the same link work a second time.
@@ -173,7 +175,7 @@ fun AppNavigation(
             val contentModifier = Modifier
                 .padding(padding)
                 .consumeWindowInsets(padding)
-            val actions = rememberNavActions(activeStack, openLibraryTab)
+            val actions = rememberNavActions(activeStack, openLibraryTab, openExploreTab)
             val provider = remember(actions, openUrl, onAddToList) {
                 tvEntryProvider(
                     actions = actions,
@@ -293,12 +295,14 @@ private class NavActions(
     val finishTour: () -> Unit,
     val tourRestore: () -> Unit,
     val openNotifications: () -> Unit,
+    val openNotificationSettings: () -> Unit,
     val openLibrary: (ProfileLibrarySection) -> Unit,
     val openPinnedList: (PinnedListKind) -> Unit,
     val openRatedCategory: (RatedCategory) -> Unit,
     val openWatchLog: () -> Unit,
     val openGrid: (ExploreSectionType?, MediaKind, Boolean) -> Unit,
     val openLibraryTab: () -> Unit,
+    val openExploreTab: () -> Unit,
     val onBack: () -> Unit,
     val canGoBack: () -> Boolean,
 )
@@ -307,7 +311,8 @@ private class NavActions(
 private fun rememberNavActions(
     backStack: NavBackStack<NavKey>,
     onOpenLibraryTab: () -> Unit,
-): NavActions = remember(backStack, onOpenLibraryTab) {
+    onOpenExploreTab: () -> Unit,
+): NavActions = remember(backStack, onOpenLibraryTab, onOpenExploreTab) {
     // One push rule for the whole graph: a second tap on the poster that is already open — or on
     // the title a «مشابه» rail shows — used to append an identical entry, so Back re-showed the
     // same screen and the user had to press it twice. The deep-link path already guarded itself.
@@ -329,6 +334,7 @@ private fun rememberNavActions(
             push(CloudAccount)
         },
         openNotifications = { push(Notifications) },
+        openNotificationSettings = { push(NotificationSettings) },
         openLibrary = { section -> push(section.toPinnedListKey()) },
         openPinnedList = { kind -> push(PinnedList(kind.key)) },
         openRatedCategory = { category ->
@@ -343,6 +349,7 @@ private fun rememberNavActions(
         onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
         canGoBack = { backStack.size > 1 },
         openLibraryTab = onOpenLibraryTab,
+        openExploreTab = onOpenExploreTab,
     )
 }
 
@@ -393,10 +400,15 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
     entry<Notifications> {
         NotificationsRoute(
             onMediaClick = actions.openDetails,
+            onOpenSettings = actions.openNotificationSettings,
+            onOpenExplore = actions.openExploreTab,
             // The same screen is both a tab root and a pushed destination (from Settings): it
             // only owns a back arrow when something is underneath it.
             onBack = if (actions.canGoBack()) actions.onBack else null,
         )
+    }
+    entry<NotificationSettings> {
+        NotificationSettingsRoute(onBack = actions.onBack)
     }
 }
 

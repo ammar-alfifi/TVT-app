@@ -1451,6 +1451,8 @@ private class ImportSubscriptionDao : NotificationSubscriptionDao {
     ): Flow<NotificationSubscriptionEntity?> = importUnused()
 
     override fun observeCount(): Flow<Int> = importUnused()
+    override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) =
+        importUnused()
     override suspend fun remove(mediaId: Long, mediaType: String) = importUnused()
 }
 

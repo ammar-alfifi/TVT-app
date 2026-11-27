@@ -20,6 +20,7 @@ import com.alfifi.tvtracker.core.domain.notification.NotificationPriority
 import com.alfifi.tvtracker.core.domain.notification.NotificationScanSummary
 import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
 import com.alfifi.tvtracker.core.domain.notification.NotificationText
+import com.alfifi.tvtracker.core.domain.notification.NotificationUnreadCounts
 import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.util.UUID
@@ -78,6 +80,30 @@ class NotificationRepositoryImpl @Inject constructor(
     override fun observeUnreadCount(): Flow<Int> = minuteTicks()
         .flatMapLatest { now -> inboxDao.observeUnreadCount(now) }
 
+    /**
+     * The DAO groups by the stored `kind`; the tabs think in categories, so two kinds that share a
+     * category add up here instead of being exposed as separate buckets.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeUnreadCounts(): Flow<NotificationUnreadCounts> = minuteTicks()
+        .flatMapLatest { now -> inboxDao.observeUnreadCountsByKind(now) }
+        .map { rows ->
+            NotificationUnreadCounts(
+                byCategory = rows
+                    .groupBy { row -> NotificationKind.fromRaw(row.kind).category }
+                    .mapValues { (_, kinds) -> kinds.sumOf { it.count } },
+            )
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun searchInbox(query: String, limit: Int): Flow<List<InboxNotification>> {
+        val pattern = notificationSearchPattern(query)
+        if (pattern.isEmpty()) return flowOf(emptyList())
+        return minuteTicks()
+            .flatMapLatest { now -> inboxDao.search(pattern, now, limit) }
+            .map { rows -> rows.map { it.toDomain() } }
+    }
+
     override fun observePreferences(): Flow<NotificationPreferences> = preferencesStore.preferences
 
     override fun observeSubscriptions(): Flow<List<NotificationSubscription>> =
@@ -103,6 +129,12 @@ class NotificationRepositoryImpl @Inject constructor(
             media = media,
             subscribed = subscriptionDao.get(media.mediaId, media.mediaType) == null,
         )
+
+    override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) =
+        subscriptionDao.setSubscriptionEnabled(mediaId, mediaType, enabled)
+
+    override suspend fun unfollow(mediaId: Long, mediaType: String) =
+        subscriptionDao.remove(mediaId, mediaType)
 
     override suspend fun updatePreferences(preferences: NotificationPreferences) =
         preferencesStore.update(preferences)
@@ -143,6 +175,8 @@ class NotificationRepositoryImpl @Inject constructor(
     override suspend fun get(id: Long): InboxNotification? = inboxDao.get(id)?.toDomain()
 
     override suspend fun markRead(id: Long) = inboxDao.markRead(id, nowMillis())
+
+    override suspend fun markUnread(id: Long) = inboxDao.markUnread(id)
 
     override suspend fun markAllRead() = inboxDao.markAllRead(nowMillis())
 
@@ -192,4 +226,19 @@ class NotificationRepositoryImpl @Inject constructor(
         const val RETENTION_MILLIS = 120 * 24 * HOUR_MILLIS
         const val SNOOZE_WAKE_TICK_MILLIS = 60_000L
     }
+}
+
+/**
+ * Wraps [query] in a `LIKE` pattern and escapes the metacharacters SQLite understands, so a user who
+ * types `%`, `_` or a backslash searches for that character instead of matching everything. A blank
+ * query yields an empty pattern; the caller then answers with no rows instead of the whole inbox.
+ */
+private fun notificationSearchPattern(query: String): String {
+    val term = query.trim()
+    if (term.isEmpty()) return ""
+    val escaped = term
+        .replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+    return "%$escaped%"
 }

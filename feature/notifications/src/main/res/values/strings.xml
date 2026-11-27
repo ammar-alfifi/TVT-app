@@ -6,21 +6,26 @@
     <string name="notifications_mark_all_read">تعليم الكل كمقروء</string>
     <string name="notifications_clear">مسح السجل</string>
     <string name="notifications_clear_title">مسح سجل الإشعارات؟</string>
-    <string name="notifications_clear_message">سيُحذف كل السجل نهائياً. لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="notifications_clear_message">سيُحذف كل السجل. يمكنك التراجع خلال لحظات.</string>
     <string name="notifications_clear_confirm">مسح</string>
     <string name="notifications_cancel">إلغاء</string>
     <string name="notifications_delete">حذف</string>
 
     <string name="notifications_filter_all">الكل</string>
     <string name="notifications_filter_unread">غير مقروء</string>
-    <string name="notifications_filter_episodes">حلقات ومواسم</string>
+    <string name="notifications_filter_episodes">حلقات</string>
     <string name="notifications_filter_reminders">تذكيرات</string>
-    <string name="notifications_filter_people">ممثلون تتابعهم</string>
+    <string name="notifications_filter_people">أشخاص</string>
     <string name="notifications_filter_milestones">الشارات</string>
 
     <string name="notifications_empty_all">لا إشعارات بعد</string>
-    <string name="notifications_empty_filter">لا إشعارات في هذا القسم</string>
     <string name="notifications_empty_desc">ستظهر هنا الحلقات والمواسم الجديدة وما يخصّك.</string>
+    <string name="notifications_empty_filter">لا شيء هنا</string>
+    <string name="notifications_empty_filter_desc">جرّب بحثاً أو مرشّحاً آخر.</string>
+    <string name="notifications_empty_explore">استكشف الآن</string>
+    <string name="notifications_empty_show_all">عرض الكل</string>
+    <string name="notifications_empty_caught_up">أنت على اطلاع</string>
+    <string name="notifications_empty_caught_up_desc">لا إشعارات غير مقروءة لديك.</string>
 
     <string name="notifications_inbox_failed">تعذّر تحميل الإشعارات</string>
     <string name="notifications_inbox_retry">إعادة المحاولة</string>
@@ -30,15 +35,19 @@
     <string name="notifications_permission_grant">السماح</string>
     <string name="notifications_permission_settings">إعدادات الجهاز</string>
 
-    <string name="notifications_settings_title">الإشعارات</string>
+    <string name="notifications_settings_screen_title">إعدادات الإشعارات</string>
+    <string name="notifications_settings_master">تفعيل الإشعارات</string>
     <string name="notifications_settings_enabled_desc">التحكم الرئيسي؛ إيقافه يوقف كل الأنواع والفحص الدوري.</string>
-    <string name="notifications_settings_subscriptions">متابعاتك: %1$d</string>
-    <string name="notifications_settings_kinds_show">الأنواع (%1$d من %2$d)</string>
+    <string name="notifications_settings_events">أنواع الإشعارات</string>
     <string name="notifications_settings_quiet">ساعات الهدوء</string>
     <string name="notifications_settings_quiet_desc">لن تصلك إشعارات خلال هذه الفترة؛ تبقى في السجل.</string>
     <string name="notifications_settings_quiet_window">من %1$s إلى %2$s</string>
     <string name="notifications_settings_quiet_start">البداية</string>
     <string name="notifications_settings_quiet_end">النهاية</string>
+    <string name="notifications_settings_time_confirm">تم</string>
+    <string name="notifications_settings_limits">الحدود</string>
+    <string name="notifications_settings_decrease">تقليل</string>
+    <string name="notifications_settings_increase">زيادة</string>
     <plurals name="notifications_settings_daily_limit">
         <item quantity="zero">الحد اليومي: بلا إشعارات</item>
         <item quantity="one">الحد اليومي: إشعار واحد</item>
@@ -58,6 +67,13 @@
     <string name="notifications_settings_test_title">إشعار تجريبي</string>
     <string name="notifications_settings_test_desc">أرسل إشعاراً الآن للتأكد من وصوله.</string>
     <string name="notifications_settings_test_action">إرسال</string>
+    <string name="notifications_settings_followed">متابعاتك</string>
+    <string name="notifications_settings_followed_empty">لا تتابع أي عمل بعد</string>
+    <string name="notifications_settings_followed_empty_desc">تابع ما يهمّك من تبويب استكشف ليصلك جديده.</string>
+    <string name="notifications_settings_followed_next">الحلقة القادمة: %1$s</string>
+    <string name="notifications_settings_unfollow">إلغاء المتابعة</string>
+    <string name="notifications_settings_unfollowed">أُزيل «%1$s» من متابعاتك</string>
+    <string name="notifications_settings_undo">تراجع</string>
     <string name="notifications_settings_doze_title">عن توفير الطاقة</string>
     <string name="notifications_settings_doze_body">قد يتأخر الفحص الدوري لتوفير البطارية. زر «فحص الآن» يتحقق فوراً.</string>
 
@@ -80,33 +96,33 @@
         <item quantity="zero">الآن</item>
         <item quantity="one">قبل دقيقة</item>
         <item quantity="two">قبل دقيقتين</item>
-        <item quantity="few">قبل %1$d دقائق</item>
-        <item quantity="many">قبل %1$d دقيقة</item>
-        <item quantity="other">قبل %1$d دقيقة</item>
+        <item quantity="few">قبل %1$s دقائق</item>
+        <item quantity="many">قبل %1$s دقيقة</item>
+        <item quantity="other">قبل %1$s دقيقة</item>
     </plurals>
     <plurals name="notifications_time_hours">
         <item quantity="zero">الآن</item>
         <item quantity="one">قبل ساعة</item>
         <item quantity="two">قبل ساعتين</item>
-        <item quantity="few">قبل %1$d ساعات</item>
-        <item quantity="many">قبل %1$d ساعة</item>
-        <item quantity="other">قبل %1$d ساعة</item>
+        <item quantity="few">قبل %1$s ساعات</item>
+        <item quantity="many">قبل %1$s ساعة</item>
+        <item quantity="other">قبل %1$s ساعة</item>
     </plurals>
     <plurals name="notifications_time_days">
         <item quantity="zero">اليوم</item>
         <item quantity="one">قبل يوم</item>
         <item quantity="two">قبل يومين</item>
-        <item quantity="few">قبل %1$d أيام</item>
-        <item quantity="many">قبل %1$d يوماً</item>
-        <item quantity="other">قبل %1$d يوم</item>
+        <item quantity="few">قبل %1$s أيام</item>
+        <item quantity="many">قبل %1$s يوماً</item>
+        <item quantity="other">قبل %1$s يوم</item>
     </plurals>
     <string name="notifications_group_today">اليوم</string>
     <string name="notifications_group_yesterday">أمس</string>
     <string name="notifications_group_week">هذا الأسبوع</string>
     <string name="notifications_group_older">أقدم</string>
 
-    <string name="notifications_action_watched">تمت المشاهدة</string>
-    <string name="notifications_action_snooze">ذكّرني لاحقاً</string>
+    <string name="notifications_action_watched">شاهدت</string>
+    <string name="notifications_action_snooze">غفوة 24 ساعة</string>
 
     <string name="notification_kind_new_episode">حلقة جديدة</string>
     <string name="notification_kind_season_premiere">بداية موسم</string>
@@ -118,4 +134,21 @@
     <string name="notification_kind_achievement">شارة جديدة</string>
     <string name="notification_kind_test">تجريبي</string>
     <string name="notification_kind_unknown">أخرى</string>
+    <string name="notifications_more_actions">مزيد من الإجراءات</string>
+    <string name="notifications_menu_mark_unread">تعليم كغير مقروء</string>
+    <string name="notifications_menu_mark_read">تعليم كمقروء</string>
+    <string name="notifications_swipe_toggle">تغيير حالة القراءة</string>
+    <string name="notifications_unread">غير مقروء</string>
+    <string name="notifications_unread_badge">غير مقروء: %1$s</string>
+    <string name="notifications_meta_separator">·</string>
+    <string name="notifications_undo">تراجع</string>
+    <string name="notifications_deleted">حُذف الإشعار</string>
+    <string name="notifications_history_cleared">مُسح السجل</string>
+    <string name="notifications_expanding">جارٍ تحميل المزيد</string>
+
+    <string name="notifications_search_open">البحث في الإشعارات</string>
+    <string name="notifications_search_close">إغلاق البحث</string>
+    <string name="notifications_search_placeholder">ابحث في العنوان أو النص</string>
+    <string name="notifications_search_clear">مسح البحث</string>
+    <string name="notifications_search_results">نتائج البحث: %1$s</string>
 </resources>

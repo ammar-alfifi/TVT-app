@@ -21,6 +21,7 @@ import com.alfifi.tvtracker.core.domain.notification.InboxNotification
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.domain.notification.NotificationScanSummary
 import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.NotificationUnreadCounts
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
@@ -252,9 +253,18 @@ private class UnusedNotifications : NotificationRepository {
 
     override fun observeUnreadCount(): Flow<Int> = outOfScope()
 
+    override fun observeUnreadCounts(): Flow<NotificationUnreadCounts> = outOfScope()
+
+    override fun searchInbox(query: String, limit: Int): Flow<List<InboxNotification>> = outOfScope()
+
     override fun observePreferences(): Flow<NotificationPreferences> = outOfScope()
 
     override fun observeSubscriptions(): Flow<List<NotificationSubscription>> = outOfScope()
+
+    override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) =
+        outOfScope()
+
+    override suspend fun unfollow(mediaId: Long, mediaType: String) = outOfScope()
 
     override suspend fun updatePreferences(preferences: NotificationPreferences) = outOfScope()
 
@@ -269,6 +279,8 @@ private class UnusedNotifications : NotificationRepository {
     override suspend fun get(id: Long): InboxNotification? = outOfScope()
 
     override suspend fun markRead(id: Long) = outOfScope()
+
+    override suspend fun markUnread(id: Long) = outOfScope()
 
     override suspend fun markAllRead() = outOfScope()
 

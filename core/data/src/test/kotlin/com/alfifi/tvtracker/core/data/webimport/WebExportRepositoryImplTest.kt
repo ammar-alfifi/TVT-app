@@ -782,6 +782,7 @@ private class ExportSubscriptionDao(
     ): Flow<NotificationSubscriptionEntity?> = unused()
     override fun observeCount(): Flow<Int> = unused()
     override suspend fun upsert(entity: NotificationSubscriptionEntity) = unused()
+    override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) = unused()
     override suspend fun remove(mediaId: Long, mediaType: String) = unused()
 }
 
