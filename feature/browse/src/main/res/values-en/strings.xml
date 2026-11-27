@@ -14,7 +14,10 @@
     <string name="browse_summary_genres">Genres: %1$d</string>
     <string name="browse_summary_year">Year %1$d</string>
     <string name="browse_summary_providers">Streaming providers: %1$d</string>
-    <string name="browse_summary_votes">+%1$d votes</string>
+    <plurals name="browse_summary_votes">
+        <item quantity="one">+%1$d vote</item>
+        <item quantity="other">+%1$d votes</item>
+    </plurals>
 
     <string name="browse_empty_title">No results</string>
     <string name="browse_empty_desc">Try changing the filter or clearing some of it.</string>

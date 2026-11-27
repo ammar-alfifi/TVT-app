@@ -6,7 +6,14 @@
     <string name="profile_avatar">صورة الملف الشخصي</string>
     <string name="profile_level_points">%1$s · نقاطك %2$d</string>
     <string name="profile_badges_progress">شارات %1$d من %2$d</string>
-    <string name="profile_badge_points">نقاطك %1$d</string>
+    <plurals name="profile_badge_points">
+        <item quantity="zero">نقاطك %1$d</item>
+        <item quantity="one">نقاطك %1$d</item>
+        <item quantity="two">نقاطك %1$d</item>
+        <item quantity="few">نقاطك %1$d</item>
+        <item quantity="many">نقاطك %1$d</item>
+        <item quantity="other">نقاطك %1$d</item>
+    </plurals>
 
     <!-- Load failure -->
     <string name="profile_failed">تعذّر تحميل الملف الشخصي</string>
@@ -63,7 +70,14 @@
 
     <!-- Progress -->
     <string name="profile_progress_title">قيد المشاهدة</string>
-    <string name="profile_progress_count">الحلقات %1$d</string>
+    <plurals name="profile_progress_count">
+        <item quantity="zero">الحلقات %1$d</item>
+        <item quantity="one">الحلقات %1$d</item>
+        <item quantity="two">الحلقات %1$d</item>
+        <item quantity="few">الحلقات %1$d</item>
+        <item quantity="many">الحلقات %1$d</item>
+        <item quantity="other">الحلقات %1$d</item>
+    </plurals>
     <string name="profile_empty_progress">لا مسلسلات قيد المشاهدة.</string>
 
     <!-- Library -->

@@ -61,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -1034,7 +1035,11 @@ private fun ProgressCard(
 ) {
     ProfileMediaCard(
         media = show.toSummary(),
-        caption = stringResource(R.string.profile_progress_count, show.watchedEpisodes),
+        caption = pluralStringResource(
+            R.plurals.profile_progress_count,
+            show.watchedEpisodes,
+            show.watchedEpisodes,
+        ),
         bottomBadge = stringResource(
             R.string.profile_episode_code,
             show.nextSeason,

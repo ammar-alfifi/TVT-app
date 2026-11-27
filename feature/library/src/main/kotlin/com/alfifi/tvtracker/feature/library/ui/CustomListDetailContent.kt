@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -476,7 +477,11 @@ private fun listMeta(state: CustomListDetailUiState): String {
     // The rows are still on their way: a count of zero here would be a guess, not a fact.
     if (!state.itemsLoaded) return ""
     return if (state.selectionMode) {
-        stringResource(R.string.library_list_selected_count, state.selectedCount)
+        pluralStringResource(
+            R.plurals.library_list_selected_count,
+            state.selectedCount,
+            state.selectedCount,
+        )
     } else {
         val seasons = state.items.count { it.itemType == ListItemType.SEASON }
         val episodes = state.items.count { it.itemType == ListItemType.EPISODE }
@@ -1181,7 +1186,7 @@ private fun EnrichmentBanner(pending: Int, onContinue: () -> Unit) {
             modifier = Modifier.size(16.dp),
         )
         Text(
-            text = stringResource(R.string.library_enrich_pending, pending),
+            text = pluralStringResource(R.plurals.library_enrich_pending, pending, pending),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

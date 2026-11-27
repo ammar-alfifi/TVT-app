@@ -8,7 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,7 +32,8 @@ fun NotificationSettingsRoute(
     viewModel: NotificationsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    // Captured in composition: the collectors below run outside composition.
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -50,7 +51,7 @@ fun NotificationSettingsRoute(
                     is NotificationCheckResult.Success -> if (result.discovered == 0) {
                         checkedNone
                     } else {
-                        context.resources.getQuantityString(
+                        resources.getQuantityString(
                             R.plurals.notifications_checked_some,
                             result.discovered,
                             result.discovered,
@@ -87,7 +88,7 @@ fun NotificationSettingsRoute(
             viewModel.onUnfollow(subscription)
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
-                    message = context.getString(
+                    message = resources.getString(
                         R.string.notifications_settings_unfollowed,
                         subscription.title,
                     ),

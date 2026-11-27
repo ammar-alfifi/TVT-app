@@ -17,7 +17,14 @@
     <string name="browse_summary_genres">التصنيفات: %1$d</string>
     <string name="browse_summary_year">سنة %1$d</string>
     <string name="browse_summary_providers">منصات المشاهدة: %1$d</string>
-    <string name="browse_summary_votes">+%1$d من الأصوات</string>
+    <plurals name="browse_summary_votes">
+        <item quantity="zero">+%1$d من الأصوات</item>
+        <item quantity="one">+%1$d من الأصوات</item>
+        <item quantity="two">+%1$d من الأصوات</item>
+        <item quantity="few">+%1$d من الأصوات</item>
+        <item quantity="many">+%1$d من الأصوات</item>
+        <item quantity="other">+%1$d من الأصوات</item>
+    </plurals>
 
     <!-- States -->
     <string name="browse_empty_title">لا توجد نتائج</string>
