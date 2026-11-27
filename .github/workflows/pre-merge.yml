@@ -41,5 +41,13 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
+      - name: Run Android Lint
+        run: ./gradlew :app:lintDebug
+
       - name: Build
         run: ./gradlew assembleDebug
+
+      # assembleRelease/bundleRelease require signing by design (see ensureReleaseSigning in
+      # app/build.gradle.kts), so CI gates the R8 and resource-packaging tasks instead.
+      - name: Build release (R8 + resources, no signing)
+        run: ./gradlew :app:minifyReleaseWithR8 :app:packageReleaseResources

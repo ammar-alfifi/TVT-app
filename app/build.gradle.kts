@@ -65,7 +65,6 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
-            isShrinkResources = false
             isDebuggable = true
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-DEBUG"
@@ -79,6 +78,16 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+    }
+
+    /**
+     * Language resources ship whole. MainActivity applies the chosen locale at runtime (AppCompat
+     * per-app language), so a Play install that split `ar` out would switch to missing strings.
+     */
+    bundle {
+        language {
+            enableSplit = false
         }
     }
 
