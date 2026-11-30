@@ -37,6 +37,10 @@ feature/
 ./gradlew :app:assembleDebug  # بناء
 ./gradlew detekt              # فحص الجودة
 ./gradlew testDebugUnitTest   # اختبارات الوحدة
+
+scripts/emu.sh smoke          # تشغيل التطبيق والتحقق منه على محاكي tvt35 (docs/EMULATOR.md)
+scripts/emu.sh notify         # إثبات وصول إشعار حقيقي (سطر NotificationRecord من dumpsys)
+scripts/emu.sh androidtest    # اختبارات الأجهزة (androidTest) على المحاكي
 ```
 
 > Requires JDK 17+ (`org.gradle.java.home` في `local.properties`) · Android SDK (`sdk.dir`).
