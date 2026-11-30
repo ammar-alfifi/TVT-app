@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -59,6 +59,9 @@ class TvTrackerApplication : Application(), Configuration.Provider {
     lateinit var appPreferences: AppPreferencesStore
 
     @Inject
+    lateinit var appStartup: AppStartup
+
+    @Inject
     lateinit var titleLocalization: Lazy<TitleLocalizationRepository>
 
     @Inject
@@ -75,6 +78,7 @@ class TvTrackerApplication : Application(), Configuration.Provider {
             .setWorkerFactory(workerFactory)
             .build()
 
+    @Suppress("TooGenericExceptionCaught") // any failure must still open the startup gate.
     override fun onCreate() {
         if (BuildConfig.DEBUG) {
             StrictMode.setThreadPolicy(
@@ -92,8 +96,27 @@ class TvTrackerApplication : Application(), Configuration.Provider {
             )
         }
         super.onCreate()
-        Timber.plant(Timber.DebugTree())
-        applyStoredPreferences()
+        // Release builds log nothing: the tree is the verbose one and the app's failure messages
+        // carry URLs and account names that must not sit in a shipping build's logcat.
+        plantLogging(BuildConfig.DEBUG)
+        // The stored language is read here, off the main thread; `AppStartup.ready` is what the UI
+        // waits on, so the first frame is empty for a disk read instead of blocked by one (BUG-04).
+        // The deadline is the floor under that gate: a read that never returns must not leave the
+        // app on a blank screen, so the UI opens with the defaults instead.
+        applicationScope.launch {
+            try {
+                val applied = withStartupTimeout { applyStoredPreferences() }
+                if (applied == null) {
+                    Timber.w("تجاوزت قراءة التفضيلات المهلة؛ فُتحت الواجهة بالإعدادات الافتراضية")
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Timber.w(error, "تعذّر تطبيق التفضيلات المخزَّنة")
+            } finally {
+                appStartup.markReady()
+            }
+        }
         // Everything below is deferred off the main thread: the first frame must not wait for
         // notification channels, the DI graph or the WorkManager bookkeeping.
         applicationScope.launch {
@@ -129,16 +152,18 @@ class TvTrackerApplication : Application(), Configuration.Provider {
      * stream is still warming up, and a request that went out with the previous language would be
      * cached under the new language's key.
      */
-    private fun applyStoredPreferences() {
-        val stored = runCatching {
-            runBlocking { appPreferences.preferences.first() }
-        }.getOrNull() ?: return
+    private suspend fun applyStoredPreferences() {
+        val stored = appPreferences.preferences.first()
         TmdbLanguage.update(stored.titleLanguage, stored.posterLanguage)
         if (stored.languageTag == AppPreferences.SYSTEM_LANGUAGE) return
-        if (AppCompatDelegate.getApplicationLocales().toLanguageTags() != stored.languageTag) {
-            AppCompatDelegate.setApplicationLocales(
-                LocaleListCompat.forLanguageTags(stored.languageTag),
-            )
+        // AppCompat's locale holder is main-thread state (and a change may recreate the activity,
+        // which is what the startup gate covers).
+        withContext(Dispatchers.Main) {
+            if (AppCompatDelegate.getApplicationLocales().toLanguageTags() != stored.languageTag) {
+                AppCompatDelegate.setApplicationLocales(
+                    LocaleListCompat.forLanguageTags(stored.languageTag),
+                )
+            }
         }
     }
 
@@ -196,4 +221,14 @@ class TvTrackerApplication : Application(), Configuration.Provider {
                 notificationScheduler.get().sync(preferences, subscriptions)
             }
     }
+}
+
+/**
+ * Plants the log tree for debug variants only.
+ *
+ * A top-level function rather than an inline `if` so the release behaviour (no tree at all) is
+ * pinned by a unit test; a build-variant constant on its own is not observable from a JVM test.
+ */
+internal fun plantLogging(debug: Boolean) {
+    if (debug) Timber.plant(Timber.DebugTree())
 }

@@ -9,18 +9,22 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.app.ActivityCompat
 import androidx.core.os.ConfigurationCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.application.AppStartup
 import com.alfifi.tvtracker.core.common.datastore.DataStoreManager
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
@@ -63,6 +67,9 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var appPreferences: AppPreferencesStore
 
+    @Inject
+    lateinit var appStartup: AppStartup
+
     /**
      * The link the activity was opened with, plus every later link delivered to the same instance:
      * the activity is `singleTop`, so a tap on another notification must not stack a second copy of
@@ -76,6 +83,13 @@ class MainActivity : AppCompatActivity() {
         deepLinkRequest = intent?.data?.toString()?.let(::DeepLinkRequest)
 
         setContent {
+            // BUG-04: the stored language is read off the main thread at process start, so the UI
+            // waits for it here. One empty frame, never a frame blocked on a disk read.
+            val ready by appStartup.ready.collectAsStateWithLifecycle()
+            if (!ready) {
+                Box(modifier = Modifier.fillMaxSize())
+                return@setContent
+            }
             val themeState by themeController.state.collectAsStateWithLifecycle()
             // Writing global state during composition is not allowed; do it as a side effect.
             SideEffect {
