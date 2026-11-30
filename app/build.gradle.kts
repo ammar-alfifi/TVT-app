@@ -17,7 +17,9 @@ val appVersionName = "1.0.6"
 // The version *code* must keep rising or Android refuses the update; the published *name* is
 // what the user asked for, so it moves with the name and always past builds already out.
 // 10011 shipped as 1.0.6 and was reverted; 10016 shipped as 1.0.5, so this build stays above both.
-val appVersionCode = 10017
+// 10017 shipped as 1.0.6 build 4; this build keeps the same name and moves the code past it, so
+// the APK installs over build 4 and a store upload would still be accepted.
+val appVersionCode = 10018
 
 /**
  * Release signing never lives in the repository: the keystore sits outside it and is referenced
