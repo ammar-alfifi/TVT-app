@@ -46,11 +46,25 @@ class FakeTelegramApi : TelegramApi, TelegramFileApi {
 
     private var nextId = 1L
 
+    /**
+     * The next free message id.
+     *
+     * A test may seed the channel with a hand-made document (`documents[1] = …`), and the real
+     * channel's ids are far above any such fixture. Allocating from a bare counter made the first
+     * forward overwrite that fixture and then delete it — the account document vanished, the
+     * restore failed, and a test could pass while observing a path its name never described.
+     */
+    private fun allocateId(): Long {
+        val id = maxOf(nextId, (documents.keys.maxOrNull() ?: 0L) + 1L)
+        nextId = id + 1L
+        return id
+    }
+
     override suspend fun sendDocument(
         document: MultipartBody.Part,
         caption: RequestBody?,
     ): TelegramResponse<TelegramMessage> {
-        val id = nextId++
+        val id = allocateId()
         val text = document.body.readText()
         val captionText = caption?.readText()
         val fileName = if (captionText == INDEX_CAPTION) "index.json" else "backup_$id.json"
@@ -75,7 +89,7 @@ class FakeTelegramApi : TelegramApi, TelegramFileApi {
             400,
             """{"ok":false,"error_code":400,"description":"Bad Request: message to forward not found"}""",
         )
-        val id = nextId++
+        val id = allocateId()
         documents[id] = stored.copy(id = id)
         files["file-$id"] = stored.body
         return ok(TelegramMessage(id, TelegramDocument("file-$id", stored.fileName, JSON_MIME)))

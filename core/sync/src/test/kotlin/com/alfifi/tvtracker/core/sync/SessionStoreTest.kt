@@ -136,4 +136,27 @@ class SessionStoreTest {
 
         assertThat(store.lastBackupAt.first()).isEqualTo(77L)
     }
+
+    @Test
+    fun `a different account does not inherit the previous upload time`() = runTest {
+        store.save(CloudSession("ammar", "hash-1", syncCode = 42))
+        store.markBackedUp(1_234)
+
+        store.save(CloudSession("sara", "hash-2", syncCode = 43))
+
+        // The settings screen would otherwise tell Sara her account was backed up at Ammar's time.
+        assertThat(store.lastBackupAt.first()).isNull()
+        assertThat(store.current()!!.username).isEqualTo("sara")
+    }
+
+    @Test
+    fun `re-saving the same account keeps its upload time`() = runTest {
+        store.save(CloudSession("ammar", "hash-1", syncCode = 42))
+        store.markBackedUp(1_234)
+
+        // A sign-in writes the session again (new hash, new sync code); the stamp it earned stays.
+        store.save(CloudSession("ammar", "hash-2", syncCode = 99))
+
+        assertThat(store.lastBackupAt.first()).isEqualTo(1_234L)
+    }
 }

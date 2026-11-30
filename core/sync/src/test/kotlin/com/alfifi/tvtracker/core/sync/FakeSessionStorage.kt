@@ -20,6 +20,8 @@ class FakeSessionStorage : SessionStorage {
     override suspend fun current(): CloudSession? = state.value
 
     override suspend fun save(session: CloudSession) {
+        // Mirrors the store: the upload stamp belongs to the account that produced it.
+        if (state.value?.username != session.username) backedUpAt.value = null
         state.value = session
     }
 

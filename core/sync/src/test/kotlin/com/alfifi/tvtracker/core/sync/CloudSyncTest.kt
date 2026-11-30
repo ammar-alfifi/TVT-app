@@ -32,11 +32,15 @@ class CloudSyncTest {
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
         val session = (result as CloudResult.Success).value
         assertThat(session.username).isEqualTo("ammar")
-        assertThat(session.passwordHash).isEqualTo(WebPasswordHasher.hash("Secret123"))
+        // BUG-02: new accounts carry a salted, iterated hash, never the legacy digest.
+        assertThat(WebPasswordHasher.verify("Secret123", session.passwordHash)).isTrue()
+        assertThat(WebPasswordHasher.needsUpgrade(session.passwordHash)).isFalse()
+        assertThat(session.passwordHash).startsWith("pbkdf2-sha256\$")
 
         val init = fixture.api.documents.values.first()
         assertThat(init.body).contains("\"_init\":true")
         assertThat(init.body).contains("\"passwordHash\"")
+        assertThat(init.body).contains("pbkdf2-sha256")
 
         val index = WebIndexCodec.decode(fixture.api.indexDocument()?.body)
         assertThat(index.getValue("ammar").first()).isEqualTo(session.syncCode)
@@ -400,6 +404,80 @@ class CloudSyncTest {
 
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
         assertThat((result as CloudResult.Success).value.syncCode).isEqualTo(current.syncCode)
+    }
+
+    @Test
+    fun `login refuses a document that names another account`() = runTest {
+        val fixture = Fixture()
+        // BUG-01: the sync code is a client-chosen message id, so a valid password plus someone
+        // else's code must not become a session for the typed name.
+        val sara = (fixture.accounts.register("sara", "Secret123") as CloudResult.Success).value
+        fixture.accounts.logout()
+
+        val result = fixture.accounts.login("ammar", "Secret123", syncCode = sara.syncCode)
+
+        assertThat((result as CloudResult.Failure).reason)
+            .isEqualTo(CloudFailure.INVALID_CREDENTIALS)
+        assertThat(result.message).isEqualTo("المستند لا يخصّ هذا الاسم")
+        assertThat(fixture.storage.current()).isNull()
+    }
+
+    @Test
+    fun `a legacy document hash is upgraded on the first sign-in`() = runTest {
+        val fixture = Fixture()
+        val legacy = WebPasswordHasher.hash("Secret123")
+        fixture.api.documents[1] = FakeTelegramApi.Stored(
+            1,
+            "backup_1.json",
+            "حساب",
+            """{"_profile":{"username":"ammar","passwordHash":"$legacy"}}""",
+        )
+
+        val result = fixture.accounts.login("ammar", "Secret123", syncCode = 1)
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val session = fixture.storage.current()!!
+        assertThat(WebPasswordHasher.needsUpgrade(session.passwordHash)).isFalse()
+        assertThat(WebPasswordHasher.verify("Secret123", session.passwordHash)).isTrue()
+        // The upgrade is written back so the channel stops carrying the unsalted digest.
+        val uploaded = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(uploaded).contains("pbkdf2-sha256")
+        assertThat(uploaded).doesNotContain(legacy)
+    }
+
+    @Test
+    fun `a failed restore never lets the hash upgrade overwrite the account document`() = runTest {
+        val fixture = Fixture()
+        val legacy = WebPasswordHasher.hash("Secret123")
+        fixture.api.documents[1] = FakeTelegramApi.Stored(
+            1,
+            "backup_1.json",
+            "حساب",
+            """{"_profile":{"username":"ammar","passwordHash":"$legacy"}}""",
+        )
+        // The document exists and is readable by the channel, but this build cannot apply it. The
+        // upload that writes the re-hashed profile would then carry this device's data instead of
+        // the account's — the one path where signing in could destroy the user's library.
+        fixture.import.failing = true
+        val documentsBefore = fixture.api.documents.keys.toSet()
+
+        val result = fixture.accounts.login("ammar", "Secret123", syncCode = 1)
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        // The session still gets the salted hash, so the upgrade lands on the next backup.
+        assertThat(WebPasswordHasher.needsUpgrade(fixture.storage.current()!!.passwordHash)).isFalse()
+        assertThat(fixture.api.documents.keys).containsExactlyElementsIn(documentsBefore)
+    }
+
+    @Test
+    fun `login requires a username`() = runTest {
+        val fixture = Fixture()
+
+        val result = fixture.accounts.login("   ", "Secret123", syncCode = 1)
+
+        assertThat(result).isEqualTo(
+            CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS, "اسم المستخدم مطلوب"),
+        )
     }
 
     @Test

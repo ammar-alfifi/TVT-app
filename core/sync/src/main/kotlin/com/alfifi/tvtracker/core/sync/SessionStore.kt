@@ -68,6 +68,12 @@ class SessionStore @Inject constructor(
 
     override suspend fun save(session: CloudSession) {
         context.cloudSessionStore.edit { preferences ->
+            // The upload stamp belongs to the account that produced it. Keeping it while a
+            // different account signs in showed the previous account's backup date on the
+            // settings screen, which reads as "this account was backed up" when it never was.
+            if (preferences[USERNAME] != session.username) {
+                preferences.remove(LAST_BACKUP_AT)
+            }
             preferences[USERNAME] = session.username
             preferences[PASSWORD_HASH] = session.passwordHash
             preferences[SYNC_CODE] = session.syncCode.toString()
