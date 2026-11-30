@@ -221,6 +221,31 @@ class WebImportRepositoryImplTest {
     }
 
     @Test
+    fun `a list description travels with the payload and is never overwritten`() = runTest {
+        // The web keeps it in `details.summary`; the app's own export writes it at the root and the
+        // reader moves it there. Both used to be dropped on the way into the row.
+        val tab = "{\"id\":\"$LIST_A\",\"tabName\":\"قائمة\",\"details\":{\"summary\":\"وصف من الملف\"}}"
+        val tabs = quoted("[$tab]")
+        val items = quoted("""["movie:603"]""")
+        val payload = "{\n" +
+            "  \"customTabs\": $tabs,\n" +
+            "  \"customTabItems_$LIST_A\": $items\n" +
+            "}"
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        assertThat(listDao.lists.value.single().description).isEqualTo("وصف من الملف")
+
+        // A merge fills a missing description but never replaces the one the user wrote here.
+        listDao.lists.value = listDao.lists.value.map { it.copy(description = "وصف محلي") }
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        assertThat(listDao.lists.value.single().description).isEqualTo("وصف محلي")
+    }
+
+    @Test
     fun `replace mode re-applies an existing item's personal state while skip leaves it alone`() =
         runTest {
             listDao.seedList(listRow(id = 7, name = "قائمة", sourceId = LIST_A))
@@ -1113,6 +1138,11 @@ private class ImportListDao : CustomListDao {
         fieldsConfigCalls += FieldsConfigCall(id, config)
         lists.value = lists.value.map {
             if (it.id == id) it.copy(fieldsConfig = config, updatedAt = updatedAt) else it
+        }
+    }
+    override suspend fun updateDescription(id: Long, description: String?, updatedAt: Long) {
+        lists.value = lists.value.map {
+            if (it.id == id) it.copy(description = description, updatedAt = updatedAt) else it
         }
     }
 

@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -69,10 +70,13 @@ internal fun ExportListDialog(
     val shareLink = remember(shareLinkPayload) {
         shareLinkPayload?.takeIf { it.isNotBlank() }?.let { AppLinks.list(it) }
     }
-    val payload = remember(export, format, webPayload, shareLink) {
+    // Only the plain-text reading list needs the localized count line; the other three formats
+    // carry their own shape, so the plural is not resolved for them.
+    val itemsLabel = if (format == ExportFormat.TEXT) exportItemsLabel(export.items.size) else ""
+    val payload = remember(export, format, webPayload, shareLink, itemsLabel) {
         when (format) {
             ExportFormat.JSON -> export.toJson()
-            ExportFormat.TEXT -> export.toPlainText()
+            ExportFormat.TEXT -> export.toPlainText(itemsLabel)
             ExportFormat.WEB -> webPayload.orEmpty()
             ExportFormat.LINK -> shareLink.orEmpty()
         }
@@ -121,6 +125,11 @@ internal fun ExportListDialog(
         },
     )
 }
+
+/** The localized «3 عناصر» / «3 items» line the plain-text export opens with. */
+@Composable
+private fun exportItemsLabel(count: Int): String =
+    pluralStringResource(R.plurals.library_export_items, count, count)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

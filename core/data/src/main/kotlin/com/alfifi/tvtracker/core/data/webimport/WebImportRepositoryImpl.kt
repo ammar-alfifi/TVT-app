@@ -404,7 +404,7 @@ class WebImportRepositoryImpl @Inject constructor(
             customListDao.upsertList(
                 CustomListEntity(
                     name = planned.name,
-                    description = null,
+                    description = planned.description,
                     coverUrl = null,
                     createdAt = planned.createdAt.takeIf { it > 0 } ?: now(),
                     sortOrder = customListDao.maxSortOrder() + 1,
@@ -418,21 +418,7 @@ class WebImportRepositoryImpl @Inject constructor(
             )
         } else {
             counters.listsMerged++
-            customListDao.updatePresentation(
-                id = existing.id,
-                viewMode = planned.viewMode.raw,
-                contentType = planned.contentType,
-                coverMode = existing.coverMode,
-                coverItemKey = existing.coverItemKey,
-                updatedAt = now(),
-            )
-            customListDao.updateFieldsConfig(
-                id = existing.id,
-                config = ListFieldsCodec.encode(planned.fields),
-                updatedAt = now(),
-            )
-            customListDao.moveToFolder(existing.id, folderId, now())
-            existing.id
+            mergeList(existing, planned, folderId)
         }
 
         val currentItems = customListDao.itemsOf(listId)
@@ -458,8 +444,43 @@ class WebImportRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Applies the web array's order. Local-only items that the payload did not mention stay at the
-     * end instead of being deleted, but every shared key takes the position the web gave it.
+     * Applies a payload list onto the row it already has: presentation, fields, description, folder.
+     *
+     * The description lives in `details.summary` on the web and at the root of the app's own
+     * export; it used to be dropped on both paths. It is filled only when the row has none — an
+     * import adds, it never overwrites what the user wrote here.
+     */
+    private suspend fun mergeList(
+        existing: CustomListEntity,
+        planned: PlannedList,
+        folderId: Long?,
+    ): Long {
+        customListDao.updatePresentation(
+            id = existing.id,
+            viewMode = planned.viewMode.raw,
+            contentType = planned.contentType,
+            coverMode = existing.coverMode,
+            coverItemKey = existing.coverItemKey,
+            updatedAt = now(),
+        )
+        customListDao.updateFieldsConfig(
+            id = existing.id,
+            config = ListFieldsCodec.encode(planned.fields),
+            updatedAt = now(),
+        )
+        if (existing.description.isNullOrBlank() && planned.description != null) {
+            customListDao.updateDescription(existing.id, planned.description, now())
+        }
+        customListDao.moveToFolder(existing.id, folderId, now())
+        return existing.id
+    }
+
+    /**
+     * Applies the payload array's order. Local-only items that the payload did not mention stay at
+     * the end instead of being deleted, but every shared key takes the position the web gave it —
+     * in **both** modes: a list's order is part of the payload, and a file import is a restore of
+     * that list, not a merge that keeps the device's arrangement (BUG-12 is this rule not being
+     * stated where the user can see it, not the rule itself).
      */
     private suspend fun reindexList(
         listId: Long,

@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.data.webimport
 
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.SharePayloadLimits
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -136,8 +137,13 @@ internal object WebBackupReader {
     }
 
     /** The `backup.json` body: a flat `key → stringValue` map. */
+    @Suppress("ReturnCount") // a web backup or the app's own export, then the shared parse exits.
     fun readBackupObject(body: String, text: WebImportText = DefaultWebImportText): WebBackup? {
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        // "ملف البيانات": the app's own single-list export, not a localStorage dump. It is one
+        // object with `items: [{key,…}]`, so without this branch the reader found no `customTabs`
+        // and reported the user's own file as invalid — the export promised a re-import.
+        appExportedList(root, text)?.let { return it }
         // A backup stores every value as the string localStorage held; anything else is ignored.
         val values = root.mapNotNull { (key, element) -> element.stringValue()?.let { key to it } }.toMap()
         val warnings = mutableListOf<String>()
@@ -200,10 +206,14 @@ internal object WebBackupReader {
 
     /** A `?data=` link (or the bare payload): base64(UTF-8 JSON) of one list. */
     @OptIn(ExperimentalEncodingApi::class)
+    @Suppress("ReturnCount") // size guard, then the decoder attempts and the shape guard.
     fun readShareLink(
         payload: String,
         text: WebImportText = DefaultWebImportText,
     ): WebBackup? {
+        // Defence in depth for the same hostile-link case the deep-link router bounds (BUG-10),
+        // from the same constant so the two layers can never disagree.
+        if (payload.length > SharePayloadLimits.MAX_CHARS) return null
         val encoded = payload.substringAfter(KEY_DATA_PREFIX, payload)
             .substringBefore('&')
             .trim()
@@ -261,6 +271,97 @@ internal object WebBackupReader {
             warnings = warnings,
         )
     }
+
+    /**
+     * The app's own list export (`LibraryExportFormatter.toJson`) as the one-list [WebBackup] the
+     * importer understands. Triggered only by the shape the exporter owns — no `customTabs`, an
+     * `items` array of `{key,…}` — so a web backup can never be mistaken for it.
+     *
+     * Each item's own state (rating, like, review, watched date) travels as that item's
+     * `personalRating_*` record, which is where the importer reads it: the file used to lose all of
+     * it, so re-importing an export produced the same titles with nothing about them.
+     */
+    @Suppress("ReturnCount") // shape guards: not an export file, no items, no usable key.
+    private fun appExportedList(
+        root: JsonObject,
+        text: WebImportText,
+    ): WebBackup? {
+        if (root.containsKey(KEY_TABS)) return null
+        val items = root["items"] as? JsonArray ?: return null
+        val name = root["name"].stringValue()?.takeIf { it.isNotBlank() } ?: text.listFallback()
+        val sourceId = exportedListSourceId(name)
+        val personal = mutableMapOf<String, WebPersonalRecord>()
+        val itemKeys = items.mapNotNull { element ->
+            val item = element as? JsonObject
+            val keyElement = item?.get("key") ?: (element as? JsonPrimitive)
+            val key = keyElement.stringValue()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            item?.let { entry -> exportedPersonal(entry)?.let { personal["$sourceId|$key"] = it } }
+            key
+        }
+        if (itemKeys.isEmpty()) return null
+        val description = root["description"].stringValue()?.takeIf { it.isNotBlank() }
+        return WebBackup(
+            lists = listOf(
+                WebListRecord(
+                    sourceId = sourceId,
+                    name = name,
+                    viewType = "cards",
+                    contentType = null,
+                    // The export carries the description at the root; the web keeps it here.
+                    details = description?.let { JsonObject(mapOf("summary" to JsonPrimitive(it))) },
+                    itemKeys = itemKeys,
+                    parentSourceId = null,
+                    createdAt = 0L,
+                ),
+            ),
+            folders = emptyList(),
+            listPersonal = personal,
+            globalPersonal = emptyMap(),
+            // The export's per-item `imagePath` is a path on the exporting device, so it is not a
+            // portable source; posters are re-fetched from the item keys instead.
+            images = emptyMap(),
+            titlePersonal = emptyMap(),
+            favoritePeople = emptyList(),
+            subscriptions = emptyList(),
+            // The app stores every rating on the 10-point grid; the export carries no scale of its own.
+            ratingScale = 10,
+            warnings = emptyList(),
+        )
+    }
+
+    /**
+     * One exported item's own state, in the shape the importer already reads for a web list.
+     *
+     * `null` when the file records no decision, so an item that carries nothing does not create an
+     * empty personal record (the web writes one for every item it has, which is why its reader has
+     * the `hasDecision` guard; here the writer simply omits it).
+     */
+    private fun exportedPersonal(item: JsonObject): WebPersonalRecord? {
+        val rating = item["rating"].doubleValue()?.takeIf { it > 0.0 && it.isFinite() }
+        val liked = item["liked"].booleanValue() ?: false
+        val review = item["review"].stringValue()?.takeIf { it.isNotBlank() }
+        val watchedDate = item["watchedDate"].longValue()?.takeIf { it > 0L }
+        val reviewed = item["reviewed"].booleanValue() ?: false
+        return WebPersonalRecord(
+            rating = rating,
+            liked = liked,
+            review = review,
+            reviewed = reviewed,
+            watchedDate = watchedDate,
+        ).takeIf { it.hasDecision }
+    }
+
+    /**
+     * The identity of a list read out of the app's own export file.
+     *
+     * It has to come from the file, not from a constant: a constant made every export the same
+     * list, so importing a second, different file merged it into the first (items appended, the
+     * first file's name kept). The name is what the user sees and what the export carries; the
+     * same file imported twice still merges into one list, which is the idempotency the importer
+     * promises. `lowercase()` is locale-invariant, so a Latin name does not depend on the device.
+     */
+    private fun exportedListSourceId(name: String): String =
+        EXPORTED_LIST_SOURCE_ID_PREFIX + name.trim().lowercase()
 
     private fun parseTabs(
         raw: String?,
@@ -533,6 +634,9 @@ internal object WebBackupReader {
         is JsonPrimitive -> if (isString) content else content.takeIf { it != "null" }
         else -> null
     }
+
+    /** Prefix of the identity of a list read out of the app's own export file (see above). */
+    private const val EXPORTED_LIST_SOURCE_ID_PREFIX = "app-export:"
 
     // `JsonElement.jsonPrimitive` is an unchecked cast: a web value that arrived as an object or an
     // array would throw ClassCastException out of the reader. The cloud path (sign-in → restore)

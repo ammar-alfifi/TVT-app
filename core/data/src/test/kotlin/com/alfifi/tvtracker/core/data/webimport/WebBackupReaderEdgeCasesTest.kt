@@ -1,6 +1,12 @@
 package com.alfifi.tvtracker.core.data.webimport
 
+import com.alfifi.tvtracker.core.domain.format.toJson
+import com.alfifi.tvtracker.core.domain.model.CustomListExport
+import com.alfifi.tvtracker.core.domain.model.ListImageKind
+import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Test
@@ -300,6 +306,162 @@ class WebBackupReaderEdgeCasesTest {
                 "movie:603",
             ),
         ).isEqualTo("custom")
+    }
+
+    // ---- the app's own export file ----
+
+    @Test
+    fun `a list exported by the app is read back as one list`() {
+        // Exactly what ExportListDialog's «ملف البيانات» writes; before this the reader saw an
+        // object without `customTabs` and rejected the app's own file as invalid.
+        val exported = buildJsonObject {
+            put("name", "أفلامي")
+            put("description", "قائمة قديمة")
+            put("exportedAt", 1_700_000_000_000L)
+            put("count", 2)
+            put(
+                "items",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("key", "movie:603")
+                            put("type", "movie")
+                            put("title", "The Matrix")
+                        },
+                        buildJsonObject {
+                            put("key", "tv:1396")
+                            put("type", "tv")
+                            put("title", "Breaking Bad")
+                        },
+                    ),
+                ),
+            )
+        }.toString()
+
+        val backup = requireNotNull(WebBackupReader.read(exported))
+
+        assertThat(backup.lists).hasSize(1)
+        assertThat(backup.lists.single().name).isEqualTo("أفلامي")
+        assertThat(backup.lists.single().itemKeys)
+            .containsExactly("movie:603", "tv:1396").inOrder()
+        assertThat(backup.lists.single().details?.get("summary")).isNotNull()
+    }
+
+    @Test
+    fun `two different exports are two different lists`() {
+        // A constant source id made every export the same list, so importing a second file merged
+        // it into the first (items appended, the first file's name kept).
+        val first = exportFile(name = "أفلامي", keys = listOf("movie:603"))
+        val second = exportFile(name = "مسلسلاتي", keys = listOf("tv:1396"))
+
+        val firstId = requireNotNull(WebBackupReader.read(first)).lists.single().sourceId
+        val secondId = requireNotNull(WebBackupReader.read(second)).lists.single().sourceId
+
+        assertThat(firstId).isNotEqualTo(secondId)
+        // The same file imported twice still lands on one list: that is the idempotency promise.
+        assertThat(requireNotNull(WebBackupReader.read(first)).lists.single().sourceId)
+            .isEqualTo(firstId)
+    }
+
+    private fun exportFile(name: String, keys: List<String>): String = buildJsonObject {
+        put("name", name)
+        put("description", "وصف")
+        put("exportedAt", 1_700_000_000_000L)
+        put("count", keys.size)
+        put(
+            "items",
+            JsonArray(keys.map { key -> buildJsonObject { put("key", key) } }),
+        )
+    }.toString()
+
+    @Test
+    fun `a list exported by the app keeps its items' own state through the import`() {
+        // The export is the file the dialog offers as the re-importable one. It used to carry the
+        // item keys and nothing about them, so an export → import cycle dropped every rating,
+        // like, review and watched date the list held.
+        val json = CustomListExport(
+            listName = "تقييماتي",
+            description = null,
+            items = listOf(ratedItem("movie:603", rating = 9.0, liked = true, watched = 1_700_000_000_000L)),
+            exportedAt = 1L,
+        ).toJson()
+
+        val backup = requireNotNull(WebBackupReader.read(json))
+
+        val record = requireNotNull(backup.listPersonal.values.single())
+        assertThat(record.rating).isEqualTo(9.0)
+        assertThat(record.liked).isTrue()
+        assertThat(record.review).isEqualTo("مراجعة")
+        assertThat(record.reviewed).isTrue()
+        assertThat(record.watchedDate).isEqualTo(1_700_000_000_000L)
+    }
+
+    @Test
+    fun `an exported list with no per-item state creates no empty personal records`() {
+        val json = CustomListExport(
+            listName = "قائمة",
+            description = null,
+            items = listOf(
+                ListItem(
+                    itemKey = "movie:603",
+                    itemType = ListItemType.MOVIE,
+                    title = "The Matrix",
+                    subtitle = null,
+                    workTitle = null,
+                    imagePath = null,
+                    imageKind = ListImageKind.POSTER,
+                    personalRating = null,
+                    customImagePath = null,
+                    position = 0,
+                ),
+            ),
+            exportedAt = 1L,
+        ).toJson()
+
+        val backup = requireNotNull(WebBackupReader.read(json))
+
+        assertThat(backup.listPersonal).isEmpty()
+        assertThat(backup.lists.single().itemKeys).containsExactly("movie:603")
+    }
+
+    private fun ratedItem(
+        key: String,
+        rating: Double,
+        liked: Boolean,
+        watched: Long,
+    ): ListItem = ListItem(
+        itemKey = key,
+        itemType = ListItemType.MOVIE,
+        title = "The Matrix",
+        subtitle = null,
+        workTitle = null,
+        imagePath = null,
+        imageKind = ListImageKind.POSTER,
+        personalRating = rating,
+        customImagePath = null,
+        position = 0,
+        isLiked = liked,
+        review = "مراجعة",
+        watchedDate = watched,
+        reviewed = true,
+    )
+
+    @Test
+    fun `a web backup without customTabs is not mistaken for an export file`() {
+        val payload = buildJsonObject {
+            put("customTabItems_l1", """["movie:603"]""")
+            put("name", "قائمة")
+        }.toString()
+
+        assertThat(WebBackupReader.read(payload)?.lists).isEmpty()
+    }
+
+    @Test
+    fun `an oversized share payload is refused before decoding`() {
+        // BUG-10: same ceiling as the deep-link router.
+        val huge = "data=" + "A".repeat(300 * 1024)
+
+        assertThat(WebBackupReader.read(huge)).isNull()
     }
 
     @Test

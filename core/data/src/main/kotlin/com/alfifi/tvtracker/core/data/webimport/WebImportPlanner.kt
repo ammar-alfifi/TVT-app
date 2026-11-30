@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
+import kotlinx.serialization.json.JsonPrimitive
 
 /** One folder to create, in payload order. */
 internal data class PlannedFolder(
@@ -38,6 +39,8 @@ internal data class PlannedItem(
 internal data class PlannedList(
     val sourceId: String,
     val name: String,
+    /** The web's `details.summary` — the list's own description, shown above its items. */
+    val description: String?,
     val viewMode: ListViewMode,
     val contentType: String?,
     val fields: Set<ListField>,
@@ -203,6 +206,7 @@ internal object WebImportPlanner {
         PlannedList(
             sourceId = list.sourceId,
             name = list.name,
+            description = descriptionOf(list),
             viewMode = ListViewMode.fromRaw(list.viewType),
             contentType = list.contentType?.takeIf { it.isNotBlank() },
             fields = fieldsOf(list),
@@ -422,6 +426,15 @@ internal object WebImportPlanner {
         return ListFieldsCodec.fromWebObject(details) + APP_LAYOUT_FIELDS
     }
 
+    /**
+     * The list's description, which the web keeps inside `details` rather than in a column.
+     *
+     * The app's own single-list export writes it at the root and the reader moves it here, so this
+     * is the one place both shapes converge; without it the export→import round trip lost the text.
+     */
+    private fun descriptionOf(list: WebListRecord): String? =
+        (list.details?.get("summary") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+
     /** Re-numbers the surviving items so a dropped key never leaves a hole in the order. */
     private fun List<PlannedItem>.withPositions(): List<PlannedItem> =
         mapIndexed { index, item -> item.copy(position = index) }
@@ -461,9 +474,6 @@ private fun WebEpisodeRecord.mergedWith(previous: PlannedEpisode?): PlannedEpiso
     ratedAt = ratedAt ?: previous?.ratedAt,
     seasonTotal = seasonTotal ?: previous?.seasonTotal,
 )
-
-private val WebPersonalRecord.hasDecision: Boolean
-    get() = rating != null || liked || review != null || reviewed || watchedDate != null
 
 /** Same 500-character budget an episode review has everywhere else in the app. */
 private const val EPISODE_REVIEW_LIMIT = 500

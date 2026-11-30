@@ -29,11 +29,16 @@ fun CustomListExport.toJson(): String = buildString {
     append("]\n}\n")
 }
 
-/** Plain-text reading list: one numbered title per line, with its TMDB link when available. */
-fun CustomListExport.toPlainText(): String = buildString {
+/**
+ * Plain-text reading list: one numbered title per line, with its TMDB link when available.
+ *
+ * [itemsLabel] is the already-localized count line («3 عناصر» / «3 items»): the domain has no
+ * resources, and the English UI must not receive Arabic (BUG-03).
+ */
+fun CustomListExport.toPlainText(itemsLabel: String): String = buildString {
     append(listName).append('\n')
     description?.takeIf { it.isNotBlank() }?.let { append(it).append('\n') }
-    append("— ").append(items.size).append(" عنصر\n\n")
+    append("— ").append(itemsLabel).append("\n\n")
     items.forEachIndexed { index, item ->
         append(index + 1).append(". ").append(item.title)
         item.tmdbUrl()?.let { append(" — ").append(it) }
@@ -41,12 +46,26 @@ fun CustomListExport.toPlainText(): String = buildString {
     }
 }
 
+/**
+ * One item, with the state the list holds for it.
+ *
+ * The five state fields are what make the file a copy of the list rather than a list of ids: without
+ * them an export → import cycle came back with every rating, like, review and watched date gone,
+ * and the dialog offers this file as the re-importable one ("ملف البيانات"). They are written on
+ * every item — `null`/`false` included — so a reader never has to guess what a missing key meant.
+ */
 private fun ListItem.toJsonObject(): String = buildString {
     append('{')
     append("\"key\": ").append(quote(itemKey)).append(", ")
     append("\"type\": ").append(quote(itemType.raw)).append(", ")
     append("\"title\": ").append(quote(title)).append(", ")
-    append("\"imagePath\": ").append(effectiveImagePath?.let(::quote) ?: "null")
+    append("\"imagePath\": ").append(effectiveImagePath?.let(::quote) ?: "null").append(", ")
+    append("\"rating\": ").append(personalRating?.toString() ?: "null").append(", ")
+    append("\"liked\": ").append(isLiked).append(", ")
+    append("\"review\": ").append(review?.takeIf(String::isNotBlank)?.let(::quote) ?: "null")
+    append(", ")
+    append("\"watchedDate\": ").append(watchedDate?.toString() ?: "null").append(", ")
+    append("\"reviewed\": ").append(reviewed)
     append('}')
 }
 

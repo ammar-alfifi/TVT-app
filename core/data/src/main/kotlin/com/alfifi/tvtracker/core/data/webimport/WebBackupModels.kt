@@ -36,7 +36,14 @@ internal data class WebPersonalRecord(
     val review: String?,
     val reviewed: Boolean,
     val watchedDate: Long?,
-)
+) {
+    /**
+     * True when the record records something the user decided, rather than the all-default object
+     * a writer emits for an item it merely knows about. The importers use it to drop those rows.
+     */
+    val hasDecision: Boolean
+        get() = rating != null || liked || review != null || reviewed || watchedDate != null
+}
 
 /**
  * The web's **flat** per-title personal state — `rating_tv_1396`, `like_1396`, `review_tv_1396`,

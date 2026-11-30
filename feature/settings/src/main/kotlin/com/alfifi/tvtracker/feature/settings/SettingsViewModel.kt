@@ -148,8 +148,11 @@ class SettingsViewModel @Inject constructor(
      * "استيراد نسخة": applies a backup file the user picked, the counterpart of [exportJson].
      *
      * `SKIP_EXISTING` is deliberate: an import may add and fill in, never delete what the device
-     * already holds. Episode ratings and the personal library ride in the payload, so a backup
-     * taken on another install lands in the ratings screens without disturbing anything here.
+     * already holds. It does not preserve the device's arrangement of a list it also carries: the
+     * payload's item order is applied and rows the file never mentions follow them, so an imported
+     * list always matches the file it came from (the user-visible copy says so). Episode ratings
+     * and the personal library ride in the payload, so a backup taken on another install lands in
+     * the ratings screens without disturbing anything here.
      */
     fun importJson(payload: String) = perform {
         val report = importer.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)

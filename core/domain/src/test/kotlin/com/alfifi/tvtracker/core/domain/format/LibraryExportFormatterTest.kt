@@ -54,11 +54,11 @@ class LibraryExportFormatterTest {
 
     @Test
     fun `plain text export numbers the items with tmdb links`() {
-        val text = export(itemCount = 3).toPlainText()
+        val text = export(itemCount = 3).toPlainText("3 عناصر")
 
         assertThat(text).contains("1. Title 1 — https://www.themoviedb.org/movie/1")
         assertThat(text).contains("3. Title 3 — https://www.themoviedb.org/movie/3")
-        assertThat(text).contains("— 3 عنصر")
+        assertThat(text).contains("— 3 عناصر")
     }
 
     @Test
@@ -70,7 +70,7 @@ class LibraryExportFormatterTest {
             exportedAt = 1L,
         )
 
-        assertThat(export.toPlainText()).contains("https://www.themoviedb.org/tv/5")
+        assertThat(export.toPlainText("1 عنصر")).contains("https://www.themoviedb.org/tv/5")
     }
 
     @Test
@@ -78,7 +78,51 @@ class LibraryExportFormatterTest {
         val export = export(itemCount = 50)
 
         assertThat(export.toJson()).isNotEmpty()
-        assertThat(export.toPlainText().lines().filter { it.isNotBlank() }).hasSize(53)
+        assertThat(export.toPlainText("50 عنصرًا").lines().filter { it.isNotBlank() }).hasSize(53)
+    }
+
+    @Test
+    fun `json export carries the item's own state`() {
+        // The dialog offers this file as the re-importable one: a rating, a like, a review and a
+        // watched date are part of the list, not decoration, and used to be dropped here.
+        val export = CustomListExport(
+            listName = "L",
+            description = null,
+            items = listOf(
+                item(1).copy(
+                    personalRating = 9.0,
+                    isLiked = true,
+                    review = "مراجعة",
+                    watchedDate = 1_700_000_000_000L,
+                    reviewed = true,
+                ),
+            ),
+            exportedAt = 1L,
+        )
+
+        val json = export.toJson()
+
+        assertThat(json).contains("\"rating\": 9.0")
+        assertThat(json).contains("\"liked\": true")
+        assertThat(json).contains("\"review\": \"مراجعة\"")
+        assertThat(json).contains("\"watchedDate\": 1700000000000")
+        assertThat(json).contains("\"reviewed\": true")
+    }
+
+    @Test
+    fun `json export writes empty state as null and false`() {
+        val json = CustomListExport(
+            listName = "L",
+            description = null,
+            items = listOf(item(1)),
+            exportedAt = 1L,
+        ).toJson()
+
+        assertThat(json).contains("\"rating\": null")
+        assertThat(json).contains("\"liked\": false")
+        assertThat(json).contains("\"review\": null")
+        assertThat(json).contains("\"watchedDate\": null")
+        assertThat(json).contains("\"reviewed\": false")
     }
 
     private fun export(itemCount: Int) = CustomListExport(

@@ -68,7 +68,7 @@
     <string name="settings_export">Export a copy</string>
     <string name="settings_export_hint">Saves a full copy of your data to the location you choose.</string>
     <string name="settings_import">Import a copy</string>
-    <string name="settings_import_hint">Reads a copy file and adds what it holds, removing nothing.</string>
+    <string name="settings_import_hint">Reads a copy file and adds what it holds, removing nothing. A list\'s item order comes from the file.</string>
     <string name="settings_imported">Imported: %1$d lists, %2$d items, %3$d ratings.</string>
     <string name="settings_import_invalid">That file is not a valid copy.</string>
     <string name="settings_import_unreadable">The file could not be read.</string>

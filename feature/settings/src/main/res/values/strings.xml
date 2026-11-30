@@ -68,7 +68,7 @@
     <string name="settings_export">تصدير نسخة</string>
     <string name="settings_export_hint">تُحفظ نسخة كاملة من بياناتك في الموقع الذي تختاره.</string>
     <string name="settings_import">استيراد نسخة</string>
-    <string name="settings_import_hint">يقرأ ملف نسخة ويضيف ما فيه دون حذف شيء.</string>
+    <string name="settings_import_hint">يقرأ ملف نسخة ويضيف ما فيه دون حذف شيء. ترتيب عناصر القائمة يأتي من الملف.</string>
     <string name="settings_imported">تم الاستيراد: القوائم %1$d، العناصر %2$d، التقييمات %3$d.</string>
     <string name="settings_import_invalid">الملف ليس نسخة صالحة.</string>
     <string name="settings_import_unreadable">تعذّرت قراءة الملف.</string>
