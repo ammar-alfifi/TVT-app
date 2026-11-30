@@ -15,6 +15,8 @@ import java.net.URL
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
  * Keeps the web's posters as real local files, and keeps the web's original value next to them.
@@ -44,7 +46,9 @@ class WebImageStore @Inject constructor(
         runCatching {
             val bytes = when {
                 trimmed.startsWith(DATA_PREFIX) -> decodeDataUri(trimmed)
-                trimmed.startsWith("http://") || trimmed.startsWith("https://") -> download(trimmed)
+                // BUG-11: TLS only. The address comes from an imported payload, so plain http
+                // would also let that payload make the device contact any host.
+                trimmed.startsWith(HTTPS_PREFIX) -> download(trimmed)
                 else -> null
             } ?: return@withContext null
             if (bytes.isEmpty() || bytes.size > MAX_BYTES) return@withContext null
@@ -56,34 +60,74 @@ class WebImageStore @Inject constructor(
     }
 
     /** `data:[<mime>][;base64],<payload>` → bytes (the web writes both base64 and URL-encoded). */
-    private fun decodeDataUri(uri: String): ByteArray? {
+    @OptIn(ExperimentalEncodingApi::class)
+    @Suppress("ReturnCount") // malformed prefix, oversized payload, undecodable payload.
+    internal fun decodeDataUri(uri: String): ByteArray? {
         val comma = uri.indexOf(',')
         if (comma < 0) return null
         val meta = uri.substring(0, comma)
         val payload = uri.substring(comma + 1)
+        // BUG-10: the encoded text is refused by length before anything is allocated; the cap
+        // used to run on the decoded array, after a malicious payload had already been expanded.
+        if (payload.length > MAX_ENCODED_CHARS) return null
         return if (meta.contains(BASE64_FLAG)) {
-            runCatching { android.util.Base64.decode(payload, android.util.Base64.DEFAULT) }.getOrNull()
+            val compact = payload.filterNot(Char::isWhitespace)
+            // Padding is optional: the web's `btoa` always pads, but a hand-built or third-party
+            // data URI may not, and the old `android.util.Base64.DEFAULT` accepted both.
+            runCatching { BASE64_DECODER.decode(compact) }.getOrNull()
         } else {
             runCatching { Uri.decode(payload).toByteArray(Charsets.ISO_8859_1) }.getOrNull()
         }
     }
 
-    private fun download(url: String): ByteArray? {
+    /**
+     * Fetches [url] through [open], always releasing the connection.
+     *
+     * The opener is a parameter so the disconnect guarantee can be unit-tested with a fake
+     * connection: a non-local `return null` inside the guard used to skip `disconnect()`.
+     *
+     * Redirects are followed by hand, not by the connection: `instanceFollowRedirects` follows an
+     * `https → http` hop, which would defeat the TLS-only rule the caller enforces on the first
+     * URL. Every hop is re-checked against [HTTPS_PREFIX] and the chain is bounded.
+     */
+    internal fun download(
+        url: String,
+        open: (String) -> HttpURLConnection = ::openConnection,
+    ): ByteArray? {
         var connection: HttpURLConnection? = null
         return runCatching {
-            val current = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = TIMEOUT_MS
-                readTimeout = TIMEOUT_MS
-                instanceFollowRedirects = true
-                requestMethod = "GET"
+            var currentUrl = url
+            repeat(MAX_REDIRECTS + 1) {
+                val current = open(currentUrl).apply {
+                    connectTimeout = TIMEOUT_MS
+                    readTimeout = TIMEOUT_MS
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                }
+                connection = current
+                val code = current.responseCode
+                if (code !in REDIRECT_CODES) {
+                    if (code !in 200..299) return@runCatching null
+                    return@runCatching current.inputStream.use { stream ->
+                        stream.readWithinLimit(MAX_BYTES)
+                    }
+                }
+                val location = current.getHeaderField("Location") ?: return@runCatching null
+                current.disconnect()
+                val next = runCatching { URL(URL(currentUrl), location).toString() }
+                    .getOrNull()
+                    ?: return@runCatching null
+                if (!next.startsWith(HTTPS_PREFIX)) return@runCatching null
+                currentUrl = next
             }
-            connection = current
-            if (current.responseCode !in 200..299) return null
-            current.inputStream.use { stream -> stream.readWithinLimit(MAX_BYTES) }
+            null
         }.onFailure { Timber.w(it, "تعذّر تنزيل صورة") }
             .getOrNull()
             .also { connection?.disconnect() }
     }
+
+    private fun openConnection(url: String): HttpURLConnection =
+        URL(url).openConnection() as HttpURLConnection
 
     /**
      * Reads at most [limit] bytes and returns null the moment the body exceeds it.
@@ -122,8 +166,21 @@ class WebImageStore @Inject constructor(
     private companion object {
         const val DIRECTORY = "list_images"
         const val DATA_PREFIX = "data:"
+        const val HTTPS_PREFIX = "https://"
         const val BASE64_FLAG = ";base64"
         const val TIMEOUT_MS = 15_000
         const val MAX_BYTES = 2 * 1024 * 1024
+
+        /** 301, 302, 303, 307, 308 — the codes that carry a `Location` to follow. */
+        val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+
+        /** A poster URL that needs more hops than this is not a poster URL. */
+        const val MAX_REDIRECTS = 3
+
+        /** Base64's 4-for-3 expansion plus one quantum, so an over-cap payload never decodes. */
+        const val MAX_ENCODED_CHARS = (MAX_BYTES / 3) * 4 + 8
+
+        /** Standard alphabet, padding optional (see [decodeDataUri]). */
+        val BASE64_DECODER = Base64.Default.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
     }
 }

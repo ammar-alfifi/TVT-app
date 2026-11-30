@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.navigation
 import androidx.navigation3.runtime.NavKey
 import com.alfifi.tvtracker.core.domain.AppLinks
 import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.SharePayloadLimits
 import java.net.URI
 
 /**
@@ -18,7 +19,12 @@ import java.net.URI
  *
  * Uses `java.net.URI` (not `android.net.Uri`) so the parser stays unit-testable on the JVM.
  */
+@Suppress("ReturnCount") // size guard, parse failure, then the destination lookup.
 internal fun deepLinkTarget(uri: String?): NavKey? {
+    // BUG-10: a shared list/profile payload is entirely in the URL. Refusing an oversized link
+    // here keeps the Base64 work (and its allocation) away from a hostile link. The importer
+    // enforces the same ceiling from the same constant.
+    if (uri != null && uri.length > SharePayloadLimits.MAX_CHARS) return null
     val parsed = uri?.let { runCatching { URI(it) }.getOrNull() } ?: return null
     val params = parseQuery(parsed.rawQuery)
     return when (parsed.scheme) {

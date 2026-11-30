@@ -7,6 +7,16 @@ import org.junit.Test
 class DeepLinkTest {
 
     @Test
+    fun `an oversized share payload is refused instead of decoded`() {
+        // BUG-10: the payload lives in the URL, so a hostile link must be rejected by size first.
+        val huge = "A".repeat(300 * 1024)
+
+        assertThat(deepLinkTarget("https://shownow.pages.dev/list?data=$huge")).isNull()
+        assertThat(deepLinkTarget("tvt://profile?data=$huge")).isNull()
+        assertThat(deepLinkTarget("https://shownow.pages.dev/profile?data=$huge")).isNull()
+    }
+
+    @Test
     fun `parses a web details link`() {
         assertThat(deepLinkTarget("https://shownow.pages.dev/details?type=tv&id=1399"))
             .isEqualTo(Details(mediaType = "tv", mediaId = 1399))
