@@ -261,6 +261,15 @@ interface CustomListDao {
     @Query("UPDATE custom_lists SET fieldsConfig = :config, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateFieldsConfig(id: Long, config: String?, updatedAt: Long)
 
+    /**
+     * Fills a list's description when the row has none.
+     *
+     * An import adds and never overwrites, so the caller checks the current value first: a
+     * description the user edited on this device outranks the one in the file.
+     */
+    @Query("UPDATE custom_lists SET description = :description, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateDescription(id: Long, description: String?, updatedAt: Long)
+
     /** Replaces the rule set of a smart list (null turns it back into a plain list). */
     @Query("UPDATE custom_lists SET rulesJson = :rulesJson, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateRules(id: Long, rulesJson: String?, updatedAt: Long)

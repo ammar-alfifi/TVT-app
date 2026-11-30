@@ -27,7 +27,7 @@ class SmartListEditorViewModelTest {
 
     @Test
     fun `the count follows a changed rule and the query sees it`() = runTest(testDispatcher) {
-        val viewModel = SmartListEditorViewModel(repository)
+        val viewModel = SmartListEditorViewModel(repository, { "اسم" })
         viewModel.load(null)
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.matchCount).isEqualTo(7)
@@ -43,7 +43,7 @@ class SmartListEditorViewModelTest {
 
     @Test
     fun `an episode list drops the rules it cannot honour`() = runTest(testDispatcher) {
-        val viewModel = SmartListEditorViewModel(repository)
+        val viewModel = SmartListEditorViewModel(repository, { "اسم" })
         viewModel.load(null)
         viewModel.onNumberChange(SmartRuleField.MIN_IMDB, "8")
         viewModel.onStatusSelect(SmartListStatus.WATCHLIST)
@@ -62,8 +62,31 @@ class SmartListEditorViewModelTest {
     }
 
     @Test
+    fun `a year typed in arabic-indic digits is read, not rejected`() = runTest(testDispatcher) {
+        val viewModel = SmartListEditorViewModel(repository, { "اسم" })
+        viewModel.load(null)
+
+        // An Arabic keyboard types ٢٠٠٠; it used to sit in the box as unreadable text while the
+        // form said the year was out of range.
+        viewModel.onNumberChange(SmartRuleField.YEAR_FROM, "٢٠٠٠")
+        viewModel.onNumberChange(SmartRuleField.YEAR_TO, "٢٠٢٠")
+        viewModel.onNumberChange(SmartRuleField.MIN_IMDB, "٨٫٥")
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.yearFrom).isEqualTo("2000")
+        assertThat(state.yearTo).isEqualTo("2020")
+        assertThat(state.minImdb).isEqualTo("8.5")
+        assertThat(state.yearError).isFalse()
+        assertThat(state.ratingError).isFalse()
+        assertThat(state.canSave).isTrue()
+        assertThat(state.rules.yearRange).isEqualTo(2000..2020)
+        assertThat(state.rules.minImdbRating).isEqualTo(8.5)
+    }
+
+    @Test
     fun `a name change alone does not run the match query again`() = runTest(testDispatcher) {
-        val viewModel = SmartListEditorViewModel(repository)
+        val viewModel = SmartListEditorViewModel(repository, { "اسم" })
         viewModel.load(null)
         advanceUntilIdle()
         val requests = repository.previewRequests.size

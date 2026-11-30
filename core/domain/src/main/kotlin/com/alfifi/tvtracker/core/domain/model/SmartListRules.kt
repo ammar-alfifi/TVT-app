@@ -36,38 +36,44 @@ data class SmartListRules(
         }
 
     /**
-     * The default name of a list built from these rules («لم أشاهدها · 2000–2016 · IMDb ≥ 8»).
+     * The default name of a list built from these rules, as language-free parts
+     * («لم أشاهدها · 2000–2016 · IMDb ≥ 8» becomes four parts the UI localizes).
      *
      * The name is only a suggestion: the user may rename the list, and renaming never touches the
-     * rules.
+     * rules. Keeping the parts language-free is what lets the English UI produce an English name;
+     * the text lives in the library module's resources.
      */
-    fun suggestedName(): String {
+    fun nameParts(): List<SmartListNamePart> {
         val parts = buildList {
-            status.label?.let(::add)
-            mediaTypeLabel()?.let(::add)
-            yearLabel()?.let(::add)
-            minImdbRating?.let { add("IMDb ≥ ${ratingText(it)}") }
-            minUserRating?.let { add("تقييمي ≥ ${ratingText(it)}") }
+            when (status) {
+                SmartListStatus.UNWATCHED -> add(SmartListNamePart.Unwatched)
+                SmartListStatus.WATCHED -> add(SmartListNamePart.Watched)
+                SmartListStatus.WATCHLIST -> add(SmartListNamePart.Watchlist)
+                SmartListStatus.LIKED -> add(SmartListNamePart.Liked)
+                SmartListStatus.ANY -> Unit
+            }
+            when (mediaType) {
+                MEDIA_TYPE_MOVIE -> add(SmartListNamePart.Movies)
+                MEDIA_TYPE_TV -> add(SmartListNamePart.Series)
+                MEDIA_TYPE_EPISODE -> add(SmartListNamePart.Episodes)
+                else -> Unit
+            }
+            yearPart()?.let(::add)
+            minImdbRating?.let { add(SmartListNamePart.ImdbFloor(it)) }
+            minUserRating?.let { add(SmartListNamePart.MyRatingFloor(it)) }
         }
-        return parts.ifEmpty { listOf("كل الأعمال") }.joinToString(NAME_SEPARATOR)
+        return parts.ifEmpty { listOf(SmartListNamePart.Everything) }
     }
 
-    private fun mediaTypeLabel(): String? = when (mediaType) {
-        MEDIA_TYPE_MOVIE -> "أفلام"
-        MEDIA_TYPE_TV -> "مسلسلات"
-        MEDIA_TYPE_EPISODE -> "حلقات"
-        else -> null
-    }
-
-    private fun yearLabel(): String? {
+    private fun yearPart(): SmartListNamePart? {
         val from = yearFrom
         val to = yearTo
         return when {
             from == null && to == null -> null
-            from == null -> "حتى $to"
-            to == null -> "من $from"
-            from == to -> "$from"
-            else -> "${minOf(from, to)}–${maxOf(from, to)}"
+            from == null -> SmartListNamePart.YearUntil(to!!)
+            to == null -> SmartListNamePart.YearFrom(from)
+            from == to -> SmartListNamePart.Year(from)
+            else -> SmartListNamePart.YearRange(minOf(from, to), maxOf(from, to))
         }
     }
 
@@ -90,6 +96,28 @@ data class SmartListRules(
     }
 }
 
+/**
+ * One language-free piece of a smart list's suggested name. The UI maps each part to a resource;
+ * the domain never holds user-visible text (BUG-03).
+ */
+sealed interface SmartListNamePart {
+    /** No rule at all: «كل الأعمال» / «Everything». */
+    data object Everything : SmartListNamePart
+    data object Unwatched : SmartListNamePart
+    data object Watched : SmartListNamePart
+    data object Watchlist : SmartListNamePart
+    data object Liked : SmartListNamePart
+    data object Movies : SmartListNamePart
+    data object Series : SmartListNamePart
+    data object Episodes : SmartListNamePart
+    data class Year(val year: Int) : SmartListNamePart
+    data class YearFrom(val year: Int) : SmartListNamePart
+    data class YearUntil(val year: Int) : SmartListNamePart
+    data class YearRange(val from: Int, val to: Int) : SmartListNamePart
+    data class ImdbFloor(val rating: Double) : SmartListNamePart
+    data class MyRatingFloor(val rating: Double) : SmartListNamePart
+}
+
 /** A rule set's current size and first poster, shown to the user while they edit the rules. */
 data class SmartListPreview(val itemCount: Int, val coverPath: String?)
 
@@ -99,12 +127,12 @@ data class SmartListPreview(val itemCount: Int, val coverPath: String?)
  * [UNWATCHED] is the one that reads past the library: it keeps every work without a watched flag,
  * including works the user has no `user_media` row for at all.
  */
-enum class SmartListStatus(val code: Int, val label: String?) {
-    ANY(0, null),
-    UNWATCHED(1, "لم أشاهدها"),
-    WATCHED(2, "شاهدتها"),
-    WATCHLIST(3, "في قائمة الانتظار"),
-    LIKED(4, "أعجبني"),
+enum class SmartListStatus(val code: Int) {
+    ANY(0),
+    UNWATCHED(1),
+    WATCHED(2),
+    WATCHLIST(3),
+    LIKED(4),
     ;
 
     companion object {

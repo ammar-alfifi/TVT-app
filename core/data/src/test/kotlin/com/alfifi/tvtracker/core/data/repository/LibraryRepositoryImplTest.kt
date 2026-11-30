@@ -1047,6 +1047,11 @@ internal class StubCustomListDao : CustomListDao {
             if (it.id == id) it.copy(fieldsConfig = config, updatedAt = updatedAt) else it
         }
     }
+    override suspend fun updateDescription(id: Long, description: String?, updatedAt: Long) {
+        listRows.value = listRows.value.map {
+            if (it.id == id) it.copy(description = description, updatedAt = updatedAt) else it
+        }
+    }
 
     override suspend fun insertItems(items: List<CustomListItemEntity>) {
         val incoming = items.map { it.listId to it.itemKey }.toSet()

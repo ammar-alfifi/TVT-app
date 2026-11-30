@@ -4,17 +4,16 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * The rule set's own arithmetic: the name it generates and the window it reads.
- *
- * These are the two things the user sees before any query runs, so they are pinned here rather
- * than in the DAO test.
+ * The rule set's own arithmetic: the language-free parts of its suggested name, and the window it
+ * reads. The localized text lives in the library module's resources (BUG-03), so what is pinned
+ * here is the part order and the values, not the Arabic wording.
  */
 class SmartListRulesTest {
 
     @Test
     fun `an empty rule set is the whole catalog and says so`() {
         assertThat(SmartListRules.ALL.isWideOpen).isTrue()
-        assertThat(SmartListRules.ALL.suggestedName()).isEqualTo("كل الأعمال")
+        assertThat(SmartListRules.ALL.nameParts()).containsExactly(SmartListNamePart.Everything)
     }
 
     @Test
@@ -26,7 +25,11 @@ class SmartListRulesTest {
             minImdbRating = 8.0,
         )
 
-        assertThat(rules.suggestedName()).isEqualTo("أفلام · 2000–2016 · IMDb ≥ 8")
+        assertThat(rules.nameParts()).containsExactly(
+            SmartListNamePart.Movies,
+            SmartListNamePart.YearRange(2000, 2016),
+            SmartListNamePart.ImdbFloor(8.0),
+        ).inOrder()
     }
 
     @Test
@@ -36,14 +39,20 @@ class SmartListRulesTest {
             status = SmartListStatus.UNWATCHED,
         )
 
-        assertThat(rules.suggestedName()).isEqualTo("لم أشاهدها · تقييمي ≥ 7.5")
+        assertThat(rules.nameParts()).containsExactly(
+            SmartListNamePart.Unwatched,
+            SmartListNamePart.MyRatingFloor(7.5),
+        ).inOrder()
     }
 
     @Test
     fun `a one-sided year range reads as an open bound`() {
-        assertThat(SmartListRules(yearFrom = 2010).suggestedName()).isEqualTo("من 2010")
-        assertThat(SmartListRules(yearTo = 1999).suggestedName()).isEqualTo("حتى 1999")
-        assertThat(SmartListRules(yearFrom = 2005, yearTo = 2005).suggestedName()).isEqualTo("2005")
+        assertThat(SmartListRules(yearFrom = 2010).nameParts())
+            .containsExactly(SmartListNamePart.YearFrom(2010))
+        assertThat(SmartListRules(yearTo = 1999).nameParts())
+            .containsExactly(SmartListNamePart.YearUntil(1999))
+        assertThat(SmartListRules(yearFrom = 2005, yearTo = 2005).nameParts())
+            .containsExactly(SmartListNamePart.Year(2005))
     }
 
     @Test
@@ -52,15 +61,17 @@ class SmartListRulesTest {
             SmartListRules(
                 mediaType = SmartListRules.MEDIA_TYPE_EPISODE,
                 status = SmartListStatus.UNWATCHED,
-            ).suggestedName(),
-        ).isEqualTo("لم أشاهدها · حلقات")
+            ).nameParts(),
+        ).containsExactly(
+            SmartListNamePart.Unwatched,
+            SmartListNamePart.Episodes,
+        ).inOrder()
     }
 
     @Test
-    fun `the liked state names the list with the glossary word for a heart`() {
-        // «مفضّلة» is a banned synonym: the heart is «أعجبني» everywhere, including a saved name.
-        assertThat(SmartListRules(status = SmartListStatus.LIKED).suggestedName())
-            .isEqualTo("أعجبني")
+    fun `the liked state leads the parts`() {
+        assertThat(SmartListRules(status = SmartListStatus.LIKED).nameParts())
+            .containsExactly(SmartListNamePart.Liked)
     }
 
     @Test

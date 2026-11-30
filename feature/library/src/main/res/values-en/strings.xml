@@ -490,4 +490,24 @@
     <string name="library_pinned_removed">Removed “%1$s”</string>
     <string name="library_pinned_write_failed">Couldn’t save the change. Try again.</string>
     <string name="library_shared_list_count">Shared list — works: %1$d</string>
+
+    <string name="smart_list_name_everything">Everything</string>
+    <string name="smart_list_name_unwatched">Unwatched</string>
+    <string name="smart_list_name_watched">Watched</string>
+    <string name="smart_list_name_watchlist">On my watchlist</string>
+    <string name="smart_list_name_liked">Liked</string>
+    <string name="smart_list_name_movies">Films</string>
+    <string name="smart_list_name_series">Series</string>
+    <string name="smart_list_name_episodes">Episodes</string>
+    <string name="smart_list_name_year">%1$s</string>
+    <string name="smart_list_name_year_from">From %1$s</string>
+    <string name="smart_list_name_year_until">Until %1$s</string>
+    <string name="smart_list_name_year_range">%1$s–%2$s</string>
+    <string name="smart_list_name_imdb">IMDb ≥ %1$s</string>
+    <string name="smart_list_name_my_rating">My rating ≥ %1$s</string>
+
+    <plurals name="library_export_items">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
 </resources>

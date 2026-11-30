@@ -556,4 +556,29 @@
     <string name="library_pinned_removed">أُزيل «%1$s»</string>
     <string name="library_pinned_write_failed">تعذّر حفظ التغيير. حاول مجدداً.</string>
     <string name="library_shared_list_count">قائمة مشتركة — الأعمال: %1$d</string>
+
+    <!-- Default names of a smart list (language-free parts resolved here). -->
+    <string name="smart_list_name_everything">كل الأعمال</string>
+    <string name="smart_list_name_unwatched">لم أشاهدها</string>
+    <string name="smart_list_name_watched">شاهدتها</string>
+    <string name="smart_list_name_watchlist">في قائمة الانتظار</string>
+    <string name="smart_list_name_liked">أعجبني</string>
+    <string name="smart_list_name_movies">أفلام</string>
+    <string name="smart_list_name_series">مسلسلات</string>
+    <string name="smart_list_name_episodes">حلقات</string>
+    <string name="smart_list_name_year">%1$s</string>
+    <string name="smart_list_name_year_from">من %1$s</string>
+    <string name="smart_list_name_year_until">حتى %1$s</string>
+    <string name="smart_list_name_year_range">%1$s–%2$s</string>
+    <string name="smart_list_name_imdb">IMDb ≥ %1$s</string>
+    <string name="smart_list_name_my_rating">تقييمي ≥ %1$s</string>
+
+    <plurals name="library_export_items">
+        <item quantity="zero">%d عنصر</item>
+        <item quantity="one">%d عنصر</item>
+        <item quantity="two">عنصران</item>
+        <item quantity="few">%d عناصر</item>
+        <item quantity="many">%d عنصراً</item>
+        <item quantity="other">%d عنصر</item>
+    </plurals>
 </resources>

@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.SmartListStatus
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
@@ -31,6 +32,7 @@ import javax.inject.Inject
 @OptIn(ExperimentalCoroutinesApi::class)
 class SmartListEditorViewModel @Inject constructor(
     private val repository: LibraryRepository,
+    private val names: SmartListNameFormatter,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SmartListEditorUiState())
@@ -161,7 +163,7 @@ class SmartListEditorViewModel @Inject constructor(
 
     /** Recomputes the generated name while the user has not named the list themselves. */
     private fun SmartListEditorUiState.named(): SmartListEditorUiState =
-        if (nameEdited) this else copy(name = rules.suggestedName())
+        if (nameEdited) this else copy(name = names.suggested(rules))
 
     /**
      * Flags a box that holds text this form cannot read, without clearing it: a half-typed year
@@ -177,9 +179,15 @@ class SmartListEditorViewModel @Inject constructor(
         },
     )
 
-    /** Digits and one decimal separator only: the field is a number, not free text. */
+    /**
+     * Digits and one decimal separator only: the field is a number, not free text.
+     *
+     * Arabic-Indic digits are folded to `0-9` first: they pass `Char.isDigit()` and then fail
+     * `toIntOrNull()`, so a year typed on an Arabic keyboard was answered with «أدخل سنة بين 1900
+     * و2100» for a perfectly valid year. The same fold turns `٫` into `.`.
+     */
     private fun String.sanitisedNumber(): String {
-        val filtered = filter { it.isDigit() || it == '.' }
+        val filtered = withWesternDigits().filter { it.isDigit() || it == '.' }
         val firstDot = filtered.indexOf('.')
         if (firstDot < 0) return filtered
         return filtered.take(firstDot + 1) + filtered.drop(firstDot + 1).replace(".", "")

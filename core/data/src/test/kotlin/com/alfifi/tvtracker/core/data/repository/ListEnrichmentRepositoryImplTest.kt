@@ -326,6 +326,7 @@ class ListEnrichmentRepositoryImplTest {
 
         override suspend fun rename(id: Long, name: String, updatedAt: Long) = unsupported()
         override suspend fun updateFieldsConfig(id: Long, config: String?, updatedAt: Long) = unsupported()
+        override suspend fun updateDescription(id: Long, description: String?, updatedAt: Long) = unsupported()
         override suspend fun updateRules(id: Long, rulesJson: String?, updatedAt: Long) = unsupported()
         override suspend fun updatePresentation(
             id: Long,

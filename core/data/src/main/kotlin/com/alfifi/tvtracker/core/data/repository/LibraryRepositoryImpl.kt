@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import androidx.annotation.VisibleForTesting
 import com.alfifi.tvtracker.core.data.mapper.ListFieldsCodec
 import com.alfifi.tvtracker.core.data.mapper.ListMetaCodec
 import com.alfifi.tvtracker.core.data.mapper.SmartListRulesCodec
@@ -730,8 +731,7 @@ class LibraryRepositoryImpl @Inject constructor(
         return false
     }
 
-    private val smartPreviewCache =
-        ConcurrentHashMap<SmartPreviewKey, SmartListPreview>()
+    private val smartPreviewCache = SmartPreviewCache()
 
     private companion object {
         /** Matches the web's `maxlength="500"` on the review box. */
@@ -758,11 +758,59 @@ class LibraryRepositoryImpl @Inject constructor(
 }
 
 /** A cached tile preview is only valid for the exact rules, filter and data epoch that produced it. */
-private data class SmartPreviewKey(
+internal data class SmartPreviewKey(
     val listId: Long,
     val rules: SmartListRules,
     val hideAdult: Boolean,
     val epoch: Int,
 )
+
+/**
+ * The hub's tile previews for one catalog epoch.
+ *
+ * An epoch is a count of the tables the rules read, so it moves on every library or catalog write.
+ * Keeping the entries of past epochs was an unbounded cache — one entry per smart list per write,
+ * for the life of the process (`RatingsRepositoryImpl.shardMemory` is the bounded precedent).
+ * A new epoch therefore starts an empty map, and [size] is asserted by the regression test.
+ */
+internal class SmartPreviewCache {
+
+    private val entries = ConcurrentHashMap<SmartPreviewKey, SmartListPreview>()
+
+    @Volatile
+    private var epoch: Int? = null
+
+    operator fun get(key: SmartPreviewKey): SmartListPreview? {
+        if (!accepts(key)) return null
+        return entries[key]
+    }
+
+    operator fun set(key: SmartPreviewKey, value: SmartListPreview) {
+        if (!accepts(key)) return
+        entries[key] = value
+    }
+
+    /** Entries currently retained — never more than the smart lists of one epoch. */
+    @get:VisibleForTesting
+    val size: Int get() = entries.size
+
+    /**
+     * Whether [key] belongs to the current epoch, dropping the entries of a past one.
+     *
+     * Two writers can race (a preview computed before a library write lands after it). Letting the
+     * older one clear and re-stamp the map would throw away the newer epoch's entries and then
+     * clear them again on the next access; the older key is simply refused instead, because the
+     * epoch is part of the key.
+     */
+    private fun accepts(key: SmartPreviewKey): Boolean {
+        val current = epoch
+        val stale = current != null && key.epoch < current
+        if (current != key.epoch && !stale) {
+            entries.clear()
+            epoch = key.epoch
+        }
+        return !stale
+    }
+}
 
 private fun String?.cleaned(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
