@@ -131,7 +131,7 @@ private fun SharedHero(share: ProfileShare, modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = stringResource(R.string.profile_level_points, share.level, share.points),
+                text = stringResource(R.string.profile_level_points, levelLabel(share.level), share.points),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,

@@ -275,7 +275,9 @@ private fun BadgeUnlockNotifier(
 
     LaunchedEffect(viewModel) {
         viewModel.unlocked.collect { badge ->
-            hostState.showSnackbar(resources.getString(ProfileR.string.badges_unlocked_message, badge.title))
+            hostState.showSnackbar(
+                resources.getString(ProfileR.string.badges_unlocked_message, resources.getString(badge.titleRes)),
+            )
         }
     }
 }

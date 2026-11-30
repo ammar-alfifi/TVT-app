@@ -153,13 +153,13 @@ class ProfileRepositoryImpl @Inject constructor(
             .take(MAX_GENRES)
 
         val dates = (rows.mapNotNull { it.watchedAt } + episodes.mapNotNull { it.watchedAt })
-            .map { Instant.ofEpochMilli(it).atZone(ZONE).toLocalDate() }
+            .map { Instant.ofEpochMilli(it).atZone(zone()).toLocalDate() }
             .distinct()
             .sortedDescending()
         val (currentStreak, longestStreak) = streaks(dates)
 
-        val today = Instant.now().atZone(ZONE).toLocalDate()
-        val monthStart = today.withDayOfMonth(1).atStartOfDay(ZONE).toInstant().toEpochMilli()
+        val today = Instant.now().atZone(zone()).toLocalDate()
+        val monthStart = today.withDayOfMonth(1).atStartOfDay(zone()).toInstant().toEpochMilli()
         val cached = cachedTitleData(
             tracked = rows.mapTo(HashSet()) { libraryKey(it.mediaType, it.mediaId) },
             watchedShows = episodes.mapTo(HashSet()) { libraryKey(it.mediaType, it.showId) },
@@ -300,7 +300,7 @@ class ProfileRepositoryImpl @Inject constructor(
     /** Consecutive watched days ending today/yesterday, plus the longest run ever. */
     private fun streaks(dates: List<LocalDate>): Pair<Int, Int> {
         if (dates.isEmpty()) return 0 to 0
-        val today = LocalDate.now(ZONE)
+        val today = LocalDate.now(zone())
         var current = 0
         var expected = dates.first().takeIf { it == today || it == today.minusDays(1) }
         if (expected != null) {
@@ -392,16 +392,24 @@ class ProfileRepositoryImpl @Inject constructor(
         return ProfileShare(
             name = name,
             points = points,
-            level = BadgeLevels.levelFor(points).name,
+            level = BadgeLevels.levelFor(points).id,
             stats = observeStats().first(),
             badgeIds = unlockedIds,
         )
     }
 
+    /**
+     * The zone every day boundary here is computed in, read at call time.
+     *
+     * These values were pinned in the companion object, so a device that changed zone kept
+     * computing "today", the month window and the streaks in the zone the process started in —
+     * the same defect `WebDates` documents and avoids.
+     */
+    private fun zone(): ZoneId = ZoneId.systemDefault()
+
     private companion object {
         /** The web's `old_school` criterion: released before 1990. */
         const val CLASSIC_MOVIE_BEFORE = "1990-01-01"
-        val ZONE: ZoneId = ZoneId.systemDefault()
         const val MAX_GENRES = 6
         const val MAX_PEOPLE = 6
         const val HIGHLIGHTS = 10

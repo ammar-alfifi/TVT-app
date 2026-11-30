@@ -65,7 +65,7 @@ fun TvBadgeCard(
         ) {
             BadgeRing(badge = badge, accent = accent)
             Text(
-                text = badge.title,
+                text = stringResource(badge.titleRes),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -75,7 +75,7 @@ fun TvBadgeCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = badge.description,
+                text = stringResource(badge.descriptionRes),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

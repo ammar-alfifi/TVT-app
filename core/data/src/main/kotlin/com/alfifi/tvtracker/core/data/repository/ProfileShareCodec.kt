@@ -31,7 +31,15 @@ object ProfileShareCodec {
      * payload produced by another client — e.g. the web or a hand-built test fixture — still works.
      */
     private val encoder = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
-    private val decoder = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
+
+    /**
+     * Both alphabets, tried in that order: this codec writes URL-safe base64, but the web's own
+     * `toBase64Unicode` uses the standard alphabet, whose `+` and `/` a URL-safe decoder rejects.
+     */
+    private val decoders = listOf(
+        Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL),
+        Base64.Default.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL),
+    )
 
     /** Builds the shareable link for [share]. */
     fun encode(share: ProfileShare): String =
@@ -39,13 +47,28 @@ object ProfileShareCodec {
 
     /** Accepts either a full link or a bare payload; returns `null` on anything malformed. */
     fun decode(data: String): ProfileShare? {
-        val raw = data.substringAfter("data=", data).trim()
+        val raw = data.substringAfter("data=", data).substringBefore('&').trim()
         if (raw.isEmpty()) return null
-        return runCatching {
-            json.decodeFromString<ProfileSharePayload>(decoder.decode(raw).decodeToString())
-                .toDomain()
-        }.getOrNull()
+        // `+`/`/`/`=` inside a query string arrive percent-encoded from another client; the link
+        // builders in this app already write them that way (AppLinks.list), so both forms are read.
+        return listOf(raw, raw.percentDecoded()).distinct().firstNotNullOfOrNull { candidate ->
+            decoders.firstNotNullOfOrNull { decoder ->
+                runCatching {
+                    json.decodeFromString<ProfileSharePayload>(decoder.decode(candidate).decodeToString())
+                        .toDomain()
+                }.getOrNull()
+            }
+        }
     }
+
+    /** `%2B`/`%2F`/`%3D` are the three characters base64 needs back before decoding. */
+    private fun String.percentDecoded(): String = this
+        .replace("%2B", "+")
+        .replace("%2F", "/")
+        .replace("%3D", "=")
+        .replace("%2b", "+")
+        .replace("%2f", "/")
+        .replace("%3d", "=")
 
     /** Compact wire form of [ProfileShare]. */
     @Serializable

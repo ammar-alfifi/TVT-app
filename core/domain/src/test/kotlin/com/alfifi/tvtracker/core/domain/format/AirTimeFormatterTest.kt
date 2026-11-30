@@ -48,21 +48,6 @@ class AirTimeFormatterTest {
     }
 
     @Test
-    fun `the airing suffix carries the formatted local date`() {
-        val millis = Instant.parse("2026-10-05T17:00:00Z").toEpochMilli()
-
-        val suffix = AirTimeFormatter.suffix(millis, ZONE)
-
-        assertThat(suffix).startsWith("\nالموعد: ")
-        assertThat(suffix).contains("أكتوبر")
-    }
-
-    @Test
-    fun `no air time means no suffix`() {
-        assertThat(AirTimeFormatter.suffix(null, ZONE)).isEmpty()
-    }
-
-    @Test
     fun `day key is a stable sortable date`() {
         val millis = Instant.parse("2026-10-14T21:30:00Z").toEpochMilli()
 

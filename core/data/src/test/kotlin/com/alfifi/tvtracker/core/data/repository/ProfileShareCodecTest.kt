@@ -95,6 +95,44 @@ class ProfileShareCodecTest {
         assertThat(ProfileShareCodec.decode("tvt://profile?data=***")).isNull()
     }
 
+    /**
+     * The web's `toBase64Unicode` writes the standard alphabet, whose `+`/`/` a URL-safe decoder
+     * rejects. Before this, a web-produced link opened as «رابط غير صالح».
+     */
+    @OptIn(ExperimentalEncodingApi::class)
+    @Test
+    fun `decodes a standard-alphabet payload`() {
+        // A few names are tried so the encoded text is certain to contain `+` or `/`, which is the
+        // whole point of the case: those two characters do not exist in the URL-safe alphabet.
+        val candidates = (1..6).map { size -> "~ßÿ".repeat(size) }
+        val encoded = candidates
+            .map { name -> name to Base64.Default.encode(jsonFor(name).encodeToByteArray()) }
+            .firstOrNull { (_, payload) -> payload.contains('+') || payload.contains('/') }
+            ?: error("no standard-alphabet payload produced the characters under test")
+
+        // The mechanism behind the old failure: the URL-safe decoder rejects the standard alphabet.
+        assertThat(
+            runCatching {
+                Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL).decode(encoded.second)
+            }.isSuccess,
+        ).isFalse()
+        assertThat(ProfileShareCodec.decode(encoded.second)?.name).isEqualTo(encoded.first)
+    }
+
+    @Test
+    fun `decodes a percent-encoded payload with a trailing query parameter`() {
+        val encoded = Base64.UrlSafe.encode(jsonFor("أمّار").encodeToByteArray())
+        val inUrl = encoded.replace("=", "%3D")
+
+        val decoded = ProfileShareCodec.decode(
+            "https://shownow.pages.dev/profile?data=$inUrl&x=1",
+        )
+
+        assertThat(decoded?.name).isEqualTo("أمّار")
+    }
+
+    private fun jsonFor(name: String): String = """{"n":"$name","p":150,"l":"محترف"}"""
+
     private fun sampleShare() = ProfileShare(
         name = "أمّار",
         points = 145,

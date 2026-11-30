@@ -1,15 +1,26 @@
 package com.alfifi.tvtracker.core.domain.model
 
-/** Achievement tier — mirrors the web's `TIER_COLORS` keys. */
-enum class BadgeTier(val raw: String) {
-    BRONZE("bronze"),
-    SILVER("silver"),
-    GOLD("gold"),
-    PLATINUM("platinum"),
+import com.alfifi.tvtracker.core.domain.R
+
+/**
+ * Achievement tier — mirrors the web's `TIER_COLORS` keys.
+ *
+ * [titleRes] is the tier's own name, the one a sentence can use («شارة فضّية»). The raw key is
+ * wire/DB data and must never reach a sentence: the achievement notification used to print it, so
+ * an Arabic body read «فتحت شارة عاشق السينما (silver)».
+ */
+enum class BadgeTier(val raw: String, val titleRes: Int) {
+    BRONZE("bronze", R.string.badge_tier_bronze),
+    SILVER("silver", R.string.badge_tier_silver),
+    GOLD("gold", R.string.badge_tier_gold),
+    PLATINUM("platinum", R.string.badge_tier_platinum),
     ;
 
     companion object {
-        fun fromRaw(raw: String): BadgeTier = entries.firstOrNull { it.raw == raw } ?: BRONZE
+        fun fromRaw(raw: String): BadgeTier = fromRawOrNull(raw) ?: BRONZE
+
+        /** The tier [raw] names, or `null` for a value this build does not know. */
+        fun fromRawOrNull(raw: String): BadgeTier? = entries.firstOrNull { it.raw == raw }
     }
 }
 
@@ -50,8 +61,10 @@ enum class BadgeIcon {
 data class BadgeDefinition(
     val id: String,
     val category: BadgeCategory,
-    val title: String,
-    val description: String,
+    /** `R.string.badge_<id>_title`; the catalog is the only place the text lives. */
+    val titleRes: Int,
+    /** `R.string.badge_<id>_description`. */
+    val descriptionRes: Int,
     val icon: BadgeIcon,
     val tier: BadgeTier,
     val points: Int,
@@ -97,9 +110,8 @@ data class BadgeStats(
 
 /** Level derived from badge points — mirrors the web's `getLevelInfo()`. */
 data class ProfileLevel(
-    /** Stable key the UI resolves to a localized name; [name] stays for the shared payload. */
+    /** Stable key the UI resolves to a localized name; the shared payload carries it too. */
     val id: String = "",
-    val name: String,
     val next: Int?,
     val progress: Float,
 )

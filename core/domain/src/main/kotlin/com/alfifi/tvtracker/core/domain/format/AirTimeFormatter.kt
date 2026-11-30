@@ -53,10 +53,6 @@ object AirTimeFormatter {
     fun format(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         displayPattern.withZone(zone).format(Instant.ofEpochMilli(epochMillis))
 
-    /** The web's `getAiringSuffix()`: `\nالموعد: …`, or an empty string without a date. */
-    fun suffix(epochMillis: Long?, zone: ZoneId = ZoneId.systemDefault()): String =
-        epochMillis?.let { "\nالموعد: ${format(it, zone)}" }.orEmpty()
-
     /** Stable `yyyy-MM-dd` day key (the web's `new Date().toDateString()`, made sortable). */
     fun dayKey(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         localDate(epochMillis, zone).toString()

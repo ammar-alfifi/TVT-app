@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.domain.badges
 
+import com.alfifi.tvtracker.core.domain.R
 import com.alfifi.tvtracker.core.domain.model.BadgeCategory
 import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
 import com.alfifi.tvtracker.core.domain.model.BadgeIcon
@@ -10,8 +11,9 @@ import com.alfifi.tvtracker.core.domain.model.BadgeTier
  * The achievement catalog — a faithful port of the web's `BADGES_CATALOG` (`js/badges.js`):
  * identical ids, categories, tiers, points and unlock thresholds, in the same order.
  *
- * The Arabic titles/descriptions are product content (the web ships a single Arabic catalog), so
- * they are data rather than localized UI strings.
+ * Titles and descriptions are resource ids, not literals: the app ships an Arabic and an English
+ * locale, and the same catalog feeds the badges screen, the share card and the achievement
+ * notification, so the text lives in one place (`core/domain/src/main/res`).
  */
 object BadgesCatalog {
 
@@ -21,8 +23,8 @@ object BadgesCatalog {
         badge(
             id = "watch_first_movie",
             category = BadgeCategory.WATCHING,
-            title = "بداية المشوار",
-            description = "شاهد أول فيلم لك",
+            titleRes = R.string.badge_watch_first_movie_title,
+            descriptionRes = R.string.badge_watch_first_movie_description,
             icon = BadgeIcon.FILM,
             tier = BadgeTier.BRONZE,
             points = 10,
@@ -30,8 +32,8 @@ object BadgesCatalog {
         badge(
             id = "watch_10_movies",
             category = BadgeCategory.WATCHING,
-            title = "عاشق السينما",
-            description = "شاهد 10 أفلام",
+            titleRes = R.string.badge_watch_10_movies_title,
+            descriptionRes = R.string.badge_watch_10_movies_description,
             icon = BadgeIcon.VIDEO,
             tier = BadgeTier.SILVER,
             points = 20,
@@ -39,8 +41,8 @@ object BadgesCatalog {
         badge(
             id = "watch_50_movies",
             category = BadgeCategory.WATCHING,
-            title = "خبير سينمائي",
-            description = "شاهد 50 فيلم",
+            titleRes = R.string.badge_watch_50_movies_title,
+            descriptionRes = R.string.badge_watch_50_movies_description,
             icon = BadgeIcon.TICKET,
             tier = BadgeTier.GOLD,
             points = 50,
@@ -48,8 +50,8 @@ object BadgesCatalog {
         badge(
             id = "watch_100_movies",
             category = BadgeCategory.WATCHING,
-            title = "موسوعة سينمائية",
-            description = "شاهد 100 فيلم",
+            titleRes = R.string.badge_watch_100_movies_title,
+            descriptionRes = R.string.badge_watch_100_movies_description,
             icon = BadgeIcon.FILM,
             tier = BadgeTier.PLATINUM,
             points = 100,
@@ -57,8 +59,8 @@ object BadgesCatalog {
         badge(
             id = "watch_first_tv",
             category = BadgeCategory.WATCHING,
-            title = "حلقة تلو الأخرى",
-            description = "شاهد أول مسلسل لك",
+            titleRes = R.string.badge_watch_first_tv_title,
+            descriptionRes = R.string.badge_watch_first_tv_description,
             icon = BadgeIcon.TV,
             tier = BadgeTier.BRONZE,
             points = 10,
@@ -66,8 +68,8 @@ object BadgesCatalog {
         badge(
             id = "watch_10_tv",
             category = BadgeCategory.WATCHING,
-            title = "متابع نهم",
-            description = "شاهد 10 مسلسلات",
+            titleRes = R.string.badge_watch_10_tv_title,
+            descriptionRes = R.string.badge_watch_10_tv_description,
             icon = BadgeIcon.COUCH,
             tier = BadgeTier.SILVER,
             points = 20,
@@ -75,8 +77,8 @@ object BadgesCatalog {
         badge(
             id = "watch_50_tv",
             category = BadgeCategory.WATCHING,
-            title = "مدمن مسلسلات",
-            description = "شاهد 50 مسلسل",
+            titleRes = R.string.badge_watch_50_tv_title,
+            descriptionRes = R.string.badge_watch_50_tv_description,
             icon = BadgeIcon.TV,
             tier = BadgeTier.GOLD,
             points = 50,
@@ -84,8 +86,8 @@ object BadgesCatalog {
         badge(
             id = "old_school",
             category = BadgeCategory.WATCHING,
-            title = "عاشق الكلاسيكيات",
-            description = "شاهد 5 أعمال صدرت قبل عام 1990",
+            titleRes = R.string.badge_old_school_title,
+            descriptionRes = R.string.badge_old_school_description,
             icon = BadgeIcon.FILM,
             tier = BadgeTier.SILVER,
             points = 30,
@@ -94,8 +96,8 @@ object BadgesCatalog {
         badge(
             id = "first_rating",
             category = BadgeCategory.RATING,
-            title = "أول رأي",
-            description = "قم بتقييم عمل واحد",
+            titleRes = R.string.badge_first_rating_title,
+            descriptionRes = R.string.badge_first_rating_description,
             icon = BadgeIcon.STAR,
             tier = BadgeTier.BRONZE,
             points = 10,
@@ -103,8 +105,8 @@ object BadgesCatalog {
         badge(
             id = "rating_10_perfect",
             category = BadgeCategory.RATING,
-            title = "تقييم كامل",
-            description = "قيّم عمل بتقييم كامل",
+            titleRes = R.string.badge_rating_10_perfect_title,
+            descriptionRes = R.string.badge_rating_10_perfect_description,
             icon = BadgeIcon.STAR_HALF,
             tier = BadgeTier.SILVER,
             points = 15,
@@ -112,8 +114,8 @@ object BadgesCatalog {
         badge(
             id = "rating_25",
             category = BadgeCategory.RATING,
-            title = "ناقد",
-            description = "قم بتقييم 25 عمل",
+            titleRes = R.string.badge_rating_25_title,
+            descriptionRes = R.string.badge_rating_25_description,
             icon = BadgeIcon.MEGAPHONE,
             tier = BadgeTier.SILVER,
             points = 30,
@@ -121,8 +123,8 @@ object BadgesCatalog {
         badge(
             id = "perfect_10",
             category = BadgeCategory.RATING,
-            title = "ذوق رفيع",
-            description = "قيّم 10 أعمال بتقييم كامل",
+            titleRes = R.string.badge_perfect_10_title,
+            descriptionRes = R.string.badge_perfect_10_description,
             icon = BadgeIcon.STAR_HALF,
             tier = BadgeTier.GOLD,
             points = 30,
@@ -130,8 +132,8 @@ object BadgesCatalog {
         badge(
             id = "rating_100",
             category = BadgeCategory.RATING,
-            title = "ناقد مخضرم",
-            description = "قم بتقييم 100 عمل",
+            titleRes = R.string.badge_rating_100_title,
+            descriptionRes = R.string.badge_rating_100_description,
             icon = BadgeIcon.MEGAPHONE,
             tier = BadgeTier.GOLD,
             points = 50,
@@ -139,8 +141,8 @@ object BadgesCatalog {
         badge(
             id = "harsh_critic",
             category = BadgeCategory.RATING,
-            title = "الناقد اللاذع",
-            description = "أعطِ تقييم نجمة واحدة لعمل ما",
+            titleRes = R.string.badge_harsh_critic_title,
+            descriptionRes = R.string.badge_harsh_critic_description,
             icon = BadgeIcon.PEPPER,
             tier = BadgeTier.BRONZE,
             points = 15,
@@ -149,8 +151,8 @@ object BadgesCatalog {
         badge(
             id = "first_like",
             category = BadgeCategory.LIKING,
-            title = "قلب نابض",
-            description = "سجل إعجابك بعمل واحد",
+            titleRes = R.string.badge_first_like_title,
+            descriptionRes = R.string.badge_first_like_description,
             icon = BadgeIcon.HEART,
             tier = BadgeTier.BRONZE,
             points = 10,
@@ -158,8 +160,8 @@ object BadgesCatalog {
         badge(
             id = "like_25",
             category = BadgeCategory.LIKING,
-            title = "محب كبير",
-            description = "سجل إعجابك بـ 25 عمل",
+            titleRes = R.string.badge_like_25_title,
+            descriptionRes = R.string.badge_like_25_description,
             icon = BadgeIcon.HEARTBEAT,
             tier = BadgeTier.SILVER,
             points = 25,
@@ -167,8 +169,8 @@ object BadgesCatalog {
         badge(
             id = "like_100",
             category = BadgeCategory.LIKING,
-            title = "موزع الحب",
-            description = "سجل إعجابك بـ 100 عمل",
+            titleRes = R.string.badge_like_100_title,
+            descriptionRes = R.string.badge_like_100_description,
             icon = BadgeIcon.HEART,
             tier = BadgeTier.GOLD,
             points = 50,
@@ -177,8 +179,8 @@ object BadgesCatalog {
         badge(
             id = "first_list",
             category = BadgeCategory.LISTS,
-            title = "منظم",
-            description = "قم بإنشاء قائمة مخصصة",
+            titleRes = R.string.badge_first_list_title,
+            descriptionRes = R.string.badge_first_list_description,
             icon = BadgeIcon.LIST,
             tier = BadgeTier.BRONZE,
             points = 15,
@@ -186,8 +188,8 @@ object BadgesCatalog {
         badge(
             id = "list_10_items",
             category = BadgeCategory.LISTS,
-            title = "مجموعة مختارة",
-            description = "أضف 10 عناصر لقائمة واحدة",
+            titleRes = R.string.badge_list_10_items_title,
+            descriptionRes = R.string.badge_list_10_items_description,
             icon = BadgeIcon.LAYERS,
             tier = BadgeTier.SILVER,
             points = 20,
@@ -195,8 +197,8 @@ object BadgesCatalog {
         badge(
             id = "list_10",
             category = BadgeCategory.LISTS,
-            title = "أمين مكتبة",
-            description = "قم بإنشاء 10 قوائم مخصصة",
+            titleRes = R.string.badge_list_10_title,
+            descriptionRes = R.string.badge_list_10_description,
             icon = BadgeIcon.LIST,
             tier = BadgeTier.SILVER,
             points = 30,
@@ -204,8 +206,8 @@ object BadgesCatalog {
         badge(
             id = "list_25_items",
             category = BadgeCategory.LISTS,
-            title = "قائمة ضخمة",
-            description = "أضف 25 عنصر لقائمة واحدة",
+            titleRes = R.string.badge_list_25_items_title,
+            descriptionRes = R.string.badge_list_25_items_description,
             icon = BadgeIcon.LAYERS,
             tier = BadgeTier.GOLD,
             points = 50,
@@ -214,8 +216,8 @@ object BadgesCatalog {
         badge(
             id = "cloud_sync",
             category = BadgeCategory.SPECIAL,
-            title = "في السحاب",
-            description = "قم بتسجيل حساب لحفظ بياناتك",
+            titleRes = R.string.badge_cloud_sync_title,
+            descriptionRes = R.string.badge_cloud_sync_description,
             icon = BadgeIcon.CLOUD,
             tier = BadgeTier.GOLD,
             points = 50,
@@ -223,8 +225,8 @@ object BadgesCatalog {
         badge(
             id = "favorite_actor",
             category = BadgeCategory.SPECIAL,
-            title = "نجم مفضل",
-            description = "أضف شخصاً إلى مفضلتك",
+            titleRes = R.string.badge_favorite_actor_title,
+            descriptionRes = R.string.badge_favorite_actor_description,
             icon = BadgeIcon.STAR,
             tier = BadgeTier.BRONZE,
             points = 15,
@@ -232,8 +234,8 @@ object BadgesCatalog {
         badge(
             id = "notification_sub",
             category = BadgeCategory.SPECIAL,
-            title = "دائماً على اطلاع",
-            description = "فعل الإشعارات لمسلسل واحد",
+            titleRes = R.string.badge_notification_sub_title,
+            descriptionRes = R.string.badge_notification_sub_description,
             icon = BadgeIcon.BELL,
             tier = BadgeTier.BRONZE,
             points = 15,
@@ -255,8 +257,8 @@ object BadgesCatalog {
 private fun badge(
     id: String,
     category: BadgeCategory,
-    title: String,
-    description: String,
+    titleRes: Int,
+    descriptionRes: Int,
     icon: BadgeIcon,
     tier: BadgeTier,
     points: Int,
@@ -264,8 +266,8 @@ private fun badge(
 ): BadgeDefinition = BadgeDefinition(
     id = id,
     category = category,
-    title = title,
-    description = description,
+    titleRes = titleRes,
+    descriptionRes = descriptionRes,
     icon = icon,
     tier = tier,
     points = points,

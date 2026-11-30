@@ -106,7 +106,7 @@ private fun BadgeStrip(state: ProfileUiState, modifier: Modifier = Modifier) {
         highlights.forEach { badge ->
             Icon(
                 imageVector = badge.icon.vector(),
-                contentDescription = badge.title,
+                contentDescription = stringResource(badge.titleRes),
                 tint = badge.tier.color(),
                 modifier = Modifier
                     .padding(horizontal = 4.dp)

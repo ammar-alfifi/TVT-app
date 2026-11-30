@@ -85,7 +85,7 @@ class ProfileViewModelTest {
         val state = viewModel().uiState.value
 
         assertThat(state.points).isEqualTo(60)
-        assertThat(state.level.name).isEqualTo("هاوي")
+        assertThat(state.level.id).isEqualTo("amateur")
     }
 
     @Test

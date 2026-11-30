@@ -39,7 +39,7 @@ class BadgesViewModelTest {
         val state = BadgesViewModel(profiles).uiState.value
 
         assertThat(state.points).isEqualTo(150)
-        assertThat(state.level.name).isEqualTo("محترف")
+        assertThat(state.level.id).isEqualTo("pro")
         assertThat(state.unlockedCount).isEqualTo(2)
     }
 

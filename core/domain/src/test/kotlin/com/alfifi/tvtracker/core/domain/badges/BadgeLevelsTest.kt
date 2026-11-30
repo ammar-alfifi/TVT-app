@@ -3,13 +3,17 @@ package com.alfifi.tvtracker.core.domain.badges
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
+/**
+ * The points → level curve. The display name is a resource resolved from [ProfileLevel.id] by the
+ * UI (BUG-03); the id is the stable identity this test pins.
+ */
 class BadgeLevelsTest {
 
     @Test
     fun `starts at beginner`() {
         val level = BadgeLevels.levelFor(0)
 
-        assertThat(level.name).isEqualTo("مبتدئ")
+        assertThat(level.id).isEqualTo("beginner")
         assertThat(level.next).isEqualTo(30)
         assertThat(level.progress).isWithin(TOLERANCE).of(0f)
     }
@@ -23,7 +27,7 @@ class BadgeLevelsTest {
     @Test
     fun `amateur band spans 30 to 75`() {
         val atThreshold = BadgeLevels.levelFor(30)
-        assertThat(atThreshold.name).isEqualTo("هاوي")
+        assertThat(atThreshold.id).isEqualTo("amateur")
         assertThat(atThreshold.next).isEqualTo(75)
         assertThat(atThreshold.progress).isWithin(TOLERANCE).of(0f)
 
@@ -33,7 +37,7 @@ class BadgeLevelsTest {
     @Test
     fun `expert band spans 75 to 150`() {
         val atThreshold = BadgeLevels.levelFor(75)
-        assertThat(atThreshold.name).isEqualTo("خبير")
+        assertThat(atThreshold.id).isEqualTo("expert")
         assertThat(atThreshold.next).isEqualTo(150)
         assertThat(atThreshold.progress).isWithin(TOLERANCE).of(0f)
     }
@@ -41,7 +45,7 @@ class BadgeLevelsTest {
     @Test
     fun `pro band spans 150 to 300`() {
         val atThreshold = BadgeLevels.levelFor(150)
-        assertThat(atThreshold.name).isEqualTo("محترف")
+        assertThat(atThreshold.id).isEqualTo("pro")
         assertThat(atThreshold.next).isEqualTo(300)
         assertThat(atThreshold.progress).isWithin(TOLERANCE).of(0f)
 
@@ -52,10 +56,10 @@ class BadgeLevelsTest {
     fun `legend caps at the top`() {
         val level = BadgeLevels.levelFor(300)
 
-        assertThat(level.name).isEqualTo("أسطوري")
+        assertThat(level.id).isEqualTo("legend")
         assertThat(level.next).isNull()
         assertThat(level.progress).isWithin(TOLERANCE).of(100f)
-        assertThat(BadgeLevels.levelFor(9999).name).isEqualTo("أسطوري")
+        assertThat(BadgeLevels.levelFor(9999).id).isEqualTo("legend")
     }
 
     @Test

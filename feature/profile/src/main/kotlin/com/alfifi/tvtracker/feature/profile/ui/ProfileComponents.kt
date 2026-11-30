@@ -481,7 +481,7 @@ internal fun BadgeRailTile(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = badge.title,
+                    text = stringResource(badge.titleRes),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,

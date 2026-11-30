@@ -520,6 +520,7 @@ private class ProfileCustomListDao : CustomListDao {
         updatedAt: Long,
     ) = unused()
     override suspend fun updateFieldsConfig(id: Long, config: String?, updatedAt: Long) = unused()
+    override suspend fun updateDescription(id: Long, description: String?, updatedAt: Long) = unused()
     override suspend fun updateRules(id: Long, rulesJson: String?, updatedAt: Long) = unused()
     override suspend fun insertItems(items: List<CustomListItemEntity>) = unused()
     override suspend fun upsertItem(entity: CustomListItemEntity) = unused()

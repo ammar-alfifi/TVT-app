@@ -1,17 +1,13 @@
 package com.alfifi.tvtracker.core.data.notification
 
 import android.content.Context
-import android.content.res.Configuration
-import androidx.core.os.ConfigurationCompat
 import com.alfifi.tvtracker.core.data.R
-import com.alfifi.tvtracker.core.domain.format.withWesternDigits
+import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
+import com.alfifi.tvtracker.core.domain.model.BadgeTier
 import com.alfifi.tvtracker.core.domain.notification.NotificationKind
 import com.alfifi.tvtracker.core.domain.notification.NotificationText
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,19 +20,10 @@ class AndroidNotificationText @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : NotificationText {
 
-    /**
-     * Pinned once like the date formatter below: Arabic locales format %d with Arabic-Indic
-     * digits, so every getString goes through this context — the same UI language with
-     * `nu-arab` dropped — and notification counts stay Western in both languages.
-     */
-    private val westernContext: Context = context.withWesternDigits()
+    /** The language and zone of the copy, re-read whenever either changes (see [NotificationTextStyle]). */
+    private val style = NotificationTextStyle(context)
 
-    private val zone: ZoneId = ZoneId.systemDefault()
-    private val dateFormatter: DateTimeFormatter = DateTimeFormatter
-        .ofPattern("EEEE d MMMM h:mm a", Locale.getDefault().withWesternDigits())
-        .withZone(zone)
-
-    override fun title(kind: NotificationKind): String = westernContext.getString(
+    override fun title(kind: NotificationKind): String = style.context.getString(
         when (kind) {
             NotificationKind.NEW_EPISODE -> R.string.notif_title_new_episode
             NotificationKind.SEASON_PREMIERE -> R.string.notif_title_season_premiere
@@ -57,13 +44,13 @@ class AndroidNotificationText @Inject constructor(
         episode: Int,
         seasonPremiere: Boolean,
     ): String = if (seasonPremiere) {
-        westernContext.getString(R.string.notif_body_season_premiere, season, showTitle)
+        style.context.getString(R.string.notif_body_season_premiere, season, showTitle)
     } else {
-        westernContext.getString(R.string.notif_body_episode, episode, season, showTitle)
+        style.context.getString(R.string.notif_body_episode, episode, season, showTitle)
     }
 
     override fun announcedSeason(showTitle: String, season: Int, airAt: Long): String =
-        westernContext.getString(
+        style.context.getString(
             R.string.notif_body_season_announced,
             season,
             showTitle,
@@ -75,7 +62,7 @@ class AndroidNotificationText @Inject constructor(
         season: Int,
         episode: Int,
         airAt: Long,
-    ): String = westernContext.getString(
+    ): String = style.context.getString(
         R.string.notif_body_upcoming,
         episode,
         season,
@@ -84,35 +71,40 @@ class AndroidNotificationText @Inject constructor(
     )
 
     override fun backlog(showTitle: String, season: Int, episode: Int): String =
-        westernContext.getString(
+        style.context.getString(
             R.string.notif_body_backlog,
             showTitle,
             episodeLabel(season, episode),
         )
 
     override fun favoriteWork(personName: String, workTitle: String): String =
-        westernContext.getString(R.string.notif_body_favorite_work, personName, workTitle)
+        style.context.getString(R.string.notif_body_favorite_work, personName, workTitle)
 
-    override fun achievement(badgeId: String, tier: String): String =
-        westernContext.getString(R.string.notif_body_achievement, badgeId, tier)
+    override fun achievement(badgeId: String, tier: String): String {
+        // Neither the catalog id nor the tier key may reach the sentence: the body used to read
+        // «فتحت شارة عاشق السينما (silver)». Both are resolved to text here, in the reader's
+        // language, and an unknown key degrades to what can still be said.
+        val current = style.context
+        val title = BadgesCatalog.byId(badgeId)?.titleRes
+            ?.let(current::getString)
+            ?: badgeId
+        val tierLabel = BadgeTier.fromRawOrNull(tier)?.let { current.getString(it.titleRes) }
+        return if (tierLabel == null) {
+            current.getString(R.string.notif_body_achievement_untiered, title)
+        } else {
+            current.getString(R.string.notif_body_achievement, title, tierLabel)
+        }
+    }
 
     override fun weeklyDigest(episodesWatched: Int, moviesWatched: Int): String =
-        westernContext.getString(R.string.notif_body_weekly_digest, episodesWatched, moviesWatched)
+        style.context.getString(R.string.notif_body_weekly_digest, episodesWatched, moviesWatched)
 
-    override fun test(): String = westernContext.getString(R.string.notif_body_test)
+    override fun test(): String = style.context.getString(R.string.notif_body_test)
 
     private fun formatAirTime(epochMillis: Long): String =
-        dateFormatter.format(Instant.ofEpochMilli(epochMillis))
+        style.formatter.format(Instant.ofEpochMilli(epochMillis))
 
     /** `الموسم 2 · الحلقة 4` in Arabic, `Season 2 · Episode 4` in English. */
     private fun episodeLabel(season: Int, episode: Int): String =
-        westernContext.getString(R.string.notif_episode_code, season, episode)
-}
-
-/** The same UI language with Western digits; `nu-arab` is the only thing dropped. */
-private fun Context.withWesternDigits(): Context {
-    val configuration = Configuration(resources.configuration)
-    val locale = ConfigurationCompat.getLocales(configuration)[0] ?: return this
-    configuration.setLocale(locale.withWesternDigits())
-    return createConfigurationContext(configuration)
+        style.context.getString(R.string.notif_episode_code, season, episode)
 }
