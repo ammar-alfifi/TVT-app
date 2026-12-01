@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.ui.R
 import com.alfifi.tvtracker.core.ui.theme.BaseTheme
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import java.util.Locale
 
 /**
@@ -51,7 +52,7 @@ fun TvLibraryCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         Box(
             modifier = Modifier
@@ -106,7 +107,7 @@ private fun RatingBadge(rating: Double, modifier: Modifier = Modifier) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = TvSpacing.xs, vertical = 2.dp),
         ) {
             Icon(
                 imageVector = Icons.Filled.Star,

@@ -73,6 +73,7 @@
     <string name="library_empty_filtered_title">No matches for this filter</string>
     <string name="library_empty_filtered_desc">Change the kind or go back to “All” to see what you have.</string>
     <string name="library_empty_filtered_action">Show all</string>
+    <string name="library_empty_explore">Explore titles</string>
 
     <string name="library_continue_title">Continue watching</string>
     <string name="library_continue_collapse">Collapse continue watching</string>

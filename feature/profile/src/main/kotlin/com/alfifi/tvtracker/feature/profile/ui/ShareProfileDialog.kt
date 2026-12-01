@@ -20,11 +20,11 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.ui.share.ShareImageWriter
 import com.alfifi.tvtracker.core.ui.share.copyToClipboard
 import com.alfifi.tvtracker.core.ui.share.shareImage
 import com.alfifi.tvtracker.core.ui.share.shareText
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.ProfileUiState
 import com.alfifi.tvtracker.feature.profile.R
 import kotlinx.coroutines.launch
@@ -101,7 +101,7 @@ private fun SharePreview(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(

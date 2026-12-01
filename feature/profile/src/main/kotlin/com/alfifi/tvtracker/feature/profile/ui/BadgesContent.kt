@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.BadgeCategory
 import com.alfifi.tvtracker.core.ui.component.TvBadgeCard
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.BadgesUiState
 import com.alfifi.tvtracker.feature.profile.R
 
@@ -88,10 +89,10 @@ private fun BadgesHero(state: BadgesUiState, modifier: Modifier = Modifier) {
         shape = RoundedCornerShape(16.dp),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(TvSpacing.md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
@@ -155,8 +156,8 @@ private fun BadgesCategoryRow(
     LazyRow(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         items(options, key = { it?.raw ?: ALL_KEY }) { category ->
             FilterChip(
@@ -183,9 +184,9 @@ private fun BadgesGrid(state: BadgesUiState, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(columnsFor(maxWidth)),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
             modifier = Modifier.fillMaxSize(),
         ) {
             items(state.visible, key = { badge -> badge.id }) { badge ->

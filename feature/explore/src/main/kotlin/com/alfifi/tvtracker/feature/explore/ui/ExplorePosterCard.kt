@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
 import com.alfifi.tvtracker.core.ui.component.currentCustomPosterUrl
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 
 /**
  * The vertical poster card used by the explore rows.
@@ -40,7 +41,7 @@ internal fun ExplorePosterCard(
         modifier = modifier
             .width(POSTER_WIDTH)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
     ) {
         Box(
             modifier = Modifier
@@ -81,4 +82,5 @@ internal fun ExplorePosterCard(
 
 /** Width of one poster in a horizontal row — the same density Trakt uses on its discover rows. */
 private val POSTER_WIDTH = 124.dp
+private val CARD_GAP = TvSpacing.xxs + 2.dp
 private const val YEAR_LENGTH = 4

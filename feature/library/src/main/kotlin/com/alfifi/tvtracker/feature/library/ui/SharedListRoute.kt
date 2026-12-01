@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.ImportWebListUiState
 import com.alfifi.tvtracker.feature.library.ImportWebListViewModel
 import com.alfifi.tvtracker.feature.library.R
@@ -96,8 +97,8 @@ fun SharedListRoute(
                 modifier = Modifier
                     .padding(padding)
                     .fillMaxSize()
-                    .padding(LibrarySpacing.Screen),
-                verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+                    .padding(TvSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
             ) {
                 ImportMessage(text = stringResource(R.string.library_shared_list_invalid))
                 // Retrying the same static payload can never succeed; the way out is back.
@@ -135,23 +136,23 @@ private fun SharedListGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(LibrarySpacing.Screen),
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        contentPadding = PaddingValues(TvSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 text = stringResource(R.string.library_shared_list_count, list.rows.size),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = LibrarySpacing.Item),
+                modifier = Modifier.padding(bottom = TvSpacing.xs),
             )
         }
         items(list.rows, key = { it.key }) { row -> SharedListCard(row = row) }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(
-                modifier = Modifier.padding(top = LibrarySpacing.Section),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = TvSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             ) {
                 val report = state.report
                 if (report != null) {

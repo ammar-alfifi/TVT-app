@@ -3,6 +3,7 @@
 package com.alfifi.tvtracker.feature.explore.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -49,6 +49,7 @@ import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.rememberShimmerSweep
 import com.alfifi.tvtracker.core.ui.component.title
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.explore.ExploreUiState
 import com.alfifi.tvtracker.feature.explore.R
 import com.alfifi.tvtracker.feature.explore.RecommendationUiState
@@ -157,11 +158,11 @@ private fun ExploreFeed(
     LazyColumn(
         modifier = modifier,
         state = listState,
-        verticalArrangement = Arrangement.spacedBy(FEED_SPACING),
-        contentPadding = PaddingValues(bottom = FEED_BOTTOM_PADDING),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.lg),
+        contentPadding = PaddingValues(bottom = TvSpacing.xl),
     ) {
         item(key = HERO_KEY) {
-            ExploreHero(hero = state.hero)
+            ExploreHero(hero = state.hero, onMediaClick = onMediaClick)
         }
         item(key = RECOMMENDATIONS_KEY) {
             ForYouBlock(
@@ -203,8 +204,8 @@ private fun ExploreSkeletonFeed(
     val sweep = rememberShimmerSweep()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(FEED_SPACING),
-        contentPadding = PaddingValues(bottom = FEED_BOTTOM_PADDING),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.lg),
+        contentPadding = PaddingValues(bottom = TvSpacing.xl),
     ) {
         item(key = HERO_KEY) {
             ExploreHeroSkeleton(sweep = sweep)
@@ -218,7 +219,7 @@ private fun ExploreSkeletonFeed(
             )
         }
         items(items = ExploreSectionType.entries, key = { it.name }) { type ->
-            Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
+            Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
                 ExploreSectionHeader(
                     title = type.title(),
                     collapsed = false,
@@ -255,7 +256,7 @@ private fun ExploreTopBar(
                     contentDescription = stringResource(R.string.explore_search),
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(TvSpacing.xs))
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
     )
@@ -264,13 +265,22 @@ private fun ExploreTopBar(
 /**
  * The hero header: the backdrop of the top trending title under a scrim, with the title of that
  * title at the bottom — the visual anchor Trakt puts behind its discover header.
+ *
+ * The whole header opens that title: it is the largest target on the first screen, and leaving it
+ * inert made the most prominent element of the app do nothing when tapped. The skeleton uses the
+ * same height, so nothing moves when the title arrives.
  */
 @Composable
-private fun ExploreHero(hero: MediaSummary?, modifier: Modifier = Modifier) {
+private fun ExploreHero(
+    hero: MediaSummary?,
+    onMediaClick: (MediaSummary) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(ExploreHeroHeight),
+            .height(exploreHeroHeight())
+            .clickable(enabled = hero != null) { hero?.let { onMediaClick(it) } },
     ) {
         val backdrop = hero?.backdropPath
         if (!backdrop.isNullOrBlank()) {
@@ -289,7 +299,7 @@ private fun ExploreHero(hero: MediaSummary?, modifier: Modifier = Modifier) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = TvSpacing.md, vertical = TvSpacing.sm),
             ) {
                 Text(
                     text = stringResource(R.string.explore_hero_kicker),
@@ -311,6 +321,3 @@ private fun ExploreHero(hero: MediaSummary?, modifier: Modifier = Modifier) {
 
 private const val HERO_KEY = "hero"
 private const val RECOMMENDATIONS_KEY = "recommendations"
-private val FEED_SPACING = 28.dp
-private val SECTION_GAP = 12.dp
-private val FEED_BOTTOM_PADDING = 32.dp

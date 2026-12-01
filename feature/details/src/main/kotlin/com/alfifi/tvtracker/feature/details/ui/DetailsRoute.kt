@@ -36,13 +36,13 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.DetailsViewModel
 import com.alfifi.tvtracker.feature.details.R
@@ -508,7 +508,7 @@ private fun DetailsTopBar(
 
 @Composable
 private fun DetailsLoading(modifier: Modifier = Modifier) {
-    CircularProgressIndicator(modifier = modifier.padding(24.dp))
+    CircularProgressIndicator(modifier = modifier.padding(TvSpacing.lg))
 }
 
 private const val COLLAPSE_THRESHOLD = 0.5f

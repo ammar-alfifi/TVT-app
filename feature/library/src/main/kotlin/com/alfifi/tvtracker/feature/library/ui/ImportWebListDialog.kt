@@ -49,6 +49,7 @@ import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportPreview
 import com.alfifi.tvtracker.core.domain.model.WebImportReport
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.ImportWebListViewModel
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.Dispatchers
@@ -104,8 +105,8 @@ internal fun ImportWebListDialog(
                     .fillMaxWidth()
                     .heightIn(max = CONTENT_MAX_HEIGHT)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = LibrarySpacing.Screen),
-                verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+                    .padding(horizontal = TvSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             ) {
                 val report = state.report
                 val preview = state.preview
@@ -145,8 +146,8 @@ internal fun ImportWebListDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = LibrarySpacing.Item),
-                        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+                            .padding(vertical = TvSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
                     ) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text(
@@ -181,7 +182,7 @@ internal fun ImportWebListDialog(
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = LibrarySpacing.Item))
+            HorizontalDivider(modifier = Modifier.padding(vertical = TvSpacing.xs))
             ImportActions(
                 state = state,
                 onDismiss = onDismiss,
@@ -240,7 +241,7 @@ private fun ImportHeader(step: Int, onDismiss: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = LibrarySpacing.Screen, end = LibrarySpacing.Tight),
+            .padding(start = TvSpacing.md, end = TvSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -285,7 +286,7 @@ private fun ImportSourceStep(
     // container so it has one emitter at the top level.
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         Text(
             text = stringResource(R.string.library_import_intro),
@@ -304,7 +305,7 @@ private fun ImportSourceStep(
             )
             Text(
                 text = stringResource(R.string.library_import_pick_file),
-                modifier = Modifier.padding(start = LibrarySpacing.Item),
+                modifier = Modifier.padding(start = TvSpacing.xs),
             )
         }
         OutlinedTextField(
@@ -335,9 +336,9 @@ private fun ImportActions(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen)
-            .padding(bottom = LibrarySpacing.Screen),
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            .padding(horizontal = TvSpacing.md)
+            .padding(bottom = TvSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when {
@@ -399,7 +400,7 @@ internal fun ImportPreview(
     mode: WebImportMode,
     onModeChange: (WebImportMode) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item)) {
+    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
         Text(
             text = stringResource(
                 R.string.library_import_summary,
@@ -440,7 +441,7 @@ internal fun ImportPreview(
                 color = MaterialTheme.colorScheme.tertiary,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
             FilterChip(
                 selected = mode == WebImportMode.SKIP_EXISTING,
                 onClick = { onModeChange(WebImportMode.SKIP_EXISTING) },
@@ -472,7 +473,7 @@ internal fun ImportPreview(
 @Composable
 internal fun ImportReport(report: WebImportReport) {
     var showWarnings by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item)) {
+    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
         Text(
             text = stringResource(R.string.library_import_done),
             style = MaterialTheme.typography.titleSmall,
@@ -552,7 +553,7 @@ internal fun ImportReport(report: WebImportReport) {
                             R.string.library_import_warnings_show
                         },
                     ),
-                    modifier = Modifier.padding(start = LibrarySpacing.Tight),
+                    modifier = Modifier.padding(start = TvSpacing.xxs),
                 )
             }
             Text(

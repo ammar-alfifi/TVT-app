@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.R
 
@@ -42,8 +43,8 @@ fun SeasonRatingsStrip(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(vertical = TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         Text(
             text = if (summary == null) {
@@ -57,14 +58,14 @@ fun SeasonRatingsStrip(
             },
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.padding(horizontal = TvSpacing.md),
         )
         if (episodeCount == 0) {
             Text(
                 text = stringResource(R.string.details_no_season_ratings),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(horizontal = TvSpacing.md),
             )
             return@Column
         }
@@ -91,7 +92,7 @@ private fun RatingsGrid(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = TvSpacing.md),
         ) {
             val columns = minOf(STRIP_COLUMNS, episodeCount)
             val cellWidth = minOf(

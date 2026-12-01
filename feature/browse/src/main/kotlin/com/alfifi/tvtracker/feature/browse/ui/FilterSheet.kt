@@ -25,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -42,7 +41,9 @@ import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.ui.component.TvSwitch
 import com.alfifi.tvtracker.core.ui.component.genreLabel
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.browse.R
 import java.util.Calendar
 import kotlin.math.roundToInt
@@ -74,8 +75,8 @@ internal fun TvFilterSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = TvSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             Text(
                 text = stringResource(R.string.filter_title),
@@ -118,7 +119,7 @@ internal fun TvFilterSheet(
                 onReset = { draft = BrowseFilters() },
                 onApply = { onApply(draft) },
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(TvSpacing.lg))
         }
     }
 }
@@ -139,8 +140,8 @@ private fun GenresSection(
             MetadataError(onRetry = onRetry)
         } else {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
             ) {
                 genres.forEach { genre ->
                     FilterChip(
@@ -169,7 +170,7 @@ private fun ExcludeAnimationSection(
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f),
         )
-        Switch(checked = excluded, onCheckedChange = onToggle)
+        TvSwitch(checked = excluded, onCheckedChange = onToggle)
     }
 }
 
@@ -220,8 +221,8 @@ private fun SortSection(
     Column(modifier = modifier.fillMaxWidth()) {
         SectionLabel(text = stringResource(R.string.filter_sort_by))
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
         ) {
             SortOption.entries.forEach { option ->
                 FilterChip(
@@ -267,8 +268,8 @@ private fun ProvidersSection(
             MetadataError(onRetry = onRetry)
         } else {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
             ) {
                 providers.forEach { provider ->
                     FilterChip(
@@ -311,7 +312,7 @@ private fun SheetActions(
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(onClick = onReset) {
@@ -329,7 +330,7 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
-        modifier = modifier.padding(top = 4.dp),
+        modifier = modifier.padding(top = TvSpacing.xxs),
     )
 }
 

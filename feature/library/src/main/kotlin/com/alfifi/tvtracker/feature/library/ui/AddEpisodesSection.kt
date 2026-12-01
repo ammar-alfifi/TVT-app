@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.AddEpisodesUiState
 import com.alfifi.tvtracker.feature.library.EpisodeOption
 import com.alfifi.tvtracker.feature.library.EpisodePickerStep
@@ -120,13 +121,13 @@ private fun ShowPickerStep(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+                .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
         )
         if (state.searching) {
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LibrarySpacing.Screen),
+                    .padding(horizontal = TvSpacing.md),
             )
         }
         val query = state.query.trim()
@@ -264,10 +265,10 @@ private fun ShowRow(show: EpisodeShowOption, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight)
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs)
             .heightIn(min = MIN_ROW_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         ListItemImage(
             path = show.posterPath,
@@ -313,10 +314,10 @@ private fun SeasonRow(
     ) {
         Row(
             modifier = Modifier
-                .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight)
+                .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs)
                 .heightIn(min = MIN_ROW_HEIGHT),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             ListItemImage(
                 path = season.posterPath,
@@ -370,10 +371,10 @@ private fun EpisodeRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = !episode.added, onClick = onToggle)
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight)
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs)
             .heightIn(min = MIN_ROW_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         ListItemImage(
             path = episode.stillPath,

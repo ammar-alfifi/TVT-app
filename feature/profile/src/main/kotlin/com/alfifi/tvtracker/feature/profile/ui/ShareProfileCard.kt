@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.ui.badge.color
 import com.alfifi.tvtracker.core.ui.badge.vector
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.ProfileUiState
 import com.alfifi.tvtracker.feature.profile.R
 
@@ -109,7 +110,7 @@ private fun BadgeStrip(state: ProfileUiState, modifier: Modifier = Modifier) {
                 contentDescription = stringResource(badge.titleRes),
                 tint = badge.tier.color(),
                 modifier = Modifier
-                    .padding(horizontal = 4.dp)
+                    .padding(horizontal = TvSpacing.xxs)
                     .size(BADGE_ICON),
             )
         }

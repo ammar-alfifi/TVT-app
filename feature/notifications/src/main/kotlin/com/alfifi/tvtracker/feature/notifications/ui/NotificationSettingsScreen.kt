@@ -29,7 +29,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -60,6 +59,8 @@ import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
 import com.alfifi.tvtracker.core.domain.notification.SETTINGS_KINDS
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
+import com.alfifi.tvtracker.core.ui.component.TvSwitch
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.notifications.NotificationsUiState
 import com.alfifi.tvtracker.feature.notifications.R
 import java.util.Locale
@@ -93,8 +94,13 @@ internal fun NotificationSettingsContent(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(
+                start = TvSpacing.md,
+                end = TvSpacing.md,
+                top = TvSpacing.xs,
+                bottom = TvSpacing.lg
+            ),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             item(key = KEY_MASTER) {
                 MasterSection(preferences = state.preferences, onEnabledChange = onEnabledChange)
@@ -168,7 +174,7 @@ private fun SectionCard(
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(TvSpacing.md),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -202,7 +208,7 @@ private fun MasterSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            Switch(checked = preferences.enabled, onCheckedChange = onEnabledChange)
+            TvSwitch(checked = preferences.enabled, onCheckedChange = onEnabledChange)
         }
     }
 }
@@ -228,7 +234,7 @@ private fun KindsSection(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(
+                TvSwitch(
                     checked = preferences.kinds[kind] ?: kind.defaultEnabled,
                     onCheckedChange = { enabled -> onToggleKind(kind, enabled) },
                     enabled = preferences.enabled,
@@ -261,7 +267,7 @@ private fun QuietSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            Switch(
+            TvSwitch(
                 checked = quiet.enabled,
                 onCheckedChange = onQuietToggle,
                 enabled = preferences.enabled,
@@ -305,7 +311,7 @@ private fun QuietWindowRow(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         ClockField(
             label = stringResource(R.string.notifications_settings_quiet_start),
@@ -519,7 +525,7 @@ private fun FollowedSection(
             TvStateSection(
                 title = stringResource(R.string.notifications_settings_followed_empty),
                 description = stringResource(R.string.notifications_settings_followed_empty_desc),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = TvSpacing.xs),
             )
         } else {
             subscriptions.forEachIndexed { index, subscription ->
@@ -543,11 +549,11 @@ private fun SubscriptionRow(
     onUnfollow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             CoilAsyncPoster(
                 path = subscription.posterPath,
@@ -575,7 +581,7 @@ private fun SubscriptionRow(
                     )
                 }
             }
-            Switch(
+            TvSwitch(
                 checked = !subscription.isMuted(),
                 onCheckedChange = { checked -> onMuteChange(!checked) },
                 enabled = enabled,

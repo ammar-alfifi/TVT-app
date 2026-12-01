@@ -60,6 +60,7 @@ import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvKindSwitch
 import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.browse.BrowseTab
 import com.alfifi.tvtracker.feature.browse.BrowseUiState
 import com.alfifi.tvtracker.feature.browse.R
@@ -203,7 +204,7 @@ private fun ActiveFiltersRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = TvSpacing.sm, vertical = TvSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FilterChip(
@@ -214,7 +215,7 @@ private fun ActiveFiltersRow(
                 Icon(imageVector = Icons.Filled.Tune, contentDescription = null)
             },
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(TvSpacing.xs))
         Text(
             text = filters.summary(),
             style = MaterialTheme.typography.labelMedium,
@@ -307,7 +308,7 @@ private fun StaleContentBanner(onRetry: () -> Unit, modifier: Modifier = Modifie
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -332,9 +333,9 @@ private fun BrowsePosterGrid(
     BoxWithAdaptiveColumns(modifier = modifier) { columns ->
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = TvSpacing.sm, vertical = TvSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             modifier = Modifier.fillMaxSize(),
         ) {
             items(
@@ -357,7 +358,7 @@ private fun BrowsePosterGrid(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(TvSpacing.md),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator()
@@ -378,7 +379,7 @@ private fun AppendErrorFooter(onRetry: () -> Unit, modifier: Modifier = Modifier
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(16.dp),
+            .padding(TvSpacing.md),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -398,9 +399,9 @@ private fun BrowseSkeletonGrid(modifier: Modifier = Modifier) {
     BoxWithAdaptiveColumns(modifier = modifier) { columns ->
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = TvSpacing.sm, vertical = TvSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             userScrollEnabled = false,
             modifier = Modifier.fillMaxSize(),
         ) {

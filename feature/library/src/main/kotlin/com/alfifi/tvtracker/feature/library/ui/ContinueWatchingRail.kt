@@ -46,6 +46,7 @@ import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 
 /**
@@ -90,9 +91,9 @@ internal fun ContinueWatchingRail(
             exit = fadeOut() + shrinkVertically(),
         ) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = LibrarySpacing.Screen),
-                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
-                modifier = Modifier.padding(top = LibrarySpacing.Item),
+                contentPadding = PaddingValues(horizontal = TvSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+                modifier = Modifier.padding(top = TvSpacing.xs),
             ) {
                 items(items = shows, key = { it.mediaId }) { show ->
                     ContinueCard(
@@ -123,7 +124,7 @@ private fun ContinueWatchingHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = LibrarySpacing.Screen, end = LibrarySpacing.Tight),
+            .padding(start = TvSpacing.md, end = TvSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -176,7 +177,7 @@ private fun ContinueCard(
         modifier = modifier
             .width(CARD_WIDTH)
             .clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         ContinueArt(show = show, title = title, onDismiss = onDismiss)
         Text(
@@ -219,7 +220,7 @@ private fun ContinueArt(
             contentPadding = 6.dp,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(LibrarySpacing.Item),
+                .padding(TvSpacing.xs),
         ) {
             Text(
                 text = if (nextIsConfirmedHole(show)) {
@@ -236,7 +237,7 @@ private fun ContinueArt(
             onClick = onDismiss,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(LibrarySpacing.Tight),
+                .padding(TvSpacing.xxs),
         ) {
             OverlayPill(shape = CircleShape, contentPadding = 5.dp) {
                 Icon(

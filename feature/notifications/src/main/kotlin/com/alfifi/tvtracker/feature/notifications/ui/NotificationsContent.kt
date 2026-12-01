@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.notification.InboxNotification
 import com.alfifi.tvtracker.core.domain.notification.NotificationAction
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.notifications.NotificationFilter
 import com.alfifi.tvtracker.feature.notifications.NotificationsUiState
 import com.alfifi.tvtracker.feature.notifications.R
@@ -110,7 +111,7 @@ internal fun NotificationsContent(
                 PermissionBanner(
                     onRequestPermission = onRequestPermission,
                     onOpenSystemSettings = onOpenSystemSettings,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = TvSpacing.sm, vertical = TvSpacing.xxs),
                 )
             }
             if (searchOpen) {
@@ -185,10 +186,10 @@ private fun PermissionBanner(
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             ) {
                 Icon(
                     imageVector = Icons.Filled.NotificationsOff,
@@ -205,7 +206,7 @@ private fun PermissionBanner(
                 text = stringResource(R.string.notifications_permission_message),
                 style = MaterialTheme.typography.bodySmall,
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
                 Button(onClick = onRequestPermission) {
                     Text(text = stringResource(R.string.notifications_permission_grant))
                 }

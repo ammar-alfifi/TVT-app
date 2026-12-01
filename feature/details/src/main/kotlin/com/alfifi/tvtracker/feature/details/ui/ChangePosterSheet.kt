@@ -39,6 +39,7 @@ import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.R
 
 /**
@@ -76,9 +77,9 @@ fun ChangePosterSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 8.dp),
+                .padding(horizontal = TvSpacing.lg, vertical = TvSpacing.xs),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             Text(
                 text = stringResource(R.string.details_change_poster),
@@ -134,7 +135,7 @@ private fun PosterActions(
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         Button(
             onClick = onPick,
@@ -173,7 +174,7 @@ private fun PosterChoicesSection(
             loading -> CircularProgressIndicator(modifier = Modifier.size(28.dp))
             failed -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             ) {
                 Text(
                     text = stringResource(R.string.details_poster_choices_failed),
@@ -195,7 +196,7 @@ private fun PosterChoicesSection(
 
             else -> LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
                 items(items = choices, key = { it.url }) { choice ->

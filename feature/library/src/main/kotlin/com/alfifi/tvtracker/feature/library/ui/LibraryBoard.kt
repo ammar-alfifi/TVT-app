@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.ListFolder
 import com.alfifi.tvtracker.core.domain.model.ListsHubNode
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.launch
 
@@ -179,14 +180,17 @@ internal fun LibraryBoard(
                 onNavigate = { navigateTo(it) },
                 onCreateFolder = { newFolderParent = FolderTarget(openFolderId) },
                 onCreateList = { choosingListKind = true },
-                modifier = Modifier.padding(top = LibrarySpacing.Section),
+                modifier = Modifier.padding(top = TvSpacing.sm),
             )
             HubToolbar(
                 query = query,
                 onQueryChange = { query = it },
                 sort = sort,
                 onSortSelect = { sort = it },
-                modifier = Modifier.padding(top = LibrarySpacing.Item),
+                // Nothing to reorder yet: the order menu only appears once the level holds
+                // something. The field stays — typing straight away is why it is always on screen.
+                showSort = node.lists.isNotEmpty() || folders.isNotEmpty(),
+                modifier = Modifier.padding(top = TvSpacing.xs),
             )
         },
     )
@@ -305,16 +309,16 @@ private fun HubGrid(
         state = gridState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = LibrarySpacing.Screen,
-            end = LibrarySpacing.Screen,
-            top = LibrarySpacing.Item,
-            bottom = LibrarySpacing.FabInset,
+            start = TvSpacing.md,
+            end = TvSpacing.md,
+            top = TvSpacing.xs,
+            bottom = TvSpacing.lg,
         ),
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         item(key = "board-header", span = { GridItemSpan(maxLineSpan) }) {
-            Column(modifier = Modifier.padding(bottom = LibrarySpacing.Tight)) { header() }
+            Column(modifier = Modifier.padding(bottom = TvSpacing.xxs)) { header() }
         }
         items(folders, key = { "folder-${it.folder?.id}" }) { child ->
             val folder = child.folder ?: return@items
@@ -392,9 +396,9 @@ private fun HubSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(end = LibrarySpacing.Tight),
+            .padding(end = TvSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         if (inFolder) {
             IconButton(onClick = { onNavigate(path[path.size - 2].folder?.id) }) {
@@ -535,7 +539,7 @@ private fun HubCrumb(
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = modifier.padding(horizontal = LibrarySpacing.Item),
+            modifier = modifier.padding(horizontal = TvSpacing.xs),
         )
     } else {
         TextButton(
@@ -567,23 +571,26 @@ private fun HubToolbar(
     sort: HubSort,
     onSortSelect: (HubSort) -> Unit,
     modifier: Modifier = Modifier,
+    showSort: Boolean = true,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         LibrarySearchField(
             query = query,
             onQueryChange = onQueryChange,
             modifier = Modifier.weight(1f),
         )
-        SortMenu(
-            options = HubSort.entries.map { stringResource(it.labelRes()) },
-            selectedIndex = HubSort.entries.indexOf(sort),
-            onSelect = { onSortSelect(HubSort.entries[it]) },
-            contentDescription = stringResource(R.string.library_hub_sort_menu),
-        )
+        if (showSort) {
+            SortMenu(
+                options = HubSort.entries.map { stringResource(it.labelRes()) },
+                selectedIndex = HubSort.entries.indexOf(sort),
+                onSelect = { onSortSelect(HubSort.entries[it]) },
+                contentDescription = stringResource(R.string.library_hub_sort_menu),
+            )
+        }
     }
 }
 
@@ -626,6 +633,7 @@ private fun LibrarySearchField(
             }
         },
         textStyle = MaterialTheme.typography.bodyMedium,
+        shape = MaterialTheme.shapes.small,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = {}),
         modifier = modifier,
@@ -685,7 +693,7 @@ private fun FolderTile(
                 FolderPreviewGrid(previews = previews)
             }
             // A folder may preview a single cover, which otherwise looks exactly like a list tile.
-            FolderBadge(modifier = Modifier.align(Alignment.TopStart).padding(LibrarySpacing.Tight))
+            FolderBadge(modifier = Modifier.align(Alignment.TopStart).padding(TvSpacing.xxs))
         }
     }
 }
@@ -706,7 +714,7 @@ private fun NewListChoiceDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.library_smart_choice_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item)) {
+            Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
                 Text(
                     text = stringResource(R.string.library_smart_choice_desc),
                     style = MaterialTheme.typography.bodyMedium,
@@ -742,7 +750,7 @@ private fun ListKindOption(title: String, description: String, onClick: () -> Un
             .fillMaxWidth()
             .heightIn(min = MinTouchTarget),
     ) {
-        Column(modifier = Modifier.padding(LibrarySpacing.Section)) {
+        Column(modifier = Modifier.padding(TvSpacing.sm)) {
             Text(text = title, style = MaterialTheme.typography.titleSmall)
             Text(
                 text = description,
@@ -764,8 +772,8 @@ private fun FolderBadge(modifier: Modifier = Modifier) {
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
-            modifier = Modifier.padding(horizontal = LibrarySpacing.Item, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+            modifier = Modifier.padding(horizontal = TvSpacing.xs, vertical = 3.dp),
         ) {
             Icon(
                 imageVector = Icons.Filled.Folder,
@@ -996,14 +1004,14 @@ private fun MoveFolderList(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = LibrarySpacing.Item),
+                    .padding(bottom = TvSpacing.xs),
             )
         }
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = MOVE_LIST_MAX_HEIGHT),
-            verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
         ) {
             item(key = "root") {
                 MoveTarget(
@@ -1028,7 +1036,7 @@ private fun MoveFolderList(
                         text = stringResource(R.string.library_move_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(LibrarySpacing.Section),
+                        modifier = Modifier.padding(TvSpacing.sm),
                     )
                 }
             }
@@ -1062,13 +1070,13 @@ private fun MoveTarget(label: String, depth: Int, selected: Boolean, onClick: ()
     ) {
         Row(
             modifier = Modifier.padding(
-                start = LibrarySpacing.Item + INDENT * depth,
-                end = LibrarySpacing.Item,
-                top = LibrarySpacing.Section,
-                bottom = LibrarySpacing.Section,
+                start = TvSpacing.xs + INDENT * depth,
+                end = TvSpacing.xs,
+                top = TvSpacing.sm,
+                bottom = TvSpacing.sm,
             ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             Icon(
                 imageVector = if (label == stringResource(R.string.library_move_to_root)) {
@@ -1137,8 +1145,8 @@ internal fun HubTile(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = LibrarySpacing.Section, end = LibrarySpacing.Tight)
-                    .padding(vertical = LibrarySpacing.Tight),
+                    .padding(start = TvSpacing.sm, end = TvSpacing.xxs)
+                    .padding(vertical = TvSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HubTileCaption(name = name, subtitle = subtitle, modifier = Modifier.weight(1f))

@@ -19,36 +19,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 
 /**
- * Spacing scale shared by every surface in the library feature.
+ * Accessibility minimum for any interactive surface (Material 3 recommends 48dp).
  *
- * The scale is 4/8/12/16/24 — the same steps as the Material 3 spacing conventions — so a sheet, a
- * card and a grid row never drift apart. Radii come from [MaterialTheme.shapes] instead of local
- * numbers, and every tappable target uses [MinTouchTarget].
- *
- * The file carries the feature name rather than the object's: it is the library screen's whole
- * shared UI vocabulary, and only one of its declarations is a type.
+ * Distances in this feature come from [TvSpacing] — the app's one scale, see
+ * `docs/DESIGN_SYSTEM.md` — and radii from [MaterialTheme.shapes]; this file carries only the
+ * touch-target minimum, which is not a distance between things.
  */
-@Suppress("MatchingDeclarationName")
-internal object LibrarySpacing {
-    val Screen = 16.dp
-    val Section = 12.dp
-    val Item = 8.dp
-    val Tight = 4.dp
-
-    /** Bottom content inset that keeps the last row clear of the navigation bar. */
-    val FabInset = 24.dp
-
-    /**
-     * Bottom content inset for a screen that has a floating action button: the last row must be able
-     * to scroll fully above the button, otherwise its own actions sit under it.
-     */
-    val FabSpace = 96.dp
-}
-
-/** Accessibility minimum for any interactive surface (Material 3 recommends 48dp). */
 internal val MinTouchTarget = 48.dp
 
 /**
@@ -63,7 +43,7 @@ internal fun LibraryLoadingState(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(LibrarySpacing.Screen * 2),
+            .padding(TvSpacing.md * 2),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -73,7 +53,7 @@ internal fun LibraryLoadingState(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = LibrarySpacing.Section),
+            modifier = Modifier.padding(top = TvSpacing.sm),
         )
     }
 }

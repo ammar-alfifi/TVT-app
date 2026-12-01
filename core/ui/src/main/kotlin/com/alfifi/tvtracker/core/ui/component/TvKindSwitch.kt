@@ -14,9 +14,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.ui.R
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 
 /**
  * The movies / series switch.
@@ -35,7 +35,7 @@ fun TvKindSwitch(
     SingleChoiceSegmentedButtonRow(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
     ) {
         SegmentedButton(
             selected = kind == MediaKind.MOVIE,

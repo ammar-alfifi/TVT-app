@@ -17,14 +17,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.explore.R
 
-/** Height of the hero header, shared by the real backdrop and its placeholder. */
-internal val ExploreHeroHeight = 220.dp
+/**
+ * Height of the hero header, shared by the real backdrop and its placeholder.
+ *
+ * 220dp is the portrait phone value. A landscape phone has ~410dp in total, and a fixed 220dp hero
+ * plus the top bar, the kind switch and the navigation bar pushed the row below it off screen — the
+ * hero kept a third of the height there instead, so the feed still starts on the first screen.
+ */
+@Composable
+internal fun exploreHeroHeight(): Dp {
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    return minOf(HERO_MAX_HEIGHT, screenHeight * HERO_HEIGHT_FRACTION)
+}
+
+private val HERO_MAX_HEIGHT = 220.dp
+private const val HERO_HEIGHT_FRACTION = 0.34f
 
 /**
  * The hero placeholder: the same box, scrim and text block as [ExploreHero], painted with one
@@ -36,7 +52,7 @@ internal fun ExploreHeroSkeleton(sweep: Float, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(ExploreHeroHeight),
+            .height(exploreHeroHeight()),
     ) {
         ShimmerBox(progress = sweep, modifier = Modifier.fillMaxSize())
         Box(
@@ -47,8 +63,8 @@ internal fun ExploreHeroSkeleton(sweep: Float, modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = TvSpacing.md, vertical = TvSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             SkeletonBar(modifier = Modifier.width(120.dp).height(12.dp))
             SkeletonBar(modifier = Modifier.fillMaxWidth(0.6f).height(24.dp))

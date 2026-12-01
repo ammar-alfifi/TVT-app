@@ -1,12 +1,12 @@
 package com.alfifi.tvtracker.core.ui.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -22,6 +22,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.ui.theme.BaseTheme
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 
 /**
  * Compact counter tile used by the library and profile headers (number + caption + icon).
@@ -44,8 +45,8 @@ fun TvStatCard(
         Column(
             modifier = Modifier
                 .heightIn(min = STAT_CARD_MIN_HEIGHT)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = TvSpacing.sm, vertical = TvSpacing.xs + 2.dp),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
         ) {
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(
@@ -66,24 +67,33 @@ fun TvStatCard(
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.large,
+            border = statBorder(),
             modifier = sized,
         ) {
             content()
         }
     } else {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.large,
+            border = statBorder(),
             modifier = sized,
         ) {
             content()
         }
     }
 }
+
+/**
+ * The tile's edge. `surfaceContainerHigh` on the page background measures 1.22:1 — a boundary the eye
+ * cannot find — so the tile carries one outline step as well.
+ */
+@Composable
+private fun statBorder(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
 private val STAT_CARD_WIDTH = 108.dp
 private val STAT_CARD_MIN_HEIGHT = 88.dp

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -228,7 +229,7 @@ private fun ProfileEditorBody(
             .fillMaxWidth()
             .imePadding()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ProfileImagePreview(
@@ -252,7 +253,7 @@ private fun ProfileEditorBody(
                 text = stringResource(
                     if (copying) R.string.profile_edit_copying else R.string.profile_edit_pick_image,
                 ),
-                modifier = Modifier.padding(start = 8.dp),
+                modifier = Modifier.padding(start = TvSpacing.xs),
             )
         }
         if (hasImage) {

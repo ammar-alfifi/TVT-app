@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.ui.component.genreLabel
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.R
 
@@ -52,8 +53,8 @@ fun DetailsInfoSheet(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = TvSpacing.md, end = TvSpacing.md, bottom = TvSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             item {
                 Text(
@@ -120,7 +121,7 @@ fun DetailsInfoSheet(
                 }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
                     DetailRow(R.string.details_info_network, details.networks.map(WatchProvider::name))
                     DetailRow(R.string.details_info_country, details.countries)
                     DetailRow(R.string.details_info_language, details.languages)
@@ -136,7 +137,7 @@ fun DetailsInfoSheet(
                         text = stringResource(R.string.details_info_links),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 12.dp),
+                        modifier = Modifier.padding(top = TvSpacing.sm),
                     )
                 }
                 item {

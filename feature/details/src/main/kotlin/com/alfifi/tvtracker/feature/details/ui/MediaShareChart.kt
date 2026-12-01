@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.RatingValue
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
@@ -112,7 +113,7 @@ internal fun ShareChartCard(
                             .clip(RoundedCornerShape(CHART_POSTER_CORNER))
                             .background(Color.White.copy(alpha = 0.08f)),
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(TvSpacing.sm))
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.Center,
@@ -210,7 +211,7 @@ private fun ChartHeader(buckets: List<RatingBucket>, modifier: Modifier = Modifi
                 color = Color.White,
             )
         }
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(TvSpacing.xs))
         Text(
             text = stringResource(R.string.details_share_card_footer),
             fontSize = CHART_BRAND_TEXT_SIZE.sp,

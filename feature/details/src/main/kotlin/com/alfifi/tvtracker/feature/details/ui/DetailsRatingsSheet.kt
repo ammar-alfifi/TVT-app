@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
@@ -89,11 +90,11 @@ fun DetailsRatingsSheet(
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                bottom = 32.dp,
+                start = TvSpacing.md,
+                end = TvSpacing.md,
+                bottom = TvSpacing.xl,
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.md),
         ) {
             item {
                 Text(
@@ -130,7 +131,7 @@ fun DetailsRatingsSheet(
                                 },
                             ),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
                     ) {
                         Text(
                             text = stringResource(
@@ -157,7 +158,7 @@ fun DetailsRatingsSheet(
             }
             if (details.isSeries && ratedEpisodes > 0) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
                         SectionHeading(text = stringResource(R.string.details_episode_distribution))
                         Text(
                             text = stringResource(
@@ -200,12 +201,12 @@ private fun HeadlineRatingCard(details: MediaDetails, userRating: Double?, modif
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(TvSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -232,7 +233,7 @@ private fun HeadlineRatingCard(details: MediaDetails, userRating: Double?, modif
                                     ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(bottom = 8.dp),
+                                    modifier = Modifier.padding(bottom = TvSpacing.xs),
                                 )
                             }
                         }
@@ -279,12 +280,12 @@ private fun HeadlineRatingCard(details: MediaDetails, userRating: Double?, modif
 @Composable
 private fun RatingHistogram(histogram: List<Int>, modifier: Modifier = Modifier) {
     val max = histogram.maxOrNull()?.coerceAtLeast(1) ?: 1
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
         histogram.forEachIndexed { index, count ->
             Row(
                 modifier = Modifier.semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             ) {
                 Text(
                     text = (index + 1).toString(),
@@ -340,7 +341,7 @@ private fun QualityOverTime(
     val maxValue = (points.maxOf { it.average } + 0.6).coerceAtMost(10.0)
     val span = (maxValue - minValue).takeIf { it > 0.01 } ?: 1.0
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
         SectionHeading(text = stringResource(R.string.details_quality_over_time))
         if (peak != null && low != null) {
             Text(
@@ -359,7 +360,7 @@ private fun QualityOverTime(
         }
         // Seasons read left-to-right like a timeline, independent of the Arabic UI direction.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -439,7 +440,7 @@ private fun EpisodeRatingsFailureRow(onRetry: (() -> Unit)?, modifier: Modifier 
             .fillMaxWidth()
             .heightIn(min = RATING_ROW_MIN_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         Text(
             text = stringResource(R.string.details_episode_ratings_failed),

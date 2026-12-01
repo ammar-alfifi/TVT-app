@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.format.formatShortDateTime
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudSession
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 
 /** Entry point: binds the state holder to the screen. */
 @Composable
@@ -107,8 +108,8 @@ internal fun CloudAccountScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = 20.dp, vertical = TvSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.md),
         ) {
             Text(
                 text = stringResource(R.string.cloud_subtitle),
@@ -150,8 +151,8 @@ private fun SignedInCard(
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(TvSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             Icon(
                 imageVector = Icons.Filled.CloudDone,
@@ -208,8 +209,8 @@ private fun SignInForm(
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(TvSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             ModeSelector(mode = state.mode, onModeChange = onModeChange)
             CredentialsFields(
@@ -281,7 +282,7 @@ private fun CredentialsFields(
     onPasswordChange: (String) -> Unit,
 ) {
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
         OutlinedTextField(
             value = username,
             onValueChange = onUsernameChange,

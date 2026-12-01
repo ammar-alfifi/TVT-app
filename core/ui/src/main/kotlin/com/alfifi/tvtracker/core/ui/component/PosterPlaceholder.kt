@@ -18,9 +18,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 
 /**
  * Designed poster fallback: a deterministic gradient derived from the title plus its first letter
@@ -50,7 +50,7 @@ fun PosterPlaceholder(title: String, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(TvSpacing.xs),
         )
     }
 }
@@ -109,7 +109,7 @@ fun PosterWithFallback(
                 textAlign = TextAlign.Center,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.Center).padding(8.dp),
+                modifier = Modifier.align(Alignment.Center).padding(TvSpacing.xs),
             )
         }
 

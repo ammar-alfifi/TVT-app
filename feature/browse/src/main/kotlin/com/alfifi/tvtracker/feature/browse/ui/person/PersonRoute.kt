@@ -55,6 +55,7 @@ import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.browse.R
 
 /** Person screen: identity header, biography, favorites toggle and a "known for" credits grid. */
@@ -177,9 +178,9 @@ private fun PersonContent(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = COLUMN_MIN_WIDTH),
         state = gridState,
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = TvSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         modifier = modifier.fillMaxSize(),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -189,7 +190,7 @@ private fun PersonContent(
             Text(
                 text = stringResource(R.string.person_known_for),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
             )
         }
         // Credits are deduped by mediaType + id, so a movie and a series that share one TMDB id
@@ -198,7 +199,7 @@ private fun PersonContent(
             TvMediaPosterCard(
                 media = credit,
                 onClick = { onMediaClick(credit) },
-                modifier = Modifier.padding(horizontal = 8.dp),
+                modifier = Modifier.padding(horizontal = TvSpacing.xs),
             )
         }
     }
@@ -214,12 +215,12 @@ private fun PersonHeader(detail: PersonDetail, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(TvSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.md),
         ) {
             TvRemoteImage(
                 url = TmdbImages.profile(detail.person.profilePath),

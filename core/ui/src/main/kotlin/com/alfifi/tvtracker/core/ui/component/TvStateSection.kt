@@ -20,6 +20,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.ui.R
 import com.alfifi.tvtracker.core.ui.theme.BaseTheme
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 
 /**
  * Unified empty/error state (solves the web's unified `.empty-state` gap, P0-1/P1-6).
@@ -37,9 +38,9 @@ fun TvStateSection(
     icon: ImageVector? = null,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(24.dp),
+        modifier = modifier.fillMaxWidth().padding(TvSpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         if (icon != null) {
             Icon(

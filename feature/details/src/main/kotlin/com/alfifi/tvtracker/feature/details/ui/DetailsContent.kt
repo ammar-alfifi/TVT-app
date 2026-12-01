@@ -42,6 +42,7 @@ import com.alfifi.tvtracker.core.domain.model.ParentalSeverity
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.ProviderOffer
 import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
@@ -275,7 +276,7 @@ private fun LazyListScope.detailsSections(
                 done = state.bulkDone,
                 total = state.bulkTotal,
                 uncompleting = state.bulkUncompleting,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
             )
         }
     }
@@ -346,7 +347,7 @@ private fun SeriesBulkProgress(
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             Text(
                 text = when {
@@ -428,7 +429,7 @@ private fun OverviewSection(details: MediaDetails, modifier: Modifier = Modifier
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
@@ -457,11 +458,11 @@ private fun ParentalGuideBlock(
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { expanded = !expanded }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = TvSpacing.md, vertical = 10.dp),
         ) {
             Text(
                 text = stringResource(R.string.details_parental_guide),
@@ -485,7 +486,7 @@ private fun ParentalGuideBlock(
             // Graceful fallback: the external IMDb page instead of an empty section.
             TextButton(
                 onClick = { onOpenUrl("$IMDB_TITLE_URL$imdbId/parentalguide/") },
-                modifier = Modifier.padding(horizontal = 8.dp),
+                modifier = Modifier.padding(horizontal = TvSpacing.xs),
             ) {
                 Text(text = stringResource(R.string.details_parental_guide_imdb))
             }
@@ -498,12 +499,12 @@ private fun ParentalGuideRow(entry: ParentalGuideEntry, modifier: Modifier = Mod
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             Text(
                 text = parentalLabel(entry.label),
@@ -558,7 +559,7 @@ private fun SeverityBadge(severity: ParentalSeverity, modifier: Modifier = Modif
             text = stringResource(severity.labelRes()),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = TvSpacing.xs, vertical = 2.dp),
         )
     }
 }
@@ -575,7 +576,7 @@ private fun BlockedContent(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(TvSpacing.lg),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -588,7 +589,7 @@ private fun BlockedContent(modifier: Modifier = Modifier) {
             text = stringResource(R.string.details_blocked_message),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = TvSpacing.xs),
         )
     }
 }

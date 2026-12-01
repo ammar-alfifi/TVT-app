@@ -39,6 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.AddToListFeedback
 import com.alfifi.tvtracker.feature.library.AddToListViewModel
 import com.alfifi.tvtracker.feature.library.R
@@ -79,11 +80,11 @@ fun AddToListSheet(
         sheetState = sheetState,
         modifier = modifier,
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(bottom = LibrarySpacing.Screen)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = TvSpacing.md)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = LibrarySpacing.Screen, end = LibrarySpacing.Tight),
+                    .padding(start = TvSpacing.md, end = TvSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -105,7 +106,7 @@ fun AddToListSheet(
                 state.loading -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(LibrarySpacing.Section * 2),
+                        .padding(TvSpacing.sm * 2),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -114,7 +115,7 @@ fun AddToListSheet(
                             text = stringResource(R.string.library_add_to_list_loading),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = LibrarySpacing.Item),
+                            modifier = Modifier.padding(top = TvSpacing.xs),
                         )
                     }
                 }
@@ -124,8 +125,8 @@ fun AddToListSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(
-                        horizontal = LibrarySpacing.Screen,
-                        vertical = LibrarySpacing.Item,
+                        horizontal = TvSpacing.md,
+                        vertical = TvSpacing.xs,
                     ),
                 )
 
@@ -164,17 +165,17 @@ fun AddToListSheet(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+                        .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
                 )
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = LibrarySpacing.Item))
+            HorizontalDivider(modifier = Modifier.padding(vertical = TvSpacing.xs))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LibrarySpacing.Screen),
+                    .padding(horizontal = TvSpacing.md),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             ) {
                 OutlinedTextField(
                     value = state.newListName,
@@ -222,7 +223,7 @@ private fun ListToggleRow(
                         text = stringResource(R.string.library_add_to_list_member),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 4.dp),
+                        modifier = Modifier.padding(start = TvSpacing.xxs),
                     )
                 }
             }

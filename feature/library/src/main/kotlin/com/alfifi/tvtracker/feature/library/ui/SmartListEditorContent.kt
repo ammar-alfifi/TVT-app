@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.SmartListStatus
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 import com.alfifi.tvtracker.feature.library.SmartListEditorUiState
 import com.alfifi.tvtracker.feature.library.SmartRuleField
@@ -162,9 +163,9 @@ private fun SmartEditorSaveBar(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(
-                        start = LibrarySpacing.Screen,
-                        end = LibrarySpacing.Screen,
-                        top = LibrarySpacing.Item,
+                        start = TvSpacing.md,
+                        end = TvSpacing.md,
+                        top = TvSpacing.xs,
                     ),
                 )
             }
@@ -175,9 +176,9 @@ private fun SmartEditorSaveBar(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(
-                        start = LibrarySpacing.Screen,
-                        end = LibrarySpacing.Screen,
-                        top = LibrarySpacing.Item,
+                        start = TvSpacing.md,
+                        end = TvSpacing.md,
+                        top = TvSpacing.xs,
                     ),
                 )
             }
@@ -187,7 +188,7 @@ private fun SmartEditorSaveBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding()
-                    .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Item)
+                    .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs)
                     .heightIn(min = MinTouchTarget),
             ) {
                 Text(text = stringResource(R.string.library_smart_save))
@@ -210,8 +211,8 @@ private fun SmartEditorForm(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Item),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         SmartIdentityFields(state, onNameChange, onDescriptionChange)
         SmartKindAndYears(state, onMediaTypeSelect, onNumberChange)
@@ -289,7 +290,7 @@ private fun SmartKindAndYears(
 
     SmartSection(title = stringResource(R.string.library_smart_section_years))
     Row(
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         modifier = Modifier.fillMaxWidth(),
     ) {
         SmartNumberField(
@@ -323,7 +324,7 @@ private fun SmartScoresAndStatus(
     SmartSection(title = stringResource(R.string.library_smart_section_ratings))
     val episodes = state.mediaType == SmartListRules.MEDIA_TYPE_EPISODE
     Row(
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         modifier = Modifier.fillMaxWidth(),
     ) {
         if (!episodes) {
@@ -369,7 +370,7 @@ private fun SmartScoresAndStatus(
         ),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = LibrarySpacing.FabInset),
+        modifier = Modifier.padding(bottom = TvSpacing.lg),
     )
 }
 
@@ -378,7 +379,7 @@ private fun SmartSection(title: String) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.padding(top = LibrarySpacing.Item),
+        modifier = Modifier.padding(top = TvSpacing.xs),
     )
 }
 

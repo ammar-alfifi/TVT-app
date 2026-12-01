@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 import com.alfifi.tvtracker.feature.library.RatedCategory
 
@@ -53,8 +54,8 @@ internal fun RatedHub(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = LibrarySpacing.Screen),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            .padding(horizontal = TvSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         Text(
             text = stringResource(
@@ -62,7 +63,7 @@ internal fun RatedHub(
             ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = LibrarySpacing.Item, bottom = LibrarySpacing.Tight),
+            modifier = Modifier.padding(top = TvSpacing.xs, bottom = TvSpacing.xxs),
         )
         RatedCategoryRow(
             category = RatedCategory.FILMS,
@@ -106,11 +107,11 @@ private fun RatedCategoryRow(
     ) {
         Row(
             modifier = Modifier.padding(
-                horizontal = LibrarySpacing.Section,
-                vertical = LibrarySpacing.Item,
+                horizontal = TvSpacing.sm,
+                vertical = TvSpacing.xs,
             ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             Icon(
                 imageVector = icon,

@@ -45,6 +45,7 @@ import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.ui.component.TvBadgeCard
 import com.alfifi.tvtracker.core.ui.component.TvStatCard
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.R
 import com.alfifi.tvtracker.feature.profile.SharedProfileUiState
 
@@ -96,7 +97,7 @@ private fun SharedProfileBody(share: ProfileShare, modifier: Modifier = Modifier
             text = stringResource(R.string.shared_badges_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = 6.dp),
         )
         SharedBadgesGrid(badgeIds = share.badgeIds)
     }
@@ -107,7 +108,7 @@ private fun SharedHero(share: ProfileShare, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = TvSpacing.md, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -146,8 +147,8 @@ private fun SharedStatsRow(stats: ProfileStats, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = TvSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         item {
             TvStatCard(
@@ -195,15 +196,15 @@ private fun SharedBadgesGrid(badgeIds: List<String>, modifier: Modifier = Modifi
             text = stringResource(R.string.shared_no_badges),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
         )
     } else {
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columnsFor(maxWidth)),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(badges, key = { badge -> badge.id }) { badge ->

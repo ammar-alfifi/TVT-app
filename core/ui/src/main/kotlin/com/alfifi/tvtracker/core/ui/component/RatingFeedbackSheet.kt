@@ -20,6 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -237,9 +238,11 @@ private fun RatingStepper(rating: Float, onRatingChange: (Float) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(STEPPER_SPACING),
     ) {
+        // A tonal container: a bare glyph reads as a caption, not as a button.
         IconButton(
             onClick = { onRatingChange((rating - step).coerceAtLeast(0f)) },
             enabled = rating > 0f,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(),
             modifier = Modifier.size(MIN_TOUCH_TARGET),
         ) {
             Icon(
@@ -255,6 +258,7 @@ private fun RatingStepper(rating: Float, onRatingChange: (Float) -> Unit) {
         IconButton(
             onClick = { onRatingChange((rating + step).coerceAtMost(max)) },
             enabled = rating < max,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(),
             modifier = Modifier.size(MIN_TOUCH_TARGET),
         ) {
             Icon(

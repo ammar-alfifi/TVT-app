@@ -77,6 +77,7 @@ import com.alfifi.tvtracker.core.domain.model.libraryKey
 import com.alfifi.tvtracker.core.ui.component.ArtBackdrop
 import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ProfileSections
 import com.alfifi.tvtracker.feature.profile.ProfileUiState
@@ -157,7 +158,7 @@ internal fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                contentPadding = PaddingValues(top = TvSpacing.xs, bottom = TvSpacing.xl),
                 verticalArrangement = Arrangement.spacedBy(26.dp),
             ) {
                 identityItems(
@@ -188,9 +189,9 @@ private fun ProfileFailedState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 32.dp),
+            .padding(top = TvSpacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         Text(
             text = stringResource(R.string.profile_failed),
@@ -249,7 +250,7 @@ private fun LazyListScope.identityItems(
                 text = stringResource(R.string.profile_failed),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = TvSpacing.xs),
             )
         }
     }
@@ -608,7 +609,7 @@ private fun ActivityFilters(selected: Int, onSelect: (Int) -> Unit) {
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         FilterChip(
             selected = selected == ACTIVITY_FILMS,
@@ -848,7 +849,7 @@ private fun ReviewCard(
             )
             Row(
                 modifier = Modifier.padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
             ) {
                 Box(
                     modifier = Modifier
@@ -888,7 +889,7 @@ private fun ReviewDetails(
 ) {
     Column(
         modifier = modifier.padding(vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         Text(
             text = row.title,

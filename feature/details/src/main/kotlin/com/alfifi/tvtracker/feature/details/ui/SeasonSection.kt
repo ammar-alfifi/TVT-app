@@ -66,6 +66,7 @@ import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.NextUp
 import com.alfifi.tvtracker.feature.details.R
@@ -136,12 +137,12 @@ fun SeasonSection(
                     focusEpisode = next.episodeNumber
                     onOpenNext()
                 },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
             )
         }
         SectionTitle(
             text = stringResource(R.string.details_seasons),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
         )
         SeasonViewTabs(tab = tab, onTab = { tab = it })
         SeasonTabs(
@@ -228,7 +229,7 @@ private fun SeasonViewTabs(tab: SeasonTab, onTab: (SeasonTab) -> Unit, modifier:
     SingleChoiceSegmentedButtonRow(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
     ) {
         tabs.forEachIndexed { index, (value, labelRes) ->
             SegmentedButton(
@@ -254,8 +255,8 @@ private fun RatingsMatrixBlock(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         RatingsMatrix(
             seasons = seasons,
@@ -345,8 +346,8 @@ private fun SeasonInfo(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         Text(
             text = stringResource(R.string.details_season_overview),
@@ -480,8 +481,8 @@ private fun EpisodeRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(highlight)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = TvSpacing.md, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         EpisodeHeader(
             episode = episode,
@@ -538,7 +539,7 @@ private fun EpisodeHeader(
             initialMillis = watchedAt,
         )
     }
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
         Box(
             modifier = Modifier
                 .width(STILL_WIDTH)
@@ -693,7 +694,7 @@ private fun EpisodeRatingLine(
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClick = onEditRating),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         Icon(
             imageVector = if (rating != null) Icons.Filled.Star else Icons.Outlined.StarOutline,

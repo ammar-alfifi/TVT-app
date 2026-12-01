@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 
 /**
@@ -52,7 +53,7 @@ internal fun PickerSelectAllRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight)
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs)
             .heightIn(min = MinTouchTarget),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -84,7 +85,7 @@ internal fun PickerHeader(
         TextButton(
             onClick = onBack,
             modifier = Modifier
-                .padding(start = LibrarySpacing.Tight)
+                .padding(start = TvSpacing.xxs)
                 .heightIn(min = MinTouchTarget),
         ) {
             Icon(
@@ -92,15 +93,15 @@ internal fun PickerHeader(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(modifier = Modifier.width(LibrarySpacing.Tight))
+            Spacer(modifier = Modifier.width(TvSpacing.xxs))
             Text(text = backLabel)
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+                .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             ListItemImage(
                 path = posterPath,
@@ -139,10 +140,10 @@ internal fun SectionLabel(text: String) {
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(
-            start = LibrarySpacing.Screen,
-            end = LibrarySpacing.Screen,
-            top = LibrarySpacing.Item,
-            bottom = LibrarySpacing.Tight,
+            start = TvSpacing.md,
+            end = TvSpacing.md,
+            top = TvSpacing.xs,
+            bottom = TvSpacing.xxs,
         ),
     )
 }
@@ -152,8 +153,8 @@ internal fun HintText(title: String, description: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Section),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         Text(text = title, style = MaterialTheme.typography.titleSmall)
         Text(
@@ -169,8 +170,8 @@ internal fun SearchFailedRow(title: String, description: String, onRetry: () -> 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Section),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         Text(text = title, style = MaterialTheme.typography.titleSmall)
         Text(
@@ -190,7 +191,7 @@ internal fun LoadingBox() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(LibrarySpacing.Section * 2),
+            .padding(TvSpacing.sm * 2),
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator()
@@ -202,8 +203,8 @@ internal fun ErrorRow(onRetry: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Section),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         Text(
             text = stringResource(R.string.library_episodes_load_error),
@@ -236,12 +237,12 @@ internal fun MessageBanner(text: String, failed: Boolean = false) {
         shape = MaterialTheme.shapes.small,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = LibrarySpacing.Item, vertical = LibrarySpacing.Tight),
+            modifier = Modifier.padding(horizontal = TvSpacing.xs, vertical = TvSpacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
         ) {
             Icon(
                 imageVector = if (failed) Icons.Filled.Warning else Icons.Filled.Check,
@@ -270,12 +271,12 @@ internal fun PickerConfirmBar(
     onConfirm: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(modifier = Modifier.padding(vertical = LibrarySpacing.Item))
+        HorizontalDivider(modifier = Modifier.padding(vertical = TvSpacing.xs))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LibrarySpacing.Screen),
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+                .padding(horizontal = TvSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(

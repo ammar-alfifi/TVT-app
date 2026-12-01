@@ -76,6 +76,7 @@ import com.alfifi.tvtracker.core.domain.model.ImageItem
 import com.alfifi.tvtracker.core.domain.model.VideoItem
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -109,8 +110,8 @@ fun MediaSection(
         if (available.size > 1) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = TvSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             ) {
                 itemsIndexed(items = available, key = { _, value -> value }) { _, value ->
                     FilterChip(
@@ -126,7 +127,7 @@ fun MediaSection(
         }
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(horizontal = TvSpacing.md),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             itemsIndexed(items = entries, key = { _, entry -> entry.key() }) { index, entry ->
@@ -286,7 +287,7 @@ private fun MediaViewer(
                 val context = LocalContext.current
                 TextButton(
                     onClick = { openYouTube(context, current.item.key) },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(TvSpacing.md),
                 ) {
                     Text(
                         text = stringResource(R.string.details_open_youtube),
@@ -311,7 +312,7 @@ private fun ViewerTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(8.dp),
+            .padding(TvSpacing.xs),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -323,7 +324,7 @@ private fun ViewerTopBar(
             ),
             color = Color.White,
             style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(end = 8.dp),
+            modifier = Modifier.padding(end = TvSpacing.xs),
         )
         if (image != null) {
             IconButton(onClick = { onDownload(image) }) {

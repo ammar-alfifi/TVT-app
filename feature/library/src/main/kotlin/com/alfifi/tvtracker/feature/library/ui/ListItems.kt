@@ -54,6 +54,7 @@ import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
 import com.alfifi.tvtracker.core.ui.component.PosterPlaceholder
 import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 import java.util.Locale
 import com.alfifi.tvtracker.core.ui.R as CoreUiR
@@ -474,7 +475,7 @@ internal fun PersonalRatingLine(
         if (item.isLiked || rating != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             ) {
                 if (item.isLiked) {
                     Icon(
@@ -507,7 +508,7 @@ private fun PublicScore(rating: Double) {
     val description = stringResource(R.string.library_row_rating_desc, text)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
         modifier = Modifier.semantics { contentDescription = description },
     ) {
         Image(

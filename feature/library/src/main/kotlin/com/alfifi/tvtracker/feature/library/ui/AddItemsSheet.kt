@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.AddCharactersViewModel
 import com.alfifi.tvtracker.feature.library.AddEpisodesViewModel
 import com.alfifi.tvtracker.feature.library.AddItemOption
@@ -99,7 +100,7 @@ fun AddItemsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = SHEET_MAX_HEIGHT)
-                .padding(bottom = LibrarySpacing.Item),
+                .padding(bottom = TvSpacing.xs),
         ) {
             AddItemsHeader(section = section, onDismiss = onDismiss)
             AddSectionSwitch(section = section, onSelect = { section = it })
@@ -124,7 +125,7 @@ fun AddItemsSheet(
                         )
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = LibrarySpacing.Item))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = TvSpacing.xs))
                     AddItemsConfirmRow(
                         selected = state.selected.size,
                         canConfirm = state.canConfirm,
@@ -195,7 +196,7 @@ private fun AddSectionSwitch(section: AddSheetSection, onSelect: (AddSheetSectio
     SingleChoiceSegmentedButtonRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
     ) {
         AddSheetSection.entries.forEachIndexed { index, entry ->
             SegmentedButton(
@@ -227,7 +228,7 @@ private fun AddItemsHeader(section: AddSheetSection, onDismiss: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = LibrarySpacing.Screen, end = LibrarySpacing.Tight),
+            .padding(start = TvSpacing.md, end = TvSpacing.xxs),
         verticalAlignment = Alignment.Top,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -273,7 +274,7 @@ private fun AddItemsSearchFields(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = LibrarySpacing.Item),
+            .padding(top = TvSpacing.xs),
     ) {
         OutlinedTextField(
             value = query,
@@ -286,12 +287,12 @@ private fun AddItemsSearchFields(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+                .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
         )
         TextButton(
             onClick = { pasteOpen = !pasteOpen },
             modifier = Modifier
-                .padding(horizontal = LibrarySpacing.Screen - LibrarySpacing.Tight)
+                .padding(horizontal = TvSpacing.md - TvSpacing.xxs)
                 .heightIn(min = MinTouchTarget),
         ) {
             Text(
@@ -318,7 +319,7 @@ private fun AddItemsSearchFields(
                 text = stringResource(R.string.library_add_items_error),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = LibrarySpacing.Screen),
+                modifier = Modifier.padding(horizontal = TvSpacing.md),
             )
         }
     }
@@ -335,9 +336,9 @@ private fun PasteField(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         OutlinedTextField(
             value = paste,
@@ -370,7 +371,7 @@ private fun AddItemsOptionList(
             state.loading -> Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(LibrarySpacing.Section * 2),
+                    .padding(TvSpacing.sm * 2),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
@@ -417,7 +418,7 @@ private fun AddItemsOptions(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+                .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(
@@ -461,9 +462,9 @@ private fun SheetMessage(title: String, description: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen * 2, vertical = LibrarySpacing.Screen),
+            .padding(horizontal = TvSpacing.md * 2, vertical = TvSpacing.md),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         Text(
             text = title,
@@ -489,8 +490,8 @@ private fun AddItemsConfirmRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen),
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            .padding(horizontal = TvSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(
@@ -561,7 +562,7 @@ private fun OptionRow(
         leadingContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
             ) {
                 ListItemImage(
                     path = option.snapshot.imagePath,

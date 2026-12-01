@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.notification.InboxNotification
 import com.alfifi.tvtracker.core.domain.notification.NotificationAction
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.notifications.R
 
 private val PosterWidth = 56.dp
@@ -157,7 +158,7 @@ private fun SwipeRowBackground(
             .fillMaxSize()
             .clip(RowShape)
             .background(color)
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = TvSpacing.lg),
         contentAlignment = if (deleting) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Icon(
@@ -200,7 +201,7 @@ private fun NotificationRow(
     ) {
         Column {
             Row(
-                modifier = Modifier.padding(start = 12.dp, top = 10.dp, end = 4.dp, bottom = 10.dp),
+                modifier = Modifier.padding(start = TvSpacing.sm, top = 10.dp, end = TvSpacing.xxs, bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top,
             ) {
@@ -219,7 +220,7 @@ private fun NotificationRow(
                 )
             }
             if (watched != null) {
-                Row(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
+                Row(modifier = Modifier.padding(start = TvSpacing.sm, end = TvSpacing.sm, bottom = 10.dp)) {
                     FilledTonalButton(onClick = { onAction(watched) }) {
                         Text(text = stringResource(R.string.notifications_action_watched))
                     }

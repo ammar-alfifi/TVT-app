@@ -44,6 +44,7 @@ import com.alfifi.tvtracker.core.domain.model.CrewMember
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.R
 
@@ -113,7 +114,7 @@ fun PeopleDialog(
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = TvSpacing.md),
                 ) {
                     PeopleTab.entries.forEachIndexed { index, entry ->
                         SegmentedButton(
@@ -132,7 +133,7 @@ fun PeopleDialog(
                     onValueChange = { query = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
                     singleLine = true,
                     leadingIcon = {
                         Icon(imageVector = Icons.Filled.Search, contentDescription = null)
@@ -144,7 +145,7 @@ fun PeopleDialog(
                         text = stringResource(R.string.details_people_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(TvSpacing.lg),
                     )
                 } else {
                     LazyColumn(modifier = Modifier.fillMaxSize()) {

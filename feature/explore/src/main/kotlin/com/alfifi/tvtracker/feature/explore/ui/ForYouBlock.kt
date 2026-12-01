@@ -23,6 +23,7 @@ import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
 import com.alfifi.tvtracker.core.domain.recommendation.RecommendationReason
 import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.component.rememberShimmerSweep
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.explore.R
 import com.alfifi.tvtracker.feature.explore.RecommendationUiState
 
@@ -37,10 +38,10 @@ internal fun ForYouBlock(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.padding(horizontal = TvSpacing.md),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
@@ -68,12 +69,12 @@ internal fun ForYouBlock(
                 text = stringResource(R.string.recommendations_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
             )
 
             else -> LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = TvSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 items(
@@ -97,7 +98,7 @@ private fun RecommendationFailed(onRetry: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = TvSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

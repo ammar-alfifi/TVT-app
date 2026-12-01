@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.zaki.dynamic.core.LocalThemeController
 import com.zaki.dynamic.core.controller.ThemeController
 import com.zaki.dynamic.core.model.ThemeFamily
@@ -90,7 +91,7 @@ private fun PickerHeader(onDismiss: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .padding(horizontal = TvSpacing.lg, vertical = TvSpacing.xs),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -131,8 +132,8 @@ private fun ThemePickerList(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = TvSpacing.lg, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         item(key = "mode") {
             Text(
@@ -243,7 +244,7 @@ private fun ThemeFamilyRow(
                 shape = cardShape,
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = TvSpacing.md, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PaletteSwatches(swatches, cardBackground)
@@ -259,7 +260,7 @@ private fun ThemeFamilyRow(
 private fun PaletteSwatches(colors: List<Color>, background: Color) {
     Row(
         horizontalArrangement = Arrangement.spacedBy((-8).dp),
-        modifier = Modifier.padding(end = 12.dp),
+        modifier = Modifier.padding(end = TvSpacing.sm),
     ) {
         colors.forEach { color ->
             Box(

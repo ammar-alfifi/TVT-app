@@ -16,7 +16,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.domain.format.formatShortDateTime
+import com.alfifi.tvtracker.core.ui.component.TvSwitch
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.zaki.dynamic.core.LocalThemeController
 
 @Composable
@@ -126,7 +127,7 @@ internal fun CloudSection(state: SettingsUiState, actions: SettingsActions) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (state.linked) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
                 OutlinedButton(onClick = actions.onBackup, enabled = !state.busy) {
                     Text(stringResource(R.string.settings_backup_now))
                 }
@@ -186,7 +187,7 @@ internal fun AboutSection(version: String) {
 internal fun SettingsCard(title: String, content: @Composable () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(TvSpacing.md),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(text = title, style = MaterialTheme.typography.titleMedium)
@@ -221,7 +222,7 @@ private fun SwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = TvSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -232,7 +233,7 @@ private fun SwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        TvSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -242,7 +243,7 @@ internal fun NavigationRow(title: String, subtitle: String?, onClick: () -> Unit
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .padding(vertical = TvSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

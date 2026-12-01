@@ -63,6 +63,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.ui.component.ArtBackdrop
 import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.android.awaitFrame
 
@@ -122,12 +123,12 @@ internal fun ReorderableItemList(
         modifier = modifier.fillMaxSize(),
         state = listState,
         contentPadding = PaddingValues(
-            start = LibrarySpacing.Screen,
-            end = LibrarySpacing.Screen,
-            top = LibrarySpacing.Item,
-            bottom = LibrarySpacing.FabSpace,
+            start = TvSpacing.md,
+            end = TvSpacing.md,
+            top = TvSpacing.xs,
+            bottom = TvSpacing.FabClearance,
         ),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         // The header is the first row of the list, so it scrolls away with it while the compact
         // app bar stays on screen.
@@ -483,10 +484,10 @@ private fun RowInfo(
         modes = modes,
         trailing = trailing,
         modifier = modifier.padding(
-            start = LibrarySpacing.Section,
-            end = LibrarySpacing.Tight,
-            top = LibrarySpacing.Tight,
-            bottom = LibrarySpacing.Item,
+            start = TvSpacing.sm,
+            end = TvSpacing.xxs,
+            top = TvSpacing.xxs,
+            bottom = TvSpacing.xs,
         ),
     )
 }
@@ -516,7 +517,7 @@ private fun RowSummary(
         PersonalRatingLine(
             item = item,
             publicRating = item.meta?.rating,
-            modifier = Modifier.padding(top = LibrarySpacing.Tight),
+            modifier = Modifier.padding(top = TvSpacing.xxs),
         )
         modes.dateLabelRes?.let { labelRes -> RowDate(item = item, labelRes = labelRes) }
     }
@@ -537,7 +538,7 @@ private fun RowDate(item: ListItem, labelRes: Int, modifier: Modifier = Modifier
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier.padding(top = LibrarySpacing.Tight),
+        modifier = modifier.padding(top = TvSpacing.xxs),
     )
 }
 

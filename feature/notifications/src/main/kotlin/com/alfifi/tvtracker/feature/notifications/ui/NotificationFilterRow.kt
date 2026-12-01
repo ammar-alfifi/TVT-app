@@ -9,7 +9,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.notifications.NotificationFilter
 import com.alfifi.tvtracker.feature.notifications.NotificationsUiState
 
@@ -27,8 +27,13 @@ internal fun NotificationFilterRow(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 24.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(
+            start = TvSpacing.sm,
+            top = TvSpacing.xxs,
+            end = TvSpacing.lg,
+            bottom = TvSpacing.xxs
+        ),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         items(NotificationFilter.entries, key = { filter -> filter.name }) { filter ->
             val count = state.unreadOf(filter)

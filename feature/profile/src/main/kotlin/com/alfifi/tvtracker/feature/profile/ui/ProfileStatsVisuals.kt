@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.R
 
 @Composable
@@ -48,7 +49,7 @@ internal fun StatsPage(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             StatsChip(
                 icon = Icons.Filled.PlayCircle,
@@ -108,7 +109,7 @@ internal fun StatsChip(
                 vertical = 9.dp,
             ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else TvSpacing.xxs),
         ) {
             if (!compact) {
                 Icon(

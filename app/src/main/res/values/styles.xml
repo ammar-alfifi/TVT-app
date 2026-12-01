@@ -1,9 +1,12 @@
 <resources>
 
-    <style name="AppTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/colorPrimary</item>
-        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
-        <item name="colorAccent">@color/colorAccent</item>
-    </style>
+    <!--
+        The window theme only paints what Compose has not drawn yet: the cold-start window and the
+        system bars before the activity composes. The app's colours come from KMPalette
+        (`core/ui/theme`), so this theme deliberately carries no colour items of its own — the
+        template's purple `colorPrimary`/`colorAccent` used to sit here, unused and wrong.
+        See docs/DESIGN_SYSTEM.md.
+    -->
+    <style name="AppTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar" />
 
 </resources>

@@ -34,6 +34,7 @@ fun PinnedListDetailRoute(
     onBack: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onOpenRatedCategory: (RatedCategory) -> Unit,
+    onExplore: () -> Unit,
     modifier: Modifier = Modifier,
     category: RatedCategory? = null,
     viewModel: PinnedListDetailViewModel = hiltViewModel(),
@@ -97,6 +98,7 @@ fun PinnedListDetailRoute(
         onWatchedCategory = viewModel::onWatchedCategory,
         onRetry = viewModel::onRetry,
         onMediaClick = onMediaClick,
+        onExplore = onExplore,
         modifier = modifier,
     )
 }

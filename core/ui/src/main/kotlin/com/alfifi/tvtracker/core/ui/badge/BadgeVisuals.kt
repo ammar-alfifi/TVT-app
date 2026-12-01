@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.alfifi.tvtracker.core.domain.model.BadgeIcon
 import com.alfifi.tvtracker.core.domain.model.BadgeTier
+import com.alfifi.tvtracker.core.ui.theme.MediaPalette
 
 /** Maps a catalog [BadgeIcon] slot to a Material icon (the web used Font Awesome classes). */
 @Suppress("CyclomaticComplexMethod") // a flat lookup table, not branching logic.
@@ -41,10 +42,10 @@ fun BadgeIcon.vector(): ImageVector = when (this) {
     BadgeIcon.BELL -> Icons.Filled.Notifications
 }
 
-/** Tier accent colours — the exact hex values of the web's `TIER_COLORS`. */
+/** Tier accent colours — the web's `TIER_COLORS`, owned by [MediaPalette]. */
 fun BadgeTier.color(): Color = when (this) {
-    BadgeTier.BRONZE -> Color(0xFFCD7F32)
-    BadgeTier.SILVER -> Color(0xFFC0C0C0)
-    BadgeTier.GOLD -> Color(0xFFFFD700)
-    BadgeTier.PLATINUM -> Color(0xFFE5E4E2)
+    BadgeTier.BRONZE -> MediaPalette.badgeBronze
+    BadgeTier.SILVER -> MediaPalette.badgeSilver
+    BadgeTier.GOLD -> MediaPalette.badgeGold
+    BadgeTier.PLATINUM -> MediaPalette.badgePlatinum
 }

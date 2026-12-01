@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.ListEditorUiState
 import com.alfifi.tvtracker.feature.library.R
 
@@ -155,8 +156,8 @@ private fun EditorSaveBar(
                 .fillMaxWidth()
                 .imePadding()
                 .padding(
-                    horizontal = LibrarySpacing.Screen,
-                    vertical = LibrarySpacing.Item,
+                    horizontal = TvSpacing.md,
+                    vertical = TvSpacing.xs,
                 )
                 .heightIn(min = MinTouchTarget),
         ) {
@@ -201,8 +202,8 @@ private fun ListEditorFields(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Item),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         SectionTitle(text = stringResource(R.string.library_editor_section_details))
         ListEditorDetails(
@@ -227,10 +228,10 @@ private fun ListEditorDetails(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {

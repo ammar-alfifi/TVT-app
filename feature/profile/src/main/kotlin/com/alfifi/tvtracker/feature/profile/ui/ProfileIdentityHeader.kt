@@ -36,6 +36,7 @@ import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
 import com.alfifi.tvtracker.core.domain.model.ProfileLevel
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.R
 
 /**
@@ -54,9 +55,9 @@ internal fun CloudAccountCard(
             .clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             Icon(
                 imageVector = if (username == null) Icons.Filled.CloudOff else Icons.Filled.CloudDone,
@@ -100,7 +101,7 @@ internal fun ProfileTopBar(
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         ProfileAvatar(profile = profile, displayName = displayName, onEdit = onEdit)
         Column(modifier = Modifier.weight(1f)) {

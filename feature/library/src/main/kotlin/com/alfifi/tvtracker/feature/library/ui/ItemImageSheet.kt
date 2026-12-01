@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.ItemImageViewModel
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.CoroutineScope
@@ -271,9 +272,9 @@ private fun ImageSheetBody(
             .fillMaxWidth()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = LibrarySpacing.Screen * 1.5f)
-            .padding(bottom = LibrarySpacing.Screen * 1.5f),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+            .padding(horizontal = TvSpacing.md * 1.5f)
+            .padding(bottom = TvSpacing.md * 1.5f),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         Text(
             text = stringResource(R.string.library_item_images_title),
@@ -313,7 +314,7 @@ private fun ImageSheetBody(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(
@@ -342,13 +343,13 @@ private fun RemoteChoices(
     onChoose: (ImageChoice) -> Unit,
     onRetry: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item)) {
+    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
         Text(
             text = stringResource(R.string.library_item_images_available),
             style = MaterialTheme.typography.titleSmall,
         )
         if (showSecondaryTarget) {
-            Row(horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
                 FilterChip(
                     selected = !secondaryTarget,
                     onClick = { onTargetChange(false) },
@@ -364,7 +365,7 @@ private fun RemoteChoices(
         when {
             loading -> Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 Text(
@@ -383,7 +384,7 @@ private fun RemoteChoices(
             )
 
             else -> LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
                 modifier = Modifier.height(OPTION_HEIGHT),
             ) {
                 items(options, key = { it.url }) { choice ->
@@ -401,7 +402,7 @@ private fun RemoteChoices(
 /** A failed fetch says so and offers the one action that can fix it. */
 @Composable
 private fun RemoteChoicesError(onRetry: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight)) {
+    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
         Text(
             text = stringResource(R.string.library_episodes_load_error),
             style = MaterialTheme.typography.bodySmall,
@@ -458,7 +459,7 @@ private fun RemoteChoiceCard(
 private fun ImageSlot(slot: ImageSlotState, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         Text(
             text = slot.label,
@@ -467,10 +468,10 @@ private fun ImageSlot(slot: ImageSlotState, modifier: Modifier = Modifier) {
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             ImageThumb(path = slot.path, contentDescription = slot.label)
-            Column(verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight)) {
+            Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
                 OutlinedButton(
                     onClick = slot.onPick,
                     modifier = Modifier.heightIn(min = MinTouchTarget),
@@ -522,7 +523,7 @@ private fun CopyStatusLine(status: CopyStatus, modifier: Modifier = Modifier) {
     val color = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Tight),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
         modifier = modifier,
     ) {
         Icon(

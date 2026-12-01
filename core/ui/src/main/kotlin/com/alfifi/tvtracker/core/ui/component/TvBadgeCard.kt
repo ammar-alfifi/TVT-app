@@ -32,6 +32,7 @@ import com.alfifi.tvtracker.core.ui.R
 import com.alfifi.tvtracker.core.ui.badge.color
 import com.alfifi.tvtracker.core.ui.badge.vector
 import com.alfifi.tvtracker.core.ui.theme.BaseTheme
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 
 /**
  * One achievement tile: tier-ringed icon, title, criterion and either the unlock date or the
@@ -59,7 +60,7 @@ fun TvBadgeCard(
             .alpha(if (unlocked) 1f else LOCKED_ALPHA),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(TvSpacing.sm),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -130,7 +131,7 @@ internal fun formatUnlockDate(millis: Long): String =
 @Composable
 private fun TvBadgeCardPreview() {
     BaseTheme(darkTheme = false) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(TvSpacing.sm)) {
             TvBadgeCard(badge = BadgesCatalog.all.first(), unlockedAt = 1_700_000_000_000L)
         }
     }

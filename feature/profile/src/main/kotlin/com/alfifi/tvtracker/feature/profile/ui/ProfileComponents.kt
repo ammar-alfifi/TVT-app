@@ -58,6 +58,7 @@ import com.alfifi.tvtracker.core.ui.badge.color
 import com.alfifi.tvtracker.core.ui.badge.vector
 import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.R
 import java.util.Locale
 
@@ -81,7 +82,7 @@ internal fun ProfileSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp),
+                .padding(start = 20.dp, end = TvSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
@@ -173,7 +174,7 @@ internal fun ProfileMediaCard(
         modifier = modifier
             .width(CARD_WIDTH)
             .clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         Box(
             modifier = Modifier
@@ -360,9 +361,9 @@ internal fun EmptySection(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             Icon(
                 imageVector = icon,

@@ -31,10 +31,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsNone
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,11 +56,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -70,6 +72,7 @@ import com.alfifi.tvtracker.core.ui.component.PosterWithFallback
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
@@ -103,88 +106,160 @@ fun DetailsHero(
             .background(MaterialTheme.colorScheme.surface),
     ) {
         HeroBackdrop(details = details, tint = tint)
+        // A phone held sideways has ~410dp of height: the portrait metrics (96dp inset, a 168dp
+        // poster stacked above the title) pushed every action below the fold, so the first screen
+        // was artwork only. The compact metrics put the poster beside the title block instead.
+        val compact = LocalConfiguration.current.screenHeightDp < COMPACT_SCREEN_HEIGHT
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 16.dp),
+                .padding(bottom = if (compact) COMPACT_ITEM_SPACING else TvSpacing.md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(modifier = Modifier.height(TOP_INSET))
-            PosterWithFallback(
-                title = details.title,
-                posterPath = details.posterPath,
-                backdropPath = details.backdropPath,
-                modifier = Modifier
-                    .width(POSTER_WIDTH)
-                    .aspectRatio(POSTER_ASPECT)
-                    .clip(POSTER_SHAPE)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                mediaType = details.mediaType,
-                mediaId = details.mediaId,
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            TitleArt(details = details, modifier = Modifier.padding(horizontal = 24.dp))
-            details.originalTitle
-                ?.takeIf { it.isNotBlank() && it != details.title }
-                ?.let { original ->
-                    Text(
-                        text = original,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+            Spacer(modifier = Modifier.height(if (compact) COMPACT_TOP_INSET else TOP_INSET))
+            if (compact) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = TvSpacing.md),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    HeroPoster(details = details, width = COMPACT_POSTER_WIDTH)
+                    HeroInfo(
+                        details = details,
+                        state = state,
+                        onOpenInfo = onOpenInfo,
+                        onOpenRatings = onOpenRatings,
+                        onPersonClick = onPersonClick,
+                        compact = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = TvSpacing.md),
                     )
                 }
-            val headlinePeople = DetailsInsights.headlinePeople(details)
-            if (headlinePeople.isNotEmpty()) {
-                HeadlinePeople(
-                    people = headlinePeople,
-                    labelRes = if (details.isSeries) {
-                        R.string.details_creator_credit
-                    } else {
-                        R.string.details_director_credit
-                    },
+            } else {
+                HeroPoster(details = details, width = POSTER_WIDTH)
+                Spacer(modifier = Modifier.height(TvSpacing.md))
+                HeroInfo(
+                    details = details,
+                    state = state,
+                    onOpenInfo = onOpenInfo,
+                    onOpenRatings = onOpenRatings,
                     onPersonClick = onPersonClick,
-                    modifier = Modifier.padding(top = 4.dp, start = 16.dp, end = 16.dp),
+                    compact = false,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-            details.tagline?.takeIf { it.isNotBlank() }?.let { tagline ->
-                Text(
-                    text = tagline,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp),
-                )
-            }
-            MetadataLine(
-                details = details,
-                watchedEpisodes = state.watchedEpisodes,
-                onOpenInfo = onOpenInfo,
-            )
-            StatusTag(status = details.status)
-            RatingsStrip(
-                state = state,
-                onOpenRatings = onOpenRatings,
-                modifier = Modifier.padding(top = 12.dp),
-            )
             ActionsRow(
                 state = state,
                 onToggleWatchlist = onToggleWatchlist,
                 onToggleWatchStatus = onToggleWatchStatus,
                 onToggleSubscription = onToggleSubscription,
                 onOpenActions = onOpenActions,
-                modifier = Modifier.padding(top = 16.dp),
+                modifier = Modifier.padding(top = if (compact) COMPACT_ITEM_SPACING else TvSpacing.md),
             )
             RatingButton(
                 rating = state.userRating,
                 onClick = onOpenRating,
-                modifier = Modifier.padding(top = 10.dp),
+                modifier = Modifier.padding(top = if (compact) COMPACT_ITEM_SPACING else 10.dp),
             )
         }
+    }
+}
+
+/** The poster, in one place: the portrait hero stacks it, the compact hero puts it beside the text. */
+@Composable
+private fun HeroPoster(details: MediaDetails, width: Dp) {
+    PosterWithFallback(
+        title = details.title,
+        posterPath = details.posterPath,
+        backdropPath = details.backdropPath,
+        modifier = Modifier
+            .width(width)
+            .aspectRatio(POSTER_ASPECT)
+            .clip(POSTER_SHAPE)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        mediaType = details.mediaType,
+        mediaId = details.mediaId,
+    )
+}
+
+/**
+ * Everything the hero says about the title: its art, its original name, who made it, and the three
+ * readouts (metadata, status, ratings). [compact] drops the wide side paddings the stacked layout
+ * needs, because the block already sits inside a padded row.
+ */
+@Suppress("LongMethod") // one readout after another, kept in reading order
+@Composable
+private fun HeroInfo(
+    details: MediaDetails,
+    state: DetailsUiState,
+    onOpenInfo: () -> Unit,
+    onOpenRatings: () -> Unit,
+    onPersonClick: (Long) -> Unit,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val side = if (compact) 0.dp else 24.dp
+    val peopleSide = if (compact) 0.dp else 16.dp
+    Column(
+        modifier = modifier,
+        // Beside the poster the block hugs the start edge (right in Arabic) instead of floating in
+        // the middle of its column; stacked, it stays centred like the poster above it.
+        horizontalAlignment = if (compact) Alignment.Start else Alignment.CenterHorizontally,
+    ) {
+        TitleArt(details = details, modifier = Modifier.padding(horizontal = side))
+        details.originalTitle
+            ?.takeIf { it.isNotBlank() && it != details.title }
+            ?.let { original ->
+                Text(
+                    text = original,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = side),
+                )
+            }
+        val headlinePeople = DetailsInsights.headlinePeople(details)
+        if (headlinePeople.isNotEmpty()) {
+            HeadlinePeople(
+                people = headlinePeople,
+                labelRes = if (details.isSeries) {
+                    R.string.details_creator_credit
+                } else {
+                    R.string.details_director_credit
+                },
+                onPersonClick = onPersonClick,
+                modifier = Modifier.padding(top = TvSpacing.xxs, start = peopleSide, end = peopleSide),
+            )
+        }
+        details.tagline?.takeIf { it.isNotBlank() }?.let { tagline ->
+            Text(
+                text = tagline,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(
+                    horizontal = if (compact) TvSpacing.xs else TvSpacing.xl,
+                    vertical = TvSpacing.xxs,
+                ),
+            )
+        }
+        MetadataLine(
+            details = details,
+            watchedEpisodes = state.watchedEpisodes,
+            onOpenInfo = onOpenInfo,
+            alignStart = compact,
+        )
+        StatusTag(status = details.status)
+        RatingsStrip(
+            state = state,
+            onOpenRatings = onOpenRatings,
+            modifier = Modifier.padding(top = if (compact) COMPACT_ITEM_SPACING else TvSpacing.sm),
+        )
     }
 }
 
@@ -277,7 +352,7 @@ private fun HeadlinePeople(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         Text(
             text = stringResource(labelRes),
@@ -312,13 +387,16 @@ private fun MetadataLine(
     details: MediaDetails,
     watchedEpisodes: Int,
     onOpenInfo: () -> Unit,
+    alignStart: Boolean = false,
 ) {
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+        // Stacked under a centred poster the line is centred; beside a poster it starts next to it
+        // instead of running off across the artwork.
+        horizontalArrangement = if (alignStart) Arrangement.Start else Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         val items = buildList {
             details.releaseDate?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() }?.let(::add)
@@ -423,7 +501,7 @@ private fun StatusTag(status: String?) {
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = TvSpacing.sm, vertical = TvSpacing.xxs),
         )
     }
 }
@@ -445,9 +523,9 @@ private fun RatingsStrip(
         modifier = modifier,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = TvSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             if (imdb != null) {
                 Icon(
@@ -512,13 +590,15 @@ private fun RatingsStrip(
  */
 @Composable
 private fun RatingButton(rating: Double?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    FilledTonalButton(onClick = onClick, modifier = modifier) {
+    // The primary action of the screen, so it wears the primary button every other screen's main
+    // action wears ("قائمة جديدة", "استكشف الآن"); the tonal fill belongs to selected controls.
+    Button(onClick = onClick, modifier = modifier) {
         Icon(
             imageVector = Icons.Filled.Star,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(TvSpacing.xs))
         Text(
             text = if (rating == null) {
                 stringResource(R.string.details_rate_add)
@@ -544,14 +624,16 @@ private fun ActionsRow(
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         verticalAlignment = Alignment.Top,
     ) {
         HeroAction(
             icon = if (state.effectivelyWatched) {
                 Icons.Filled.CheckCircle
             } else {
-                Icons.Filled.RadioButtonUnchecked
+                // A hollow circle with a check reads as "not checked yet"; RadioButtonUnchecked was
+                // the same glyph Material uses for an unselected radio option.
+                Icons.Outlined.CheckCircle
             },
             label = stringResource(
                 when {
@@ -604,7 +686,7 @@ private fun HeroAction(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
         modifier = Modifier.width(ACTION_WIDTH),
     ) {
         FilledTonalIconButton(
@@ -641,6 +723,12 @@ private fun HeroAction(
 
 private val TOP_INSET = 96.dp
 private val POSTER_WIDTH = 168.dp
+
+/** Below this height (a landscape phone) the hero switches to its compact metrics. */
+private const val COMPACT_SCREEN_HEIGHT = 600
+private val COMPACT_TOP_INSET = 8.dp
+private val COMPACT_POSTER_WIDTH = 104.dp
+private val COMPACT_ITEM_SPACING = 8.dp
 private const val POSTER_ASPECT = 2f / 3f
 private val POSTER_SHAPE = RoundedCornerShape(20.dp)
 
@@ -658,4 +746,4 @@ private const val SEPARATOR = " • "
 private val INFO_ICON_SIZE = 18.dp
 private val INFO_BUTTON_SLOT_SIZE = 28.dp
 private val INFO_TOUCH_TARGET_SIZE = 48.dp
-private val ACTION_WIDTH = 56.dp
+private val ACTION_WIDTH = 72.dp

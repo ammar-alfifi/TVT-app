@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.AddCharactersUiState
 import com.alfifi.tvtracker.feature.library.CharacterMessage
 import com.alfifi.tvtracker.feature.library.CharacterOption
@@ -117,13 +118,13 @@ private fun WorkPickerStep(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight),
+                .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
         )
         if (state.searching) {
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LibrarySpacing.Screen),
+                    .padding(horizontal = TvSpacing.md),
             )
         }
         val query = state.query.trim()
@@ -223,10 +224,10 @@ private fun WorkRow(work: CharacterWorkOption, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight)
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs)
             .heightIn(min = MIN_ROW_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         ListItemImage(
             path = work.posterPath,
@@ -269,10 +270,10 @@ private fun CharacterRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = !character.added, onClick = onToggle)
-            .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Tight)
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs)
             .heightIn(min = MIN_ROW_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         ListItemImage(
             path = character.imagePath,

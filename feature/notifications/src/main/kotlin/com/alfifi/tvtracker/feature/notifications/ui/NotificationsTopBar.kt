@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -35,13 +34,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.notifications.NotificationsUiState
 import com.alfifi.tvtracker.feature.notifications.R
 
 /**
- * The feed's bar: title with the unread badge, then check-now, search, mark-all-read, settings and
- * the overflow that hides the (confirmable, undoable) clear-history command.
+ * The feed's bar: title with the unread badge, then search, settings and one overflow menu holding
+ * the scan, mark-all-read and the (confirmable, undoable) clear-history command: five always-visible
+ * icons left the title fighting for room, and three of them were idle most of the time.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,7 +61,7 @@ internal fun NotificationsTopBar(
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             ) {
                 Text(
                     text = stringResource(R.string.notifications_title),
@@ -110,26 +110,12 @@ private fun NotificationsTopBarActions(
     var menuOpen by remember { mutableStateOf(false) }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // The scan also runs on pull-to-refresh; this is the explicit control the settings copy
-        // («زر «فحص الآن» يتحقق فوراً») names.
-        IconButton(onClick = onCheckNow, enabled = !state.checking) {
-            Icon(
-                imageVector = Icons.Filled.Refresh,
-                contentDescription = stringResource(R.string.notifications_check_now),
-            )
-        }
         IconButton(onClick = onSearchToggle) {
             Icon(
                 imageVector = if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
                 contentDescription = stringResource(
                     if (searchOpen) R.string.notifications_search_close else R.string.notifications_search_open,
                 ),
-            )
-        }
-        IconButton(onClick = onMarkAllRead, enabled = state.unreadCount > 0) {
-            Icon(
-                imageVector = Icons.Filled.DoneAll,
-                contentDescription = stringResource(R.string.notifications_mark_all_read),
             )
         }
         IconButton(onClick = onOpenSettings) {
@@ -146,6 +132,26 @@ private fun NotificationsTopBarActions(
                 )
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                // The scan also runs on pull-to-refresh; this is the explicit control the settings
+                // copy («زر «فحص الآن» يتحقق فوراً») names, kept by name inside the menu.
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(R.string.notifications_check_now)) },
+                    leadingIcon = { Icon(imageVector = Icons.Filled.Refresh, contentDescription = null) },
+                    enabled = !state.checking,
+                    onClick = {
+                        menuOpen = false
+                        onCheckNow()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(R.string.notifications_mark_all_read)) },
+                    leadingIcon = { Icon(imageVector = Icons.Filled.DoneAll, contentDescription = null) },
+                    enabled = state.unreadCount > 0,
+                    onClick = {
+                        menuOpen = false
+                        onMarkAllRead()
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text(text = stringResource(R.string.notifications_clear)) },
                     enabled = state.items.isNotEmpty(),
@@ -185,9 +191,9 @@ internal fun NotificationsSearchField(
         onValueChange = onQueryChange,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = TvSpacing.sm, vertical = TvSpacing.xxs),
         singleLine = true,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.small,
         placeholder = { Text(text = stringResource(R.string.notifications_search_placeholder)) },
         leadingIcon = {
             Icon(

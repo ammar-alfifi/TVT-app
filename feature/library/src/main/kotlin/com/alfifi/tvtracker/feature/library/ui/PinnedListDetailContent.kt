@@ -16,7 +16,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -40,6 +44,7 @@ import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.component.TvLibraryCard
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.PinnedListDetailUiState
 import com.alfifi.tvtracker.feature.library.PinnedListKind
 import com.alfifi.tvtracker.feature.library.PinnedSort
@@ -80,6 +85,7 @@ internal fun PinnedListDetailContent(
     onEpisodeRemoveConfirm: () -> Unit,
     onRetry: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
+    onExplore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val category = state.ratedCategory
@@ -181,6 +187,7 @@ internal fun PinnedListDetailContent(
                             callbacks = callbacks,
                             onClearFilter = {},
                             onMediaClick = onMediaClick,
+                            onExplore = onExplore,
                         )
                     }
                 }
@@ -197,6 +204,7 @@ internal fun PinnedListDetailContent(
                         callbacks = callbacks,
                         onClearFilter = { onKindFilter(null) },
                         onMediaClick = onMediaClick,
+                        onExplore = onExplore,
                     )
                 }
             }
@@ -313,14 +321,14 @@ private fun PinnedListControls(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen),
+            .padding(horizontal = TvSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier
                 .weight(1f)
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             KindChip(
@@ -416,12 +424,14 @@ private fun PinnedListBody(
     callbacks: ItemCallbacks,
     onClearFilter: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
+    onExplore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when {
         state.visible.isEmpty() -> PinnedListEmptyState(
             state = state,
             onClearFilter = onClearFilter,
+            onExplore = onExplore,
         )
 
         state.viewMode == PinnedListViewMode.GRID -> PinnedListGrid(
@@ -465,13 +475,13 @@ private fun PinnedListGrid(
         state = gridState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = LibrarySpacing.Screen,
-            end = LibrarySpacing.Screen,
-            top = LibrarySpacing.Item,
-            bottom = LibrarySpacing.FabInset,
+            start = TvSpacing.md,
+            end = TvSpacing.md,
+            top = TvSpacing.xs,
+            bottom = TvSpacing.lg,
         ),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         items(state.visible, key = { entry -> entry.key }) { entry ->
             TvLibraryCard(entry = entry, onClick = { onMediaClick(entry.toSummary()) })
@@ -483,6 +493,7 @@ private fun PinnedListGrid(
 private fun PinnedListEmptyState(
     state: PinnedListDetailUiState,
     onClearFilter: () -> Unit,
+    onExplore: () -> Unit,
 ) {
     if (state.filteredEmpty) {
         LibraryEmptyState(
@@ -505,9 +516,20 @@ private fun PinnedListEmptyState(
             PinnedListKind.LIKED ->
                 R.string.library_empty_liked_title to R.string.library_empty_liked_desc
         }
+        // The same shape every other empty surface uses: icon, title, description, and the step
+        // that fills the list. Without them this screen's empty state was the one place where
+        // "nothing here" was only a sentence.
         LibraryEmptyState(
             title = stringResource(titleRes),
             description = stringResource(descRes),
+            actionLabel = stringResource(R.string.library_empty_explore),
+            onAction = onExplore,
+            icon = when (state.kind) {
+                PinnedListKind.WATCHLIST -> Icons.Filled.Bookmark
+                PinnedListKind.WATCHED -> Icons.Filled.CheckCircle
+                PinnedListKind.RATED -> Icons.Filled.Star
+                PinnedListKind.LIKED -> Icons.Filled.Favorite
+            },
         )
     }
 }

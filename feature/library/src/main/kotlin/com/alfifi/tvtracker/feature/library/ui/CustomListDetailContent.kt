@@ -78,6 +78,7 @@ import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.SmartListStatus
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.delay
@@ -635,10 +636,10 @@ private fun ListToolbar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen)
-            .padding(bottom = LibrarySpacing.Item),
+            .padding(horizontal = TvSpacing.md)
+            .padding(bottom = TvSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         if (modes.reorderMode) {
             ReorderBar(
@@ -704,7 +705,7 @@ private fun ReorderBar(
         modifier = modifier,
     ) {
         Row(
-            modifier = Modifier.padding(start = LibrarySpacing.Section, end = LibrarySpacing.Tight),
+            modifier = Modifier.padding(start = TvSpacing.sm, end = TvSpacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -855,9 +856,9 @@ private fun SelectionActionBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LibrarySpacing.Screen, vertical = LibrarySpacing.Item),
+                .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             TextButton(
                 onClick = onSelectAll,
@@ -994,9 +995,9 @@ private fun ListHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen)
-            .padding(bottom = LibrarySpacing.Section),
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Section),
+            .padding(horizontal = TvSpacing.md)
+            .padding(bottom = TvSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ListHeaderCover(cover = data.cover, name = data.name)
@@ -1028,7 +1029,7 @@ private fun ListHeader(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.padding(top = LibrarySpacing.Tight),
+                    modifier = Modifier.padding(top = TvSpacing.xxs),
                 ) {
                     Text(
                         text = stringResource(
@@ -1064,7 +1065,7 @@ private fun ListHeaderRuleChip(rules: String?) {
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             shape = MaterialTheme.shapes.small,
-            modifier = Modifier.padding(top = LibrarySpacing.Tight),
+            modifier = Modifier.padding(top = TvSpacing.xxs),
         ) {
             Text(
                 text = stringResource(R.string.library_smart_rules_line, rules),
@@ -1176,10 +1177,10 @@ private fun EnrichmentBanner(pending: Int, onContinue: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen)
-            .padding(bottom = LibrarySpacing.Tight),
+            .padding(horizontal = TvSpacing.md)
+            .padding(bottom = TvSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         CircularProgressIndicator(
             strokeWidth = 2.dp,

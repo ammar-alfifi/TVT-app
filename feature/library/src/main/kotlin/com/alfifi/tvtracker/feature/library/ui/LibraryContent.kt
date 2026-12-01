@@ -59,6 +59,7 @@ import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.LibraryUiState
 import com.alfifi.tvtracker.feature.library.PinnedListKind
 import com.alfifi.tvtracker.feature.library.R
@@ -169,7 +170,7 @@ private fun LibraryRootHeader(
             canExport = state.lists.isNotEmpty(),
             onImportClick = onImportClick,
             onExportWebBackup = onExportWebBackup,
-            modifier = Modifier.padding(bottom = LibrarySpacing.Item),
+            modifier = Modifier.padding(bottom = TvSpacing.xs),
         )
         if (state.continueWatching.isNotEmpty()) {
             ContinueWatchingRail(
@@ -219,7 +220,7 @@ private fun LibraryHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = LibrarySpacing.Screen, end = LibrarySpacing.Tight),
+            .padding(start = TvSpacing.md, end = TvSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -339,7 +340,7 @@ private fun ShelfCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = LibrarySpacing.Section, horizontal = LibrarySpacing.Item),
+                .padding(vertical = TvSpacing.sm, horizontal = TvSpacing.xs),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -642,6 +643,6 @@ internal fun DeleteListDialog(
 
 /** Air between the header, the rail and the shelves: they are separate blocks, not one list. */
 private val HERO_GAP = 16.dp
-private val SHELF_GAP = LibrarySpacing.Item
+private val SHELF_GAP = TvSpacing.xs
 private val SHELF_HEIGHT = 96.dp
 private val SHELF_ICON_SIZE = 18.dp

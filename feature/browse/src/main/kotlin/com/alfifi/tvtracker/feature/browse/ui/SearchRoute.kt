@@ -58,6 +58,7 @@ import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.browse.R
 import com.alfifi.tvtracker.feature.browse.search.SearchUiState
 import com.alfifi.tvtracker.feature.browse.search.SearchViewModel
@@ -146,7 +147,7 @@ private fun SearchBody(
             )
 
             state.results.isNotEmpty() -> LazyColumn(
-                contentPadding = PaddingValues(vertical = 8.dp),
+                contentPadding = PaddingValues(vertical = TvSpacing.xs),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(
@@ -197,8 +198,8 @@ private fun HistorySection(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = TvSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         if (history.isEmpty()) {
             Text(
@@ -211,7 +212,7 @@ private fun HistorySection(
                 text = stringResource(R.string.search_recent),
                 style = MaterialTheme.typography.titleSmall,
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
                 history.forEach { term ->
                     SuggestionChip(
                         onClick = { onHistorySelect(term) },
@@ -233,9 +234,9 @@ private fun SearchMediaRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         TvRemoteImage(
             url = rememberPosterUrl(
@@ -285,9 +286,9 @@ private fun SearchPersonRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         TvRemoteImage(
             url = TmdbImages.profile(result.summary.profilePath),
@@ -339,6 +340,8 @@ private fun SearchField(
             }
         },
         singleLine = true,
+        // One field shape across the app: `shapes.small` (see docs/DESIGN_SYSTEM.md).
+        shape = MaterialTheme.shapes.small,
         // The IME action is what commits a term to the recent searches (SearchViewModel.onSubmit);
         // without it the history stayed empty forever.
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -350,7 +353,7 @@ private fun SearchField(
         ),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs)
             .focusRequester(focusRequester),
     )
 }

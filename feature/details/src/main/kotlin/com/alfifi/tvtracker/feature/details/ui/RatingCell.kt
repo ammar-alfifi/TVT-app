@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.RatingValue
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.R
 import java.util.Locale
 
@@ -101,7 +102,7 @@ internal fun EpisodeRatingCell(
                     tint = contentColor,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(end = 4.dp, top = 4.dp)
+                        .padding(end = TvSpacing.xxs, top = TvSpacing.xxs)
                         .size(MINE_STAR_SIZE),
                 )
             }

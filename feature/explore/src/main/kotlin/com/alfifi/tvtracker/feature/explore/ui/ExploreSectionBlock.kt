@@ -37,6 +37,7 @@ import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.rememberShimmerSweep
 import com.alfifi.tvtracker.core.ui.component.title
 import com.alfifi.tvtracker.core.ui.theme.BaseTheme
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.explore.ExploreSectionState
 import com.alfifi.tvtracker.feature.explore.R
 import com.alfifi.tvtracker.core.ui.R as CoreUiR
@@ -60,7 +61,7 @@ internal fun ExploreSectionBlock(
     val todayLabel = stringResource(CoreUiR.string.explore_airs_today)
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         ExploreSectionHeader(
             title = section.type.title(),
@@ -75,8 +76,8 @@ internal fun ExploreSectionBlock(
             section.failed -> ExploreSectionFailed(onRetry = onRetry)
             section.items.isEmpty() -> ExploreSectionEmpty()
             else -> LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = TvSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 items(items = section.items, key = { "${it.mediaType}-${it.mediaId}" }) { media ->
@@ -104,7 +105,7 @@ internal fun ExploreSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp),
+            .padding(start = TvSpacing.md, end = TvSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -152,8 +153,8 @@ internal fun ExploreSectionHeader(
 @Composable
 internal fun ExploreSectionSkeleton(sweep: Float, modifier: Modifier = Modifier) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = TvSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         modifier = modifier.fillMaxWidth(),
     ) {
         items(count = SKELETON_COUNT) {
@@ -191,7 +192,7 @@ private fun ExploreSectionFailed(onRetry: () -> Unit, modifier: Modifier = Modif
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = TvSpacing.md, end = TvSpacing.xs, top = TvSpacing.xxs, bottom = TvSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -215,7 +216,7 @@ private fun ExploreSectionEmpty(modifier: Modifier = Modifier) {
         text = stringResource(R.string.explore_section_empty),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
     )
 }
 

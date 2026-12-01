@@ -52,6 +52,7 @@ import com.alfifi.tvtracker.core.ui.component.PosterPlaceholder
 import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.PinnedSort
 import com.alfifi.tvtracker.feature.library.R
 
@@ -81,12 +82,12 @@ internal fun RatedEpisodesList(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = LibrarySpacing.Screen,
-            end = LibrarySpacing.Screen,
-            top = LibrarySpacing.Item,
-            bottom = LibrarySpacing.FabInset,
+            start = TvSpacing.md,
+            end = TvSpacing.md,
+            top = TvSpacing.xs,
+            bottom = TvSpacing.lg,
         ),
-        verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         items(episodes, key = { it.key }) { episode ->
             RatedEpisodeRow(
@@ -131,9 +132,9 @@ private fun RatedEpisodeRow(
         Box {
             ArtBackdrop(path = episode.stillPath)
             Row(
-                modifier = Modifier.padding(LibrarySpacing.Item),
+                modifier = Modifier.padding(TvSpacing.xs),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             ) {
                 EpisodeThumbnail(
                     stillPath = episode.stillPath,
@@ -234,7 +235,7 @@ private fun EpisodeScore(
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (liked || rating != null) {
             Row(
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = TvSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -395,9 +396,9 @@ internal fun RatedCategoryControls(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LibrarySpacing.Screen),
+            .padding(horizontal = TvSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LibrarySpacing.Item),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         Text(
             text = countLabel,

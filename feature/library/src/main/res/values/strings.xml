@@ -93,6 +93,7 @@
     <string name="library_empty_filtered_title">لا نتائج بهذه التصفية</string>
     <string name="library_empty_filtered_desc">غيّر النوع أو ارجع إلى «الكل» لعرض ما لديك.</string>
     <string name="library_empty_filtered_action">عرض الكل</string>
+    <string name="library_empty_explore">استكشف الأعمال</string>
 
     <!-- Continue watching -->
     <string name="library_continue_title">متابعة المشاهدة</string>

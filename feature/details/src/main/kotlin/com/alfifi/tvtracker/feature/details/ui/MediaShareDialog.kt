@@ -70,6 +70,7 @@ import com.alfifi.tvtracker.core.ui.share.ShareImageWriter
 import com.alfifi.tvtracker.core.ui.share.copyToClipboard
 import com.alfifi.tvtracker.core.ui.share.shareImage
 import com.alfifi.tvtracker.core.ui.share.shareText
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
@@ -120,7 +121,7 @@ fun MediaShareDialog(
         ) {
             Column(
                 modifier = Modifier.padding(DIALOG_PADDING),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -373,7 +374,7 @@ private fun ShareMediaCard(
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
                 Image(
                     painter = posterPainter,
                     contentDescription = details.title,
@@ -396,7 +397,7 @@ private fun ShareMediaCard(
                     score?.let { value ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
                         ) {
                             Text(
                                 text = String.format(Locale.US, "%.1f", value),

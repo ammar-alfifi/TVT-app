@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.R
 
 /**
@@ -44,7 +45,7 @@ fun DetailsActionsSheet(
         Text(
             text = stringResource(R.string.details_more_actions),
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
         )
         ActionItem(
             icon = Icons.Filled.PlaylistAdd,

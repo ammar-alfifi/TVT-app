@@ -493,6 +493,7 @@ private fun EntryProviderScope<NavKey>.pinnedEntries(actions: NavActions) {
                 onBack = actions.onBack,
                 onMediaClick = actions.openMedia,
                 onOpenRatedCategory = actions.openRatedCategory,
+                onExplore = actions.openExploreTab,
                 category = key.category?.let(RatedCategory::fromKey),
             )
         }

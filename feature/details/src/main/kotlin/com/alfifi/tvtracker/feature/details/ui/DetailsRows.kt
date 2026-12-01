@@ -40,6 +40,7 @@ import com.alfifi.tvtracker.core.domain.model.VideoItem
 import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.R
 
 /** Small section heading reused across the details body. */
@@ -49,7 +50,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
-        modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
     )
 }
 
@@ -62,7 +63,7 @@ fun PosterRow(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = TvSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(items = media, key = { "${it.mediaType}-${it.mediaId}" }) { item ->
@@ -84,8 +85,8 @@ fun CastRow(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = TvSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         items(items = cast, key = { "${it.personId}-${it.order}" }) { member ->
             Column(
@@ -93,7 +94,7 @@ fun CastRow(
                     .width(CAST_ITEM_WIDTH)
                     .clickable { onPersonClick(member.personId) },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
             ) {
                 TvRemoteImage(
                     url = TmdbImages.profile(member.profilePath),
@@ -131,7 +132,7 @@ fun VideosRow(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = TvSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(items = videos, key = { it.key }) { video ->
@@ -180,7 +181,7 @@ fun GalleryRow(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = TvSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(items = images, key = { it.filePath }) { image ->
@@ -219,12 +220,12 @@ fun ProvidersSection(
                     text = stringResource(categoryLabel(category)),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(start = TvSpacing.md, top = TvSpacing.xxs, bottom = TvSpacing.xxs),
                 )
                 FlowRow(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = TvSpacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
                 ) {
                     offers.forEach { offer ->
                         ProviderChip(offer = offer, onClick = { onOpenProvider(offer) })
@@ -249,7 +250,7 @@ private fun ProviderChip(
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             TvRemoteImage(
                 url = TmdbImages.logo(offer.logoPath),

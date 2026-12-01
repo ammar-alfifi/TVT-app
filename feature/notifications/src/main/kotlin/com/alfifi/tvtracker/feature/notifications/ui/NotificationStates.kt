@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.notifications.NotificationsEmptyKind
 import com.alfifi.tvtracker.feature.notifications.R
 
@@ -43,7 +44,7 @@ internal fun NotificationSkeletonRow(modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = TvSpacing.xs),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
@@ -53,7 +54,7 @@ internal fun NotificationSkeletonRow(modifier: Modifier = Modifier) {
         )
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             Box(modifier = Modifier.fillMaxWidth(0.72f).height(16.dp).background(block, SkeletonShape))
             Box(modifier = Modifier.fillMaxWidth().height(12.dp).background(block, SkeletonShape))
@@ -65,9 +66,9 @@ internal fun NotificationSkeletonRow(modifier: Modifier = Modifier) {
 @Composable
 internal fun NotificationsErrorState(onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = TvSpacing.lg, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         Icon(
             imageVector = Icons.Filled.CloudOff,
@@ -98,9 +99,9 @@ internal fun NotificationsEmptyState(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = TvSpacing.lg, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         Icon(
             imageVector = when (kind) {
@@ -156,7 +157,7 @@ internal fun NotificationDayHeader(group: NotificationDayGroup, modifier: Modifi
             text = group.label(),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = TvSpacing.xxs, top = TvSpacing.xs, bottom = TvSpacing.xxs),
         )
     }
 }
@@ -164,7 +165,7 @@ internal fun NotificationDayHeader(group: NotificationDayGroup, modifier: Modifi
 @Composable
 internal fun NotificationsExpandingFooter(modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(vertical = 16.dp),
+        modifier = modifier.fillMaxWidth().padding(vertical = TvSpacing.md),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -176,7 +177,7 @@ internal fun NotificationsExpandingFooter(modifier: Modifier = Modifier) {
             text = stringResource(R.string.notifications_expanding),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp),
+            modifier = Modifier.padding(start = TvSpacing.xs),
         )
     }
 }

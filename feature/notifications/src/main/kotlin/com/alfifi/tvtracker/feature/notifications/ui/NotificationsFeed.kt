@@ -14,9 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.notification.InboxNotification
 import com.alfifi.tvtracker.core.domain.notification.NotificationAction
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.notifications.NotificationsEmptyKind
 import com.alfifi.tvtracker.feature.notifications.NotificationsUiState
 
@@ -63,8 +63,13 @@ internal fun NotificationsFeed(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(
+            start = TvSpacing.sm,
+            end = TvSpacing.sm,
+            top = TvSpacing.xxs,
+            bottom = TvSpacing.lg
+        ),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         when {
             state.failed -> item(key = KEY_FAILED) {

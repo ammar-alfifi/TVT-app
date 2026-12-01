@@ -43,6 +43,7 @@ import com.alfifi.tvtracker.core.domain.format.toPlainText
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
 import com.alfifi.tvtracker.core.ui.share.copyToClipboard
 import com.alfifi.tvtracker.core.ui.share.shareText
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.delay
 
@@ -145,7 +146,7 @@ private fun ExportPreview(
     onCopy: () -> Unit,
 ) {
     val count = FORMAT_COUNT + (if (hasWebPayload) 1 else 0) + (if (hasLink) 1 else 0)
-    Column(modifier = Modifier, verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item)) {
+    Column(modifier = Modifier, verticalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
         Text(
             text = itemsCount(export.items.size),
             style = MaterialTheme.typography.labelLarge,
@@ -225,7 +226,7 @@ private fun PayloadBody(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        else -> Column(verticalArrangement = Arrangement.spacedBy(LibrarySpacing.Item)) {
+        else -> Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -243,7 +244,7 @@ private fun PayloadBody(
                     textAlign = TextAlign.Start,
                     modifier = Modifier
                         .verticalScroll(rememberScrollState())
-                        .padding(LibrarySpacing.Item),
+                        .padding(TvSpacing.xs),
                 )
             }
             if (payload.length > PREVIEW_CHARS) {
@@ -270,7 +271,7 @@ private fun CopyAction(copied: Boolean, onCopy: () -> Unit) {
         Icon(
             imageVector = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
             contentDescription = null,
-            modifier = Modifier.padding(end = LibrarySpacing.Tight),
+            modifier = Modifier.padding(end = TvSpacing.xxs),
         )
         Text(
             text = stringResource(
