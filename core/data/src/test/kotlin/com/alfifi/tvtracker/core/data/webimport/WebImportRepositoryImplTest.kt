@@ -48,6 +48,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Test
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * The web-import orchestration layer ([WebImportRepositoryImpl]): one payload in, counted rows out.
@@ -843,7 +844,11 @@ class WebImportRepositoryImplTest {
      * backfill, all four were missing and the ratings screen drew a bare «مسلسل» card per episode.
      */
     @Test
-    fun `a real backup restores every rated episode with its series, name and still`() = runTest {
+    fun `a real backup restores every rated episode with its series, name and still`() = runTest(
+        // 78 episodes, each enriched against the details and season APIs: ~60s of real work, which
+        // is the default ceiling. The ceiling made the card flaky, not the import slow.
+        timeout = 5.minutes,
+    ) {
         detailsRepo.onRefresh = { mediaType, mediaId -> showDetails(mediaId, mediaType) }
         detailsRepo.onSeason = { _, season -> seasonDetails(season) }
 

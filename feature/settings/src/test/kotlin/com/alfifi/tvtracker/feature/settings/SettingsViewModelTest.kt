@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.settings
 
+import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.domain.model.BackupReceipt
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
@@ -30,11 +31,13 @@ import com.zaki.dynamic.core.registry.DefaultThemeRegistryFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -70,6 +73,22 @@ class SettingsViewModelTest {
         runBlocking { preferences.reset() }
     }
 
+    /**
+     * Every view model a test starts, closed when the test ends.
+     *
+     * Without this, a view model's `viewModelScope` outlived its test: its collectors resumed on
+     * `Dispatchers.Main` *after* `TestDispatcherRule` had restored the real one, so the throw landed
+     * in the next test (`UncaughtExceptionsBeforeTest`) — which is why this class failed under a
+     * loaded, fully re-executed build and passed when the module ran alone.
+     */
+    private val started = mutableListOf<SettingsViewModel>()
+
+    @After
+    fun closeViewModels() {
+        started.forEach { it.viewModelScope.cancel() }
+        started.clear()
+    }
+
     private fun viewModel() = SettingsViewModel(
         preferences = preferences,
         themeController = themeController,
@@ -81,7 +100,7 @@ class SettingsViewModelTest {
         maintenance = maintenance,
         languageStore = languageStore,
         context = context,
-    )
+    ).also { started += it }
 
     private suspend fun SettingsViewModel.awaitState(
         predicate: (SettingsUiState) -> Boolean,
