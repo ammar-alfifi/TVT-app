@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
 import com.alfifi.tvtracker.core.domain.model.ProfileLevel
 import com.alfifi.tvtracker.core.domain.model.UserProfile
+import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.R
@@ -49,7 +49,7 @@ internal fun CloudAccountCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
+    TvCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),

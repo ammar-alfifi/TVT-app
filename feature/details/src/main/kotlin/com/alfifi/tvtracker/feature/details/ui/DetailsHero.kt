@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -623,7 +624,7 @@ private fun ActionsRow(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         verticalAlignment = Alignment.Top,
     ) {
@@ -678,7 +679,7 @@ private fun ActionsRow(
 }
 
 @Composable
-private fun HeroAction(
+private fun RowScope.HeroAction(
     icon: ImageVector,
     label: String,
     active: Boolean,
@@ -687,7 +688,10 @@ private fun HeroAction(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-        modifier = Modifier.width(ACTION_WIDTH),
+        // A share of the row rather than a fixed 72dp slot: the label is the longest word of the
+        // row («قائمة الانتظار») and at fontScale 2.0 a fixed slot cut it mid-word. A share grows
+        // with the font and with the number of actions, so the label wraps instead.
+        modifier = Modifier.weight(1f),
     ) {
         FilledTonalIconButton(
             onClick = onClick,
@@ -746,4 +750,3 @@ private const val SEPARATOR = " • "
 private val INFO_ICON_SIZE = 18.dp
 private val INFO_BUTTON_SLOT_SIZE = 28.dp
 private val INFO_TOUCH_TARGET_SIZE = 48.dp
-private val ACTION_WIDTH = 72.dp

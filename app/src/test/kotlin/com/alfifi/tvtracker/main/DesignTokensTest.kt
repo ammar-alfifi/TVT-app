@@ -16,6 +16,11 @@ import java.io.File
  *    active palette, which is the one thing the dynamic theme must never allow. The three files
  *    listed below are the documented exceptions: the shared media palette, and the two share-card
  *    painters whose export must look the same for everyone.
+ * 3. **Cards go through `TvCard`.** §2 fixes the card surface as `surfaceContainerHigh` *plus* a 1dp
+ *    `outlineVariant` edge whenever the fill is closer than 1.5:1 to the page — and the palette puts
+ *    that pair at 1.22:1. Material's own `Card` draws the fill without the edge, so a screen that
+ *    composes one gets a rectangle the eye cannot find. That is not a preference to restate in a
+ *    comment; it is a rule with one implementation and a failing build for the second.
  */
 class DesignTokensTest {
 
@@ -44,6 +49,24 @@ class DesignTokensTest {
         assertWithMessage(
             "Hardcoded colours (docs/DESIGN_SYSTEM.md §1 — use MaterialTheme.colorScheme or " +
                 "MediaPalette):\n" + violations.joinToString("\n"),
+        ).that(violations).isEmpty()
+    }
+
+    @Test
+    fun `cards are composed through TvCard`() {
+        val violations = sources().flatMap { file ->
+            if (relative(file) in CARD_EXCEPTIONS) return@flatMap emptyList()
+            file.readLines().mapIndexedNotNull { index, line ->
+                if (!BARE_CARD.containsMatchIn(line)) {
+                    null
+                } else {
+                    "${relative(file)}:${index + 1}: ${line.trim()}"
+                }
+            }
+        }
+        assertWithMessage(
+            "Bare Material cards (docs/DESIGN_SYSTEM.md §2 — use TvCard, which owns the " +
+                "surfaceContainerHigh + 1dp outlineVariant pair):\n" + violations.joinToString("\n"),
         ).that(violations).isEmpty()
     }
 
@@ -88,6 +111,18 @@ class DesignTokensTest {
         val SPACER = Regex("Spacer\\(\\s*modifier\\s*=\\s*Modifier\\.(?:height|width)\\((?:$SCALE)\\.dp\\)")
 
         val COLOUR = Regex("Color\\(0x")
+
+        /**
+         * A card composed by hand: `Card(`, `OutlinedCard(`, `ElevatedCard(`, and the same names
+         * reached through a receiver. `TvCard(` and `CardDefaults.` are deliberately not matched:
+         * the first is the one implementation, the second is not a card.
+         */
+        val BARE_CARD = Regex("(?<![\\w.])(?:Outlined|Elevated|Sliced)?Card\\s*\\(")
+
+        /** The design system's own card is where the rule is implemented, not violated. */
+        val CARD_EXCEPTIONS = setOf(
+            "core/ui/src/main/kotlin/com/alfifi/tvtracker/core/ui/component/TvCard.kt",
+        )
 
         /** The documented exceptions: the product palette, and the two shared-image painters. */
         val COLOUR_EXCEPTIONS = setOf(

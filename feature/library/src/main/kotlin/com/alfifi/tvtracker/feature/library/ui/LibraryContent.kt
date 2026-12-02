@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -52,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
@@ -59,6 +59,7 @@ import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.LibraryUiState
 import com.alfifi.tvtracker.feature.library.PinnedListKind
@@ -331,7 +332,7 @@ private fun ShelfCard(
     modifier: Modifier = Modifier,
 ) {
     val description = stringResource(R.string.library_tab_count_desc, name, count)
-    Card(
+    TvCard(
         onClick = { onOpen(kind) },
         modifier = modifier
             .heightIn(min = SHELF_HEIGHT)
@@ -361,8 +362,12 @@ private fun ShelfCard(
                     text = name,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    // Two lines rather than one: «قائمة الانتظار» is 15 characters, and at
+                    // fontScale 2.0 a third of the row is narrower than the word «الانتظار».
+                    // docs/DESIGN_SYSTEM.md §7 — a control's label wraps, it is never abbreviated.
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                 )
             }
         }

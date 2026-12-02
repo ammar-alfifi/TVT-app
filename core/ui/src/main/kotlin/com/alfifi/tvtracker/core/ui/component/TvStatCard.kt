@@ -1,6 +1,5 @@
 package com.alfifi.tvtracker.core.ui.component
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -11,7 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -64,36 +62,9 @@ fun TvStatCard(
         }
     }
     val sized = if (width != null) modifier.width(width) else modifier
-    if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            shape = MaterialTheme.shapes.large,
-            border = statBorder(),
-            modifier = sized,
-        ) {
-            content()
-        }
-    } else {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            shape = MaterialTheme.shapes.large,
-            border = statBorder(),
-            modifier = sized,
-        ) {
-            content()
-        }
-    }
+    // The surface, its radius and the 1dp edge all come from TvCard; the tile only owns its inset.
+    TvCard(onClick = onClick, modifier = sized) { content() }
 }
-
-/**
- * The tile's edge. `surfaceContainerHigh` on the page background measures 1.22:1 — a boundary the eye
- * cannot find — so the tile carries one outline step as well.
- */
-@Composable
-private fun statBorder(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
 private val STAT_CARD_WIDTH = 108.dp
 private val STAT_CARD_MIN_HEIGHT = 88.dp

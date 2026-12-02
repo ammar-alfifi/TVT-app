@@ -420,17 +420,21 @@ private fun HubSectionHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = stringResource(
-                    R.string.library_folder_summary,
-                    listsCount(listsInLevel),
-                    foldersCount(foldersInLevel),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // An empty level says it once, in its empty state («لا قوائم ولا مجلدات بعد»). A second
+            // «لا قوائم · لا مجلدات» under the title is the same sentence twice on one screen.
+            if (listsInLevel + foldersInLevel > 0) {
+                Text(
+                    text = stringResource(
+                        R.string.library_folder_summary,
+                        listsCount(listsInLevel),
+                        foldersCount(foldersInLevel),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         LibraryAddButton(
             onCreateList = onCreateList,

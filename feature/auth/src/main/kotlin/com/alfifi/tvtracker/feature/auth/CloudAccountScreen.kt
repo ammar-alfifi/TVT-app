@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -46,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.format.formatShortDateTime
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudSession
+import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 
 /** Entry point: binds the state holder to the screen. */
@@ -149,7 +149,7 @@ private fun SignedInCard(
     onRestore: () -> Unit,
     onLogout: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    TvCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(TvSpacing.md),
             verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
@@ -207,7 +207,7 @@ private fun SignInForm(
     onSyncCodeChange: (String) -> Unit,
     onSubmit: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    TvCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(TvSpacing.md),
             verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
