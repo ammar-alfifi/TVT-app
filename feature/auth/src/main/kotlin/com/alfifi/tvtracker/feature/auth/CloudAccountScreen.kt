@@ -22,9 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -46,6 +43,7 @@ import com.alfifi.tvtracker.core.domain.format.formatShortDateTime
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.ui.component.TvCard
+import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 
 /** Entry point: binds the state holder to the screen. */
@@ -244,34 +242,26 @@ private fun SignInForm(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ModeSelector(
     mode: CloudFormMode,
     onModeChange: (CloudFormMode) -> Unit,
 ) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        CloudFormMode.entries.forEachIndexed { index, entry ->
-            SegmentedButton(
-                selected = mode == entry,
-                onClick = { onModeChange(entry) },
-                shape = SegmentedButtonDefaults.itemShape(
-                    index = index,
-                    count = CloudFormMode.entries.size,
-                ),
-            ) {
-                Text(
-                    stringResource(
-                        if (entry == CloudFormMode.REGISTER) {
-                            R.string.cloud_mode_register
-                        } else {
-                            R.string.cloud_mode_sign_in
-                        },
-                    ),
-                )
-            }
-        }
-    }
+    TvSegmentedControl(
+        labels = CloudFormMode.entries.map { entry ->
+            stringResource(
+                if (entry == CloudFormMode.REGISTER) {
+                    R.string.cloud_mode_register
+                } else {
+                    R.string.cloud_mode_sign_in
+                },
+            )
+        },
+        selectedIndex = CloudFormMode.entries.indexOf(mode),
+        onSelect = { index -> onModeChange(CloudFormMode.entries[index]) },
+        minTouchTarget = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

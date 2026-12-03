@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -390,62 +389,54 @@ private fun MetadataLine(
     onOpenInfo: () -> Unit,
     alignStart: Boolean = false,
 ) {
-    FlowRow(
+    // One wrapping line, not a flow of chips: the flow put a separator on the line break and left
+    // a stray «• 20» behind, and the info button (a flow item of its own) could end a line by
+    // itself. The facts are one string, the age tag and the info button are pinned at the end.
+    val facts = buildList {
+        details.releaseDate?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() }?.let(::add)
+        details.runtime?.takeIf { it > 0 }?.let { add(formatDuration(it)) }
+        if (details.isSeries) {
+            details.numberOfSeasons?.takeIf { it > 0 }?.let {
+                add(stringResource(R.string.details_seasons_count, it.toString()))
+            }
+            // The episode total is only a fact of its own until a progress figure exists; after
+            // that «1 من 20» already carries it and the row repeated the same number twice.
+            details.numberOfEpisodes?.takeIf { it > 0 && watchedEpisodes <= 0 }?.let {
+                add(stringResource(R.string.details_episode_count_short, it.toString()))
+            }
+            if (watchedEpisodes > 0) {
+                add(
+                    stringResource(
+                        R.string.details_watched_progress,
+                        watchedEpisodes.toString(),
+                        (details.numberOfEpisodes ?: watchedEpisodes).toString(),
+                    ),
+                )
+            }
+        }
+        details.genres.takeIf { it.isNotEmpty() }?.let { genres ->
+            val names = genres.map { genre -> genreLabel(genre.id, genre.name) }
+            add(names.joinToString(stringResource(R.string.details_list_separator)))
+        }
+    }.joinToString(SEPARATOR)
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
-        // Stacked under a centred poster the line is centred; beside a poster it starts next to it
-        // instead of running off across the artwork.
-        horizontalArrangement = if (alignStart) Arrangement.Start else Arrangement.Center,
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
-        val items = buildList {
-            details.releaseDate?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() }?.let(::add)
-            details.runtime?.takeIf { it > 0 }?.let { add(formatDuration(it)) }
-            if (details.isSeries) {
-                details.numberOfSeasons?.takeIf { it > 0 }?.let {
-                    add(stringResource(R.string.details_seasons_count, it.toString()))
-                }
-                details.numberOfEpisodes?.takeIf { it > 0 }?.let {
-                    add(stringResource(R.string.details_episode_count_short, it.toString()))
-                }
-                if (watchedEpisodes > 0) {
-                    add(
-                        stringResource(
-                            R.string.details_watched_progress,
-                            watchedEpisodes.toString(),
-                            (details.numberOfEpisodes ?: watchedEpisodes).toString(),
-                        ),
-                    )
-                }
-            }
-            details.genres.takeIf { it.isNotEmpty() }?.let { genres ->
-                val names = genres.map { genre -> genreLabel(genre.id, genre.name) }
-                add(names.joinToString(stringResource(R.string.details_list_separator)))
-            }
-        }
-        items.forEachIndexed { index, text ->
-            if (index > 0) {
-                Text(
-                    text = SEPARATOR,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        details.ageRating?.let { rating ->
-            Text(
-                text = SEPARATOR,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            AgeRatingText(rating = rating)
-        }
+        Text(
+            text = facts,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = if (alignStart) TextAlign.Start else TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        details.ageRating?.let { rating -> AgeRatingText(rating = rating) }
         // The 48dp touch target is centred in the old 28dp slot: the glyph keeps its place and the
         // metadata row keeps its width. Never express this as a negative padding — Compose rejects
         // it and the whole details screen dies while being composed.
@@ -515,7 +506,8 @@ private fun RatingsStrip(
     modifier: Modifier = Modifier,
 ) {
     val imdb = state.details?.imdbRating
-    if (imdb == null && state.userRating == null) return
+    // The strip is the community score; with no IMDb score there is nothing left to open here.
+    if (imdb == null) return
     Surface(
         onClick = onOpenRatings,
         shape = CircleShape,
@@ -556,24 +548,9 @@ private fun RatingsStrip(
                     )
                 }
             }
-            state.userRating?.let { rating ->
-                Text(
-                    text = "·",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(R.string.details_my_rating),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = String.format(Locale.US, "%.1f", rating),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+            // The user's own score is not repeated here: the primary button under this strip
+            // already shows «تقييمك: 8.0 من 10», and one value drawn twice on one screen was the
+            // thing the design system forbids (§4). The strip answers «what does the world say».
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = stringResource(R.string.details_open_ratings),

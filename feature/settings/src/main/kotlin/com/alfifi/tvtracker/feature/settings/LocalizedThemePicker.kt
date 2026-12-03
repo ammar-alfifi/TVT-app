@@ -28,9 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -44,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.zaki.dynamic.core.LocalThemeController
 import com.zaki.dynamic.core.controller.ThemeController
@@ -197,17 +195,13 @@ private fun ThemeModeRow(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
         stringResource(R.string.theme_mode_light) to ThemeMode.LIGHT,
         stringResource(R.string.theme_mode_dark) to ThemeMode.DARK,
     )
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, (label, mode) ->
-            SegmentedButton(
-                selected = selected == mode,
-                onClick = { onSelect(mode) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-            ) {
-                Text(label)
-            }
-        }
-    }
+    TvSegmentedControl(
+        labels = options.map { (label, _) -> label },
+        selectedIndex = options.indexOfFirst { (_, mode) -> mode == selected },
+        onSelect = { index -> onSelect(options[index].second) },
+        minTouchTarget = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

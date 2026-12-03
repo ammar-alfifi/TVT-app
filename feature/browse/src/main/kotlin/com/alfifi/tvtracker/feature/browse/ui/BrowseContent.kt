@@ -28,12 +28,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -59,6 +57,7 @@ import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvKindSwitch
 import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
+import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.browse.BrowseTab
@@ -161,17 +160,17 @@ private fun BrowseTopBar(
                 }
             },
         )
-        // The drill-down has no tabs: the explore section already defines the query.
+        // The drill-down has no tabs: the explore section already defines the query. The three
+        // tabs are the app's one segmented control, not a second tab language of their own.
         if (!drillDown) {
-            PrimaryTabRow(selectedTabIndex = state.tab.ordinal) {
-                BrowseTab.entries.forEach { tab ->
-                    Tab(
-                        selected = state.tab == tab,
-                        onClick = { onTabSelect(tab) },
-                        text = { Text(text = stringResource(tab.labelRes())) },
-                    )
-                }
-            }
+            TvSegmentedControl(
+                labels = BrowseTab.entries.map { tab -> stringResource(tab.labelRes()) },
+                selectedIndex = BrowseTab.entries.indexOf(state.tab),
+                onSelect = { index -> onTabSelect(BrowseTab.entries[index]) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+            )
         }
     }
 }

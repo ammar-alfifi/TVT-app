@@ -79,8 +79,24 @@ fun TvMediaPosterCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp),
         )
+        // The year, not the score: a rating badge over a cover is the owner's explicit no, and
+        // that decision is about the number's place, so the grid still names no score. A year is
+        // the least a title needs to be told apart from its sequel.
+        val year = media.releaseDate?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() }
+        if (year != null) {
+            Text(
+                text = year,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+        }
     }
 }
+
+private const val YEAR_LENGTH = 4
 
 @Preview(showBackground = true)
 @Composable

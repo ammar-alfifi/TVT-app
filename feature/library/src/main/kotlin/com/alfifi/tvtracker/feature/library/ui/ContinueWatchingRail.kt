@@ -23,9 +23,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -241,7 +241,9 @@ private fun ContinueArt(
         ) {
             OverlayPill(shape = CircleShape, contentPadding = 5.dp) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    // «إخفاء» is reversible and is not a delete: an ✕ on artwork reads as
+                    // "remove this show", which is the one thing this button never does.
+                    imageVector = Icons.Filled.VisibilityOff,
                     contentDescription = stringResource(R.string.library_continue_dismiss, title),
                     modifier = Modifier.size(14.dp),
                 )

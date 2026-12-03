@@ -47,7 +47,7 @@
 
     <!-- Notifications -->
     <string name="settings_notifications">Notifications</string>
-    <string name="settings_notifications_hint">Times, quiet hours, types and test.</string>
+    <string name="settings_notifications_hint">Types, quiet hours and delivery times.</string>
     <string name="settings_tour_title">Show the intro tour</string>
     <string name="settings_tour_hint">Replay it any time.</string>
 

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -509,20 +510,18 @@ private fun FollowedSection(
     modifier: Modifier = Modifier,
 ) {
     SectionCard(
-        title = stringResource(R.string.notifications_settings_followed),
-        modifier = modifier,
-        trailing = {
-            if (subscriptions.isNotEmpty()) {
-                Text(
-                    text = subscriptions.size.toString(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        // The count belongs to the title: as a bare number in the card's trailing slot it floated
+        // on a line of its own with nothing saying what it counted.
+        title = if (subscriptions.isEmpty()) {
+            stringResource(R.string.notifications_settings_followed)
+        } else {
+            stringResource(R.string.notifications_settings_followed_count, subscriptions.size)
         },
+        modifier = modifier,
     ) {
         if (subscriptions.isEmpty()) {
             TvStateSection(
+                icon = Icons.Outlined.NotificationsNone,
                 title = stringResource(R.string.notifications_settings_followed_empty),
                 description = stringResource(R.string.notifications_settings_followed_empty_desc),
                 modifier = Modifier.fillMaxWidth().padding(vertical = TvSpacing.xs),
@@ -587,7 +586,14 @@ private fun SubscriptionRow(
                 enabled = enabled,
             )
         }
-        TextButton(onClick = onUnfollow, modifier = Modifier.align(Alignment.End)) {
+        // Under the title, not under the switch: a destructive text action under a toggle reads
+        // as that toggle's label.
+        TextButton(
+            onClick = onUnfollow,
+            modifier = Modifier
+                .align(Alignment.Start)
+                .padding(start = SUBSCRIPTION_ACTION_INSET),
+        ) {
             Text(text = stringResource(R.string.notifications_settings_unfollow))
         }
     }
@@ -627,3 +633,6 @@ private const val KEY_LIMITS = "limits"
 private const val KEY_TEST = "test"
 private const val KEY_FOLLOWED = "followed"
 private const val KEY_BATTERY = "battery"
+
+/** Width of the poster column: the unfollow action lines up with the title above it. */
+private val SUBSCRIPTION_ACTION_INSET = 68.dp

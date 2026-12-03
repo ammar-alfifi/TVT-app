@@ -22,7 +22,7 @@
     <string name="theme_name_system">ألوان النظام</string>
     <string name="theme_name_system_legacy">ألوان النظام</string>
     <string name="theme_name_ocean_blue">أزرق المحيط</string>
-    <string name="theme_name_tree_brown">بني الأشجار</string>
+    <string name="theme_name_tree_brown">بنّي خشبي</string>
     <string name="theme_name_leaf_green">أخضر الأوراق</string>
     <string name="theme_name_red_flame">اللهب الأحمر</string>
     <string name="theme_name_sunset_pink">وردي الغروب</string>
@@ -47,7 +47,7 @@
 
     <!-- Notifications -->
     <string name="settings_notifications">الإشعارات</string>
-    <string name="settings_notifications_hint">المواعيد وساعات الهدوء والأنواع والاختبار.</string>
+    <string name="settings_notifications_hint">الأنواع وساعات الهدوء وأوقات الإرسال.</string>
     <string name="settings_tour_title">عرض الجولة التعريفية</string>
     <string name="settings_tour_hint">أعد عرضها متى شئت.</string>
 

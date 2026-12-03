@@ -32,6 +32,12 @@ import com.alfifi.tvtracker.feature.library.R
 internal val MinTouchTarget = 48.dp
 
 /**
+ * The height every text field in the app draws at, so a control that sits beside one (the sort
+ * menu next to the library search field) lines up with it instead of floating shorter.
+ */
+internal val FieldHeight = 56.dp
+
+/**
  * Explicit loading state. Every list surface shows this instead of its empty state while data is
  * still arriving, so "empty" always means "the user has nothing here".
  */

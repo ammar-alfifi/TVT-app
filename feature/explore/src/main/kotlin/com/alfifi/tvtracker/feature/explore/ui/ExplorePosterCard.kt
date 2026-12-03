@@ -74,7 +74,10 @@ internal fun ExplorePosterCard(
                 text = meta,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                // Two lines with an ellipsis: a clipped last line lost the end of the sentence
+                // («…بتقييم مرتفع» was cut to «…بتقييم»).
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

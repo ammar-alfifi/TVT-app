@@ -330,14 +330,8 @@ private fun NotificationText(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (item.isRead) FontWeight.Normal else FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            // The dot opens the line it marks. At the far end it sat beside the overflow menu,
+            // nowhere near the title it was supposed to distinguish.
             if (!item.isRead) {
                 Box(
                     modifier = Modifier
@@ -346,6 +340,14 @@ private fun NotificationText(
                         .semantics { contentDescription = unreadLabel },
                 )
             }
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (item.isRead) FontWeight.Normal else FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
         Text(
             text = item.body,

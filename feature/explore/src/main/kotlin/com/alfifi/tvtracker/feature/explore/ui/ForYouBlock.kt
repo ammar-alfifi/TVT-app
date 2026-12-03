@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
@@ -72,22 +73,60 @@ internal fun ForYouBlock(
                 modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
             )
 
-            else -> LazyRow(
-                contentPadding = PaddingValues(horizontal = TvSpacing.md),
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                items(
-                    items = state.items,
-                    key = { "${it.media.mediaType}-${it.media.mediaId}" },
-                ) { recommendation ->
-                    ExplorePosterCard(
-                        media = recommendation.media,
-                        onClick = { onMediaClick(recommendation.media) },
-                        onLongClick = { onMediaLongClick(recommendation.media) },
-                        metaLabel = recommendation.reasonLabel(),
-                    )
-                }
+            else -> RecommendationRow(
+                items = state.items,
+                onMediaClick = onMediaClick,
+                onMediaLongClick = onMediaLongClick,
+            )
+        }
+    }
+}
+
+/**
+ * The row itself, with the reason said once, for the row.
+ *
+ * Printed under every card the same sentence appeared three times, and the last line of a narrow
+ * card clipped it mid-word. The reason answers "why this row", so the row says it: the most common
+ * reason wins and no card repeats it. A rail whose reasons genuinely disagree still explains
+ * itself, once, instead of turning into three cramped captions.
+ */
+@Composable
+private fun RecommendationRow(
+    items: List<Recommendation>,
+    onMediaClick: (MediaSummary) -> Unit,
+    onMediaLongClick: (MediaSummary) -> Unit,
+) {
+    val rowReason = items
+        .map { recommendation -> recommendation.reasonLabel() }
+        .groupingBy { label -> label }
+        .eachCount()
+        .maxByOrNull { entry -> entry.value }
+        ?.key
+    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
+        if (rowReason != null) {
+            Text(
+                text = rowReason,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = TvSpacing.md),
+            )
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = TvSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            items(
+                items = items,
+                key = { "${it.media.mediaType}-${it.media.mediaId}" },
+            ) { recommendation ->
+                ExplorePosterCard(
+                    media = recommendation.media,
+                    onClick = { onMediaClick(recommendation.media) },
+                    onLongClick = { onMediaLongClick(recommendation.media) },
+                )
             }
         }
     }

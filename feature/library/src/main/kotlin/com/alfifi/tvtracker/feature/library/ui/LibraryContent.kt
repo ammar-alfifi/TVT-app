@@ -470,7 +470,9 @@ internal fun SortMenu(
                     modifier = Modifier.size(18.dp),
                 )
             },
-            modifier = Modifier.heightIn(min = MinTouchTarget),
+            // The same height as the search field beside it: a shorter chip on the same line
+            // read as a control that did not belong to the field.
+            modifier = Modifier.heightIn(min = FieldHeight),
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEachIndexed { index, label ->

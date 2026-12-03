@@ -70,17 +70,13 @@ fun RatingStars(
 
     // The star run is pinned to RTL, so the first star is the rightmost one; the pointer maths
     // therefore reads the distance from the right edge whatever the surrounding locale is.
-    val valueAt: (Float) -> Double = { x ->
-        if (rowWidth <= 0) {
-            current ?: 0.0
-        } else {
-            val fromStart = (rowWidth - x) / rowWidth
-            RatingScale.normalizeTo(
-                fromStart.coerceIn(0f, 1f).toDouble() * RatingScale.MAX,
-                scale,
-            ) ?: 0.0
-        }
-    }
+    val valueAt: (Float) -> Double = { x -> stripValue(x, rowWidth, current) }
+
+    // A tap lands on one star, not on a continuous strip: the strip maths gave a tap on the middle
+    // of the fourth star 7.0 (an artifact of 0.5-step rounding), while every user reads "I tapped
+    // the fourth star" as 8 of 10. A tap therefore selects that star whole, and the first half of
+    // a star selects the half point — the convention every star rating follows.
+    val valueForTap: (Float) -> Double = { x -> tappedStarValue(x, rowWidth, current) }
 
     Row(
         modifier = modifier.then(
@@ -101,7 +97,7 @@ fun RatingStars(
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     detectTapGestures { offset ->
-                        val value = valueAt(offset.x)
+                        val value = valueForTap(offset.x)
                         select(if (value == current) null else value)
                     }
                 }
@@ -212,6 +208,39 @@ private const val HALF = 0.5f
 private const val ICON_RATIO = 0.82f
 private const val FILL_COMPRESSION = 0.6f
 private const val EMPTY_STAR_ALPHA = 0.70f
+
+/** The share of a star's width that a tap reads as its half point (its trailing quarter). */
+private const val TAP_HALF_ZONE = 0.25f
+
+/** The value under a finger that is dragging across the whole run, in 0.5 steps. */
+private fun stripValue(x: Float, width: Int, current: Double?): Double {
+    if (width <= 0) return current ?: 0.0
+    val fromStart = (width - x) / width
+    return RatingScale.normalizeTo(
+        fromStart.coerceIn(0f, 1f).toDouble() * RatingScale.MAX,
+        RatingScale.WEB_SCALE,
+    ) ?: 0.0
+}
+
+/**
+ * The value a tap asks for: the star it lands on, or that star's half when it lands on the star's
+ * own trailing quarter.
+ *
+ * The split is not at the star's centre. A finger lands on a 48dp glyph as "this one", so the
+ * centre — where a user aims — must be the whole star; halving from the middle left the centre a
+ * coin flip between «5.0» and «6.0» for the third star. The trailing quarter still reaches the
+ * half point, which is what the half exists for.
+ */
+private fun tappedStarValue(x: Float, width: Int, current: Double?): Double {
+    if (width <= 0) return current ?: 0.0
+    val starWidth = width.toFloat() / STAR_COUNT
+    val fromStart = (width - x).coerceIn(0f, width - 1f)
+    val starIndex = (fromStart / starWidth).toInt().coerceIn(0, STAR_COUNT - 1)
+    val withinStar = (fromStart - starIndex * starWidth) / starWidth
+    val pointsPerStar = RatingScale.MAX / STAR_COUNT
+    val whole = if (withinStar >= TAP_HALF_ZONE) pointsPerStar else pointsPerStar / 2
+    return RatingScale.normalizeTo(starIndex * pointsPerStar + whole, RatingScale.WEB_SCALE) ?: 0.0
+}
 
 // The clear button is a touch target by default, not an afterthought of the caller's starSize.
 private val STAR_BUTTON_SIZE = 48.dp

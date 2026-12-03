@@ -26,9 +26,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -48,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.AddCharactersViewModel
 import com.alfifi.tvtracker.feature.library.AddEpisodesViewModel
@@ -193,34 +191,23 @@ fun AddItemsSheet(
  */
 @Composable
 private fun AddSectionSwitch(section: AddSheetSection, onSelect: (AddSheetSection) -> Unit) {
-    SingleChoiceSegmentedButtonRow(
+    TvSegmentedControl(
+        labels = AddSheetSection.entries.map { entry ->
+            stringResource(
+                when (entry) {
+                    AddSheetSection.ITEMS -> R.string.library_add_items_section_items
+                    AddSheetSection.EPISODES -> R.string.library_add_items_section_episodes
+                    AddSheetSection.CHARACTERS -> R.string.library_add_items_section_characters
+                },
+            )
+        },
+        selectedIndex = AddSheetSection.entries.indexOf(section),
+        onSelect = { index -> onSelect(AddSheetSection.entries[index]) },
+        minTouchTarget = true,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
-    ) {
-        AddSheetSection.entries.forEachIndexed { index, entry ->
-            SegmentedButton(
-                selected = section == entry,
-                onClick = { onSelect(entry) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = AddSheetSection.entries.size),
-                icon = {},
-                modifier = Modifier.heightIn(min = MinTouchTarget),
-            ) {
-                Text(
-                    text = stringResource(
-                        when (entry) {
-                            AddSheetSection.ITEMS -> R.string.library_add_items_section_items
-                            AddSheetSection.EPISODES -> R.string.library_add_items_section_episodes
-                            AddSheetSection.CHARACTERS -> R.string.library_add_items_section_characters
-                        },
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
+    )
 }
 
 @Composable

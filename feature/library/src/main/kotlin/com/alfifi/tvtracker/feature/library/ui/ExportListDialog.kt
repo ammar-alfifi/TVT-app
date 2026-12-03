@@ -16,9 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +38,7 @@ import com.alfifi.tvtracker.core.domain.AppLinks
 import com.alfifi.tvtracker.core.domain.format.toJson
 import com.alfifi.tvtracker.core.domain.format.toPlainText
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
+import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.share.copyToClipboard
 import com.alfifi.tvtracker.core.ui.share.shareText
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -145,7 +143,6 @@ private fun ExportPreview(
     onFormatSelect: (ExportFormat) -> Unit,
     onCopy: () -> Unit,
 ) {
-    val count = FORMAT_COUNT + (if (hasWebPayload) 1 else 0) + (if (hasLink) 1 else 0)
     Column(modifier = Modifier, verticalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
         Text(
             text = itemsCount(export.items.size),
@@ -154,7 +151,6 @@ private fun ExportPreview(
         )
         FormatSelector(
             format = format,
-            count = count,
             hasWebPayload = hasWebPayload,
             hasLink = hasLink,
             onSelect = onFormatSelect,
@@ -164,45 +160,35 @@ private fun ExportPreview(
 }
 
 /** The formats the list can leave the app in; each is named for what it actually is. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FormatSelector(
     format: ExportFormat,
-    count: Int,
     hasWebPayload: Boolean,
     hasLink: Boolean,
     onSelect: (ExportFormat) -> Unit,
 ) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        SegmentedButton(
-            selected = format == ExportFormat.JSON,
-            onClick = { onSelect(ExportFormat.JSON) },
-            shape = SegmentedButtonDefaults.itemShape(index = 0, count = count),
-            label = { Text(text = stringResource(R.string.library_export_json)) },
-        )
-        SegmentedButton(
-            selected = format == ExportFormat.TEXT,
-            onClick = { onSelect(ExportFormat.TEXT) },
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = count),
-            label = { Text(text = stringResource(R.string.library_export_text)) },
-        )
-        if (hasWebPayload) {
-            SegmentedButton(
-                selected = format == ExportFormat.WEB,
-                onClick = { onSelect(ExportFormat.WEB) },
-                shape = SegmentedButtonDefaults.itemShape(index = 2, count = count),
-                label = { Text(text = stringResource(R.string.library_export_web)) },
-            )
-        }
-        if (hasLink) {
-            SegmentedButton(
-                selected = format == ExportFormat.LINK,
-                onClick = { onSelect(ExportFormat.LINK) },
-                shape = SegmentedButtonDefaults.itemShape(index = 3, count = count),
-                label = { Text(text = stringResource(R.string.library_export_link)) },
-            )
-        }
+    val formats = buildList {
+        add(ExportFormat.JSON)
+        add(ExportFormat.TEXT)
+        if (hasWebPayload) add(ExportFormat.WEB)
+        if (hasLink) add(ExportFormat.LINK)
     }
+    TvSegmentedControl(
+        labels = formats.map { format ->
+            stringResource(
+                when (format) {
+                    ExportFormat.JSON -> R.string.library_export_json
+                    ExportFormat.TEXT -> R.string.library_export_text
+                    ExportFormat.WEB -> R.string.library_export_web
+                    ExportFormat.LINK -> R.string.library_export_link
+                },
+            )
+        },
+        selectedIndex = formats.indexOf(format),
+        onSelect = { index -> onSelect(formats[index]) },
+        minTouchTarget = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** The payload preview plus the copy action; the share button lives in the dialog's confirm slot. */
@@ -289,7 +275,6 @@ private fun CopyAction(copied: Boolean, onCopy: () -> Unit) {
 private enum class ExportFormat { JSON, TEXT, WEB, LINK }
 
 /** JSON and text always exist; the web payload and its link are added when the list can build one. */
-private const val FORMAT_COUNT = 2
 private const val PREVIEW_CHARS = 800
 private val PREVIEW_MAX_HEIGHT = 220.dp
 private const val COPIED_DURATION_MS = 2_000L

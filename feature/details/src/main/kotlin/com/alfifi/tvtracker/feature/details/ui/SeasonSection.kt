@@ -27,15 +27,12 @@ import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
@@ -65,6 +62,7 @@ import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
@@ -218,7 +216,6 @@ fun SeasonSection(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SeasonViewTabs(tab: SeasonTab, onTab: (SeasonTab) -> Unit, modifier: Modifier = Modifier) {
     val tabs = listOf(
@@ -226,20 +223,14 @@ private fun SeasonViewTabs(tab: SeasonTab, onTab: (SeasonTab) -> Unit, modifier:
         SeasonTab.Ratings to R.string.details_season_tab_ratings,
         SeasonTab.Info to R.string.details_season_tab_info,
     )
-    SingleChoiceSegmentedButtonRow(
+    TvSegmentedControl(
+        labels = tabs.map { (_, labelRes) -> stringResource(labelRes) },
+        selectedIndex = tabs.indexOfFirst { (value, _) -> value == tab },
+        onSelect = { index -> onTab(tabs[index].first) },
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
-    ) {
-        tabs.forEachIndexed { index, (value, labelRes) ->
-            SegmentedButton(
-                selected = tab == value,
-                onClick = { onTab(value) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
-                label = { Text(text = stringResource(labelRes)) },
-            )
-        }
-    }
+    )
 }
 
 /** The season's full ratings matrix, colour-coded per episode. */
@@ -427,12 +418,18 @@ private fun SeasonEpisodeList(
         currentOnClearFocus()
     }
     Column(modifier = modifier.fillMaxWidth()) {
-        episodes.forEach { episode ->
+        episodes.forEachIndexed { index, episode ->
             val state = episodeStates[episode.seasonNumber]?.get(episode.episodeNumber)
             // A season swap can recompose this list before `remember(episodes)` has rebuilt the
             // requesters; `getValue` threw for the new episode numbers. A row without a requester
             // still draws — it just does not scroll itself into view.
             val requester = requesters[episode.episodeNumber]
+            if (index > 0) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = TvSpacing.md),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA),
+                )
+            }
             EpisodeRow(
                 episode = episode,
                 watched = state?.isWatched == true,
@@ -502,9 +499,11 @@ private fun EpisodeRow(
                 collapsedLines = EPISODE_OVERVIEW_LINES,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 toggleStyle = MaterialTheme.typography.labelMedium,
+                // Indented to the row's text column: full-bleed text under the still read as a
+                // paragraph of the next episode instead of this row's own synopsis.
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 2.dp),
+                    .padding(start = STILL_WIDTH + TvSpacing.sm, top = 2.dp),
             )
         }
     }
@@ -665,7 +664,9 @@ private fun EpisodeInfo(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            maxLines = 1,
+            // Two lines: «تاريخ · مدة · IMDb 8.9» clipped to «I…» on a single line, and the score
+            // was the part that fell off.
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         EpisodeRatingLine(rating = rating, onEditRating = onEditRating)
@@ -726,6 +727,9 @@ private fun EpisodeItem.metaLine(community: RatingValue?, formattedDate: String?
 }.joinToString(" · ")
 
 private const val SEPARATOR = " · "
+
+/** A hairline between episode rows: the rows own no other separator. */
+private const val DIVIDER_ALPHA = 0.6f
 
 private val STILL_WIDTH = 104.dp
 private const val MINUTES_PER_HOUR = 60

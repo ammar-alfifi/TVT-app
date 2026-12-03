@@ -1,10 +1,10 @@
 package com.alfifi.tvtracker.feature.library.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ViewList
@@ -310,7 +309,8 @@ private fun PinnedListTopBar(
     )
 }
 
-/** The kind chips and the ordering menu — one row, like every library surface. */
+/** The kind chips and the ordering menu — one row that wraps instead of overlapping. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PinnedListControls(
     kindFilter: MediaKind?,
@@ -318,35 +318,32 @@ private fun PinnedListControls(
     onKindFilter: (MediaKind?) -> Unit,
     onSort: (PinnedSort) -> Unit,
 ) {
-    Row(
+    // A flow, not a scroll row: at fontScale 2.0 the three chips no longer fit beside the sort
+    // menu, and the scroll row's clipped edge sat exactly under that menu, so «مسلسلات» read as
+    // half a word. Wrapping moves the menu to a second line instead of over a chip.
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = TvSpacing.md),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            KindChip(
-                label = stringResource(R.string.library_kind_all),
-                selected = kindFilter == null,
-                onClick = { onKindFilter(null) },
-            )
-            KindChip(
-                label = stringResource(R.string.library_kind_movies),
-                selected = kindFilter == MediaKind.MOVIE,
-                onClick = { onKindFilter(MediaKind.MOVIE) },
-            )
-            KindChip(
-                label = stringResource(R.string.library_kind_series),
-                selected = kindFilter == MediaKind.SERIES,
-                onClick = { onKindFilter(MediaKind.SERIES) },
-            )
-        }
+        KindChip(
+            label = stringResource(R.string.library_kind_all),
+            selected = kindFilter == null,
+            onClick = { onKindFilter(null) },
+        )
+        KindChip(
+            label = stringResource(R.string.library_kind_movies),
+            selected = kindFilter == MediaKind.MOVIE,
+            onClick = { onKindFilter(MediaKind.MOVIE) },
+        )
+        KindChip(
+            label = stringResource(R.string.library_kind_series),
+            selected = kindFilter == MediaKind.SERIES,
+            onClick = { onKindFilter(MediaKind.SERIES) },
+        )
         SortMenu(
             options = sortOptions(),
             selectedIndex = PinnedSort.entries.indexOf(sort),

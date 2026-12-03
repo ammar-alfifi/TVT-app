@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,13 +78,13 @@ internal fun StatsPage(
                 stringResource(R.string.profile_stats_summary, watched, rated)
             },
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+            color = LocalContentColor.current.copy(alpha = 0.82f),
         )
         if (episodeRatings != null && episodeRatings > 0) {
             Text(
                 text = stringResource(R.string.profile_stats_episode_ratings, episodeRatings),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                color = LocalContentColor.current.copy(alpha = 0.82f),
             )
         }
     }
@@ -100,8 +101,8 @@ internal fun StatsChip(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.09f),
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = LocalContentColor.current.copy(alpha = 0.09f),
+        contentColor = LocalContentColor.current,
     ) {
         Row(
             modifier = Modifier.padding(
@@ -124,7 +125,7 @@ internal fun StatsChip(
                 // ellipsizes the label instead of clipping the last digit of the count.
                 modifier = Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                color = LocalContentColor.current.copy(alpha = 0.78f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -173,7 +174,7 @@ internal fun PagerDots(
                         .size(6.dp)
                         .clip(CircleShape)
                         .background(
-                            MaterialTheme.colorScheme.onPrimaryContainer.copy(
+                            LocalContentColor.current.copy(
                                 alpha = if (page == index) 1f else 0.3f,
                             ),
                         ),

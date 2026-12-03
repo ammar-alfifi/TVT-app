@@ -42,6 +42,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -78,6 +79,7 @@ import com.alfifi.tvtracker.core.ui.component.ArtBackdrop
 import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
+import com.alfifi.tvtracker.core.ui.theme.isDarkPalette
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ProfileSections
 import com.alfifi.tvtracker.feature.profile.ProfileUiState
@@ -336,11 +338,26 @@ private fun ProfileStatsCard(
         DateTimeFormatter.ofPattern("MMMM", Locale.getDefault().withWesternDigits()).format(now)
     }
 
+    // In a dark palette `primaryContainer` resolves to a light lilac: a whole 28dp-radius block
+    // of it glowed next to every other dark surface and pulled the eye off the numbers. Dark mode
+    // keeps the accent in the numbers and lifts the surface instead.
+    val darkPalette = isDarkPalette()
+    val containerColor = if (darkPalette) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        MaterialTheme.colorScheme.primaryContainer
+    }
+    val contentColor = if (darkPalette) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = containerColor,
+        contentColor = contentColor,
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -408,7 +425,7 @@ private fun ProfileStatsCard(
                         stringResource(R.string.profile_stats_since_start)
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    color = LocalContentColor.current.copy(alpha = 0.75f),
                     modifier = Modifier.weight(1f),
                 )
                 PagerDots(

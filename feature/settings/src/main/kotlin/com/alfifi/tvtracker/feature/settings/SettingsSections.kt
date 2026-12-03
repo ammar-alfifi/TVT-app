@@ -8,13 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,9 +24,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.domain.format.formatShortDateTime
 import com.alfifi.tvtracker.core.ui.component.TvCard
+import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.component.TvSwitch
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.zaki.dynamic.core.LocalThemeController
+import com.zaki.dynamic.core.model.ThemeMode
 
 @Composable
 internal fun AppearanceSection(actions: SettingsActions) {
@@ -47,9 +45,14 @@ internal fun AppearanceSection(actions: SettingsActions) {
             Text(stringResource(R.string.settings_change_theme))
         }
         Text(
+            // Both halves of the choice: the caption named the palette only, so a user who had
+            // just switched to dark still read «ألوان النظام» and saw nothing change.
             text = stringResource(
                 R.string.settings_current_theme,
-                currentFamily?.let { themeFamilyName(it) } ?: themeState.resolved.displayName,
+                listOfNotNull(
+                    themeState.selection.mode.label(),
+                    currentFamily?.let { themeFamilyName(it) } ?: themeState.resolved.displayName,
+                ).joinToString(THEME_SUMMARY_SEPARATOR),
             ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -196,20 +199,15 @@ internal fun SettingsCard(title: String, content: @Composable () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun <T> ChoiceRow(options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, (label, value) ->
-            SegmentedButton(
-                selected = value == selected,
-                onClick = { onSelect(value) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-            ) {
-                Text(label)
-            }
-        }
-    }
+    TvSegmentedControl(
+        labels = options.map { (label, _) -> label },
+        selectedIndex = options.indexOfFirst { (_, value) -> value == selected },
+        onSelect = { index -> onSelect(options[index].second) },
+        minTouchTarget = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -259,6 +257,19 @@ internal fun NavigationRow(title: String, subtitle: String?, onClick: () -> Unit
         Icon(imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
     }
 }
+
+/** The mode as the user reads it in the picker, never a raw enum name. */
+@Composable
+private fun ThemeMode.label(): String = stringResource(
+    when (this) {
+        ThemeMode.SYSTEM -> R.string.theme_mode_system
+        ThemeMode.LIGHT -> R.string.theme_mode_light
+        ThemeMode.DARK -> R.string.theme_mode_dark
+    },
+)
+
+/** «داكن · ألوان النظام» — the mode first, because it is the half the label used to hide. */
+private const val THEME_SUMMARY_SEPARATOR = " \u00b7 "
 
 private const val LANGUAGE_AR = "ar"
 private const val LANGUAGE_EN = "en"

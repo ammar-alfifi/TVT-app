@@ -4,7 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,6 +23,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -52,8 +59,8 @@ internal fun ShareProfileDialog(
         title = { Text(text = stringResource(R.string.share_title)) },
         text = { SharePreview(state = state, link = link, graphicsLayer = graphicsLayer) },
         confirmButton = {
-            TextButton(
-                onClick = {
+            ShareActions(
+                onShareImage = {
                     scope.launch {
                         val bitmap = runCatching {
                             graphicsLayer.toImageBitmap().asAndroidBitmap()
@@ -66,29 +73,56 @@ internal fun ShareProfileDialog(
                         }
                     }
                 },
-            ) {
-                Text(text = stringResource(R.string.share_image))
-            }
+                onShareLink = { link?.let { value -> shareText(context, value) } },
+                onCopyLink = {
+                    val value = link ?: return@ShareActions
+                    copyToClipboard(context, "TVTracker", value)
+                    onCopySuccess()
+                },
+            )
         },
-        dismissButton = {
-            Row {
-                TextButton(
-                    onClick = { link?.let { value -> shareText(context, value) } },
-                ) {
-                    Text(text = stringResource(R.string.share_link))
-                }
-                TextButton(
-                    onClick = {
-                        val value = link ?: return@TextButton
-                        copyToClipboard(context, "TVTracker", value)
-                        onCopySuccess()
-                    },
-                ) {
-                    Text(text = stringResource(R.string.share_copy_link))
-                }
-            }
-        },
+        dismissButton = null,
     )
+}
+
+/**
+ * The three exits, one button each on its own line.
+ *
+ * The image share used to sit alone in the confirm slot while the two link actions shared the
+ * dismiss slot, so one action read as a heading and the three never agreed on a width.
+ */
+@Composable
+private fun ShareActions(
+    onShareImage: () -> Unit,
+    onShareLink: () -> Unit,
+    onCopyLink: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        TextButton(onClick = onShareImage, modifier = Modifier.fillMaxWidth()) {
+            ShareActionLabel(icon = Icons.Filled.Image, text = stringResource(R.string.share_image))
+        }
+        TextButton(onClick = onShareLink, modifier = Modifier.fillMaxWidth()) {
+            ShareActionLabel(icon = Icons.Filled.Share, text = stringResource(R.string.share_link))
+        }
+        TextButton(onClick = onCopyLink, modifier = Modifier.fillMaxWidth()) {
+            ShareActionLabel(icon = Icons.Filled.ContentCopy, text = stringResource(R.string.share_copy_link))
+        }
+    }
+}
+
+/** Icon + label, drawn the same way in all three actions. */
+@Composable
+private fun ShareActionLabel(icon: ImageVector, text: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+    ) {
+        Icon(imageVector = icon, contentDescription = null)
+        Text(text = text)
+    }
 }
 
 /** The captured region: the card plus the note explaining what the link does. */

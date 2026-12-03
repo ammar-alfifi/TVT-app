@@ -68,6 +68,7 @@
     <string name="notifications_settings_test_desc">أرسل إشعاراً الآن للتأكد من وصوله.</string>
     <string name="notifications_settings_test_action">إرسال</string>
     <string name="notifications_settings_followed">متابعاتك</string>
+    <string name="notifications_settings_followed_count">متابعاتك (%1$d)</string>
     <string name="notifications_settings_followed_empty">لا تتابع أي عمل بعد</string>
     <string name="notifications_settings_followed_empty_desc">تابع ما يهمّك من تبويب استكشف ليصلك جديده.</string>
     <string name="notifications_settings_followed_next">الحلقة القادمة: %1$s</string>
@@ -75,7 +76,7 @@
     <string name="notifications_settings_unfollowed">أُزيل «%1$s» من متابعاتك</string>
     <string name="notifications_settings_undo">تراجع</string>
     <string name="notifications_settings_doze_title">عن توفير الطاقة</string>
-    <string name="notifications_settings_doze_body">قد يتأخر الفحص الدوري لتوفير البطارية. زر «فحص الآن» يتحقق فوراً.</string>
+    <string name="notifications_settings_doze_body">قد يتأخر الفحص الدوري لتوفير البطارية. «فحص الآن» في قائمة تبويب الإشعارات يتحقق فوراً.</string>
 
     <string name="notifications_checked_none">تم الفحص: لا جديد.</string>
     <plurals name="notifications_checked_some">

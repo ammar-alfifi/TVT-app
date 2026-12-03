@@ -4,7 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.ui.badge.color
@@ -92,6 +96,7 @@ internal fun ShareProfileCard(state: ProfileUiState, modifier: Modifier = Modifi
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BadgeStrip(state: ProfileUiState, modifier: Modifier = Modifier) {
     val unlockedIds = state.unlockedIds
@@ -100,19 +105,31 @@ private fun BadgeStrip(state: ProfileUiState, modifier: Modifier = Modifier) {
         .sortedByDescending { it.points }
         .take(HIGHLIGHT_COUNT)
 
-    Row(
+    // Each badge says its own name: a row of coloured glyphs was a legend the reader had to know
+    // already, and this card exists to be read by somebody else.
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         highlights.forEach { badge ->
-            Icon(
-                imageVector = badge.icon.vector(),
-                contentDescription = stringResource(badge.titleRes),
-                tint = badge.tier.color(),
-                modifier = Modifier
-                    .padding(horizontal = TvSpacing.xxs)
-                    .size(BADGE_ICON),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = badge.icon.vector(),
+                    contentDescription = null,
+                    tint = badge.tier.color(),
+                    modifier = Modifier.size(BADGE_ICON),
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+                Text(
+                    text = stringResource(badge.titleRes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -120,5 +137,5 @@ private fun BadgeStrip(state: ProfileUiState, modifier: Modifier = Modifier) {
 private val CARD_WIDTH = 300.dp
 private val AVATAR_SIZE = 64.dp
 private val AVATAR_ICON = 34.dp
-private val BADGE_ICON = 22.dp
-private const val HIGHLIGHT_COUNT = 6
+private val BADGE_ICON = 14.dp
+private const val HIGHLIGHT_COUNT = 3

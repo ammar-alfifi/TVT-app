@@ -96,6 +96,9 @@ fun RatingFeedbackSheet(
             RatingStepper(rating = rating, onRatingChange = { rating = it })
             ReviewField(review = review, onValueChange = { review = it })
             SheetActions(
+                // Nothing stored and nothing typed: clearing would be a no-op the user could
+                // still tap and confirm, so the exit is disabled until there is something to drop.
+                canClear = rating > 0f || review.isNotBlank(),
                 onClear = { confirmClear = true },
                 onSave = {
                     onSave(
@@ -291,7 +294,7 @@ private fun ReviewField(review: String, onValueChange: (String) -> Unit) {
 }
 
 @Composable
-private fun SheetActions(onClear: () -> Unit, onSave: () -> Unit) {
+private fun SheetActions(canClear: Boolean, onClear: () -> Unit, onSave: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING),
@@ -299,6 +302,7 @@ private fun SheetActions(onClear: () -> Unit, onSave: () -> Unit) {
     ) {
         TextButton(
             onClick = onClear,
+            enabled = canClear,
             modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET),
         ) { Text(text = stringResource(R.string.rating_sheet_clear)) }
         Box(modifier = Modifier.weight(1f))

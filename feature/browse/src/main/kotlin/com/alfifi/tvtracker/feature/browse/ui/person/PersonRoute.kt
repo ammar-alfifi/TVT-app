@@ -304,7 +304,32 @@ private fun departmentLabel(department: String): String = when (department.trim(
 internal fun cleanBiography(raw: String): String = raw
     .replace(CITATION_MARKER, "")
     .replace(SPACE_BEFORE_PUNCTUATION, "$1")
+    .withWesternDigits()
     .trim()
+
+/**
+ * TMDB's Arabic biographies carry Arabic-Indic digits («من مواليد ١٨ ديسمبر ١٩٦٣») while every
+ * date the app formats itself uses Western ones, so one screen showed two number systems. The
+ * biography is external text, so the digits are normalized where it is cleaned — one place.
+ */
+internal fun String.withWesternDigits(): String = buildString(length) {
+    this@withWesternDigits.forEach { char ->
+        append(
+            when (char) {
+                in ARABIC_INDIC_ZERO..ARABIC_INDIC_NINE -> '0' + (char - ARABIC_INDIC_ZERO)
+                in EXTENDED_ARABIC_INDIC_ZERO..EXTENDED_ARABIC_INDIC_NINE ->
+                    '0' + (char - EXTENDED_ARABIC_INDIC_ZERO)
+
+                else -> char
+            },
+        )
+    }
+}
+
+private const val ARABIC_INDIC_ZERO = '\u0660'
+private const val ARABIC_INDIC_NINE = '\u0669'
+private const val EXTENDED_ARABIC_INDIC_ZERO = '\u06F0'
+private const val EXTENDED_ARABIC_INDIC_NINE = '\u06F9'
 
 private val CITATION_MARKER = Regex("\\[\\d+]")
 private val SPACE_BEFORE_PUNCTUATION = Regex("[ \\t]+([،,.!?؛:])")

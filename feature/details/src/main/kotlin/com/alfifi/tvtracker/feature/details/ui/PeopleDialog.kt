@@ -21,9 +21,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -43,6 +40,7 @@ import com.alfifi.tvtracker.core.domain.model.CastMember
 import com.alfifi.tvtracker.core.domain.model.CrewMember
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
@@ -111,23 +109,15 @@ fun PeopleDialog(
                         }
                     },
                 )
-                SingleChoiceSegmentedButtonRow(
+                TvSegmentedControl(
+                    labels = PeopleTab.entries.map { entry -> stringResource(entry.labelRes()) },
+                    selectedIndex = PeopleTab.entries.indexOf(tab),
+                    onSelect = { index -> tab = PeopleTab.entries[index] },
+                    minTouchTarget = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = TvSpacing.md),
-                ) {
-                    PeopleTab.entries.forEachIndexed { index, entry ->
-                        SegmentedButton(
-                            selected = tab == entry,
-                            onClick = { tab = entry },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = PeopleTab.entries.size,
-                            ),
-                            label = { Text(text = stringResource(entry.labelRes())) },
-                        )
-                    }
-                }
+                )
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
