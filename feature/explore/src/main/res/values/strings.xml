@@ -20,13 +20,6 @@
 
     <!-- Personalized recommendations -->
     <string name="recommendations_title">مختار لك</string>
-    <string name="recommendations_personalized_subtitle">أعمال تناسب ذوقك</string>
-    <string name="recommendations_starter_subtitle">أعمال رائج لتبدأ بها</string>
     <string name="recommendations_empty">لا توجد اقتراحات مناسبة الآن</string>
     <string name="recommendations_failed">تعذّر تحميل الاقتراحات</string>
-    <string name="recommendations_reason_liked">لأنك أحببت %1$s</string>
-    <string name="recommendations_reason_rated">لأنك قيّمت %1$s بتقييم مرتفع</string>
-    <string name="recommendations_reason_genre">من تصنيف %1$s الذي تفضله</string>
-    <string name="recommendations_reason_trending">رائج الآن</string>
-    <string name="recommendations_reason_discovery">اكتشاف خارج ذوقك</string>
 </resources>

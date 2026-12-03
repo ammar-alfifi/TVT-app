@@ -44,7 +44,6 @@ data class RecommendationUiState(
     val loading: Boolean = true,
     val refreshing: Boolean = false,
     val failed: Boolean = false,
-    val personalized: Boolean = false,
     val items: List<Recommendation> = emptyList(),
 )
 

@@ -163,7 +163,6 @@ class ExploreViewModel @Inject constructor(
                 val feed = repository.recommendations(kind, RECOMMENDATION_LIMIT)
                 val loaded = RecommendationUiState(
                     loading = false,
-                    personalized = feed.personalized,
                     items = feed.items,
                 )
                 recommendationCache[kind] = loaded
