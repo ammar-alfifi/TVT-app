@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
@@ -15,7 +16,9 @@ import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
-import com.alfifi.tvtracker.core.domain.model.SmartListRules
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListPage
+import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
@@ -42,11 +45,18 @@ class CustomListDetailViewModelTest {
 
     private val repository = FakeLibraryRepository()
     private val enrichment = FakeListEnrichmentRepository()
+    private val smartLists = FakeSmartListRepository()
 
     private val details = FakeDetailsRepository()
 
     private fun viewModel(): CustomListDetailViewModel {
-        val viewModel = CustomListDetailViewModel(repository, enrichment, FakeWebExportRepository(), details)
+        val viewModel = CustomListDetailViewModel(
+            repository,
+            smartLists,
+            enrichment,
+            FakeWebExportRepository(),
+            details,
+        )
         viewModel.load(LIST_ID)
         return viewModel
     }
@@ -90,21 +100,24 @@ class CustomListDetailViewModelTest {
     fun `hiding a work names the list and the work, and unhide restores it`() =
         runTest(testDispatcher) {
             repository.lists.value = listOf(
-                customList(id = LIST_ID, name = "ذكية").copy(rules = SmartListRules.ALL),
+                customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
             )
-            repository.smartItems.value = listOf(libraryItem(941, position = 0))
-            repository.hiddenCount.value = 2
+            smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
+            smartLists.targets.value = listOf(
+                SmartListTarget.Work("movie", 1),
+                SmartListTarget.Work("tv", 2),
+            )
             val model = viewModel()
 
             val state = model.uiState.value
-            assertThat(state.isSmart).isTrue()
+            assertThat(state.smartDefinition).isNotNull()
             assertThat(state.hiddenCount).isEqualTo(2)
 
             model.onHideItem(state.items.single())
             model.onUnhideAll()
 
-            assertThat(repository.hidden).containsExactly(Triple(LIST_ID, "movie", 941L))
-            assertThat(repository.restoreHiddenCalls).isEqualTo(1)
+            assertThat(smartLists.hidden).containsExactly(LIST_ID to SmartListTarget.Work("movie", 941))
+            assertThat(smartLists.restoreCalls).isEqualTo(1)
         }
 
     @Test
@@ -116,8 +129,8 @@ class CustomListDetailViewModelTest {
         model.onHideItem(model.uiState.value.items.single())
         model.onUnhideAll()
 
-        assertThat(repository.hidden).isEmpty()
-        assertThat(repository.restoreHiddenCalls).isEqualTo(0)
+        assertThat(smartLists.hidden).isEmpty()
+        assertThat(smartLists.restoreCalls).isEqualTo(0)
     }
 
     @Test

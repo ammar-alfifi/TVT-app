@@ -15,20 +15,13 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
-import com.alfifi.tvtracker.core.domain.model.SmartListPreview
-import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/**
- * The watch log's slice of the library repository, in memory.
- *
- * Every other method belongs to the library feature and is not exercised by this screen, so it
- * fails loudly instead of pretending to work.
- */
+/** The watch log's slice of the library repository, in memory. */
 internal class FakeLogRepository : LibraryRepository {
 
     val log = MutableStateFlow<List<WatchLogEntry>>(emptyList())
@@ -46,63 +39,29 @@ internal class FakeLogRepository : LibraryRepository {
     }
 
     override fun observeWatchlist(mediaType: String?): Flow<List<LibraryEntry>> = unused()
-
     override fun observeWatched(mediaType: String?): Flow<List<LibraryEntry>> = unused()
-
     override fun observeRated(): Flow<List<LibraryEntry>> = unused()
-
     override fun observeLiked(): Flow<List<LibraryEntry>> = unused()
-
     override fun observeAllEntries(): Flow<List<LibraryEntry>> = unused()
-
     override fun observeContinueWatching(): Flow<List<ContinueWatchingShow>> = unused()
-
     override fun observeWatchedEpisodes(): Flow<List<WatchedEpisode>> = unused()
-
     override fun observeRatedEpisodes(): Flow<List<RatedEpisode>> = unused()
-
     override fun observeLists(): Flow<List<CustomList>> = unused()
-
     override fun observeFolders(): Flow<List<ListFolder>> = unused()
-
     override fun observeListItems(listId: Long): Flow<List<ListItem>> = unused()
-
-    override fun observeSmartListItems(
-        listId: Long,
-        rules: SmartListRules,
-    ): Flow<List<ListItem>> = unused()
-
-    override fun observeHiddenSmartItems(listId: Long): Flow<Int> = unused()
-
-    override suspend fun hideSmartListItem(listId: Long, mediaType: String, mediaId: Long) = unused()
-
-    override suspend fun restoreSmartListItems(listId: Long) = unused()
-
     override fun observeListIdsFor(itemKey: String): Flow<Set<Long>> = unused()
-
     override fun observeStats(mediaType: String?): Flow<LibraryStats> = unused()
+    override suspend fun createList(name: String, description: String?, coverUrl: String?): Long = unused()
 
-    override suspend fun createList(name: String, description: String?, coverUrl: String?): Long =
-        unused()
-
-    override suspend fun createSmartList(
-        name: String,
-        description: String?,
-        rules: SmartListRules,
-    ): Long = unused()
-
-    override suspend fun previewSmartList(rules: SmartListRules, listId: Long?): SmartListPreview =
-        unused()
-
-    override suspend fun updateSmartRules(id: Long, rules: SmartListRules?) = unused()
-
-    override suspend fun updateList(
-        id: Long,
+    override suspend fun createListWithItem(
         name: String,
         description: String?,
         coverUrl: String?,
-    ) = unused()
+        ref: ListItemRef,
+        snapshot: ListItemSnapshot,
+    ): Long = unused()
 
+    override suspend fun updateList(id: Long, name: String, description: String?, coverUrl: String?) = unused()
     override suspend fun updateListFields(id: Long, fields: Set<ListField>) = unused()
 
     override suspend fun updatePresentation(
@@ -120,30 +79,12 @@ internal class FakeLogRepository : LibraryRepository {
     ) = unused()
 
     override suspend fun moveListToFolder(listId: Long, folderId: Long?) = unused()
-
     override suspend fun createFolder(name: String, parentId: Long?): Long = unused()
-
     override suspend fun renameFolder(id: Long, name: String) = unused()
-
     override suspend fun moveFolder(id: Long, parentId: Long?) = unused()
-
     override suspend fun deleteFolder(id: Long) = unused()
-
     override suspend fun deleteList(id: Long) = unused()
-
-    override suspend fun addToList(
-        listId: Long,
-        ref: ListItemRef,
-        snapshot: ListItemSnapshot,
-    ) = unused()
-
-    override suspend fun createListWithItem(
-        name: String,
-        description: String?,
-        coverUrl: String?,
-        ref: ListItemRef,
-        snapshot: ListItemSnapshot,
-    ): Long = unused()
+    override suspend fun addToList(listId: Long, ref: ListItemRef, snapshot: ListItemSnapshot) = unused()
 
     override suspend fun addItems(
         listId: Long,
@@ -152,9 +93,7 @@ internal class FakeLogRepository : LibraryRepository {
     ) = unused()
 
     override suspend fun removeFromList(listId: Long, itemKey: String) = unused()
-
-    override suspend fun removeItems(listId: Long, itemKeys: List<String>): List<ListItem> =
-        unused()
+    override suspend fun removeItems(listId: Long, itemKeys: List<String>): List<ListItem> = unused()
 
     override suspend fun restoreItems(
         listId: Long,
@@ -163,9 +102,7 @@ internal class FakeLogRepository : LibraryRepository {
     ) = unused()
 
     override suspend fun reorderList(listId: Long, orderedKeys: List<String>) = unused()
-
     override suspend fun setItemRating(listId: Long, itemKey: String, rating: Double?) = unused()
-
     override suspend fun setItemImage(listId: Long, itemKey: String, path: String?) = unused()
 
     override suspend fun setItemPersonal(
@@ -188,8 +125,7 @@ internal class FakeLogRepository : LibraryRepository {
     ) = unused()
 
     override suspend fun existingItemKeys(listId: Long): Set<String> = unused()
-
     override suspend fun exportList(listId: Long): CustomListExport? = unused()
-
-    private fun unused(): Nothing = error("not used by the watch log")
 }
+
+private fun unused(): Nothing = error("not exercised by the watch log screen")

@@ -1,6 +1,6 @@
 package com.alfifi.tvtracker.core.notifications
 
-import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -32,8 +32,8 @@ class NextAiringAtTest {
         assertThat(nextAiringAt(subscriptions, now)).isNull()
     }
 
-    private fun subscription(id: Long, nextAirAt: Long?): NotificationSubscription =
-        NotificationSubscription(
+    private fun subscription(id: Long, nextAirAt: Long?): FollowedTitle =
+        FollowedTitle(
             mediaId = id,
             mediaType = "tv",
             title = "title-$id",

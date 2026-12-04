@@ -5,14 +5,14 @@ import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
-import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
@@ -41,7 +41,7 @@ class WebExportRepositoryImpl @Inject constructor(
     private val userMediaDao: UserMediaDao,
     private val episodeDao: EpisodeDao,
     private val favoritePersonDao: FavoritePersonDao,
-    private val notificationSubscriptionDao: NotificationSubscriptionDao,
+    private val notificationFollowDao: NotificationFollowDao,
     private val customPosters: CustomPosterRepository,
 ) : WebExportRepository {
 
@@ -52,7 +52,7 @@ class WebExportRepositoryImpl @Inject constructor(
         val titles = userMediaDao.observeAllRows().first().filter { it.hasPersonalData() }
         val episodes = episodeDao.allWithUserData()
         val people = favoritePersonDao.all()
-        val subscriptions = notificationSubscriptionDao.all()
+        val subscriptions = notificationFollowDao.all()
         val titlePosters = customPosters.cloudSources()
         val hasLibrary = listOf(summaries, titles, people, subscriptions, episodes).any { it.isNotEmpty() }
         if (!hasLibrary && titlePosters.isEmpty()) return null
@@ -208,7 +208,7 @@ class WebExportRepositoryImpl @Inject constructor(
         lastCheckedWorkIds = lastCheckedWorkIds,
     )
 
-    private fun NotificationSubscriptionEntity.toRow() = WebSubscriptionRow(
+    private fun NotificationFollowEntity.toRow() = WebSubscriptionRow(
         mediaId = mediaId,
         mediaType = mediaType,
         title = title,

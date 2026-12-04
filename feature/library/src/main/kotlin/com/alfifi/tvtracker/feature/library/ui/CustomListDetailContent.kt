@@ -75,8 +75,11 @@ import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
-import com.alfifi.tvtracker.core.domain.model.SmartListRules
-import com.alfifi.tvtracker.core.domain.model.SmartListStatus
+import com.alfifi.tvtracker.core.domain.model.SMART_LIST_NAME_SEPARATOR
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
+import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.smartRatingText
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
@@ -140,7 +143,7 @@ internal fun CustomListDetailContent(
         coverKey = state.list
             ?.takeIf { list -> list.coverMode == ListCoverMode.ITEM }
             ?.coverItemKey,
-        readOnly = state.isSmart,
+        readOnly = state.smartDefinition != null,
     )
     val callbacks = ItemCallbacks(
         onItemClick = onItemClick,
@@ -182,7 +185,7 @@ internal fun CustomListDetailContent(
                     meta = listMeta(state),
                     onBack = onBack,
                     // A smart list stores no rows, so there is nothing to export.
-                    onExport = onExport.takeUnless { state.isSmart },
+                    onExport = onExport.takeUnless { state.smartDefinition != null },
                     onEdit = onEdit,
                     // A hidden work is a fact of this list only; the count is the whole remedy.
                     onUnhideAll = onUnhideAll.takeIf { state.hiddenCount > 0 },
@@ -204,7 +207,7 @@ internal fun CustomListDetailContent(
                 // An empty list already offers «إضافة عناصر» in its empty state; a second copy
                 // floating over it is two primary actions for the same job.
                 val ready = !state.missing && !state.loadError && !state.selectionMode &&
-                    !modes.reorderMode && state.items.isNotEmpty() && !state.isSmart
+                    !modes.reorderMode && state.items.isNotEmpty() && state.smartDefinition == null
                 if (!searchOpen && ready) {
                     ExtendedFloatingActionButton(
                         onClick = onAddItems,
@@ -404,7 +407,7 @@ private fun ListContent(
         when {
             state.items.isEmpty() -> EmptyListBody {
                 ListHeader(data = header)
-                if (state.isSmart) {
+                if (state.smartDefinition != null) {
                     // Nothing to add: a smart list fills itself once its rules match something.
                     LibraryEmptyState(
                         title = stringResource(R.string.library_smart_empty_title),
@@ -664,21 +667,22 @@ private fun ListToolbar(
                 }
                 Spacer(modifier = Modifier.weight(1f))
             }
-            // The rules already choose the kinds and the order; a second filter bar would only be
-            // able to contradict the count on the hub tile.
+            // The order is a view setting for both kinds, but only a manual list may be reordered
+            // by hand; a smart list's rows always come from its query.
+            SortMenuButton(
+                sortMode = state.sortMode,
+                onSortModeChange = onSortModeChange,
+                canReorder = modes.reorderEnabled,
+                onToggleReorder = onToggleReorderMode,
+                smartList = modes.readOnly,
+            )
+            // The rules already choose the kinds; a second filter bar would only be able to
+            // contradict the count on the hub tile, and rows cannot be selected or added by hand.
             if (!modes.readOnly) {
                 FilterMenuButton(
                     items = state.items,
                     typeFilter = state.typeFilter,
                     onTypeFilterChange = onTypeFilterChange,
-                )
-                // A smart list's order is the query's own: sorting would rewrite a view the rules
-                // already fix, and there is no row to select or drag.
-                SortMenuButton(
-                    sortMode = state.sortMode,
-                    onSortModeChange = onSortModeChange,
-                    canReorder = modes.reorderEnabled,
-                    onToggleReorder = onToggleReorderMode,
                 )
                 IconButton(onClick = onStartSelection) {
                     Icon(
@@ -781,6 +785,7 @@ private fun SortMenuButton(
     onSortModeChange: (ListSortMode) -> Unit,
     canReorder: Boolean,
     onToggleReorder: () -> Unit,
+    smartList: Boolean,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Box {
@@ -791,16 +796,18 @@ private fun SortMenuButton(
             )
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            ListSortMode.entries.forEach { mode ->
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(mode.labelRes())) },
-                    leadingIcon = { SortMark(active = mode == sortMode) },
-                    onClick = {
-                        menuOpen = false
-                        onSortModeChange(mode)
-                    },
-                )
-            }
+            ListSortMode.entries
+                .filterNot { it == if (smartList) ListSortMode.MANUAL else ListSortMode.RELEVANCE }
+                .forEach { mode ->
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(mode.labelRes())) },
+                        leadingIcon = { SortMark(active = mode == sortMode) },
+                        onClick = {
+                            menuOpen = false
+                            onSortModeChange(mode)
+                        },
+                    )
+                }
             if (canReorder) {
                 DropdownMenuItem(
                     text = { Text(text = stringResource(R.string.library_list_reorder_start)) },
@@ -911,17 +918,17 @@ private data class ListHeaderData(
  */
 @Composable
 private fun listHeaderData(state: CustomListDetailUiState): ListHeaderData {
-    val rules = state.list?.rules
+    val definition = state.smartDefinition
     return ListHeaderData(
         name = state.list?.name.orEmpty(),
         description = state.list?.description,
         updatedAt = state.list?.updatedAt ?: 0L,
         cover = state.list?.effectiveCoverPath,
         kinds = kindLabels(state.items),
-        rules = rules?.let { smartRulesSummary(it) },
-        source = rules?.let {
+        rules = definition?.let { smartRulesSummary(it) },
+        source = definition?.let {
             stringResource(
-                if (it.isWideOpen) {
+                if (it.activeConditionCount == 0) {
                     R.string.library_smart_source_wide
                 } else {
                     R.string.library_smart_source_rules
@@ -936,48 +943,60 @@ private fun listHeaderData(state: CustomListDetailUiState): ListHeaderData {
  * rather than from the generated name: the name is the user's to edit, the rules are the facts.
  */
 @Composable
-private fun smartRulesSummary(rules: SmartListRules): String {
+private fun smartRulesSummary(definition: SmartListDefinition): String {
     val parts = listOfNotNull(
-        smartStatusLabel(rules.status),
-        smartKindLabel(rules.mediaType),
-        smartYearLabel(rules),
+        smartStatusLabel(definition.conditions.personalStatus),
+        smartKindLabel(definition.scope),
+        smartYearLabel(definition),
     ) + listOfNotNull(
-        rules.minImdbRating?.let {
-            stringResource(R.string.library_smart_rule_imdb, SmartListRules.ratingText(it))
+        definition.conditions.minImdbRating?.let {
+            stringResource(R.string.library_smart_rule_imdb, smartRatingText(it))
         },
-        rules.minUserRating?.let {
-            stringResource(R.string.library_smart_rule_mine, SmartListRules.ratingText(it))
+        definition.conditions.minMyRating?.let {
+            stringResource(R.string.library_smart_rule_mine, smartRatingText(it))
         },
     )
     return parts.ifEmpty { listOf(stringResource(R.string.library_smart_status_any)) }
-        .joinToString(SmartListRules.NAME_SEPARATOR)
+        .joinToString(SMART_LIST_NAME_SEPARATOR)
 }
 
 @Composable
-private fun smartStatusLabel(status: SmartListStatus): String? = when (status) {
-    SmartListStatus.ANY -> null
-    SmartListStatus.UNWATCHED -> stringResource(R.string.library_smart_status_unwatched)
-    SmartListStatus.WATCHED -> stringResource(R.string.library_smart_status_watched)
-    SmartListStatus.WATCHLIST -> stringResource(R.string.library_smart_status_watchlist)
-    SmartListStatus.LIKED -> stringResource(R.string.library_smart_status_liked)
+private fun smartStatusLabel(status: SmartListPersonalStatus): String? = when (status) {
+    SmartListPersonalStatus.ANY -> null
+    SmartListPersonalStatus.UNWATCHED ->
+        stringResource(R.string.library_smart_status_unwatched)
+
+    SmartListPersonalStatus.WATCHED ->
+        stringResource(R.string.library_smart_status_watched)
+
+    SmartListPersonalStatus.WATCHLIST ->
+        stringResource(R.string.library_smart_status_watchlist)
+
+    SmartListPersonalStatus.LIKED ->
+        stringResource(R.string.library_smart_status_liked)
 }
 
 @Composable
-private fun smartKindLabel(mediaType: String?): String? = when (mediaType) {
-    SmartListRules.MEDIA_TYPE_MOVIE -> stringResource(R.string.library_smart_type_movie)
-    SmartListRules.MEDIA_TYPE_TV -> stringResource(R.string.library_smart_type_tv)
-    SmartListRules.MEDIA_TYPE_EPISODE -> stringResource(R.string.library_smart_type_episode)
-    else -> null
+private fun smartKindLabel(scope: SmartListScope): String? = when (scope) {
+    SmartListScope.WORKS -> null
+    SmartListScope.MOVIES -> stringResource(R.string.library_smart_type_movie)
+    SmartListScope.SERIES -> stringResource(R.string.library_smart_type_tv)
+    SmartListScope.EPISODES -> stringResource(R.string.library_smart_type_episode)
 }
 
 @Composable
-private fun smartYearLabel(rules: SmartListRules): String? {
-    val years = rules.yearRange ?: return null
+@Suppress("CyclomaticComplexMethod")
+private fun smartYearLabel(definition: SmartListDefinition): String? {
+    val from = definition.conditions.yearFrom
+    val to = definition.conditions.yearTo
+    if (from == null && to == null) return null
+    val first: Int = minOf(from ?: to ?: 0, to ?: from ?: 0)
+    val last: Int = maxOf(from ?: to ?: 0, to ?: from ?: 0)
     return when {
-        rules.yearFrom == null -> stringResource(R.string.library_smart_rule_years_to, years.last)
-        rules.yearTo == null -> stringResource(R.string.library_smart_rule_years_from, years.first)
-        years.first == years.last -> years.first.toString()
-        else -> stringResource(R.string.library_smart_rule_years_range, years.first, years.last)
+        from == null -> stringResource(R.string.library_smart_rule_years_to, last)
+        to == null -> stringResource(R.string.library_smart_rule_years_from, first)
+        first == last -> first.toString()
+        else -> stringResource(R.string.library_smart_rule_years_range, first, last)
     }
 }
 

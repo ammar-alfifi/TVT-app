@@ -39,8 +39,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.alfifi.tvtracker.core.domain.model.SmartListRules
-import com.alfifi.tvtracker.core.domain.model.SmartListStatus
+import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
+import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 import com.alfifi.tvtracker.feature.library.SmartListEditorUiState
@@ -60,9 +60,9 @@ internal fun SmartListEditorContent(
     onBack: () -> Unit,
     onNameChange: (String) -> Unit,
     onDescriptionChange: (String) -> Unit,
-    onMediaTypeSelect: (String?) -> Unit,
+    onScopeSelect: (SmartListScope) -> Unit,
     onNumberChange: (SmartRuleField, String) -> Unit,
-    onStatusSelect: (SmartListStatus) -> Unit,
+    onStatusSelect: (SmartListPersonalStatus) -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -94,7 +94,7 @@ internal fun SmartListEditorContent(
                 state = state,
                 onNameChange = onNameChange,
                 onDescriptionChange = onDescriptionChange,
-                onMediaTypeSelect = onMediaTypeSelect,
+                onScopeSelect = onScopeSelect,
                 onNumberChange = onNumberChange,
                 onStatusSelect = onStatusSelect,
                 modifier = Modifier.padding(padding),
@@ -202,9 +202,9 @@ private fun SmartEditorForm(
     state: SmartListEditorUiState,
     onNameChange: (String) -> Unit,
     onDescriptionChange: (String) -> Unit,
-    onMediaTypeSelect: (String?) -> Unit,
+    onScopeSelect: (SmartListScope) -> Unit,
     onNumberChange: (SmartRuleField, String) -> Unit,
-    onStatusSelect: (SmartListStatus) -> Unit,
+    onStatusSelect: (SmartListPersonalStatus) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -214,8 +214,11 @@ private fun SmartEditorForm(
             .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
+        if (state.needsRepair) {
+            SmartErrorText(text = stringResource(R.string.library_smart_repair_warning))
+        }
         SmartIdentityFields(state, onNameChange, onDescriptionChange)
-        SmartKindAndYears(state, onMediaTypeSelect, onNumberChange)
+        SmartKindAndYears(state, onScopeSelect, onNumberChange)
         SmartScoresAndStatus(state, onNumberChange, onStatusSelect)
     }
 }
@@ -263,29 +266,29 @@ private fun SmartIdentityFields(
 @Composable
 private fun SmartKindAndYears(
     state: SmartListEditorUiState,
-    onMediaTypeSelect: (String?) -> Unit,
+    onScopeSelect: (SmartListScope) -> Unit,
     onNumberChange: (SmartRuleField, String) -> Unit,
 ) {
     SmartSection(title = stringResource(R.string.library_smart_section_type))
     SmartOption(
         label = stringResource(R.string.library_smart_type_all),
-        selected = state.mediaType == null,
-        onSelect = { onMediaTypeSelect(null) },
+        selected = state.scope == SmartListScope.WORKS,
+        onSelect = { onScopeSelect(SmartListScope.WORKS) },
     )
     SmartOption(
         label = stringResource(R.string.library_smart_type_movie),
-        selected = state.mediaType == SmartListRules.MEDIA_TYPE_MOVIE,
-        onSelect = { onMediaTypeSelect(SmartListRules.MEDIA_TYPE_MOVIE) },
+        selected = state.scope == SmartListScope.MOVIES,
+        onSelect = { onScopeSelect(SmartListScope.MOVIES) },
     )
     SmartOption(
         label = stringResource(R.string.library_smart_type_tv),
-        selected = state.mediaType == SmartListRules.MEDIA_TYPE_TV,
-        onSelect = { onMediaTypeSelect(SmartListRules.MEDIA_TYPE_TV) },
+        selected = state.scope == SmartListScope.SERIES,
+        onSelect = { onScopeSelect(SmartListScope.SERIES) },
     )
     SmartOption(
         label = stringResource(R.string.library_smart_type_episode),
-        selected = state.mediaType == SmartListRules.MEDIA_TYPE_EPISODE,
-        onSelect = { onMediaTypeSelect(SmartListRules.MEDIA_TYPE_EPISODE) },
+        selected = state.scope == SmartListScope.EPISODES,
+        onSelect = { onScopeSelect(SmartListScope.EPISODES) },
     )
 
     SmartSection(title = stringResource(R.string.library_smart_section_years))
@@ -309,7 +312,12 @@ private fun SmartKindAndYears(
         )
     }
     if (state.yearError) {
-        SmartErrorText(text = stringResource(R.string.library_smart_year_error))
+        val from = state.definition.conditions.yearFrom
+        val to = state.definition.conditions.yearTo
+        val reversed = from != null && to != null && from > to
+        SmartErrorText(
+            text = stringResource(errorRes(reversed)),
+        )
     }
 }
 
@@ -319,10 +327,10 @@ private fun SmartKindAndYears(
 private fun SmartScoresAndStatus(
     state: SmartListEditorUiState,
     onNumberChange: (SmartRuleField, String) -> Unit,
-    onStatusSelect: (SmartListStatus) -> Unit,
+    onStatusSelect: (SmartListPersonalStatus) -> Unit,
 ) {
     SmartSection(title = stringResource(R.string.library_smart_section_ratings))
-    val episodes = state.mediaType == SmartListRules.MEDIA_TYPE_EPISODE
+    val episodes = state.scope == SmartListScope.EPISODES
     Row(
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         modifier = Modifier.fillMaxWidth(),
@@ -337,8 +345,8 @@ private fun SmartScoresAndStatus(
             )
         }
         SmartNumberField(
-            value = state.minUserRating,
-            onValueChange = { onNumberChange(SmartRuleField.MIN_USER_RATING, it) },
+            value = state.minMyRating,
+            onValueChange = { onNumberChange(SmartRuleField.MIN_MY_RATING, it) },
             label = R.string.library_smart_min_mine,
             isError = state.ratingError,
             modifier = Modifier.weight(1f),
@@ -349,9 +357,9 @@ private fun SmartScoresAndStatus(
     }
 
     SmartSection(title = stringResource(R.string.library_smart_section_status))
-    SmartListStatus.entries
+    SmartListPersonalStatus.entries
         // An episode has no watchlist row; offering it would promise a list that stays empty.
-        .filterNot { episodes && it == SmartListStatus.WATCHLIST }
+        .filterNot { episodes && it == SmartListPersonalStatus.WATCHLIST }
         .forEach { status ->
             SmartOption(
                 label = stringResource(status.labelRes()),
@@ -425,14 +433,20 @@ private fun SmartNumberField(
     )
 }
 
+private fun errorRes(reversed: Boolean): Int = if (reversed) {
+    R.string.library_smart_year_order_error
+} else {
+    R.string.library_smart_year_error
+}
+
 /** Keeps a one-line description from collapsing into a field that looks empty. */
 private const val SMART_DESCRIPTION_MIN_LINES = 3
 
 /** The Arabic label of each watch-state rule, from the strings file. */
-private fun SmartListStatus.labelRes(): Int = when (this) {
-    SmartListStatus.ANY -> R.string.library_smart_status_any
-    SmartListStatus.UNWATCHED -> R.string.library_smart_status_unwatched
-    SmartListStatus.WATCHED -> R.string.library_smart_status_watched
-    SmartListStatus.WATCHLIST -> R.string.library_smart_status_watchlist
-    SmartListStatus.LIKED -> R.string.library_smart_status_liked
+private fun SmartListPersonalStatus.labelRes(): Int = when (this) {
+    SmartListPersonalStatus.ANY -> R.string.library_smart_status_any
+    SmartListPersonalStatus.UNWATCHED -> R.string.library_smart_status_unwatched
+    SmartListPersonalStatus.WATCHED -> R.string.library_smart_status_watched
+    SmartListPersonalStatus.WATCHLIST -> R.string.library_smart_status_watchlist
+    SmartListPersonalStatus.LIKED -> R.string.library_smart_status_liked
 }

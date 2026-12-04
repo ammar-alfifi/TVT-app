@@ -1,7 +1,8 @@
 package com.alfifi.tvtracker.feature.library
 
-import com.alfifi.tvtracker.core.domain.model.SmartListRules
-import com.alfifi.tvtracker.core.domain.model.SmartListStatus
+import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
+import com.alfifi.tvtracker.core.domain.model.SmartListPreview
+import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -11,10 +12,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 
-/**
- * The live match count of the rule editor. It must follow the rules the screen holds, not the name
- * the user types and not the rules a previous list had.
- */
+/** The editor never shows a count that belongs to a different definition. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SmartListEditorViewModelTest {
 
@@ -23,51 +21,51 @@ class SmartListEditorViewModelTest {
     @get:Rule
     val dispatcherRule = TestDispatcherRule(testDispatcher)
 
-    private val repository = FakeLibraryRepository()
+    private val library = FakeLibraryRepository()
+    private val smartLists = FakeSmartListRepository()
+
+    private fun viewModel() = SmartListEditorViewModel(library, smartLists) { "اسم" }
 
     @Test
     fun `the count follows a changed rule and the query sees it`() = runTest(testDispatcher) {
-        val viewModel = SmartListEditorViewModel(repository, { "اسم" })
+        val viewModel = viewModel()
         viewModel.load(null)
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.matchCount).isEqualTo(7)
 
-        repository.previewCount.value = 2
-        viewModel.onMediaTypeSelect(SmartListRules.MEDIA_TYPE_TV)
+        smartLists.preview.value = SmartListPreview(2, null)
+        viewModel.onScopeSelect(SmartListScope.SERIES)
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.matchCount).isEqualTo(2)
-        assertThat(repository.previewRequests.last().mediaType)
-            .isEqualTo(SmartListRules.MEDIA_TYPE_TV)
+        assertThat(smartLists.previews.last().first.scope).isEqualTo(SmartListScope.SERIES)
     }
 
     @Test
     fun `an episode list drops the rules it cannot honour`() = runTest(testDispatcher) {
-        val viewModel = SmartListEditorViewModel(repository, { "اسم" })
+        val viewModel = viewModel()
         viewModel.load(null)
         viewModel.onNumberChange(SmartRuleField.MIN_IMDB, "8")
-        viewModel.onStatusSelect(SmartListStatus.WATCHLIST)
+        viewModel.onStatusSelect(SmartListPersonalStatus.WATCHLIST)
         advanceUntilIdle()
 
-        viewModel.onMediaTypeSelect(SmartListRules.MEDIA_TYPE_EPISODE)
+        viewModel.onScopeSelect(SmartListScope.EPISODES)
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertThat(state.minImdb).isEmpty()
-        assertThat(state.status).isEqualTo(SmartListStatus.ANY)
-        assertThat(state.rules.minImdbRating).isNull()
-        assertThat(state.rules.mediaType).isEqualTo(SmartListRules.MEDIA_TYPE_EPISODE)
-        assertThat(repository.previewRequests.last().mediaType)
-            .isEqualTo(SmartListRules.MEDIA_TYPE_EPISODE)
+        assertThat(state.status).isEqualTo(SmartListPersonalStatus.ANY)
+        assertThat(state.definition.conditions.minImdbRating).isNull()
+        assertThat(state.definition.scope).isEqualTo(SmartListScope.EPISODES)
+        assertThat(state.definition.isValid).isTrue()
+        assertThat(smartLists.previews.last().first.scope).isEqualTo(SmartListScope.EPISODES)
     }
 
     @Test
     fun `a year typed in arabic-indic digits is read, not rejected`() = runTest(testDispatcher) {
-        val viewModel = SmartListEditorViewModel(repository, { "اسم" })
+        val viewModel = viewModel()
         viewModel.load(null)
 
-        // An Arabic keyboard types ٢٠٠٠; it used to sit in the box as unreadable text while the
-        // form said the year was out of range.
         viewModel.onNumberChange(SmartRuleField.YEAR_FROM, "٢٠٠٠")
         viewModel.onNumberChange(SmartRuleField.YEAR_TO, "٢٠٢٠")
         viewModel.onNumberChange(SmartRuleField.MIN_IMDB, "٨٫٥")
@@ -80,21 +78,39 @@ class SmartListEditorViewModelTest {
         assertThat(state.yearError).isFalse()
         assertThat(state.ratingError).isFalse()
         assertThat(state.canSave).isTrue()
-        assertThat(state.rules.yearRange).isEqualTo(2000..2020)
-        assertThat(state.rules.minImdbRating).isEqualTo(8.5)
+        assertThat(state.definition.conditions.yearFrom).isEqualTo(2000)
+        assertThat(state.definition.conditions.minImdbRating).isEqualTo(8.5)
+    }
+
+    @Test
+    fun `an invalid range blocks the save and clears the old count`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(null)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.matchCount).isEqualTo(7)
+
+        viewModel.onNumberChange(SmartRuleField.YEAR_FROM, "2020")
+        viewModel.onNumberChange(SmartRuleField.YEAR_TO, "2000")
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.canSave).isFalse()
+        assertThat(state.yearError).isTrue()
+        assertThat(state.matchCount).isNull()
+        assertThat(state.definition.isValid).isFalse()
     }
 
     @Test
     fun `a name change alone does not run the match query again`() = runTest(testDispatcher) {
-        val viewModel = SmartListEditorViewModel(repository, { "اسم" })
+        val viewModel = viewModel()
         viewModel.load(null)
         advanceUntilIdle()
-        val requests = repository.previewRequests.size
+        val requests = smartLists.previews.size
 
         viewModel.onNameChange("اسم اختبار")
         advanceUntilIdle()
 
-        assertThat(repository.previewRequests).hasSize(requests)
+        assertThat(smartLists.previews).hasSize(requests)
         assertThat(viewModel.uiState.value.matchCount).isEqualTo(7)
     }
 }

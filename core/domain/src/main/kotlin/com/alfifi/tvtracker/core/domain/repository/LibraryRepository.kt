@@ -15,8 +15,6 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
-import com.alfifi.tvtracker.core.domain.model.SmartListPreview
-import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import kotlinx.coroutines.flow.Flow
@@ -88,27 +86,6 @@ interface LibraryRepository {
     /** Ordered items of one custom list (mixed kinds). */
     fun observeListItems(listId: Long): Flow<List<ListItem>>
 
-    /**
-     * The works that match a smart list's rules, recomputed on every read.
-     *
-     * The stream is a single Room query over the cached catalog joined with the user's own rows,
-     * so an item enters or leaves the list the moment the data behind it changes. Smart lists own
-     * no `custom_list_items` rows.
-     */
-    fun observeSmartListItems(listId: Long, rules: SmartListRules): Flow<List<ListItem>>
-
-    /** How many works the user hid from this smart list; drives «استعادة المخفي». */
-    fun observeHiddenSmartItems(listId: Long): Flow<Int>
-
-    /**
-     * Pushes one work out of a smart list. The rules keep deciding the list; this only says that
-     * this work is not wanted here, and it stays out until [restoreSmartListItems].
-     */
-    suspend fun hideSmartListItem(listId: Long, mediaType: String, mediaId: Long)
-
-    /** Brings every hidden work of the list back; its rules are untouched. */
-    suspend fun restoreSmartListItems(listId: Long)
-
     /** The list ids an item key currently belongs to, for the "add to list" sheet. */
     fun observeListIdsFor(itemKey: String): Flow<Set<Long>>
 
@@ -131,22 +108,6 @@ interface LibraryRepository {
         ref: ListItemRef,
         snapshot: ListItemSnapshot,
     ): Long
-
-    /** Creates a list backed by [rules]; its items are computed, never stored. */
-    suspend fun createSmartList(name: String, description: String?, rules: SmartListRules): Long
-
-    /**
-     * How many works [rules] match right now, for a list being created (`listId` null) or edited.
-     * The same rule query the list runs answers it, so the editor never promises a size the saved
-     * list will not have.
-     */
-    suspend fun previewSmartList(rules: SmartListRules, listId: Long?): SmartListPreview
-
-    /**
-     * Replaces a smart list's rules. Passing null turns the row into a plain (empty) list, which is
-     * the only way back from a rule set the user no longer wants.
-     */
-    suspend fun updateSmartRules(id: Long, rules: SmartListRules?)
 
     suspend fun updateList(id: Long, name: String, description: String?, coverUrl: String?)
 

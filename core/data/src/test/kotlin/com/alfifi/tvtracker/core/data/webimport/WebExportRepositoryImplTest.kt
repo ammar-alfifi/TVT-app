@@ -6,7 +6,7 @@ import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
-import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
@@ -15,7 +15,7 @@ import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.ListField
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
@@ -348,7 +348,7 @@ private fun fixture(
     titles: List<UserMediaEntity> = emptyList(),
     episodes: List<EpisodeEntity> = emptyList(),
     people: List<FavoritePersonEntity> = emptyList(),
-    subscriptions: List<NotificationSubscriptionEntity> = emptyList(),
+    subscriptions: List<NotificationFollowEntity> = emptyList(),
     posters: Map<String, String> = emptyMap(),
 ): ExportFixture {
     val listDao = ExportListDao(summaries, items)
@@ -360,7 +360,7 @@ private fun fixture(
             userMediaDao = ExportUserMediaDao(titles),
             episodeDao = ExportEpisodeDao(episodes),
             favoritePersonDao = ExportPersonDao(people),
-            notificationSubscriptionDao = ExportSubscriptionDao(subscriptions),
+            notificationFollowDao = ExportSubscriptionDao(subscriptions),
             customPosters = ExportPosters(posters),
         ),
         listDao = listDao,
@@ -567,7 +567,7 @@ private fun subscription(
     lastSeenEpisode: Int?,
     notifyEpisodes: Boolean = true,
     notifyPremieres: Boolean = true,
-): NotificationSubscriptionEntity = NotificationSubscriptionEntity(
+): NotificationFollowEntity = NotificationFollowEntity(
     mediaId = mediaId,
     mediaType = mediaType,
     title = title,
@@ -616,7 +616,6 @@ private class ExportListDao(
     override suspend fun rename(id: Long, name: String, updatedAt: Long) = unused()
     override suspend fun updateFieldsConfig(id: Long, config: String?, updatedAt: Long) = unused()
     override suspend fun updateDescription(id: Long, description: String?, updatedAt: Long) = unused()
-    override suspend fun updateRules(id: Long, rulesJson: String?, updatedAt: Long) = unused()
     override suspend fun updatePresentation(
         id: Long,
         viewMode: String,
@@ -767,23 +766,23 @@ private class ExportPersonDao(
 }
 
 private class ExportSubscriptionDao(
-    private val rows: List<NotificationSubscriptionEntity> = emptyList(),
-) : NotificationSubscriptionDao {
+    private val rows: List<NotificationFollowEntity> = emptyList(),
+) : NotificationFollowDao {
 
-    override suspend fun all(): List<NotificationSubscriptionEntity> = rows
+    override suspend fun all(): List<NotificationFollowEntity> = rows
 
-    override fun observeAll(): Flow<List<NotificationSubscriptionEntity>> = unused()
+    override fun observeAll(): Flow<List<NotificationFollowEntity>> = unused()
     override suspend fun get(
         mediaId: Long,
         mediaType: String,
-    ): NotificationSubscriptionEntity? = unused()
+    ): NotificationFollowEntity? = unused()
     override fun observeForMedia(
         mediaId: Long,
         mediaType: String,
-    ): Flow<NotificationSubscriptionEntity?> = unused()
+    ): Flow<NotificationFollowEntity?> = unused()
     override fun observeCount(): Flow<Int> = unused()
-    override suspend fun upsert(entity: NotificationSubscriptionEntity) = unused()
-    override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) = unused()
+    override suspend fun upsert(entity: NotificationFollowEntity) = unused()
+    override suspend fun setFollowEnabled(mediaId: Long, mediaType: String, enabled: Boolean) = unused()
     override suspend fun remove(mediaId: Long, mediaType: String) = unused()
 }
 

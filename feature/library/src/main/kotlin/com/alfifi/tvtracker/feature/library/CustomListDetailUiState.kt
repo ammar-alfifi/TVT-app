@@ -2,9 +2,11 @@ package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 
 /** State of one custom list screen: its metadata, its ordered items and the pending export. */
 data class CustomListDetailUiState(
@@ -50,8 +52,12 @@ data class CustomListDetailUiState(
     /** How the list's items are ordered. */
     val sortMode: ListSortMode get() = list?.sortMode ?: ListSortMode.MANUAL
 
-    /** True when the list computes its items from rules, so the rows cannot be edited by hand. */
-    val isSmart: Boolean get() = list?.isSmart == true
+    /** A valid saved definition, or null for a manual list and a definition that needs repair. */
+    val smartDefinition: SmartListDefinition?
+        get() = (list?.kind as? CustomListKind.Smart)?.definition
+
+    /** A migrated definition the reader could not understand; the screen offers the editor. */
+    val needsRepair: Boolean get() = list?.kind is CustomListKind.NeedsRepair
 
     /** Which kind of item the list shows. */
     val typeFilter: ListTypeFilter get() = list?.typeFilter ?: ListTypeFilter.ALL
@@ -68,7 +74,7 @@ data class CustomListDetailUiState(
      * so its query order and full result set are used as they arrived.
      */
     val visibleItems: List<ListItem>
-        get() = if (isSmart) {
+        get() = if (smartDefinition != null) {
             items
         } else {
             items.applyListView(sortMode, typeFilter)

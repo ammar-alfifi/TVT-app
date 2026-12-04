@@ -1,7 +1,6 @@
 @file:Suppress("TooManyFunctions") // one screen: its hero, its shelves, its menu and the list tile.
 
 package com.alfifi.tvtracker.feature.library.ui
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.CustomList
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.TvCard
@@ -514,7 +514,7 @@ internal fun ListCard(
     HubTile(
         name = list.name,
         onClick = onClick,
-        subtitle = if (list.isSmart) {
+        subtitle = if (list.kind is CustomListKind.Smart) {
             stringResource(R.string.library_smart_tile_subtitle, itemsCount(list.itemCount))
         } else {
             itemsCount(list.itemCount)
@@ -610,7 +610,7 @@ private fun ListFallbackCover(list: CustomList, modifier: Modifier = Modifier) {
 @Composable
 internal fun DeleteListDialog(
     listName: String,
-    isSmart: Boolean,
+    smartList: Boolean,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
@@ -623,7 +623,7 @@ internal fun DeleteListDialog(
         text = {
             Text(
                 text = stringResource(
-                    if (isSmart) {
+                    if (smartList) {
                         R.string.library_smart_delete_text
                     } else {
                         R.string.library_list_delete_text

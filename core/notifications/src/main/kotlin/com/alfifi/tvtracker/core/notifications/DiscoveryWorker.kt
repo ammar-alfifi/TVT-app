@@ -1,0 +1,49 @@
+package com.alfifi.tvtracker.core.notifications
+
+import android.content.Context
+import androidx.hilt.work.HiltWorker
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import timber.log.Timber
+
+/** Network-only discovery. It never posts to the tray; delivery has its own worker. */
+@HiltWorker
+class DiscoveryWorker @AssistedInject constructor(
+    @Assisted appContext: Context,
+    @Assisted params: WorkerParameters,
+    private val repository: NotificationRepository,
+    private val schedule: NotificationSchedule,
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result = runCatching {
+        NotificationChannels.ensure(applicationContext)
+        val preferences = repository.observePreferences().first()
+        val scan = repository.scan(force = inputData.getBoolean(KEY_FORCE, false))
+        schedule.sync(preferences, repository.observeSubscriptions().first())
+        Result.success(
+            workDataOf(
+                KEY_DISCOVERED to scan.discovered,
+                KEY_FAILED to scan.failed,
+            ),
+        )
+    }.getOrElse { error ->
+        if (error is CancellationException) throw error
+        Timber.w(error, "Discovery failed")
+        Result.retry()
+    }
+
+    companion object {
+        const val KEY_FORCE = "force"
+        const val KEY_DISCOVERED = "discovered"
+        const val KEY_FAILED = "failed"
+        const val PERIODIC_WORK = "tvt_discovery_periodic"
+        const val AIRING_WORK = "tvt_discovery_airing"
+        const val CHECK_NOW_WORK = "tvt_discovery_check_now"
+    }
+}

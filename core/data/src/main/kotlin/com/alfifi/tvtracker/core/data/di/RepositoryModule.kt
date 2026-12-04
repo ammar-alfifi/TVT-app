@@ -1,5 +1,15 @@
 package com.alfifi.tvtracker.core.data.di
 
+import com.alfifi.tvtracker.core.data.notification.BadgeUnlockWriter
+import com.alfifi.tvtracker.core.data.notification.DataStoreNotificationSettings
+import com.alfifi.tvtracker.core.data.notification.NotificationSettingsStore
+import com.alfifi.tvtracker.core.data.notification.PersonCreditsSource
+import com.alfifi.tvtracker.core.data.notification.RoomBadgeUnlockWriter
+import com.alfifi.tvtracker.core.data.notification.RoomWatchedEpisodeSource
+import com.alfifi.tvtracker.core.data.notification.ShowSnapshotSource
+import com.alfifi.tvtracker.core.data.notification.TmdbPersonCreditsSource
+import com.alfifi.tvtracker.core.data.notification.TmdbShowSnapshotSource
+import com.alfifi.tvtracker.core.data.notification.WatchedEpisodeSource
 import com.alfifi.tvtracker.core.data.repository.BrowseRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.CharacterCastRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ContentFilterStore
@@ -12,8 +22,6 @@ import com.alfifi.tvtracker.core.data.repository.LibraryMaintenanceRepositoryImp
 import com.alfifi.tvtracker.core.data.repository.LibraryRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ListEnrichmentRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.LocalizationRefresher
-import com.alfifi.tvtracker.core.data.repository.NotificationPreferencesDataStore
-import com.alfifi.tvtracker.core.data.repository.NotificationPreferencesStore
 import com.alfifi.tvtracker.core.data.repository.NotificationRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.repository.ProfileRepositoryImpl
@@ -22,11 +30,13 @@ import com.alfifi.tvtracker.core.data.repository.RatingsRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.RoomLibraryChangeTracker
 import com.alfifi.tvtracker.core.data.repository.RoomLibrarySnapshotStore
 import com.alfifi.tvtracker.core.data.repository.RoomTransactionRunner
+import com.alfifi.tvtracker.core.data.repository.SmartListRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.TmdbLanguageStoreImpl
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
 import com.alfifi.tvtracker.core.data.resolver.TmdbListItemResolver
 import com.alfifi.tvtracker.core.data.webimport.WebExportRepositoryImpl
 import com.alfifi.tvtracker.core.data.webimport.WebImportRepositoryImpl
+import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.domain.repository.CharacterCastRepository
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
@@ -40,9 +50,9 @@ import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.LibrarySnapshotStore
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
 import com.alfifi.tvtracker.core.domain.repository.ListItemResolver
-import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
+import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.domain.repository.TitleSnapshotSource
 import com.alfifi.tvtracker.core.domain.repository.TmdbLanguageStore
@@ -97,6 +107,10 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindSmartListRepository(impl: SmartListRepositoryImpl): SmartListRepository
+
+    @Binds
+    @Singleton
     abstract fun bindImageChoicesRepository(impl: ImageChoicesRepositoryImpl): ImageChoicesRepository
 
     @Binds
@@ -125,9 +139,25 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindNotificationPreferencesStore(
-        impl: NotificationPreferencesDataStore,
-    ): NotificationPreferencesStore
+    abstract fun bindNotificationSettingsStore(
+        impl: DataStoreNotificationSettings,
+    ): NotificationSettingsStore
+
+    @Binds
+    @Singleton
+    abstract fun bindBadgeUnlockWriter(impl: RoomBadgeUnlockWriter): BadgeUnlockWriter
+
+    @Binds
+    @Singleton
+    abstract fun bindShowSnapshotSource(impl: TmdbShowSnapshotSource): ShowSnapshotSource
+
+    @Binds
+    @Singleton
+    abstract fun bindPersonCreditsSource(impl: TmdbPersonCreditsSource): PersonCreditsSource
+
+    @Binds
+    @Singleton
+    abstract fun bindWatchedEpisodeSource(impl: RoomWatchedEpisodeSource): WatchedEpisodeSource
 
     @Binds
     @Singleton

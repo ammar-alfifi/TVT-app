@@ -22,7 +22,7 @@ class WatchLogOrderingTest {
         customListDao = StubCustomListDao(),
         smartListDao = StubSmartListDao(),
         listFolderDao = StubListFolderDao(),
-        exclusionDao = StubCustomListExclusionDao(),
+        smartLists = StubSmartListRepository(),
         transactionRunner = TransactionRunner { block -> block() },
         ratingsRepository = FakeRatingsRepository(),
         contentFilter = FakeContentFilterSettings(),

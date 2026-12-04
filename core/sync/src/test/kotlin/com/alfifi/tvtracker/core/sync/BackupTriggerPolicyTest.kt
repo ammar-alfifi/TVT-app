@@ -61,11 +61,12 @@ class BackupTriggerPolicyTest {
             "custom_lists",
             "custom_list_items",
             "list_folders",
-            "custom_list_exclusions",
+            "smart_list_definitions",
+            "smart_list_exclusions",
             "user_media",
             "episodes", // WebExportRepositoryImpl reads marked episodes into `episodeProgress`.
             "favorite_people",
-            "notification_subscriptions",
+            "notification_follows",
         )
     }
 }

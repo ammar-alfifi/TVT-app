@@ -75,6 +75,7 @@
         <item quantity="one">Check finished: %1$d new notification.</item>
         <item quantity="other">Check finished: %1$d new notifications.</item>
     </plurals>
+    <string name="notifications_checked_partial">Checked: %1$d new, %2$d sources incomplete.</string>
     <string name="notifications_checked_failed">The check could not finish. Check your connection.</string>
     <string name="notifications_test_posted">Test notification sent.</string>
     <string name="notifications_test_denied">Device notifications are not allowed for this app.</string>

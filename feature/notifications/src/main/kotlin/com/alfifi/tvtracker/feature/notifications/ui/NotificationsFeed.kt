@@ -50,7 +50,7 @@ internal fun NotificationsFeed(
         System.currentTimeMillis()
     }
     val grouped = remember(state.visible, now) {
-        state.visible.groupBy { notificationDayGroup(it.createdAt, now) }
+        state.visible.groupBy { notificationDayGroup(it.occurredAt, now) }
     }
 
     LoadMoreEffect(

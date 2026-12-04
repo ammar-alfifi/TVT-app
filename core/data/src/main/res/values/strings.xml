@@ -1,27 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notif_title_new_episode">حلقة جديدة</string>
-    <string name="notif_title_season_premiere">بداية موسم</string>
-    <string name="notif_title_upcoming_episode">حلقة قادمة</string>
-    <string name="notif_title_season_announced">موسم معلن</string>
-    <string name="notif_title_backlog">حلقات فاتتك</string>
-    <string name="notif_title_favorite_work">عمل جديد لممثل تتابعه</string>
-    <string name="notif_title_achievement">شارة جديدة</string>
-    <string name="notif_title_weekly_digest">ملخص أسبوعي</string>
-    <string name="notif_title_test">إشعار تجريبي</string>
-    <string name="notif_title_unknown">إشعار</string>
-
-    <string name="notif_body_episode">الحلقة %1$d من الموسم %2$d من «%3$s» متاحة الآن.</string>
-    <string name="notif_body_season_premiere">بدأ الموسم %1$d من «%2$s». الحلقة الأولى متاحة الآن.</string>
-    <string name="notif_body_season_announced">أُعلن الموسم %1$d من «%2$s»، ويبدأ في %3$s.</string>
-    <string name="notif_body_upcoming">الحلقة %1$d من الموسم %2$d من «%3$s» تبث في %4$s.</string>
-    <string name="notif_body_backlog">لديك حلقات فاتتك من «%1$s» حتى %2$s.</string>
-    <string name="notif_body_favorite_work">%1$s يشارك في «%2$s».</string>
-    <string name="notif_body_achievement">فتحت شارة %1$s (%2$s).</string>
-    <string name="notif_body_achievement_untiered">فتحت شارة %1$s.</string>
-    <string name="notif_body_weekly_digest">هذا الأسبوع شاهدت %1$d من الحلقات و%2$d من الأفلام.</string>
-    <string name="notif_body_test">هذا إشعار تجريبي من مُتتبِّع المشاهدة. كل شيء يعمل.</string>
-    <string name="notif_episode_code">الموسم %1$d · الحلقة %2$d</string>
 
     <string name="web_import_fallback_list">قائمة</string>
     <string name="web_import_fallback_shared_list">قائمة مشتركة</string>

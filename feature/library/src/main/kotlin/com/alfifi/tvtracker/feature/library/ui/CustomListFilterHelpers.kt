@@ -62,6 +62,7 @@ internal fun ListTypeFilter.labelRes(): Int = when (this) {
 
 internal fun ListSortMode.labelRes(): Int = when (this) {
     ListSortMode.MANUAL -> R.string.library_list_sort_manual
+    ListSortMode.RELEVANCE -> R.string.library_list_sort_relevance
     ListSortMode.NAME -> R.string.library_list_sort_name
     ListSortMode.ADDED -> R.string.library_list_sort_added
     ListSortMode.RATING -> R.string.library_list_sort_rating

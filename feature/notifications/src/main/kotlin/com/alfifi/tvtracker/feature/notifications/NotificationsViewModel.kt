@@ -4,16 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.notification.DEFAULT_SNOOZE_HOURS
+import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.alfifi.tvtracker.core.domain.notification.InboxNotification
 import com.alfifi.tvtracker.core.domain.notification.NotificationAction
 import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
 import com.alfifi.tvtracker.core.domain.notification.NotificationKind
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
-import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 import com.alfifi.tvtracker.core.domain.notification.NotificationUnreadCounts
 import com.alfifi.tvtracker.core.domain.notification.TestNotificationResult
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
-import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.notifications.NotificationSchedule
 import com.alfifi.tvtracker.core.notifications.NotificationTestSender
 import com.alfifi.tvtracker.core.notifications.NotificationTray
@@ -112,9 +112,9 @@ class NotificationsViewModel @Inject constructor(
     }.flatMapLatest { (search, window) ->
         val limit = window.coerceAtMost(pageCapFor(search))
         val source = if (search.isEmpty()) {
-            repository.observeInbox(limit = limit)
+            repository.observeInbox(now = repository.nowMillis(), limit = limit)
         } else {
-            repository.searchInbox(query = search, limit = limit)
+            repository.searchInbox(pattern = search, now = repository.nowMillis(), limit = limit)
         }
         source
             .map { rows -> Inbox(items = rows) }
@@ -125,7 +125,7 @@ class NotificationsViewModel @Inject constructor(
             .onEach { expanding.value = false }
     }
 
-    private val unreadCounts: Flow<NotificationUnreadCounts> = repository.observeUnreadCounts()
+    private val unreadCounts: Flow<NotificationUnreadCounts> = repository.observeUnreadCounts(repository.nowMillis())
         .catch { error ->
             if (error is CancellationException) throw error
             emit(NotificationUnreadCounts.EMPTY)
@@ -222,7 +222,7 @@ class NotificationsViewModel @Inject constructor(
     }
 
     fun onOpen(notification: InboxNotification) {
-        tray.cancel(notification.id)
+        tray.cancel(notification.androidId)
         if (notification.isRead) return
         viewModelScope.launch { repository.markRead(notification.id) }
     }
@@ -233,7 +233,7 @@ class NotificationsViewModel @Inject constructor(
             if (notification.isRead) {
                 repository.markUnread(notification.id)
             } else {
-                tray.cancel(notification.id)
+                tray.cancel(notification.androidId)
                 repository.markRead(notification.id)
             }
         }
@@ -248,14 +248,14 @@ class NotificationsViewModel @Inject constructor(
      * the snackbar's "تراجع" can still cancel it.
      */
     fun onDelete(id: Long) {
-        tray.cancel(id)
+        viewModelScope.launch { repository.get(id)?.androidId?.let(tray::cancel) }
         if (id in pendingDeletes.value) return
         pendingDeletes.value = pendingDeletes.value + id
         deleteJobs.remove(id)?.cancel()
         deleteJobs[id] = viewModelScope.launch {
             _events.emit(NotificationsEvent.DeletePending(id))
             delay(UNDO_WINDOW_MILLIS)
-            repository.delete(id)
+            repository.softDelete(id)
             pendingDeletes.value = pendingDeletes.value - id
             deleteJobs.remove(id)
         }
@@ -264,6 +264,7 @@ class NotificationsViewModel @Inject constructor(
     fun onUndoDelete(id: Long) {
         deleteJobs.remove(id)?.cancel()
         pendingDeletes.value = pendingDeletes.value - id
+        viewModelScope.launch { repository.restore(id) }
     }
 
     /** Whole-history clear with the same deferred, undoable contract as a single row. */
@@ -275,7 +276,7 @@ class NotificationsViewModel @Inject constructor(
         clearJob = viewModelScope.launch {
             _events.emit(NotificationsEvent.ClearPending)
             delay(UNDO_WINDOW_MILLIS)
-            repository.clearInbox()
+            repository.softDeleteAll()
             pendingClear.value = false
             clearJob = null
         }
@@ -285,10 +286,11 @@ class NotificationsViewModel @Inject constructor(
         clearJob?.cancel()
         clearJob = null
         pendingClear.value = false
+        viewModelScope.launch { repository.restoreAll() }
     }
 
     fun onSnooze(notification: InboxNotification) {
-        tray.cancel(notification.id)
+        tray.cancel(notification.androidId)
         viewModelScope.launch {
             repository.snooze(
                 id = notification.id,
@@ -300,7 +302,7 @@ class NotificationsViewModel @Inject constructor(
     fun onAction(notification: InboxNotification, action: NotificationAction) {
         when (action) {
             NotificationAction.MARK_WATCHED -> viewModelScope.launch {
-                tray.cancel(notification.id)
+                tray.cancel(notification.androidId)
                 val episode = notification.episode
                 val mediaId = notification.mediaId
                 if (notification.canMarkWatched && episode != null && mediaId != null) {
@@ -315,6 +317,7 @@ class NotificationsViewModel @Inject constructor(
                         seasonTotal = episode.seasonTotal,
                     )
                     repository.markRead(notification.id)
+                    repository.reconcile()
                 }
             }
 
@@ -345,7 +348,7 @@ class NotificationsViewModel @Inject constructor(
     fun onScanIntervalChange(hours: Int) = updatePreferences { it.copy(scanIntervalHours = hours) }
 
     /** Silencing keeps the subscription (and its history); the row survives an app restart. */
-    fun onSubscriptionMute(subscription: NotificationSubscription, muted: Boolean) {
+    fun onSubscriptionMute(subscription: FollowedTitle, muted: Boolean) {
         viewModelScope.launch {
             repository.setSubscriptionEnabled(
                 mediaId = subscription.mediaId,
@@ -355,14 +358,14 @@ class NotificationsViewModel @Inject constructor(
         }
     }
 
-    fun onUnfollow(subscription: NotificationSubscription) {
+    fun onUnfollow(subscription: FollowedTitle) {
         viewModelScope.launch {
             repository.unfollow(subscription.mediaId, subscription.mediaType)
         }
     }
 
     /** Undo of [onUnfollow]: re-inserts the same title from the row the user just removed. */
-    fun onRestoreSubscription(subscription: NotificationSubscription) {
+    fun onRestoreSubscription(subscription: FollowedTitle) {
         viewModelScope.launch {
             repository.setSubscribed(subscription.toMediaSummary(), subscribed = true)
         }
@@ -375,11 +378,7 @@ class NotificationsViewModel @Inject constructor(
         windowSize.value = (windowSize.value + FEED_PAGE_SIZE).coerceAtMost(cap)
     }
 
-    private fun pageCapFor(search: String): Int = if (search.isEmpty()) {
-        NotificationRepository.DEFAULT_INBOX_LIMIT
-    } else {
-        NotificationRepository.DEFAULT_SEARCH_LIMIT
-    }
+    private fun pageCapFor(@Suppress("UNUSED_PARAMETER") search: String): Int = Int.MAX_VALUE
 
     private fun updatePreferences(transform: (NotificationPreferences) -> NotificationPreferences) {
         viewModelScope.launch {
@@ -387,7 +386,7 @@ class NotificationsViewModel @Inject constructor(
         }
     }
 
-    private fun NotificationSubscription.toMediaSummary(): MediaSummary = MediaSummary(
+    private fun FollowedTitle.toMediaSummary(): MediaSummary = MediaSummary(
         mediaId = mediaId,
         mediaType = mediaType,
         title = title,

@@ -1,5 +1,4 @@
 package com.alfifi.tvtracker.feature.library.ui
-
 import android.content.Context
 import android.content.Intent
 import androidx.compose.material3.SnackbarHostState
@@ -16,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.feature.library.LibraryViewModel
 import com.alfifi.tvtracker.feature.library.PinnedListKind
@@ -111,7 +111,7 @@ fun LibraryRoute(
         val list = state.lists.firstOrNull { it.id == pendingDelete }
         DeleteListDialog(
             listName = list?.name.orEmpty(),
-            isSmart = list?.isSmart == true,
+            smartList = list?.kind is CustomListKind.Smart,
             onDismiss = { listToDelete = null },
             onConfirm = {
                 listToDelete = null

@@ -1,8 +1,9 @@
 package com.alfifi.tvtracker.feature.library
 
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
-import com.alfifi.tvtracker.core.domain.model.SmartListRules
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -15,7 +16,7 @@ class CustomListDetailUiStateTest {
         val episode = libraryItem(2, position = 1, mediaType = "tv")
         val state = CustomListDetailUiState(
             list = customList(id = 1L).copy(
-                rules = SmartListRules.ALL,
+                kind = CustomListKind.Smart(SmartListDefinition.ALL),
                 sortMode = ListSortMode.RATING,
                 typeFilter = ListTypeFilter.MOVIE,
             ),

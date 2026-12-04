@@ -31,6 +31,8 @@ fun List<ListItem>.applyListView(
  */
 fun ListSortMode.comparator(): Comparator<ListItem> = when (this) {
     ListSortMode.MANUAL -> compareBy { it.position }
+    // A smart list is already ordered by its query; this branch only keeps the when exhaustive.
+    ListSortMode.RELEVANCE -> compareBy { it.position }
     ListSortMode.NAME -> listTitleComparator()
     ListSortMode.ADDED -> compareByDescending<ListItem> { it.addedAt }.thenBy { it.position }
     ListSortMode.RATING -> compareByDescending<ListItem> { it.personalRating ?: 0.0 }

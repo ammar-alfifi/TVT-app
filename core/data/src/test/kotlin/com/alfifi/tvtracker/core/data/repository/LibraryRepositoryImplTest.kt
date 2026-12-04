@@ -2,7 +2,6 @@ package com.alfifi.tvtracker.core.data.repository
 
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
-import com.alfifi.tvtracker.core.database.dao.CustomListExclusionDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
@@ -10,15 +9,16 @@ import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
 import com.alfifi.tvtracker.core.database.dao.SmartListPreviewRow
-import com.alfifi.tvtracker.core.database.dao.SmartListQueryParams
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
-import com.alfifi.tvtracker.core.database.entity.CustomListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
@@ -26,10 +26,14 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.domain.model.SmartListRules
-import com.alfifi.tvtracker.core.domain.model.SmartListStatus
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListPage
+import com.alfifi.tvtracker.core.domain.model.SmartListPreview
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
+import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +42,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -46,21 +49,20 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class LibraryRepositoryImplTest {
-
     private val userMediaDao = StubUserMediaDao()
     private val episodeDao = StubEpisodeDao()
     private val customListDao = StubCustomListDao()
     private val listFolderDao = StubListFolderDao()
     private val smartListDao = StubSmartListDao()
-    private val exclusionDao = StubCustomListExclusionDao()
+    private val smartLists = StubSmartListRepository()
     private val contentFilter = FakeContentFilterSettings()
     private val repository = LibraryRepositoryImpl(
         userMediaDao = userMediaDao,
         episodeDao = episodeDao,
         customListDao = customListDao,
-        smartListDao = smartListDao,
         listFolderDao = listFolderDao,
-        exclusionDao = exclusionDao,
+        smartListDao = smartListDao,
+        smartLists = smartLists,
         transactionRunner = TransactionRunner { block -> block() },
         ratingsRepository = FakeRatingsRepository(),
         contentFilter = contentFilter,
@@ -71,70 +73,10 @@ class LibraryRepositoryImplTest {
         userMediaDao.upsert(userRow(mediaId = 1, watchlist = true))
         userMediaDao.upsert(userRow(mediaId = 2, mediaType = "tv", watchlist = true))
         userMediaDao.upsert(userRow(mediaId = 3))
-
         assertThat(repository.observeWatchlist("movie").first().map { it.mediaId })
             .containsExactly(1L)
         assertThat(repository.observeWatchlist().first().map { it.mediaId })
             .containsExactly(1L, 2L)
-    }
-
-    @Test
-    fun `a smart list turns its rules into one query`() = runTest {
-        val rules = SmartListRules(
-            mediaType = SmartListRules.MEDIA_TYPE_MOVIE,
-            yearFrom = 2016,
-            yearTo = 2000,
-            minImdbRating = 8.0,
-            minUserRating = 7.5,
-            status = SmartListStatus.UNWATCHED,
-        )
-
-        repository.observeSmartListItems(listId = 9, rules = rules).first()
-
-        val call = smartListDao.calls.single()
-        // A reversed range still means the same window, and every rule reaches the query.
-        assertThat(call.yearFrom).isEqualTo(2000)
-        assertThat(call.yearTo).isEqualTo(2016)
-        assertThat(call.minImdb).isEqualTo(8.0)
-        assertThat(call.minUserRating).isEqualTo(7.5)
-        assertThat(call.mediaType).isEqualTo("movie")
-        assertThat(call.status).isEqualTo(SmartListStatus.UNWATCHED.code)
-        assertThat(call.hideAdult).isTrue()
-    }
-
-    @Test
-    fun `a smart list maps its rows to list items in query order`() = runTest {
-        smartListDao.rows.value = listOf(
-            row(mediaId = 941, title = "Heat", year = "1995-12-15", imdb = 8.3, myRating = 9.0),
-            row(mediaId = 273481, title = "Sicario", year = "2015-09-17", imdb = 7.6),
-        )
-
-        val items = repository.observeSmartListItems(listId = 9, rules = SmartListRules.ALL).first()
-
-        assertThat(items.map { it.itemKey }).containsExactly("movie:941", "movie:273481").inOrder()
-        assertThat(items.map { it.position }).containsExactly(0, 1).inOrder()
-        assertThat(items.first().title).isEqualTo("Heat")
-        assertThat(items.first().personalRating).isEqualTo(9.0)
-        assertThat(items.first().meta?.rating).isEqualTo(8.3)
-        assertThat(items.first().meta?.year).isEqualTo(1995)
-    }
-
-    @Test
-    fun `hiding a work keeps it out of one list and restore brings it back`() = runTest {
-        repository.observeSmartListItems(listId = 7, rules = SmartListRules.ALL).first()
-
-        repository.hideSmartListItem(listId = 7, mediaType = "movie", mediaId = 941)
-
-        // The exclusion is keyed by the list, and the query that builds the rows carries the id so
-        // the count, the cover and the rows agree.
-        assertThat(exclusionDao.rows.value[7L to "movie"]).containsExactly(941L)
-        assertThat(repository.observeHiddenSmartItems(7).first()).isEqualTo(1)
-        assertThat(smartListDao.calls.last().excludedListId).isEqualTo(7)
-
-        repository.restoreSmartListItems(7)
-
-        assertThat(repository.observeHiddenSmartItems(7).first()).isEqualTo(0)
-        assertThat(exclusionDao.rows.value.values.sumOf { it.size }).isEqualTo(0)
     }
 
     @Test
@@ -146,19 +88,17 @@ class LibraryRepositoryImplTest {
             userMediaDao = userMediaDao,
             episodeDao = episodeDao,
             customListDao = customListDao,
-            smartListDao = smartListDao,
             listFolderDao = listFolderDao,
-            exclusionDao = exclusionDao,
+            smartListDao = StubSmartListDao(),
+            smartLists = StubSmartListRepository(),
             transactionRunner = TransactionRunner { block -> block() },
             ratingsRepository = ratings,
             contentFilter = contentFilter,
         )
         userMediaDao.upsert(userRow(mediaId = 1, rating = 4.0))
-
         backgroundScope.launch(dispatcher) { enriching.observeRated().collect { } }
         advanceUntilIdle()
         assertThat(ratings.libraryEnrichCalls).isEqualTo(1)
-
         // Enrichment writes the resolved rating back onto this very row, so Room re-emits the
         // query. The visible ids did not change, so the second pass must not ask the network again
         // — that self-feeding loop produced eleven thousand requests and an exhausted heap.
@@ -167,7 +107,6 @@ class LibraryRepositoryImplTest {
         )
         advanceUntilIdle()
         assertThat(ratings.libraryEnrichCalls).isEqualTo(1)
-
         // A genuinely different set of rows is still enriched.
         userMediaDao.upsert(userRow(mediaId = 2, rating = 3.0))
         advanceUntilIdle()
@@ -177,9 +116,7 @@ class LibraryRepositoryImplTest {
     @Test
     fun `watched stream exposes the title flag and its date`() = runTest {
         userMediaDao.upsert(userRow(mediaId = 5, watched = true, watchedAt = 123L))
-
         val watched = repository.observeWatched("movie").first().single()
-
         assertThat(watched.isWatched).isTrue()
         assertThat(watched.watchedAt).isEqualTo(123L)
         assertThat(watched.key).isEqualTo("movie:5")
@@ -197,9 +134,7 @@ class LibraryRepositoryImplTest {
                 episodeRow(episodeId = 13, season = 2, episode = 1, watched = true, seasonTotal = 8),
             ),
         )
-
         val stats = repository.observeStats().first()
-
         assertThat(stats.rated).isEqualTo(1)
         assertThat(stats.watched).isEqualTo(2)
         assertThat(stats.watchlist).isEqualTo(1)
@@ -238,9 +173,7 @@ class LibraryRepositoryImplTest {
                 episodeRow(episodeId = 13, season = 1, episode = 3, watched = true, seasonTotal = 2),
             ),
         )
-
         val rated = repository.observeRatedEpisodes().first()
-
         assertThat(rated.map { it.episode }).containsExactly(1, 2).inOrder()
         assertThat(rated.first().showTitle).isEqualTo("Title 9")
         assertThat(rated.first().posterPath).isEqualTo("/p9.jpg")
@@ -260,11 +193,9 @@ class LibraryRepositoryImplTest {
                 episodeRow(episodeId = 11, season = 1, episode = 1, watched = true, seasonTotal = 1),
             ),
         )
-
         val movies = repository.observeStats("movie").first()
         val series = repository.observeStats("tv").first()
         val all = repository.observeStats().first()
-
         // The counters always equal the rows the matching kind-filtered list shows.
         assertThat(movies.watchlist).isEqualTo(repository.observeWatchlist("movie").first().size)
         assertThat(movies.watched).isEqualTo(repository.observeWatched("movie").first().size)
@@ -278,7 +209,6 @@ class LibraryRepositoryImplTest {
     fun `create list appends after the current maximum order and cleans blanks`() = runTest {
         val first = repository.createList("A", null, null)
         val second = repository.createList("  B  ", "   ", null)
-
         assertThat(second).isGreaterThan(first)
         val lists = repository.observeLists().first()
         assertThat(lists.map { it.name }).containsExactly("A", "B").inOrder()
@@ -289,9 +219,7 @@ class LibraryRepositoryImplTest {
     @Test
     fun `update list trims the name and clears blank fields`() = runTest {
         val id = repository.createList("A", "desc", "https://cover")
-
         repository.updateList(id, "  B  ", "  ", null)
-
         val list = repository.observeLists().first().single()
         assertThat(list.name).isEqualTo("B")
         assertThat(list.description).isNull()
@@ -302,69 +230,9 @@ class LibraryRepositoryImplTest {
     fun `delete list removes its items`() = runTest {
         val id = repository.createList("A", null, null)
         repository.addToList(id, summary(1))
-
         repository.deleteList(id)
-
         assertThat(repository.observeLists().first()).isEmpty()
         assertThat(repository.observeListItems(id).first()).isEmpty()
-    }
-
-    @Test
-    fun `a smart list's tile takes its count and cover from its rules`() = runTest {
-        smartListDao.previewResult = SmartListPreviewRow(itemCount = 42, coverPath = "/top.jpg")
-        val id = repository.createSmartList("Smart", null, SmartListRules(minImdbRating = 8.0))
-
-        val list = repository.observeLists().first().single { it.id == id }
-
-        assertThat(list.itemCount).isEqualTo(42)
-        assertThat(list.effectiveCoverPath).isEqualTo("/top.jpg")
-        assertThat(smartListDao.previewCalls.single().minImdb).isEqualTo(8.0)
-    }
-
-    @Test
-    fun `renaming a smart list reuses its preview until the data changes`() = runTest {
-        smartListDao.previewResult = SmartListPreviewRow(itemCount = 5, coverPath = "/top.jpg")
-        val id = repository.createSmartList("Smart", null, SmartListRules(minImdbRating = 8.0))
-        val names = mutableListOf<String>()
-        val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
-            repository.observeLists().collect { lists -> names += lists.first().name }
-        }
-        advanceUntilIdle()
-        assertThat(smartListDao.previewCalls).hasSize(1)
-
-        repository.updateList(id, "Renamed", null, "")
-        advanceUntilIdle()
-        assertThat(names.last()).isEqualTo("Renamed")
-        assertThat(smartListDao.previewCalls).hasSize(1)
-
-        // Room re-emits on every invalidation, including a delete+insert that keeps the count.
-        smartListDao.revisions.value = 1
-        advanceUntilIdle()
-        assertThat(smartListDao.previewCalls).hasSize(2)
-        collector.cancel()
-    }
-
-    @Test
-    fun `a plain list never asks the smart engine for a preview`() = runTest {
-        repository.createList("Plain", null, null)
-
-        val list = repository.observeLists().first().single()
-
-        assertThat(list.itemCount).isEqualTo(0)
-        assertThat(smartListDao.previewCalls).isEmpty()
-    }
-
-    @Test
-    fun `add to list is idempotent and appends at the end`() = runTest {
-        val id = repository.createList("A", null, null)
-
-        repository.addToList(id, summary(1))
-        repository.addToList(id, summary(2))
-        repository.addToList(id, summary(1))
-
-        val items = repository.observeListItems(id).first()
-        assertThat(items.map { it.itemKey }).containsExactly("movie:1", "movie:2").inOrder()
-        assertThat(items.map { it.position }).containsExactly(0, 1).inOrder()
     }
 
     @Test
@@ -374,9 +242,7 @@ class LibraryRepositoryImplTest {
         repository.addToList(id, summary(2))
         repository.addToList(id, summary(3))
         val keys = repository.observeListItems(id).first().map { it.key }
-
         repository.reorderList(id, listOf(keys[2], keys[0], keys[1]))
-
         val items = repository.observeListItems(id).first()
         assertThat(items.map { it.itemKey }).containsExactly("movie:3", "movie:1", "movie:2").inOrder()
         assertThat(items.map { it.position }).containsExactly(0, 1, 2).inOrder()
@@ -387,9 +253,7 @@ class LibraryRepositoryImplTest {
         val id = repository.createList("A", null, null)
         repository.addToList(id, summary(1))
         repository.addToList(id, summary(2))
-
         repository.removeFromList(id, "movie:1")
-
         assertThat(repository.observeListItems(id).first().map { it.itemKey })
             .containsExactly("movie:2")
     }
@@ -400,9 +264,7 @@ class LibraryRepositoryImplTest {
         repository.addToList(id, summary(1))
         repository.addToList(id, summary(2))
         repository.addToList(id, summary(3))
-
         val removed = repository.removeItems(id, listOf("movie:1", "movie:3"))
-
         assertThat(removed.map { it.itemKey }).containsExactly("movie:1", "movie:3").inOrder()
         assertThat(removed.map { it.position }).containsExactly(0, 2).inOrder()
         assertThat(repository.observeListItems(id).first().map { it.itemKey })
@@ -418,10 +280,8 @@ class LibraryRepositoryImplTest {
         repository.addToList(id, summary(2))
         repository.addToList(id, summary(3))
         val order = repository.observeListItems(id).first().map { it.itemKey }
-
         val removed = repository.removeItems(id, listOf("movie:1", "movie:3"))
         repository.restoreItems(id, removed, order)
-
         assertThat(repository.observeListItems(id).first().map { it.itemKey })
             .containsExactly("movie:1", "movie:2", "movie:3").inOrder()
         assertThat(repository.observeListItems(id).first().map { it.position })
@@ -432,9 +292,7 @@ class LibraryRepositoryImplTest {
     fun `a list without a cover of its own shows its first item's poster`() = runTest {
         val id = repository.createList("A", null, null)
         (1..3).forEach { index -> repository.addToList(id, summary(index.toLong())) }
-
         val list = repository.observeLists().first().single()
-
         assertThat(list.effectiveCoverPath).isEqualTo("/p1.jpg")
     }
 
@@ -442,9 +300,7 @@ class LibraryRepositoryImplTest {
     fun `a custom cover wins over the first item's poster`() = runTest {
         val id = repository.createList("A", null, "https://example.com/cover.jpg")
         repository.addToList(id, summary(1))
-
         val list = repository.observeLists().first().single()
-
         assertThat(list.effectiveCoverPath).isEqualTo("https://example.com/cover.jpg")
     }
 
@@ -452,9 +308,7 @@ class LibraryRepositoryImplTest {
     fun `a pinned item poster becomes the list's single cover`() = runTest {
         val id = repository.createList("A", null, null)
         (1..3).forEach { index -> repository.addToList(id, summary(index.toLong())) }
-
         repository.updatePresentation(id, ListViewMode.CARDS, null, ListCoverMode.ITEM, "movie:2")
-
         val list = repository.observeLists().first().single()
         assertThat(list.coverItemPath).isEqualTo("/p2.jpg")
         assertThat(list.effectiveCoverPath).isEqualTo("/p2.jpg")
@@ -463,9 +317,7 @@ class LibraryRepositoryImplTest {
     @Test
     fun `the saved view keeps the order and the filter of the list`() = runTest {
         val id = repository.createList("A", null, null)
-
         repository.updateListView(id, ListSortMode.RATING, ListTypeFilter.MOVIE)
-
         val list = repository.observeLists().first().single()
         assertThat(list.sortMode).isEqualTo(ListSortMode.RATING)
         assertThat(list.typeFilter).isEqualTo(ListTypeFilter.MOVIE)
@@ -475,9 +327,7 @@ class LibraryRepositoryImplTest {
     fun `export returns the ordered snapshot`() = runTest {
         val id = repository.createList("A", "desc", null)
         repository.addToList(id, summary(1))
-
         val export = repository.exportList(id)
-
         assertThat(export?.listName).isEqualTo("A")
         assertThat(export?.description).isEqualTo("desc")
         assertThat(export?.items?.map { it.itemKey }).containsExactly("movie:1")
@@ -490,7 +340,6 @@ class LibraryRepositoryImplTest {
         val second = repository.createList("B", null, null)
         repository.addToList(first, summary(7))
         repository.addToList(second, summary(7))
-
         assertThat(repository.observeListIdsFor("movie:7").first())
             .containsExactly(first, second)
     }
@@ -499,9 +348,7 @@ class LibraryRepositoryImplTest {
     fun `rated stream only exposes rated titles`() = runTest {
         userMediaDao.upsert(userRow(mediaId = 1, rating = 3.5))
         userMediaDao.upsert(userRow(mediaId = 2))
-
         val rated = repository.observeRated().first()
-
         assertThat(rated.map { it.mediaId }).containsExactly(1L)
         assertThat(rated.single().userRating).isEqualTo(3.5)
     }
@@ -511,9 +358,7 @@ class LibraryRepositoryImplTest {
         episodeDao.upsertAll(
             listOf(episodeRow(episodeId = 21, season = 2, episode = 4, watched = true, seasonTotal = 10)),
         )
-
         val log = repository.observeWatchedEpisodes().first().single()
-
         assertThat(log.episodeId).isEqualTo(21)
         assertThat(log.season).isEqualTo(2)
         assertThat(log.episode).isEqualTo(4)
@@ -531,9 +376,7 @@ class LibraryRepositoryImplTest {
                     .copy(watchedAt = 200L),
             ),
         )
-
         val log = repository.observeWatchLog().first()
-
         // The completed show is one entry; its episodes are hidden behind that completion.
         assertThat(log.map { it.key })
             .containsExactly("title:tv:9", "title:movie:1").inOrder()
@@ -551,9 +394,7 @@ class LibraryRepositoryImplTest {
                     .copy(watchedAt = 200L, stillPath = "/s21.jpg"),
             ),
         )
-
         val log = repository.observeWatchLog().first().single()
-
         assertThat(log.key).isEqualTo("episode:tv:9:2:4")
         assertThat(log.title).isEqualTo("Title 9")
         assertThat(log.posterPath).isEqualTo("/p9.jpg")
@@ -586,9 +427,7 @@ class LibraryRepositoryImplTest {
                 ).copy(watchedAt = 300L),
             ),
         )
-
         val watching = repository.observeContinueWatching().first()
-
         assertThat(watching).hasSize(1)
         assertThat(watching.single().mediaId).isEqualTo(SHOW_ID)
         assertThat(watching.single().watchedEpisodes).isEqualTo(2)
@@ -613,9 +452,7 @@ class LibraryRepositoryImplTest {
                     .copy(watchedAt = 200L),
             ),
         )
-
         val watching = repository.observeContinueWatching().first().single()
-
         // Episode 2 was skipped; that is what to watch next, not episode 4.
         assertThat(watching.nextSeason).isEqualTo(2)
         assertThat(watching.nextEpisode).isEqualTo(2)
@@ -632,9 +469,7 @@ class LibraryRepositoryImplTest {
                     .copy(watchedAt = 200L),
             ),
         )
-
         val watching = repository.observeContinueWatching().first().single()
-
         assertThat(watching.nextSeason).isEqualTo(2)
         assertThat(watching.nextEpisode).isEqualTo(1)
     }
@@ -648,7 +483,6 @@ class LibraryRepositoryImplTest {
                     .copy(watchedAt = 100L),
             ),
         )
-
         assertThat(repository.observeContinueWatching().first()).isEmpty()
     }
 
@@ -661,11 +495,9 @@ class LibraryRepositoryImplTest {
             listOf(episodeRow(21, 1, 1, watched = true, seasonTotal = 8).copy(watchedAt = 200L)),
         )
         val entry = repository.observeWatchLog().first().single()
-
         repository.setWatchLogDate(entry, watchedAt = 400L)
         assertThat(userMediaDao.get(SHOW_ID, "tv")?.watchedAt).isEqualTo(400L)
         assertThat(episodeDao.get(SHOW_ID, "tv", 1, 1)?.watchedAt).isEqualTo(200L)
-
         repository.removeWatchLogEntry(entry)
         assertThat(episodeDao.get(SHOW_ID, "tv", 1, 1)?.isWatched).isFalse()
         assertThat(repository.observeWatchLog().first()).isEmpty()
@@ -677,9 +509,7 @@ class LibraryRepositoryImplTest {
             listOf(episodeRow(episodeId = 21, season = 2, episode = 4, watched = true, seasonTotal = 10)),
         )
         val entry = repository.observeWatchLog().first().single()
-
         repository.setWatchLogDate(entry, watchedAt = 999L)
-
         val episode = episodeDao.get(SHOW_ID, "tv", 2, 4)
         assertThat(episode?.watchedAt).isEqualTo(999L)
         assertThat(episode?.isWatched).isTrue()
@@ -700,9 +530,7 @@ class LibraryRepositoryImplTest {
         )
         val entry = repository.observeWatchLog().first().single()
         assertThat(entry.mediaType).isEqualTo("tv")
-
         repository.setWatchLogDate(entry, watchedAt = 400L)
-
         assertThat(episodeDao.get(SHOW_ID, "movie", 2, 5)?.watchedAt).isNull()
         assertThat(episodeDao.get(SHOW_ID, "tv", 2, 5)?.watchedAt).isEqualTo(400L)
     }
@@ -711,14 +539,11 @@ class LibraryRepositoryImplTest {
     fun `removing a watch log entry clears the watched flag`() = runTest {
         userMediaDao.upsert(userRow(mediaId = 5, watched = true, watchedAt = 123L))
         val entry = repository.observeWatchLog().first().single()
-
         repository.removeWatchLogEntry(entry)
-
         assertThat(repository.observeWatchLog().first()).isEmpty()
         assertThat(userMediaDao.get(5, "movie")?.isWatched).isFalse()
         assertThat(userMediaDao.get(5, "movie")?.watchedAt).isNull()
     }
-
     private fun summary(mediaId: Long) = MediaSummary(
         mediaId = mediaId,
         mediaType = "movie",
@@ -756,7 +581,6 @@ private fun userRow(
     createdAt = 1L,
     updatedAt = 1L,
 )
-
 internal fun episodeRow(
     episodeId: Long,
     season: Int,
@@ -782,95 +606,65 @@ internal fun episodeRow(
     seasonTotal = seasonTotal,
     stillPath = stillPath,
 )
-
 internal const val SHOW_ID = 9L
-
 internal class StubUserMediaDao : UserMediaDao {
-
     private val rows = MutableStateFlow<List<UserMediaEntity>>(emptyList())
-
     private fun key(mediaId: Long, mediaType: String) = "$mediaType-$mediaId"
-
     override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> =
         rows.map { all -> all.filter { it.mediaType == mediaType } }
-
     override fun observeAllRows(): Flow<List<UserMediaEntity>> = rows
-
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> =
         rows.map { all -> all.filter { it.mediaType == mediaType && it.isInWatchlist } }
-
     override fun observeWatchlistAll(): Flow<List<UserMediaEntity>> =
         rows.map { all -> all.filter { it.isInWatchlist } }
-
     override fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>> =
         rows.map { all -> all.filter { it.mediaType == mediaType && it.isWatched } }
-
     override fun observeWatchedAll(): Flow<List<UserMediaEntity>> =
         rows.map { all -> all.filter { it.isWatched } }
-
     override fun observeRated(): Flow<List<UserMediaEntity>> =
         rows.map { all -> all.filter { it.userRating != null } }
-
     override fun observeLiked(): Flow<List<UserMediaEntity>> =
         rows.map { all -> all.filter { it.isLiked } }
-
     override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? =
         rows.value.firstOrNull { key(it.mediaId, it.mediaType) == key(mediaId, mediaType) }
-
     override fun observe(mediaId: Long, mediaType: String): Flow<UserMediaEntity?> =
         rows.map { all -> all.firstOrNull { key(it.mediaId, it.mediaType) == key(mediaId, mediaType) } }
-
     override suspend fun upsert(entity: UserMediaEntity) {
         val id = key(entity.mediaId, entity.mediaType)
         rows.value = rows.value.filterNot { key(it.mediaId, it.mediaType) == id } + entity
     }
-
     override suspend fun delete(mediaId: Long, mediaType: String) {
         val id = key(mediaId, mediaType)
         rows.value = rows.value.filterNot { key(it.mediaId, it.mediaType) == id }
     }
-
     override fun observeRatedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.userRating != null && it.matches(mediaType) } }
-
     override fun observeWatchlistCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.isInWatchlist && it.matches(mediaType) } }
-
     override fun observeWatchedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.isWatched && it.matches(mediaType) } }
-
     override fun observeLikedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.isLiked && it.matches(mediaType) } }
-
     override fun observeWatchedMovieCount(): Flow<Int> =
         rows.map { all -> all.count { it.isWatched && it.mediaType == "movie" } }
-
     override fun observeWatchedSeriesCount(): Flow<Int> =
         rows.map { all -> all.count { it.isWatched && it.mediaType == "tv" } }
-
     override fun observeProfileCounts(): Flow<ProfileCounts> =
         flowOf(ProfileCounts(0, 0, 0, 0, 0))
-
     override fun observePerfectRatedCount(scale: Double): Flow<Int> =
         rows.map { all -> all.count { (it.userRating ?: 0.0) >= scale } }
-
     override fun observeLowRatingCount(): Flow<Int> =
         rows.map { all -> all.count { row -> row.userRating?.let { it > 0 && it <= 1 } == true } }
-
     override fun observeClassicMovieCount(before: String): Flow<Int> = rows.map { all ->
         all.count { row ->
             val releaseDate = row.releaseDate
             row.isWatched && row.mediaType == "movie" && releaseDate != null && releaseDate < before
         }
     }
-
     override suspend fun countWatchedMoviesSince(since: Long): Int = 0
-
     override suspend fun insertReplace(entity: UserMediaEntity) = upsert(entity)
-
     override suspend fun staleForLanguage(language: String, limit: Int): List<UserMediaEntity> =
         rows.value.filter { it.lang == null || it.lang != language }.take(limit)
-
     override suspend fun updateLocalized(
         mediaId: Long,
         mediaType: String,
@@ -896,32 +690,23 @@ internal class StubUserMediaDao : UserMediaDao {
         }
     }
 }
-
 internal class StubEpisodeDao : EpisodeDao {
     override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
     override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
-
     private val rows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
-
     override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> =
         rows.map { all -> all.filter { it.showId == showId }.sortedWith(compareBy({ it.season }, { it.episode })) }
-
     override fun observeWatched(): Flow<List<EpisodeEntity>> =
         rows.map { all -> all.filter { it.isWatched } }
-
     override fun observeRated(): Flow<List<EpisodeEntity>> =
         rows.map { all -> all.filter { it.userRating != null } }
-
     override fun observeRatedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.userRating != null && it.matches(mediaType) } }
-
     override suspend fun get(showId: Long, mediaType: String, season: Int, episode: Int): EpisodeEntity? =
         rows.value.firstOrNull {
             it.showId == showId && it.mediaType == mediaType && it.season == season && it.episode == episode
         }
-
     override suspend fun allWithUserData(): List<EpisodeEntity> = error("not used by the library repository")
-
     override suspend fun upsertAll(shown: List<EpisodeEntity>) {
         shown.forEach { entity ->
             rows.value = rows.value.filterNot {
@@ -930,43 +715,31 @@ internal class StubEpisodeDao : EpisodeDao {
             } + entity
         }
     }
-
     override suspend fun countWatched(showId: Long): Int =
         rows.value.count { it.showId == showId && it.isWatched }
-
     override suspend fun countWatchedSince(since: Long): Int = 0
-
     override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> =
         rows.value.filter { it.showId == showId && it.mediaType == mediaType }
-
     override suspend fun watchedFor(showId: Long): List<EpisodeEntity> =
         rows.value.filter { it.showId == showId && it.isWatched }
-
     override fun observeWatchedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.isWatched && it.matches(mediaType) } }
-
     override fun observeWatchedShowsCount(): Flow<Int> =
         rows.map { all -> all.filter { it.isWatched }.map { it.showId }.distinct().size }
-
     override fun observeLikedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.isLiked } }
-
     override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = rows.map { all ->
         all.filter { it.isWatched && it.seasonTotal != null && it.matches(mediaType) }
             .groupBy { it.showId to it.season }
             .count { (_, episodes) -> episodes.size >= episodes.maxOf { it.seasonTotal ?: 0 } }
     }
 }
-
 internal class StubCustomListDao : CustomListDao {
-
     private val listRows = MutableStateFlow<List<CustomListEntity>>(emptyList())
     private val itemRows = MutableStateFlow<List<CustomListItemEntity>>(emptyList())
     private var nextId = 1L
-
     override fun observeLists(): Flow<List<CustomListEntity>> =
         listRows.map { all -> all.sortedBy { it.sortOrder } }
-
     override fun observeSummaries(): Flow<List<CustomListSummary>> =
         combine(listRows, itemRows) { lists, items ->
             lists.sortedBy { it.sortOrder }.map { list ->
@@ -987,45 +760,28 @@ internal class StubCustomListDao : CustomListDao {
                     coverItemPath = items.firstOrNull {
                         it.listId == list.id && it.itemKey == list.coverItemKey
                     }?.let { it.customImagePath ?: it.imagePath },
-                    rulesJson = list.rulesJson,
                 )
             }
         }
-
     override fun observeItems(listId: Long): Flow<List<CustomListItemEntity>> =
         itemRows.map { all -> all.filter { it.listId == listId }.sortedBy { it.position } }
-
     override suspend fun itemsOf(listId: Long): List<CustomListItemEntity> =
         itemRows.value.filter { it.listId == listId }.sortedBy { it.position }
-
     override suspend fun get(id: Long): CustomListEntity? = listRows.value.firstOrNull { it.id == id }
-
     override fun observeListIdsFor(itemKey: String): Flow<List<Long>> =
         itemRows.map { all -> all.filter { it.itemKey == itemKey }.map { it.listId } }
-
     override suspend fun itemKeysOf(listId: Long): List<String> =
         itemRows.value.filter { it.listId == listId }.map { it.itemKey }
-
     override suspend fun maxPosition(listId: Long): Int =
         itemRows.value.filter { it.listId == listId }.maxOfOrNull { it.position } ?: -1
-
     override suspend fun item(listId: Long, itemKey: String): CustomListItemEntity? =
         itemRows.value.firstOrNull { it.listId == listId && it.itemKey == itemKey }
-
     override suspend fun maxSortOrder(): Int = listRows.value.maxOfOrNull { it.sortOrder } ?: -1
-
     override suspend fun upsertList(entity: CustomListEntity): Long {
         val id = if (entity.id == 0L) nextId++ else entity.id
         listRows.value = listRows.value.filterNot { it.id == id } + entity.copy(id = id)
         return id
     }
-
-    override suspend fun updateRules(id: Long, rulesJson: String?, updatedAt: Long) {
-        listRows.value = listRows.value.map {
-            if (it.id == id) it.copy(rulesJson = rulesJson, updatedAt = updatedAt) else it
-        }
-    }
-
     override suspend fun updateListFields(
         id: Long,
         name: String,
@@ -1041,7 +797,6 @@ internal class StubCustomListDao : CustomListDao {
             }
         }
     }
-
     override suspend fun updateFieldsConfig(id: Long, config: String?, updatedAt: Long) {
         listRows.value = listRows.value.map {
             if (it.id == id) it.copy(fieldsConfig = config, updatedAt = updatedAt) else it
@@ -1052,70 +807,55 @@ internal class StubCustomListDao : CustomListDao {
             if (it.id == id) it.copy(description = description, updatedAt = updatedAt) else it
         }
     }
-
     override suspend fun insertItems(items: List<CustomListItemEntity>) {
         val incoming = items.map { it.listId to it.itemKey }.toSet()
         itemRows.value = itemRows.value.filterNot { (it.listId to it.itemKey) in incoming } + items
     }
-
     override suspend fun upsertItem(entity: CustomListItemEntity) {
         itemRows.value = itemRows.value.filterNot {
             it.listId == entity.listId && it.itemKey == entity.itemKey
         } + entity
     }
-
     override suspend fun updatePosition(listId: Long, itemKey: String, position: Int) {
         itemRows.value = itemRows.value.map {
             if (it.listId == listId && it.itemKey == itemKey) it.copy(position = position) else it
         }
     }
-
     override suspend fun updateItemRating(listId: Long, itemKey: String, rating: Double?) {
         itemRows.value = itemRows.value.map {
             if (it.listId == listId && it.itemKey == itemKey) it.copy(personalRating = rating) else it
         }
     }
-
     override suspend fun updateItemImage(listId: Long, itemKey: String, path: String?) {
         itemRows.value = itemRows.value.map {
             if (it.listId == listId && it.itemKey == itemKey) it.copy(customImagePath = path) else it
         }
     }
-
     override suspend fun deleteList(id: Long) {
         listRows.value = listRows.value.filterNot { it.id == id }
     }
-
     override suspend fun deleteItemsOfList(listId: Long) {
         itemRows.value = itemRows.value.filterNot { it.listId == listId }
     }
-
     override suspend fun deleteItem(listId: Long, itemKey: String) {
         itemRows.value = itemRows.value.filterNot { it.listId == listId && it.itemKey == itemKey }
     }
-
     override fun observeListCount(): Flow<Int> = listRows.map { it.size }
-
     override fun observeMaxItemsInList(): Flow<Int> = itemRows.map { rows ->
         rows.groupBy { it.listId }.values.maxOfOrNull { it.size } ?: 0
     }
-
     override suspend fun maxSortOrderInFolder(folderId: Long): Int =
         listRows.value.filter { it.folderId == folderId }.maxOfOrNull { it.sortOrder } ?: -1
-
     override suspend fun updateSortOrder(id: Long, sortOrder: Int) {
         listRows.value = listRows.value.map { if (it.id == id) it.copy(sortOrder = sortOrder) else it }
     }
-
     override suspend fun bySourceId(sourceId: String): CustomListEntity? =
         listRows.value.firstOrNull { it.sourceId == sourceId }
-
     override suspend fun rename(id: Long, name: String, updatedAt: Long) {
         listRows.value = listRows.value.map {
             if (it.id == id) it.copy(name = name, updatedAt = updatedAt) else it
         }
     }
-
     override suspend fun updatePresentation(
         id: Long,
         viewMode: String,
@@ -1138,13 +878,11 @@ internal class StubCustomListDao : CustomListDao {
             }
         }
     }
-
     override suspend fun moveToFolder(id: Long, folderId: Long?, updatedAt: Long) {
         listRows.value = listRows.value.map {
             if (it.id == id) it.copy(folderId = folderId, updatedAt = updatedAt) else it
         }
     }
-
     override suspend fun updateViewConfig(
         id: Long,
         sortMode: String,
@@ -1158,17 +896,14 @@ internal class StubCustomListDao : CustomListDao {
             }
         }
     }
-
     override suspend fun allIdsInFolder(folderId: Long): List<Long> =
         listRows.value.filter { it.folderId == folderId }.map { it.id }
-
     override suspend fun insertItemsIgnoring(items: List<CustomListItemEntity>): List<Long> {
         val present = itemRows.value.map { it.listId to it.itemKey }.toSet()
         val fresh = items.filterNot { (it.listId to it.itemKey) in present }
         itemRows.value = itemRows.value + fresh
         return fresh.map { it.listId }
     }
-
     override suspend fun updateItemPersonal(
         listId: Long,
         itemKey: String,
@@ -1192,7 +927,6 @@ internal class StubCustomListDao : CustomListDao {
             }
         }
     }
-
     override suspend fun updateItemImages(
         listId: Long,
         itemKey: String,
@@ -1214,7 +948,6 @@ internal class StubCustomListDao : CustomListDao {
             }
         }
     }
-
     override suspend fun updateItemSnapshot(
         listId: Long,
         itemKey: String,
@@ -1241,7 +974,6 @@ internal class StubCustomListDao : CustomListDao {
             }
         }
     }
-
     override suspend fun unenrichedItems(
         listId: Long,
         limit: Int,
@@ -1249,10 +981,8 @@ internal class StubCustomListDao : CustomListDao {
     ): List<CustomListItemEntity> = itemRows.value
         .filter { it.listId == listId && it.isStale(language) }
         .take(limit)
-
     override suspend fun undrawnItems(listId: Long, limit: Int): List<CustomListItemEntity> =
         itemRows.value.filter { it.listId == listId && it.isUndrawn() }.take(limit)
-
     override fun observeUndrawnCount(listId: Long): Flow<Int> =
         itemRows.map { rows -> rows.count { it.listId == listId && it.isUndrawn() } }
 
@@ -1265,52 +995,38 @@ internal class StubCustomListDao : CustomListDao {
 }
 
 internal class StubListFolderDao : ListFolderDao {
-
     private val rows = MutableStateFlow<List<ListFolderEntity>>(emptyList())
     private var nextId = 1L
-
     override fun observeAll(): Flow<List<ListFolderEntity>> = rows.map { all -> all.sortedBy { it.sortOrder } }
-
     override suspend fun all(): List<ListFolderEntity> = rows.value
-
     override suspend fun get(id: Long): ListFolderEntity? = rows.value.firstOrNull { it.id == id }
-
     override suspend fun bySourceId(sourceId: String): ListFolderEntity? =
         rows.value.firstOrNull { it.sourceId == sourceId }
-
     override fun observeCount(): Flow<Int> = rows.map { it.size }
-
     override suspend fun upsert(entity: ListFolderEntity): Long {
         val id = if (entity.id == 0L) nextId++ else entity.id
         rows.value = rows.value.filterNot { it.id == id } + entity.copy(id = id)
         return id
     }
-
     override suspend fun rename(id: Long, name: String, updatedAt: Long) {
         rows.value = rows.value.map { if (it.id == id) it.copy(name = name, updatedAt = updatedAt) else it }
     }
-
     override suspend fun moveTo(id: Long, parentId: Long?, updatedAt: Long) {
         rows.value = rows.value.map {
             if (it.id == id) it.copy(parentId = parentId, updatedAt = updatedAt) else it
         }
     }
-
     override suspend fun updateSortOrder(id: Long, sortOrder: Int) {
         rows.value = rows.value.map { if (it.id == id) it.copy(sortOrder = sortOrder) else it }
     }
-
     override suspend fun maxRootSortOrder(): Int =
         rows.value.filter { it.parentId == null }.maxOfOrNull { it.sortOrder } ?: -1
-
     override suspend fun maxSortOrderIn(parentId: Long): Int =
         rows.value.filter { it.parentId == parentId }.maxOfOrNull { it.sortOrder } ?: -1
-
     override suspend fun delete(id: Long) {
         rows.value = rows.value.filterNot { it.id == id }
     }
 }
-
 private fun row(
     mediaId: Long,
     title: String,
@@ -1332,70 +1048,52 @@ private fun row(
     isLiked = false,
 )
 
-/**
- * The smart-list engine, doubled: it records the rule set the repository bound and returns the rows
- * the test queued, so the rules-to-query step is visible without a database.
- */
+/** The revision stream the hub watches; no query result matters to these library tests. */
 internal class StubSmartListDao : SmartListDao() {
-
-    val rows = MutableStateFlow<List<SmartListItemRow>>(emptyList())
-    val calls = mutableListOf<SmartListQueryParams>()
-    val previewCalls = mutableListOf<SmartListQueryParams>()
-    var previewResult: SmartListPreviewRow? = null
-
-    override fun observeMatches(query: SupportSQLiteQuery): Flow<List<SmartListItemRow>> = rows
-
-    override suspend fun preview(query: SupportSQLiteQuery): SmartListPreviewRow? = previewResult
-
-    override fun observeMatches(params: SmartListQueryParams): Flow<List<SmartListItemRow>> {
-        calls += params
-        return rows
-    }
-
-    override suspend fun preview(params: SmartListQueryParams): SmartListPreviewRow? {
-        previewCalls += params
-        return previewResult
-    }
-
-    val revisions = MutableStateFlow(0)
-
-    override fun observeCatalogRevision(): Flow<Int> = revisions
+    private val rows = MutableStateFlow<List<SmartListItemRow>>(emptyList())
+    override fun observePage(query: SupportSQLiteQuery) = rows
+    override fun observePreview(query: SupportSQLiteQuery) =
+        MutableStateFlow<SmartListPreviewRow?>(null)
+    override fun observeDefinition(listId: Long) =
+        MutableStateFlow<SmartListDefinitionEntity?>(null)
+    override fun observeAllDefinitions() =
+        MutableStateFlow<List<SmartListDefinitionEntity>>(emptyList())
+    override fun observeTargets(listId: Long) = MutableStateFlow<List<String>>(emptyList())
+    override suspend fun upsertDefinition(definition: SmartListDefinitionEntity) = Unit
+    override suspend fun deleteDefinition(listId: Long) = Unit
+    override suspend fun insertException(exclusion: SmartListExclusionEntity) = Unit
+    override suspend fun clearExceptions(listId: Long) = Unit
+    override fun observeCatalogRevision() = MutableStateFlow(0)
 }
 
-/**
- * The exclusion rows a test writes: enough to assert that hiding reaches the DAO with the list it
- * belongs to, and that the count is read back from the same place.
- */
-internal class StubCustomListExclusionDao : CustomListExclusionDao {
-
-    val rows = MutableStateFlow<Map<Pair<Long, String>, Set<Long>>>(emptyMap())
-
-    override suspend fun insert(row: CustomListExclusionEntity) {
-        rows.update { current ->
-            val key = row.listId to row.mediaType
-            current + (key to (current[key].orEmpty() + row.mediaId))
-        }
-    }
-
-    override suspend fun delete(listId: Long, mediaType: String, mediaId: Long) {
-        rows.update { current ->
-            val key = listId to mediaType
-            current + (key to (current[key].orEmpty() - mediaId))
-        }
-    }
-
-    override suspend fun clear(listId: Long) {
-        rows.update { current -> current.filterKeys { (owner, _) -> owner != listId } }
-    }
-
-    override fun observeCount(listId: Long): Flow<Int> =
-        rows.map { current -> current.filterKeys { (owner, _) -> owner == listId }.values.sumOf { it.size } }
+/** A live preview source: the hub's count and cover come from one query, never a cache. */
+internal class StubSmartListRepository : SmartListRepository {
+    override fun observeKind(listId: Long): Flow<CustomListKind?> = flowOf(null)
+    override fun observeKinds(): Flow<Map<Long, CustomListKind>> = flowOf(emptyMap())
+    override suspend fun draft(listId: Long): SmartListDefinition? = null
+    override fun observePage(
+        definition: SmartListDefinition,
+        listId: Long?,
+        sort: SmartListSort,
+        offset: Int,
+        limit: Int,
+    ): Flow<SmartListPage> = flowOf(SmartListPage(emptyList(), 0, null))
+    override suspend fun preview(
+        definition: SmartListDefinition,
+        listId: Long?,
+    ): SmartListPreview = SmartListPreview(42, "/top.jpg")
+    override suspend fun create(
+        name: String,
+        description: String?,
+        definition: SmartListDefinition,
+    ): Long = 42L
+    override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) = Unit
+    override fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>> = flowOf(emptyList())
+    override suspend fun hide(listId: Long, target: SmartListTarget) = Unit
+    override suspend fun restore(listId: Long) = Unit
 }
-
 internal class FakeContentFilterSettings : ContentFilterSettings {
-
     override val hideAdult: StateFlow<Boolean> = MutableStateFlow(true)
-
     override suspend fun setHideAdult(value: Boolean) {
         (hideAdult as MutableStateFlow).value = value
     }

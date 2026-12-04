@@ -1,0 +1,77 @@
+package com.alfifi.tvtracker.feature.library
+
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListPage
+import com.alfifi.tvtracker.core.domain.model.SmartListPreview
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListTarget
+import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** In-memory [SmartListRepository] used by the editor and detail ViewModel tests. */
+internal class FakeSmartListRepository : SmartListRepository {
+
+    val kinds = MutableStateFlow<Map<Long, CustomListKind>>(emptyMap())
+    val page = MutableStateFlow(SmartListPage(emptyList(), 7, null))
+    val preview = MutableStateFlow(SmartListPreview(7, null))
+    val previews = mutableListOf<Pair<SmartListDefinition, Long?>>()
+    val created = mutableListOf<Triple<String, String?, SmartListDefinition>>()
+    val updated = mutableListOf<Pair<Long, SmartListDefinition>>()
+    val hidden = mutableListOf<Pair<Long, SmartListTarget>>()
+    val targets = MutableStateFlow<List<SmartListTarget>>(emptyList())
+    var failPreview = false
+    var failHide = false
+    var failRestore = false
+    var restoreCalls = 0
+
+    override fun observeKind(listId: Long): Flow<CustomListKind?> =
+        MutableStateFlow(kinds.value[listId])
+
+    override fun observeKinds(): Flow<Map<Long, CustomListKind>> = kinds
+
+    override suspend fun draft(listId: Long): SmartListDefinition? = null
+
+    override fun observePage(
+        definition: SmartListDefinition,
+        listId: Long?,
+        sort: SmartListSort,
+        offset: Int,
+        limit: Int,
+    ): Flow<SmartListPage> = page
+
+    override suspend fun preview(
+        definition: SmartListDefinition,
+        listId: Long?,
+    ): SmartListPreview {
+        if (failPreview) error("wired preview failure")
+        previews += definition to listId
+        return preview.value
+    }
+
+    override suspend fun create(
+        name: String,
+        description: String?,
+        definition: SmartListDefinition,
+    ): Long {
+        created += Triple(name, description, definition)
+        return 100L
+    }
+
+    override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) {
+        updated += listId to definition
+    }
+
+    override fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>> = targets
+
+    override suspend fun hide(listId: Long, target: SmartListTarget) {
+        if (failHide) error("wired smart hide failure")
+        hidden += listId to target
+    }
+
+    override suspend fun restore(listId: Long) {
+        if (failRestore) error("wired smart restore failure")
+        restoreCalls++
+    }
+}

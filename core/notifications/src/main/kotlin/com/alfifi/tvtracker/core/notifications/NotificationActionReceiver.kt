@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import com.alfifi.tvtracker.core.domain.notification.DEFAULT_SNOOZE_HOURS
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
-import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,17 +13,12 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 
-/**
- * Handles the notification's one-tap actions without opening the app UI.
- *
- * `goAsync()` keeps the process alive for the short local write; the finish happens even when the
- * row has already been deleted, so a stale action cannot leak a broadcast receiver slot.
- */
+/** Idempotent one-tap actions from the tray; a failed watch-log write leaves the notification. */
 @AndroidEntryPoint
 class NotificationActionReceiver : BroadcastReceiver() {
 
     @Inject
-    lateinit var repository: NotificationRepository
+    lateinit var repository: com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 
     @Inject
     lateinit var details: DetailsRepository
@@ -33,19 +27,29 @@ class NotificationActionReceiver : BroadcastReceiver() {
     lateinit var poster: NotificationPoster
 
     override fun onReceive(context: Context, intent: Intent) {
-        val id = intent.getLongExtra(EXTRA_NOTIFICATION_ID, -1L)
-        if (id <= 0) return
+        val eventId = intent.getLongExtra(EXTRA_EVENT_ID, -1L)
+        val androidId = if (intent.hasExtra(EXTRA_ANDROID_ID)) {
+            intent.getIntExtra(EXTRA_ANDROID_ID, -1)
+        } else {
+            null
+        }
         val action = intent.action ?: return
+        if (eventId <= 0 && action != ACTION_DISMISSED) return
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 when (action) {
-                    ACTION_MARK_WATCHED -> markWatched(id)
-                    ACTION_SNOOZE -> snooze(id)
+                    ACTION_MARK_WATCHED -> markWatched(eventId, androidId)
+                    ACTION_SNOOZE -> {
+                        repository.snooze(
+                            eventId,
+                            repository.nowMillis() + DEFAULT_SNOOZE_HOURS * HOUR_MILLIS,
+                        )
+                        poster.cancel(androidId)
+                    }
+                    ACTION_DISMISSED -> if (eventId > 0) repository.markDismissed(eventId)
                 }
             } catch (expected: Exception) {
-                // The receiver runs after the notification was posted; local writes are the only
-                // work and any failure must still finish the broadcast.
                 Timber.w(expected, "Notification action failed")
             } finally {
                 pending.finish()
@@ -53,24 +57,21 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun markWatched(id: Long) {
-        val item = repository.get(id)
-        // One pair narrows both nullable fields, so the guard stays one readable condition and the
-        // write below needs no not-null assertion.
-        val target = item?.episode?.let { episode -> item.mediaId?.let { showId -> episode to showId } }
-        if (item == null || !item.canMarkWatched || target == null) {
-            // Nothing to write. The row used to be marked read anyway, so the notification
-            // vanished and the next scan posted the same episode again.
-            if (item == null) poster.cancel(id)
-            Timber.w("Notification action: nothing to mark watched for %d", id)
+    private suspend fun markWatched(eventId: Long, androidId: Int?) {
+        val item = repository.get(eventId)
+        val episode = item?.episode
+        val mediaId = item?.mediaId
+        val canWrite = item != null && !item.isRead && item.canMarkWatched &&
+            episode != null && mediaId != null
+        if (!canWrite) {
+            poster.cancel(androidId)
             return
         }
-        val (episode, showId) = target
         val written = runCatching {
             details.setEpisodeWatched(
-                showId = showId,
+                showId = requireNotNull(mediaId),
                 mediaType = TV,
-                seasonNumber = episode.season,
+                seasonNumber = requireNotNull(episode).season,
                 episodeNumber = episode.number,
                 episodeId = episode.id,
                 title = episode.title,
@@ -78,24 +79,19 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 seasonTotal = episode.seasonTotal,
             )
         }.isSuccess
-        // Only a real write dismisses the notification, so a failed one stays and can be retried.
-        if (!written) {
-            Timber.w("Notification action: the write failed for %d", id)
-            return
+        if (written) {
+            repository.markRead(eventId)
+            poster.cancel(androidId)
+            repository.reconcile()
         }
-        repository.markRead(id)
-        poster.cancel(id)
-    }
-
-    private suspend fun snooze(id: Long) {
-        repository.snooze(id, repository.nowMillis() + DEFAULT_SNOOZE_HOURS * HOUR_MILLIS)
-        poster.cancel(id)
     }
 
     companion object {
         const val ACTION_MARK_WATCHED = "com.alfifi.tvtracker.notification.MARK_WATCHED"
         const val ACTION_SNOOZE = "com.alfifi.tvtracker.notification.SNOOZE"
-        const val EXTRA_NOTIFICATION_ID = "notification_id"
+        const val ACTION_DISMISSED = "com.alfifi.tvtracker.notification.DISMISSED"
+        const val EXTRA_EVENT_ID = "notification_event_id"
+        const val EXTRA_ANDROID_ID = "notification_android_id"
 
         private const val TV = "tv"
         private const val HOUR_MILLIS = 60 * 60 * 1000L

@@ -7,7 +7,7 @@ import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
-import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.BadgeEntity
@@ -17,7 +17,7 @@ import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.BackupReceipt
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
@@ -521,7 +521,6 @@ private class ProfileCustomListDao : CustomListDao {
     ) = unused()
     override suspend fun updateFieldsConfig(id: Long, config: String?, updatedAt: Long) = unused()
     override suspend fun updateDescription(id: Long, description: String?, updatedAt: Long) = unused()
-    override suspend fun updateRules(id: Long, rulesJson: String?, updatedAt: Long) = unused()
     override suspend fun insertItems(items: List<CustomListItemEntity>) = unused()
     override suspend fun upsertItem(entity: CustomListItemEntity) = unused()
     override suspend fun updatePosition(listId: Long, itemKey: String, position: Int) = unused()
@@ -606,24 +605,24 @@ private class ProfileFavoritePersonDao : FavoritePersonDao {
     override suspend fun remove(personId: Long) = unused()
 }
 
-private class ProfileSubscriptionDao : NotificationSubscriptionDao {
+private class ProfileSubscriptionDao : NotificationFollowDao {
 
     val count = MutableStateFlow(0)
 
     override fun observeCount(): Flow<Int> = count
 
-    override fun observeAll(): Flow<List<NotificationSubscriptionEntity>> = unused()
-    override suspend fun all(): List<NotificationSubscriptionEntity> = unused()
+    override fun observeAll(): Flow<List<NotificationFollowEntity>> = unused()
+    override suspend fun all(): List<NotificationFollowEntity> = unused()
     override suspend fun get(
         mediaId: Long,
         mediaType: String,
-    ): NotificationSubscriptionEntity? = unused()
+    ): NotificationFollowEntity? = unused()
     override fun observeForMedia(
         mediaId: Long,
         mediaType: String,
-    ): Flow<NotificationSubscriptionEntity?> = unused()
-    override suspend fun upsert(entity: NotificationSubscriptionEntity) = unused()
-    override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) = unused()
+    ): Flow<NotificationFollowEntity?> = unused()
+    override suspend fun upsert(entity: NotificationFollowEntity) = unused()
+    override suspend fun setFollowEnabled(mediaId: Long, mediaType: String, enabled: Boolean) = unused()
     override suspend fun remove(mediaId: Long, mediaType: String) = unused()
 }
 

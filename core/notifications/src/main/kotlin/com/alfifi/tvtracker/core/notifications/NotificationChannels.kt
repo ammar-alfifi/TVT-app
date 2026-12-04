@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.notifications
 
 import android.app.NotificationChannel
+import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
@@ -16,6 +17,7 @@ object NotificationChannels {
     const val EPISODES = "tvt_episode_updates_v1"
     const val REMINDERS = "tvt_reminders_v1"
     const val UPDATES = "tvt_tracker_updates_v1"
+    const val GROUP = "tvt_notifications_group"
 
     private const val LEGACY_EPISODES = "tvt_episodes"
     private const val LEGACY_QUIET = "tvt_quiet"
@@ -23,6 +25,11 @@ object NotificationChannels {
     fun ensure(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService<NotificationManager>() ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannelGroup(
+                NotificationChannelGroup(GROUP, context.getString(R.string.notification_summary_title)),
+            )
+        }
         manager.deleteNotificationChannel(LEGACY_EPISODES)
         manager.deleteNotificationChannel(LEGACY_QUIET)
 
@@ -33,6 +40,7 @@ object NotificationChannels {
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
                 description = context.getString(R.string.notification_channel_episodes_description)
+                group = GROUP
                 enableVibration(true)
             },
         )
@@ -43,6 +51,7 @@ object NotificationChannels {
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
                 description = context.getString(R.string.notification_channel_reminders_description)
+                group = GROUP
             },
         )
         manager.createNotificationChannel(
@@ -52,6 +61,7 @@ object NotificationChannels {
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 description = context.getString(R.string.notification_channel_updates_description)
+                group = GROUP
                 setShowBadge(false)
             },
         )

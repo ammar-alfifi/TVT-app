@@ -1,5 +1,7 @@
 package com.alfifi.tvtracker.core.notifications.di
 
+import com.alfifi.tvtracker.core.domain.notification.NotificationRenderer
+import com.alfifi.tvtracker.core.notifications.AndroidNotificationRenderer
 import com.alfifi.tvtracker.core.notifications.NotificationPoster
 import com.alfifi.tvtracker.core.notifications.NotificationSchedule
 import com.alfifi.tvtracker.core.notifications.NotificationTestSender
@@ -30,4 +32,8 @@ abstract class NotificationModule {
     @Binds
     @Singleton
     abstract fun bindNotificationTray(impl: NotificationPoster): NotificationTray
+
+    @Binds
+    @Singleton
+    abstract fun bindNotificationRenderer(impl: AndroidNotificationRenderer): NotificationRenderer
 }

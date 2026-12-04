@@ -1,25 +1,17 @@
 package com.alfifi.tvtracker.core.notifications
 
+import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
-import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
 
-/**
- * Scheduling and manual runs, hidden behind an interface so the screen and its tests do not know
- * WorkManager. The implementation owns: the periodic scan, the one-time "next airing" wake-up and
- * the forced check.
- */
+/** Scheduling hidden behind an interface so the screen and its tests never see WorkManager. */
 interface NotificationSchedule {
+    fun sync(preferences: NotificationPreferences, follows: List<FollowedTitle>)
 
-    /** Reconciles all scheduled work with the current preferences and subscriptions. */
-    fun sync(
-        preferences: NotificationPreferences,
-        subscriptions: List<NotificationSubscription>,
-    )
-
-    /** Cancels every scheduled check (master switch off). */
     fun cancel()
 
-    /** Enqueues a forced scan and waits for its result. */
     suspend fun runCheckNow(): NotificationCheckResult
+
+    /** Delivery is local: no network, and it resumes exactly when a quiet window or snooze ends. */
+    fun scheduleDelivery(at: Long) = Unit
 }

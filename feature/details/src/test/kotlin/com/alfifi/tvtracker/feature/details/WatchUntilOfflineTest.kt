@@ -17,16 +17,16 @@ import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
+import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.alfifi.tvtracker.core.domain.notification.InboxNotification
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
+import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 import com.alfifi.tvtracker.core.domain.notification.NotificationScanSummary
-import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
 import com.alfifi.tvtracker.core.domain.notification.NotificationUnreadCounts
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.ImageChoicesRepository
-import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
@@ -242,24 +242,24 @@ private class UnusedNotifications : NotificationRepository {
     override fun observeSubscription(
         mediaId: Long,
         mediaType: String,
-    ): Flow<NotificationSubscription?> = MutableStateFlow(null)
+    ): Flow<FollowedTitle?> = MutableStateFlow(null)
 
     override suspend fun toggleSubscription(media: MediaSummary): Boolean = outOfScope()
 
     override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean): Boolean =
         outOfScope()
 
-    override fun observeInbox(limit: Int): Flow<List<InboxNotification>> = outOfScope()
+    override fun observeInbox(now: Long, limit: Int): Flow<List<InboxNotification>> = outOfScope()
 
-    override fun observeUnreadCount(): Flow<Int> = outOfScope()
+    override fun observeUnreadCount(now: Long): Flow<Int> = outOfScope()
 
-    override fun observeUnreadCounts(): Flow<NotificationUnreadCounts> = outOfScope()
+    override fun observeUnreadCounts(now: Long): Flow<NotificationUnreadCounts> = outOfScope()
 
-    override fun searchInbox(query: String, limit: Int): Flow<List<InboxNotification>> = outOfScope()
+    override fun searchInbox(pattern: String, now: Long, limit: Int): Flow<List<InboxNotification>> = outOfScope()
 
     override fun observePreferences(): Flow<NotificationPreferences> = outOfScope()
 
-    override fun observeSubscriptions(): Flow<List<NotificationSubscription>> = outOfScope()
+    override fun observeSubscriptions(): Flow<List<FollowedTitle>> = outOfScope()
 
     override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) =
         outOfScope()
@@ -270,7 +270,7 @@ private class UnusedNotifications : NotificationRepository {
 
     override suspend fun scan(force: Boolean): NotificationScanSummary = outOfScope()
 
-    override suspend fun pendingForDelivery(since: Long): List<InboxNotification> = outOfScope()
+    override suspend fun pendingForDelivery(): List<InboxNotification> = outOfScope()
 
     override suspend fun deliveredSince(since: Long): Int = outOfScope()
 
@@ -286,13 +286,13 @@ private class UnusedNotifications : NotificationRepository {
 
     override suspend fun snooze(id: Long, until: Long) = outOfScope()
 
-    override suspend fun delete(id: Long) = outOfScope()
+    override suspend fun softDelete(id: Long) = outOfScope()
 
-    override suspend fun clearInbox() = outOfScope()
+    override suspend fun softDeleteAll() = outOfScope()
 
-    override suspend fun createTestNotification(): InboxNotification = outOfScope()
+    override suspend fun createTestEvent(): InboxNotification = outOfScope()
 
-    override suspend fun prune() = outOfScope()
+    override suspend fun prune(at: Long) = outOfScope()
 
     override fun nowMillis(): Long = outOfScope()
 }

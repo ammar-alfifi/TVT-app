@@ -1,7 +1,6 @@
 @file:Suppress("TooManyFunctions") // one board: its header, its toolbar, its tiles and their dialogs.
 
 package com.alfifi.tvtracker.feature.library.ui
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -70,6 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.CustomList
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListFolder
 import com.alfifi.tvtracker.core.domain.model.ListsHubNode
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -161,7 +161,7 @@ internal fun LibraryBoard(
         onListClick = onListClick,
         // A smart list is edited through its rules, a plain one through its name and cover.
         onEditList = { listId ->
-            val smart = node.lists.firstOrNull { it.id == listId }?.isSmart == true
+            val smart = node.lists.firstOrNull { it.id == listId }?.kind is CustomListKind.Smart
             if (smart) onEditSmartList(listId) else onEditList(listId)
         },
         onDeleteList = onDeleteList,

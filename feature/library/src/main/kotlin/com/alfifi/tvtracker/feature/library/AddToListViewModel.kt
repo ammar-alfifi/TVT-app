@@ -1,7 +1,7 @@
 package com.alfifi.tvtracker.feature.library
-
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -36,7 +36,7 @@ class AddToListViewModel @Inject constructor(
                 // A smart list fills itself: offering it as a destination would accept a tap that
                 // silently writes nothing.
                 _uiState.update {
-                    it.copy(lists = lists.filterNot { list -> list.isSmart }, loading = false)
+                    it.copy(lists = lists.filterNot { list -> list.kind is CustomListKind.Smart }, loading = false)
                 }
             }
         }

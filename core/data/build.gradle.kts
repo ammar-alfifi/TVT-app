@@ -22,6 +22,7 @@ android {
 dependencies {
     api(project(":core:database"))
     implementation(project(":core:domain"))
+    implementation(project(":core:notifications"))
     implementation(project(":core:network"))
 
     implementation(libs.androidx.core.ktx)

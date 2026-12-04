@@ -1,9 +1,8 @@
 package com.alfifi.tvtracker.core.notifications
 
-/** Dismissal of posted system notifications, kept behind an interface for the screen's tests. */
+/** Withdrawal of a system notification, keyed by the stable Android id from the delivery ledger. */
 interface NotificationTray {
-    fun cancel(id: Long)
+    fun cancel(androidId: Int?)
 
-    /** Used when the in-app history is cleared: the tray should not outlive it. */
     fun cancelAll()
 }

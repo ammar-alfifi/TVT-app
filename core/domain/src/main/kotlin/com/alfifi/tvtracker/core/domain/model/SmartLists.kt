@@ -1,0 +1,285 @@
+package com.alfifi.tvtracker.core.domain.model
+
+/*
+ * The typed domain of smart lists: a saved, versioned definition plus the live result of evaluating
+ * it against data already on the device. Nothing here knows Room, JSON, Android or a resource id.
+ */
+
+/** Version of the stored definition payload. Bump only with a reader that understands the older one. */
+const val SMART_LIST_SCHEMA_VERSION = 1
+
+/** Years a release-date rule may name; anything else is a typo, not a silent widening of the list. */
+val SMART_LIST_YEAR_RANGE = 1900..2100
+
+/** Both score floors use the app's ten-point scale. */
+val SMART_LIST_RATING_RANGE = 0.0..10.0
+
+/** What a definition is allowed to match. Episodes are a separate scope, never a work kind. */
+enum class SmartListScope(val raw: String) {
+    WORKS("works"),
+    MOVIES("movies"),
+    SERIES("series"),
+    EPISODES("episodes"),
+    ;
+
+    val isEpisodes: Boolean get() = this == EPISODES
+
+    /** An episode has no public score and no watchlist row in the local store. */
+    val supportsImdb: Boolean get() = !isEpisodes
+    val supportsWatchlist: Boolean get() = !isEpisodes
+
+    companion object {
+        fun fromRaw(raw: String?): SmartListScope? = entries.firstOrNull { it.raw == raw }
+    }
+}
+
+/** The personal decision a result must carry; [ANY] leaves that dimension unconstrained. */
+enum class SmartListPersonalStatus(val raw: String) {
+    ANY("any"),
+    UNWATCHED("unwatched"),
+    WATCHED("watched"),
+    WATCHLIST("watchlist"),
+    LIKED("liked"),
+    ;
+
+    companion object {
+        fun fromRaw(raw: String?): SmartListPersonalStatus? = entries.firstOrNull { it.raw == raw }
+    }
+}
+
+/** The form field behind an invalid value, so the editor can mark one box and block the save. */
+enum class SmartListField {
+    YEAR_FROM,
+    YEAR_TO,
+    MIN_IMDB,
+    MIN_MY_RATING,
+    PERSONAL_STATUS,
+}
+
+/** The conditions of a definition. All active conditions are ANDed; null means "not constrained". */
+data class SmartListConditions(
+    val yearFrom: Int? = null,
+    val yearTo: Int? = null,
+    val minImdbRating: Double? = null,
+    val minMyRating: Double? = null,
+    val personalStatus: SmartListPersonalStatus = SmartListPersonalStatus.ANY,
+) {
+
+    /** The fields that hold a value this form cannot save. Never drop one silently: that widens the list. */
+    @Suppress("CyclomaticComplexMethod")
+    fun invalidFields(scope: SmartListScope): Set<SmartListField> = buildSet {
+        if (yearFrom != null && yearFrom !in SMART_LIST_YEAR_RANGE) add(SmartListField.YEAR_FROM)
+        if (yearTo != null && yearTo !in SMART_LIST_YEAR_RANGE) add(SmartListField.YEAR_TO)
+        if (yearFrom != null && yearTo != null && yearFrom > yearTo) {
+            add(SmartListField.YEAR_FROM)
+            add(SmartListField.YEAR_TO)
+        }
+        // An active rule on a dimension the scope does not have would promise a result it cannot
+        // honour. The editor removes these controls; the domain remains the last line of defence.
+        if (!scope.supportsImdb && minImdbRating != null) add(SmartListField.MIN_IMDB)
+        if (!scope.supportsWatchlist && personalStatus == SmartListPersonalStatus.WATCHLIST) {
+            add(SmartListField.PERSONAL_STATUS)
+        }
+        if (minImdbRating != null && minImdbRating !in SMART_LIST_RATING_RANGE) {
+            add(SmartListField.MIN_IMDB)
+        }
+        if (minMyRating != null && minMyRating !in SMART_LIST_RATING_RANGE) {
+            add(SmartListField.MIN_MY_RATING)
+        }
+        if (minImdbRating?.isFinite() == false) add(SmartListField.MIN_IMDB)
+        if (minMyRating?.isFinite() == false) add(SmartListField.MIN_MY_RATING)
+    }
+
+    val isValidRange: Boolean get() = yearFrom == null || yearTo == null || yearFrom <= yearTo
+}
+
+/** A saved smart-list definition: a scope and the conditions evaluated inside it. */
+data class SmartListDefinition(
+    val schemaVersion: Int = SMART_LIST_SCHEMA_VERSION,
+    val scope: SmartListScope = SmartListScope.WORKS,
+    val conditions: SmartListConditions = SmartListConditions(),
+) {
+
+    val activeConditionCount: Int
+        get() = listOfNotNull(
+            conditions.yearFrom,
+            conditions.yearTo,
+            conditions.minImdbRating,
+            conditions.minMyRating,
+        ).size + if (conditions.personalStatus == SmartListPersonalStatus.ANY) 0 else 1
+
+    val isValid: Boolean get() = schemaVersion == SMART_LIST_SCHEMA_VERSION &&
+        conditions.invalidFields(scope).isEmpty()
+
+    /**
+     * The one legal normalisation: a definition migrated from a build that silently sorted a
+     * reversed year pair. New input is rejected instead of being rewritten here.
+     */
+    @Suppress("ReturnCount")
+    fun withOrderedYears(): SmartListDefinition {
+        val from = conditions.yearFrom ?: return this
+        val to = conditions.yearTo ?: return this
+        if (from <= to) return this
+        return copy(conditions = conditions.copy(yearFrom = to, yearTo = from))
+    }
+
+    /** Language-free pieces the UI maps to resources; no Arabic or English text lives in the domain. */
+    @Suppress("CyclomaticComplexMethod")
+    fun nameParts(): List<SmartListNamePart> = buildList {
+        when (conditions.personalStatus) {
+            SmartListPersonalStatus.UNWATCHED -> add(SmartListNamePart.Unwatched)
+            SmartListPersonalStatus.WATCHED -> add(SmartListNamePart.Watched)
+            SmartListPersonalStatus.WATCHLIST -> add(SmartListNamePart.Watchlist)
+            SmartListPersonalStatus.LIKED -> add(SmartListNamePart.Liked)
+            SmartListPersonalStatus.ANY -> Unit
+        }
+        add(
+            when (scope) {
+                SmartListScope.WORKS -> SmartListNamePart.Everything
+                SmartListScope.MOVIES -> SmartListNamePart.Movies
+                SmartListScope.SERIES -> SmartListNamePart.Series
+                SmartListScope.EPISODES -> SmartListNamePart.Episodes
+            },
+        )
+        val from = conditions.yearFrom
+        val to = conditions.yearTo
+        when {
+            from == null && to == null -> Unit
+            from == null -> add(SmartListNamePart.YearUntil(to!!))
+            to == null -> add(SmartListNamePart.YearFrom(from))
+            from == to -> add(SmartListNamePart.Year(from))
+            else -> add(SmartListNamePart.YearRange(minOf(from, to), maxOf(from, to)))
+        }
+        conditions.minImdbRating?.let { add(SmartListNamePart.ImdbFloor(it)) }
+        conditions.minMyRating?.let { add(SmartListNamePart.MyRatingFloor(it)) }
+    }
+
+    companion object {
+        /** The widest definition: every work known locally, no conditions. */
+        val ALL: SmartListDefinition = SmartListDefinition()
+    }
+}
+
+/** One language-free piece of a suggested name; the UI owns every word. */
+sealed interface SmartListNamePart {
+    data object Everything : SmartListNamePart
+    data object Unwatched : SmartListNamePart
+    data object Watched : SmartListNamePart
+    data object Watchlist : SmartListNamePart
+    data object Liked : SmartListNamePart
+    data object Movies : SmartListNamePart
+    data object Series : SmartListNamePart
+    data object Episodes : SmartListNamePart
+    data class Year(val year: Int) : SmartListNamePart
+    data class YearFrom(val year: Int) : SmartListNamePart
+    data class YearUntil(val year: Int) : SmartListNamePart
+    data class YearRange(val from: Int, val to: Int) : SmartListNamePart
+    data class ImdbFloor(val rating: Double) : SmartListNamePart
+    data class MyRatingFloor(val rating: Double) : SmartListNamePart
+}
+
+/** The separator of the language-free name pieces; the UI joins the localized pieces with it. */
+const val SMART_LIST_NAME_SEPARATOR = " · "
+
+/** The identity of a result or an exception. One key format for works, one for episodes. */
+sealed interface SmartListTarget {
+    val key: String
+
+    data class Work(val mediaType: String, val mediaId: Long) : SmartListTarget {
+        override val key: String get() = libraryKey(mediaType, mediaId)
+    }
+
+    data class Episode(
+        val showMediaType: String,
+        val showId: Long,
+        val season: Int,
+        val episode: Int,
+    ) : SmartListTarget {
+        // The same key a rated or watched episode uses in every other surface of the app. No
+        // external, renumberable episode id takes part in the identity.
+        override val key: String get() = "$showMediaType:$showId:s$season:e$episode"
+    }
+
+    companion object {
+        @Suppress("ReturnCount")
+        fun fromKey(key: String): SmartListTarget? {
+            val episode = Regex("^([a-z]+):(\\d+):s(\\d+):e(\\d+)$").matchEntire(key)
+            if (episode != null) {
+                return Episode(
+                    showMediaType = episode.groupValues[1],
+                    showId = episode.groupValues[2].toLong(),
+                    season = episode.groupValues[3].toInt(),
+                    episode = episode.groupValues[4].toInt(),
+                )
+            }
+            val work = Regex("^([a-z]+):(\\d+)$").matchEntire(key)
+            if (work != null) {
+                val type = work.groupValues[1]
+                if (type == "movie" || type == "tv") {
+                    return Work(type, work.groupValues[2].toLong())
+                }
+            }
+            return null
+        }
+    }
+}
+
+/** An ordering of results. It is a display setting; matching never depends on it. */
+enum class SmartListSort(val raw: String) {
+    RELEVANCE("relevance"),
+    NAME("name"),
+    ADDED("added"),
+    RATING("rating"),
+    YEAR("year"),
+    ;
+
+    companion object {
+        fun fromRaw(raw: String?): SmartListSort =
+            entries.firstOrNull { it.raw == raw } ?: RELEVANCE
+    }
+}
+
+fun SmartListSort.toViewSort(): ListSortMode = when (this) {
+    SmartListSort.RELEVANCE -> ListSortMode.RELEVANCE
+    SmartListSort.NAME -> ListSortMode.NAME
+    SmartListSort.ADDED -> ListSortMode.ADDED
+    SmartListSort.RATING -> ListSortMode.RATING
+    SmartListSort.YEAR -> ListSortMode.YEAR
+}
+
+/** Null means manual ordering, which a smart list does not have. */
+fun ListSortMode.toSmartSort(): SmartListSort? = when (this) {
+    ListSortMode.MANUAL -> null
+    ListSortMode.RELEVANCE -> SmartListSort.RELEVANCE
+    ListSortMode.NAME -> SmartListSort.NAME
+    ListSortMode.ADDED -> SmartListSort.ADDED
+    ListSortMode.RATING -> SmartListSort.RATING
+    ListSortMode.YEAR -> SmartListSort.YEAR
+}
+
+/** A page of live results, with the count and cover drawn from the very same query. */
+data class SmartListPage(
+    val items: List<ListItem>,
+    val totalCount: Int,
+    val coverPath: String?,
+)
+
+/** The editor's and the hub tile's answer before and after the list is saved. */
+data class SmartListPreview(val itemCount: Int, val coverPath: String?)
+
+/** A definition that could not be migrated: its original payload is kept for diagnosis. */
+data class SmartListRepair(
+    val sourcePayload: String?,
+    val reason: String,
+)
+
+/** The three legal states of a row in the library hub. */
+sealed interface CustomListKind {
+    data object Manual : CustomListKind
+    data class Smart(val definition: SmartListDefinition) : CustomListKind
+    data class NeedsRepair(val repair: SmartListRepair) : CustomListKind
+}
+
+/** `8.0` reads as `8`, `7.5` stays `7.5`; used by the UI when it formats a rule value. */
+fun smartRatingText(value: Double): String =
+    if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()

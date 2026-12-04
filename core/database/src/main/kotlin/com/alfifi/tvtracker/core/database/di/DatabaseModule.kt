@@ -7,14 +7,14 @@ import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
-import com.alfifi.tvtracker.core.database.dao.CustomListExclusionDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
-import com.alfifi.tvtracker.core.database.dao.NotificationCheckpointDao
-import com.alfifi.tvtracker.core.database.dao.NotificationInboxDao
-import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.NotificationCursorDao
+import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
+import com.alfifi.tvtracker.core.database.dao.NotificationOutboxDao
+import com.alfifi.tvtracker.core.database.dao.NotificationStoreDao
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
@@ -35,6 +35,8 @@ import com.alfifi.tvtracker.core.database.migration.MIGRATION_21_22
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_22_23
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_23_24
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_24_25
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_25_26
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_26_27
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -72,6 +74,8 @@ object DatabaseModule {
         MIGRATION_22_23,
         MIGRATION_23_24,
         MIGRATION_24_25,
+        MIGRATION_25_26,
+        MIGRATION_26_27,
     ).build()
 
     @Provides
@@ -108,11 +112,6 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun customListExclusionDao(db: TvDatabase): CustomListExclusionDao =
-        db.customListExclusionDao()
-
-    @Provides
-    @Singleton
     fun listFolderDao(db: TvDatabase): ListFolderDao = db.listFolderDao()
 
     @Provides
@@ -121,17 +120,21 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun notificationInboxDao(db: TvDatabase): NotificationInboxDao = db.notificationInboxDao()
+    fun notificationStoreDao(db: TvDatabase): NotificationStoreDao = db.notificationStoreDao()
 
     @Provides
     @Singleton
-    fun notificationSubscriptionDao(db: TvDatabase): NotificationSubscriptionDao =
-        db.notificationSubscriptionDao()
+    fun notificationFollowDao(db: TvDatabase): NotificationFollowDao =
+        db.notificationFollowDao()
 
     @Provides
     @Singleton
-    fun notificationCheckpointDao(db: TvDatabase): NotificationCheckpointDao =
-        db.notificationCheckpointDao()
+    fun notificationCursorDao(db: TvDatabase): NotificationCursorDao =
+        db.notificationCursorDao()
+
+    @Provides
+    @Singleton
+    fun notificationOutboxDao(db: TvDatabase): NotificationOutboxDao = db.notificationOutboxDao()
 
     @Provides
     @Singleton

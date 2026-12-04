@@ -9,7 +9,7 @@ import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
-import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
@@ -18,7 +18,7 @@ import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
@@ -81,7 +81,7 @@ class WebImportRepositoryImplTest {
         userMediaDao = userMediaDao,
         episodeDao = episodeDao,
         favoritePersonDao = personDao,
-        notificationSubscriptionDao = subscriptionDao,
+        notificationFollowDao = subscriptionDao,
         detailsRepository = detailsRepo,
         imageStore = uninitializedImageStore(),
         profileHeaderStore = profileHeader,
@@ -1248,7 +1248,6 @@ private class ImportListDao : CustomListDao {
     ) = importUnused()
 
     override suspend fun rename(id: Long, name: String, updatedAt: Long) = importUnused()
-    override suspend fun updateRules(id: Long, rulesJson: String?, updatedAt: Long) = importUnused()
     override suspend fun updateViewConfig(id: Long, sortMode: String, typeFilter: String) =
         importUnused()
 
@@ -1464,29 +1463,29 @@ private class ImportPersonDao : FavoritePersonDao {
 }
 
 /** Notification subscriptions as the import writes them: one upsert per row. */
-private class ImportSubscriptionDao : NotificationSubscriptionDao {
+private class ImportSubscriptionDao : NotificationFollowDao {
 
-    val upserted = mutableListOf<NotificationSubscriptionEntity>()
+    val upserted = mutableListOf<NotificationFollowEntity>()
 
-    override suspend fun upsert(entity: NotificationSubscriptionEntity) {
+    override suspend fun upsert(entity: NotificationFollowEntity) {
         upserted += entity
     }
 
-    override suspend fun all(): List<NotificationSubscriptionEntity> = upserted.toList()
+    override suspend fun all(): List<NotificationFollowEntity> = upserted.toList()
 
-    override fun observeAll(): Flow<List<NotificationSubscriptionEntity>> = importUnused()
+    override fun observeAll(): Flow<List<NotificationFollowEntity>> = importUnused()
     override suspend fun get(
         mediaId: Long,
         mediaType: String,
-    ): NotificationSubscriptionEntity? = importUnused()
+    ): NotificationFollowEntity? = importUnused()
 
     override fun observeForMedia(
         mediaId: Long,
         mediaType: String,
-    ): Flow<NotificationSubscriptionEntity?> = importUnused()
+    ): Flow<NotificationFollowEntity?> = importUnused()
 
     override fun observeCount(): Flow<Int> = importUnused()
-    override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) =
+    override suspend fun setFollowEnabled(mediaId: Long, mediaType: String, enabled: Boolean) =
         importUnused()
     override suspend fun remove(mediaId: Long, mediaType: String) = importUnused()
 }

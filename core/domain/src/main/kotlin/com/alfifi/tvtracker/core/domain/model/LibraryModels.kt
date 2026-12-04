@@ -81,6 +81,9 @@ enum class ListCoverMode(val raw: String) {
  */
 enum class ListSortMode(val raw: String) {
     MANUAL("manual"),
+
+    /** The smart list's own deterministic order; never offered for a manual list. */
+    RELEVANCE("relevance"),
     NAME("name"),
     ADDED("added"),
     RATING("rating"),
@@ -149,7 +152,7 @@ data class CustomList(
     val updatedAt: Long = 0,
     /** The poster a hub tile draws when no custom cover is set — the web's `updateCardPoster`. */
     val coverImagePath: String? = null,
-    /** How the list's items are ordered (saved per list). */
+    /** How the list's items are ordered (saved per list). Manual is invalid for a smart list. */
     val sortMode: ListSortMode = ListSortMode.MANUAL,
     /** Which kind of item the list shows (saved per list). */
     val typeFilter: ListTypeFilter = ListTypeFilter.ALL,
@@ -158,12 +161,9 @@ data class CustomList(
      * (`coverMode = item`). Null when the list keeps its automatic cover.
      */
     val coverItemPath: String? = null,
-    /** Non-null only for a smart list: the saved rules its items are computed from. */
-    val rules: SmartListRules? = null,
+    /** Manual rows, a valid smart definition, or a migrated definition that needs repair. */
+    val kind: CustomListKind = CustomListKind.Manual,
 ) {
-    /** True when the list is a saved rule set, so its items cannot be edited by hand. */
-    val isSmart: Boolean get() = rules != null
-
     val isFolderChild: Boolean get() = folderId != null
 
     /**

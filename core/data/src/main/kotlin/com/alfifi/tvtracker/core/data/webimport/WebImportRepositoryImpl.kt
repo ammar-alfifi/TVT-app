@@ -8,14 +8,14 @@ import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
-import com.alfifi.tvtracker.core.database.dao.NotificationSubscriptionDao
+import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
@@ -51,7 +51,7 @@ class WebImportRepositoryImpl @Inject constructor(
     private val userMediaDao: UserMediaDao,
     private val episodeDao: EpisodeDao,
     private val favoritePersonDao: FavoritePersonDao,
-    private val notificationSubscriptionDao: NotificationSubscriptionDao,
+    private val notificationFollowDao: NotificationFollowDao,
     private val detailsRepository: DetailsRepository,
     private val imageStore: WebImageStore,
     private val profileHeaderStore: ProfileHeaderStore,
@@ -341,8 +341,8 @@ class WebImportRepositoryImpl @Inject constructor(
     private suspend fun importSubscriptions(plan: WebImportPlan, counters: Counters) {
         val stamp = now()
         plan.subscriptions.forEach { planned ->
-            notificationSubscriptionDao.upsert(
-                NotificationSubscriptionEntity(
+            notificationFollowDao.upsert(
+                NotificationFollowEntity(
                     mediaId = planned.mediaId,
                     mediaType = planned.mediaType,
                     title = planned.title,

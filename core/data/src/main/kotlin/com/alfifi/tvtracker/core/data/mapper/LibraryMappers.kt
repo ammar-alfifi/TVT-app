@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.CustomList
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListFolder
@@ -97,8 +98,10 @@ internal fun ListItem.toListItemEntity(listId: Long): CustomListItemEntity = Cus
     titleLang = TmdbLanguage.title,
 )
 
-/** `custom_lists` + count → list card. */
-internal fun CustomListSummary.toCustomList(): CustomList = CustomList(
+/** `custom_lists` + count + its definition → list card. */
+internal fun CustomListSummary.toCustomList(
+    kind: CustomListKind? = null,
+): CustomList = CustomList(
     id = id,
     name = name,
     description = description,
@@ -120,7 +123,7 @@ internal fun CustomListSummary.toCustomList(): CustomList = CustomList(
     // A pinned cover only counts while the list is set to use it; the query resolves the poster
     // either way, and the mode is what decides whether it is drawn.
     coverItemPath = coverItemPath.takeIf { coverMode == ListCoverMode.ITEM.raw },
-    rules = SmartListRulesCodec.decode(rulesJson),
+    kind = kind ?: CustomListKind.Manual,
 )
 
 /**

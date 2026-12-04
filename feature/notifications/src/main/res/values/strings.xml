@@ -87,6 +87,7 @@
         <item quantity="many">تم الفحص: %1$d إشعاراً جديداً.</item>
         <item quantity="other">تم الفحص: %1$d إشعار جديد.</item>
     </plurals>
+    <string name="notifications_checked_partial">تم الفحص: %1$d جديد، و%2$d مصدر لم يكتمل.</string>
     <string name="notifications_checked_failed">تعذّر إكمال الفحص. تحقق من اتصالك.</string>
     <string name="notifications_test_posted">أُرسل الإشعار التجريبي.</string>
     <string name="notifications_test_denied">إشعارات الجهاز غير مسموحة لهذا التطبيق.</string>

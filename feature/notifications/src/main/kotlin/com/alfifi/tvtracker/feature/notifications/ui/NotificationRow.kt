@@ -371,7 +371,7 @@ private fun NotificationText(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = relativeTime(epochMillis = item.createdAt, now = now),
+                text = relativeTime(epochMillis = item.occurredAt, now = now),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

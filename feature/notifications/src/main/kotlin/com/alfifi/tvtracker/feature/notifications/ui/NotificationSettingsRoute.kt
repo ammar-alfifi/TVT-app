@@ -48,10 +48,14 @@ fun NotificationSettingsRoute(
         viewModel.events.collect { event ->
             val message = when (event) {
                 is NotificationsEvent.CheckFinished -> when (val result = event.result) {
-                    is NotificationCheckResult.Success -> if (result.discovered == 0) {
-                        checkedNone
-                    } else {
-                        resources.getQuantityString(
+                    is NotificationCheckResult.Success -> when {
+                        result.failed > 0 -> resources.getString(
+                            R.string.notifications_checked_partial,
+                            result.discovered,
+                            result.failed,
+                        )
+                        result.discovered == 0 -> checkedNone
+                        else -> resources.getQuantityString(
                             R.plurals.notifications_checked_some,
                             result.discovered,
                             result.discovered,

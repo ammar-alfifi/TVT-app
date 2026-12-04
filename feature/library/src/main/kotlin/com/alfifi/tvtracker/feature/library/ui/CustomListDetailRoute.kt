@@ -89,7 +89,7 @@ fun CustomListDetailRoute(
         onMediaClick = onMediaClick,
         onPersonClick = onPersonClick,
         // A smart list's rules are its content, so editing it opens the rule editor.
-        onEdit = { if (state.isSmart) onEditSmart(listId) else onEdit(listId) },
+        onEdit = { if (state.smartDefinition != null) onEditSmart(listId) else onEdit(listId) },
         onEditImages = { imageTarget = it },
         onAddItems = { addItemsOpen = true },
         modifier = modifier,

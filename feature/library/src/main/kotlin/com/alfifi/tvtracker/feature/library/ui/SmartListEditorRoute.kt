@@ -29,7 +29,7 @@ fun SmartListEditorRoute(
         onBack = onBack,
         onNameChange = viewModel::onNameChange,
         onDescriptionChange = viewModel::onDescriptionChange,
-        onMediaTypeSelect = viewModel::onMediaTypeSelect,
+        onScopeSelect = viewModel::onScopeSelect,
         onNumberChange = viewModel::onNumberChange,
         onStatusSelect = viewModel::onStatusSelect,
         onSave = viewModel::onSave,

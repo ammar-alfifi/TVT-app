@@ -1,88 +1,22 @@
 package com.alfifi.tvtracker.core.data.mapper
 
-import com.alfifi.tvtracker.core.database.entity.NotificationInboxEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationSubscriptionEntity
+import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
+import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.domain.notification.EpisodeRef
 import com.alfifi.tvtracker.core.domain.notification.EpisodeSnapshot
-import com.alfifi.tvtracker.core.domain.notification.InboxNotification
-import com.alfifi.tvtracker.core.domain.notification.NotificationDraft
-import com.alfifi.tvtracker.core.domain.notification.NotificationKind
-import com.alfifi.tvtracker.core.domain.notification.NotificationPriority
-import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.alfifi.tvtracker.core.domain.notification.SeasonSnapshot
 import com.alfifi.tvtracker.core.domain.notification.ShowSnapshot
+import com.alfifi.tvtracker.core.network.model.TmdbEpisodeDto
 import com.alfifi.tvtracker.core.network.model.TmdbEpisodeToAirDto
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 
-internal fun NotificationInboxEntity.toDomain(): InboxNotification = InboxNotification(
-    id = id,
-    eventKey = eventKey,
-    kind = NotificationKind.fromRaw(kind),
-    title = title,
-    body = body,
+internal fun NotificationFollowEntity.toDomain(): FollowedTitle = FollowedTitle(
     mediaId = mediaId,
     mediaType = mediaType,
+    title = title,
     posterPath = posterPath,
-    priority = NotificationPriority.fromRaw(priority),
     createdAt = createdAt,
-    readAt = readAt,
-    snoozedUntil = snoozedUntil,
-    deliveredAt = deliveredAt,
-    episode = seasonNumber?.let { season ->
-        episodeNumber?.let { number ->
-            EpisodeRef(
-                id = episodeId ?: 0,
-                title = episodeTitle,
-                season = season,
-                number = number,
-                seasonTotal = seasonTotal,
-            )
-        }
-    },
-)
-
-internal fun NotificationDraft.toEntity(now: Long): NotificationInboxEntity = NotificationInboxEntity(
-    eventKey = eventKey,
-    kind = kind.raw,
-    title = title,
-    body = body,
-    mediaId = mediaId,
-    mediaType = mediaType,
-    posterPath = posterPath,
-    priority = priority.raw,
-    createdAt = now,
-    episodeId = episode?.id,
-    episodeTitle = episode?.title,
-    seasonNumber = episode?.season,
-    episodeNumber = episode?.number,
-    seasonTotal = episode?.seasonTotal,
-)
-
-internal fun NotificationSubscriptionEntity.toDomain(): NotificationSubscription =
-    NotificationSubscription(
-        mediaId = mediaId,
-        mediaType = mediaType,
-        title = title,
-        posterPath = posterPath,
-        createdAt = createdAt,
-        notifyEpisodes = notifyEpisodes,
-        notifyPremieres = notifyPremieres,
-        notifyUpcoming = notifyUpcoming,
-        primed = primed,
-        lastSeenSeason = lastSeenSeason,
-        lastSeenEpisode = lastSeenEpisode,
-        nextAirAt = nextAirAt,
-    )
-
-internal fun NotificationSubscription.toEntity(
-    existing: NotificationSubscriptionEntity?,
-): NotificationSubscriptionEntity = NotificationSubscriptionEntity(
-    mediaId = mediaId,
-    mediaType = mediaType,
-    title = title,
-    posterPath = posterPath,
-    createdAt = existing?.createdAt ?: createdAt,
     notifyEpisodes = notifyEpisodes,
     notifyPremieres = notifyPremieres,
     notifyUpcoming = notifyUpcoming,
@@ -92,8 +26,24 @@ internal fun NotificationSubscription.toEntity(
     nextAirAt = nextAirAt,
 )
 
-internal fun MediaSummary.toSubscriptionEntity(now: Long): NotificationSubscriptionEntity =
-    NotificationSubscriptionEntity(
+internal fun FollowedTitle.toEntity(existing: NotificationFollowEntity?): NotificationFollowEntity =
+    NotificationFollowEntity(
+        mediaId = mediaId,
+        mediaType = mediaType,
+        title = title,
+        posterPath = posterPath,
+        createdAt = existing?.createdAt ?: createdAt,
+        notifyEpisodes = notifyEpisodes,
+        notifyPremieres = notifyPremieres,
+        notifyUpcoming = notifyUpcoming,
+        primed = primed,
+        lastSeenSeason = lastSeenSeason,
+        lastSeenEpisode = lastSeenEpisode,
+        nextAirAt = nextAirAt,
+    )
+
+internal fun MediaSummary.toFollowEntity(now: Long): NotificationFollowEntity =
+    NotificationFollowEntity(
         mediaId = mediaId,
         mediaType = mediaType,
         title = title,
@@ -102,7 +52,7 @@ internal fun MediaSummary.toSubscriptionEntity(now: Long): NotificationSubscript
         primed = false,
     )
 
-internal fun TmdbShowResponse.toShowSnapshot(): ShowSnapshot = ShowSnapshot(
+internal fun TmdbShowResponse.toSnapshot(): ShowSnapshot = ShowSnapshot(
     title = name.orEmpty(),
     posterPath = posterPath,
     seasonCount = numberOfSeasons,
@@ -117,10 +67,26 @@ internal fun TmdbShowResponse.toShowSnapshot(): ShowSnapshot = ShowSnapshot(
     next = nextEpisodeToAir?.toSnapshot(),
 )
 
-private fun TmdbEpisodeToAirDto.toSnapshot(): EpisodeSnapshot = EpisodeSnapshot(
+internal fun TmdbEpisodeToAirDto.toSnapshot(): EpisodeSnapshot = EpisodeSnapshot(
     id = id,
     title = name,
     season = seasonNumber,
     number = episodeNumber,
     airDate = airDate,
+)
+
+internal fun TmdbEpisodeDto.toSnapshot(): EpisodeSnapshot = EpisodeSnapshot(
+    id = id,
+    title = name,
+    season = seasonNumber,
+    number = episodeNumber,
+    airDate = airDate,
+)
+
+internal fun EpisodeEntity.toSnapshot(): EpisodeSnapshot = EpisodeSnapshot(
+    id = episodeId,
+    title = title,
+    season = season,
+    number = episode,
+    airDate = null,
 )

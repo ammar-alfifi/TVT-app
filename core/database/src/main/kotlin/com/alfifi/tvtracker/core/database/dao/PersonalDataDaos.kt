@@ -209,8 +209,7 @@ interface CustomListDao {
                  WHERE i.listId = l.id AND i.itemKey = l.coverItemKey) AS coverItemPath,
                l.folderId AS folderId, l.viewMode AS viewMode, l.contentType AS contentType,
                l.coverMode AS coverMode, l.coverItemKey AS coverItemKey, l.sourceId AS sourceId,
-               l.updatedAt AS updatedAt, l.sortMode AS sortMode, l.typeFilter AS typeFilter,
-               l.rulesJson AS rulesJson
+               l.updatedAt AS updatedAt, l.sortMode AS sortMode, l.typeFilter AS typeFilter
         FROM custom_lists l ORDER BY l.sortOrder ASC
         """
     )
@@ -269,10 +268,6 @@ interface CustomListDao {
      */
     @Query("UPDATE custom_lists SET description = :description, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateDescription(id: Long, description: String?, updatedAt: Long)
-
-    /** Replaces the rule set of a smart list (null turns it back into a plain list). */
-    @Query("UPDATE custom_lists SET rulesJson = :rulesJson, updatedAt = :updatedAt WHERE id = :id")
-    suspend fun updateRules(id: Long, rulesJson: String?, updatedAt: Long)
 
     /** View mode, content kind and cover choice — the web's `viewType`/`contentType`/cover knobs. */
     @Query(

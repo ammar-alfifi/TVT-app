@@ -2,7 +2,7 @@ package com.alfifi.tvtracker.feature.notifications
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
+import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +16,7 @@ class AppNotificationViewModel @Inject constructor(
     private val repository: NotificationRepository,
 ) : ViewModel() {
 
-    val unreadCount: StateFlow<Int> = repository.observeUnreadCount()
+    val unreadCount: StateFlow<Int> = repository.observeUnreadCount(repository.nowMillis())
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(BADGE_TIMEOUT_MS),

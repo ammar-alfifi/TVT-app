@@ -366,6 +366,7 @@
     <!-- List screen: sorting, filtering and multi-select -->
     <string name="library_list_sort_menu">Sort list</string>
     <string name="library_list_sort_manual">My order</string>
+    <string name="library_list_sort_relevance">Result order</string>
     <string name="library_list_sort_name">Name</string>
     <string name="library_list_sort_added">Date added</string>
     <string name="library_list_sort_rating">My rating</string>
@@ -447,6 +448,8 @@
     <string name="library_smart_year_from">From</string>
     <string name="library_smart_year_to">To</string>
     <string name="library_smart_year_error">Enter a year between 1900 and 2100.</string>
+    <string name="library_smart_year_order_error">The first year must not be after the last year.</string>
+    <string name="library_smart_repair_warning">Some rules of this list could not be understood. Review them and save.</string>
     <string name="library_smart_section_ratings">Rating (out of 10)</string>
     <string name="library_smart_min_imdb">Minimum IMDb rating</string>
     <string name="library_smart_min_mine">Minimum my rating</string>

@@ -50,13 +50,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.format.formatShortDate
+import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.alfifi.tvtracker.core.domain.notification.MAX_DAILY_LIMIT
 import com.alfifi.tvtracker.core.domain.notification.MAX_SCAN_INTERVAL_HOURS
 import com.alfifi.tvtracker.core.domain.notification.MIN_DAILY_LIMIT
 import com.alfifi.tvtracker.core.domain.notification.MIN_SCAN_INTERVAL_HOURS
 import com.alfifi.tvtracker.core.domain.notification.NotificationKind
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
-import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
 import com.alfifi.tvtracker.core.domain.notification.SETTINGS_KINDS
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
@@ -84,8 +84,8 @@ internal fun NotificationSettingsContent(
     onDailyLimitChange: (Int) -> Unit,
     onScanIntervalChange: (Int) -> Unit,
     onSendTest: () -> Unit,
-    onMuteSubscription: (NotificationSubscription, Boolean) -> Unit,
-    onUnfollow: (NotificationSubscription) -> Unit,
+    onMuteSubscription: (FollowedTitle, Boolean) -> Unit,
+    onUnfollow: (FollowedTitle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -503,10 +503,10 @@ private fun TestSection(
 
 @Composable
 private fun FollowedSection(
-    subscriptions: List<NotificationSubscription>,
+    subscriptions: List<FollowedTitle>,
     enabled: Boolean,
-    onMuteSubscription: (NotificationSubscription, Boolean) -> Unit,
-    onUnfollow: (NotificationSubscription) -> Unit,
+    onMuteSubscription: (FollowedTitle, Boolean) -> Unit,
+    onUnfollow: (FollowedTitle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     SectionCard(
@@ -542,7 +542,7 @@ private fun FollowedSection(
 
 @Composable
 private fun SubscriptionRow(
-    subscription: NotificationSubscription,
+    subscription: FollowedTitle,
     enabled: Boolean,
     onMuteChange: (Boolean) -> Unit,
     onUnfollow: () -> Unit,
@@ -614,7 +614,7 @@ private fun BatterySection(modifier: Modifier = Modifier) {
 }
 
 /** A title is muted only when all three alert families are off. */
-private fun NotificationSubscription.isMuted(): Boolean =
+private fun FollowedTitle.isMuted(): Boolean =
     !notifyEpisodes && !notifyPremieres && !notifyUpcoming
 
 private enum class QuietTarget { START, END }

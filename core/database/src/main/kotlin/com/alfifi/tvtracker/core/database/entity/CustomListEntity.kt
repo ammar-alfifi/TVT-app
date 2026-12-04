@@ -46,13 +46,6 @@ data class CustomListEntity(
     /** The web list UUID this row came from (import idempotency). */
     val sourceId: String? = null,
     val updatedAt: Long = 0,
-    /**
-     * The rule set of a smart list (`SmartListRules` JSON), or null for a list the user fills.
-     *
-     * A smart list owns no `custom_list_items` rows: its items are the result of this rule set
-     * evaluated against the local catalog on every read, so the list is never stale.
-     */
-    val rulesJson: String? = null,
 ) {
     companion object {
         const val VIEW_MODE_CARDS = "cards"
@@ -94,8 +87,6 @@ data class CustomListSummary(
     val coverImagePath: String? = null,
     /** The poster of [coverItemKey], resolved only when [coverMode] is `item`. */
     val coverItemPath: String? = null,
-    /** Non-null only for a smart list: its rule set, as stored in `custom_lists.rulesJson`. */
-    val rulesJson: String? = null,
 )
 
 /**

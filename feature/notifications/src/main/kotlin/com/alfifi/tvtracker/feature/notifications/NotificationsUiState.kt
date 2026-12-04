@@ -1,11 +1,10 @@
 package com.alfifi.tvtracker.feature.notifications
 
+import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.alfifi.tvtracker.core.domain.notification.InboxNotification
 import com.alfifi.tvtracker.core.domain.notification.NotificationCategory
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
-import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
 import com.alfifi.tvtracker.core.domain.notification.NotificationUnreadCounts
-import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 
 /** Rows asked from the repository in one page; scrolling near the end asks for another. */
 internal const val FEED_PAGE_SIZE = 40
@@ -40,11 +39,11 @@ data class NotificationsUiState(
     /** True while "clear history" is waiting out its undo window; the feed reads as empty. */
     val pendingClear: Boolean = false,
     val windowSize: Int = FEED_PAGE_SIZE,
-    val pageCap: Int = NotificationRepository.DEFAULT_INBOX_LIMIT,
+    val pageCap: Int = Int.MAX_VALUE,
     /** A page is in flight, so the footer shows its spinner. */
     val expanding: Boolean = false,
     val preferences: NotificationPreferences = NotificationPreferences(),
-    val subscriptions: List<NotificationSubscription> = emptyList(),
+    val subscriptions: List<FollowedTitle> = emptyList(),
     val checking: Boolean = false,
     val sendingTest: Boolean = false,
     /** False until the inbox has emitted once, so the empty state does not flash on entry. */

@@ -16,8 +16,6 @@ import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
-import com.alfifi.tvtracker.core.domain.model.SmartListPreview
-import com.alfifi.tvtracker.core.domain.model.SmartListRules
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
@@ -63,12 +61,6 @@ internal class FakeLibraryRepository : LibraryRepository {
     val logDates = mutableListOf<Pair<WatchLogEntry, Long>>()
     val logRemovals = mutableListOf<WatchLogEntry>()
     val createdFolders = mutableListOf<Pair<String, Long?>>()
-    val smartRulesRequests = mutableListOf<SmartListRules>()
-    val smartItems = MutableStateFlow<List<ListItem>>(emptyList())
-    val createdSmart = mutableListOf<Triple<String, String?, SmartListRules>>()
-    val smartRuleUpdates = mutableListOf<Pair<Long, SmartListRules?>>()
-    val previewRequests = mutableListOf<SmartListRules>()
-    val previewCount = MutableStateFlow(7)
 
     /** Wired by a test to make every write fail, the way a Room call that cannot store would. */
     var failWrites = false
@@ -78,10 +70,6 @@ internal class FakeLibraryRepository : LibraryRepository {
 
     /** Wired by a test to make item restorations fail, the way a Room call that cannot store would. */
     var failRestoreItems = false
-
-    /** Wired by a test to make a smart list's hide or restore fail. */
-    var failSmartHide = false
-    var failSmartRestore = false
 
     /** Wired by a test to make the list's order/filter update fail, the way a Room call would. */
     var failViewUpdates = false
@@ -101,9 +89,6 @@ internal class FakeLibraryRepository : LibraryRepository {
     )
 
     /** Every hide the screen asked for, as (listId, mediaType, mediaId). */
-    val hidden = mutableListOf<Triple<Long, String, Long>>()
-    var restoreHiddenCalls = 0
-    val hiddenCount = MutableStateFlow(0)
 
     var exportResult: CustomListExport? = null
     private var nextListId = 100L
@@ -140,24 +125,6 @@ internal class FakeLibraryRepository : LibraryRepository {
 
     override fun observeListItems(listId: Long): Flow<List<ListItem>> =
         listItems.map { items -> items[listId].orEmpty() }
-
-    override fun observeSmartListItems(listId: Long, rules: SmartListRules): Flow<List<ListItem>> {
-        smartRulesRequests += rules
-        return smartItems
-    }
-
-    override fun observeHiddenSmartItems(listId: Long): Flow<Int> = hiddenCount
-
-    override suspend fun hideSmartListItem(listId: Long, mediaType: String, mediaId: Long) {
-        if (failSmartHide) error("wired smart hide failure")
-        hidden += Triple(listId, mediaType, mediaId)
-    }
-
-    override suspend fun restoreSmartListItems(listId: Long) {
-        if (failSmartRestore) error("wired smart restore failure")
-        restoreHiddenCalls++
-    }
-
     override fun observeListIdsFor(itemKey: String): Flow<Set<Long>> = memberships
 
     override fun observeStats(mediaType: String?): Flow<LibraryStats> {
@@ -186,25 +153,6 @@ internal class FakeLibraryRepository : LibraryRepository {
     override suspend fun updateList(id: Long, name: String, description: String?, coverUrl: String?) {
         updated += id
     }
-
-    override suspend fun createSmartList(
-        name: String,
-        description: String?,
-        rules: SmartListRules,
-    ): Long {
-        createdSmart += Triple(name, description, rules)
-        return nextListId++
-    }
-
-    override suspend fun previewSmartList(rules: SmartListRules, listId: Long?): SmartListPreview {
-        previewRequests += rules
-        return SmartListPreview(previewCount.value, null)
-    }
-
-    override suspend fun updateSmartRules(id: Long, rules: SmartListRules?) {
-        smartRuleUpdates += id to rules
-    }
-
     override suspend fun deleteList(id: Long) {
         deleted += id
     }

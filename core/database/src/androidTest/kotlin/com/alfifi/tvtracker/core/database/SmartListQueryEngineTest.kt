@@ -1,0 +1,207 @@
+package com.alfifi.tvtracker.core.database
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.alfifi.tvtracker.core.database.dao.SmartListPreviewRow
+import com.alfifi.tvtracker.core.database.dao.SmartListQuery
+import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
+import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The canonical plan on a real Android SQLite: one projection for rows, count and cover. */
+@RunWith(AndroidJUnit4::class)
+class SmartListQueryEngineTest {
+
+    private lateinit var db: TvDatabase
+    private lateinit var context: Context
+
+    @Before
+    fun open() {
+        context = ApplicationProvider.getApplicationContext()
+        db = Room.inMemoryDatabaseBuilder(context, TvDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+    }
+
+    @After
+    fun close() = db.close()
+
+    @Test
+    fun a_work_in_two_feeds_is_one_row_and_a_partial_newer_snapshot_keeps_known_values() =
+        runBlocking {
+            browse(label = "a", id = 1, date = "2000-01-01", rating = 8.5, stamp = 10)
+            browse(label = "b", id = 1, date = null, rating = null, stamp = 20)
+            personal(id = 1, type = "movie", watched = false)
+
+            val params = SmartListQuery.Params(
+                scope = SmartListScope.MOVIES,
+                minImdb = 8.0,
+            )
+            assertEquals(listOf(1L), rows(params).map { it.mediaId })
+            assertEquals(1, preview(params)?.itemCount)
+            assertEquals("Work 1", rows(params).single().title)
+        }
+
+    @Test
+    fun watched_episode_progress_decides_a_series_and_its_own_row_stays_an_episode() =
+        runBlocking {
+            personal(id = 2, type = "tv", watched = false)
+            db.openHelper.writableDatabase.execSQL(
+                "INSERT INTO `episodes` (`episodeId`, `showId`, `mediaType`, `season`, `episode`, " +
+                    "`title`, `isWatched`, `watchedAt`, `userRating`, `isLiked`) " +
+                    "VALUES (7, 2, 'tv', 1, 4, 'الحلقة', 1, 100, 9.0, 1)",
+            )
+
+            assertEquals(
+                listOf(2L),
+                rows(
+                    SmartListQuery.Params(
+                        scope = SmartListScope.WORKS,
+                        personalStatus = SmartListPersonalStatus.WATCHED,
+                    ),
+                ).map { it.mediaId },
+            )
+
+            val episodes = rows(SmartListQuery.Params(scope = SmartListScope.EPISODES))
+            assertEquals("episode", episodes.single().mediaType)
+            assertEquals(1, episodes.single().season)
+            assertEquals(4, episodes.single().episode)
+            assertEquals(9.0, episodes.single().userRating ?: 0.0, 0.0)
+            assertNull(episodes.single().imdbRating)
+        }
+
+    @Test
+    fun an_exclusion_leaves_the_other_episodes_of_the_show_alone() = runBlocking {
+        list(id = 9)
+        personal(id = 2, type = "tv", watched = false)
+        episode(show = 2, season = 1, number = 1, watched = false)
+        episode(show = 2, season = 1, number = 2, watched = false)
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `smart_list_exclusions` (`listId`, `targetKey`, `createdAt`) " +
+                "VALUES (9, 'tv:2:s1:e1', 1)",
+        )
+
+        val params = SmartListQuery.Params(
+            scope = SmartListScope.EPISODES,
+            excludedListId = 9,
+        )
+        assertEquals(listOf(2), rows(params).map { it.episode })
+        assertEquals(1, preview(params)?.itemCount)
+        assertEquals(2, rows(params.copy(excludedListId = null)).size)
+    }
+
+    @Test
+    fun a_hidden_work_leaves_rows__count_and_cover_together() = runBlocking {
+        list(id = 9)
+        browse(label = "a", id = 1, date = "2000-01-01", rating = 8.0, stamp = 1)
+        browse(label = "b", id = 2, date = "2001-01-01", rating = 7.0, stamp = 1)
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `smart_list_exclusions` (`listId`, `targetKey`, `createdAt`) " +
+                "VALUES (9, 'movie:1', 1)",
+        )
+
+        val params = SmartListQuery.Params(scope = SmartListScope.WORKS, excludedListId = 9)
+        assertEquals(listOf(2L), rows(params).map { it.mediaId })
+        assertEquals(1, preview(params)?.itemCount)
+        assertEquals("/2.jpg", preview(params)?.coverPath)
+    }
+
+    @Test
+    fun adult_filter_hides_confirmed_adult_works_and_keeps_unknown_ones() = runBlocking {
+        browse(label = "a", id = 1, date = "2000-01-01", rating = null, stamp = 1, adult = true)
+        browse(label = "b", id = 2, date = "2000-01-01", rating = null, stamp = 1)
+        assertEquals(
+            listOf(2L),
+            rows(SmartListQuery.Params(scope = SmartListScope.WORKS)).map { it.mediaId },
+        )
+        assertEquals(
+            listOf(1L, 2L),
+            rows(
+                SmartListQuery.Params(scope = SmartListScope.WORKS, hideAdult = false),
+            ).map { it.mediaId },
+        )
+    }
+
+    @Test
+    fun pages_of_equal_scores_keep_a_stable_identity_order() = runBlocking {
+        (1..5).forEach { id -> browse(label = "$id", id = id.toLong(), date = null, rating = 8.0, stamp = 1) }
+        val seen = mutableListOf<Long>()
+        listOf(0, 2, 4).forEach { offset ->
+            seen += rows(
+                SmartListQuery.Params(
+                    scope = SmartListScope.WORKS,
+                    sort = SmartListSort.RELEVANCE,
+                    offset = offset,
+                    limit = 2,
+                ),
+            ).map { it.mediaId }
+        }
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), seen)
+    }
+
+    private suspend fun rows(params: SmartListQuery.Params) =
+        db.smartListDao().observePage(SmartListQuery.page(params)).first()
+
+    private suspend fun preview(params: SmartListQuery.Params): SmartListPreviewRow? =
+        db.smartListDao().observePreview(SmartListQuery.preview(params)).first()
+
+    private fun browse(
+        label: String,
+        id: Long,
+        date: String?,
+        rating: Double?,
+        stamp: Long,
+        adult: Boolean = false,
+        type: String = "movie",
+    ) = db.openHelper.writableDatabase.execSQL(
+        "INSERT INTO `browse_items` (`label`, `orderIndex`, `mediaId`, `mediaType`, `title`, " +
+            "`posterPath`, `backdropPath`, `overview`, `releaseDate`, `imdbRating`, `isAdult`, " +
+            "`fetchedAt`) VALUES (?, 0, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)",
+        arrayOf<Any?>(
+            label,
+            id,
+            type,
+            if (label == "a") "A" else label,
+            "/$id.jpg",
+            date,
+            rating,
+            if (adult) 1L else 0L,
+            stamp,
+        ),
+    )
+
+    private fun personal(
+        id: Long,
+        type: String,
+        watched: Boolean,
+    ) = db.openHelper.writableDatabase.execSQL(
+        "INSERT INTO `user_media` (`mediaId`, `mediaType`, `title`, `posterPath`, `backdropPath`, " +
+            "`userRating`, `review`, `isLiked`, `isInWatchlist`, `isWatched`, `isAdult`, " +
+            "`createdAt`, `updatedAt`) VALUES (?, ?, ?, NULL, NULL, NULL, NULL, 0, 0, ?, 0, 1, 1)",
+        arrayOf<Any?>(id, type, "Work $id", if (watched) 1L else 0L),
+    )
+
+    private fun list(id: Long) = db.openHelper.writableDatabase.execSQL(
+        "INSERT INTO `custom_lists` (`id`, `name`, `createdAt`, `sortOrder`, `viewMode`, " +
+            "`coverMode`, `sortMode`, `typeFilter`, `updatedAt`) " +
+            "VALUES ($id, 'list', 1, $id, 'cards', 'auto', 'relevance', 'all', 1)",
+    )
+
+    private fun episode(show: Long, season: Int, number: Int, watched: Boolean) =
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `episodes` (`episodeId`, `showId`, `mediaType`, `season`, `episode`, " +
+                "`title`, `isWatched`, `watchedAt`, `userRating`, `isLiked`) " +
+                "VALUES (${number + season * 100}, $show, 'tv', $season, $number, 'E$number', " +
+                "${if (watched) 1 else 0}, NULL, NULL, 0)",
+        )
+}

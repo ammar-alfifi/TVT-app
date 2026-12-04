@@ -26,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -61,7 +60,6 @@ import com.alfifi.tvtracker.feature.library.ui.SharedListRoute
 import com.alfifi.tvtracker.feature.library.ui.SmartListEditorRoute
 import com.alfifi.tvtracker.feature.notifications.ui.NotificationSettingsRoute
 import com.alfifi.tvtracker.feature.notifications.ui.NotificationsRoute
-import com.alfifi.tvtracker.feature.profile.BadgeWatcherViewModel
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ui.BadgesRoute
 import com.alfifi.tvtracker.feature.profile.ui.ProfileRoute
@@ -70,7 +68,6 @@ import com.alfifi.tvtracker.feature.profile.ui.WatchLogRoute
 import com.alfifi.tvtracker.feature.settings.SettingsRoute
 import com.alfifi.tvtracker.onboarding.OnboardingRoute
 import com.alfifi.tvtracker.onboarding.OnboardingViewModel
-import com.alfifi.tvtracker.feature.profile.R as ProfileR
 
 @Suppress("LongMethod") // the shell wires four tab stacks, the bar and the overlays in one place.
 @Composable
@@ -196,8 +193,6 @@ fun AppNavigation(
         if (target != null) {
             AddToListSheet(media = target, onDismiss = { addToListTarget = null })
         }
-
-        BadgeUnlockNotifier(hostState = snackbarHostState)
     }
 }
 
@@ -263,23 +258,6 @@ internal fun tabIndexOf(key: NavKey): Int? = when (key) {
     Notifications -> 2
     Profile -> 3
     else -> null
-}
-
-/** Announces freshly earned badges; the watcher persists them before emitting. */
-@Composable
-private fun BadgeUnlockNotifier(
-    hostState: SnackbarHostState,
-    viewModel: BadgeWatcherViewModel = hiltViewModel(),
-) {
-    val resources = LocalResources.current
-
-    LaunchedEffect(viewModel) {
-        viewModel.unlocked.collect { badge ->
-            hostState.showSnackbar(
-                resources.getString(ProfileR.string.badges_unlocked_message, resources.getString(badge.titleRes)),
-            )
-        }
-    }
 }
 
 /** Navigation callbacks bundled so the graph builder stays a short, readable call. */

@@ -10,17 +10,17 @@ import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.notification.EpisodeRef
+import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.alfifi.tvtracker.core.domain.notification.InboxNotification
 import com.alfifi.tvtracker.core.domain.notification.NotificationAction
 import com.alfifi.tvtracker.core.domain.notification.NotificationCategory
 import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.domain.notification.NotificationPriority
-import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 import com.alfifi.tvtracker.core.domain.notification.NotificationUnreadCounts
 import com.alfifi.tvtracker.core.domain.notification.TestNotificationResult
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
-import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.notifications.NotificationSchedule
 import com.alfifi.tvtracker.core.notifications.NotificationTestSender
 import com.alfifi.tvtracker.core.notifications.NotificationTray
@@ -197,15 +197,14 @@ class NotificationsViewModelTest {
 
         repeat(10) { viewModel.onLoadMore() }
 
-        assertThat(viewModel.uiState.value.windowSize)
-            .isEqualTo(NotificationRepository.DEFAULT_INBOX_LIMIT)
-        assertThat(viewModel.uiState.value.items)
-            .hasSize(NotificationRepository.DEFAULT_INBOX_LIMIT)
+        // The window is a scrolling device, not a silent 300-row ceiling: all 400 rows are
+        // reachable, and once they are loaded there is nothing more to request.
+        assertThat(viewModel.uiState.value.windowSize).isEqualTo(440)
+        assertThat(viewModel.uiState.value.items).hasSize(400)
 
         viewModel.onLoadMore()
 
-        assertThat(viewModel.uiState.value.windowSize)
-            .isEqualTo(NotificationRepository.DEFAULT_INBOX_LIMIT)
+        assertThat(viewModel.uiState.value.windowSize).isEqualTo(440)
     }
 
     @Test
@@ -345,13 +344,13 @@ class NotificationsViewModelTest {
 
     @Test
     fun `check now emits the result and clears the busy flag`() = runTest(testDispatcher) {
-        schedule.result = NotificationCheckResult.Success(posted = 2, discovered = 3)
+        schedule.result = NotificationCheckResult.Success(posted = 2, discovered = 3, failed = 0)
         val viewModel = viewModel()
 
         viewModel.events.test {
             viewModel.onCheckNow()
             assertThat(awaitItem()).isEqualTo(
-                NotificationsEvent.CheckFinished(NotificationCheckResult.Success(2, 3)),
+                NotificationsEvent.CheckFinished(NotificationCheckResult.Success(2, 3, 0)),
             )
             cancelAndIgnoreRemainingEvents()
         }
@@ -384,7 +383,7 @@ class NotificationsViewModelTest {
         viewModel.onOpen(item(7, Kind.NEW_EPISODE, read = false))
 
         assertThat(repository.readIds).containsExactly(7L)
-        assertThat(tray.cancelled).containsExactly(7L)
+        assertThat(tray.cancelled).containsExactly(7)
     }
 
     @Test
@@ -495,7 +494,7 @@ class NotificationsViewModelTest {
         backgroundScope.launch(testDispatcher) { viewModel.uiState.collect { } }
     }
 
-    private fun subscription(): NotificationSubscription = NotificationSubscription(
+    private fun subscription(): FollowedTitle = FollowedTitle(
         mediaId = 21,
         mediaType = "tv",
         title = "followed title",
@@ -520,21 +519,22 @@ class NotificationsViewModelTest {
         mediaType = "tv",
         posterPath = null,
         priority = NotificationPriority.NORMAL,
-        createdAt = 0,
+        occurredAt = 0,
         readAt = if (read) 1L else null,
         snoozedUntil = null,
         deliveredAt = null,
         episode = EpisodeRef(id = 300, title = "ep", season = 2, number = 5, seasonTotal = 8),
+        androidId = id.toInt(),
     )
 }
 
 private class FakeSchedule : NotificationSchedule {
-    var result: NotificationCheckResult = NotificationCheckResult.Success(0, 0)
+    var result: NotificationCheckResult = NotificationCheckResult.Success(0, 0, 0)
     var runs = 0
 
     override fun sync(
         preferences: NotificationPreferences,
-        subscriptions: List<NotificationSubscription>,
+        subscriptions: List<FollowedTitle>,
     ) = Unit
 
     override fun cancel() = Unit
@@ -556,11 +556,11 @@ private class FakeTestSender : NotificationTestSender {
 }
 
 private class FakeTray : NotificationTray {
-    val cancelled = mutableListOf<Long>()
+    val cancelled = mutableListOf<Int?>()
     var cancelledAll = false
 
-    override fun cancel(id: Long) {
-        cancelled += id
+    override fun cancel(androidId: Int?) {
+        cancelled += androidId
     }
 
     override fun cancelAll() {
@@ -573,7 +573,7 @@ private class FakeNotificationRepository : NotificationRepository {
     val counts = MutableStateFlow(NotificationUnreadCounts.EMPTY)
     var inboxFailure: Throwable? = null
     val preferences = MutableStateFlow(NotificationPreferences())
-    val subscriptions = MutableStateFlow<List<NotificationSubscription>>(emptyList())
+    val subscriptions = MutableStateFlow<List<FollowedTitle>>(emptyList())
     val readIds = mutableListOf<Long>()
     val markUnreadIds = mutableListOf<Long>()
     val deletedIds = mutableListOf<Long>()
@@ -586,7 +586,7 @@ private class FakeNotificationRepository : NotificationRepository {
     var markedAll = false
     var cleared = false
 
-    override fun observeInbox(limit: Int): Flow<List<InboxNotification>> {
+    override fun observeInbox(now: Long, limit: Int): Flow<List<InboxNotification>> {
         val failure = inboxFailure
         return if (failure != null) {
             flow { throw failure }
@@ -595,20 +595,20 @@ private class FakeNotificationRepository : NotificationRepository {
         }
     }
 
-    override fun observeUnreadCount(): Flow<Int> = inbox.map { rows -> rows.count { !it.isRead } }
-    override fun observeUnreadCounts(): Flow<NotificationUnreadCounts> = counts
+    override fun observeUnreadCount(now: Long): Flow<Int> = inbox.map { rows -> rows.count { !it.isRead } }
+    override fun observeUnreadCounts(now: Long): Flow<NotificationUnreadCounts> = counts
 
-    override fun searchInbox(query: String, limit: Int): Flow<List<InboxNotification>> {
-        searched += query to limit
+    override fun searchInbox(pattern: String, now: Long, limit: Int): Flow<List<InboxNotification>> {
+        searched += pattern to limit
         return inbox.map { rows ->
             rows.filter { row ->
-                row.title.contains(query, ignoreCase = true) || row.body.contains(query, ignoreCase = true)
+                row.title.contains(pattern, ignoreCase = true) || row.body.contains(pattern, ignoreCase = true)
             }.take(limit)
         }
     }
 
     override fun observePreferences(): Flow<NotificationPreferences> = preferences
-    override fun observeSubscriptions(): Flow<List<NotificationSubscription>> = subscriptions
+    override fun observeSubscriptions(): Flow<List<FollowedTitle>> = subscriptions
     override fun observeSubscription(mediaId: Long, mediaType: String) = unused()
     override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean): Boolean {
         this.subscribed += media
@@ -630,10 +630,10 @@ private class FakeNotificationRepository : NotificationRepository {
     }
 
     override suspend fun scan(force: Boolean) = unused()
-    override suspend fun pendingForDelivery(since: Long) = unused()
+    override suspend fun pendingForDelivery() = unused()
     override suspend fun deliveredSince(since: Long) = unused()
     override suspend fun markDelivered(ids: List<Long>, at: Long) = unused()
-    override suspend fun get(id: Long) = unused()
+    override suspend fun get(id: Long) = inbox.value.firstOrNull { it.id == id }
 
     override suspend fun markRead(id: Long) {
         readIds += id
@@ -653,18 +653,18 @@ private class FakeNotificationRepository : NotificationRepository {
         snoozed += id to until
     }
 
-    override suspend fun delete(id: Long) {
+    override suspend fun softDelete(id: Long) {
         deletedIds += id
         inbox.value = inbox.value.filterNot { row -> row.id == id }
     }
 
-    override suspend fun clearInbox() {
+    override suspend fun softDeleteAll() {
         cleared = true
         inbox.value = emptyList()
     }
 
-    override suspend fun createTestNotification() = unused()
-    override suspend fun prune() = Unit
+    override suspend fun createTestEvent() = unused()
+    override suspend fun prune(at: Long) = Unit
     override fun nowMillis(): Long = 0
 }
 

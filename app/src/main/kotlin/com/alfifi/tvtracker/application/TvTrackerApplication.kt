@@ -12,8 +12,8 @@ import com.alfifi.tvtracker.BuildConfig
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.data.repository.EpisodeArtworkRepair
-import com.alfifi.tvtracker.core.data.repository.SmartCatalogSeeder
-import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
+import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
+import com.alfifi.tvtracker.core.domain.notification.NotificationTime
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.notifications.NotificationChannels
@@ -67,9 +67,6 @@ class TvTrackerApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var episodeArtwork: Lazy<EpisodeArtworkRepair>
 
-    @Inject
-    lateinit var smartCatalogSeeder: Lazy<SmartCatalogSeeder>
-
     /** App-scoped work (the notification schedule follows the settings for the process lifetime). */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -122,16 +119,30 @@ class TvTrackerApplication : Application(), Configuration.Provider {
         applicationScope.launch {
             warmUpDependencyGraph()
             NotificationChannels.ensure(this@TvTrackerApplication)
+            reconcileNotifications()
             cloudBackupScheduler.get().start()
-            // Offline catalog for the smart-list rules: no network, one small Room write, and only
-            // on the first launch that has no seed rows yet.
-            runCatching { smartCatalogSeeder.get().seedOnce() }
         }
         // Each follower is its own job: both end in a terminal `collect`, so starting the second one
         // after the first would leave it unreachable for the life of the process (the notification
         // schedule would then only converge when the scan worker happened to run).
         applicationScope.launch { followLanguageSettings() }
         applicationScope.launch { followNotificationSettings() }
+    }
+
+    /** One reconciliation per process: stale work is cancelled and pending delivery resumes. */
+    private suspend fun reconcileNotifications() {
+        val repository = notificationRepository.get()
+        repository.processOutbox()
+        repository.reconcile()
+        val preferences = repository.observePreferences().first()
+        if (!preferences.enabled) return
+        val pending = repository.pendingForDelivery()
+        if (pending.isEmpty()) return
+        val now = repository.nowMillis()
+        val resume = NotificationTime.nextDeliverySlot(preferences, now, repository.zone())
+            ?: NotificationTime.startOfNextLocalDay(now, repository.zone())
+        val snoozeEnd = pending.mapNotNull { it.snoozedUntil }.minOrNull()
+        notificationScheduler.get().scheduleDelivery(listOfNotNull(resume, snoozeEnd).minOrNull() ?: resume)
     }
 
     /**

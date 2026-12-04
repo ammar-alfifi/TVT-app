@@ -20,13 +20,13 @@ import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.model.customPosterKey
+import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
-import com.alfifi.tvtracker.core.domain.notification.NotificationSubscription
+import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.ImageChoicesRepository
-import com.alfifi.tvtracker.core.domain.repository.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
@@ -985,7 +985,7 @@ class DetailsViewModelTest {
         viewModel.load(MEDIA_TYPE, MEDIA_ID)
         assertThat(viewModel.uiState.value.subscribed).isFalse()
 
-        notifications.subscription.value = NotificationSubscription(
+        notifications.subscription.value = FollowedTitle(
             mediaId = MEDIA_ID,
             mediaType = MEDIA_TYPE,
             title = "Title",
@@ -1341,11 +1341,11 @@ private class FakeDetailsRepository : DetailsRepository {
 /** Minimal [NotificationRepository]: only the subscription surface the details screen reads. */
 private class FakeNotificationRepository : NotificationRepository {
 
-    val subscription = MutableStateFlow<NotificationSubscription?>(null)
+    val subscription = MutableStateFlow<FollowedTitle?>(null)
     val toggles = mutableListOf<Long>()
     val subscribedCalls = mutableListOf<Pair<Long, Boolean>>()
 
-    override fun observeSubscription(mediaId: Long, mediaType: String): Flow<NotificationSubscription?> =
+    override fun observeSubscription(mediaId: Long, mediaType: String): Flow<FollowedTitle?> =
         subscription
 
     override suspend fun toggleSubscription(media: MediaSummary): Boolean {
@@ -1358,10 +1358,10 @@ private class FakeNotificationRepository : NotificationRepository {
         return subscribed
     }
 
-    override fun observeInbox(limit: Int) = unusedNotifications()
-    override fun observeUnreadCount() = unusedNotifications()
-    override fun observeUnreadCounts() = unusedNotifications()
-    override fun searchInbox(query: String, limit: Int) = unusedNotifications()
+    override fun observeInbox(now: Long, limit: Int) = unusedNotifications()
+    override fun observeUnreadCount(now: Long) = unusedNotifications()
+    override fun observeUnreadCounts(now: Long) = unusedNotifications()
+    override fun searchInbox(pattern: String, now: Long, limit: Int) = unusedNotifications()
     override fun observePreferences() = unusedNotifications()
     override fun observeSubscriptions() = unusedNotifications()
     override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) =
@@ -1370,7 +1370,7 @@ private class FakeNotificationRepository : NotificationRepository {
     override suspend fun updatePreferences(preferences: NotificationPreferences) =
         unusedNotifications()
     override suspend fun scan(force: Boolean) = unusedNotifications()
-    override suspend fun pendingForDelivery(since: Long) = unusedNotifications()
+    override suspend fun pendingForDelivery() = unusedNotifications()
     override suspend fun deliveredSince(since: Long) = unusedNotifications()
     override suspend fun markDelivered(ids: List<Long>, at: Long) = unusedNotifications()
     override suspend fun get(id: Long) = unusedNotifications()
@@ -1378,10 +1378,10 @@ private class FakeNotificationRepository : NotificationRepository {
     override suspend fun markUnread(id: Long) = unusedNotifications()
     override suspend fun markAllRead() = unusedNotifications()
     override suspend fun snooze(id: Long, until: Long) = unusedNotifications()
-    override suspend fun delete(id: Long) = unusedNotifications()
-    override suspend fun clearInbox() = unusedNotifications()
-    override suspend fun createTestNotification() = unusedNotifications()
-    override suspend fun prune() = unusedNotifications()
+    override suspend fun softDelete(id: Long) = unusedNotifications()
+    override suspend fun softDeleteAll() = unusedNotifications()
+    override suspend fun createTestEvent() = unusedNotifications()
+    override suspend fun prune(at: Long) = unusedNotifications()
     override fun nowMillis(): Long = unusedNotifications()
 }
 

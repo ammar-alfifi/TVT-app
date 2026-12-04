@@ -1,9 +1,9 @@
 package com.alfifi.tvtracker.feature.library
-
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.extension.moved
 import com.alfifi.tvtracker.core.domain.model.CustomList
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
@@ -11,10 +11,14 @@ import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
+import com.alfifi.tvtracker.core.domain.model.toSmartSort
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
+import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -64,6 +68,7 @@ sealed interface CustomListWriteEvent {
 @Suppress("TooManyFunctions") // one coherent screen: list view, selection, undo, reorder and export.
 class CustomListDetailViewModel @Inject constructor(
     private val repository: LibraryRepository,
+    private val smartLists: SmartListRepository,
     private val enrichment: ListEnrichmentRepository,
     private val webExport: WebExportRepository,
     private val details: DetailsRepository,
@@ -119,15 +124,23 @@ class CustomListDetailViewModel @Inject constructor(
             launch {
                 repository.observeLists()
                     .map { lists -> lists.firstOrNull { list -> list.id == listId } }
-                    .map { list -> list?.let { Triple(it.rules, it.sortMode, it.typeFilter) } to list }
+                    .map { list ->
+                        list?.let {
+                            Triple(
+                                (it.kind as? CustomListKind.Smart)?.definition,
+                                it.sortMode,
+                                it.typeFilter,
+                            )
+                        } to list
+                    }
                     .distinctUntilChanged { old, new -> old.first == new.first }
                     .catch { fail(it) }
                     .collectLatest { (_, list) -> collectItems(list) }
             }
             launch {
-                repository.observeHiddenSmartItems(listId)
+                smartLists.observeHiddenTargets(listId)
                     .catch { fail(it) }
-                    .collect { hidden -> _uiState.update { it.copy(hiddenCount = hidden) } }
+                    .collect { targets -> _uiState.update { it.copy(hiddenCount = targets.size) } }
             }
             launch {
                 enrichment.observePendingCount(listId)
@@ -139,10 +152,10 @@ class CustomListDetailViewModel @Inject constructor(
             // then one silent pass that fills the cards' metadata for rows already on screen.
             launch {
                 // A smart list stores no rows, so there is nothing to enrich for it.
-                while (_uiState.value.list?.isSmart != true && enrichment.enrichUndrawn(listId) > 0) {
+                while (_uiState.value.smartDefinition == null && enrichment.enrichUndrawn(listId) > 0) {
                     // The rows themselves arrive through the flow as each batch is written.
                 }
-                if (_uiState.value.list?.isSmart != true) enrichment.enrichList(listId)
+                if (_uiState.value.smartDefinition == null) enrichment.enrichList(listId)
             }
         }
     }
@@ -154,11 +167,14 @@ class CustomListDetailViewModel @Inject constructor(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun collectItems(list: CustomList?) {
-        val rules = list?.rules
-        if (rules != null) {
-            repository.observeSmartListItems(_uiState.value.listId, rules)
+        val definition = (list?.kind as? CustomListKind.Smart)?.definition
+        if (definition != null) {
+            val sort = list.sortMode.toSmartSort() ?: SmartListSort.RELEVANCE
+            smartLists.observePage(definition, _uiState.value.listId, sort)
                 .catch { fail(it) }
-                .collect { items -> _uiState.update { it.copy(items = items, itemsLoaded = true) } }
+                .collect { page ->
+                    _uiState.update { it.copy(items = page.items, itemsLoaded = true) }
+                }
             return
         }
         repository.observeListItems(_uiState.value.listId)
@@ -168,8 +184,8 @@ class CustomListDetailViewModel @Inject constructor(
     }
 
     /** A smart list's rows are a query, never a table: every row-editing action is a no-op. */
-    private val isSmart: Boolean
-        get() = _uiState.value.list?.isSmart == true
+    private val hasSmartDefinition: Boolean
+        get() = _uiState.value.smartDefinition != null
 
     /** Retries after a read failure; the previous collectors are replaced. */
     fun refresh() {
@@ -246,22 +262,29 @@ class CustomListDetailViewModel @Inject constructor(
      * the query, the count and the cover all agree because the exclusion lives in the SQL.
      */
     fun onHideItem(item: ListItem) {
-        if (!isSmart) return
-        // A smart list holds works only; a season or a person can never be one of its rows.
+        if (!hasSmartDefinition) return
+        // The exception's identity is the full legal one: hiding an episode never hides its show.
         val target = when (val ref = parseListItemKey(item.itemKey)) {
-            is ListItemRef.Movie -> "movie" to ref.mediaId
-            is ListItemRef.Series -> "tv" to ref.mediaId
+            is ListItemRef.Movie -> SmartListTarget.Work("movie", ref.mediaId)
+            is ListItemRef.Series -> SmartListTarget.Work("tv", ref.mediaId)
+            is ListItemRef.Episode -> SmartListTarget.Episode(
+                showMediaType = "tv",
+                showId = ref.showId,
+                season = ref.seasonNumber,
+                episode = ref.episodeNumber,
+            )
+
             else -> null
         } ?: return
         viewModelScope.launch {
-            writeOrFail { repository.hideSmartListItem(currentListId(), target.first, target.second) }
+            writeOrFail { smartLists.hide(currentListId(), target) }
         }
     }
 
-    /** Brings back every work this list was hiding. */
+    /** Brings back every exception of this list, leaving its definition untouched. */
     fun onUnhideAll() {
-        if (!isSmart) return
-        viewModelScope.launch { writeOrFail { repository.restoreSmartListItems(currentListId()) } }
+        if (!hasSmartDefinition) return
+        viewModelScope.launch { writeOrFail { smartLists.restore(currentListId()) } }
     }
 
     /** The list every write of this screen belongs to. */
@@ -283,7 +306,7 @@ class CustomListDetailViewModel @Inject constructor(
         review: String?,
         watchedDate: Long?,
     ) {
-        if (isSmart) return
+        if (hasSmartDefinition) return
         // Captured before the write: the items flow re-emits the row after it.
         val previous = PreviousPersonal(
             item = item,
@@ -366,7 +389,7 @@ class CustomListDetailViewModel @Inject constructor(
 
     fun onMove(from: Int, to: Int) {
         val items = _uiState.value.items
-        if (isSmart || from !in items.indices) return
+        if (hasSmartDefinition || from !in items.indices) return
         val target = to.coerceIn(0, items.lastIndex)
         if (from == target) return
         persistReorder(items, items.moved(from, target))
@@ -378,7 +401,7 @@ class CustomListDetailViewModel @Inject constructor(
      * watched date survive untouched.
      */
     fun onToggleLike(item: ListItem) {
-        if (isSmart) return
+        if (hasSmartDefinition) return
         viewModelScope.launch {
             if (!writeOrFail {
                     repository.setItemPersonal(
@@ -427,7 +450,7 @@ class CustomListDetailViewModel @Inject constructor(
      * whole list.
      */
     fun onRemove(item: ListItem) {
-        if (isSmart) return
+        if (hasSmartDefinition) return
         viewModelScope.launch {
             var removed = emptyList<ListItem>()
             if (!writeOrFail {
@@ -451,7 +474,7 @@ class CustomListDetailViewModel @Inject constructor(
      * is what brings them back.
      */
     fun onDeleteSelected() {
-        if (isSmart) return
+        if (hasSmartDefinition) return
         val keys = _uiState.value.selectedKeys.toList()
         if (keys.isEmpty()) return
         viewModelScope.launch {
@@ -529,7 +552,7 @@ class CustomListDetailViewModel @Inject constructor(
 
     /** Enters the multi-select mode without picking anything yet. */
     fun onStartSelection() {
-        if (isSmart) return
+        if (hasSmartDefinition) return
         // The two modes both own the tap, so entering one leaves the other.
         _uiState.update { it.copy(selectionMode = true, reorderMode = false) }
     }
@@ -557,7 +580,7 @@ class CustomListDetailViewModel @Inject constructor(
 
     /** Enters or leaves the explicit reorder mode of the rows. */
     fun onToggleReorderMode() {
-        if (isSmart) return
+        if (hasSmartDefinition) return
         _uiState.update { it.copy(reorderMode = !it.reorderMode) }
     }
 

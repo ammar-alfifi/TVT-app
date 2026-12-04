@@ -1,8 +1,10 @@
 package com.alfifi.tvtracker.feature.library
 
 import android.content.Context
+import com.alfifi.tvtracker.core.domain.model.SMART_LIST_NAME_SEPARATOR
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListNamePart
-import com.alfifi.tvtracker.core.domain.model.SmartListRules
+import com.alfifi.tvtracker.core.domain.model.smartRatingText
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -12,38 +14,28 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Builds the default name of a smart list in the active locale.
+ * Builds a suggested name from a definition's language-free parts.
  *
- * `SmartListRules.nameParts()` decides *what* the name says (a language-free list of parts); this
- * interface decides *how* it reads. Keeping the text in resources is what lets the English UI get
- * an English name instead of the Arabic one it used to persist (BUG-03), and keeping it behind an
- * interface is what lets the editor's ViewModel stay testable without an Android `Resources`.
+ * The domain never holds a word of Arabic or English: the parts say what the list means, and the
+ * resources say how it reads in the active locale.
  */
 fun interface SmartListNameFormatter {
-    fun suggested(rules: SmartListRules): String
+    fun suggested(definition: SmartListDefinition): String
 }
 
-/**
- * The Android implementation. Unscoped on purpose: the singleton lives on the binding method in
- * [SmartListNameModule], so the interface and the class cannot disagree about the lifetime.
- */
+/** Unscoped on purpose: the singleton lives on the binding method in [SmartListNameModule]. */
 class AndroidSmartListNameFormatter @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : SmartListNameFormatter {
 
-    override fun suggested(rules: SmartListRules): String = rules.nameParts()
-        .map(::partText)
-        .joinToString(SmartListRules.NAME_SEPARATOR)
+    override fun suggested(definition: SmartListDefinition): String =
+        definition.nameParts().map(::partText).joinToString(SMART_LIST_NAME_SEPARATOR)
 
     /**
-     * One part of the name.
-     *
-     * Years reach the resources as text, not as `%d`: an Arabic locale formats `%d` with Arabic-Indic
-     * digits, so the generated name was persisted as «من ٢٠٠٠» while every other number in the app
-     * is Western (`LatinDigits`). The digits are formed here, where they are always `0-9`, and the
-     * resource only places them.
+     * Years reach the resources as text, not `%d`: an Arabic locale formats `%d` with Arabic-Indic
+     * digits, but `docs/TERMS.md` requires Western digits in every user-facing number.
      */
-    @Suppress("CyclomaticComplexMethod") // one branch per name part, nothing to split.
+    @Suppress("CyclomaticComplexMethod") // one branch per language-free part.
     private fun partText(part: SmartListNamePart): String = when (part) {
         SmartListNamePart.Everything -> context.getString(R.string.smart_list_name_everything)
         SmartListNamePart.Unwatched -> context.getString(R.string.smart_list_name_unwatched)
@@ -70,12 +62,12 @@ class AndroidSmartListNameFormatter @Inject constructor(
 
         is SmartListNamePart.ImdbFloor -> context.getString(
             R.string.smart_list_name_imdb,
-            SmartListRules.ratingText(part.rating),
+            smartRatingText(part.rating),
         )
 
         is SmartListNamePart.MyRatingFloor -> context.getString(
             R.string.smart_list_name_my_rating,
-            SmartListRules.ratingText(part.rating),
+            smartRatingText(part.rating),
         )
     }
 }
