@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -84,9 +85,13 @@ class SettingsViewModelTest {
     private val started = mutableListOf<SettingsViewModel>()
 
     @After
-    fun closeViewModels() {
+    fun closeViewModels() = runTest(testDispatcher) {
+        // Cancel the scopes *and* drain them on the test dispatcher. Cancel alone leaves child jobs
+        // queued; on a loaded runner they resume before the next test installs its exception handler,
+        // which reports the previous test's throw as `UncaughtExceptionsBeforeTest` in that test.
         started.forEach { it.viewModelScope.cancel() }
         started.clear()
+        testDispatcher.scheduler.advanceUntilIdle()
     }
 
     private fun viewModel() = SettingsViewModel(
