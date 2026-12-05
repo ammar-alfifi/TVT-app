@@ -69,6 +69,7 @@ fun CustomListDetailRoute(
         snackbarHostState,
         viewModel::onUndoLike,
         viewModel::onUndoPersonal,
+        viewModel::onUndoHide,
     )
 
     var addItemsOpen by rememberSaveable { mutableStateOf(false) }
@@ -198,6 +199,7 @@ private fun ListDetailScreen(
         onEditImages = onEditImages,
         onToggleCover = viewModel::onToggleItemCover,
         onHideItem = viewModel::onHideItem,
+        onUnhide = viewModel::onUnhide,
         onUnhideAll = viewModel::onUnhideAll,
         onAddItems = onAddItems,
         onExport = viewModel::onExport,
@@ -290,6 +292,7 @@ private fun PersonalWriteSnackbar(
     snackbarHostState: SnackbarHostState,
     onUndoLike: () -> Unit,
     onUndoPersonal: () -> Unit,
+    onUndoHide: () -> Unit,
 ) {
     val undoLabel = stringResource(R.string.library_undo)
     val savedMessage = stringResource(R.string.library_personal_saved)
@@ -298,6 +301,7 @@ private fun PersonalWriteSnackbar(
             val undo = when (event) {
                 is CustomListWriteEvent.LikeSaved -> onUndoLike
                 is CustomListWriteEvent.PersonalSaved -> onUndoPersonal
+                is CustomListWriteEvent.Hidden -> onUndoHide
                 is CustomListWriteEvent.RatingSaved -> null
             }
             val result = snackbarHostState.showSnackbar(

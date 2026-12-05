@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 
 /** State of one custom list screen: its metadata, its ordered items and the pending export. */
 data class CustomListDetailUiState(
@@ -43,8 +44,11 @@ data class CustomListDetailUiState(
     val pendingUndo: PendingUndo? = null,
     /** One write the screen must announce, because its failure or success is not visible otherwise. */
     val feedback: CustomListFeedback? = null,
-    /** Works the user hid from this smart list; 0 for a plain list, which hides nothing. */
-    val hiddenCount: Int = 0,
+    /**
+     * The works and episodes the user hid from this smart list, in key order; empty for a plain
+     * list. The screen lists them, so one can come back without restoring all of them.
+     */
+    val hidden: List<SmartListTarget> = emptyList(),
 ) {
     /** The list row is missing after loading finished — it was deleted elsewhere. */
     val missing: Boolean get() = !loading && list == null && !loadError
@@ -61,6 +65,9 @@ data class CustomListDetailUiState(
 
     /** Which kind of item the list shows. */
     val typeFilter: ListTypeFilter get() = list?.typeFilter ?: ListTypeFilter.ALL
+
+    /** How many works the user hid from this list. */
+    val hiddenCount: Int get() = hidden.size
 
     /** How many items are picked. */
     val selectedCount: Int get() = selectedKeys.size

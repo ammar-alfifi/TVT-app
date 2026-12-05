@@ -181,6 +181,11 @@ class SmartListRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun unhide(listId: Long, target: SmartListTarget) {
+        require(SmartListTarget.fromKey(target.key) == target) { "Illegal smart-list target" }
+        smartListDao.deleteException(listId, target.key)
+    }
+
     override suspend fun restore(listId: Long) = smartListDao.clearExceptions(listId)
 
     private fun SmartListDefinition.toEntity(listId: Long, stamp: Long) =

@@ -63,6 +63,9 @@ interface SmartListRepository {
 
     suspend fun hide(listId: Long, target: SmartListTarget)
 
+    /** Brings one hidden work or episode back, leaving every other exception in place. */
+    suspend fun unhide(listId: Long, target: SmartListTarget)
+
     /** Restores every exception of the list without changing its definition. */
     suspend fun restore(listId: Long)
 

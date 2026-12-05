@@ -1717,5 +1717,7 @@ private class ImportSmartLists : SmartListRepository {
 
     override suspend fun hide(listId: Long, target: SmartListTarget) = Unit
 
+    override suspend fun unhide(listId: Long, target: SmartListTarget) = Unit
+
     override suspend fun restore(listId: Long) = Unit
 }

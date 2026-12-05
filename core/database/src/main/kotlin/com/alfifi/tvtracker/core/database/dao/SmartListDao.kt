@@ -95,6 +95,9 @@ abstract class SmartListDao {
     @Query("DELETE FROM smart_list_exclusions WHERE listId = :listId")
     abstract suspend fun clearExceptions(listId: Long)
 
+    @Query("DELETE FROM smart_list_exclusions WHERE listId = :listId AND targetKey = :targetKey")
+    abstract suspend fun deleteException(listId: Long, targetKey: String)
+
     @Query(SmartListQuery.REVISION_SQL)
     abstract fun observeCatalogRevision(): Flow<Int>
 }

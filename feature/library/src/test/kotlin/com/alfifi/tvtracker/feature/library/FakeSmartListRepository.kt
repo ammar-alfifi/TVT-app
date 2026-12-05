@@ -20,11 +20,13 @@ internal class FakeSmartListRepository : SmartListRepository {
     val created = mutableListOf<Triple<String, String?, SmartListDefinition>>()
     val updated = mutableListOf<Pair<Long, SmartListDefinition>>()
     val hidden = mutableListOf<Pair<Long, SmartListTarget>>()
+    val unhidden = mutableListOf<Pair<Long, SmartListTarget>>()
     val targets = MutableStateFlow<List<SmartListTarget>>(emptyList())
     val restored = mutableListOf<Triple<Long, String, List<SmartListTarget>>>()
     var failPreview = false
     var failKind = false
     var failHide = false
+    var failUnhide = false
     var failRestore = false
     var restoreCalls = 0
 
@@ -80,6 +82,11 @@ internal class FakeSmartListRepository : SmartListRepository {
     override suspend fun hide(listId: Long, target: SmartListTarget) {
         if (failHide) error("wired smart hide failure")
         hidden += listId to target
+    }
+
+    override suspend fun unhide(listId: Long, target: SmartListTarget) {
+        if (failUnhide) error("wired smart unhide failure")
+        unhidden += listId to target
     }
 
     override suspend fun restore(listId: Long) {

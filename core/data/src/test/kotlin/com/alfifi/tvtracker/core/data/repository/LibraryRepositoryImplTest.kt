@@ -1082,6 +1082,8 @@ internal class StubSmartListDao : SmartListDao() {
     override suspend fun deleteDefinition(listId: Long) = Unit
     override suspend fun insertException(exclusion: SmartListExclusionEntity) = Unit
     override suspend fun clearExceptions(listId: Long) = Unit
+
+    override suspend fun deleteException(listId: Long, targetKey: String) = Unit
     override fun observeCatalogRevision() = MutableStateFlow(0)
 }
 
@@ -1114,6 +1116,7 @@ internal class StubSmartListRepository : SmartListRepository {
     ) = Unit
     override fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>> = flowOf(emptyList())
     override suspend fun hide(listId: Long, target: SmartListTarget) = Unit
+    override suspend fun unhide(listId: Long, target: SmartListTarget) = Unit
     override suspend fun restore(listId: Long) = Unit
 }
 internal class FakeContentFilterSettings : ContentFilterSettings {

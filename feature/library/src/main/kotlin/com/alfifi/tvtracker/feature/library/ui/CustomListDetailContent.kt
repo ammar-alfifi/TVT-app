@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -79,6 +80,7 @@ import com.alfifi.tvtracker.core.domain.model.SMART_LIST_NAME_SEPARATOR
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.smartRatingText
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -110,6 +112,7 @@ internal fun CustomListDetailContent(
     onEditImages: (ListItem) -> Unit,
     onToggleCover: (ListItem) -> Unit,
     onHideItem: (ListItem) -> Unit,
+    onUnhide: (SmartListTarget) -> Unit,
     onUnhideAll: () -> Unit,
     onAddItems: () -> Unit,
     onExport: () -> Unit,
@@ -132,6 +135,7 @@ internal fun CustomListDetailContent(
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var hiddenOpen by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val modes = ListModes(
@@ -190,6 +194,7 @@ internal fun CustomListDetailContent(
                     onEdit = onEdit,
                     // A hidden work is a fact of this list only; the count is the whole remedy.
                     onUnhideAll = onUnhideAll.takeIf { state.hiddenCount > 0 },
+                    onOpenHidden = { hiddenOpen = true }.takeIf { state.hiddenCount > 0 },
                     hiddenCount = state.hiddenCount,
                     scrollBehavior = scrollBehavior,
                 )
@@ -251,6 +256,7 @@ internal fun CustomListDetailContent(
                 onEnrichMore = onEnrichMore,
                 onRetry = onRetry,
                 onRepair = onRepair,
+                onUnhide = onUnhide,
                 onBack = onBack,
                 modifier = Modifier.padding(padding),
             )
@@ -262,6 +268,18 @@ internal fun CustomListDetailContent(
             onRatingDismiss = onRatingDismiss,
             onExportDismiss = onExportDismiss,
         )
+
+        if (hiddenOpen) {
+            HiddenTargetsDialog(
+                targets = state.hidden,
+                onUnhide = onUnhide,
+                onUnhideAll = {
+                    hiddenOpen = false
+                    onUnhideAll()
+                },
+                onDismiss = { hiddenOpen = false },
+            )
+        }
     }
 }
 
@@ -324,6 +342,7 @@ private fun ListScreenBody(
     onEnrichMore: () -> Unit,
     onRetry: () -> Unit,
     onRepair: () -> Unit,
+    onUnhide: (SmartListTarget) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -515,6 +534,7 @@ private fun CustomListTopBar(
     onExport: (() -> Unit)?,
     onEdit: () -> Unit,
     onUnhideAll: (() -> Unit)?,
+    onOpenHidden: (() -> Unit)?,
     hiddenCount: Int,
     scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
@@ -555,6 +575,7 @@ private fun CustomListTopBar(
                 onEdit = onEdit,
                 onExport = onExport,
                 onUnhideAll = onUnhideAll,
+                onOpenHidden = onOpenHidden,
                 hiddenCount = hiddenCount,
             )
         },
@@ -572,6 +593,7 @@ private fun ListActionsMenu(
     onEdit: () -> Unit,
     onExport: (() -> Unit)?,
     onUnhideAll: (() -> Unit)?,
+    onOpenHidden: (() -> Unit)?,
     hiddenCount: Int,
 ) {
     Box {
@@ -600,7 +622,7 @@ private fun ListActionsMenu(
                     },
                 )
             }
-            if (onUnhideAll != null) {
+            if (onUnhideAll != null && onOpenHidden != null) {
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -615,7 +637,7 @@ private fun ListActionsMenu(
                     },
                     onClick = {
                         onDismiss()
-                        onUnhideAll()
+                        onOpenHidden()
                     },
                 )
             }
@@ -1084,6 +1106,72 @@ private fun ListHeader(
         }
     }
 }
+
+/**
+ * The works this list is hiding, each with its own way back.
+ *
+ * The keys are the identity the app hides by (`movie:550`, `tv:1396:s1:e1`), and they are listed
+ * rather than counted: restoring everything to bring back one work was the only option before.
+ */
+@Composable
+private fun HiddenTargetsDialog(
+    targets: List<SmartListTarget>,
+    onUnhide: (SmartListTarget) -> Unit,
+    onUnhideAll: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.library_smart_hidden_title, targets.size)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = HIDDEN_LIST_MAX_HEIGHT)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+            ) {
+                targets.forEach { target ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                    ) {
+                        Text(
+                            text = target.key,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = { onUnhide(target) },
+                            modifier = Modifier.heightIn(min = MinTouchTarget),
+                        ) {
+                            Text(text = stringResource(R.string.library_smart_restore_one))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onUnhideAll,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text(text = stringResource(R.string.library_smart_restore_all))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text(text = stringResource(R.string.library_list_select_exit))
+            }
+        },
+    )
+}
+
+private val HIDDEN_LIST_MAX_HEIGHT = 320.dp
 
 /**
  * The «تحتاج إصلاح» line of a definition that was not read, with the one action that fixes it.

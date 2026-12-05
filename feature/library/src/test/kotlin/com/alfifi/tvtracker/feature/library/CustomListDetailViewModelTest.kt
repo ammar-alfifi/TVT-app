@@ -200,6 +200,68 @@ class CustomListDetailViewModelTest {
     }
 
     @Test
+    fun `hiding a row offers an undo that brings exactly that row back`() =
+        runTest(testDispatcher) {
+            repository.lists.value = listOf(
+                customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+            )
+            smartLists.page.value = SmartListPage(
+                listOf(libraryItem(941, position = 0), libraryItem(942, position = 1)),
+                2,
+                null,
+            )
+            val model = viewModel()
+            val events = mutableListOf<CustomListWriteEvent>()
+            val collector = launch(testDispatcher) { model.writeEvents.toList(events) }
+            val item = model.uiState.value.items.first()
+
+            model.onHideItem(item)
+            model.onUndoHide()
+
+            assertThat(smartLists.hidden).containsExactly(LIST_ID to SmartListTarget.Work("movie", 941))
+            assertThat(smartLists.unhidden).containsExactly(LIST_ID to SmartListTarget.Work("movie", 941))
+            assertThat(events).containsExactly(
+                CustomListWriteEvent.Hidden(listOf(SmartListTarget.Work("movie", 941))),
+            )
+            collector.cancel()
+        }
+
+    @Test
+    fun `one hidden episode comes back without touching its show or its siblings`() =
+        runTest(testDispatcher) {
+            repository.lists.value = listOf(
+                customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+            )
+            val episode = SmartListTarget.Episode("tv", 1396, 1, 2)
+            smartLists.targets.value = listOf(SmartListTarget.Work("tv", 1396), episode)
+            val model = viewModel()
+
+            model.onUnhide(episode)
+
+            // The exception identity is the full episode key: the show and its siblings stay hidden.
+            assertThat(smartLists.unhidden).containsExactly(LIST_ID to episode)
+            assertThat(smartLists.restoreCalls).isEqualTo(0)
+        }
+
+    @Test
+    fun `a failed hide never offers an undo`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+        )
+        smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
+        smartLists.failHide = true
+        val model = viewModel()
+        val events = mutableListOf<CustomListWriteEvent>()
+        val collector = launch(testDispatcher) { model.writeEvents.toList(events) }
+
+        model.onHideItem(model.uiState.value.items.single())
+
+        assertThat(events).isEmpty()
+        assertThat(model.uiState.value.feedback).isEqualTo(CustomListFeedback.WriteFailed)
+        collector.cancel()
+    }
+
+    @Test
     fun `a plain list has nothing to hide`() = runTest(testDispatcher) {
         repository.lists.value = listOf(customList(id = LIST_ID, name = "A"))
         repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))

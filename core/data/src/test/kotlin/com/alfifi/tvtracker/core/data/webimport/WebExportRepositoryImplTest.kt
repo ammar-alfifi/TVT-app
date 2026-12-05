@@ -887,6 +887,8 @@ internal class ExportSmartListDao(
 
     override suspend fun clearExceptions(listId: Long) = Unit
 
+    override suspend fun deleteException(listId: Long, targetKey: String) = Unit
+
     override fun observeCatalogRevision(): Flow<Int> = flowOf(0)
 }
 

@@ -56,6 +56,9 @@ sealed interface CustomListWriteEvent {
 
     /** An item's own rating was saved; it is a single column, so there is nothing to undo. */
     data object RatingSaved : CustomListWriteEvent
+
+    /** Works pushed out of a smart list; the undo brings every one of them back. */
+    data class Hidden(val targets: List<SmartListTarget>) : CustomListWriteEvent
 }
 
 /**
@@ -141,7 +144,7 @@ class CustomListDetailViewModel @Inject constructor(
             launch {
                 smartLists.observeHiddenTargets(listId)
                     .catch { fail(it) }
-                    .collect { targets -> _uiState.update { it.copy(hiddenCount = targets.size) } }
+                    .collect { targets -> _uiState.update { it.copy(hidden = targets) } }
             }
             launch {
                 enrichment.observePendingCount(listId)
@@ -282,9 +285,7 @@ class CustomListDetailViewModel @Inject constructor(
     fun onHideItem(item: ListItem) {
         if (!hasSmartDefinition) return
         val target = hideTarget(item.itemKey) ?: return
-        viewModelScope.launch {
-            writeOrFail { smartLists.hide(currentListId(), target) }
-        }
+        hide(listOf(target))
     }
 
     /**
@@ -308,14 +309,42 @@ class CustomListDetailViewModel @Inject constructor(
     private fun hideSelected(keys: List<String>) {
         val targets = keys.mapNotNull(::hideTarget)
         if (targets.isEmpty()) return
+        hide(targets, clearSelection = true)
+    }
+
+    /** Pushes [targets] out and offers «تراجع»: the removal of a row is one tap and one way back. */
+    private fun hide(targets: List<SmartListTarget>, clearSelection: Boolean = false) {
         viewModelScope.launch {
             val listId = currentListId()
             if (!writeOrFail { targets.forEach { target -> smartLists.hide(listId, target) } }) {
                 return@launch
             }
-            _uiState.update { it.copy(selectedKeys = emptySet(), selectionMode = false) }
+            if (clearSelection) {
+                _uiState.update { it.copy(selectedKeys = emptySet(), selectionMode = false) }
+            }
+            hiddenTargets = targets
+            _writeEvents.emit(CustomListWriteEvent.Hidden(targets))
         }
     }
+
+    /** The snackbar's undo: every work the last hide pushed out comes back. */
+    fun onUndoHide() {
+        val targets = hiddenTargets
+        hiddenTargets = emptyList()
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            val listId = currentListId()
+            writeOrFail { targets.forEach { target -> smartLists.unhide(listId, target) } }
+        }
+    }
+
+    /** Brings one hidden work back, from the «المخفي» list. */
+    fun onUnhide(target: SmartListTarget) {
+        viewModelScope.launch { writeOrFail { smartLists.unhide(currentListId(), target) } }
+    }
+
+    /** The targets the last hide pushed out, kept until the snackbar's undo or its dismissal. */
+    private var hiddenTargets: List<SmartListTarget> = emptyList()
 
     /** Brings back every exception of this list, leaving its definition untouched. */
     fun onUnhideAll() {
