@@ -7,7 +7,6 @@ import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-
 import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
@@ -20,7 +19,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import retrofit2.HttpException
 import timber.log.Timber
+import java.io.IOException
 import java.security.MessageDigest
 import java.time.Clock
 import java.util.Locale
@@ -58,6 +59,7 @@ class SmartListCatalogSource @Inject constructor(
         return mutex.withLock { fetchLocked(definition) }
     }
 
+    @Suppress("ReturnCount") // two failure exits (network, proxy) and one result; each is clear.
     private suspend fun fetchLocked(definition: SmartListDefinition): SmartListCatalogResult {
         val label = labelFor(definition)
         val page = (browseDao.maxOrderIndex(label) ?: 0) + 1
@@ -84,9 +86,12 @@ class SmartListCatalogSource @Inject constructor(
             }
         } catch (error: CancellationException) {
             throw error
-        } catch (error: Exception) {
+        } catch (error: IOException) {
             // A network failure adds nothing and hides nothing: what the device holds stays.
             Timber.w(error, "تعذّر جلب أعمال الكتالوج للقائمة الذكية")
+            return SmartListCatalogResult.Failed
+        } catch (error: HttpException) {
+            Timber.w(error, "رفض الوسيط طلب الكتالوج")
             return SmartListCatalogResult.Failed
         }
 

@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.webimport
 
+import androidx.sqlite.db.SupportSQLiteQuery
 import com.alfifi.tvtracker.core.data.mapper.ListFieldsCodec
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
@@ -24,18 +25,17 @@ import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.ListField
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
-import androidx.sqlite.db.SupportSQLiteQuery
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.junit.Test

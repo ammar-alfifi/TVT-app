@@ -1008,13 +1008,17 @@ class WebImportRepositoryImplTest {
 
     @Test
     fun `a smart definition is restored onto the list its tab id names`() = runTest {
-        val payload = """
-            {
-              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"أفلام","viewType":"cards","createdAt":1700000001000}]""")},
-              "customTabItems_$LIST_A": ${quoted("""[]""")},
-              "smartLists": ${quoted("""{"$LIST_A":{"v":1,"definition":{"schemaVersion":1,"scope":"movies","conditions":{"yearFrom":2010}},"hidden":["movie:550","tv:1396:s1:e1","nonsense"]}}""")}
-            }
-        """.trimIndent()
+        val tabs = "[{\"id\":\"$LIST_A\",\"type\":\"list\",\"tabName\":\"أفلام\"," +
+            "\"viewType\":\"cards\",\"createdAt\":1700000001000}]"
+        val smart = "{\"$LIST_A\":{\"v\":1,\"definition\":{\"schemaVersion\":1," +
+            "\"scope\":\"movies\",\"conditions\":{\"yearFrom\":2010}}," +
+            "\"hidden\":[\"movie:550\",\"tv:1396:s1:e1\",\"nonsense\"]}}"
+        val emptyItems = "[]"
+        val payload = "{\n" +
+            "  \"customTabs\": ${quoted(tabs)},\n" +
+            "  \"customTabItems_$LIST_A\": ${quoted(emptyItems)},\n" +
+            "  \"smartLists\": ${quoted(smart)}\n" +
+            "}"
 
         repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
 
@@ -1030,11 +1034,13 @@ class WebImportRepositoryImplTest {
 
     @Test
     fun `a smart list the payload does not mention keeps its local definition`() = runTest {
+        val tabs = "[{\"id\":\"$LIST_B\",\"type\":\"list\",\"tabName\":\"لاحقاً\"," +
+            "\"viewType\":\"cards\",\"createdAt\":1700000002000}]"
         repository.import(
             """
             {
-              "customTabs": ${quoted("""[{"id":"$LIST_B","type":"list","tabName":"لاحقاً","viewType":"cards","createdAt":1700000002000}]""")},
-              "customTabItems_$LIST_B": ${quoted("""[]""")}
+              "customTabs": ${quoted(tabs)},
+              "customTabItems_$LIST_B": ${quoted("[]")}
             }
             """.trimIndent(),
             WebImportSource.BACKUP_FILE,

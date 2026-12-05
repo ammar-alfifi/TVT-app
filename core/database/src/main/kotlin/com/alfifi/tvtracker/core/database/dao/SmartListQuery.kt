@@ -15,7 +15,11 @@ import com.alfifi.tvtracker.core.domain.model.SmartListSort
  * authoritative library row first and a manual-list row only as a fallback.
  *
  * The plan is built here, with every value bound; no caller assembles a condition of its own.
+ *
+ * One function per SQL fragment, deliberately split so each piece stays readable: the columns, the
+ * personal expressions, the conditions and the order are the four things this plan is made of.
  */
+@Suppress("TooManyFunctions")
 object SmartListQuery {
 
     /** Every local source of a work, with an explicit rank for deterministic snapshot selection. */

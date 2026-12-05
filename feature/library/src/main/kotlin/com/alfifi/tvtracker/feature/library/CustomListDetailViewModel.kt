@@ -1,7 +1,6 @@
 package com.alfifi.tvtracker.feature.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.alfifi.tvtracker.core.domain.model.toSnapshot
 import com.alfifi.tvtracker.core.domain.extension.moved
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
@@ -17,6 +16,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.domain.model.toSmartSort
+import com.alfifi.tvtracker.core.domain.model.toSnapshot
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
@@ -34,8 +34,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -270,13 +270,10 @@ class CustomListDetailViewModel @Inject constructor(
     private fun loadCatalogPage(definition: SmartListDefinition) {
         viewModelScope.launch {
             _uiState.update { it.copy(catalogState = CatalogState.LOADING) }
-            val result = try {
-                smartLists.fetchCatalogPage(definition)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                SmartListCatalogResult.Failed
-            }
+            // The repository answers Failed for a network error; this is the last line of defence
+            // so a fetch can never take the screen down with the rows it was going to add.
+            val result = runCatching { smartLists.fetchCatalogPage(definition) }
+                .getOrElse { SmartListCatalogResult.Failed }
             _uiState.update { state ->
                 state.copy(
                     catalogState = when (result) {
@@ -443,7 +440,7 @@ class CustomListDetailViewModel @Inject constructor(
     }
 
     /** Brings one hidden work back, from the «المخفي» list. */
-    fun onUnhide(target: SmartListTarget) {
+    fun onRestoreTarget(target: SmartListTarget) {
         viewModelScope.launch { writeOrFail { smartLists.unhide(currentListId(), target) } }
     }
 
@@ -451,7 +448,7 @@ class CustomListDetailViewModel @Inject constructor(
     private var hiddenTargets: List<SmartListTarget> = emptyList()
 
     /** Brings back every exception of this list, leaving its definition untouched. */
-    fun onUnhideAll() {
+    fun onRestoreEveryTarget() {
         if (!hasSmartDefinition) return
         viewModelScope.launch { writeOrFail { smartLists.restore(currentListId()) } }
     }

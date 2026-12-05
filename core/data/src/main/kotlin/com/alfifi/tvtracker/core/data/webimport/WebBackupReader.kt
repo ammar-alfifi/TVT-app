@@ -409,13 +409,6 @@ internal object WebBackupReader {
     }
 
     /**
-     * The app-owned `episodeProgress` block: `{ "tv:1396": [ {s,e,w,at,r,ra,l,rv,st} ] }`.
-     *
-     * Reading is deliberately forgiving — one broken entry must not cost the whole history, so an
-     * unreadable block is reported and skipped, and an entry without a season/episode pair (the two
-     * keys that identify the row) is dropped.
-     */
-    /**
      * The app-owned `smartLists` block: `<tabId>` → `{ "v": 1, "definition": {...}, "hidden": [...] }`.
      *
      * The web never writes this key, so an unreadable one is a warning and never a failed restore:
@@ -436,6 +429,7 @@ internal object WebBackupReader {
     }
 
     /** One `"<tabId>": {…}` entry; null when it carries no readable definition at all. */
+    @Suppress("ReturnCount") // one guard for the entry's shape, one for its definition.
     private fun parseSmartList(sourceId: String, element: JsonElement): WebSmartListRecord? {
         val entry = element as? JsonObject ?: return null
         // A definition the app stored as an object; a payload that was never valid JSON is kept as
@@ -455,6 +449,13 @@ internal object WebBackupReader {
         )
     }
 
+    /**
+     * The app-owned `episodeProgress` block: `{ "tv:1396": [ {s,e,w,at,r,ra,l,rv,st} ] }`.
+     *
+     * Reading is deliberately forgiving — one broken entry must not cost the whole history, so an
+     * unreadable block is reported and skipped, and an entry without a season/episode pair (the two
+     * keys that identify the row) is dropped.
+     */
     private fun parseEpisodes(
         raw: String?,
         warnings: MutableList<String>,

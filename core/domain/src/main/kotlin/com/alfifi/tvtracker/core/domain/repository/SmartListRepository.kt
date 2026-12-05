@@ -26,7 +26,11 @@ sealed interface SmartListCatalogResult {
  *
  * Name, description, folder, cover, view mode and deletion belong to [LibraryRepository], so there
  * is one writer for a list row. This contract adds the definition, its exceptions and its results.
+ *
+ * One method per concept of the same store (definition, exceptions, page, preview, catalog); the
+ * screen is the only caller, and splitting this interface would only move the list somewhere else.
  */
+@Suppress("TooManyFunctions")
 interface SmartListRepository {
 
     /** The definition of one list, including the "needs repair" state of a bad migration. */

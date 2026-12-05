@@ -15,7 +15,11 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 import java.lang.reflect.Proxy
 import java.time.Clock
 import java.time.Instant
@@ -104,7 +108,10 @@ class SmartListCatalogSourceTest {
     /** A failure must leave the rows the device already holds untouched and say so. */
     @Test
     fun `a network failure is reported, not thrown`() = runTest {
-        api.failure = java.io.IOException("offline")
+        // The proxy answers 5xx as an `HttpException`, exactly as Retrofit does for a failed request.
+        api.failure = HttpException(
+            retrofit2.Response.error<Any>(503, "".toResponseBody("text/plain".toMediaType())),
+        )
 
         val result = source.fetchPage(SmartListDefinition(scope = SmartListScope.MOVIES))
 

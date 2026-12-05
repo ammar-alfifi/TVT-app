@@ -148,7 +148,6 @@ class SmartListEditorViewModel @Inject constructor(
             CustomListKind.Manual, null -> SmartListDefinition.ALL
         }
 
-    /** Retries the read after a failure, so the screen has a way back that is not «رجوع». */
     /** One preview answer, with the two facts the editor needs from the same definition. */
     private data class PreviewAnswer(
         val definition: SmartListDefinition,
@@ -157,6 +156,7 @@ class SmartListEditorViewModel @Inject constructor(
         val catalogSupported: Boolean,
     )
 
+    /** Retries the read after a failure, so the screen has a way back that is not «رجوع». */
     fun retry() {
         val listId = _uiState.value.listId ?: return
         loadJob?.cancel()

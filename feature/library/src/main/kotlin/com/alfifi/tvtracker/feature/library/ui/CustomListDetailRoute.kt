@@ -103,10 +103,49 @@ fun CustomListDetailRoute(
         modifier = modifier,
     )
 
+    DetailSheets(
+        listId = listId,
+        addItemsOpen = addItemsOpen,
+        onAddItemsDismiss = { addItemsOpen = false },
+        addItemsViewModel = addItemsViewModel,
+        imageTarget = imageTarget,
+        onImageDismiss = { imageTarget = null },
+        itemImageViewModel = itemImageViewModel,
+        onSaveImages = { target, primary, primarySource, secondary, secondarySource ->
+            viewModel.onSetItemImages(
+                item = target,
+                primaryPath = primary,
+                primarySource = primarySource,
+                secondaryPath = secondary,
+                secondarySource = secondarySource,
+            )
+            imageTarget = null
+        },
+    )
+}
+
+/**
+ * The two sheets of the screen: adding items and editing a row's images.
+ *
+ * Kept out of the route so the route body stays a readable list of what the screen *is* — one
+ * collectors, one content, two sheets — rather than a second screen of overlays.
+ */
+@Suppress("ViewModelForwarding") // the two sheets are acquired by the route, as before this split.
+@Composable
+private fun DetailSheets(
+    listId: Long,
+    addItemsOpen: Boolean,
+    onAddItemsDismiss: () -> Unit,
+    addItemsViewModel: AddItemsViewModel,
+    imageTarget: ListItem?,
+    onImageDismiss: () -> Unit,
+    itemImageViewModel: ItemImageViewModel,
+    onSaveImages: (ListItem, String?, String?, String?, String?) -> Unit,
+) {
     if (addItemsOpen) {
         AddItemsSheet(
             listId = listId,
-            onDismiss = { addItemsOpen = false },
+            onDismiss = onAddItemsDismiss,
             viewModel = addItemsViewModel,
         )
     }
@@ -115,16 +154,9 @@ fun CustomListDetailRoute(
         ItemImageSheet(
             item = target,
             viewModel = itemImageViewModel,
-            onDismiss = { imageTarget = null },
+            onDismiss = onImageDismiss,
             onSave = { primary, primarySource, secondary, secondarySource ->
-                viewModel.onSetItemImages(
-                    item = target,
-                    primaryPath = primary,
-                    primarySource = primarySource,
-                    secondaryPath = secondary,
-                    secondarySource = secondarySource,
-                )
-                imageTarget = null
+                onSaveImages(target, primary, primarySource, secondary, secondarySource)
             },
         )
     }
@@ -199,8 +231,8 @@ private fun ListDetailScreen(
         onEditImages = onEditImages,
         onToggleCover = viewModel::onToggleItemCover,
         onHideItem = viewModel::onHideItem,
-        onUnhide = viewModel::onUnhide,
-        onUnhideAll = viewModel::onUnhideAll,
+        onRestoreTarget = viewModel::onRestoreTarget,
+        onRestoreEveryTarget = viewModel::onRestoreEveryTarget,
         onAddItems = onAddItems,
         onExport = viewModel::onExport,
         onEdit = onEdit,

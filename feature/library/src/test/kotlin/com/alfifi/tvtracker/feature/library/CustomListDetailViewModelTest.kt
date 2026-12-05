@@ -37,6 +37,8 @@ import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
+// One screen's states, each a few lines: splitting it would duplicate the fake wiring four times.
+@Suppress("LargeClass")
 class CustomListDetailViewModelTest {
 
     private val testDispatcher = UnconfinedTestDispatcher()
@@ -115,7 +117,7 @@ class CustomListDetailViewModelTest {
             assertThat(state.hiddenCount).isEqualTo(2)
 
             model.onHideItem(state.items.single())
-            model.onUnhideAll()
+            model.onRestoreEveryTarget()
 
             assertThat(smartLists.hidden).containsExactly(LIST_ID to SmartListTarget.Work("movie", 941))
             assertThat(smartLists.restoreCalls).isEqualTo(1)
@@ -237,7 +239,7 @@ class CustomListDetailViewModelTest {
             smartLists.targets.value = listOf(SmartListTarget.Work("tv", 1396), episode)
             val model = viewModel()
 
-            model.onUnhide(episode)
+            model.onRestoreTarget(episode)
 
             // The exception identity is the full episode key: the show and its siblings stay hidden.
             assertThat(smartLists.unhidden).containsExactly(LIST_ID to episode)
@@ -381,7 +383,7 @@ class CustomListDetailViewModelTest {
         val model = viewModel()
 
         model.onHideItem(model.uiState.value.items.single())
-        model.onUnhideAll()
+        model.onRestoreEveryTarget()
 
         assertThat(smartLists.hidden).isEmpty()
         assertThat(smartLists.restoreCalls).isEqualTo(0)

@@ -149,7 +149,7 @@ class CustomListWriteFailureTest {
         smartLists.failRestore = true
         val viewModel = viewModel()
 
-        viewModel.onUnhideAll()
+        viewModel.onRestoreEveryTarget()
 
         assertThat(viewModel.uiState.value.feedback).isEqualTo(CustomListFeedback.WriteFailed)
         assertThat(smartLists.restoreCalls).isEqualTo(0)

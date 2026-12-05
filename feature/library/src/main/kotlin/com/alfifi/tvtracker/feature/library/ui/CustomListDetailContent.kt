@@ -113,8 +113,8 @@ internal fun CustomListDetailContent(
     onEditImages: (ListItem) -> Unit,
     onToggleCover: (ListItem) -> Unit,
     onHideItem: (ListItem) -> Unit,
-    onUnhide: (SmartListTarget) -> Unit,
-    onUnhideAll: () -> Unit,
+    onRestoreTarget: (SmartListTarget) -> Unit,
+    onRestoreEveryTarget: () -> Unit,
     onAddItems: () -> Unit,
     onExport: () -> Unit,
     onEdit: () -> Unit,
@@ -195,8 +195,8 @@ internal fun CustomListDetailContent(
                     onExport = onExport.takeUnless { state.smartDefinition != null },
                     onEdit = onEdit,
                     // A hidden work is a fact of this list only; the count is the whole remedy.
-                    onUnhideAll = onUnhideAll.takeIf { state.hiddenCount > 0 },
-                    onOpenHidden = { hiddenOpen = true }.takeIf { state.hiddenCount > 0 },
+                    onRestoreEveryTarget = onRestoreEveryTarget.takeIf { state.hiddenCount > 0 },
+                    onManageTargets = { hiddenOpen = true }.takeIf { state.hiddenCount > 0 },
                     hiddenCount = state.hiddenCount,
                     scrollBehavior = scrollBehavior,
                 )
@@ -259,7 +259,6 @@ internal fun CustomListDetailContent(
                 onLoadMore = onLoadMore,
                 onRetry = onRetry,
                 onRepair = onRepair,
-                onUnhide = onUnhide,
                 onBack = onBack,
                 modifier = Modifier.padding(padding),
             )
@@ -275,10 +274,10 @@ internal fun CustomListDetailContent(
         if (hiddenOpen) {
             HiddenTargetsDialog(
                 targets = state.hidden,
-                onUnhide = onUnhide,
-                onUnhideAll = {
+                onRestoreTarget = onRestoreTarget,
+                onRestoreEveryTarget = {
                     hiddenOpen = false
-                    onUnhideAll()
+                    onRestoreEveryTarget()
                 },
                 onDismiss = { hiddenOpen = false },
             )
@@ -346,7 +345,6 @@ private fun ListScreenBody(
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onRepair: () -> Unit,
-    onUnhide: (SmartListTarget) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -574,8 +572,8 @@ private fun CustomListTopBar(
     onBack: () -> Unit,
     onExport: (() -> Unit)?,
     onEdit: () -> Unit,
-    onUnhideAll: (() -> Unit)?,
-    onOpenHidden: (() -> Unit)?,
+    onRestoreEveryTarget: (() -> Unit)?,
+    onManageTargets: (() -> Unit)?,
     hiddenCount: Int,
     scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
@@ -615,8 +613,8 @@ private fun CustomListTopBar(
                 onDismiss = { menuOpen = false },
                 onEdit = onEdit,
                 onExport = onExport,
-                onUnhideAll = onUnhideAll,
-                onOpenHidden = onOpenHidden,
+                onRestoreEveryTarget = onRestoreEveryTarget,
+                onManageTargets = onManageTargets,
                 hiddenCount = hiddenCount,
             )
         },
@@ -633,8 +631,8 @@ private fun ListActionsMenu(
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
     onExport: (() -> Unit)?,
-    onUnhideAll: (() -> Unit)?,
-    onOpenHidden: (() -> Unit)?,
+    onRestoreEveryTarget: (() -> Unit)?,
+    onManageTargets: (() -> Unit)?,
     hiddenCount: Int,
 ) {
     Box {
@@ -663,7 +661,7 @@ private fun ListActionsMenu(
                     },
                 )
             }
-            if (onUnhideAll != null && onOpenHidden != null) {
+            if (onRestoreEveryTarget != null && onManageTargets != null) {
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -678,7 +676,7 @@ private fun ListActionsMenu(
                     },
                     onClick = {
                         onDismiss()
-                        onOpenHidden()
+                        onManageTargets()
                     },
                 )
             }
@@ -1157,8 +1155,8 @@ private fun ListHeader(
 @Composable
 private fun HiddenTargetsDialog(
     targets: List<SmartListTarget>,
-    onUnhide: (SmartListTarget) -> Unit,
-    onUnhideAll: () -> Unit,
+    onRestoreTarget: (SmartListTarget) -> Unit,
+    onRestoreEveryTarget: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -1184,7 +1182,7 @@ private fun HiddenTargetsDialog(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
-                            onClick = { onUnhide(target) },
+                            onClick = { onRestoreTarget(target) },
                             modifier = Modifier.heightIn(min = MinTouchTarget),
                         ) {
                             Text(text = stringResource(R.string.library_smart_restore_one))
@@ -1195,7 +1193,7 @@ private fun HiddenTargetsDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = onUnhideAll,
+                onClick = onRestoreEveryTarget,
                 modifier = Modifier.heightIn(min = MinTouchTarget),
             ) {
                 Text(text = stringResource(R.string.library_smart_restore_all))
