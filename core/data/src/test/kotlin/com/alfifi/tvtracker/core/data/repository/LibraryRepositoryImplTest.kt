@@ -217,6 +217,24 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
+    fun `a new list carries a web identity of its own, fixed from the first write`() = runTest {
+        repository.createList("A", null, null)
+        repository.createList("B", null, null)
+
+        val identities = repository.observeLists().first().mapNotNull { it.sourceId }
+        // Two lists never share an identity, and each one is a UUID the web can hold as a tab id.
+        assertThat(identities).hasSize(2)
+        assertThat(identities.toSet()).hasSize(2)
+        identities.forEach { id ->
+            assertThat(id).matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        }
+        // Read twice: the identity is stored, not generated per read.
+        assertThat(repository.observeLists().first().mapNotNull { it.sourceId })
+            .containsExactlyElementsIn(identities)
+            .inOrder()
+    }
+
+    @Test
     fun `update list trims the name and clears blank fields`() = runTest {
         val id = repository.createList("A", "desc", "https://cover")
         repository.updateList(id, "  B  ", "  ", null)
@@ -751,6 +769,7 @@ internal class StubCustomListDao : CustomListDao {
                     createdAt = list.createdAt,
                     sortOrder = list.sortOrder,
                     itemCount = items.count { it.listId == list.id },
+                    sourceId = list.sourceId,
                     sortMode = list.sortMode,
                     typeFilter = list.typeFilter,
                     coverMode = list.coverMode,

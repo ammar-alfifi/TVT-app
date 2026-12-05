@@ -113,6 +113,8 @@ class SmartListRepositoryImpl @Inject constructor(
                     sortOrder = customListDao.maxSortOrder() + 1,
                     updatedAt = stamp,
                     sortMode = SmartListSort.RELEVANCE.toViewSort().raw,
+                    // The same identity rule every other list row follows: a smart list is a list.
+                    sourceId = UUID.randomUUID().toString(),
                 ),
             )
             smartListDao.upsertDefinition(definition.toEntity(id, stamp))

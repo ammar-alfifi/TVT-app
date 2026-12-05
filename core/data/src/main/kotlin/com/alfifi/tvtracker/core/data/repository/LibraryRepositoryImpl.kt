@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -328,6 +329,10 @@ class LibraryRepositoryImpl @Inject constructor(
                 createdAt = stamp,
                 sortOrder = customListDao.maxSortOrder() + 1,
                 updatedAt = stamp,
+                // Every list the app creates carries its own web identity from the first write, so
+                // an export/restore round trip on another device updates this list instead of
+                // creating a twin. Rows that predate this keep a NULL id (`app-<id>`) on the wire.
+                sourceId = UUID.randomUUID().toString(),
             ),
         )
     }
