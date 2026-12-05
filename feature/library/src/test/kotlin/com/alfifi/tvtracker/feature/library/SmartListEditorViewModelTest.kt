@@ -113,4 +113,56 @@ class SmartListEditorViewModelTest {
         assertThat(smartLists.previews).hasSize(requests)
         assertThat(viewModel.uiState.value.matchCount).isEqualTo(7)
     }
+
+    @Test
+    fun `a failed read offers a retry and cannot overwrite the definition it never saw`() =
+        runTest(testDispatcher) {
+            smartLists.failKind = true
+            val viewModel = viewModel()
+
+            viewModel.load(5L)
+            advanceUntilIdle()
+
+            val failed = viewModel.uiState.value
+            assertThat(failed.loaded).isTrue()
+            assertThat(failed.loadError).isTrue()
+            assertThat(failed.canSave).isFalse()
+
+            // A blocked form must not write: the definition on screen belongs to no list.
+            viewModel.onSave()
+            advanceUntilIdle()
+            assertThat(smartLists.updated).isEmpty()
+            assertThat(smartLists.created).isEmpty()
+
+            // The retry is the way out, and it reloads the real definition.
+            smartLists.failKind = false
+            viewModel.retry()
+            advanceUntilIdle()
+
+            val recovered = viewModel.uiState.value
+            assertThat(recovered.loadError).isFalse()
+            assertThat(recovered.loaded).isTrue()
+        }
+
+    @Test
+    fun `a definition that needs repair opens the rule editor prefilled and warns`() =
+        runTest(testDispatcher) {
+            smartLists.kinds.value = mapOf(
+                5L to com.alfifi.tvtracker.core.domain.model.CustomListKind.NeedsRepair(
+                    com.alfifi.tvtracker.core.domain.model.SmartListRepair(
+                        sourcePayload = "{}",
+                        reason = "unsupported version",
+                    ),
+                ),
+            )
+            val viewModel = viewModel()
+
+            viewModel.load(5L)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertThat(state.needsRepair).isTrue()
+            assertThat(state.loaded).isTrue()
+            assertThat(state.loadError).isFalse()
+        }
 }

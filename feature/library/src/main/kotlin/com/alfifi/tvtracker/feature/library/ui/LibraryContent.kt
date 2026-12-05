@@ -514,10 +514,16 @@ internal fun ListCard(
     HubTile(
         name = list.name,
         onClick = onClick,
-        subtitle = if (list.kind is CustomListKind.Smart) {
-            stringResource(R.string.library_smart_tile_subtitle, itemsCount(list.itemCount))
-        } else {
-            itemsCount(list.itemCount)
+        subtitle = when {
+            list.kind is CustomListKind.Smart ->
+                stringResource(R.string.library_smart_tile_subtitle, itemsCount(list.itemCount))
+
+            // A definition the app could not read is a fact the tile must state: without it the
+            // list looked like an ordinary empty one and only the rules editor could explain it.
+            list.kind is CustomListKind.NeedsRepair ->
+                stringResource(R.string.library_smart_needs_repair_subtitle)
+
+            else -> itemsCount(list.itemCount)
         },
         menuLabel = stringResource(R.string.library_list_actions, list.name),
         modifier = modifier,

@@ -10,6 +10,7 @@ import com.alfifi.tvtracker.core.domain.model.smartRatingText
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -91,32 +92,58 @@ class SmartListEditorViewModel @Inject constructor(
         }
         _uiState.value = SmartListEditorUiState(listId = listId)
         loadJob = viewModelScope.launch {
-            val list = library.observeLists().first().firstOrNull { it.id == listId }
-            val kind = smartLists.observeKind(listId).first()
-            val definition = when (kind) {
-                is CustomListKind.Smart -> kind.definition
-                is CustomListKind.NeedsRepair ->
-                    smartLists.draft(listId) ?: SmartListDefinition.ALL
-
-                CustomListKind.Manual, null -> SmartListDefinition.ALL
+            // A failed read must not take the screen down: the editor says it could not load and
+            // offers a retry, and nothing it holds can be saved over the definition it never read.
+            val loaded = runCatching {
+                val list = library.observeLists().first().firstOrNull { it.id == listId }
+                val kind = smartLists.observeKind(listId).first()
+                Triple(list, kind, definitionFor(listId, kind))
             }
-            _uiState.value = SmartListEditorUiState(
-                listId = listId,
-                // An existing list keeps the name its user gave it: editing rules never renames it.
-                name = list?.name.orEmpty(),
-                nameEdited = true,
-                coverUrl = list?.coverUrl.orEmpty(),
-                description = list?.description.orEmpty(),
-                scope = definition.scope,
-                yearFrom = definition.conditions.yearFrom?.toString().orEmpty(),
-                yearTo = definition.conditions.yearTo?.toString().orEmpty(),
-                minImdb = definition.conditions.minImdbRating?.let(::smartRatingText).orEmpty(),
-                minMyRating = definition.conditions.minMyRating?.let(::smartRatingText).orEmpty(),
-                status = definition.conditions.personalStatus,
-                loaded = true,
-                needsRepair = kind is CustomListKind.NeedsRepair,
+            loaded.fold(
+                onSuccess = { (list, kind, definition) ->
+                    _uiState.value = SmartListEditorUiState(
+                        listId = listId,
+                        // An existing list keeps the name its user gave it: editing rules never renames it.
+                        name = list?.name.orEmpty(),
+                        nameEdited = true,
+                        coverUrl = list?.coverUrl.orEmpty(),
+                        description = list?.description.orEmpty(),
+                        scope = definition.scope,
+                        yearFrom = definition.conditions.yearFrom?.toString().orEmpty(),
+                        yearTo = definition.conditions.yearTo?.toString().orEmpty(),
+                        minImdb = definition.conditions.minImdbRating?.let(::smartRatingText).orEmpty(),
+                        minMyRating = definition.conditions.minMyRating?.let(::smartRatingText).orEmpty(),
+                        status = definition.conditions.personalStatus,
+                        loaded = true,
+                        needsRepair = kind is CustomListKind.NeedsRepair,
+                    )
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    _uiState.value = SmartListEditorUiState(
+                        listId = listId,
+                        loaded = true,
+                        loadError = true,
+                    )
+                },
             )
         }
+    }
+
+    /** The definition of an existing list, with the understood part of one that needs repair. */
+    private suspend fun definitionFor(listId: Long, kind: CustomListKind?): SmartListDefinition =
+        when (kind) {
+            is CustomListKind.Smart -> kind.definition
+            is CustomListKind.NeedsRepair -> smartLists.draft(listId) ?: SmartListDefinition.ALL
+            CustomListKind.Manual, null -> SmartListDefinition.ALL
+        }
+
+    /** Retries the read after a failure, so the screen has a way back that is not «رجوع». */
+    fun retry() {
+        val listId = _uiState.value.listId ?: return
+        loadJob?.cancel()
+        loadJob = null
+        load(listId)
     }
 
     fun onNameChange(value: String) = _uiState.update {

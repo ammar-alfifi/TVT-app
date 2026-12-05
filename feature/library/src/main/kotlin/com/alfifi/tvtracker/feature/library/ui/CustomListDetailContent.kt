@@ -124,6 +124,7 @@ internal fun CustomListDetailContent(
     onToggleReorderMode: () -> Unit,
     onEnrichMore: () -> Unit,
     onRetry: () -> Unit,
+    onRepair: () -> Unit,
     onSavePersonal: (ListItem, Double?, Boolean, String?) -> Unit,
     onRatingDismiss: () -> Unit,
     onExportDismiss: () -> Unit,
@@ -248,6 +249,7 @@ internal fun CustomListDetailContent(
                 onAddItems = onAddItems,
                 onEnrichMore = onEnrichMore,
                 onRetry = onRetry,
+                onRepair = onRepair,
                 onBack = onBack,
                 modifier = Modifier.padding(padding),
             )
@@ -320,10 +322,16 @@ private fun ListScreenBody(
     onAddItems: () -> Unit,
     onEnrichMore: () -> Unit,
     onRetry: () -> Unit,
+    onRepair: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
+        // A definition the reader could not understand: the list opens empty, so the reason and
+        // the way to the rule editor must be said before anything else on the screen.
+        if (state.needsRepair && !state.loadError && !state.missing) {
+            RepairBanner(onRepair = onRepair)
+        }
         // A selection is a mode: the rows own the taps, and sort/filter/view do not apply to the
         // picks. The bottom action bar and the count in the app bar are the whole chrome of it.
         if (state.items.isNotEmpty() && !state.loading && !state.selectionMode) {
@@ -1059,6 +1067,44 @@ private fun ListHeader(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The «تحتاج إصلاح» line of a definition that was not read, with the one action that fixes it.
+ *
+ * It is a banner rather than an empty state: the editor can prefill what the payload got right, so
+ * the list is repairable — the screen only had no way to say so.
+ */
+@Composable
+private fun RepairBanner(onRepair: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = TvSpacing.md)
+            .padding(bottom = TvSpacing.xs),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = TvSpacing.sm, end = TvSpacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        ) {
+            Text(
+                text = stringResource(R.string.library_smart_repair_warning),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 3,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onRepair,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text(text = stringResource(R.string.library_smart_repair_action))
             }
         }
     }

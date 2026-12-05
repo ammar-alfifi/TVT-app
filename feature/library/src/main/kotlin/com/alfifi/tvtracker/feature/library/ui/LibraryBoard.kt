@@ -159,10 +159,16 @@ internal fun LibraryBoard(
         onRenameFolder = { renamingFolder = it },
         onDeleteFolder = { deletingFolder = it },
         onListClick = onListClick,
-        // A smart list is edited through its rules, a plain one through its name and cover.
+        // A smart list is edited through its rules, a plain one through its name and cover. A list
+        // whose definition could not be read is repaired in the rule editor too: the manual editor
+        // would open it as an ordinary empty list and quietly drop the rules on save.
         onEditList = { listId ->
-            val smart = node.lists.firstOrNull { it.id == listId }?.kind is CustomListKind.Smart
-            if (smart) onEditSmartList(listId) else onEditList(listId)
+            val kind = node.lists.firstOrNull { it.id == listId }?.kind
+            if (kind is CustomListKind.Smart || kind is CustomListKind.NeedsRepair) {
+                onEditSmartList(listId)
+            } else {
+                onEditList(listId)
+            }
         },
         onDeleteList = onDeleteList,
         onMoveList = { movingList = it },

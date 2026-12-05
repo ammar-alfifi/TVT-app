@@ -64,6 +64,7 @@ internal fun SmartListEditorContent(
     onNumberChange: (SmartRuleField, String) -> Unit,
     onStatusSelect: (SmartListPersonalStatus) -> Unit,
     onSave: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -74,7 +75,8 @@ internal fun SmartListEditorContent(
         modifier = modifier,
         topBar = { SmartEditorTopBar(isNewList = state.listId == null, onBack = requestBack) },
         bottomBar = {
-            if (state.loaded) {
+            // Nothing of a screen whose read failed may be saved over the definition it never saw.
+            if (state.loaded && !state.loadError) {
                 SmartEditorSaveBar(
                     onSave = onSave,
                     enabled = state.canSave,
@@ -89,6 +91,8 @@ internal fun SmartListEditorContent(
                 label = stringResource(R.string.library_editor_loading),
                 modifier = Modifier.padding(padding),
             )
+        } else if (state.loadError) {
+            LibraryErrorState(onRetry = onRetry, modifier = Modifier.padding(padding))
         } else {
             SmartEditorForm(
                 state = state,

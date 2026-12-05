@@ -21,13 +21,17 @@ internal class FakeSmartListRepository : SmartListRepository {
     val updated = mutableListOf<Pair<Long, SmartListDefinition>>()
     val hidden = mutableListOf<Pair<Long, SmartListTarget>>()
     val targets = MutableStateFlow<List<SmartListTarget>>(emptyList())
+    val restored = mutableListOf<Triple<Long, String, List<SmartListTarget>>>()
     var failPreview = false
+    var failKind = false
     var failHide = false
     var failRestore = false
     var restoreCalls = 0
 
-    override fun observeKind(listId: Long): Flow<CustomListKind?> =
-        MutableStateFlow(kinds.value[listId])
+    override fun observeKind(listId: Long): Flow<CustomListKind?> {
+        if (failKind) error("wired kind failure")
+        return MutableStateFlow(kinds.value[listId])
+    }
 
     override fun observeKinds(): Flow<Map<Long, CustomListKind>> = kinds
 
@@ -61,6 +65,14 @@ internal class FakeSmartListRepository : SmartListRepository {
 
     override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) {
         updated += listId to definition
+    }
+
+    override suspend fun restoreDefinition(
+        listId: Long,
+        payload: String,
+        hidden: List<SmartListTarget>,
+    ) {
+        restored += Triple(listId, payload, hidden)
     }
 
     override fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>> = targets

@@ -88,8 +88,15 @@ fun CustomListDetailRoute(
         onBack = onBack,
         onMediaClick = onMediaClick,
         onPersonClick = onPersonClick,
-        // A smart list's rules are its content, so editing it opens the rule editor.
-        onEdit = { if (state.smartDefinition != null) onEditSmart(listId) else onEdit(listId) },
+        // A smart list's rules are its content, so editing it opens the rule editor — and so does a
+        // definition that needs repair: the manual editor would open it as an empty plain list.
+        onEdit = {
+            if (state.smartDefinition != null || state.needsRepair) {
+                onEditSmart(listId)
+            } else {
+                onEdit(listId)
+            }
+        },
         onEditImages = { imageTarget = it },
         onAddItems = { addItemsOpen = true },
         modifier = modifier,
@@ -205,6 +212,7 @@ private fun ListDetailScreen(
         onToggleReorderMode = viewModel::onToggleReorderMode,
         onEnrichMore = viewModel::onEnrichMore,
         onRetry = viewModel::refresh,
+        onRepair = onEdit,
         onSavePersonal = { item, rating, liked, review ->
             viewModel.onSavePersonal(
                 item = item,
