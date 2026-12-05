@@ -451,6 +451,8 @@
     <string name="library_smart_year_order_error">The first year must not be after the last year.</string>
     <string name="library_smart_repair_warning">Some rules of this list could not be understood. Review them and save.</string>
     <string name="library_smart_repair_action">Repair rules</string>
+    <string name="library_episode_fallback">Episode %1$d</string>
+    <string name="library_season_fallback">Season %1$d</string>
     <string name="library_smart_needs_repair_subtitle">Needs repair</string>
     <string name="library_smart_section_ratings">Rating (out of 10)</string>
     <string name="library_smart_min_imdb">Minimum IMDb rating</string>

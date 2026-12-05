@@ -405,7 +405,7 @@ private fun RowPoster(
         ) {
             ListItemImage(
                 path = item.effectiveImagePath,
-                contentDescription = item.title,
+                contentDescription = item.displayTitle(),
                 modifier = Modifier.fillMaxSize(),
             )
             if (modes.selectionMode) {
@@ -503,7 +503,7 @@ private fun RowSummary(
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = item.title,
+                text = item.displayTitle(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,

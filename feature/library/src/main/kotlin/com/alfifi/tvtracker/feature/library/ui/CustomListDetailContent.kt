@@ -278,7 +278,7 @@ private fun ListOverlays(
             initialLiked = target.isLiked,
             initialReview = target.review,
             stateKey = target.key,
-            title = target.title,
+            title = target.displayTitle(),
             onDismiss = onRatingDismiss,
             onSave = { rating, liked, review -> onSavePersonal(target, rating, liked, review) },
         )

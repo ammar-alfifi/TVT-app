@@ -286,7 +286,7 @@ private fun ImageSheetBody(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = item.title,
+            text = item.displayTitle(),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             maxLines = 2,

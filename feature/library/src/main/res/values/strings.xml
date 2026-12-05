@@ -517,6 +517,8 @@
     <string name="library_smart_year_order_error">سنة البداية يجب ألا تكون بعد سنة النهاية.</string>
     <string name="library_smart_repair_warning">تعذّر فهم بعض شروط هذه القائمة. راجعها ثم احفظها.</string>
     <string name="library_smart_repair_action">إصلاح الشروط</string>
+    <string name="library_episode_fallback">الحلقة %1$d</string>
+    <string name="library_season_fallback">الموسم %1$d</string>
     <string name="library_smart_needs_repair_subtitle">تحتاج إصلاح</string>
     <string name="library_smart_section_ratings">التقييم (من 10)</string>
     <string name="library_smart_min_imdb">أدنى تقييم IMDb</string>

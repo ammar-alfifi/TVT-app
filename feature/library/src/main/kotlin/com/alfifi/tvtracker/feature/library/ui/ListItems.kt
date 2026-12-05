@@ -49,7 +49,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemType
+import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
 import com.alfifi.tvtracker.core.ui.component.PosterPlaceholder
 import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
@@ -58,6 +60,24 @@ import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 import java.util.Locale
 import com.alfifi.tvtracker.core.ui.R as CoreUiR
+
+/**
+ * The title to draw for a row.
+ *
+ * A stored row always has one, but a smart list's episode row comes from a query: the local store
+ * may know the episode with no title at all, and the old SQL answered that with an Arabic
+ * «الحلقة N» that appeared verbatim on an English screen. The word belongs here, next to every
+ * other string, so the fallback follows the interface language.
+ */
+@Composable
+internal fun ListItem.displayTitle(): String {
+    if (title.isNotBlank()) return title
+    return when (val ref = parseListItemKey(itemKey)) {
+        is ListItemRef.Episode -> stringResource(R.string.library_episode_fallback, ref.episodeNumber)
+        is ListItemRef.Season -> stringResource(R.string.library_season_fallback, ref.seasonNumber)
+        else -> title
+    }
+}
 
 /** The key of the header row, so the lazy lists keep it across recompositions. */
 internal const val HEADER_KEY = "list-detail-header"
@@ -215,7 +235,7 @@ internal fun SmartItemMenuButton(
                 imageVector = Icons.Filled.MoreVert,
                 contentDescription = stringResource(
                     R.string.library_item_more_named,
-                    item.title,
+                    item.displayTitle(),
                 ),
                 modifier = Modifier.size(20.dp),
             )
@@ -261,7 +281,7 @@ internal fun ItemMenuButton(
                 imageVector = Icons.Filled.MoreVert,
                 contentDescription = stringResource(
                     R.string.library_item_more_named,
-                    item.title,
+                    item.displayTitle(),
                 ),
                 modifier = Modifier.size(20.dp),
             )

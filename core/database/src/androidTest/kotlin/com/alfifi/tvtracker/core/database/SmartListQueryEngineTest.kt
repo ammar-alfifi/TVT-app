@@ -133,6 +133,19 @@ class SmartListQueryEngineTest {
     }
 
     @Test
+    fun an_untitled_episode_reports_no_title_instead_of_an_arabic_placeholder() = runBlocking {
+        personal(id = 2, type = "tv", watched = false)
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `episodes` (`episodeId`, `showId`, `mediaType`, `season`, `episode`, " +
+                "`title`, `isWatched`, `watchedAt`, `userRating`, `isLiked`) " +
+                "VALUES (71, 2, 'tv', 1, 4, '', 0, NULL, NULL, 0)",
+        )
+
+        // The screen owns the word for it, in its own language; the query must not invent one.
+        assertNull(rows(SmartListQuery.Params(scope = SmartListScope.EPISODES)).single().title)
+    }
+
+    @Test
     fun pages_of_equal_scores_keep_a_stable_identity_order() = runBlocking {
         (1..5).forEach { id -> browse(label = "$id", id = id.toLong(), date = null, rating = 8.0, stamp = 1) }
         val seen = mutableListOf<Long>()

@@ -17,7 +17,8 @@ import kotlinx.coroutines.flow.Flow
 data class SmartListItemRow(
     val mediaType: String,
     val mediaId: Long,
-    val title: String,
+    /** Null when the source row has no title; an episode's 「Episode N」 belongs to the screen. */
+    val title: String?,
     val posterPath: String?,
     val backdropPath: String?,
     val releaseDate: String?,

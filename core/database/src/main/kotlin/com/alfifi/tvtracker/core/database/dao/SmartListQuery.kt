@@ -102,7 +102,9 @@ object SmartListQuery {
 
     private const val EPISODE_COLUMNS = """
         'episode' AS mediaType, e.mediaType AS showMediaType, e.showId AS mediaId,
-        COALESCE(NULLIF(e.title, ''), 'الحلقة ' || e.episode) AS title,
+        -- No fallback text here: an empty title is a fact, and the word for it belongs to the
+        -- screen's own strings. Arabic inside SQL used to leak into every locale.
+        NULLIF(e.title, '') AS title,
         e.stillPath AS posterPath, e.stillPath AS backdropPath,
         s.releaseDate AS releaseDate, NULL AS imdbRating,
         e.userRating AS userRating, e.isWatched AS isWatched,

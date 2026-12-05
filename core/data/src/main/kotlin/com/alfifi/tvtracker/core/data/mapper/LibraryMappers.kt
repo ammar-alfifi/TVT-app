@@ -140,7 +140,8 @@ internal fun SmartListItemRow.toListItem(position: Int): ListItem {
     return ListItem(
         itemKey = episodeRef?.itemKey ?: libraryKey(mediaType, mediaId),
         itemType = episodeRef?.itemType ?: (ListItemType.fromRaw(mediaType) ?: ListItemType.MOVIE),
-        title = title,
+        // Blank, not invented: the row renderer falls back to its own localized wording.
+        title = title.orEmpty(),
         subtitle = null,
         workTitle = episodeRef?.let { showTitle },
         imagePath = posterPath,
