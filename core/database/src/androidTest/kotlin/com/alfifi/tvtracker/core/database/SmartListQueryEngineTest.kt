@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -160,6 +161,47 @@ class SmartListQueryEngineTest {
             ).map { it.mediaId }
         }
         assertEquals(listOf(1L, 2L, 3L, 4L, 5L), seen)
+    }
+
+    @Test
+    fun a_materialised_smart_row_is_kept_only_while_it_matches_the_rules() = runBlocking {
+        list(id = 9)
+        personal(id = 2, type = "tv", watched = false)
+        // A work written by a personal edit inside the smart list: the query is what admits it.
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `custom_list_items` (`listId`, `itemKey`, `itemType`, `position`, `title`, " +
+                "`imageKind`, `personalRating`, `addedAt`, `isLiked`, `reviewed`) " +
+                "VALUES (9, 'movie:7', 'movie', 0, 'Typed', 'POSTER', 9.0, 1, 0, 0)",
+        )
+
+        val movies = SmartListQuery.Params(scope = SmartListScope.MOVIES, excludedListId = 9)
+        assertEquals(listOf(7L), rows(movies).map { it.mediaId })
+
+        // Narrowing the rules drops the row from the list without deleting it.
+        val narrowed = movies.copy(yearFrom = 2000)
+        assertEquals(emptyList<Long>(), rows(narrowed).map { it.mediaId })
+    }
+
+    @Test
+    fun a_score_typed_on_this_list_row_wins_over_the_library_record() = runBlocking {
+        list(id = 9)
+        personal(id = 1, type = "movie", watched = false)
+        db.openHelper.writableDatabase.execSQL("UPDATE `user_media` SET `userRating` = 4.0 WHERE `mediaId` = 1")
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `custom_list_items` (`listId`, `itemKey`, `itemType`, `position`, `title`, " +
+                "`imageKind`, `personalRating`, `addedAt`, `isLiked`, `reviewed`) " +
+                "VALUES (9, 'movie:1', 'movie', 0, 'Work 1', 'POSTER', 9.0, 1, 1, 0)",
+        )
+
+        val row = rows(SmartListQuery.Params(scope = SmartListScope.MOVIES, excludedListId = 9)).single()
+        assertEquals(9.0, row.userRating ?: 0.0, 0.0)
+        assertTrue(row.isLiked)
+
+        // The count and the cover read the same value: «أدنى تقييمي» matches the card.
+        val strict = SmartListQuery.Params(scope = SmartListScope.MOVIES, excludedListId = 9, minMyRating = 8.0)
+        assertEquals(1, rows(strict).size)
+        // Without this list's row the library's own 4.0 is the only answer.
+        assertEquals(0, rows(strict.copy(excludedListId = null)).size)
     }
 
     private suspend fun rows(params: SmartListQuery.Params) =

@@ -121,6 +121,85 @@ class CustomListDetailViewModelTest {
         }
 
     @Test
+    fun `a personal edit on a smart row writes this list's own row first`() =
+        runTest(testDispatcher) {
+            repository.lists.value = listOf(
+                customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+            )
+            smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
+            val model = viewModel()
+            val item = model.uiState.value.items.single()
+
+            model.onToggleLike(item)
+
+            // Materialised first: every personal writer is an UPDATE keyed by (listId, itemKey) and
+            // would otherwise change nothing, silently, leaving the card on its old value.
+            assertThat(repository.added).containsExactly(LIST_ID to item.itemKey)
+            assertThat(repository.personalWrites).hasSize(1)
+            assertThat(repository.personalWrites.single().isLiked).isTrue()
+            assertThat(repository.personalWrites.single().itemKey).isEqualTo(item.itemKey)
+        }
+
+    @Test
+    fun `a smart row's rating is saved and its rule-owning actions stay blocked`() =
+        runTest(testDispatcher) {
+            repository.lists.value = listOf(
+                customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+            )
+            smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
+            val model = viewModel()
+            val item = model.uiState.value.items.single()
+
+            model.onSetItemRating(item, 8.0)
+            model.onRemove(item)
+            model.onMove(0, 0)
+            model.onToggleReorderMode()
+
+            assertThat(repository.itemRatings).hasSize(1)
+            assertThat(repository.removed).isEmpty()
+            assertThat(repository.reordered).isEmpty()
+            assertThat(model.uiState.value.reorderMode).isFalse()
+        }
+
+    @Test
+    fun `hiding the picked works of a smart list hides every one of them`() =
+        runTest(testDispatcher) {
+            repository.lists.value = listOf(
+                customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+            )
+            smartLists.page.value = SmartListPage(
+                listOf(libraryItem(941, position = 0), libraryItem(942, position = 1)),
+                2,
+                null,
+            )
+            val model = viewModel()
+            val items = model.uiState.value.items
+
+            model.onStartSelection()
+            items.forEach(model::onToggleSelection)
+            model.onDeleteSelected()
+
+            assertThat(smartLists.hidden).containsExactly(
+                LIST_ID to SmartListTarget.Work("movie", 941),
+                LIST_ID to SmartListTarget.Work("movie", 942),
+            )
+            // Nothing is deleted: the rules own membership.
+            assertThat(repository.removed).isEmpty()
+            assertThat(model.uiState.value.selectionMode).isFalse()
+        }
+
+    @Test
+    fun `a plain list never materialises a row for a like`() = runTest(testDispatcher) {
+        repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))
+        val model = viewModel()
+
+        model.onToggleLike(model.uiState.value.items.single())
+
+        assertThat(repository.added).isEmpty()
+        assertThat(repository.personalWrites).hasSize(1)
+    }
+
+    @Test
     fun `a plain list has nothing to hide`() = runTest(testDispatcher) {
         repository.lists.value = listOf(customList(id = LIST_ID, name = "A"))
         repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))

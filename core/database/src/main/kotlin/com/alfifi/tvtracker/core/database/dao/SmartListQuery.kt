@@ -60,30 +60,48 @@ object SmartListQuery {
                  m.posterPath)
     """
 
-    private const val WORK_MY_RATING = """
-        COALESCE(um.userRating,
-                 (SELECT MAX(i.personalRating) FROM custom_list_items i
-                  WHERE i.itemType = m.mediaType
-                    AND i.itemKey = m.mediaType || ':' || m.mediaId))
-    """
-
-    private const val WORK_LIKED = """
-        COALESCE(um.isLiked,
-                 (SELECT MAX(i.isLiked) FROM custom_list_items i
-                  WHERE i.itemType = m.mediaType
-                    AND i.itemKey = m.mediaType || ':' || m.mediaId), 0)
-    """
-
     private const val WORK_KEY = "m.mediaType || ':' || m.mediaId"
 
-    private const val WORK_COLUMNS = """
+    /**
+     * The user's own score of a work, preferring the row this very list holds.
+     *
+     * A score typed on a smart list's card is stored on that list's row: returning `user_media`
+     * first would paint the old value back and made every rating look unsaved. The row of *this*
+     * list comes first, then the library's own record, then any other list's row.
+     */
+    private fun workMyRating(listId: Long?): String {
+        val own = listId?.let { id ->
+            "(SELECT i.personalRating FROM custom_list_items i " +
+                "WHERE i.listId = $id AND i.itemKey = $WORK_KEY)"
+        }
+        return """
+        COALESCE(${own?.let { "$it," } ?: ""}um.userRating,
+                 (SELECT MAX(i2.personalRating) FROM custom_list_items i2
+                  WHERE i2.itemType = m.mediaType AND i2.itemKey = $WORK_KEY))
+        """
+    }
+
+    /** The like of a work, with the same identity-first precedence as [workMyRating]. */
+    private fun workLiked(listId: Long?): String {
+        val own = listId?.let { id ->
+            "(SELECT i.isLiked FROM custom_list_items i " +
+                "WHERE i.listId = $id AND i.itemKey = $WORK_KEY)"
+        }
+        return """
+        COALESCE(${own?.let { "$it," } ?: ""}um.isLiked,
+                 (SELECT MAX(i2.isLiked) FROM custom_list_items i2
+                  WHERE i2.itemType = m.mediaType AND i2.itemKey = $WORK_KEY), 0)
+        """
+    }
+
+    private fun workColumns(listId: Long?): String = """
         m.mediaType AS mediaType, m.mediaId AS mediaId,
         $WORK_TITLE AS title, $WORK_POSTER AS posterPath, m.backdropPath AS backdropPath,
         m.releaseDate AS releaseDate, m.imdbRating AS imdbRating,
-        $WORK_MY_RATING AS userRating,
+        ${workMyRating(listId)} AS userRating,
         COALESCE(um.isWatched, 0) AS isWatched,
         COALESCE(um.isInWatchlist, 0) AS isInWatchlist,
-        $WORK_LIKED AS isLiked,
+        ${workLiked(listId)} AS isLiked,
         NULL AS season, NULL AS episode, NULL AS showTitle, 'tv' AS showMediaType
     """
 
@@ -100,19 +118,41 @@ object SmartListQuery {
                ON s.mediaType = e.mediaType AND s.mediaId = e.showId
     """
 
-    private const val EPISODE_COLUMNS = """
+    /**
+     * The episode columns. A rating or like the user typed on this list's episode row wins over the
+     * episode's own record, exactly as it does for a work: the row is where the write landed.
+     */
+    private fun episodeColumns(listId: Long?): String = """
         'episode' AS mediaType, e.mediaType AS showMediaType, e.showId AS mediaId,
         -- No fallback text here: an empty title is a fact, and the word for it belongs to the
         -- screen's own strings. Arabic inside SQL used to leak into every locale.
         NULLIF(e.title, '') AS title,
         e.stillPath AS posterPath, e.stillPath AS backdropPath,
         s.releaseDate AS releaseDate, NULL AS imdbRating,
-        e.userRating AS userRating, e.isWatched AS isWatched,
-        0 AS isInWatchlist, e.isLiked AS isLiked,
+        ${episodeRating(listId)} AS userRating,
+        e.isWatched AS isWatched,
+        0 AS isInWatchlist, ${episodeLiked(listId)} AS isLiked,
         e.season AS season, e.episode AS episode,
         COALESCE(NULLIF(s.personalTitle, ''), NULLIF(s.browseTitle, ''), NULLIF(s.listTitle, ''))
             AS showTitle
     """
+
+    /** The episode's own score, with this list's row of it first when one was written. */
+    private fun episodeRating(listId: Long?): String = """
+        COALESCE(${ownListRow(listId, "personalRating")}e.userRating)
+    """
+
+    /** The episode's own like, with this list's row of it first. */
+    private fun episodeLiked(listId: Long?): String = """
+        COALESCE(${ownListRow(listId, "isLiked")}e.isLiked)
+    """
+
+    /** `(SELECT i.<column> … WHERE i.listId = <id> AND i.itemKey = <key>), ` or nothing. */
+    private fun ownListRow(listId: Long?, column: String): String =
+        listId?.let { id ->
+            "(SELECT i.$column FROM custom_list_items i " +
+                "WHERE i.listId = $id AND i.itemKey = $EPISODE_KEY), "
+        }.orEmpty()
 
     private const val EPISODE_KEY =
         "e.mediaType || ':' || e.showId || ':s' || e.season || ':e' || e.episode"
@@ -183,18 +223,26 @@ object SmartListQuery {
         if (episodes && params.minImdb != null) {
             throw IllegalArgumentException("An episode scope cannot carry an IMDb rule")
         }
-        val (where, args) = conditions(params, episodes)
+        // The list id is inlined as a number, never bound: it appears inside correlated subqueries
+        // (columns, order, conditions), and adding a parameter per appearance would renumber every
+        // argument the plan already binds. It is an id of a row this process read, not user text.
+        val listId = params.excludedListId?.also { require(it >= 0) { "A list id cannot be negative" } }
+        val (where, args) = conditions(params, episodes, listId)
         return Piece(
-            columns = if (episodes) EPISODE_COLUMNS else WORK_COLUMNS,
+            columns = if (episodes) episodeColumns(listId) else workColumns(listId),
             source = if (episodes) EPISODE_FROM else WORK_FROM,
             where = where,
-            order = order(params, episodes),
+            order = order(params, episodes, listId),
             args = args,
         )
     }
 
     @Suppress("CyclomaticComplexMethod")
-    private fun conditions(params: Params, episodes: Boolean): Pair<String, List<Any>> {
+    private fun conditions(
+        params: Params,
+        episodes: Boolean,
+        listId: Long?,
+    ): Pair<String, List<Any>> {
         val conditions = mutableListOf<String>()
         val args = mutableListOf<Any>()
 
@@ -232,14 +280,16 @@ object SmartListQuery {
             }
         }
         params.minMyRating?.let {
-            val rating = if (episodes) "e.userRating" else WORK_MY_RATING
+            // The rule reads the same score the row shows, this list's own row included: a rating
+            // typed inside this very list must count for «أدنى تقييمي», not only for the card.
+            val rating = if (episodes) episodeRating(listId) else workMyRating(listId)
             conditions += "$rating IS NOT NULL AND $rating >= ?"
             args += it
         }
         if (episodes) {
-            episodeStatus(params.personalStatus)?.let(conditions::add)
+            episodeStatus(params.personalStatus, listId)?.let(conditions::add)
         } else {
-            workStatus(params.personalStatus)?.let(conditions::add)
+            workStatus(params.personalStatus, listId)?.let(conditions::add)
         }
         params.excludedListId?.let { listId ->
             conditions += "NOT EXISTS (SELECT 1 FROM smart_list_exclusions x " +
@@ -251,7 +301,7 @@ object SmartListQuery {
         return (conditions.ifEmpty { listOf("1 = 1") }.joinToString(" AND ")) to args
     }
 
-    private fun workStatus(status: SmartListPersonalStatus): String? = when (status) {
+    private fun workStatus(status: SmartListPersonalStatus, listId: Long?): String? = when (status) {
         SmartListPersonalStatus.ANY -> null
         SmartListPersonalStatus.UNWATCHED ->
             "NOT $WATCHED_EPISODE AND COALESCE(um.isWatched, 0) = 0"
@@ -260,20 +310,21 @@ object SmartListQuery {
             "(um.isWatched = 1 OR $WATCHED_EPISODE)"
 
         SmartListPersonalStatus.WATCHLIST -> "COALESCE(um.isInWatchlist, 0) = 1"
-        SmartListPersonalStatus.LIKED -> "$WORK_LIKED = 1"
+        // The like of this list's own row is the one the card shows, so it is the one the rule reads.
+        SmartListPersonalStatus.LIKED -> "${workLiked(listId)} = 1"
     }
 
-    private fun episodeStatus(status: SmartListPersonalStatus): String? = when (status) {
+    private fun episodeStatus(status: SmartListPersonalStatus, listId: Long?): String? = when (status) {
         SmartListPersonalStatus.ANY -> null
         SmartListPersonalStatus.UNWATCHED -> "e.isWatched = 0"
         SmartListPersonalStatus.WATCHED -> "e.isWatched = 1"
         // There is no per-episode watchlist row; the editor never offers the choice.
         SmartListPersonalStatus.WATCHLIST -> "1 = 0"
-        SmartListPersonalStatus.LIKED -> "e.isLiked = 1"
+        SmartListPersonalStatus.LIKED -> "${episodeLiked(listId)} = 1"
     }
 
     /** A total order with an identity tie-break: no row moves or repeats between pages. */
-    private fun order(params: Params, episodes: Boolean): String {
+    private fun order(params: Params, episodes: Boolean, listId: Long?): String {
         val id = if (episodes) {
             "e.showId, e.season, e.episode"
         } else {
@@ -294,9 +345,11 @@ object SmartListQuery {
                 "COALESCE(um.createdAt, 0) DESC"
             }
             SmartListSort.RATING -> if (episodes) {
-                "(e.userRating IS NULL), e.userRating DESC"
+                val rating = episodeRating(listId)
+                "($rating IS NULL), $rating DESC"
             } else {
-                "($WORK_MY_RATING IS NULL), $WORK_MY_RATING DESC"
+                val rating = workMyRating(listId)
+                "($rating IS NULL), $rating DESC"
             }
 
             SmartListSort.YEAR -> "$year DESC"

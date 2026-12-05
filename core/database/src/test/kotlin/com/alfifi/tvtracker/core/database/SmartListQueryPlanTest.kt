@@ -67,7 +67,9 @@ class SmartListQueryPlanTest {
             ),
         )
         assertThat(query.sql).contains("e.season AS season, e.episode AS episode")
-        assertThat(query.sql).contains("e.isLiked = 1")
+        // The episode's own like, with the row of this very list read first.
+        assertThat(query.sql).contains("i.listId = 3")
+        assertThat(query.sql).contains("e.isLiked")
         assertThat(query.sql).contains(":s' || e.season || ':e' || e.episode")
         assertThat(query.sql).contains("s.releaseDate")
     }
@@ -79,5 +81,39 @@ class SmartListQueryPlanTest {
         assertThat(sql).doesNotContain("custom_list_exclusions` (`mediaType")
         assertThat(SmartListQuery.REVISION_SQL).contains("smart_list_exclusions")
         assertThat(SmartListQuery.REVISION_SQL).contains("episodes")
+    }
+
+    @Test
+    fun `a rating on this list's own row wins over the library record`() {
+        val sql = SmartListQuery.page(
+            SmartListQuery.Params(
+                scope = SmartListScope.MOVIES,
+                excludedListId = 42,
+                sort = SmartListSort.RATING,
+            ),
+        ).sql
+
+        // The own-list subquery comes before `um.userRating` inside the COALESCE, so a score typed
+        // on a smart list's card is the one the row (and the «تقييمي» rule) reads back.
+        val ownRow = sql.indexOf("i.listId = 42 AND i.itemKey")
+        assertThat(ownRow).isGreaterThan(-1)
+        assertThat(sql.indexOf("um.userRating")).isGreaterThan(ownRow)
+        // A like follows the same precedence.
+        assertThat(sql.indexOf("i.listId = 42 AND i.itemKey", ownRow + 1)).isGreaterThan(ownRow)
+    }
+
+    @Test
+    fun `a plan without a list drops the own-row branch entirely`() {
+        val sql = SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.WORKS)).sql
+        assertThat(sql).doesNotContain("i.listId =")
+    }
+
+    @Test
+    fun `a negative list id is rejected instead of inlined`() {
+        assertThat(
+            runCatching {
+                SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.WORKS, excludedListId = -1))
+            }.exceptionOrNull(),
+        ).isInstanceOf(IllegalArgumentException::class.java)
     }
 }

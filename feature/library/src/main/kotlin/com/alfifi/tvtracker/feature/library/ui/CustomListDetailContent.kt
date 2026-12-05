@@ -144,7 +144,7 @@ internal fun CustomListDetailContent(
         coverKey = state.list
             ?.takeIf { list -> list.coverMode == ListCoverMode.ITEM }
             ?.coverItemKey,
-        readOnly = state.smartDefinition != null,
+        smart = state.smartDefinition != null,
     )
     val callbacks = ItemCallbacks(
         onItemClick = onItemClick,
@@ -200,6 +200,7 @@ internal fun CustomListDetailContent(
                         selectedCount = state.selectedCount,
                         onSelectAll = { onSelectAll(shownKeys) },
                         onDelete = onDelete,
+                        deleteIsHide = state.smartDefinition != null,
                         onClearSelection = onClearSelection,
                     )
                 }
@@ -682,22 +683,24 @@ private fun ListToolbar(
                 onSortModeChange = onSortModeChange,
                 canReorder = modes.reorderEnabled,
                 onToggleReorder = onToggleReorderMode,
-                smartList = modes.readOnly,
+                smartList = modes.smart,
             )
             // The rules already choose the kinds; a second filter bar would only be able to
             // contradict the count on the hub tile, and rows cannot be selected or added by hand.
-            if (!modes.readOnly) {
+            if (!modes.smart) {
                 FilterMenuButton(
                     items = state.items,
                     typeFilter = state.typeFilter,
                     onTypeFilterChange = onTypeFilterChange,
                 )
-                IconButton(onClick = onStartSelection) {
-                    Icon(
-                        imageVector = Icons.Filled.Checklist,
-                        contentDescription = stringResource(R.string.library_list_select_start),
-                    )
-                }
+            }
+            // Selecting is how a smart list hides several rows at once; only the kind filter
+            // would be a second way to contradict the rules, so it stays out.
+            IconButton(onClick = onStartSelection) {
+                Icon(
+                    imageVector = Icons.Filled.Checklist,
+                    contentDescription = stringResource(R.string.library_list_select_start),
+                )
             }
         }
     }
@@ -857,6 +860,7 @@ private fun SelectionActionBar(
     selectedCount: Int,
     onSelectAll: () -> Unit,
     onDelete: () -> Unit,
+    deleteIsHide: Boolean,
     onClearSelection: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -887,8 +891,17 @@ private fun SelectionActionBar(
                 enabled = selectedCount > 0,
                 modifier = Modifier.heightIn(min = MinTouchTarget),
             ) {
+                // A rule-owned row cannot be deleted; the same gesture hides the picks instead,
+                // and the wording says which of the two the button does.
                 Text(
-                    text = stringResource(R.string.library_list_delete_selected, selectedCount),
+                    text = stringResource(
+                        if (deleteIsHide) {
+                            R.string.library_smart_hide_selected
+                        } else {
+                            R.string.library_list_delete_selected
+                        },
+                        selectedCount,
+                    ),
                     color = MaterialTheme.colorScheme.error,
                 )
             }

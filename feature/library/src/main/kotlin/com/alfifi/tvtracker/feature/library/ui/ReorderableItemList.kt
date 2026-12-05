@@ -454,11 +454,18 @@ private fun RowInfo(
     val trailing: @Composable () -> Unit = {
         when {
             modes.selectionMode -> Unit
-            // A computed row carries no edits of its own; hiding it from the list is the one
-            // exception, and only when the screen can actually hide.
-            modes.readOnly -> actions.onHide?.let { hide ->
-                SmartItemMenuButton(item = item, onHide = hide)
-            }
+            // A smart list's row: everything personal is editable, but the rules own removal and
+            // the order — so the menu keeps its rating, like, images and cover, drops the move and
+            // the delete, and gains «إخفاء من القائمة».
+            modes.smart -> ItemMenuButton(
+                item = item,
+                onRate = actions.onRate,
+                onLike = actions.onLike,
+                onEditImages = actions.onEditImages,
+                onToggleCover = actions.onToggleCover,
+                isCover = actions.isCover,
+                onHide = actions.onHide,
+            )
             modes.reorderMode -> DragHandle(
                 dragState = dragState,
                 onDragStart = onDragStart,

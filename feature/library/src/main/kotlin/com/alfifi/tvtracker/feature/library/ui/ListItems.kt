@@ -96,10 +96,11 @@ internal data class ListModes(
     /** The item whose poster the hub draws as the list's cover, when the list has one. */
     val coverKey: String? = null,
     /**
-     * A smart list's rows are computed from rules, so they carry no editing affordances at all:
-     * no menu, no removal, no drag and no selection. The rows stay tappable.
+     * A smart list's rows are computed from rules: the rules own membership, order and deletion, so
+     * a row offers no removal, no drag and no position move. Everything personal — rating, like,
+     * review, images, cover — is a normal edit of the row this list keeps for the work.
      */
-    val readOnly: Boolean = false,
+    val smart: Boolean = false,
     /**
      * A pinned list's rows are the user's global media row: it has no per-list artwork, so the
      * menu never offers images or a cover. Ratings, likes and removal stay.
@@ -159,7 +160,8 @@ internal fun itemActions(
     modes: ListModes,
     callbacks: ItemCallbacks,
 ): ItemActions {
-    val longClick: (() -> Unit)? = if (modes.reorderMode || modes.readOnly) {
+    // The long press starts the selection mode, which a smart list uses to hide works.
+    val longClick: (() -> Unit)? = if (modes.reorderMode) {
         null
     } else {
         val action: () -> Unit = { callbacks.onLongPress(item) }
@@ -181,14 +183,12 @@ internal fun itemActions(
         onToggleSelection = { callbacks.onToggleSelection(item) },
         onToggleCover = if (modes.flagBacked) null else ({ callbacks.onToggleCover(item) }),
         isCover = modes.coverKey == item.key,
-        onHide = if (modes.readOnly &&
-            (item.itemType == ListItemType.MOVIE || item.itemType == ListItemType.TV)
-        ) {
+        // Hiding is the smart list's answer to an unwanted row, for works and for single episodes:
+        // an episode key hides that episode, never its show or its siblings.
+        onHide = if (modes.smart) {
             val hide: () -> Unit = { callbacks.onHide(item) }
             hide
         } else {
-            // An episode cannot be hidden from a smart list: exclusions key a work, so hiding one
-            // by its show id would push out the whole series. Offer no action that does nothing.
             null
         },
     )
@@ -217,45 +217,6 @@ internal fun SelectionCheckbox(
 }
 
 /**
- * The overflow of a smart list's row: one action, «إخفاء من القائمة».
- *
- * A computed row has no rating, no review and no stored position to change — the rules own all of
- * that — so the menu holds exactly the one edit a computed list allows: not wanting this work here.
- */
-@Composable
-internal fun SmartItemMenuButton(
-    item: ListItem,
-    onHide: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var menuOpen by remember { mutableStateOf(false) }
-    Box(modifier = modifier) {
-        IconButton(onClick = { menuOpen = true }) {
-            Icon(
-                imageVector = Icons.Filled.MoreVert,
-                contentDescription = stringResource(
-                    R.string.library_item_more_named,
-                    item.displayTitle(),
-                ),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.library_smart_hide_item)) },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Filled.VisibilityOff, contentDescription = null)
-                },
-                onClick = {
-                    menuOpen = false
-                    onHide()
-                },
-            )
-        }
-    }
-}
-
-/**
  * The one action entry of an item. Rating, liking, the own images and removing are all edits of
  * the item rather than navigation, so they share the overflow instead of taking a permanent footer
  * row that repeats values the card already shows.
@@ -272,6 +233,7 @@ internal fun ItemMenuButton(
     onEditImages: (() -> Unit)? = null,
     onToggleCover: (() -> Unit)? = null,
     isCover: Boolean = false,
+    onHide: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val rating = item.personalRating?.takeIf { it > 0.0 }
@@ -314,6 +276,9 @@ internal fun ItemMenuButton(
                     onMove = onMoveDown,
                     onDismiss = { menuOpen = false },
                 )
+            }
+            if (onHide != null) {
+                MenuHideItem(onHide = onHide, onDismiss = { menuOpen = false })
             }
             if (onRemove != null) {
                 MenuRemoveItem(onRemove = onRemove, onDismiss = { menuOpen = false })
@@ -378,6 +343,21 @@ private fun MenuMoveItem(
         onClick = {
             onDismiss()
             onMove()
+        },
+    )
+}
+
+/** The entry that pushes a work out of a smart list; «استعادة المخفي» is what brings it back. */
+@Composable
+private fun MenuHideItem(onHide: () -> Unit, onDismiss: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text = stringResource(R.string.library_smart_hide_item)) },
+        leadingIcon = {
+            Icon(imageVector = Icons.Filled.VisibilityOff, contentDescription = null)
+        },
+        onClick = {
+            onDismiss()
+            onHide()
         },
     )
 }

@@ -119,6 +119,21 @@ data class ListItemSnapshot(
     val meta: ListMeta? = null,
 )
 
+/**
+ * The snapshot a list write takes from a row that is already on screen.
+ *
+ * A smart list's rows come from a query, so a personal edit has to write this list's own row first;
+ * this is the shape it stores, and it is the same snapshot `addToList` takes from any other caller.
+ */
+fun ListItem.toSnapshot(): ListItemSnapshot = ListItemSnapshot(
+    title = title,
+    subtitle = subtitle,
+    workTitle = workTitle,
+    imagePath = imagePath,
+    imageKind = imageKind,
+    meta = meta,
+)
+
 /** One rendered row of a custom list. */
 data class ListItem(
     val itemKey: String,

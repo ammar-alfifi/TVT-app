@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.domain.model.toSnapshot
 import com.alfifi.tvtracker.core.domain.extension.moved
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
@@ -183,9 +184,26 @@ class CustomListDetailViewModel @Inject constructor(
             .collect { items -> _uiState.update { it.copy(items = items, itemsLoaded = true) } }
     }
 
-    /** A smart list's rows are a query, never a table: every row-editing action is a no-op. */
+    /**
+     * True for a list whose rows come from a query. The rows are read-only only in what the rules
+     * own — membership, order and removal — every personal edit is allowed and stored on the row
+     * this list keeps for the work.
+     */
     private val hasSmartDefinition: Boolean
         get() = _uiState.value.smartDefinition != null
+
+    /**
+     * Writes the smart list's own row for [item], so a personal edit has somewhere to land.
+     *
+     * Every personal writer is an `UPDATE` keyed by `(listId, itemKey)`: without a row it changes
+     * nothing, silently, and the card snapped back to the old value on the next emission. The row
+     * is membership-neutral — the query still decides what the list holds — and an existing row
+     * keeps its position.
+     */
+    private suspend fun materialize(item: ListItem): Boolean {
+        val ref = parseListItemKey(item.itemKey) ?: return false
+        return writeOrFail { repository.addToList(currentListId(), ref, item.toSnapshot()) }
+    }
 
     /** Retries after a read failure; the previous collectors are replaced. */
     fun refresh() {
@@ -263,21 +281,39 @@ class CustomListDetailViewModel @Inject constructor(
      */
     fun onHideItem(item: ListItem) {
         if (!hasSmartDefinition) return
-        // The exception's identity is the full legal one: hiding an episode never hides its show.
-        val target = when (val ref = parseListItemKey(item.itemKey)) {
-            is ListItemRef.Movie -> SmartListTarget.Work("movie", ref.mediaId)
-            is ListItemRef.Series -> SmartListTarget.Work("tv", ref.mediaId)
-            is ListItemRef.Episode -> SmartListTarget.Episode(
-                showMediaType = "tv",
-                showId = ref.showId,
-                season = ref.seasonNumber,
-                episode = ref.episodeNumber,
-            )
-
-            else -> null
-        } ?: return
+        val target = hideTarget(item.itemKey) ?: return
         viewModelScope.launch {
             writeOrFail { smartLists.hide(currentListId(), target) }
+        }
+    }
+
+    /**
+     * The exception's identity is the full legal one: hiding an episode never hides its show, and
+     * every key this screen can select maps to exactly one target.
+     */
+    private fun hideTarget(itemKey: String): SmartListTarget? = when (val ref = parseListItemKey(itemKey)) {
+        is ListItemRef.Movie -> SmartListTarget.Work("movie", ref.mediaId)
+        is ListItemRef.Series -> SmartListTarget.Work("tv", ref.mediaId)
+        is ListItemRef.Episode -> SmartListTarget.Episode(
+            showMediaType = "tv",
+            showId = ref.showId,
+            season = ref.seasonNumber,
+            episode = ref.episodeNumber,
+        )
+
+        else -> null
+    }
+
+    /** «إخفاء المحدد»: the selection mode's action on a list whose rows the rules own. */
+    private fun hideSelected(keys: List<String>) {
+        val targets = keys.mapNotNull(::hideTarget)
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            val listId = currentListId()
+            if (!writeOrFail { targets.forEach { target -> smartLists.hide(listId, target) } }) {
+                return@launch
+            }
+            _uiState.update { it.copy(selectedKeys = emptySet(), selectionMode = false) }
         }
     }
 
@@ -306,7 +342,6 @@ class CustomListDetailViewModel @Inject constructor(
         review: String?,
         watchedDate: Long?,
     ) {
-        if (hasSmartDefinition) return
         // Captured before the write: the items flow re-emits the row after it.
         val previous = PreviousPersonal(
             item = item,
@@ -316,6 +351,7 @@ class CustomListDetailViewModel @Inject constructor(
             watchedDate = item.watchedDate,
         )
         viewModelScope.launch {
+            if (hasSmartDefinition && !materialize(item)) return@launch
             if (!writeOrFail {
                     repository.setItemPersonal(
                         listId = _uiState.value.listId,
@@ -401,8 +437,8 @@ class CustomListDetailViewModel @Inject constructor(
      * watched date survive untouched.
      */
     fun onToggleLike(item: ListItem) {
-        if (hasSmartDefinition) return
         viewModelScope.launch {
+            if (hasSmartDefinition && !materialize(item)) return@launch
             if (!writeOrFail {
                     repository.setItemPersonal(
                         listId = _uiState.value.listId,
@@ -474,9 +510,10 @@ class CustomListDetailViewModel @Inject constructor(
      * is what brings them back.
      */
     fun onDeleteSelected() {
-        if (hasSmartDefinition) return
         val keys = _uiState.value.selectedKeys.toList()
         if (keys.isEmpty()) return
+        // A rule-owned row cannot be deleted; the same gesture pushes the picked works out.
+        if (hasSmartDefinition) return hideSelected(keys)
         viewModelScope.launch {
             var removed = emptyList<ListItem>()
             if (!writeOrFail {
@@ -552,7 +589,6 @@ class CustomListDetailViewModel @Inject constructor(
 
     /** Enters the multi-select mode without picking anything yet. */
     fun onStartSelection() {
-        if (hasSmartDefinition) return
         // The two modes both own the tap, so entering one leaves the other.
         _uiState.update { it.copy(selectionMode = true, reorderMode = false) }
     }
@@ -602,6 +638,7 @@ class CustomListDetailViewModel @Inject constructor(
     /** Per-item personal rating (MODIFICATIONS §2.3), acknowledged only after Room took it. */
     fun onSetItemRating(item: ListItem, rating: Double?) {
         viewModelScope.launch {
+            if (hasSmartDefinition && !materialize(item)) return@launch
             if (!writeOrFail {
                     repository.setItemRating(_uiState.value.listId, item.itemKey, rating)
                 }
@@ -626,6 +663,7 @@ class CustomListDetailViewModel @Inject constructor(
         secondarySource: String?,
     ) {
         viewModelScope.launch {
+            if (hasSmartDefinition && !materialize(item)) return@launch
             repository.setItemImages(
                 listId = _uiState.value.listId,
                 itemKey = item.itemKey,
@@ -648,6 +686,9 @@ class CustomListDetailViewModel @Inject constructor(
         val list = _uiState.value.list ?: return
         val isCover = list.coverMode == ListCoverMode.ITEM && list.coverItemKey == item.itemKey
         viewModelScope.launch {
+            // The cover is a field of the list, but the item it points at needs its row to survive
+            // a later rule change: the hub draws the cover from that row.
+            if (hasSmartDefinition && !materialize(item)) return@launch
             repository.updatePresentation(
                 id = list.id,
                 viewMode = list.viewMode,
