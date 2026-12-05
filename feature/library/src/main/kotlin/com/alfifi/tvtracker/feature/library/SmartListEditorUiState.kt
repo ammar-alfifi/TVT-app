@@ -39,6 +39,8 @@ data class SmartListEditorUiState(
     val saveFailed: Boolean = false,
     /** Null until the preview for the current definition arrives; never a stale count. */
     val matchCount: Int? = null,
+    /** True when opening this list will also fetch its candidates from the catalog. */
+    val catalogSupported: Boolean = false,
 ) {
 
     val definition: SmartListDefinition

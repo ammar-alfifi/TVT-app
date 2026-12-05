@@ -8,6 +8,19 @@ import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import kotlinx.coroutines.flow.Flow
 
+/** What one catalog fetch did, said plainly so the screen can show it without guessing. */
+sealed interface SmartListCatalogResult {
+
+    /** [added] works were stored; [endReached] means TMDB has nothing after this page. */
+    data class Stored(val added: Int, val endReached: Boolean) : SmartListCatalogResult
+
+    /** The rules cannot be fetched (episodes, or a rule only the device knows). */
+    data object Unsupported : SmartListCatalogResult
+
+    /** The network did not answer: what the device already holds is still shown. */
+    data object Failed : SmartListCatalogResult
+}
+
 /**
  * The smart-list-only surface: a definition and the live result of evaluating it.
  *
@@ -68,6 +81,18 @@ interface SmartListRepository {
 
     /** Restores every exception of the list without changing its definition. */
     suspend fun restore(listId: Long)
+
+    /**
+     * True when TMDB can add works to this definition: everything but episodes and the rules only
+     * the device knows (my rating, watchlist, liked, watched).
+     */
+    fun supportsCatalog(definition: SmartListDefinition): Boolean
+
+    /**
+     * Fetches one page of candidates into the local catalog. The rules are applied by the ordinary
+     * query afterwards, never here; a failure leaves the local results untouched.
+     */
+    suspend fun fetchCatalogPage(definition: SmartListDefinition): SmartListCatalogResult
 
     companion object {
         const val DEFAULT_PAGE_SIZE = 200

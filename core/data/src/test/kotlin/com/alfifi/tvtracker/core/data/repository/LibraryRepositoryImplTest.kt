@@ -33,6 +33,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
+import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
@@ -1118,6 +1119,10 @@ internal class StubSmartListRepository : SmartListRepository {
     override suspend fun hide(listId: Long, target: SmartListTarget) = Unit
     override suspend fun unhide(listId: Long, target: SmartListTarget) = Unit
     override suspend fun restore(listId: Long) = Unit
+    override fun supportsCatalog(definition: SmartListDefinition): Boolean = false
+    override suspend fun fetchCatalogPage(
+        definition: SmartListDefinition,
+    ): SmartListCatalogResult = SmartListCatalogResult.Unsupported
 }
 internal class FakeContentFilterSettings : ContentFilterSettings {
     override val hideAdult: StateFlow<Boolean> = MutableStateFlow(true)

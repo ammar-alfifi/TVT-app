@@ -43,6 +43,7 @@ import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
@@ -1720,4 +1721,8 @@ private class ImportSmartLists : SmartListRepository {
     override suspend fun unhide(listId: Long, target: SmartListTarget) = Unit
 
     override suspend fun restore(listId: Long) = Unit
+    override fun supportsCatalog(definition: SmartListDefinition): Boolean = false
+    override suspend fun fetchCatalogPage(
+        definition: SmartListDefinition,
+    ): SmartListCatalogResult = SmartListCatalogResult.Unsupported
 }

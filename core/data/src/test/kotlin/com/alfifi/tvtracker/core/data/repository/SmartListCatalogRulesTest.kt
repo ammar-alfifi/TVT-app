@@ -1,0 +1,138 @@
+package com.alfifi.tvtracker.core.data.repository
+
+import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.SmartListConditions
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
+import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+/**
+ * The two questions a catalog fetch asks before it touches the network: *may* this definition be
+ * fetched, and *what* may TMDB be asked for. Both are silent when wrong — an unfetchable list simply
+ * never fills, and a mistranslated year filters nothing without failing.
+ */
+class SmartListCatalogRulesTest {
+
+    @Test
+    fun `episodes and the rules the device owns are not fetched`() {
+        fun definition(
+            scope: SmartListScope = SmartListScope.WORKS,
+            conditions: SmartListConditions = SmartListConditions(),
+        ) = SmartListDefinition(scope = scope, conditions = conditions)
+
+        // Episodes are never discovered, and these three rules live in the user's own store.
+        assertThat(SmartListCatalogRules.supports(definition(scope = SmartListScope.EPISODES))).isFalse()
+        assertThat(
+            SmartListCatalogRules.supports(definition(conditions = SmartListConditions(minMyRating = 7.0))),
+        ).isFalse()
+        assertThat(
+            SmartListCatalogRules.supports(
+                definition(conditions = SmartListConditions(personalStatus = SmartListPersonalStatus.WATCHLIST)),
+            ),
+        ).isFalse()
+        assertThat(
+            SmartListCatalogRules.supports(
+                definition(conditions = SmartListConditions(personalStatus = SmartListPersonalStatus.LIKED)),
+            ),
+        ).isFalse()
+        assertThat(
+            SmartListCatalogRules.supports(
+                definition(conditions = SmartListConditions(personalStatus = SmartListPersonalStatus.WATCHED)),
+            ),
+        ).isFalse()
+    }
+
+    @Test
+    fun `any of the three scopes with a fetchable status is fetched`() {
+        SmartListScope.entries
+            .filterNot { it == SmartListScope.EPISODES }
+            .forEach { scope ->
+                listOf(SmartListPersonalStatus.ANY, SmartListPersonalStatus.UNWATCHED).forEach { status ->
+                    val definition = SmartListDefinition(
+                        scope = scope,
+                        conditions = SmartListConditions(personalStatus = status),
+                    )
+                    assertThat(SmartListCatalogRules.supports(definition)).isTrue()
+                }
+            }
+    }
+
+    @Test
+    fun `one year asks for that year, on the kind's own parameter`() {
+        val conditions = SmartListConditions(yearFrom = 2015, yearTo = 2015)
+
+        val movie = SmartListCatalogRules.discoverParams(conditions, MediaKind.MOVIE)
+        assertThat(movie.releaseYear).isEqualTo(2015)
+        assertThat(movie.airYear).isNull()
+        assertThat(movie.releaseDateGte).isNull()
+
+        val series = SmartListCatalogRules.discoverParams(conditions, MediaKind.SERIES)
+        assertThat(series.airYear).isEqualTo(2015)
+        assertThat(series.releaseYear).isNull()
+        assertThat(series.firstAirDateGte).isNull()
+    }
+
+    @Test
+    fun `a range asks for its floor and leaves the ceiling to the query`() {
+        val conditions = SmartListConditions(yearFrom = 2010, yearTo = 2020)
+
+        val movie = SmartListCatalogRules.discoverParams(conditions, MediaKind.MOVIE)
+        assertThat(movie.releaseYear).isNull()
+        assertThat(movie.releaseDateGte).isEqualTo("2010-01-01")
+
+        val series = SmartListCatalogRules.discoverParams(conditions, MediaKind.SERIES)
+        assertThat(series.firstAirDateGte).isEqualTo("2010-01-01")
+        assertThat(series.airYear).isNull()
+    }
+
+    @Test
+    fun `a ceiling alone sends no filter at all`() {
+        val conditions = SmartListConditions(yearTo = 2000)
+
+        val movie = SmartListCatalogRules.discoverParams(conditions, MediaKind.MOVIE)
+        val series = SmartListCatalogRules.discoverParams(conditions, MediaKind.SERIES)
+
+        // The proxy forwards no `*.lte`; filtering in SQL is the one place it can happen.
+        assertThat(movie).isEqualTo(DiscoverParams())
+        assertThat(series).isEqualTo(DiscoverParams())
+    }
+
+    @Test
+    fun `no years sends no filter`() {
+        assertThat(
+            SmartListCatalogRules.discoverParams(SmartListConditions(), MediaKind.MOVIE),
+        ).isEqualTo(DiscoverParams())
+    }
+
+    @Test
+    fun `each definition gets its own stable label, never colliding with a browse feed`() {
+        val first = SmartListCatalogRules.labelFor(
+            SmartListDefinition(scope = SmartListScope.MOVIES),
+        )
+        val second = SmartListCatalogRules.labelFor(
+            SmartListDefinition(scope = SmartListScope.SERIES),
+        )
+
+        assertThat(first).startsWith("smart|")
+        assertThat(first).isEqualTo(
+            SmartListCatalogRules.labelFor(SmartListDefinition(scope = SmartListScope.MOVIES)),
+        )
+        assertThat(first).isNotEqualTo(second)
+        // Distinct definitions never share stored rows.
+        assertThat(first).matches("smart\\|[0-9a-f]{16}\\|v=1")
+    }
+
+    @Test
+    fun `the scopes map to the kinds tmdb knows`() {
+        assertThat(SmartListCatalogRules.kindsOf(SmartListScope.MOVIES))
+            .containsExactly(MediaKind.MOVIE)
+        assertThat(SmartListCatalogRules.kindsOf(SmartListScope.SERIES))
+            .containsExactly(MediaKind.SERIES)
+        assertThat(SmartListCatalogRules.kindsOf(SmartListScope.WORKS))
+            .containsExactly(MediaKind.MOVIE, MediaKind.SERIES)
+            .inOrder()
+        assertThat(SmartListCatalogRules.kindsOf(SmartListScope.EPISODES)).isEmpty()
+    }
+}

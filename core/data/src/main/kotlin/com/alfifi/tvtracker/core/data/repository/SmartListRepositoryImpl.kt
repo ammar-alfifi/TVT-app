@@ -8,6 +8,7 @@ import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
+
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
@@ -16,6 +17,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.toViewSort
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
+import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,6 +43,7 @@ class SmartListRepositoryImpl @Inject constructor(
     private val customListDao: CustomListDao,
     private val transactionRunner: TransactionRunner,
     private val contentFilter: ContentFilterSettings,
+    private val catalogSource: SmartListCatalogSource,
 ) : SmartListRepository {
 
     override fun observeKind(listId: Long): Flow<CustomListKind?> =
@@ -187,6 +190,13 @@ class SmartListRepositoryImpl @Inject constructor(
     }
 
     override suspend fun restore(listId: Long) = smartListDao.clearExceptions(listId)
+
+    override fun supportsCatalog(definition: SmartListDefinition): Boolean =
+        catalogSource.supports(definition)
+
+    override suspend fun fetchCatalogPage(
+        definition: SmartListDefinition,
+    ): SmartListCatalogResult = catalogSource.fetchPage(definition)
 
     private fun SmartListDefinition.toEntity(listId: Long, stamp: Long) =
         SmartListDefinitionEntity(

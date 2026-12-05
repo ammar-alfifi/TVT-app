@@ -59,10 +59,17 @@ class SmartListEditorViewModel @Inject constructor(
                         flow {
                             delay(PREVIEW_DEBOUNCE_MS)
                             val definition = request.first
+                            val count = runCatching { smartLists.preview(definition, request.second) }
+                                .getOrNull()?.itemCount
                             emit(
-                                runCatching { smartLists.preview(definition, request.second) }
-                                    .getOrNull()?.itemCount
-                                    ?.let { Triple(definition, request.second, it) },
+                                count?.let {
+                                    PreviewAnswer(
+                                        definition = definition,
+                                        listId = request.second,
+                                        count = it,
+                                        catalogSupported = smartLists.supportsCatalog(definition),
+                                    )
+                                },
                             )
                         }
                     }
@@ -71,10 +78,13 @@ class SmartListEditorViewModel @Inject constructor(
                     // A debounced preview from an older rule set must never become the count of
                     // the current form, even if its query completed later.
                     _uiState.update { state ->
-                        if (answer != null && answer.first == state.definition &&
-                            answer.second == state.listId
+                        if (answer != null && answer.definition == state.definition &&
+                            answer.listId == state.listId
                         ) {
-                            state.copy(matchCount = answer.third)
+                            state.copy(
+                                matchCount = answer.count,
+                                catalogSupported = answer.catalogSupported,
+                            )
                         } else {
                             state
                         }
@@ -139,6 +149,14 @@ class SmartListEditorViewModel @Inject constructor(
         }
 
     /** Retries the read after a failure, so the screen has a way back that is not «رجوع». */
+    /** One preview answer, with the two facts the editor needs from the same definition. */
+    private data class PreviewAnswer(
+        val definition: SmartListDefinition,
+        val listId: Long?,
+        val count: Int,
+        val catalogSupported: Boolean,
+    )
+
     fun retry() {
         val listId = _uiState.value.listId ?: return
         loadJob?.cancel()

@@ -423,6 +423,13 @@ private class FakeBrowseDao : BrowseDao {
         items.removeAll { it.label == label }
     }
 
+    override suspend fun maxOrderIndex(label: String): Int? =
+        items.filter { it.label == label }.maxOfOrNull { it.orderIndex }
+
+    override suspend fun deleteStaleSmartRows(cutoff: Long) {
+        items.removeAll { it.label.startsWith("smart|") && it.fetchedAt < cutoff }
+    }
+
     override suspend fun deleteFrom(label: String, fromIndex: Int) {
         items.removeAll { it.label == label && it.orderIndex >= fromIndex }
     }

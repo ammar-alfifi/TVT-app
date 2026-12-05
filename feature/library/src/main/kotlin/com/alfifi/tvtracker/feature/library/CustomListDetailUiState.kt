@@ -54,6 +54,8 @@ data class CustomListDetailUiState(
     val totalCount: Int = 0,
     /** True while the list holds more matches than the page on screen. */
     val canLoadMore: Boolean = false,
+    /** The catalog fetch behind the rules; [CatalogState.UNSUPPORTED] for a plain list. */
+    val catalogState: CatalogState = CatalogState.UNSUPPORTED,
     /**
      * The works and episodes the user hid from this smart list, in key order; empty for a plain
      * list. The screen lists them, so one can come back without restoring all of them.
@@ -100,6 +102,14 @@ data class CustomListDetailUiState(
 
 /** One page of a smart list's results, as the plan's default. */
 const val SMART_PAGE_SIZE = 200
+
+/**
+ * Where a smart list's catalog fetch stands.
+ *
+ * [Idle] also means "a page was fetched and TMDB has more"; [End] means the rules matched everything
+ * TMDB could offer. Only [Failed] is worth a line on screen, and it never hides the local rows.
+ */
+enum class CatalogState { IDLE, LOADING, END, FAILED, UNSUPPORTED }
 
 /**
  * A removal the user can still undo.

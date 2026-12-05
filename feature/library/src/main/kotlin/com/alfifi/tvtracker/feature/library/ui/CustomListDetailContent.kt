@@ -84,6 +84,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.smartRatingText
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
+import com.alfifi.tvtracker.feature.library.CatalogState
 import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.delay
@@ -374,6 +375,15 @@ private fun ListScreenBody(
         }
         if (state.pendingEnrichment > 0) {
             EnrichmentBanner(pending = state.pendingEnrichment, onContinue = onEnrichMore)
+        }
+        // A failed fetch is a note, not a screen: the works on the device are still the answer.
+        if (state.catalogState == CatalogState.FAILED) {
+            Text(
+                text = stringResource(R.string.library_smart_catalog_failed),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = TvSpacing.md),
+            )
         }
         when {
             state.loadError -> LibraryErrorState(onRetry = onRetry)

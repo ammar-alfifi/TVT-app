@@ -382,8 +382,17 @@ private fun SmartScoresAndStatus(
         ),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = TvSpacing.lg),
+        modifier = Modifier.padding(bottom = TvSpacing.xs),
     )
+    // The count above is the device's; this line says so, and says where the rest comes from.
+    if (state.catalogSupported) {
+        Text(
+            text = stringResource(R.string.library_smart_catalog_note),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = TvSpacing.lg),
+        )
+    }
 }
 
 @Composable

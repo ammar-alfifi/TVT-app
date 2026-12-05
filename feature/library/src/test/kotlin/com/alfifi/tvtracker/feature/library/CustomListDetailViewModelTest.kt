@@ -21,6 +21,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -304,6 +305,74 @@ class CustomListDetailViewModelTest {
             assertThat(model.uiState.value.pageLimit).isEqualTo(2 * SMART_PAGE_SIZE)
             assertThat(model.uiState.value.canLoadMore).isFalse()
         }
+
+    @Test
+    fun `a fetchable smart list asks the catalog once when it opens`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+        )
+        smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
+        smartLists.catalogResult = SmartListCatalogResult.Stored(added = 5, endReached = false)
+        val model = viewModel()
+
+        assertThat(smartLists.catalogFetches).hasSize(1)
+        assertThat(model.uiState.value.catalogState).isEqualTo(CatalogState.IDLE)
+
+        // «تحميل المزيد» is the request for the next page, not a second automatic fetch.
+        model.onLoadMore()
+        advanceUntilIdle()
+        assertThat(smartLists.catalogFetches).hasSize(2)
+    }
+
+    @Test
+    fun `a list that cannot be fetched never asks the catalog`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+        )
+        smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
+        smartLists.catalogsSupported = false
+        val model = viewModel()
+
+        model.onLoadMore()
+        advanceUntilIdle()
+
+        assertThat(smartLists.catalogFetches).isEmpty()
+        assertThat(model.uiState.value.catalogState).isEqualTo(CatalogState.UNSUPPORTED)
+    }
+
+    @Test
+    fun `a failed fetch keeps the local rows and says so without an error screen`() =
+        runTest(testDispatcher) {
+            repository.lists.value = listOf(
+                customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+            )
+            smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
+            smartLists.catalogResult = SmartListCatalogResult.Failed
+            val model = viewModel()
+
+            val state = model.uiState.value
+            assertThat(state.catalogState).isEqualTo(CatalogState.FAILED)
+            assertThat(state.loadError).isFalse()
+            assertThat(state.items.map { it.itemKey }).containsExactly("movie:941")
+        }
+
+    @Test
+    fun `a finished catalog ends the definition`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+        )
+        smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
+        smartLists.catalogResult = SmartListCatalogResult.Stored(added = 0, endReached = true)
+        val model = viewModel()
+
+        assertThat(model.uiState.value.catalogState).isEqualTo(CatalogState.END)
+
+        model.onLoadMore()
+        advanceUntilIdle()
+
+        // Nothing more to fetch: the widened local window is the whole request.
+        assertThat(smartLists.catalogFetches).hasSize(1)
+    }
 
     @Test
     fun `a plain list has nothing to hide`() = runTest(testDispatcher) {

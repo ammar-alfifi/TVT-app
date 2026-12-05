@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
+import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,9 @@ internal class FakeSmartListRepository : SmartListRepository {
     var failKind = false
     var failHide = false
     var failUnhide = false
+    var catalogsSupported = true
+    var catalogResult: SmartListCatalogResult = SmartListCatalogResult.Stored(0, true)
+    val catalogFetches = mutableListOf<SmartListDefinition>()
     var failRestore = false
     var restoreCalls = 0
 
@@ -93,6 +97,16 @@ internal class FakeSmartListRepository : SmartListRepository {
     override suspend fun unhide(listId: Long, target: SmartListTarget) {
         if (failUnhide) error("wired smart unhide failure")
         unhidden += listId to target
+    }
+
+    override fun supportsCatalog(definition: SmartListDefinition): Boolean =
+        catalogsSupported
+
+    override suspend fun fetchCatalogPage(
+        definition: SmartListDefinition,
+    ): SmartListCatalogResult {
+        catalogFetches += definition
+        return catalogResult
     }
 
     override suspend fun restore(listId: Long) {

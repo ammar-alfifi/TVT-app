@@ -27,6 +27,19 @@ interface BrowseDao {
     @Query("DELETE FROM browse_items WHERE label = :label")
     suspend fun clear(label: String)
 
+    /** The highest page stored under [label], so the next fetch asks for the page after it. */
+    @Query("SELECT MAX(orderIndex) FROM browse_items WHERE label = :label")
+    suspend fun maxOrderIndex(label: String): Int?
+
+    /**
+     * Drops the rows of smart-list definitions that have not been fetched for a while.
+     *
+     * `smart|` is the app's own prefix: no other reader counts or parses a label, so these rows
+     * travel through the same queries as a browse page without touching one.
+     */
+    @Query("DELETE FROM browse_items WHERE label LIKE 'smart|%' AND fetchedAt < :cutoff")
+    suspend fun deleteStaleSmartRows(cutoff: Long)
+
     /** Drops every page from [fromIndex] onward (used when refreshing a feed). */
     @Query("DELETE FROM browse_items WHERE label = :label AND orderIndex >= :fromIndex")
     suspend fun deleteFrom(label: String, fromIndex: Int)

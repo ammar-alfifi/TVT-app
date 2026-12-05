@@ -20,6 +20,7 @@ import com.alfifi.tvtracker.core.domain.model.toSmartSort
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
+import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -100,6 +101,9 @@ class CustomListDetailViewModel @Inject constructor(
     /** Counts the removals, so every one of them gets its own snackbar. */
     private var undoCounter = 0L
 
+    /** One automatic catalog fetch per opened list; «تحميل المزيد» asks for the rest. */
+    private var catalogAttempted = false
+
     /** The series backdrop behind every season row, resolved once per show from the details cache. */
     private val seasonBackdrops = mutableMapOf<Long, String?>()
 
@@ -113,6 +117,7 @@ class CustomListDetailViewModel @Inject constructor(
         // A snackbar from the previous list must never undo a write on the new one.
         lastPersonal = null
         lastLike = null
+        catalogAttempted = false
         _uiState.value = CustomListDetailUiState(listId = listId, loading = true)
         loadJob = viewModelScope.launch {
             // The header follows every list-field write, so a new sort mode, type filter or name
@@ -172,6 +177,8 @@ class CustomListDetailViewModel @Inject constructor(
     private suspend fun collectItems(query: RowQuery) {
         val definition = query.definition
         if (definition != null) {
+            // The device's own works are already on screen; the catalog only adds to them, once.
+            fetchCatalogOnce(definition)
             val sort = query.sort.toSmartSort() ?: SmartListSort.RELEVANCE
             smartLists.observePage(
                 definition = definition,
@@ -237,8 +244,51 @@ class CustomListDetailViewModel @Inject constructor(
      * identity, so rows already shown cannot shift, repeat or fall into a gap.
      */
     fun onLoadMore() {
-        if (!hasSmartDefinition) return
+        val definition = _uiState.value.smartDefinition ?: return
         _uiState.update { it.copy(pageLimit = it.pageLimit + SMART_PAGE_SIZE) }
+        // The same gesture widens the local window and asks the catalog for its next page — but
+        // only while TMDB still has one, and never a second time on a failed list.
+        if (_uiState.value.catalogState == CatalogState.IDLE) loadCatalogPage(definition)
+    }
+
+    /**
+     * The first fetch of a list that was just opened: once, and only when the rules are fetchable.
+     *
+     * A failure here is not the screen's failure: the local rows stay, and the line that says the
+     * catalog could not be reached is the whole of it.
+     */
+    private fun fetchCatalogOnce(definition: SmartListDefinition) {
+        if (catalogAttempted) return
+        catalogAttempted = true
+        if (!smartLists.supportsCatalog(definition)) {
+            _uiState.update { it.copy(catalogState = CatalogState.UNSUPPORTED) }
+            return
+        }
+        loadCatalogPage(definition)
+    }
+
+    private fun loadCatalogPage(definition: SmartListDefinition) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(catalogState = CatalogState.LOADING) }
+            val result = try {
+                smartLists.fetchCatalogPage(definition)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                SmartListCatalogResult.Failed
+            }
+            _uiState.update { state ->
+                state.copy(
+                    catalogState = when (result) {
+                        is SmartListCatalogResult.Stored ->
+                            if (result.endReached) CatalogState.END else CatalogState.IDLE
+
+                        SmartListCatalogResult.Unsupported -> CatalogState.UNSUPPORTED
+                        SmartListCatalogResult.Failed -> CatalogState.FAILED
+                    },
+                )
+            }
+        }
     }
 
     /**
