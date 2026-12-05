@@ -12,6 +12,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -126,20 +128,17 @@ class CustomListDetailViewModel @Inject constructor(
                     }
             }
             launch {
-                repository.observeLists()
-                    .map { lists -> lists.firstOrNull { list -> list.id == listId } }
-                    .map { list ->
-                        list?.let {
-                            Triple(
-                                (it.kind as? CustomListKind.Smart)?.definition,
-                                it.sortMode,
-                                it.typeFilter,
-                            )
-                        } to list
-                    }
-                    .distinctUntilChanged { old, new -> old.first == new.first }
+                combine(
+                    repository.observeLists()
+                        .map { lists -> lists.firstOrNull { list -> list.id == listId } },
+                    // The page window is part of the query: «تحميل المزيد» widens it in place.
+                    _uiState.map { state -> state.pageLimit }.distinctUntilChanged(),
+                ) { list, pageLimit -> list to pageLimit }
+                    .map { (list, pageLimit) -> RowQuery.of(list, pageLimit) }
+                    // Renaming a smart list must not restart its query; its rules or order must.
+                    .distinctUntilChanged()
                     .catch { fail(it) }
-                    .collectLatest { (_, list) -> collectItems(list) }
+                    .collectLatest { query -> collectItems(query) }
             }
             launch {
                 smartLists.observeHiddenTargets(listId)
@@ -170,21 +169,76 @@ class CustomListDetailViewModel @Inject constructor(
      * movies and series), so the smart branch maps straight to the screen.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun collectItems(list: CustomList?) {
-        val definition = (list?.kind as? CustomListKind.Smart)?.definition
+    private suspend fun collectItems(query: RowQuery) {
+        val definition = query.definition
         if (definition != null) {
-            val sort = list.sortMode.toSmartSort() ?: SmartListSort.RELEVANCE
-            smartLists.observePage(definition, _uiState.value.listId, sort)
+            val sort = query.sort.toSmartSort() ?: SmartListSort.RELEVANCE
+            smartLists.observePage(
+                definition = definition,
+                listId = _uiState.value.listId,
+                sort = sort,
+                offset = 0,
+                limit = query.pageLimit,
+            )
                 .catch { fail(it) }
                 .collect { page ->
-                    _uiState.update { it.copy(items = page.items, itemsLoaded = true) }
+                    _uiState.update {
+                        it.copy(
+                            items = page.items,
+                            itemsLoaded = true,
+                            // The count comes from the same query, so the header can never claim
+                            // a number the rows do not add up to.
+                            totalCount = page.totalCount,
+                            canLoadMore = page.items.size < page.totalCount,
+                        )
+                    }
                 }
             return
         }
         repository.observeListItems(_uiState.value.listId)
             .map { items -> items.withSeasonBackdrops() }
             .catch { fail(it) }
-            .collect { items -> _uiState.update { it.copy(items = items, itemsLoaded = true) } }
+            .collect { items ->
+                _uiState.update {
+                    it.copy(
+                        items = items,
+                        itemsLoaded = true,
+                        totalCount = items.size,
+                        canLoadMore = false,
+                    )
+                }
+            }
+    }
+
+    /**
+     * Everything one read of the rows depends on. The list's name, cover and description are not
+     * here: changing them updates the header without restarting the query.
+     */
+    private data class RowQuery(
+        val definition: SmartListDefinition?,
+        val sort: ListSortMode,
+        val typeFilter: ListTypeFilter,
+        val pageLimit: Int,
+    ) {
+        companion object {
+            fun of(list: CustomList?, pageLimit: Int) = RowQuery(
+                definition = (list?.kind as? CustomListKind.Smart)?.definition,
+                sort = list?.sortMode ?: ListSortMode.MANUAL,
+                typeFilter = list?.typeFilter ?: ListTypeFilter.ALL,
+                pageLimit = pageLimit,
+            )
+        }
+    }
+
+    /**
+     * One more page of a smart list.
+     *
+     * The window widens instead of moving an offset: the query's order is total and tie-broken by
+     * identity, so rows already shown cannot shift, repeat or fall into a gap.
+     */
+    fun onLoadMore() {
+        if (!hasSmartDefinition) return
+        _uiState.update { it.copy(pageLimit = it.pageLimit + SMART_PAGE_SIZE) }
     }
 
     /**

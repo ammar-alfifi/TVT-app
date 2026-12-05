@@ -17,6 +17,9 @@ internal class FakeSmartListRepository : SmartListRepository {
     val page = MutableStateFlow(SmartListPage(emptyList(), 7, null))
     val preview = MutableStateFlow(SmartListPreview(7, null))
     val previews = mutableListOf<Pair<SmartListDefinition, Long?>>()
+
+    /** Every page read as (offset, limit), so a test can prove the window only grows forward. */
+    val pageRequests = mutableListOf<Pair<Int, Int>>()
     val created = mutableListOf<Triple<String, String?, SmartListDefinition>>()
     val updated = mutableListOf<Pair<Long, SmartListDefinition>>()
     val hidden = mutableListOf<Pair<Long, SmartListTarget>>()
@@ -45,7 +48,10 @@ internal class FakeSmartListRepository : SmartListRepository {
         sort: SmartListSort,
         offset: Int,
         limit: Int,
-    ): Flow<SmartListPage> = page
+    ): Flow<SmartListPage> {
+        pageRequests += offset to limit
+        return page
+    }
 
     override suspend fun preview(
         definition: SmartListDefinition,

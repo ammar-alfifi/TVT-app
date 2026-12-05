@@ -262,6 +262,50 @@ class CustomListDetailViewModelTest {
     }
 
     @Test
+    fun `a wide smart list reads a wider window instead of an offset`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+        )
+        smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 450, null)
+        val model = viewModel()
+
+        val first = model.uiState.value
+        assertThat(first.totalCount).isEqualTo(450)
+        assertThat(first.canLoadMore).isTrue()
+        assertThat(first.items).hasSize(1)
+
+        model.onLoadMore()
+        advanceUntilIdle()
+
+        val second = model.uiState.value
+        assertThat(second.pageLimit).isEqualTo(2 * SMART_PAGE_SIZE)
+        assertThat(second.totalCount).isEqualTo(450)
+        // Every read starts at zero and only widens: the order is total, so no row can repeat.
+        assertThat(smartLists.pageRequests.map { it.first }.toSet()).containsExactly(0)
+        assertThat(smartLists.pageRequests.map { it.second })
+            .containsExactly(SMART_PAGE_SIZE, 2 * SMART_PAGE_SIZE)
+            .inOrder()
+    }
+
+    @Test
+    fun `a list that matches everything it returns has nothing more to load`() =
+        runTest(testDispatcher) {
+            repository.lists.value = listOf(
+                customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+            )
+            smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
+            val model = viewModel()
+
+            assertThat(model.uiState.value.canLoadMore).isFalse()
+            model.onLoadMore()
+            advanceUntilIdle()
+
+            // A plain «load more» on a finished list must not widen anything.
+            assertThat(model.uiState.value.pageLimit).isEqualTo(2 * SMART_PAGE_SIZE)
+            assertThat(model.uiState.value.canLoadMore).isFalse()
+        }
+
+    @Test
     fun `a plain list has nothing to hide`() = runTest(testDispatcher) {
         repository.lists.value = listOf(customList(id = LIST_ID, name = "A"))
         repository.listItems.value = mapOf(LIST_ID to listOf(libraryItem(1, position = 0)))

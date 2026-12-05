@@ -481,6 +481,7 @@
     <string name="library_smart_restore_hidden">Restore hidden (%1$s)</string>
     <string name="library_smart_hide_selected">Hide selected (%1$d)</string>
     <string name="library_smart_hidden_title">Hidden (%1$d)</string>
+    <string name="library_smart_load_more">Load more</string>
     <string name="library_smart_restore_one">Restore</string>
     <string name="library_smart_restore_all">Restore all</string>
     <string name="library_smart_rule_years_from">from %1$d</string>

@@ -101,6 +101,7 @@ internal fun ReorderableItemList(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     header: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val drag = remember { DragState() }
     val haptics = LocalHapticFeedback.current
@@ -153,8 +154,15 @@ internal fun ReorderableItemList(
                 onDragStop = finishDrag,
             )
         }
+        // The page's own end: a smart list can match more works than one read returns.
+        if (footer != null) {
+            item(key = FOOTER_KEY) { footer() }
+        }
     }
 }
+
+/** The footer's key, so the lazy list keeps it across recompositions. */
+private const val FOOTER_KEY = "list-detail-footer"
 
 /** One row of the list, with the move neighbours and the drag state around it. */
 @Composable

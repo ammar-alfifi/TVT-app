@@ -126,6 +126,7 @@ internal fun CustomListDetailContent(
     onDelete: () -> Unit,
     onToggleReorderMode: () -> Unit,
     onEnrichMore: () -> Unit,
+    onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onRepair: () -> Unit,
     onSavePersonal: (ListItem, Double?, Boolean, String?) -> Unit,
@@ -254,6 +255,7 @@ internal fun CustomListDetailContent(
                 onMove = onMove,
                 onAddItems = onAddItems,
                 onEnrichMore = onEnrichMore,
+                onLoadMore = onLoadMore,
                 onRetry = onRetry,
                 onRepair = onRepair,
                 onUnhide = onUnhide,
@@ -340,6 +342,7 @@ private fun ListScreenBody(
     onMove: (Int, Int) -> Unit,
     onAddItems: () -> Unit,
     onEnrichMore: () -> Unit,
+    onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onRepair: () -> Unit,
     onUnhide: (SmartListTarget) -> Unit,
@@ -395,6 +398,7 @@ private fun ListScreenBody(
                 onClearSearch = onClearSearch,
                 onMove = onMove,
                 onAddItems = onAddItems,
+                onLoadMore = onLoadMore,
             )
         }
     }
@@ -418,6 +422,7 @@ private fun ListContent(
     onClearSearch: () -> Unit,
     onMove: (Int, Int) -> Unit,
     onAddItems: () -> Unit,
+    onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val visible = remember(state.items, state.sortMode, state.typeFilter) { state.visibleItems }
@@ -476,7 +481,32 @@ private fun ListContent(
                 onMove = moveFiltered,
                 listState = listState,
                 header = { ListHeader(data = header) },
+                // A smart list can match more works than one read returns; the footer is how the
+                // next window is asked for. A plain list never reaches it.
+                footer = if (state.canLoadMore && query.isBlank()) {
+                    { LoadMoreFooter(onLoadMore = onLoadMore) }
+                } else {
+                    null
+                },
             )
+        }
+    }
+}
+
+/** The end of a page: one more window of the list's results. */
+@Composable
+private fun LoadMoreFooter(onLoadMore: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = TvSpacing.sm),
+        contentAlignment = Alignment.Center,
+    ) {
+        TextButton(
+            onClick = onLoadMore,
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+        ) {
+            Text(text = stringResource(R.string.library_smart_load_more))
         }
     }
 }
@@ -517,8 +547,9 @@ private fun listMeta(state: CustomListDetailUiState): String {
     } else {
         val seasons = state.items.count { it.itemType == ListItemType.SEASON }
         val episodes = state.items.count { it.itemType == ListItemType.EPISODE }
+        // The count is the list's, not the page's: a 450-work list says 450 while 200 are drawn.
         listOfNotNull(
-            itemsCount(state.items.size),
+            itemsCount(state.totalCount),
             if (seasons > 0) seasonsCount(seasons) else null,
             if (episodes > 0) episodesCount(episodes) else null,
         ).joinToString(META_SEPARATOR)

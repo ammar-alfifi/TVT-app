@@ -45,6 +45,16 @@ data class CustomListDetailUiState(
     /** One write the screen must announce, because its failure or success is not visible otherwise. */
     val feedback: CustomListFeedback? = null,
     /**
+     * How many rows a smart list's query returns. It grows by one page instead of paginating with
+     * an offset: the order is total and tie-broken by identity, so a wider window can only add rows
+     * — never repeat or skip one.
+     */
+    val pageLimit: Int = SMART_PAGE_SIZE,
+    /** Every work the list matches, which may be more than the rows shown. */
+    val totalCount: Int = 0,
+    /** True while the list holds more matches than the page on screen. */
+    val canLoadMore: Boolean = false,
+    /**
      * The works and episodes the user hid from this smart list, in key order; empty for a plain
      * list. The screen lists them, so one can come back without restoring all of them.
      */
@@ -87,6 +97,9 @@ data class CustomListDetailUiState(
             items.applyListView(sortMode, typeFilter)
         }
 }
+
+/** One page of a smart list's results, as the plan's default. */
+const val SMART_PAGE_SIZE = 200
 
 /**
  * A removal the user can still undo.

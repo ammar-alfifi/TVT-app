@@ -213,6 +213,7 @@ private fun ListDetailScreen(
         onDelete = viewModel::onDeleteSelected,
         onToggleReorderMode = viewModel::onToggleReorderMode,
         onEnrichMore = viewModel::onEnrichMore,
+        onLoadMore = viewModel::onLoadMore,
         onRetry = viewModel::refresh,
         onRepair = onEdit,
         onSavePersonal = { item, rating, liked, review ->
