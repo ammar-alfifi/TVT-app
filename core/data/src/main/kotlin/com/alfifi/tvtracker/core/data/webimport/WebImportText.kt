@@ -21,6 +21,7 @@ interface WebImportText {
     fun unreadableTabs(): String
     fun unreadableItems(): String
     fun unreadableEpisodes(): String
+    fun unreadableSmartLists(): String
     fun unreadableValue(key: String): String
     fun unreadableRef(key: String): String
 }
@@ -33,6 +34,7 @@ object DefaultWebImportText : WebImportText {
     override fun unreadableTabs(): String = "تعذّرت قراءة إحدى القوائم."
     override fun unreadableItems(): String = "تعذّر قراءة عناصر إحدى القوائم."
     override fun unreadableEpisodes(): String = "تعذّرت قراءة سجل الحلقات."
+    override fun unreadableSmartLists(): String = "تعذّرت قراءة إحدى القوائم الذكية."
     override fun unreadableValue(key: String): String = "قيمة غير مفهومة: $key"
     override fun unreadableRef(key: String): String = "مرجع غير مفهوم: $key"
 }
@@ -48,6 +50,7 @@ class AndroidWebImportText @Inject constructor(
     override fun unreadableTabs(): String = context.getString(R.string.web_import_warning_tabs)
     override fun unreadableItems(): String = context.getString(R.string.web_import_warning_items)
     override fun unreadableEpisodes(): String = context.getString(R.string.web_import_warning_episodes)
+    override fun unreadableSmartLists(): String = context.getString(R.string.web_import_warning_smart_lists)
     override fun unreadableValue(key: String): String = context.getString(R.string.web_import_warning_value, key)
     override fun unreadableRef(key: String): String = context.getString(R.string.web_import_warning_ref, key)
 }

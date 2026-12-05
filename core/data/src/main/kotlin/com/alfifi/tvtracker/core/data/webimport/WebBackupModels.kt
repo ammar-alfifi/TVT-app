@@ -118,6 +118,22 @@ internal data class WebEpisodeRecord(
     val seasonTotal: Int? = null,
 )
 
+/**
+ * One saved smart list as the app owns it: the versioned definition payload and the works the user
+ * pushed out of the list.
+ *
+ * The web has no concept of a smart list, so this record travels inside the app-owned
+ * [WebPayloadRules.KEY_SMART_LISTS] block and is linked back to its list row by the same
+ * `sourceId` the tab was written with.
+ */
+internal data class WebSmartListRecord(
+    val sourceId: String,
+    val schemaVersion: Int,
+    /** The definition payload, exactly as the codec stored it. */
+    val payload: String,
+    val hidden: List<String>,
+)
+
 /** Everything one payload carries, before any of it is written. */
 internal data class WebBackup(
     val lists: List<WebListRecord>,
@@ -139,6 +155,8 @@ internal data class WebBackup(
     val watchlistSeriesIds: Set<Long> = emptySet(),
     /** Per-episode progress, from the app-owned [WebPayloadRules.KEY_EPISODE_PROGRESS] block. */
     val episodes: List<WebEpisodeRecord> = emptyList(),
+    /** Smart-list definitions and their exceptions, from [WebPayloadRules.KEY_SMART_LISTS]. */
+    val smartLists: List<WebSmartListRecord> = emptyList(),
     /**
      * Every payload key the codec does not model — settings, badges, notification history,
      * `_profile`, and keys a future web version adds — kept as the exact JSON element that arrived.

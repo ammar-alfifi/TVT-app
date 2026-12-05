@@ -7,6 +7,7 @@
     <string name="web_import_warning_tabs">Could not read one of the lists.</string>
     <string name="web_import_warning_items">Could not read the items of one of the lists.</string>
     <string name="web_import_warning_episodes">Could not read the watch history.</string>
+    <string name="web_import_warning_smart_lists">Could not read one of the smart lists.</string>
     <string name="web_import_warning_value">Unrecognized value: %1$s</string>
     <string name="web_import_warning_ref">Unrecognized reference: %1$s</string>
     <string name="web_fallback_season">Season %1$d</string>

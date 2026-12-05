@@ -199,6 +199,7 @@ internal object WebBackupReader {
             watchlistMovieIds = parseIdList(values[KEY_WATCHLIST_MOVIES]),
             watchlistSeriesIds = parseIdList(values[KEY_WATCHLIST_SERIES]),
             episodes = parseEpisodes(values[WebPayloadRules.KEY_EPISODE_PROGRESS], warnings, text),
+            smartLists = parseSmartLists(values[WebPayloadRules.KEY_SMART_LISTS], warnings, text),
             raw = root.filterKeys { key -> !WebPayloadRules.isModelled(key) },
             warnings = warnings,
         )
@@ -414,6 +415,46 @@ internal object WebBackupReader {
      * unreadable block is reported and skipped, and an entry without a season/episode pair (the two
      * keys that identify the row) is dropped.
      */
+    /**
+     * The app-owned `smartLists` block: `<tabId>` → `{ "v": 1, "definition": {...}, "hidden": [...] }`.
+     *
+     * The web never writes this key, so an unreadable one is a warning and never a failed restore:
+     * every other part of the payload still belongs to the user.
+     */
+    private fun parseSmartLists(
+        raw: String?,
+        warnings: MutableList<String>,
+        labels: WebImportText,
+    ): List<WebSmartListRecord> {
+        val rawText = raw?.takeIf { it.isNotBlank() }
+        val root = rawText?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        if (root == null) {
+            if (rawText != null) warnings += labels.unreadableSmartLists()
+            return emptyList()
+        }
+        return root.mapNotNull { (listId, element) -> parseSmartList(listId, element) }
+    }
+
+    /** One `"<tabId>": {…}` entry; null when it carries no readable definition at all. */
+    private fun parseSmartList(sourceId: String, element: JsonElement): WebSmartListRecord? {
+        val entry = element as? JsonObject ?: return null
+        // A definition the app stored as an object; a payload that was never valid JSON is kept as
+        // the string it is, so the repair path still sees the original bytes.
+        val payload = when (val definition = entry["definition"]) {
+            is JsonObject -> definition.toString()
+            is JsonPrimitive -> definition.content
+            else -> null
+        } ?: return null
+        val hidden = (entry["hidden"] as? JsonArray).orEmpty()
+            .mapNotNull { it.stringValue()?.takeIf { key -> key.isNotBlank() } }
+        return WebSmartListRecord(
+            sourceId = sourceId,
+            schemaVersion = entry["v"].intValue() ?: 1,
+            payload = payload,
+            hidden = hidden,
+        )
+    }
+
     private fun parseEpisodes(
         raw: String?,
         warnings: MutableList<String>,

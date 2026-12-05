@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
+import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -113,6 +114,14 @@ internal data class PlannedCompletedEpisode(
     val seasonTotal: Int,
 )
 
+/** One smart-list definition the payload carries, still in its stored shape. */
+internal data class PlannedSmartList(
+    val sourceId: String,
+    val payload: String,
+    /** The exceptions, filtered to keys the domain can name. */
+    val hidden: List<String>,
+)
+
 /** The whole payload, translated into app terms and counted, before anything is written. */
 internal data class WebImportPlan(
     val folders: List<PlannedFolder>,
@@ -122,6 +131,8 @@ internal data class WebImportPlan(
     val subscriptions: List<PlannedSubscription>,
     /** Episode-level `personalRating_*` records; the web has no separate watched-episode store. */
     val episodes: List<PlannedEpisode> = emptyList(),
+    /** Saved smart-list definitions and their exceptions. */
+    val smartLists: List<PlannedSmartList> = emptyList(),
     val warnings: List<String>,
 ) {
     val itemCount: Int get() = lists.sumOf { it.items.size }
@@ -166,9 +177,23 @@ internal object WebImportPlanner {
             favoritePeople = plannedFavoritePeople(backup),
             subscriptions = plannedSubscriptions(backup),
             episodes = episodesOf(backup),
+            smartLists = plannedSmartLists(backup),
             warnings = warnings.distinct(),
         )
     }
+
+    /**
+     * The app-owned definitions, with their exceptions kept only where the domain can name them:
+     * an unreadable key is dropped instead of being stored as an exception that hides nothing.
+     */
+    private fun plannedSmartLists(backup: WebBackup): List<PlannedSmartList> =
+        backup.smartLists.map { record ->
+            PlannedSmartList(
+                sourceId = record.sourceId,
+                payload = record.payload,
+                hidden = record.hidden.filter { key -> SmartListTarget.fromKey(key) != null },
+            )
+        }
 
     private fun plannedFolders(
         backup: WebBackup,

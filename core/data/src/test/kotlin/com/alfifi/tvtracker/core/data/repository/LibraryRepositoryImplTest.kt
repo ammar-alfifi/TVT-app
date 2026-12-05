@@ -1107,6 +1107,11 @@ internal class StubSmartListRepository : SmartListRepository {
         definition: SmartListDefinition,
     ): Long = 42L
     override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) = Unit
+    override suspend fun restoreDefinition(
+        listId: Long,
+        payload: String,
+        hidden: List<SmartListTarget>,
+    ) = Unit
     override fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>> = flowOf(emptyList())
     override suspend fun hide(listId: Long, target: SmartListTarget) = Unit
     override suspend fun restore(listId: Long) = Unit

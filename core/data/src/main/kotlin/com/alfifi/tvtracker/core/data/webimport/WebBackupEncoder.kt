@@ -62,6 +62,17 @@ internal object WebBackupEncoder {
         if (backup.episodes.isNotEmpty()) {
             generated[WebPayloadRules.KEY_EPISODE_PROGRESS] = WebWire.episodeProgressJson(backup.episodes)
         }
+        if (backup.smartLists.isNotEmpty()) {
+            generated[WebPayloadRules.KEY_SMART_LISTS] = WebWire.smartListsJson(
+                backup.smartLists.map { record ->
+                    WebWire.WebSmartListRow(
+                        sourceId = record.sourceId,
+                        payload = record.payload,
+                        hidden = record.hidden,
+                    )
+                },
+            )
+        }
 
         return buildJsonObject {
             backup.raw.filterKeys { key -> !WebPayloadRules.isModelled(key) }

@@ -69,6 +69,8 @@ class WebPayloadRulesTest {
             "personalRatingScale",
             "favorite_people",
             "notification_subscriptions",
+            "episodeProgress",
+            "smartLists",
             "mlate",
             "tvlate",
             "listPoster_l1_movie:603",

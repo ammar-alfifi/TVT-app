@@ -69,6 +69,16 @@ object SmartListDefinitionCodec {
         return value.takeIf { it.isValid }
     }
 
+    /**
+     * The schema version a payload declares, readable even when the build cannot understand it —
+     * a repaired row must record which version it failed on, not pretend to be the current one.
+     */
+    fun versionOf(raw: String?): Int {
+        if (raw.isNullOrBlank()) return SMART_LIST_SCHEMA_VERSION
+        val dto = runCatching { json.decodeFromString<SmartDefinitionDto>(raw) }.getOrNull()
+        return dto?.schemaVersion ?: SMART_LIST_SCHEMA_VERSION
+    }
+
     /** Prefill of an editor for a definition that needs repair: keep what the payload got right. */
     @Suppress("ReturnCount")
     fun decodePartially(raw: String?): SmartListDefinition? {

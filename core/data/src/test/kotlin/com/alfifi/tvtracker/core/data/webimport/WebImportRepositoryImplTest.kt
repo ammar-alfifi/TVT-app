@@ -20,6 +20,7 @@ import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
@@ -31,12 +32,18 @@ import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListPage
+import com.alfifi.tvtracker.core.domain.model.SmartListPreview
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +80,7 @@ class WebImportRepositoryImplTest {
     private val detailsRepo = ImportDetails()
     private val profileHeader = ImportProfileHeader()
     private val posters = ImportPosters()
+    private val smartLists = ImportSmartLists()
     private val transactions = ImportTransactionRunner()
 
     private val repository = WebImportRepositoryImpl(
@@ -86,6 +94,7 @@ class WebImportRepositoryImplTest {
         imageStore = uninitializedImageStore(),
         profileHeaderStore = profileHeader,
         customPosters = posters,
+        smartLists = smartLists,
         transactionRunner = transactions,
         text = DefaultWebImportText,
     )
@@ -996,6 +1005,45 @@ class WebImportRepositoryImplTest {
         .bufferedReader()
         .use { it.readText() }
 
+    @Test
+    fun `a smart definition is restored onto the list its tab id names`() = runTest {
+        val payload = """
+            {
+              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"أفلام","viewType":"cards","createdAt":1700000001000}]""")},
+              "customTabItems_$LIST_A": ${quoted("""[]""")},
+              "smartLists": ${quoted("""{"$LIST_A":{"v":1,"definition":{"schemaVersion":1,"scope":"movies","conditions":{"yearFrom":2010}},"hidden":["movie:550","tv:1396:s1:e1","nonsense"]}}""")}
+            }
+        """.trimIndent()
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+
+        val restored = smartLists.restored.single()
+        assertThat(restored.listId).isEqualTo(listDao.bySourceId(LIST_A)!!.id)
+        assertThat(restored.payload).contains("\"yearFrom\":2010")
+        // A key the domain cannot name would hide nothing; it never reaches storage.
+        assertThat(restored.hidden).containsExactly(
+            SmartListTarget.Work("movie", 550),
+            SmartListTarget.Episode("tv", 1396, 1, 1),
+        )
+    }
+
+    @Test
+    fun `a smart list the payload does not mention keeps its local definition`() = runTest {
+        repository.import(
+            """
+            {
+              "customTabs": ${quoted("""[{"id":"$LIST_B","type":"list","tabName":"لاحقاً","viewType":"cards","createdAt":1700000002000}]""")},
+              "customTabItems_$LIST_B": ${quoted("""[]""")}
+            }
+            """.trimIndent(),
+            WebImportSource.BACKUP_FILE,
+            WebImportMode.SKIP_EXISTING,
+        )
+
+        // Nothing was named, so nothing is overwritten: an import adds, it never deletes.
+        assertThat(smartLists.restored).isEmpty()
+    }
+
     private fun multiListPayload(): String = """
         {
           "personalRatingScale": "10",
@@ -1617,4 +1665,57 @@ private class ImportTransactionRunner : TransactionRunner {
         runs++
         block()
     }
+}
+
+/**
+ * Records what the import asked the one smart-list writer to restore.
+ *
+ * The definition's own encoding and its repair marking belong to that writer, so the import's job is
+ * only to name the right list and hand over the payload it read.
+ */
+private class ImportSmartLists : SmartListRepository {
+    data class Restored(val listId: Long, val payload: String, val hidden: List<SmartListTarget>)
+
+    val restored = mutableListOf<Restored>()
+
+    override fun observeKind(listId: Long): Flow<CustomListKind?> = flowOf(null)
+
+    override fun observeKinds(): Flow<Map<Long, CustomListKind>> = flowOf(emptyMap())
+
+    override suspend fun draft(listId: Long): SmartListDefinition? = null
+
+    override fun observePage(
+        definition: SmartListDefinition,
+        listId: Long?,
+        sort: SmartListSort,
+        offset: Int,
+        limit: Int,
+    ): Flow<SmartListPage> = flowOf(SmartListPage(emptyList(), 0, null))
+
+    override suspend fun preview(
+        definition: SmartListDefinition,
+        listId: Long?,
+    ): SmartListPreview = SmartListPreview(0, null)
+
+    override suspend fun create(
+        name: String,
+        description: String?,
+        definition: SmartListDefinition,
+    ): Long = 0L
+
+    override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) = Unit
+
+    override suspend fun restoreDefinition(
+        listId: Long,
+        payload: String,
+        hidden: List<SmartListTarget>,
+    ) {
+        restored += Restored(listId, payload, hidden)
+    }
+
+    override fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>> = flowOf(emptyList())
+
+    override suspend fun hide(listId: Long, target: SmartListTarget) = Unit
+
+    override suspend fun restore(listId: Long) = Unit
 }

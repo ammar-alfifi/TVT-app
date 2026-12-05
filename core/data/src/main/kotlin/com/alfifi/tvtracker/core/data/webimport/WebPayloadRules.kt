@@ -69,6 +69,7 @@ object WebPayloadRules {
         key == KEY_FAVORITE_PEOPLE ||
         key == KEY_SUBSCRIPTIONS ||
         key == KEY_EPISODE_PROGRESS ||
+        key == KEY_SMART_LISTS ||
         key == KEY_WATCHLIST_MOVIES ||
         key == KEY_WATCHLIST_SERIES ||
         key.startsWith(KEY_ITEMS_PREFIX) ||
@@ -92,6 +93,17 @@ object WebPayloadRules {
      * unknown key, and this app is the only reader, so both sides keep working.
      */
     const val KEY_EPISODE_PROGRESS: String = "episodeProgress"
+
+    /**
+     * The saved smart-list definitions and their hidden works — app-owned, like
+     * [KEY_EPISODE_PROGRESS].
+     *
+     * The web has no smart lists at all, so without this block a restore on another device turned
+     * every smart list into a bare `customTabs` row with no rules: the lists came back manual and
+     * empty, and the definitions (plus the exceptions) were simply gone. The web stores the
+     * unknown key verbatim; this app is its only reader.
+     */
+    const val KEY_SMART_LISTS: String = "smartLists"
 
     const val KEY_WATCHLIST_MOVIES: String = "mlate"
     const val KEY_WATCHLIST_SERIES: String = "tvlate"

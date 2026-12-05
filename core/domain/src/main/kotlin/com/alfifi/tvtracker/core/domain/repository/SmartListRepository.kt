@@ -49,6 +49,15 @@ interface SmartListRepository {
     /** Replaces a valid definition; a definition that fails validation is rejected. */
     suspend fun updateDefinition(listId: Long, definition: SmartListDefinition)
 
+    /**
+     * Restores a definition (and its exceptions) coming back from a payload.
+     *
+     * Unlike [updateDefinition] this accepts a payload the current build does not understand: such a
+     * definition keeps its bytes, is marked «تحتاج إصلاح» and is never replaced by an invented one.
+     * The exceptions are replaced, not merged — the payload is the state of that list.
+     */
+    suspend fun restoreDefinition(listId: Long, payload: String, hidden: List<SmartListTarget>)
+
     /** The exceptions of one list, identified by the full work or episode identity. */
     fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>>
 

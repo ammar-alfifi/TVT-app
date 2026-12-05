@@ -115,6 +115,8 @@ internal object WebBackupWriter {
         titlePosters: Map<String, String> = emptyMap(),
         /** Per-episode progress; the app-owned key the web has no equivalent for. */
         episodes: List<WebEpisodeRecord> = emptyList(),
+        /** Smart-list definitions and their exceptions; app-owned, like [episodes]. */
+        smartLists: List<WebWire.WebSmartListRow> = emptyList(),
         /** A full backup owns both watchlist arrays; a single-list web copy must not clear them. */
         includeWatchlist: Boolean = true,
     ): String {
@@ -147,6 +149,11 @@ internal object WebBackupWriter {
             }
             if (episodes.isNotEmpty()) {
                 put(WebPayloadRules.KEY_EPISODE_PROGRESS, WebWire.episodeProgressJson(episodes))
+            }
+            // Only a payload that actually carries a definition writes the block: an empty map would
+            // be a key the web never sees and a reader has to answer for.
+            if (smartLists.isNotEmpty()) {
+                put(WebPayloadRules.KEY_SMART_LISTS, WebWire.smartListsJson(smartLists))
             }
         }
 

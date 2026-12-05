@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -125,6 +126,43 @@ class SmartListRepositoryImpl @Inject constructor(
     override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) {
         require(definition.isValid) { "An invalid definition cannot be saved" }
         smartListDao.upsertDefinition(definition.toEntity(listId, System.currentTimeMillis()))
+    }
+
+    override suspend fun restoreDefinition(
+        listId: Long,
+        payload: String,
+        hidden: List<SmartListTarget>,
+    ) {
+        val definition = SmartListDefinitionCodec.decode(payload)
+        transactionRunner.run {
+            val stamp = System.currentTimeMillis()
+            val existing = smartListDao.observeDefinition(listId).first()
+            smartListDao.upsertDefinition(
+                SmartListDefinitionEntity(
+                    listId = listId,
+                    schemaVersion = definition?.schemaVersion
+                        ?: SmartListDefinitionCodec.versionOf(payload),
+                    // A definition this build cannot read keeps its original bytes; re-encoding an
+                    // understood one makes a restore and an export byte-equal.
+                    payload = definition?.let(SmartListDefinitionCodec::encode) ?: payload,
+                    needsRepair = definition == null,
+                    sourcePayload = if (definition == null) payload else null,
+                    createdAt = existing?.createdAt ?: stamp,
+                    updatedAt = stamp,
+                ),
+            )
+            smartListDao.clearExceptions(listId)
+            hidden.forEach { target ->
+                require(SmartListTarget.fromKey(target.key) == target) { "Illegal smart-list target" }
+                smartListDao.insertException(
+                    SmartListExclusionEntity(
+                        listId = listId,
+                        targetKey = target.key,
+                        createdAt = stamp,
+                    ),
+                )
+            }
+        }
     }
 
     override fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>> =

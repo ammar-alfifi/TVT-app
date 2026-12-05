@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
+import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
@@ -13,6 +14,7 @@ import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
@@ -42,6 +44,7 @@ class WebExportRepositoryImpl @Inject constructor(
     private val episodeDao: EpisodeDao,
     private val favoritePersonDao: FavoritePersonDao,
     private val notificationFollowDao: NotificationFollowDao,
+    private val smartListDao: SmartListDao,
     private val customPosters: CustomPosterRepository,
 ) : WebExportRepository {
 
@@ -54,7 +57,9 @@ class WebExportRepositoryImpl @Inject constructor(
         val people = favoritePersonDao.all()
         val subscriptions = notificationFollowDao.all()
         val titlePosters = customPosters.cloudSources()
-        val hasLibrary = listOf(summaries, titles, people, subscriptions, episodes).any { it.isNotEmpty() }
+        val smartLists = smartListRows(summaries)
+        val hasLibrary = listOf(summaries, titles, people, subscriptions, episodes)
+            .any { it.isNotEmpty() }
         if (!hasLibrary && titlePosters.isEmpty()) return null
         return write(
             folders = listFolderDao.all(),
@@ -65,8 +70,32 @@ class WebExportRepositoryImpl @Inject constructor(
             favoritePeople = people.map { it.toRow() },
             subscriptions = subscriptions.map { it.toRow() },
             titlePosters = titlePosters,
+            smartLists = smartLists,
             includeWatchlist = true,
         )
+    }
+
+    /**
+     * The saved definitions and their exceptions, linked to a list by the id the tab is written with.
+     *
+     * A definition lives in its own table, so without this the web backup carried the list row and
+     * nothing else: a restore on another device brought every smart list back as an empty manual
+     * list. A list that was never exported with a tab (it cannot happen — the join is the summary
+     * list) simply contributes nothing.
+     */
+    private suspend fun smartListRows(summaries: List<CustomListSummary>): List<WebWire.WebSmartListRow> {
+        val sourceByListId = summaries.associate { it.id to it.sourceId }
+        return smartListDao.observeAllDefinitions().first().mapNotNull { definition ->
+            // A definition without a summary row has no tab and nothing to link it to; a summary
+            // whose `sourceId` is NULL still exports, under the same `app-<id>` its tab carries.
+            if (definition.listId !in sourceByListId) return@mapNotNull null
+            val sourceId = sourceByListId[definition.listId]
+            WebWire.WebSmartListRow(
+                sourceId = sourceId ?: "app-${definition.listId}",
+                payload = definition.exportPayload(),
+                hidden = smartListDao.observeTargets(definition.listId).first(),
+            )
+        }
     }
 
     override suspend fun shareLinkPayload(listId: Long): String? {
@@ -129,6 +158,7 @@ class WebExportRepositoryImpl @Inject constructor(
         favoritePeople: List<WebFavoritePersonRow> = emptyList(),
         subscriptions: List<WebSubscriptionRow> = emptyList(),
         titlePosters: Map<String, String> = emptyMap(),
+        smartLists: List<WebWire.WebSmartListRow> = emptyList(),
         includeWatchlist: Boolean = true,
     ): String = WebBackupWriter.write(
         folders = folders.map { it.toRow() },
@@ -139,8 +169,16 @@ class WebExportRepositoryImpl @Inject constructor(
         favoritePeople = favoritePeople,
         subscriptions = subscriptions,
         titlePosters = titlePosters,
+        smartLists = smartLists,
         includeWatchlist = includeWatchlist,
     )
+
+    /**
+     * The payload to write for a definition: a repair row keeps the bytes it could not read, so the
+     * fact that it needs repair survives the trip instead of a guessed replacement definition.
+     */
+    private fun SmartListDefinitionEntity.exportPayload(): String =
+        if (needsRepair) sourcePayload ?: payload else payload
 
     private fun ListFolderEntity.toRow() = WebFolderRow(
         id = id,

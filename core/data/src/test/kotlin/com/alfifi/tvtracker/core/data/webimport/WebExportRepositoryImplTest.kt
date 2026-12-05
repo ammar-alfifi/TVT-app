@@ -8,6 +8,9 @@ import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
+import com.alfifi.tvtracker.core.database.dao.SmartListDao
+import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
+import com.alfifi.tvtracker.core.database.dao.SmartListPreviewRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
@@ -16,9 +19,12 @@ import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.ListField
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
+import androidx.sqlite.db.SupportSQLiteQuery
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -29,6 +35,7 @@ import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.junit.Test
@@ -316,6 +323,59 @@ class WebExportRepositoryImplTest {
         assertThat(episode.getValue("rv").jsonPrimitive.content).isEqualTo("ممتازة")
         assertThat(episode.getValue("st").jsonPrimitive.int).isEqualTo(10)
     }
+
+    @Test
+    fun `a smart list exports its definition and its exceptions under its own tab id`() = runTest {
+        val payload = fixture(
+            summaries = listOf(
+                summary(id = 7L, name = "أفلام", sortOrder = 0, createdAt = 1L, sourceId = "smart-uuid"),
+            ),
+            smartDefinitions = listOf(
+                SmartListDefinitionEntity(
+                    listId = 7L,
+                    schemaVersion = 1,
+                    payload = """{"schemaVersion":1,"scope":"movies","conditions":{}}""",
+                    needsRepair = false,
+                    sourcePayload = null,
+                    createdAt = 1L,
+                    updatedAt = 2L,
+                ),
+            ),
+            smartTargets = mapOf(7L to listOf("movie:550")),
+        ).repository.exportBackup() ?: error("a library with a smart list exported nothing")
+
+        val block = Json.parseToJsonElement(payloadMap(payload).getValue("smartLists")).jsonObject
+        val entry = block.getValue("smart-uuid").jsonObject
+        assertThat(entry.getValue("definition").jsonObject)
+            .containsEntry("scope", JsonPrimitive("movies"))
+        assertThat(entry.getValue("hidden").jsonArray.map { it.jsonPrimitive.content })
+            .containsExactly("movie:550")
+    }
+
+    @Test
+    fun `a definition that needs repair keeps the bytes it could not read`() = runTest {
+        val payload = fixture(
+            summaries = listOf(
+                summary(id = 7L, name = "أفلام", sortOrder = 0, createdAt = 1L, sourceId = null),
+            ),
+            smartDefinitions = listOf(
+                SmartListDefinitionEntity(
+                    listId = 7L,
+                    schemaVersion = 2,
+                    payload = """{"schemaVersion":2,"scope":"movies"}""",
+                    needsRepair = true,
+                    sourcePayload = """{"schemaVersion":2,"scope":"movies","genres":[18]}""",
+                    createdAt = 1L,
+                    updatedAt = 2L,
+                ),
+            ),
+        ).repository.exportBackup() ?: error("a library with a smart list exported nothing")
+
+        val block = Json.parseToJsonElement(payloadMap(payload).getValue("smartLists")).jsonObject
+        // A list that never had a web id is addressed exactly like its tab (`app-<id>`).
+        val entry = block.getValue("app-7").jsonObject
+        assertThat(entry.getValue("definition").jsonObject).containsKey("genres")
+    }
 }
 
 // ---- Fixed instants, so the date assertions are reproducible on any machine ----
@@ -350,6 +410,8 @@ private fun fixture(
     people: List<FavoritePersonEntity> = emptyList(),
     subscriptions: List<NotificationFollowEntity> = emptyList(),
     posters: Map<String, String> = emptyMap(),
+    smartDefinitions: List<SmartListDefinitionEntity> = emptyList(),
+    smartTargets: Map<Long, List<String>> = emptyMap(),
 ): ExportFixture {
     val listDao = ExportListDao(summaries, items)
     val folderDao = ExportFolderDao(folders)
@@ -361,6 +423,7 @@ private fun fixture(
             episodeDao = ExportEpisodeDao(episodes),
             favoritePersonDao = ExportPersonDao(people),
             notificationFollowDao = ExportSubscriptionDao(subscriptions),
+            smartListDao = ExportSmartListDao(smartDefinitions, smartTargets),
             customPosters = ExportPosters(posters),
         ),
         listDao = listDao,
@@ -796,6 +859,35 @@ private class ExportPosters(
 
     override suspend fun setPoster(mediaType: String, mediaId: Long, url: String): String? = unused()
     override suspend fun clearPoster(mediaType: String, mediaId: Long): String? = unused()
+}
+
+/** Smart-list fixture: definitions and their exceptions, keyed by list id. */
+internal class ExportSmartListDao(
+    private val definitions: List<SmartListDefinitionEntity> = emptyList(),
+    private val targets: Map<Long, List<String>> = emptyMap(),
+) : SmartListDao() {
+    override fun observePage(query: SupportSQLiteQuery): Flow<List<SmartListItemRow>> =
+        flowOf(emptyList())
+
+    override fun observePreview(query: SupportSQLiteQuery): Flow<SmartListPreviewRow?> =
+        flowOf(null)
+
+    override fun observeDefinition(listId: Long): Flow<SmartListDefinitionEntity?> =
+        flowOf(definitions.firstOrNull { it.listId == listId })
+
+    override fun observeAllDefinitions(): Flow<List<SmartListDefinitionEntity>> = flowOf(definitions)
+
+    override fun observeTargets(listId: Long): Flow<List<String>> = flowOf(targets[listId].orEmpty())
+
+    override suspend fun upsertDefinition(definition: SmartListDefinitionEntity) = Unit
+
+    override suspend fun deleteDefinition(listId: Long) = Unit
+
+    override suspend fun insertException(exclusion: SmartListExclusionEntity) = Unit
+
+    override suspend fun clearExceptions(listId: Long) = Unit
+
+    override fun observeCatalogRevision(): Flow<Int> = flowOf(0)
 }
 
 /** Read-only episode fixture: the export only ever asks for the rows that carry user data. */

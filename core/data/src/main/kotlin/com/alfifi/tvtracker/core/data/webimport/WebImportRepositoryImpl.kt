@@ -20,12 +20,14 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportPreview
 import com.alfifi.tvtracker.core.domain.model.WebImportReport
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,6 +58,7 @@ class WebImportRepositoryImpl @Inject constructor(
     private val imageStore: WebImageStore,
     private val profileHeaderStore: ProfileHeaderStore,
     private val customPosters: CustomPosterRepository,
+    private val smartLists: SmartListRepository,
     private val transactionRunner: TransactionRunner,
     private val text: WebImportText,
 ) : WebImportRepository {
@@ -109,7 +112,14 @@ class WebImportRepositoryImpl @Inject constructor(
         val imageJobs = mutableListOf<ImageJob>()
         transactionRunner.run {
             val folderIds = importFolders(plan, counters)
-            plan.lists.forEach { list -> importList(list, folderIds, mode, counters, imageJobs) }
+            val listIds = plan.lists.associate { list ->
+                list.sourceId to importList(list, folderIds, mode, counters, imageJobs)
+            }
+            // A definition only ever lands on the list row the payload named: a local smart list
+            // with no record in this payload keeps its own rules (an import adds, it never deletes).
+            plan.smartLists.forEach { planned ->
+                listIds[planned.sourceId]?.let { listId -> importSmartList(planned, listId) }
+            }
             // The per-title state is written first and enriched afterwards: a network failure then
             // leaves the row (and therefore every count) intact, only without its metadata.
             importTitles(plan, counters)
@@ -390,13 +400,14 @@ class WebImportRepositoryImpl @Inject constructor(
         return ids
     }
 
+    /** Returns the row the payload's list lives in, so its definition can be attached to it. */
     private suspend fun importList(
         planned: PlannedList,
         folderIds: Map<String, Long>,
         mode: WebImportMode,
         counters: Counters,
         imageJobs: MutableList<ImageJob>,
-    ) {
+    ): Long {
         val existing = customListDao.bySourceId(planned.sourceId)
         val folderId = planned.parentSourceId?.let { folderIds[it] }
         val listId = if (existing == null) {
@@ -441,6 +452,22 @@ class WebImportRepositoryImpl @Inject constructor(
         }
         if (fresh.isNotEmpty()) customListDao.insertItemsIgnoring(fresh)
         reindexList(listId, planned.items, currentItems)
+        return listId
+    }
+
+    /**
+     * Restores one definition and its exceptions onto the list the payload linked it to.
+     *
+     * The payload is the state of that list, so its exceptions replace the local ones. A definition
+     * this build cannot read keeps its bytes and is marked for repair by the one writer that owns
+     * that decision ([SmartListRepository.restoreDefinition]); nothing is invented here.
+     */
+    private suspend fun importSmartList(planned: PlannedSmartList, listId: Long) {
+        smartLists.restoreDefinition(
+            listId = listId,
+            payload = planned.payload,
+            hidden = planned.hidden.mapNotNull(SmartListTarget::fromKey),
+        )
     }
 
     /**

@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -85,6 +86,36 @@ internal object WebWire {
 
     private fun workIds(raw: String): JsonArray =
         runCatching { json.parseToJsonElement(raw) as? JsonArray }.getOrNull() ?: JsonArray(emptyList())
+
+    /** One smart-list block entry: the stored definition, its schema version and the hidden keys. */
+    internal data class WebSmartListRow(
+        val sourceId: String,
+        val payload: String,
+        val hidden: List<String>,
+    )
+
+    /**
+     * The app's `smartLists` block: `<tabId>` → `{ "v": 1, "definition": {…}, "hidden": […] }`.
+     *
+     * `tabId` is the very id the same writer puts on the tab, which is what lets a restore link the
+     * definition back to its list instead of guessing by name. The definition travels as the JSON
+     * object the codec stored, so the app's own reader gets back exactly what it wrote.
+     */
+    fun smartListsJson(rows: List<WebSmartListRow>): String = JsonObject(
+        rows.associate { row ->
+            row.sourceId to buildJsonObject {
+                put("v", SMART_LISTS_BLOCK_VERSION)
+                put(
+                    "definition",
+                    runCatching { Json.parseToJsonElement(row.payload) }
+                        .getOrElse { JsonPrimitive(row.payload) },
+                )
+                put("hidden", JsonArray(row.hidden.map(::JsonPrimitive)))
+            }
+        },
+    ).toString()
+
+    private const val SMART_LISTS_BLOCK_VERSION = 1
 
     /**
      * The app's `episodeProgress` block: one array per title, in the order the rows were read.

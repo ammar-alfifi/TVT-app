@@ -192,4 +192,73 @@ class WebBackupRoundTripTest {
         assertThat(episode.watchedAt).isEqualTo(1_700_000_000_000L)
         assertThat(episode.seasonTotal).isEqualTo(8)
     }
+
+    @Test
+    fun `a smart list keeps its definition and its exceptions through the whole trip`() {
+        val definition = """{"schemaVersion":1,"scope":"movies","conditions":{"yearFrom":2010,""" +
+            """"yearTo":2020,"minImdbRating":8.0,"personalStatus":"unwatched"}}"""
+        val payload = WebBackupWriter.write(
+            folders = emptyList(),
+            lists = listOf(
+                WebListRow(
+                    id = 10L,
+                    sourceId = "smart-list-uuid",
+                    name = "أفلامي",
+                    folderId = null,
+                    viewMode = "cards",
+                    contentType = null,
+                    fieldsConfig = null,
+                    sortOrder = 0,
+                    createdAt = 2_000L,
+                ),
+            ),
+            items = emptyList(),
+            smartLists = listOf(
+                WebWire.WebSmartListRow(
+                    sourceId = "smart-list-uuid",
+                    payload = definition,
+                    hidden = listOf("movie:550", "tv:1396:s1:e1"),
+                ),
+            ),
+        )
+
+        // The block is app-owned: a relayed document must hand it back unchanged, keyed to the tab.
+        val relayed = WebBackupEncoder.encode(WebBackupReader.read(payload)!!)
+        val plan = WebImportPlanner.plan(WebBackupReader.read(relayed)!!)
+
+        val smart = plan.smartLists.single()
+        assertThat(smart.sourceId).isEqualTo(plan.lists.single().sourceId)
+        assertThat(smart.payload).isEqualTo(definition)
+        assertThat(smart.hidden).containsExactly("movie:550", "tv:1396:s1:e1").inOrder()
+    }
+
+    @Test
+    fun `an unreadable smart list block is a warning, not a failed restore`() {
+        val payload = """{"customTabs":"[]","smartLists":"{not json","moviePoster_603":"/a.jpg"}"""
+        val backup = WebBackupReader.read(payload)
+
+        assertThat(backup).isNotNull()
+        assertThat(backup!!.smartLists).isEmpty()
+        assertThat(backup.warnings).contains(DefaultWebImportText.unreadableSmartLists())
+    }
+
+    @Test
+    fun `an exception key the domain cannot name is dropped, not stored`() {
+        val payload = WebBackupWriter.write(
+            folders = emptyList(),
+            lists = emptyList(),
+            items = emptyList(),
+            smartLists = listOf(
+                WebWire.WebSmartListRow(
+                    sourceId = "l1",
+                    payload = """{"schemaVersion":1}""",
+                    hidden = listOf("movie:550", "person:9", "nonsense"),
+                ),
+            ),
+        )
+
+        val plan = WebImportPlanner.plan(WebBackupReader.read(payload)!!)
+
+        assertThat(plan.smartLists.single().hidden).containsExactly("movie:550")
+    }
 }

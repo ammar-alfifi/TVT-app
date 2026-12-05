@@ -7,6 +7,7 @@
     <string name="web_import_warning_tabs">تعذّرت قراءة إحدى القوائم.</string>
     <string name="web_import_warning_items">تعذّر قراءة عناصر إحدى القوائم.</string>
     <string name="web_import_warning_episodes">تعذّرت قراءة سجل الحلقات.</string>
+    <string name="web_import_warning_smart_lists">تعذّرت قراءة إحدى القوائم الذكية.</string>
     <string name="web_import_warning_value">قيمة غير مفهومة: %1$s</string>
     <string name="web_import_warning_ref">مرجع غير مفهوم: %1$s</string>
     <string name="web_fallback_season">الموسم %1$d</string>
