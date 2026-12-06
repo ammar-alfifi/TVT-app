@@ -171,6 +171,24 @@ class SmartListSnapshotFreshnessTest {
     }
 
     @Test
+    fun a_definition_this_build_cannot_read_gets_no_snapshot_and_no_counts() = runBlocking {
+        personal(id = 1, type = "movie")
+        val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))
+        awaitPlan(listId)
+
+        // A payload written by a newer build: the list is «تحتاج إصلاح», not an invented rule.
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `smart_list_definitions` SET `payload` = '{\"schemaVersion\":99}', " +
+                "`needsRepair` = 1, `sourcePayload` = '{\"schemaVersion\":99}' " +
+                "WHERE `listId` = $listId",
+        )
+
+        assertEquals(null, repository.stats(listId))
+        assertEquals(0, count("smart_list_results"))
+        assertEquals(0, count("smart_list_stats"))
+    }
+
+    @Test
     fun deleting_the_list_takes_its_snapshot_with_it() = runBlocking {
         personal(id = 1, type = "movie")
         val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))

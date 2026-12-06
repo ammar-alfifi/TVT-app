@@ -1194,7 +1194,6 @@ internal class StubSmartListDao : SmartListDao() {
     override fun observeStats(listId: Long) = MutableStateFlow<SmartListStatsEntity?>(null)
     override fun observeAllStats() = MutableStateFlow<List<SmartListStatsEntity>>(emptyList())
     override suspend fun stats(listId: Long): SmartListStatsEntity? = null
-    override suspend fun statsListIds(): List<Long> = emptyList()
     override suspend fun clearResults(listId: Long) = Unit
     override suspend fun insertResults(rows: List<SmartListResultEntity>) = Unit
     override suspend fun upsertStats(stats: SmartListStatsEntity) = Unit

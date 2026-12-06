@@ -202,10 +202,16 @@ class SmartListRepositoryImpl @Inject constructor(
         smartListDao.clearStats(listId)
     }
 
+    /**
+     * The stored definition, and only when this build fully understands it.
+     *
+     * A definition that «تحتاج إصلاح» has no honest answer, so it gets no derived rows and no
+     * counts: the hub keeps showing «تحتاج إصلاح» instead of a number an invented rule produced.
+     * The partial read stays the editor's business ([draft]).
+     */
     private suspend fun storedDefinition(listId: Long): SmartListDefinition? {
         val row = smartListDao.definition(listId) ?: return null
         return SmartListDefinitionCodec.decode(row.payload)
-            ?: SmartListDefinitionCodec.decodePartially(row.sourcePayload ?: row.payload)
     }
 
     /** The order the ranks are built in: the list's own, never the caller's. */

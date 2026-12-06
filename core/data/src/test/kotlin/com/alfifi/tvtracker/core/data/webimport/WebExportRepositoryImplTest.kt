@@ -913,8 +913,6 @@ internal class ExportSmartListDao(
 
     override suspend fun stats(listId: Long): SmartListStatsEntity? = null
 
-    override suspend fun statsListIds(): List<Long> = emptyList()
-
     override suspend fun clearResults(listId: Long) = Unit
 
     override suspend fun insertResults(rows: List<SmartListResultEntity>) = Unit

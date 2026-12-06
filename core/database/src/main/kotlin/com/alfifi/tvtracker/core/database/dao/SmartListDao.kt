@@ -142,9 +142,6 @@ abstract class SmartListDao {
     @Query("SELECT * FROM smart_list_stats WHERE listId = :listId")
     abstract suspend fun stats(listId: Long): SmartListStatsEntity?
 
-    @Query("SELECT listId FROM smart_list_stats")
-    abstract suspend fun statsListIds(): List<Long>
-
     @Query("DELETE FROM smart_list_results WHERE listId = :listId")
     abstract suspend fun clearResults(listId: Long)
 
