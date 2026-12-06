@@ -138,6 +138,31 @@ data class SmartListConditions(
     }
 
     val isValidRange: Boolean get() = yearFrom == null || yearTo == null || yearFrom <= yearTo
+
+    /**
+     * Pairs of rules that cannot both mean anything: a list saved with one would never be able to
+     * contain a row, so the editor refuses to save it instead of painting it empty forever.
+     *
+     * Kept apart from [invalidFields] on purpose: a list already saved by an older build must never
+     * turn into «تحتاج إصلاح» because the app learned a new objection (D-E).
+     */
+    fun contradictions(scope: SmartListScope): Set<SmartListField> = buildSet {
+        // «غير مقيّم» says there is no score; a bound on that score says there is one.
+        if (unratedOnly && (minMyRating != null || maxMyRating != null)) {
+            add(SmartListField.MIN_MY_RATING)
+            add(SmartListField.MAX_MY_RATING)
+        }
+        // A floor above the ceiling: no value can satisfy both.
+        if (minMyRating != null && maxMyRating != null && minMyRating > maxMyRating) {
+            add(SmartListField.MIN_MY_RATING)
+            add(SmartListField.MAX_MY_RATING)
+        }
+        // «لم أشاهدها» and «شوهدت خلال … يوم» are each other's negation.
+        if (watchedWithinDays != null && personalStatus == SmartListPersonalStatus.UNWATCHED) {
+            add(SmartListField.WATCHED_WITHIN)
+            add(SmartListField.PERSONAL_STATUS)
+        }
+    }
 }
 
 /** A saved smart-list definition: a scope and the conditions evaluated inside it. */

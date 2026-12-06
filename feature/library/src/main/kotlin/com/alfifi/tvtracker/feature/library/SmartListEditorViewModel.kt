@@ -234,13 +234,15 @@ class SmartListEditorViewModel @Inject constructor(
         loadGenres()
     }
 
-    /** «غير مقيّم» and «له مراجعة» are each one chip, and both can hold at once. */
+    /**
+     * «غير مقيّم» is a chip of its own: it never rewrites another box (D-E).
+     *
+     * Turning it on while a score bound is typed is a contradiction the form shows and refuses to
+     * save — silently clearing the bound would quietly widen the list.
+     */
     fun onUnratedOnlyChange() = _uiState.update {
-        val unrated = !it.unrated
         it.copy(
-            unrated = unrated,
-            // The two rules cannot both hold; turning one on clears the other.
-            maxMyRating = if (unrated) "" else it.maxMyRating,
+            unrated = !it.unrated,
             dirty = true,
             matchCount = null,
         ).named()
@@ -278,11 +280,8 @@ class SmartListEditorViewModel @Inject constructor(
             SmartRuleField.YEAR_TO -> state.copy(yearTo = cleaned)
             SmartRuleField.MIN_IMDB -> state.copy(minImdb = cleaned)
             SmartRuleField.MIN_MY_RATING -> state.copy(minMyRating = cleaned)
-            // A ceiling on my score and «غير مقيّم» exclude each other; the box clears the chip.
-            SmartRuleField.MAX_MY_RATING -> state.copy(
-                maxMyRating = cleaned,
-                unrated = if (cleaned.isBlank()) state.unrated else false,
-            )
+            // The box keeps what the user typed; «غير مقيّم» is not silently switched off (D-E).
+            SmartRuleField.MAX_MY_RATING -> state.copy(maxMyRating = cleaned)
             SmartRuleField.WATCHED_WITHIN -> state.copy(watchedWithin = cleaned)
             SmartRuleField.ADDED_WITHIN -> state.copy(addedWithin = cleaned)
         }

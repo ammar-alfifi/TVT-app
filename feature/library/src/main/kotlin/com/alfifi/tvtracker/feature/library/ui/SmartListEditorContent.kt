@@ -386,7 +386,7 @@ private fun SmartScoresAndStatus(
             value = state.minMyRating,
             onValueChange = { onNumberChange(SmartRuleField.MIN_MY_RATING, it) },
             label = R.string.library_smart_min_mine,
-            isError = state.ratingError,
+            isError = state.ratingError || state.ratingConflictRes != null,
             modifier = Modifier.weight(1f),
         )
     }
@@ -498,6 +498,9 @@ private fun SmartStatusRules(
                 onSelect = { onStatusSelect(status) },
             )
         }
+    if (state.statusConflict) {
+        SmartErrorText(text = stringResource(R.string.library_smart_status_conflict))
+    }
 }
 
 /**
@@ -522,12 +525,16 @@ private fun SmartRatingExceptional(
             value = state.maxMyRating,
             onValueChange = { onNumberChange(SmartRuleField.MAX_MY_RATING, it) },
             label = R.string.library_smart_max_mine,
-            isError = state.ratingError,
+            isError = state.ratingError || state.ratingConflictRes != null,
             modifier = Modifier.weight(1f),
         )
     }
     if (state.ratingError) {
         SmartErrorText(text = stringResource(R.string.library_smart_rating_error))
+    }
+    // A pair of rules that contradict each other is said at its own fields, not dropped silently.
+    state.ratingConflictRes?.let { messageRes ->
+        SmartErrorText(text = stringResource(messageRes))
     }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
@@ -567,7 +574,7 @@ private fun SmartHistoryRules(
             value = state.watchedWithin,
             onValueChange = { onNumberChange(SmartRuleField.WATCHED_WITHIN, it) },
             label = R.string.library_smart_watched_within,
-            isError = state.windowError,
+            isError = state.windowError || state.statusConflict,
             modifier = Modifier.weight(1f),
         )
         if (state.scope != SmartListScope.EPISODES) {

@@ -261,7 +261,7 @@ class SmartListEditorViewModelTest {
             // Arabic-Indic digits are folded before the box is read, as everywhere else.
             assertThat(conditions.watchedWithinDays).isEqualTo(30)
             assertThat(conditions.addedWithinDays).isEqualTo(7)
-            // The ceiling and «غير مقيّم» exclude each other: the chip cleared the box.
+            // No bound was typed, so the chip contradicts nothing here.
             assertThat(conditions.unratedOnly).isTrue()
             assertThat(conditions.maxMyRating).isNull()
             assertThat(conditions.reviewedOnly).isTrue()
@@ -281,6 +281,48 @@ class SmartListEditorViewModelTest {
                     .invalidFields(viewModel.uiState.value.scope),
             ).isEmpty()
         }
+
+    @Test
+    fun `a contradictory pair is shown and never silently cleared`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(null)
+
+        viewModel.onNumberChange(SmartRuleField.MIN_MY_RATING, "8")
+        viewModel.onNumberChange(SmartRuleField.MAX_MY_RATING, "6")
+        advanceUntilIdle()
+
+        // (D-E): the boxes keep what the user typed, and the save is refused at those fields.
+        assertThat(viewModel.uiState.value.minMyRating).isEqualTo("8")
+        assertThat(viewModel.uiState.value.maxMyRating).isEqualTo("6")
+        assertThat(viewModel.uiState.value.ratingConflictRes)
+            .isEqualTo(R.string.library_smart_rating_bounds_conflict)
+        assertThat(viewModel.uiState.value.canSave).isFalse()
+
+        // «غير مقيّم» on top of a bound: the chip turns on and the conflict moves to its own message.
+        viewModel.onUnratedOnlyChange()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.unrated).isTrue()
+        assertThat(viewModel.uiState.value.maxMyRating).isEqualTo("6")
+        assertThat(viewModel.uiState.value.ratingConflictRes)
+            .isEqualTo(R.string.library_smart_rating_unrated_conflict)
+        assertThat(viewModel.uiState.value.canSave).isFalse()
+    }
+
+    @Test
+    fun `a watch window over unwatched is refused at its two fields`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(null)
+
+        viewModel.onNumberChange(SmartRuleField.WATCHED_WITHIN, "30")
+        viewModel.onStatusSelect(SmartListPersonalStatus.UNWATCHED)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.statusConflict).isTrue()
+        assertThat(viewModel.uiState.value.canSave).isFalse()
+        // Nothing was erased to make the form saveable.
+        assertThat(viewModel.uiState.value.watchedWithin).isEqualTo("30")
+        assertThat(viewModel.uiState.value.status).isEqualTo(SmartListPersonalStatus.UNWATCHED)
+    }
 
     @Test
     fun `a window outside the accepted range blocks the save`() = runTest(testDispatcher) {

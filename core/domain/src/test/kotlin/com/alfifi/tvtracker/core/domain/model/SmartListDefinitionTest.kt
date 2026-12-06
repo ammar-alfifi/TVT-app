@@ -74,6 +74,33 @@ class SmartListDefinitionTest {
     }
 
     @Test
+    fun `each contradiction names the fields it affects`() {
+        val unratedAndBound = SmartListConditions(unratedOnly = true, minMyRating = 7.0)
+        assertThat(unratedAndBound.contradictions(SmartListScope.MOVIES))
+            .containsExactly(SmartListField.MIN_MY_RATING, SmartListField.MAX_MY_RATING)
+
+        val floorAboveCeiling = SmartListConditions(minMyRating = 8.0, maxMyRating = 6.0)
+        assertThat(floorAboveCeiling.contradictions(SmartListScope.MOVIES))
+            .containsExactly(SmartListField.MIN_MY_RATING, SmartListField.MAX_MY_RATING)
+
+        val watchedButUnwatched = SmartListConditions(
+            watchedWithinDays = 30,
+            personalStatus = SmartListPersonalStatus.UNWATCHED,
+        )
+        assertThat(watchedButUnwatched.contradictions(SmartListScope.MOVIES))
+            .containsExactly(SmartListField.WATCHED_WITHIN, SmartListField.PERSONAL_STATUS)
+
+        // Rules that agree contradict nothing.
+        val coherent = SmartListConditions(
+            minMyRating = 6.0,
+            maxMyRating = 9.0,
+            watchedWithinDays = 30,
+            personalStatus = SmartListPersonalStatus.WATCHED,
+        )
+        assertThat(coherent.contradictions(SmartListScope.MOVIES)).isEmpty()
+    }
+
+    @Test
     fun `migration normalises only a reversed imported year pair`() {
         val reversed = SmartListDefinition(
             schemaVersion = 0,

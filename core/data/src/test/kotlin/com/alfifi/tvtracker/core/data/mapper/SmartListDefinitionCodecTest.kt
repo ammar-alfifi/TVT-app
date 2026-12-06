@@ -46,6 +46,19 @@ class SmartListDefinitionCodecTest {
     }
 
     @Test
+    fun `a payload saved by an older build with contradictory rules still reads as a smart list`() {
+        // D-E: the editor refuses to *create* such a pair; a row an older build already wrote must
+        // never turn into «تحتاج إصلاح» because the app learned a new objection.
+        val raw = """{"schemaVersion":2,"scope":"movies","conditions":{"unratedOnly":true,"minMyRating":7.0}}"""
+
+        val definition = SmartListDefinitionCodec.decode(raw)
+
+        assertThat(definition).isNotNull()
+        assertThat(definition!!.isValid).isTrue()
+        assertThat(definition.conditions.contradictions(definition.scope)).isNotEmpty()
+    }
+
+    @Test
     fun `a future payload still offers the understood fields to the editor`() {
         val raw = """{"schemaVersion":9,"scope":"movies","conditions":{"yearFrom":2001,"rule":7}}"""
         assertThat(SmartListDefinitionCodec.decode(raw)).isNull()

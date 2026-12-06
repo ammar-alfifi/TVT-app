@@ -460,6 +460,9 @@
     <string name="library_smart_min_imdb">Minimum IMDb rating</string>
     <string name="library_smart_min_mine">Minimum my rating</string>
     <string name="library_smart_rating_error">Enter a rating between 0 and 10.</string>
+    <string name="library_smart_rating_unrated_conflict">"Unrated" cannot be combined with a rating bound: clear one of them.</string>
+    <string name="library_smart_rating_bounds_conflict">The minimum of my rating is above its maximum.</string>
+    <string name="library_smart_status_conflict">"Unwatched" cannot be combined with "watched within": clear one of them.</string>
     <string name="library_smart_section_status">Status</string>
     <string name="library_smart_status_any">Every work</string>
     <string name="library_smart_status_unwatched">Not watched</string>

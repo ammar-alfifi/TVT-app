@@ -87,6 +87,30 @@ data class SmartListEditorUiState(
     /** The fields holding a value this form cannot save; every one is shown at its own box. */
     val invalidFields get() = definition.conditions.invalidFields(scope)
 
+    /** The fields holding a pair of rules that contradict each other (D-E): saving is blocked. */
+    val contradictionFields: Set<SmartListField>
+        get() = definition.conditions.contradictions(scope)
+
+    /** Which of the two score conflicts is showing, or null when the score rules agree. */
+    val ratingConflictRes: Int?
+        get() {
+            val conditions = definition.conditions
+            val floor = conditions.minMyRating
+            val ceiling = conditions.maxMyRating
+            val bounds = floor != null && ceiling != null && floor > ceiling
+            return when {
+                conditions.unratedOnly && (floor != null || ceiling != null) ->
+                    R.string.library_smart_rating_unrated_conflict
+
+                bounds -> R.string.library_smart_rating_bounds_conflict
+                else -> null
+            }
+        }
+
+    /** A watch window over «لم أشاهدها» can never match a row. */
+    val statusConflict: Boolean
+        get() = SmartListField.PERSONAL_STATUS in contradictionFields
+
     val yearError: Boolean
         get() = SmartListField.YEAR_FROM in invalidFields || SmartListField.YEAR_TO in invalidFields
 
@@ -103,7 +127,8 @@ data class SmartListEditorUiState(
     /** True when the active kind can carry a genre rule at all. */
     val genreAvailable: Boolean get() = scope.genreSupported
 
-    /** Saving is blocked by a blank name and by any invalid box. */
+    /** Saving is blocked by a blank name, by any invalid box and by two rules that contradict. */
     val canSave: Boolean
-        get() = loaded && !loadError && name.isNotBlank() && invalidFields.isEmpty()
+        get() = loaded && !loadError && name.isNotBlank() && invalidFields.isEmpty() &&
+            contradictionFields.isEmpty()
 }
