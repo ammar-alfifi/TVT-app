@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
@@ -136,12 +137,25 @@ class SmartListCatalogSource @Inject constructor(
         )
     }
 
-    /** Best-effort through the same rating chain every other surface uses; a slow one is skipped. */
-    private suspend fun resolveRatings(summaries: List<MediaSummary>) = withTimeoutOrNull(
-        RATINGS_TIMEOUT_MILLIS,
-    ) {
-        runCatching { ratingsRepository.resolveBrowse(summaries) }.getOrNull()
-    }.orEmpty()
+    /**
+     * Best-effort through the same rating chain every other surface uses; a slow one is skipped.
+     *
+     * A skipped chain is logged, never silent: a relevance page stored without its scores sinks
+     * below every scored local work, which looks like «the fetch added nothing» rather than a
+     * network problem.
+     */
+    private suspend fun resolveRatings(
+        summaries: List<MediaSummary>,
+    ): Map<MediaRef, RatingValue?> {
+        val scores = withTimeoutOrNull(RATINGS_TIMEOUT_MILLIS) {
+            runCatching { ratingsRepository.resolveBrowse(summaries) }.getOrNull()
+        }
+        // A timeout or a failed chain is a fact worth a log line, not a silent empty page.
+        if (scores == null) {
+            Timber.w("تعذّر جلب تقييمات IMDb لصفحة الكتالوج؛ ستُخزَّن بلا تقييم")
+        }
+        return scores.orEmpty()
+    }
 
     /**
      * The storage label of one fetch: `smart|<hash>|v=1`, never colliding with `browse|`.
