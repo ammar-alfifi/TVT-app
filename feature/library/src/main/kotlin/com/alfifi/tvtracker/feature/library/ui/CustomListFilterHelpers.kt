@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import com.alfifi.tvtracker.core.domain.format.foldForSearch
 import com.alfifi.tvtracker.core.domain.format.formatShortDate
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemType

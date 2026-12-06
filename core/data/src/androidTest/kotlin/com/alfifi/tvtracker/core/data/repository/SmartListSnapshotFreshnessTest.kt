@@ -1,0 +1,378 @@
+package com.alfifi.tvtracker.core.data.repository
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.alfifi.tvtracker.core.data.mapper.SmartListDefinitionCodec
+import com.alfifi.tvtracker.core.data.mapper.toResultEntity
+import com.alfifi.tvtracker.core.database.TvDatabase
+import com.alfifi.tvtracker.core.database.dao.SmartListQuery
+import com.alfifi.tvtracker.core.database.entity.CustomListEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
+import com.alfifi.tvtracker.core.database.migration.SmartListDerivedSchema
+import com.alfifi.tvtracker.core.domain.model.ListSortMode
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.toSmartSort
+import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
+import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
+import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
+import com.alfifi.tvtracker.core.network.api.TmdbApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.lang.reflect.Proxy
+import java.time.Clock
+import java.util.UUID
+
+/**
+ * The snapshot's one contract (ك6): **no reader ever sees a row older than the last write**.
+ *
+ * Every write here is a raw `execSQL`, deliberately bypassing the app's own repositories: the
+ * derived table must follow the database itself, not a call site that remembered to say so. After
+ * each write the page is compared row by row with what the plan answers *right now*.
+ */
+@RunWith(AndroidJUnit4::class)
+class SmartListSnapshotFreshnessTest {
+
+    private lateinit var context: Context
+    private lateinit var db: TvDatabase
+    private lateinit var repository: SmartListRepository
+    private val filter = FakeContentFilter()
+    private val listIds = mutableListOf<Long>()
+
+    @Before
+    fun open() {
+        context = ApplicationProvider.getApplicationContext()
+        context.deleteDatabase(DB_NAME)
+        openDatabase()
+    }
+
+    @After
+    fun close() {
+        db.close()
+        context.deleteDatabase(DB_NAME)
+    }
+
+    private fun openDatabase() {
+        // The triggers are the database's own signal, so the test installs the same callback the
+        // app does — otherwise a raw write would never bump the revision.
+        db = Room.databaseBuilder(context, TvDatabase::class.java, DB_NAME)
+            .addCallback(SmartListDerivedSchema.callback)
+            .allowMainThreadQueries()
+            .build()
+        repository = repositoryOn(db)
+    }
+
+    private fun repositoryOn(database: TvDatabase): SmartListRepository = SmartListRepositoryImpl(
+        smartListDao = database.smartListDao(),
+        customListDao = database.customListDao(),
+        transactionRunner = RoomTransactionRunner(database),
+        contentFilter = filter,
+        catalogSource = SmartListCatalogSource(
+            tmdbApi = unused("TmdbApi") as TmdbApi,
+            browseDao = database.browseDao(),
+            ratingsRepository = unused("RatingsRepository") as RatingsRepository,
+            transactionRunner = { block -> block() },
+            clock = Clock.systemUTC(),
+        ),
+    )
+
+    // ---- the contract ---------------------------------------------------------------------
+
+    @Test
+    fun a_raw_personal_write_is_visible_to_the_next_read() = runBlocking {
+        personal(id = 1, type = "movie")
+        personal(id = 2, type = "movie")
+        val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))
+        awaitPlan(listId)
+
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `userRating` = 9.5, `review` = 'بعد الكتابة' WHERE `mediaId` = 1",
+        )
+
+        val page = awaitPlan(listId)
+        assertEquals(9.5, page.items.single { it.itemKey == "movie:1" }.personalRating ?: 0.0, 0.0)
+        assertEquals("بعد الكتابة", page.items.single { it.itemKey == "movie:1" }.review)
+    }
+
+    @Test
+    fun a_raw_catalog_insert_is_visible_to_the_next_read() = runBlocking {
+        val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))
+        awaitPlan(listId)
+
+        feed(id = 900_001, type = "movie", title = "وصل للتو")
+
+        val page = awaitPlan(listId)
+        assertEquals(listOf("movie:900001"), page.items.map { it.itemKey })
+    }
+
+    @Test
+    fun a_change_of_the_saved_order_reorders_the_next_read() = runBlocking {
+        personal(id = 1, type = "movie")
+        db.openHelper.writableDatabase.execSQL("UPDATE `user_media` SET `title` = 'ب' WHERE `mediaId` = 1")
+        personal(id = 2, type = "movie")
+        db.openHelper.writableDatabase.execSQL("UPDATE `user_media` SET `title` = 'أ' WHERE `mediaId` = 2")
+        val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))
+        val byRating = awaitPlan(listId)
+
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `custom_lists` SET `sortMode` = 'name' WHERE `id` = $listId",
+        )
+
+        val byName = awaitPlan(listId)
+        // The same rows, in the order the plan now answers with — because the ranks were rebuilt.
+        assertEquals(listOf("movie:2", "movie:1"), byName.items.map { it.itemKey })
+        assertEquals(byRating.items.map { it.itemKey }.toSet(), byName.items.map { it.itemKey }.toSet())
+    }
+
+    @Test
+    fun a_change_of_the_definition_or_an_exception_is_visible_to_the_next_read() = runBlocking {
+        personal(id = 1, type = "movie")
+        personal(id = 2, type = "movie")
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `releaseDate` = '1990-01-01' WHERE `mediaId` = 1",
+        )
+        // A work with no release date cannot match a year rule at all: the plan answers "unknown",
+        // and «صادق» is that it stays out. Give the second row a year so the rule has one match.
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `releaseDate` = '2020-01-01' WHERE `mediaId` = 2",
+        )
+        val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))
+        assertEquals(2, awaitPlan(listId).items.size)
+
+        // A rule narrows the list (definition write, straight to the table).
+        db.smartListDao().upsertDefinition(
+            definitionRow(
+                listId,
+                SmartListDefinition(scope = SmartListScope.MOVIES).copy(
+                    conditions = SmartListDefinition.ALL.conditions.copy(yearFrom = 2000),
+                ),
+            ),
+        )
+        assertEquals(listOf("movie:2"), awaitPlan(listId).items.map { it.itemKey })
+
+        // An exception hides the last row.
+        db.smartListDao().insertException(
+            SmartListExclusionEntity(listId = listId, targetKey = "movie:2", createdAt = 1),
+        )
+        assertEquals(emptyList<String>(), awaitPlan(listId).items.map { it.itemKey })
+    }
+
+    @Test
+    fun deleting_the_list_takes_its_snapshot_with_it() = runBlocking {
+        personal(id = 1, type = "movie")
+        val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))
+        awaitPlan(listId)
+        assertTrue(repository.stats(listId)!!.totalCount > 0)
+
+        db.openHelper.writableDatabase.execSQL("DELETE FROM `custom_lists` WHERE `id` = $listId")
+
+        assertEquals(0, count("smart_list_results"))
+        assertEquals(0, count("smart_list_stats"))
+        assertEquals(null, repository.stats(listId))
+    }
+
+    @Test
+    fun a_new_boot_refreshes_before_its_first_read() = runBlocking {
+        personal(id = 1, type = "movie")
+        val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))
+        awaitPlan(listId)
+
+        // A stale row that no watched table explains: only a boot refresh can restore it.
+        db.openHelper.writableDatabase.execSQL("UPDATE `smart_list_results` SET `title` = 'STALE'")
+        db.close()
+        openDatabase()
+
+        val page = awaitPlan(listId)
+        assertTrue(page.items.none { it.title == "STALE" })
+    }
+
+    @Test
+    fun the_stats_row_follows_the_plan_counts() = runBlocking {
+        personal(id = 1, type = "movie")
+        personal(id = 2, type = "tv")
+        val listId = list(SmartListDefinition())
+        awaitPlan(listId)
+
+        val stats = repository.stats(listId)!!
+        val plan = planRows(listId)
+        assertEquals(plan.size, stats.totalCount)
+        assertEquals(plan.count { it.season == null && it.mediaType == "movie" }, stats.movieCount)
+        assertEquals(plan.count { it.season == null && it.mediaType != "movie" }, stats.seriesCount)
+        assertEquals(plan.count { it.season != null }, stats.episodeCount)
+        assertEquals(plan.firstOrNull()?.posterPath, stats.coverPath)
+        assertNotNull(db.smartListDao().stats(listId))
+    }
+
+    /**
+     * D-A2: the size of the derived tables at the shape the plan refused to cap.
+     *
+     * Prints one `PROBE` line per step so the number reaches the report; the assertions only check
+     * that the counts are what was asked for.
+     */
+    @Test
+    fun ten_lists_of_five_thousand_rows_print_the_database_size() = runBlocking {
+        val works = 5_000
+        db.openHelper.writableDatabase.beginTransaction()
+        (1..works).forEach { id ->
+            db.openHelper.writableDatabase.execSQL(
+                "INSERT INTO `browse_items` (`label`, `orderIndex`, `mediaId`, `mediaType`, " +
+                    "`title`, `posterPath`, `releaseDate`, `imdbRating`, `isAdult`, `genreIds`, " +
+                    "`fetchedAt`) VALUES " +
+                    "('p', 0, $id, 'movie', 'Film $id', '/p$id.jpg', '2020-01-01', 7.0, 0, '28', 1)",
+            )
+        }
+        db.openHelper.writableDatabase.setTransactionSuccessful()
+        db.openHelper.writableDatabase.endTransaction()
+
+        val before = databaseBytes()
+        val ids = (1..10).map { number ->
+            list(SmartListDefinition(scope = SmartListScope.MOVIES), name = "قائمة $number")
+        }
+        ids.forEach { id -> awaitPlan(id) }
+        ids.forEach { id -> assertEquals(works, repository.stats(id)!!.totalCount) }
+
+        println("PROBE derived_rows=${count("smart_list_results")} lists=${ids.size} works=$works")
+        println("PROBE database_bytes=$before -> ${databaseBytes()}")
+    }
+
+    // ---- helpers ---------------------------------------------------------------------------
+
+    /** Reads the page and asserts it equals the plan row by row, in order. */
+    private suspend fun awaitPlan(listId: Long) = repository.observePage(listId, 0, Int.MAX_VALUE).first()
+        .also { page -> assertEquals(planKeys(listId), page.items.map { it.itemKey }) }
+
+    private suspend fun planKeys(listId: Long): List<String> =
+        planRows(listId).mapIndexed { rank, row -> row.toResultEntity(listId, rank).targetKey }
+
+    private suspend fun planRows(listId: Long): List<com.alfifi.tvtracker.core.database.dao.SmartListItemRow> {
+        val row = db.smartListDao().definition(listId)
+        val definition = SmartListDefinitionCodec.decode(row?.payload) ?: SmartListDefinition.ALL
+        val sort = db.customListDao().get(listId)?.sortMode
+            ?.let { ListSortMode.fromRaw(it) }
+            ?: ListSortMode.MANUAL
+        return db.smartListDao().readPage(
+            SmartListQuery.page(
+                SmartListQuery.Params(
+                    scope = definition.scope,
+                    yearFrom = definition.conditions.yearFrom,
+                    yearTo = definition.conditions.yearTo,
+                    minImdb = definition.conditions.minImdbRating,
+                    minMyRating = definition.conditions.minMyRating,
+                    personalStatus = definition.conditions.personalStatus,
+                    genreId = definition.conditions.genreId,
+                    maxMyRating = definition.conditions.maxMyRating,
+                    unratedOnly = definition.conditions.unratedOnly,
+                    reviewedOnly = definition.conditions.reviewedOnly,
+                    watchedWithinDays = definition.conditions.watchedWithinDays,
+                    addedWithinDays = definition.conditions.addedWithinDays,
+                    nowMillis = System.currentTimeMillis(),
+                    hideAdult = filter.hideAdult.value,
+                    excludedListId = listId,
+                    sort = sort.toSmartSort() ?: SmartListSort.RELEVANCE,
+                    offset = 0,
+                    limit = Int.MAX_VALUE,
+                ),
+            ),
+        )
+    }
+
+    private suspend fun list(
+        definition: SmartListDefinition,
+        name: String = "قائمة",
+    ): Long {
+        val listId = db.customListDao().upsertList(
+            CustomListEntity(
+                name = name,
+                description = null,
+                coverUrl = null,
+                createdAt = 1,
+                sortOrder = listIds.size + 1,
+                updatedAt = 1,
+                sortMode = CustomListEntity.SORT_MODE_MANUAL,
+                sourceId = UUID.randomUUID().toString(),
+            ),
+        )
+        db.smartListDao().upsertDefinition(definitionRow(listId, definition))
+        listIds += listId
+        return listId
+    }
+
+    private fun definitionRow(listId: Long, definition: SmartListDefinition) =
+        SmartListDefinitionEntity(
+            listId = listId,
+            schemaVersion = definition.schemaVersion,
+            payload = SmartListDefinitionCodec.encode(definition),
+            needsRepair = false,
+            sourcePayload = null,
+            createdAt = 1,
+            updatedAt = 1,
+        )
+
+    private fun personal(id: Long, type: String) = db.openHelper.writableDatabase.execSQL(
+        "INSERT INTO `user_media` (`mediaId`, `mediaType`, `title`, `posterPath`, `backdropPath`, " +
+            "`userRating`, `review`, `isLiked`, `isInWatchlist`, `isWatched`, `isAdult`, " +
+            "`createdAt`, `updatedAt`) VALUES (?, ?, ?, NULL, NULL, NULL, NULL, 0, 0, 0, 0, 1, 1)",
+        arrayOf<Any?>(id, type, "Work $id"),
+    )
+
+    private fun feed(id: Long, type: String, title: String) = db.openHelper.writableDatabase.execSQL(
+        "INSERT INTO `browse_items` (`label`, `orderIndex`, `mediaId`, `mediaType`, `title`, " +
+            "`posterPath`, `releaseDate`, `imdbRating`, `isAdult`, `genreIds`, `fetchedAt`) " +
+            "VALUES ('p', 0, ?, ?, ?, NULL, '2020-01-01', 7.0, 0, NULL, 1)",
+        arrayOf<Any?>(id, type, title),
+    )
+
+    private fun count(table: String): Int =
+        db.query("SELECT COUNT(*) FROM `$table`", emptyArray()).use { cursor ->
+            cursor.moveToFirst()
+            cursor.getInt(0)
+        }
+
+    private fun databaseBytes(): Long =
+        db.query("PRAGMA page_count", emptyArray()).use { pages ->
+            pages.moveToFirst()
+            val pageCount = pages.getLong(0)
+            db.query("PRAGMA page_size", emptyArray()).use { size ->
+                size.moveToFirst()
+                pageCount * size.getLong(0)
+            }
+        }
+
+    /** A collaborator this test never calls; the snapshot path must not need it. */
+    private fun unused(name: String): Any = Proxy.newProxyInstance(
+        this::class.java.classLoader,
+        arrayOf(TmdbApi::class.java, RatingsRepository::class.java),
+    ) { proxy, method, _ ->
+        when (method.name) {
+            "equals" -> proxy === proxy
+            "hashCode" -> System.identityHashCode(proxy)
+            "toString" -> "unused $name"
+            else -> error("$name was called during a snapshot read: ${method.name}")
+        }
+    }
+
+    private class FakeContentFilter : ContentFilterSettings {
+        override val hideAdult: StateFlow<Boolean> = MutableStateFlow(false)
+
+        override suspend fun setHideAdult(value: Boolean) {
+            (hideAdult as MutableStateFlow).value = value
+        }
+    }
+
+    private companion object {
+        const val DB_NAME = "smart-list-freshness.db"
+    }
+}

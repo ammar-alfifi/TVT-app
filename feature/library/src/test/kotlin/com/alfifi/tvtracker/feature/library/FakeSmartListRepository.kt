@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListStats
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
@@ -18,6 +19,9 @@ internal class FakeSmartListRepository : SmartListRepository {
     val page = MutableStateFlow(SmartListPage(emptyList(), 7, null))
     val preview = MutableStateFlow(SmartListPreview(7, null))
     val previews = mutableListOf<Pair<SmartListDefinition, Long?>>()
+
+    /** The counts and cover the derived table would hold, one row per list (ك6). */
+    val snapshot = MutableStateFlow<Map<Long, SmartListStats>>(emptyMap())
 
     /** Every page read as (offset, limit), so a test can prove the window only grows forward. */
     val pageRequests = mutableListOf<Pair<Int, Int>>()
@@ -50,15 +54,17 @@ internal class FakeSmartListRepository : SmartListRepository {
     override suspend fun draft(listId: Long): SmartListDefinition? = null
 
     override fun observePage(
-        definition: SmartListDefinition,
-        listId: Long?,
-        sort: SmartListSort,
+        listId: Long,
         offset: Int,
         limit: Int,
     ): Flow<SmartListPage> {
         pageRequests += offset to limit
         return page
     }
+
+    override suspend fun stats(listId: Long): SmartListStats? = snapshot.value[listId]
+
+    override fun observeStats(): Flow<Map<Long, SmartListStats>> = snapshot
 
     override suspend fun preview(
         definition: SmartListDefinition,

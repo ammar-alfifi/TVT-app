@@ -72,7 +72,7 @@ class SmartListQueryPerformanceProbeTest {
         // What one emission of the hub costs today: a preview per smart definition.
         val hubMillis = DEFINITIONS.sumOf { params ->
             val started = System.nanoTime()
-            db.smartListDao().observePreview(SmartListQuery.preview(params)).first()
+            db.smartListDao().readPreview(SmartListQuery.preview(params))
             (System.nanoTime() - started) / 1_000_000.0
         }
         println("PROBE hub = ${DEFINITIONS.size} previews, ${millis(hubMillis)} ms per emission")
@@ -80,7 +80,7 @@ class SmartListQueryPerformanceProbeTest {
         // And one page as the detail screen reads it, for the same reason.
         val pageMillis = DEFINITIONS.sumOf { params ->
             val started = System.nanoTime()
-            db.smartListDao().observePage(SmartListQuery.page(params)).first()
+            db.smartListDao().readPage(SmartListQuery.page(params))
             (System.nanoTime() - started) / 1_000_000.0
         }
         println("PROBE detail = ${DEFINITIONS.size} pages, ${millis(pageMillis)} ms")

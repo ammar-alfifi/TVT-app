@@ -360,6 +360,20 @@ data class SmartListPage(
 /** The editor's and the hub tile's answer before and after the list is saved. */
 data class SmartListPreview(val itemCount: Int, val coverPath: String?)
 
+/**
+ * What one materialised smart list holds, as last refreshed.
+ *
+ * [episodeCount] is the list's own episode rows, not the episodes of its series: a scope of works
+ * counts none, an episode scope counts all of them.
+ */
+data class SmartListStats(
+    val totalCount: Int,
+    val movieCount: Int,
+    val seriesCount: Int,
+    val episodeCount: Int,
+    val coverPath: String?,
+)
+
 /** A definition that could not be migrated: its original payload is kept for diagnosis. */
 data class SmartListRepair(
     val sourcePayload: String?,

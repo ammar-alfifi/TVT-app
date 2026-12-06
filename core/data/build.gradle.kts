@@ -39,6 +39,15 @@ dependencies {
     implementation(libs.timber)
 
     testImplementation(project(":core:testing"))
+
+    // The snapshot's freshness contract needs the real database and the real repository: a JVM
+    // test cannot prove that a raw SQL write is visible to the next read.
+    androidTestImplementation(project(":core:testing"))
+    androidTestImplementation(libs.test.ext.junit)
+    androidTestImplementation(libs.test.core)
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.androidx.room.testing)
 }
 
 // ---- JaCoCo: coverage report + verification for :core:data (webimport package only) ----

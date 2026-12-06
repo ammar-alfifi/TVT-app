@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListStats
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import kotlinx.coroutines.flow.Flow
 
@@ -43,16 +44,31 @@ interface SmartListRepository {
     suspend fun draft(listId: Long): SmartListDefinition?
 
     /**
-     * One page of a list's results, its total count and its automatic cover from the same query.
-     * The content filter is a read policy applied here, never part of the stored definition.
+     * One page of a list's **materialised** results, with its total count and automatic cover.
+     *
+     * The row read is an indexed range over `smart_list_results` in the list's saved order; the
+     * plan itself is only evaluated by the refresh that fills that table. The content filter is a
+     * read policy applied here, never part of the stored definition.
      */
     fun observePage(
-        definition: SmartListDefinition,
-        listId: Long?,
-        sort: SmartListSort = SmartListSort.RELEVANCE,
+        listId: Long,
         offset: Int = 0,
         limit: Int = DEFAULT_PAGE_SIZE,
     ): Flow<SmartListPage>
+
+    /**
+     * The materialised counts and cover of one list, after refreshing it when it is stale.
+     *
+     * The hub and `currentList` read this instead of evaluating the plan per list: one row per
+     * list, never an N-list scan of the catalog.
+     */
+    suspend fun stats(listId: Long): SmartListStats?
+
+    /**
+     * Every smart list's counts and cover in one read, after a freshness pass over all of them.
+     * Emits again whenever a write makes the derived tables stale.
+     */
+    fun observeStats(): Flow<Map<Long, SmartListStats>>
 
     /** The count and cover for a definition not yet saved, or for a list being edited. */
     suspend fun preview(

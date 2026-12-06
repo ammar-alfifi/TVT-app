@@ -17,7 +17,10 @@ import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListResultEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListStatsEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
@@ -33,6 +36,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListStats
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
@@ -47,6 +51,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -87,9 +92,9 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
-    fun `one emission runs each smart preview once for every reader of the hub`() = runTest {
-        // The hub, the add sheet and both list-screen collectors read this one flow: before the
-        // share, each of them ran every preview again on every write.
+    fun `the hub reads the snapshot once for every reader, and never evaluates a plan`() = runTest {
+        // The hub, the add sheet and both list-screen collectors read this one flow. After ك6 the
+        // counts are a row in `smart_list_stats`, so a hub emission evaluates no plan at all.
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val shared = LibraryRepositoryImpl(
             userMediaDao = userMediaDao,
@@ -109,31 +114,26 @@ class LibraryRepositoryImplTest {
         smartLists.kinds.value = mapOf(
             listId to CustomListKind.Smart(SmartListDefinition.ALL),
         )
+        smartLists.stats.value = mapOf(
+            listId to SmartListStats(290, 290, 0, 0, "/cover.jpg"),
+        )
 
-        val seen = mutableListOf<List<Long>>()
-        backgroundScope.launch(dispatcher) { shared.observeLists().collect { l -> seen += l.map { it.id } } }
+        val seen = mutableListOf<List<CustomList>>()
+        backgroundScope.launch(dispatcher) { shared.observeLists().collect { l -> seen += l } }
         backgroundScope.launch(dispatcher) { shared.observeLists().collect { } }
         advanceUntilIdle()
 
-        assertThat(seen.last()).contains(listId)
-        assertThat(smartLists.previewCalls).isEqualTo(1)
+        val smart = seen.last().single { it.id == listId }
+        // The tile's count and cover are the snapshot's, and the snapshot was asked for once.
+        assertThat(smart.itemCount).isEqualTo(290)
+        assertThat(smart.coverImagePath).isEqualTo("/cover.jpg")
+        assertThat(smartLists.statsCalls).isEqualTo(1)
 
-        // One write, one more run — not two, and not one per reader.
+        // A write re-runs the hub (one new run), and the snapshot is still one collection.
         shared.createList("أخرى", null, null)
         advanceUntilIdle()
-        assertThat(smartLists.previewCalls).isEqualTo(2)
-    }
-
-    @Test
-    fun `the hub's automatic cover follows the list's saved order`() = runTest {
-        val id = repository.createList("بالاسم", null, null)
-        smartLists.kinds.value = mapOf(id to CustomListKind.Smart(SmartListDefinition.ALL))
-        repository.updateListView(id, ListSortMode.NAME, ListTypeFilter.ALL)
-
-        repository.observeLists().first()
-
-        // (12) of the plan: the tile draws the list's first row, not its best-rated work.
-        assertThat(smartLists.previewSorts.last()).isEqualTo(SmartListSort.NAME)
+        assertThat(seen.last()).hasSize(2)
+        assertThat(smartLists.statsCalls).isEqualTo(1)
     }
 
     @Test
@@ -1171,12 +1171,10 @@ private fun row(
     isLiked = false,
 )
 
-/** The revision stream the hub watches; no query result matters to these library tests. */
+/** The derived tables, empty: these library tests care about the hub's shape, not its rows. */
 internal class StubSmartListDao : SmartListDao() {
-    private val rows = MutableStateFlow<List<SmartListItemRow>>(emptyList())
-    override fun observePage(query: SupportSQLiteQuery) = rows
-    override fun observePreview(query: SupportSQLiteQuery) =
-        MutableStateFlow<SmartListPreviewRow?>(null)
+    override suspend fun readPage(query: SupportSQLiteQuery) = emptyList<SmartListItemRow>()
+    override suspend fun readPreview(query: SupportSQLiteQuery): SmartListPreviewRow? = null
     override fun observeDefinition(listId: Long) =
         MutableStateFlow<SmartListDefinitionEntity?>(null)
     override fun observeAllDefinitions() =
@@ -1186,22 +1184,34 @@ internal class StubSmartListDao : SmartListDao() {
     override suspend fun deleteDefinition(listId: Long) = Unit
     override suspend fun insertException(exclusion: SmartListExclusionEntity) = Unit
     override suspend fun clearExceptions(listId: Long) = Unit
-
     override suspend fun deleteException(listId: Long, targetKey: String) = Unit
-    override fun observeCatalogRevision() = MutableStateFlow(0)
+    override suspend fun definition(listId: Long): SmartListDefinitionEntity? = null
+    override suspend fun definitionIds(): List<Long> = emptyList()
+    override suspend fun revision(): Long = 0L
+    override fun observeRevision() = MutableStateFlow(0L)
+    override fun observeResults(listId: Long, limit: Int, offset: Int) =
+        MutableStateFlow<List<SmartListResultEntity>>(emptyList())
+    override fun observeStats(listId: Long) = MutableStateFlow<SmartListStatsEntity?>(null)
+    override fun observeAllStats() = MutableStateFlow<List<SmartListStatsEntity>>(emptyList())
+    override suspend fun stats(listId: Long): SmartListStatsEntity? = null
+    override suspend fun statsListIds(): List<Long> = emptyList()
+    override suspend fun clearResults(listId: Long) = Unit
+    override suspend fun insertResults(rows: List<SmartListResultEntity>) = Unit
+    override suspend fun upsertStats(stats: SmartListStatsEntity) = Unit
+    override suspend fun clearStats(listId: Long) = Unit
 }
 
-/** A live preview source: the hub's count and cover come from one query, never a cache. */
+/** The snapshot source the hub reads: one stats map, never a plan evaluation per list. */
 internal class StubSmartListRepository : SmartListRepository {
 
-    /** Definitions the hub sees, and how many previews it actually asked for. */
+    /** Definitions the hub sees, and how many times its snapshot was actually asked for. */
     val kinds = MutableStateFlow<Map<Long, CustomListKind>>(emptyMap())
-    var previewCalls = 0
+    var statsCalls = 0
 
-    /** The order each preview was asked for; the hub's cover must follow the list's saved one. */
-    val previewSorts = mutableListOf<SmartListSort>()
+    /** The counts and covers the derived table would hold, one row per list. */
+    val stats = MutableStateFlow<Map<Long, SmartListStats>>(emptyMap())
 
-    /** The rows the plan answers with; a snapshot export reads exactly these. */
+    /** The rows the list's page answers with; a snapshot export reads exactly these. */
     var page = SmartListPage(emptyList(), 0, null)
 
     /** The window each page read asked for, so a snapshot export can prove it read all of it. */
@@ -1210,25 +1220,17 @@ internal class StubSmartListRepository : SmartListRepository {
     override fun observeKind(listId: Long): Flow<CustomListKind?> = flowOf(kinds.value[listId])
     override fun observeKinds(): Flow<Map<Long, CustomListKind>> = kinds
     override suspend fun draft(listId: Long): SmartListDefinition? = null
-    override fun observePage(
-        definition: SmartListDefinition,
-        listId: Long?,
-        sort: SmartListSort,
-        offset: Int,
-        limit: Int,
-    ): Flow<SmartListPage> {
+    override fun observePage(listId: Long, offset: Int, limit: Int): Flow<SmartListPage> {
         pageWindows += offset to limit
         return flowOf(page)
     }
+    override suspend fun stats(listId: Long): SmartListStats? = stats.value[listId]
+    override fun observeStats(): Flow<Map<Long, SmartListStats>> = stats.onStart { statsCalls++ }
     override suspend fun preview(
         definition: SmartListDefinition,
         listId: Long?,
         sort: SmartListSort,
-    ): SmartListPreview {
-        previewCalls++
-        previewSorts += sort
-        return SmartListPreview(42, "/top.jpg")
-    }
+    ): SmartListPreview = SmartListPreview(42, "/top.jpg")
     override suspend fun create(
         name: String,
         description: String?,

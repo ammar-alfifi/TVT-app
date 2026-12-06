@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // one mapper per row source; merging them would couple the sources
+
 package com.alfifi.tvtracker.core.data.mapper
 
 import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
@@ -5,7 +7,9 @@ import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListResultEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.format.foldForSearch
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
@@ -46,7 +50,7 @@ internal fun UserMediaEntity.toLibraryEntry(): LibraryEntry = LibraryEntry(
 )
 
 /** `custom_list_items` → ordered list row. */
-internal fun CustomListItemEntity.toListItem(): ListItem = ListItem(
+internal fun CustomListItemEntity.toListItem(): ListItem = listItemOf(
     itemKey = itemKey,
     itemType = ListItemType.fromRaw(itemType) ?: ListItemType.MOVIE,
     title = title,
@@ -61,12 +65,132 @@ internal fun CustomListItemEntity.toListItem(): ListItem = ListItem(
     isLiked = isLiked,
     review = review,
     watchedDate = watchedDate,
+    ratedAt = null,
     reviewed = reviewed,
     secondaryImagePath = secondaryImagePath,
     customImageSource = customImageSource,
     secondaryImageSource = secondaryImageSource,
     meta = ListMetaCodec.decode(metaJson),
 )
+
+/**
+ * `smart_list_results` → the same row shape.
+ *
+ * One constructor for both tables (see [listItemOf]): a smart list's row and a manual list's row
+ * are the same data, so the screen and its renderer cannot grow a second dialect of it.
+ */
+internal fun SmartListResultEntity.toListItem(): ListItem = listItemOf(
+    itemKey = targetKey,
+    itemType = ListItemType.fromRaw(itemType) ?: ListItemType.MOVIE,
+    title = title,
+    subtitle = subtitle,
+    workTitle = workTitle,
+    imagePath = imagePath,
+    imageKind = runCatching { ListImageKind.valueOf(imageKind) }.getOrDefault(ListImageKind.POSTER),
+    personalRating = personalRating,
+    customImagePath = customImagePath,
+    position = sortRank,
+    addedAt = addedAt,
+    isLiked = isLiked,
+    review = review,
+    watchedDate = watchedDate,
+    ratedAt = ratedAt,
+    reviewed = reviewed,
+    secondaryImagePath = secondaryImagePath,
+    customImageSource = customImageSource,
+    secondaryImageSource = secondaryImageSource,
+    meta = ListMetaCodec.decode(metaJson),
+)
+
+/**
+ * The one list-row constructor.
+ *
+ * Both stored rows and materialised rows carry exactly these fields, so they share this list of
+ * named arguments instead of two parallel constructors that drift apart.
+ */
+@Suppress("LongParameterList") // the list row's own fields; a wrapper would only rename them.
+private fun listItemOf(
+    itemKey: String,
+    itemType: ListItemType,
+    title: String,
+    subtitle: String?,
+    workTitle: String?,
+    imagePath: String?,
+    imageKind: ListImageKind,
+    personalRating: Double?,
+    customImagePath: String?,
+    position: Int,
+    addedAt: Long,
+    isLiked: Boolean,
+    review: String?,
+    watchedDate: Long?,
+    ratedAt: Long?,
+    reviewed: Boolean,
+    secondaryImagePath: String?,
+    customImageSource: String?,
+    secondaryImageSource: String?,
+    meta: ListMeta?,
+): ListItem = ListItem(
+    itemKey = itemKey,
+    itemType = itemType,
+    title = title,
+    subtitle = subtitle,
+    workTitle = workTitle,
+    imagePath = imagePath,
+    imageKind = imageKind,
+    personalRating = personalRating,
+    customImagePath = customImagePath,
+    position = position,
+    addedAt = addedAt,
+    isLiked = isLiked,
+    review = review,
+    watchedDate = watchedDate,
+    ratedAt = ratedAt,
+    reviewed = reviewed,
+    secondaryImagePath = secondaryImagePath,
+    customImageSource = customImageSource,
+    secondaryImageSource = secondaryImageSource,
+    meta = meta,
+)
+
+/**
+ * The plan's row → the derived table's row: the one conversion the refresh performs.
+ *
+ * The `ListItem` is built first, so the materialised row cannot encode anything the live plan would
+ * not have drawn — and its `metaJson` uses the same codec as a manual row.
+ */
+internal fun SmartListItemRow.toResultEntity(listId: Long, rank: Int): SmartListResultEntity {
+    val item = toListItem(rank)
+    return SmartListResultEntity(
+        listId = listId,
+        targetKey = item.itemKey,
+        itemType = item.itemType.raw,
+        sortRank = rank,
+        title = item.title,
+        subtitle = item.subtitle,
+        workTitle = item.workTitle,
+        imagePath = item.imagePath,
+        imageKind = item.imageKind.name,
+        personalRating = item.personalRating,
+        customImagePath = item.customImagePath,
+        addedAt = item.addedAt,
+        isLiked = item.isLiked,
+        review = item.review,
+        watchedDate = item.watchedDate,
+        ratedAt = item.ratedAt,
+        reviewed = item.reviewed,
+        secondaryImagePath = item.secondaryImagePath,
+        customImageSource = item.customImageSource,
+        secondaryImageSource = item.secondaryImageSource,
+        metaJson = ListMetaCodec.encode(item.meta),
+        // The search index is built here, once per refresh, from what the row actually shows.
+        searchText = listOfNotNull(item.title, item.workTitle, item.subtitle)
+            .filter(String::isNotBlank)
+            .joinToString(" ")
+            .takeIf(String::isNotBlank)
+            ?.foldForSearch(),
+    )
+}
 
 /**
  * A list row → the table again, used when an undo puts a removed item back.

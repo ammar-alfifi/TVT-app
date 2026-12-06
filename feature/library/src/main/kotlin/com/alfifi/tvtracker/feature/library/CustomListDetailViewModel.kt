@@ -183,9 +183,7 @@ class CustomListDetailViewModel @Inject constructor(
         if (definition != null) {
             val sort = query.sort.toSmartSort() ?: SmartListSort.RELEVANCE
             smartLists.observePage(
-                definition = definition,
                 listId = _uiState.value.listId,
-                sort = sort,
                 offset = 0,
                 limit = query.pageLimit,
             )

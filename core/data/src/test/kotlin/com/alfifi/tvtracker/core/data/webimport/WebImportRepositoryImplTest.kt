@@ -36,6 +36,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListStats
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.model.UserProfile
@@ -1695,12 +1696,14 @@ private class ImportSmartLists : SmartListRepository {
     override suspend fun draft(listId: Long): SmartListDefinition? = null
 
     override fun observePage(
-        definition: SmartListDefinition,
-        listId: Long?,
-        sort: SmartListSort,
+        listId: Long,
         offset: Int,
         limit: Int,
     ): Flow<SmartListPage> = flowOf(SmartListPage(emptyList(), 0, null))
+
+    override suspend fun stats(listId: Long): SmartListStats? = null
+
+    override fun observeStats(): Flow<Map<Long, SmartListStats>> = flowOf(emptyMap())
 
     override suspend fun preview(
         definition: SmartListDefinition,

@@ -41,6 +41,9 @@ import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.database.entity.SearchHistoryEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListMetaEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListResultEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListStatsEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 
 @Suppress("TooManyFunctions") // Room databases legitimately expose one accessor per DAO.
@@ -55,6 +58,9 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         CustomListItemEntity::class,
         SmartListDefinitionEntity::class,
         SmartListExclusionEntity::class,
+        SmartListResultEntity::class,
+        SmartListStatsEntity::class,
+        SmartListMetaEntity::class,
         ListFolderEntity::class,
         DetailCacheEntity::class,
         FavoritePersonEntity::class,
@@ -70,7 +76,7 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         ExternalIdEntity::class,
         EpisodeRatingEntity::class,
     ],
-    version = 28,
+    version = 29,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {

@@ -1,19 +1,24 @@
 package com.alfifi.tvtracker.core.data.repository
 import com.alfifi.tvtracker.core.data.mapper.SmartListDefinitionCodec
 import com.alfifi.tvtracker.core.data.mapper.toListItem
+import com.alfifi.tvtracker.core.data.mapper.toResultEntity
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.SmartListQuery
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListStatsEntity
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
+import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListRepair
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListStats
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
+import com.alfifi.tvtracker.core.domain.model.toSmartSort
 import com.alfifi.tvtracker.core.domain.model.toViewSort
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
@@ -22,11 +27,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,6 +55,16 @@ class SmartListRepositoryImpl @Inject constructor(
     private val catalogSource: SmartListCatalogSource,
 ) : SmartListRepository {
 
+    /** One refresh per list at a time: two screens opening one list must not rebuild it twice. */
+    private val mutexes = ConcurrentHashMap<Long, Mutex>()
+
+    /**
+     * Lists already refreshed by this process. Until a list is here its snapshot is treated as
+     * stale, which is the plan's «كل القوائم قذرة عند إقلاع العملية»: the derived tables are
+     * disposable, so a new process never trusts a row it did not build itself.
+     */
+    private val freshSinceBoot = ConcurrentHashMap.newKeySet<Long>()
+
     override fun observeKind(listId: Long): Flow<CustomListKind?> =
         smartListDao.observeDefinition(listId).map { entity -> entity?.toKind() }
 
@@ -52,29 +72,147 @@ class SmartListRepositoryImpl @Inject constructor(
         smartListDao.observeAllDefinitions()
             .map { rows -> rows.associate { it.listId to it.toKind() } }
 
-    override fun observePage(
-        definition: SmartListDefinition,
-        listId: Long?,
-        sort: SmartListSort,
-        offset: Int,
-        limit: Int,
-    ): Flow<SmartListPage> {
-        require(definition.isValid) { "An invalid definition cannot be queried" }
+    /**
+     * One page of the list's materialised rows.
+     *
+     * The freshness pass runs on every revision emission — a write on any watched table bumps it
+     * inside the writing transaction — and only then is the page query subscribed, so the rows a
+     * reader sees are never older than the last write.
+     */
+    override fun observePage(listId: Long, offset: Int, limit: Int): Flow<SmartListPage> {
         require(offset >= 0 && limit > 0) { "A page window must be positive" }
         return contentFilter.hideAdult.flatMapLatest { hideAdult ->
-            val params = definition.toParams(listId, sort, offset, limit, hideAdult)
-            combine(
-                smartListDao.observePage(SmartListQuery.page(params)),
-                smartListDao.observePreview(SmartListQuery.preview(params)),
-            ) { rows, preview ->
-                SmartListPage(
-                    items = rows.mapIndexed { index, row -> row.toListItem(index) },
-                    totalCount = preview?.itemCount ?: rows.size,
-                    coverPath = preview?.coverPath,
-                )
+            smartListDao.observeRevision().flatMapLatest {
+                flow {
+                    ensureFresh(listId, hideAdult)
+                    emitAll(pageFlow(listId, offset, limit))
+                }
             }
         }.flowOn(Dispatchers.IO)
     }
+
+    private fun pageFlow(listId: Long, offset: Int, limit: Int): Flow<SmartListPage> = combine(
+        smartListDao.observeResults(listId, limit, offset),
+        smartListDao.observeStats(listId),
+    ) { rows, stats ->
+        SmartListPage(
+            items = rows.map { it.toListItem() },
+            // The count is the snapshot's, so the header cannot claim a number the rows contradict.
+            totalCount = stats?.totalCount ?: rows.size,
+            coverPath = stats?.coverPath,
+        )
+    }
+
+    override suspend fun stats(listId: Long): SmartListStats? {
+        ensureFresh(listId, contentFilter.hideAdult.value)
+        return smartListDao.stats(listId)?.toDomain()
+    }
+
+    override fun observeStats(): Flow<Map<Long, SmartListStats>> =
+        contentFilter.hideAdult.flatMapLatest { hideAdult ->
+            smartListDao.observeRevision().flatMapLatest {
+                flow {
+                    ensureFreshAll(hideAdult)
+                    emitAll(
+                        smartListDao.observeAllStats().map { rows ->
+                            rows.associate { it.listId to it.toDomain() }
+                        },
+                    )
+                }
+            }
+        }.flowOn(Dispatchers.IO)
+
+    private fun SmartListStatsEntity.toDomain() = SmartListStats(
+        totalCount = totalCount,
+        movieCount = movieCount,
+        seriesCount = seriesCount,
+        episodeCount = episodeCount,
+        coverPath = coverPath,
+    )
+
+    /** The hub's pass: every list that has a definition is brought up to date once. */
+    private suspend fun ensureFreshAll(hideAdult: Boolean) {
+        smartListDao.definitionIds().forEach { listId -> ensureFresh(listId, hideAdult) }
+    }
+
+    /** One list's snapshot is stale when its revision or the content policy it was built under moved. */
+    private suspend fun ensureFresh(listId: Long, hideAdult: Boolean) {
+        if (isFresh(listId, hideAdult)) return
+        mutexFor(listId).withLock { refresh(listId, hideAdult) }
+    }
+
+    private suspend fun isFresh(listId: Long, hideAdult: Boolean): Boolean {
+        val stats = smartListDao.stats(listId)
+        return listId in freshSinceBoot &&
+            stats != null &&
+            stats.hideAdult == hideAdult &&
+            stats.revision == smartListDao.revision()
+    }
+
+    private fun mutexFor(listId: Long): Mutex = mutexes.getOrPut(listId) { Mutex() }
+
+    /**
+     * Rebuilds one list's rows from the plan, in one transaction.
+     *
+     * The revision is read *before* the plan runs and stored with the snapshot: a write that lands
+     * while this refresh is running bumps it again, so the next read sees the mismatch and refreshes
+     * rather than serving a half-old answer.
+     */
+    private suspend fun refresh(listId: Long, hideAdult: Boolean) {
+        // Re-checked under the lock: another collector may have finished this list while we waited.
+        val revision = smartListDao.revision()
+        val existing = smartListDao.stats(listId)
+        val alreadyFresh = listId in freshSinceBoot &&
+            existing != null &&
+            existing.hideAdult == hideAdult &&
+            existing.revision == revision
+        if (alreadyFresh) return
+        val definition = storedDefinition(listId)
+        if (definition == null || !definition.isValid) {
+            clearSnapshot(listId)
+            return
+        }
+        val sort = savedSort(listId)
+        val rows = smartListDao.readPage(
+            SmartListQuery.page(definition.toParams(listId, sort, 0, ALL_ROWS, hideAdult)),
+        )
+        val snapshot = SmartListStatsEntity(
+            listId = listId,
+            totalCount = rows.size,
+            movieCount = rows.count { it.season == null && it.mediaType == "movie" },
+            seriesCount = rows.count { it.season == null && it.mediaType != "movie" },
+            episodeCount = rows.count { it.season != null },
+            coverPath = rows.firstOrNull()?.posterPath,
+            refreshedAt = System.currentTimeMillis(),
+            revision = revision,
+            hideAdult = hideAdult,
+        )
+        val results = rows.mapIndexed { rank, row -> row.toResultEntity(listId, rank) }
+        transactionRunner.run {
+            smartListDao.clearResults(listId)
+            if (results.isNotEmpty()) smartListDao.insertResults(results)
+            smartListDao.upsertStats(snapshot)
+        }
+        freshSinceBoot += listId
+    }
+
+    /** A definition this build cannot read leaves no derived rows behind. */
+    private suspend fun clearSnapshot(listId: Long) = transactionRunner.run {
+        smartListDao.clearResults(listId)
+        smartListDao.clearStats(listId)
+    }
+
+    private suspend fun storedDefinition(listId: Long): SmartListDefinition? {
+        val row = smartListDao.definition(listId) ?: return null
+        return SmartListDefinitionCodec.decode(row.payload)
+            ?: SmartListDefinitionCodec.decodePartially(row.sourcePayload ?: row.payload)
+    }
+
+    /** The order the ranks are built in: the list's own, never the caller's. */
+    private suspend fun savedSort(listId: Long): SmartListSort =
+        customListDao.get(listId)?.sortMode
+            ?.let { ListSortMode.fromRaw(it).toSmartSort() }
+            ?: SmartListSort.RELEVANCE
 
     override suspend fun draft(listId: Long): SmartListDefinition? {
         val row = smartListDao.observeDefinition(listId).first() ?: return null
@@ -95,7 +233,7 @@ class SmartListRepositoryImpl @Inject constructor(
             limit = SmartListRepository.DEFAULT_PAGE_SIZE,
             hideAdult = contentFilter.hideAdult.value,
         )
-        val row = smartListDao.observePreview(SmartListQuery.preview(params)).first()
+        val row = smartListDao.readPreview(SmartListQuery.preview(params))
         return SmartListPreview(row?.itemCount ?: 0, row?.coverPath)
     }
 
@@ -198,6 +336,11 @@ class SmartListRepositoryImpl @Inject constructor(
         definition: SmartListDefinition,
         sort: SmartListSort,
     ): SmartListCatalogResult = catalogSource.fetchPage(definition, sort)
+
+    private companion object {
+        /** The refresh reads the whole answer; a page read never goes through this limit. */
+        const val ALL_ROWS = Int.MAX_VALUE
+    }
 
     private fun SmartListDefinition.toEntity(listId: Long, stamp: Long) =
         SmartListDefinitionEntity(

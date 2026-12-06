@@ -22,6 +22,8 @@ import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListResultEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListStatsEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.ListField
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
@@ -869,11 +871,9 @@ internal class ExportSmartListDao(
     private val definitions: List<SmartListDefinitionEntity> = emptyList(),
     private val targets: Map<Long, List<String>> = emptyMap(),
 ) : SmartListDao() {
-    override fun observePage(query: SupportSQLiteQuery): Flow<List<SmartListItemRow>> =
-        flowOf(emptyList())
+    override suspend fun readPage(query: SupportSQLiteQuery): List<SmartListItemRow> = emptyList()
 
-    override fun observePreview(query: SupportSQLiteQuery): Flow<SmartListPreviewRow?> =
-        flowOf(null)
+    override suspend fun readPreview(query: SupportSQLiteQuery): SmartListPreviewRow? = null
 
     override fun observeDefinition(listId: Long): Flow<SmartListDefinitionEntity?> =
         flowOf(definitions.firstOrNull { it.listId == listId })
@@ -892,7 +892,36 @@ internal class ExportSmartListDao(
 
     override suspend fun deleteException(listId: Long, targetKey: String) = Unit
 
-    override fun observeCatalogRevision(): Flow<Int> = flowOf(0)
+    override suspend fun definition(listId: Long): SmartListDefinitionEntity? =
+        definitions.firstOrNull { it.listId == listId }
+
+    override suspend fun definitionIds(): List<Long> = definitions.map { it.listId }
+
+    override suspend fun revision(): Long = 0L
+
+    override fun observeRevision(): Flow<Long> = flowOf(0L)
+
+    override fun observeResults(
+        listId: Long,
+        limit: Int,
+        offset: Int,
+    ): Flow<List<SmartListResultEntity>> = flowOf(emptyList())
+
+    override fun observeStats(listId: Long): Flow<SmartListStatsEntity?> = flowOf(null)
+
+    override fun observeAllStats(): Flow<List<SmartListStatsEntity>> = flowOf(emptyList())
+
+    override suspend fun stats(listId: Long): SmartListStatsEntity? = null
+
+    override suspend fun statsListIds(): List<Long> = emptyList()
+
+    override suspend fun clearResults(listId: Long) = Unit
+
+    override suspend fun insertResults(rows: List<SmartListResultEntity>) = Unit
+
+    override suspend fun upsertStats(stats: SmartListStatsEntity) = Unit
+
+    override suspend fun clearStats(listId: Long) = Unit
 }
 
 /** Read-only episode fixture: the export only ever asks for the rows that carry user data. */

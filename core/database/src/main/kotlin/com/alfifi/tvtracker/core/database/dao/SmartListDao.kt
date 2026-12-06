@@ -1,16 +1,15 @@
 package com.alfifi.tvtracker.core.database.dao
 
 import androidx.room.Dao
+import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.RawQuery
 import androidx.room.Upsert
 import androidx.sqlite.db.SupportSQLiteQuery
-import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
-import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
-import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
-import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListResultEntity
+import com.alfifi.tvtracker.core.database.entity.SmartListStatsEntity
 import kotlinx.coroutines.flow.Flow
 
 /** One result row, projected with fixed aliases so every reader maps the same shape. */
@@ -61,36 +60,24 @@ data class SmartListPreviewRow(
 /**
  * Reads and writes the smart-list tables.
  *
- * The two raw queries run [SmartListQuery] unchanged: rows, count and cover cannot drift apart
- * because they are built from one plan. Both observe every table that plan reads, so a personal
- * write, an episode progress update or an exception reruns them without a refresh button.
+ * The plan is bound here by [SmartListQuery] and run by exactly two readers: the refresh that fills
+ * the derived tables, and the editor's preview of a definition that is not saved yet. Every screen
+ * read is a plain indexed range over `smart_list_results`.
  */
 @Dao
+@Suppress("TooManyFunctions") // one method per query, exactly like the database's own accessors.
 abstract class SmartListDao {
 
-    @RawQuery(
-        observedEntities = [
-            BrowseItemEntity::class,
-            UserMediaEntity::class,
-            CustomListItemEntity::class,
-            EpisodeEntity::class,
-            SmartListExclusionEntity::class,
-            SmartListDefinitionEntity::class,
-        ],
-    )
-    abstract fun observePage(query: SupportSQLiteQuery): Flow<List<SmartListItemRow>>
+    /**
+     * The plan's rows, read once by the refresh (or by the editor's preview): the only two callers
+     * that are allowed to evaluate the plan at all.
+     */
+    @RawQuery
+    abstract suspend fun readPage(query: SupportSQLiteQuery): List<SmartListItemRow>
 
-    @RawQuery(
-        observedEntities = [
-            BrowseItemEntity::class,
-            UserMediaEntity::class,
-            CustomListItemEntity::class,
-            EpisodeEntity::class,
-            SmartListExclusionEntity::class,
-            SmartListDefinitionEntity::class,
-        ],
-    )
-    abstract fun observePreview(query: SupportSQLiteQuery): Flow<SmartListPreviewRow?>
+    /** The count and the cover of a definition that is not saved yet — the editor's live preview. */
+    @RawQuery
+    abstract suspend fun readPreview(query: SupportSQLiteQuery): SmartListPreviewRow?
 
     @Query("SELECT * FROM smart_list_definitions WHERE listId = :listId")
     abstract fun observeDefinition(listId: Long): Flow<SmartListDefinitionEntity?>
@@ -116,6 +103,57 @@ abstract class SmartListDao {
     @Query("DELETE FROM smart_list_exclusions WHERE listId = :listId AND targetKey = :targetKey")
     abstract suspend fun deleteException(listId: Long, targetKey: String)
 
-    @Query(SmartListQuery.REVISION_SQL)
-    abstract fun observeCatalogRevision(): Flow<Int>
+    /** The row of the list's definition, without collecting a flow: the refresh's own read. */
+    @Query("SELECT * FROM smart_list_definitions WHERE listId = :listId")
+    abstract suspend fun definition(listId: Long): SmartListDefinitionEntity?
+
+    /** Every list that has a definition; the freshness pass walks these. */
+    @Query("SELECT listId FROM smart_list_definitions ORDER BY listId")
+    abstract suspend fun definitionIds(): List<Long>
+
+    /**
+     * The one-row invalidation signal. It changes inside the writing transaction (see
+     * `SmartListDerivedSchema`), so comparing it to a snapshot's stored value is the whole test.
+     */
+    @Query("SELECT COALESCE((SELECT revision FROM smart_list_meta WHERE id = 1), 0)")
+    abstract suspend fun revision(): Long
+
+    /** The same value as a flow: a write re-emits it, so a screen can re-ask for its snapshot. */
+    @Query("SELECT COALESCE((SELECT revision FROM smart_list_meta WHERE id = 1), 0)")
+    abstract fun observeRevision(): Flow<Long>
+
+    /** The whole answer of one list, in the order its ranks were built from. */
+    @Query(
+        "SELECT * FROM smart_list_results WHERE listId = :listId " +
+            "ORDER BY sortRank ASC LIMIT :limit OFFSET :offset",
+    )
+    abstract fun observeResults(
+        listId: Long,
+        limit: Int,
+        offset: Int,
+    ): Flow<List<SmartListResultEntity>>
+
+    @Query("SELECT * FROM smart_list_stats WHERE listId = :listId")
+    abstract fun observeStats(listId: Long): Flow<SmartListStatsEntity?>
+
+    @Query("SELECT * FROM smart_list_stats")
+    abstract fun observeAllStats(): Flow<List<SmartListStatsEntity>>
+
+    @Query("SELECT * FROM smart_list_stats WHERE listId = :listId")
+    abstract suspend fun stats(listId: Long): SmartListStatsEntity?
+
+    @Query("SELECT listId FROM smart_list_stats")
+    abstract suspend fun statsListIds(): List<Long>
+
+    @Query("DELETE FROM smart_list_results WHERE listId = :listId")
+    abstract suspend fun clearResults(listId: Long)
+
+    @Insert
+    abstract suspend fun insertResults(rows: List<SmartListResultEntity>)
+
+    @Upsert
+    abstract suspend fun upsertStats(stats: SmartListStatsEntity)
+
+    @Query("DELETE FROM smart_list_stats WHERE listId = :listId")
+    abstract suspend fun clearStats(listId: Long)
 }

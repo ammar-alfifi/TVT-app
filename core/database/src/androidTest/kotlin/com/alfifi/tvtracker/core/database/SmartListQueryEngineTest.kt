@@ -396,10 +396,10 @@ class SmartListQueryEngineTest {
     }
 
     private suspend fun rows(params: SmartListQuery.Params) =
-        db.smartListDao().observePage(SmartListQuery.page(params)).first()
+        db.smartListDao().readPage(SmartListQuery.page(params))
 
     private suspend fun preview(params: SmartListQuery.Params): SmartListPreviewRow? =
-        db.smartListDao().observePreview(SmartListQuery.preview(params)).first()
+        db.smartListDao().readPreview(SmartListQuery.preview(params))
 
     private fun browse(
         label: String,

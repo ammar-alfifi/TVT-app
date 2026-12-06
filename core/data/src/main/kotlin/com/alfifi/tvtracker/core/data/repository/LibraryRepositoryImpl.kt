@@ -10,7 +10,6 @@ import com.alfifi.tvtracker.core.data.mapper.toListItemEntity
 import com.alfifi.tvtracker.core.data.mapper.toRatedEpisode
 import com.alfifi.tvtracker.core.data.mapper.toWatchedEpisode
 import com.alfifi.tvtracker.core.data.mapper.webTitleOrEmpty
-import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
@@ -39,6 +38,7 @@ import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListStats
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.model.toSmartSort
@@ -265,31 +265,28 @@ class LibraryRepositoryImpl @Inject constructor(
     }
 
     /**
-     * The hub's lists, with a smart list's live count and cover filled in.
+     * The hub's lists, with a smart list's materialised count and cover filled in.
      *
-     * Every fact comes from the one smart-list plan. The revision flow observes the plan's tables,
-     * so a personal write, an episode progress change or an exception reruns the preview without a
-     * refresh button and without a cache of stale previews.
+     * One read of the stats table per emission — never a preview per list. The stats flow runs the
+     * freshness pass itself, so a write on any table the plan reads re-fills both the numbers and
+     * the covers without a cache of stale previews.
      *
      * **One execution, shared.** The hub, the add-to-list sheet and both collectors of the list
-     * screen all read this flow, and before the share every write ran the whole preview set once per
-     * collector — three or four times over. `shareIn` makes it one run per change for every reader,
-     * and the previews themselves fan out with a small parallel bound instead of one by one.
+     * screen all read this flow; `shareIn` keeps it one run per change for every reader.
      */
     override fun observeLists(): Flow<List<CustomList>> = sharedLists
 
     private val sharedLists: Flow<List<CustomList>> = combine(
         customListDao.observeSummaries(),
         smartLists.observeKinds(),
-        smartListDao.observeCatalogRevision(),
-    ) { summaries, kinds, _ -> summaries to kinds }
-        .map { (summaries, kinds) ->
-            summaries.mapParallel(PREVIEW_CONCURRENCY) { summary ->
-                summary.toCustomList(kinds[summary.id]).withLivePreview()
-            }
+        smartLists.observeStats(),
+    ) { summaries, kinds, stats ->
+        summaries.map { summary ->
+            summary.toCustomList(kinds[summary.id]).withSnapshot(stats[summary.id])
         }
-        // No `flowOn`: the plan already runs on Room's own executor, and keeping the flow on its
-        // collector's context is what makes the share observable in a test without a thread race.
+    }
+        // No `flowOn`: the stats flow already runs its queries on Room's own executor, and keeping
+        // this flow on its collector's context is what makes the share observable in a test.
         .shareIn(
             scope = appScope,
             // Five seconds covers a rotation and a quick hop between tabs; a closed hub stops the
@@ -302,20 +299,21 @@ class LibraryRepositoryImpl @Inject constructor(
      * The row itself, not the shared flow: the editors must see what they just wrote (د1-3).
      *
      * Reusing the same summary projection keeps the answer identical to the hub's — only its age is
-     * guaranteed to be zero.
+     * guaranteed to be zero; a smart list's counts come from its refreshed snapshot.
      */
-    override suspend fun currentList(id: Long): CustomList? =
-        customListDao.summary(id)
-            ?.toCustomList(smartLists.observeKind(id).first())
-            ?.withLivePreview()
+    override suspend fun currentList(id: Long): CustomList? {
+        val summary = customListDao.summary(id) ?: return null
+        val kind = smartLists.observeKind(id).first()
+        val stats = if (kind is CustomListKind.Smart) smartLists.stats(id) else null
+        return summary.toCustomList(kind).withSnapshot(stats)
+    }
 
-    private suspend fun CustomList.withLivePreview(): CustomList {
-        val definition = (kind as? CustomListKind.Smart)?.definition ?: return this
-        // The tile's cover is the first row the screen draws, so it follows the saved order.
-        val preview = smartLists.preview(definition, id, sortMode.toSmartSort() ?: SmartListSort.RELEVANCE)
-        return copy(
-            itemCount = preview.itemCount,
-            coverImagePath = preview.coverPath?.takeIf(String::isNotBlank) ?: coverImagePath,
+    /** A smart list's tile and header come from the snapshot; a manual list keeps its own count. */
+    private fun CustomList.withSnapshot(stats: SmartListStats?): CustomList = when {
+        stats == null -> this
+        else -> copy(
+            itemCount = stats.totalCount,
+            coverImagePath = stats.coverPath?.takeIf(String::isNotBlank) ?: coverImagePath,
         )
     }
 
@@ -610,9 +608,7 @@ class LibraryRepositoryImpl @Inject constructor(
         val total = smartLists.preview(definition, listId, sort).itemCount
         if (total == 0) return emptyList()
         return smartLists.observePage(
-            definition = definition,
             listId = listId,
-            sort = sort,
             offset = 0,
             limit = minOf(total, SNAPSHOT_LIMIT),
         ).first().items
@@ -713,12 +709,6 @@ class LibraryRepositoryImpl @Inject constructor(
     private companion object {
         /** Matches the web's `maxlength="500"` on the review box. */
         const val MAX_REVIEW_LENGTH = 500
-
-        /**
-         * Previews in flight at once. They are independent reads of one small plan; four keeps the
-         * first paint quick without holding four cursors on one connection pool for long.
-         */
-        const val PREVIEW_CONCURRENCY = 4
 
         /** The most rows a smart list's snapshot export writes: beyond this a text file is unusable. */
         const val SNAPSHOT_LIMIT = 10_000
