@@ -568,9 +568,14 @@ internal fun formatListDate(timestamp: Long): String = formatShortDate(timestamp
 @Composable
 private fun RowSubtitle(item: ListItem, modifier: Modifier = Modifier) {
     val work = item.workTitle?.takeIf { it.isNotBlank() }
-    val genre = item.meta?.genres?.firstOrNull()
+    // Prefer the id: it names the genre in the app's language. A payload that only carried names
+    // (an imported row) still reads through the name table.
+    val genre = item.meta?.genreIds?.firstOrNull()
+        ?.let { genreLabel(it, "") }
         ?.takeIf { it.isNotBlank() }
-        ?.let { genreLabel(it) }
+        ?: item.meta?.genres?.firstOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?.let { genreLabel(it) }
     val network = item.meta?.network?.takeIf { it.isNotBlank() }
     val subtitle = item.subtitle?.takeIf { it.isNotBlank() }
     val text = when {

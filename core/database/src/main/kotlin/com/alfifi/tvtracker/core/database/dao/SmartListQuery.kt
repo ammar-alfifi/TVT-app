@@ -26,19 +26,19 @@ object SmartListQuery {
     private const val SOURCES = """
         SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
                NULL AS userRating, isAdult, fetchedAt AS stamp, 1 AS sourceRank,
-               genreIds
+               genreIds, imdbVotes, overview
         FROM browse_items WHERE mediaType IN ('movie', 'tv')
         UNION ALL
         SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
                userRating, isAdult, updatedAt AS stamp, 0 AS sourceRank,
-               genres AS genreIds
+               genres AS genreIds, NULL AS imdbVotes, NULL AS overview
         FROM user_media
         UNION ALL
         SELECT itemType AS mediaType,
                CAST(substr(itemKey, instr(itemKey, ':') + 1) AS INTEGER) AS mediaId,
                title, imagePath AS posterPath, NULL AS backdropPath,
                NULL AS releaseDate, NULL AS imdbRating, personalRating, 0 AS isAdult,
-               -1 AS stamp, 2 AS sourceRank, NULL AS genreIds
+               -1 AS stamp, 2 AS sourceRank, NULL AS genreIds, NULL AS imdbVotes, NULL AS overview
         FROM custom_list_items WHERE itemType IN ('movie', 'tv')
     """
 
@@ -53,7 +53,9 @@ object SmartListQuery {
                MAX(releaseDate) AS releaseDate,
                MAX(imdbRating) AS imdbRating,
                MAX(isAdult) AS isAdult,
-               MAX(genreIds) AS genreIds
+               MAX(genreIds) AS genreIds,
+               MAX(imdbVotes) AS imdbVotes,
+               MAX(overview) AS overview
         FROM ($SOURCES) GROUP BY mediaType, mediaId
     """
 
@@ -104,12 +106,23 @@ object SmartListQuery {
     private fun workColumns(listId: Long?): String = """
         m.mediaType AS mediaType, m.mediaId AS mediaId,
         $WORK_TITLE AS title, $WORK_POSTER AS posterPath, m.backdropPath AS backdropPath,
-        m.releaseDate AS releaseDate, m.imdbRating AS imdbRating,
+        m.releaseDate AS releaseDate, m.imdbRating AS imdbRating, m.imdbVotes AS imdbVotes,
         ${workMyRating(listId)} AS userRating,
         COALESCE(um.isWatched, 0) AS isWatched,
         COALESCE(um.isInWatchlist, 0) AS isInWatchlist,
         ${workLiked(listId)} AS isLiked,
-        NULL AS season, NULL AS episode, NULL AS showTitle, 'tv' AS showMediaType
+        NULL AS season, NULL AS episode, NULL AS showTitle, 'tv' AS showMediaType,
+        ${workReview(listId)} AS review,
+        COALESCE(${ownRow(listId, "reviewed", WORK_KEY)}, 0) AS reviewed,
+        ${ownRow(listId, "customImagePath", WORK_KEY)} AS customImagePath,
+        ${ownRow(listId, "customImageSource", WORK_KEY)} AS customImageSource,
+        ${ownRow(listId, "secondaryImagePath", WORK_KEY)} AS secondaryImagePath,
+        ${ownRow(listId, "secondaryImageSource", WORK_KEY)} AS secondaryImageSource,
+        COALESCE(${ownRow(listId, "watchedDate", WORK_KEY)}, um.watchedAt) AS watchedDate,
+        um.ratedAt AS ratedAt,
+        COALESCE(${ownRow(listId, "addedAt", WORK_KEY)}, um.createdAt, 0) AS addedAt,
+        m.genreIds AS genreIds, m.overview AS overview, um.runtimeMinutes AS runtimeMinutes,
+        COALESCE(m.isAdult, 0) AS isAdult
     """
 
     private const val WORK_FROM = """
@@ -134,14 +147,27 @@ object SmartListQuery {
         -- No fallback text here: an empty title is a fact, and the word for it belongs to the
         -- screen's own strings. Arabic inside SQL used to leak into every locale.
         NULLIF(e.title, '') AS title,
-        e.stillPath AS posterPath, e.stillPath AS backdropPath,
-        s.releaseDate AS releaseDate, NULL AS imdbRating,
+        e.stillPath AS posterPath,
+        -- The row's backdrop is its own still first, then the show's landscape art (D-I).
+        COALESCE(e.stillPath, s.backdropPath) AS backdropPath,
+        s.releaseDate AS releaseDate, NULL AS imdbRating, NULL AS imdbVotes,
         ${episodeRating(listId)} AS userRating,
         e.isWatched AS isWatched,
         0 AS isInWatchlist, ${episodeLiked(listId)} AS isLiked,
         e.season AS season, e.episode AS episode,
         COALESCE(NULLIF(s.personalTitle, ''), NULLIF(s.browseTitle, ''), NULLIF(s.listTitle, ''))
-            AS showTitle
+            AS showTitle,
+        ${episodeReview(listId)} AS review,
+        COALESCE(${ownRow(listId, "reviewed", EPISODE_KEY)}, 0) AS reviewed,
+        ${ownRow(listId, "customImagePath", EPISODE_KEY)} AS customImagePath,
+        ${ownRow(listId, "customImageSource", EPISODE_KEY)} AS customImageSource,
+        ${ownRow(listId, "secondaryImagePath", EPISODE_KEY)} AS secondaryImagePath,
+        ${ownRow(listId, "secondaryImageSource", EPISODE_KEY)} AS secondaryImageSource,
+        COALESCE(${ownRow(listId, "watchedDate", EPISODE_KEY)}, e.watchedAt) AS watchedDate,
+        e.ratedAt AS ratedAt,
+        0 AS addedAt,
+        s.genreIds AS genreIds, s.overview AS overview, NULL AS runtimeMinutes,
+        COALESCE(s.isAdult, 0) AS isAdult
     """
 
     /**
@@ -151,11 +177,23 @@ object SmartListQuery {
      * the fallback then *is* the column, not a wrapper around it.
      */
     private fun episodeRating(listId: Long?): String =
-        listId?.let { "COALESCE(${ownListRow(it, "personalRating")}e.userRating)" } ?: "e.userRating"
+        listId?.let { "COALESCE(${ownRow(it, "personalRating", EPISODE_KEY)}, e.userRating)" }
+            ?: "e.userRating"
 
     /** The episode's own like, with this list's row of it first. */
     private fun episodeLiked(listId: Long?): String =
-        listId?.let { "COALESCE(${ownListRow(it, "isLiked")}e.isLiked)" } ?: "e.isLiked"
+        listId?.let { "COALESCE(${ownRow(it, "isLiked", EPISODE_KEY)}, e.isLiked)" } ?: "e.isLiked"
+
+    /**
+     * The note on an episode: this list's row of it first, then the episode's own record.
+     *
+     * The «لها مراجعة» rule and the row's note read this same expression, so a review written on a
+     * smart list's episode card both counts for its rule and appears on the card.
+     */
+    private fun episodeReview(listId: Long?): String {
+        val own = listId?.let { id -> "NULLIF(${ownRow(id, "review", EPISODE_KEY)}, ''), " }
+        return "COALESCE(${own ?: ""}NULLIF(e.review, ''))"
+    }
 
     /**
      * The note the user wrote about a work: the library row's, or this list's own row of it.
@@ -164,18 +202,24 @@ object SmartListQuery {
      * otherwise a review typed on a smart list's card would not count for that same list.
      */
     private fun workReview(listId: Long?): String {
-        val own = listId?.let { id ->
-            "(SELECT i.review FROM custom_list_items i WHERE i.listId = $id AND i.itemKey = $WORK_KEY)"
-        }
-        return "COALESCE(NULLIF(um.review, ''), ${own?.let { "NULLIF($it, ''), " } ?: ""}" +
+        val own = listId?.let { id -> "NULLIF(${ownRow(id, "review", WORK_KEY)}, ''), " }
+        return "COALESCE(${own ?: ""}NULLIF(um.review, ''), " +
             "NULLIF((SELECT MAX(i2.review) FROM custom_list_items i2 " +
             "WHERE i2.itemType = m.mediaType AND i2.itemKey = $WORK_KEY), ''))"
     }
 
-    /** `(SELECT i.<column> … WHERE i.listId = <id> AND i.itemKey = <key>), ` for one list. */
-    private fun ownListRow(listId: Long, column: String): String =
-        "(SELECT i.$column FROM custom_list_items i " +
-            "WHERE i.listId = $listId AND i.itemKey = $EPISODE_KEY), "
+    /**
+     * This list's own row of one target, or `NULL` when the plan names no list.
+     *
+     * The personal fields a row draws (a score, a note, both custom images, the watched date) live
+     * on `custom_list_items` — and only for *this* list: a score typed on one smart list must not
+     * repaint another, exactly as a manual list's row is its own.
+     */
+    private fun ownRow(listId: Long?, column: String, key: String): String =
+        listId?.let { id ->
+            "(SELECT i.$column FROM custom_list_items i " +
+                "WHERE i.listId = $id AND i.itemKey = $key)"
+        } ?: "NULL"
 
     private const val EPISODE_KEY =
         "e.mediaType || ':' || e.showId || ':s' || e.season || ':e' || e.episode"
@@ -371,7 +415,8 @@ object SmartListQuery {
         }
         if (params.unratedOnly) conditions += "$myRating IS NULL"
         if (params.reviewedOnly) {
-            val review = if (episodes) "NULLIF(e.review, '')" else workReview(listId)
+            // The same expression the row draws: a note written on this list's card counts.
+            val review = if (episodes) episodeReview(listId) else workReview(listId)
             conditions += "$review IS NOT NULL"
         }
         params.watchedWithinDays?.let { days ->

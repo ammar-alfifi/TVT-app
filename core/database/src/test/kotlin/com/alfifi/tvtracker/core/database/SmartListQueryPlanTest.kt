@@ -103,6 +103,43 @@ class SmartListQueryPlanTest {
     }
 
     @Test
+    fun `the row reads this list's own note and images before any other record`() {
+        val sql = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.MOVIES, excludedListId = 42),
+        ).sql
+
+        // Own row first, library record second — the same precedence the score already had.
+        val own = sql.indexOf("(SELECT i.review FROM custom_list_items i WHERE i.listId = 42")
+        assertThat(own).isGreaterThan(-1)
+        assertThat(sql.indexOf("NULLIF(um.review, '')")).isGreaterThan(own)
+        // Both custom images and the watched date live on this very list's row.
+        listOf("customImagePath", "secondaryImagePath", "watchedDate", "addedAt").forEach { column ->
+            assertThat(sql).contains("(SELECT i.$column FROM custom_list_items i WHERE i.listId = 42")
+        }
+    }
+
+    @Test
+    fun `an episode's review rule counts a note written on this list's own row`() {
+        val sql = SmartListQuery.page(
+            SmartListQuery.Params(
+                scope = SmartListScope.EPISODES,
+                reviewedOnly = true,
+                excludedListId = 5,
+            ),
+        ).sql
+
+        assertThat(sql).contains("NULLIF((SELECT i.review FROM custom_list_items i WHERE i.listId = 5")
+        // And the very same expression is the column the card draws.
+        assertThat(sql).contains("AS review")
+    }
+
+    @Test
+    fun `an episode's backdrop is its still first and its show's art second`() {
+        val sql = SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.EPISODES)).sql
+        assertThat(sql).contains("COALESCE(e.stillPath, s.backdropPath) AS backdropPath")
+    }
+
+    @Test
     fun `a plan without a list drops the own-row branch entirely`() {
         val sql = SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.WORKS)).sql
         assertThat(sql).doesNotContain("i.listId =")

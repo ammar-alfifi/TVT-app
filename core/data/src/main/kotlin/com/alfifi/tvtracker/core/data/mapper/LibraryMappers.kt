@@ -127,11 +127,11 @@ internal fun CustomListSummary.toCustomList(
 )
 
 /**
- * A smart list's query row → the same `ListItem` shape every list row has.
+ * A smart list's query row → the same `ListItem` shape every list row has (ع1, §3-ب).
  *
- * Position is the query's own order, so the screen keeps one renderer; the personal state comes
- * from the `user_media` side of the join, and the public score/year go into the row's chips
- * exactly as an enriched item would carry them.
+ * Position is the query's own order, so the screen keeps one renderer. Every personal field comes
+ * from the same priority the plan uses — this list's own row first, then the library/episode record
+ * — so what the card draws is what its rules matched.
  */
 internal fun SmartListItemRow.toListItem(position: Int): ListItem {
     // An episode's identity is (show, season, number); a `tv:showId` key would open the series and
@@ -147,19 +147,38 @@ internal fun SmartListItemRow.toListItem(position: Int): ListItem {
         imagePath = posterPath,
         imageKind = if (episodeRef != null) ListImageKind.STILL else ListImageKind.POSTER,
         personalRating = userRating,
-        customImagePath = null,
+        customImagePath = customImagePath,
         position = position,
+        addedAt = addedAt,
         isLiked = isLiked,
+        review = review,
+        watchedDate = watchedDate,
+        ratedAt = ratedAt,
+        // The web's flag and a written note say the same thing; either marks the row reviewed.
+        reviewed = reviewed || !review.isNullOrBlank(),
+        secondaryImagePath = secondaryImagePath,
+        customImageSource = customImageSource,
+        secondaryImageSource = secondaryImageSource,
         meta = ListMeta(
             // The local store has no per-episode IMDb score; the show's score would be a lie here.
             rating = if (episodeRef != null) null else imdbRating,
+            votes = if (episodeRef != null) null else imdbVotes,
             year = releaseDate?.take(4)?.toIntOrNull(),
-            overview = null,
-            isAdult = false,
-            stillPath = if (episodeRef != null) null else backdropPath,
+            runtimeMinutes = runtimeMinutes,
+            genreIds = parseGenreIds(genreIds),
+            overview = overview,
+            stillPath = backdropPath,
+            isAdult = isAdult,
         ),
     )
 }
+
+/** `"28,35"` → `[28, 35]`; an unknown or unparsable entry is dropped rather than guessed. */
+internal fun parseGenreIds(raw: String?): List<Int> = raw.orEmpty()
+    .split(',')
+    .mapNotNull { it.trim().toIntOrNull() }
+    .filter { it > 0 }
+    .distinct()
 
 /** `list_folders` → hub node data. */
 internal fun ListFolderEntity.toListFolder(): ListFolder = ListFolder(

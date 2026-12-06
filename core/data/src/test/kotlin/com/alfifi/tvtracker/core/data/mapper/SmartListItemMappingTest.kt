@@ -1,9 +1,11 @@
 package com.alfifi.tvtracker.core.data.mapper
 
 import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
+import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemType
+import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -48,6 +50,88 @@ class SmartListItemMappingTest {
         assertThat(item.meta?.rating).isEqualTo(8.5)
         assertThat(item.meta?.stillPath).isEqualTo("/backdrop.jpg")
         assertThat(parseListItemKey(item.itemKey)).isEqualTo(ListItemRef.Series(100L))
+    }
+
+    @Test
+    fun `a smart row draws exactly what a manual row of the same work draws`() {
+        val meta = ListMeta(
+            rating = 8.4,
+            votes = 1_200,
+            year = 2021,
+            runtimeMinutes = 118,
+            genreIds = listOf(28, 12),
+            overview = "ملخص",
+            stillPath = "/backdrop.jpg",
+            isAdult = true,
+        )
+        val smart = SmartListItemRow(
+            mediaType = "movie",
+            mediaId = 7,
+            title = "عنوان",
+            posterPath = "/catalog.jpg",
+            backdropPath = "/backdrop.jpg",
+            releaseDate = "2021-03-04",
+            imdbRating = 8.4,
+            imdbVotes = 1_200,
+            userRating = 9.0,
+            isWatched = true,
+            isInWatchlist = false,
+            isLiked = true,
+            review = "مراجعة",
+            reviewed = true,
+            customImagePath = "/custom.jpg",
+            customImageSource = "data:1",
+            watchedDate = 500L,
+            addedAt = 400L,
+            genreIds = "28,12",
+            overview = "ملخص",
+            runtimeMinutes = 118,
+            isAdult = true,
+        ).toListItem(0)
+
+        val manual = CustomListItemEntity(
+            listId = 3,
+            itemKey = "movie:7",
+            itemType = "movie",
+            position = 0,
+            title = "عنوان",
+            imagePath = "/catalog.jpg",
+            imageKind = "POSTER",
+            personalRating = 9.0,
+            customImagePath = "/custom.jpg",
+            addedAt = 400L,
+            isLiked = true,
+            review = "مراجعة",
+            watchedDate = 500L,
+            reviewed = true,
+            customImageSource = "data:1",
+            metaJson = ListMetaCodec.encode(meta),
+        ).toListItem()
+
+        // (9), (18) and (20) of the plan: same title, note, both images, chips and backdrop.
+        assertThat(smart).isEqualTo(manual)
+        assertThat(smart.effectiveImagePath).isEqualTo("/custom.jpg")
+        assertThat(smart.meta?.stillPath).isEqualTo("/backdrop.jpg")
+    }
+
+    @Test
+    fun `an episode row paints its own still as its backdrop and keeps its custom images`() {
+        val item = row(
+            mediaType = "episode",
+            season = 2,
+            episode = 5,
+            showTitle = "مسلسل أ",
+            posterPath = "/still.jpg",
+            backdropPath = "/still.jpg",
+        ).copy(
+            customImagePath = "/mine.jpg",
+            secondaryImagePath = "/second.jpg",
+        ).toListItem(0)
+
+        assertThat(item.meta?.stillPath).isEqualTo("/still.jpg")
+        assertThat(item.effectiveImagePath).isEqualTo("/mine.jpg")
+        assertThat(item.secondaryImagePath).isEqualTo("/second.jpg")
+        assertThat(item.showsSecondaryPoster).isTrue()
     }
 
     private fun row(

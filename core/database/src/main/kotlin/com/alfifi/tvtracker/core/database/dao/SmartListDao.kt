@@ -32,6 +32,24 @@ data class SmartListItemRow(
     val showTitle: String? = null,
     /** The show's media type on an episode row, kept for the full episode identity. */
     val showMediaType: String = "tv",
+    /** The note of this list's row, else the library's, else the episode's own. */
+    val review: String? = null,
+    val reviewed: Boolean = false,
+    /** A user-picked image: it belongs to *this* list's row, never to another list's. */
+    val customImagePath: String? = null,
+    val customImageSource: String? = null,
+    val secondaryImagePath: String? = null,
+    val secondaryImageSource: String? = null,
+    val watchedDate: Long? = null,
+    val ratedAt: Long? = null,
+    /** When the row joined the list, else the library's `createdAt`, else 0. */
+    val addedAt: Long = 0,
+    /** Comma-separated TMDB genre ids of the work (or of the episode's show). */
+    val genreIds: String? = null,
+    val imdbVotes: Int? = null,
+    val overview: String? = null,
+    val runtimeMinutes: Int? = null,
+    val isAdult: Boolean = false,
 )
 
 /** How many works match, and the poster of the first one under the list's chosen order. */

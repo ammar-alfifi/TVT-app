@@ -88,6 +88,11 @@ data class ListMeta(
     val episodeCount: Int? = null,
     val seasonCount: Int? = null,
     val genres: List<String> = emptyList(),
+    /**
+     * The same genres as TMDB ids, so a row can name one in the app's language instead of the
+     * wording the payload happened to carry. A row that only has [genres] names stays readable.
+     */
+    val genreIds: List<Int> = emptyList(),
     /** The short synopsis; the card clamps it, exactly like the web's 150-character slice. */
     val overview: String? = null,
     /** A landscape still for the episode/backdrop slot. */
@@ -101,7 +106,7 @@ data class ListMeta(
     val isEmpty: Boolean
         get() = rating == null && votes == null && year == null && runtimeMinutes == null &&
             network == null && episodeCount == null && seasonCount == null && genres.isEmpty() &&
-            overview == null && stillPath == null && !isAdult && ageRating == null
+            genreIds.isEmpty() && overview == null && stillPath == null && !isAdult && ageRating == null
 
     companion object {
         val EMPTY = ListMeta()
