@@ -41,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.model.SmartListField
 import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -325,6 +326,9 @@ private fun SmartKindAndYears(
             selected = state.genreId,
             onSelect = onGenreSelect,
         )
+        state.fieldErrors[SmartListField.GENRE]?.let { messageRes ->
+            SmartErrorText(text = stringResource(messageRes))
+        }
     }
 
     SmartSection(title = stringResource(R.string.library_smart_section_years))
@@ -336,23 +340,17 @@ private fun SmartKindAndYears(
             value = state.yearFrom,
             onValueChange = { onNumberChange(SmartRuleField.YEAR_FROM, it) },
             label = R.string.library_smart_year_from,
-            isError = state.yearError,
+            isError = SmartListField.YEAR_FROM in state.fieldErrors,
+            errorRes = state.fieldErrors[SmartListField.YEAR_FROM],
             modifier = Modifier.weight(1f),
         )
         SmartNumberField(
             value = state.yearTo,
             onValueChange = { onNumberChange(SmartRuleField.YEAR_TO, it) },
             label = R.string.library_smart_year_to,
-            isError = state.yearError,
+            isError = SmartListField.YEAR_TO in state.fieldErrors,
+            errorRes = state.fieldErrors[SmartListField.YEAR_TO],
             modifier = Modifier.weight(1f),
-        )
-    }
-    if (state.yearError) {
-        val from = state.definition.conditions.yearFrom
-        val to = state.definition.conditions.yearTo
-        val reversed = from != null && to != null && from > to
-        SmartErrorText(
-            text = stringResource(errorRes(reversed)),
         )
     }
 }
@@ -369,30 +367,46 @@ private fun SmartScoresAndStatus(
 ) {
     SmartSection(title = stringResource(R.string.library_smart_section_ratings))
     val episodes = state.scope == SmartListScope.EPISODES
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        if (!episodes) {
+    if (!episodes) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             SmartNumberField(
                 value = state.minImdb,
                 onValueChange = { onNumberChange(SmartRuleField.MIN_IMDB, it) },
                 label = R.string.library_smart_min_imdb,
-                isError = state.ratingError,
+                isError = SmartListField.MIN_IMDB in state.fieldErrors,
+                errorRes = state.fieldErrors[SmartListField.MIN_IMDB],
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+    // «تقييمي» is one row — from and to — with its «غير مقيّم» chip directly under it (ش4).
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         SmartNumberField(
             value = state.minMyRating,
             onValueChange = { onNumberChange(SmartRuleField.MIN_MY_RATING, it) },
             label = R.string.library_smart_min_mine,
-            isError = state.ratingError || state.ratingConflictRes != null,
+            isError = SmartListField.MIN_MY_RATING in state.fieldErrors,
+            errorRes = state.fieldErrors[SmartListField.MIN_MY_RATING],
+            modifier = Modifier.weight(1f),
+        )
+        SmartNumberField(
+            value = state.maxMyRating,
+            onValueChange = { onNumberChange(SmartRuleField.MAX_MY_RATING, it) },
+            label = R.string.library_smart_max_mine,
+            isError = SmartListField.MAX_MY_RATING in state.fieldErrors,
+            errorRes = state.fieldErrors[SmartListField.MAX_MY_RATING],
             modifier = Modifier.weight(1f),
         )
     }
-    SmartRatingExceptional(
-        state = state,
-        onNumberChange = onNumberChange,
+    SmartRatingChips(
+        unrated = state.unrated,
+        reviewed = state.reviewed,
         onUnratedOnlyChange = onUnratedOnlyChange,
         onReviewedOnlyChange = onReviewedOnlyChange,
     )
@@ -504,50 +518,29 @@ private fun SmartStatusRules(
 }
 
 /**
- * The ceiling on my score and the two one-chip states, under the score fields.
+ * The two one-chip states, directly under «تقييمي».
  *
- * Kept apart so each composable emits its own block: one form fragment per idea, and each stays
- * readable at fontScale 2.0.
+ * A chip row cannot carry a supporting text, so the contradiction it may hold is said here.
  */
-@Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
 @Composable
-private fun SmartRatingExceptional(
-    state: SmartListEditorUiState,
-    onNumberChange: (SmartRuleField, String) -> Unit,
+private fun SmartRatingChips(
+    unrated: Boolean,
+    reviewed: Boolean,
     onUnratedOnlyChange: () -> Unit,
     onReviewedOnlyChange: () -> Unit,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        SmartNumberField(
-            value = state.maxMyRating,
-            onValueChange = { onNumberChange(SmartRuleField.MAX_MY_RATING, it) },
-            label = R.string.library_smart_max_mine,
-            isError = state.ratingError || state.ratingConflictRes != null,
-            modifier = Modifier.weight(1f),
-        )
-    }
-    if (state.ratingError) {
-        SmartErrorText(text = stringResource(R.string.library_smart_rating_error))
-    }
-    // A pair of rules that contradict each other is said at its own fields, not dropped silently.
-    state.ratingConflictRes?.let { messageRes ->
-        SmartErrorText(text = stringResource(messageRes))
-    }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         SmartOption(
             label = stringResource(R.string.library_smart_unrated),
-            selected = state.unrated,
+            selected = unrated,
             onSelect = onUnratedOnlyChange,
         )
         SmartOption(
             label = stringResource(R.string.library_smart_reviewed),
-            selected = state.reviewed,
+            selected = reviewed,
             onSelect = onReviewedOnlyChange,
         )
     }
@@ -574,7 +567,8 @@ private fun SmartHistoryRules(
             value = state.watchedWithin,
             onValueChange = { onNumberChange(SmartRuleField.WATCHED_WITHIN, it) },
             label = R.string.library_smart_watched_within,
-            isError = state.windowError || state.statusConflict,
+            isError = SmartListField.WATCHED_WITHIN in state.fieldErrors,
+            errorRes = state.fieldErrors[SmartListField.WATCHED_WITHIN],
             modifier = Modifier.weight(1f),
         )
         if (state.scope != SmartListScope.EPISODES) {
@@ -582,13 +576,11 @@ private fun SmartHistoryRules(
                 value = state.addedWithin,
                 onValueChange = { onNumberChange(SmartRuleField.ADDED_WITHIN, it) },
                 label = R.string.library_smart_added_within,
-                isError = state.windowError,
+                isError = SmartListField.ADDED_WITHIN in state.fieldErrors,
+                errorRes = state.fieldErrors[SmartListField.ADDED_WITHIN],
                 modifier = Modifier.weight(1f),
             )
         }
-    }
-    if (state.windowError) {
-        SmartErrorText(text = stringResource(R.string.library_smart_window_error))
     }
 }
 
@@ -609,12 +601,17 @@ private fun SmartNumberField(
     onValueChange: (String) -> Unit,
     label: Int,
     isError: Boolean,
+    /** The box's own message; null when only another field of the same rule is wrong. */
+    errorRes: Int? = null,
     modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(text = stringResource(label)) },
+        supportingText = errorRes?.let { res ->
+            { SmartErrorText(text = stringResource(res)) }
+        },
         isError = isError,
         singleLine = true,
         keyboardOptions = KeyboardOptions(
@@ -623,12 +620,6 @@ private fun SmartNumberField(
         ),
         modifier = modifier,
     )
-}
-
-private fun errorRes(reversed: Boolean): Int = if (reversed) {
-    R.string.library_smart_year_order_error
-} else {
-    R.string.library_smart_year_error
 }
 
 /** Keeps a one-line description from collapsing into a field that looks empty. */

@@ -91,38 +91,69 @@ data class SmartListEditorUiState(
     val contradictionFields: Set<SmartListField>
         get() = definition.conditions.contradictions(scope)
 
-    /** Which of the two score conflicts is showing, or null when the score rules agree. */
-    val ratingConflictRes: Int?
+    /**
+     * One message per field, so each box says its own reason instead of one line for three boxes.
+     *
+     * The key set covers everything that blocks the save: an invalid value or a contradiction (D-E).
+     * A chip row cannot carry supporting text, so [statusConflict] is read beside it.
+     */
+    val fieldErrors: Map<SmartListField, Int>
         get() {
             val conditions = definition.conditions
+            val invalid = invalidFields
+            val conflicts = contradictionFields
+            val from = conditions.yearFrom
+            val to = conditions.yearTo
+            val reversed = from != null && to != null && from > to
+            val yearRes = if (reversed) {
+                R.string.library_smart_year_order_error
+            } else {
+                R.string.library_smart_year_error
+            }
             val floor = conditions.minMyRating
             val ceiling = conditions.maxMyRating
-            val bounds = floor != null && ceiling != null && floor > ceiling
-            return when {
+            val ratingRes = when {
                 conditions.unratedOnly && (floor != null || ceiling != null) ->
                     R.string.library_smart_rating_unrated_conflict
 
-                bounds -> R.string.library_smart_rating_bounds_conflict
-                else -> null
+                floor != null && ceiling != null && floor > ceiling ->
+                    R.string.library_smart_rating_bounds_conflict
+
+                else -> R.string.library_smart_rating_error
+            }
+            return buildMap {
+                if (SmartListField.YEAR_FROM in invalid) put(SmartListField.YEAR_FROM, yearRes)
+                if (SmartListField.YEAR_TO in invalid) put(SmartListField.YEAR_TO, yearRes)
+                if (SmartListField.MIN_IMDB in invalid) {
+                    put(SmartListField.MIN_IMDB, R.string.library_smart_rating_error)
+                }
+                if (SmartListField.MIN_MY_RATING in invalid ||
+                    SmartListField.MIN_MY_RATING in conflicts
+                ) {
+                    put(SmartListField.MIN_MY_RATING, ratingRes)
+                }
+                if (SmartListField.MAX_MY_RATING in invalid ||
+                    SmartListField.MAX_MY_RATING in conflicts
+                ) {
+                    put(SmartListField.MAX_MY_RATING, ratingRes)
+                }
+                if (SmartListField.WATCHED_WITHIN in invalid ||
+                    SmartListField.WATCHED_WITHIN in conflicts
+                ) {
+                    put(SmartListField.WATCHED_WITHIN, R.string.library_smart_window_error)
+                }
+                if (SmartListField.ADDED_WITHIN in invalid) {
+                    put(SmartListField.ADDED_WITHIN, R.string.library_smart_window_error)
+                }
+                if (SmartListField.GENRE in invalid) {
+                    put(SmartListField.GENRE, R.string.library_smart_genre_error)
+                }
             }
         }
 
-    /** A watch window over «لم أشاهدها» can never match a row. */
+    /** A watch window over «لم أشاهدها» can never match a row; the chips say so under themselves. */
     val statusConflict: Boolean
         get() = SmartListField.PERSONAL_STATUS in contradictionFields
-
-    val yearError: Boolean
-        get() = SmartListField.YEAR_FROM in invalidFields || SmartListField.YEAR_TO in invalidFields
-
-    val ratingError: Boolean
-        get() = SmartListField.MIN_IMDB in invalidFields ||
-            SmartListField.MIN_MY_RATING in invalidFields ||
-            SmartListField.MAX_MY_RATING in invalidFields
-
-    /** A «خلال … يوم» box that holds a value no rule can honour. */
-    val windowError: Boolean
-        get() = SmartListField.WATCHED_WITHIN in invalidFields ||
-            SmartListField.ADDED_WITHIN in invalidFields
 
     /** True when the active kind can carry a genre rule at all. */
     val genreAvailable: Boolean get() = scope.genreSupported

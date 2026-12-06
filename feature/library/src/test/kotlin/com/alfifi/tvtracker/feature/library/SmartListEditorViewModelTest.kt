@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.PersonDetail
 import com.alfifi.tvtracker.core.domain.model.SearchResult
+import com.alfifi.tvtracker.core.domain.model.SmartListField
 import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
@@ -92,8 +93,8 @@ class SmartListEditorViewModelTest {
         assertThat(state.yearFrom).isEqualTo("2000")
         assertThat(state.yearTo).isEqualTo("2020")
         assertThat(state.minImdb).isEqualTo("8.5")
-        assertThat(state.yearError).isFalse()
-        assertThat(state.ratingError).isFalse()
+        assertThat(state.fieldErrors).isEmpty()
+        assertThat(state.fieldErrors).isEmpty()
         assertThat(state.canSave).isTrue()
         assertThat(state.definition.conditions.yearFrom).isEqualTo(2000)
         assertThat(state.definition.conditions.minImdbRating).isEqualTo(8.5)
@@ -112,7 +113,7 @@ class SmartListEditorViewModelTest {
 
         val state = viewModel.uiState.value
         assertThat(state.canSave).isFalse()
-        assertThat(state.yearError).isTrue()
+        assertThat(state.fieldErrors).containsKey(SmartListField.YEAR_FROM)
         assertThat(state.matchCount).isNull()
         assertThat(state.definition.isValid).isFalse()
     }
@@ -294,7 +295,7 @@ class SmartListEditorViewModelTest {
         // (D-E): the boxes keep what the user typed, and the save is refused at those fields.
         assertThat(viewModel.uiState.value.minMyRating).isEqualTo("8")
         assertThat(viewModel.uiState.value.maxMyRating).isEqualTo("6")
-        assertThat(viewModel.uiState.value.ratingConflictRes)
+        assertThat(viewModel.uiState.value.fieldErrors[SmartListField.MIN_MY_RATING])
             .isEqualTo(R.string.library_smart_rating_bounds_conflict)
         assertThat(viewModel.uiState.value.canSave).isFalse()
 
@@ -303,7 +304,7 @@ class SmartListEditorViewModelTest {
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.unrated).isTrue()
         assertThat(viewModel.uiState.value.maxMyRating).isEqualTo("6")
-        assertThat(viewModel.uiState.value.ratingConflictRes)
+        assertThat(viewModel.uiState.value.fieldErrors[SmartListField.MAX_MY_RATING])
             .isEqualTo(R.string.library_smart_rating_unrated_conflict)
         assertThat(viewModel.uiState.value.canSave).isFalse()
     }
@@ -332,7 +333,7 @@ class SmartListEditorViewModelTest {
         viewModel.onNumberChange(SmartRuleField.WATCHED_WITHIN, "0")
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.windowError).isTrue()
+        assertThat(viewModel.uiState.value.fieldErrors).containsKey(SmartListField.WATCHED_WITHIN)
         assertThat(viewModel.uiState.value.canSave).isFalse()
     }
 }
