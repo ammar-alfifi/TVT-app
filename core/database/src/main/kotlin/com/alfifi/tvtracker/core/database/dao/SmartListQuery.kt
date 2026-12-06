@@ -191,8 +191,11 @@ object SmartListQuery {
      * smart list's episode card both counts for its rule and appears on the card.
      */
     private fun episodeReview(listId: Long?): String {
-        val own = listId?.let { id -> "NULLIF(${ownRow(id, "review", EPISODE_KEY)}, ''), " }
-        return "COALESCE(${own ?: ""}NULLIF(e.review, ''))"
+        // Without a list there is nothing to prefer, and `COALESCE(x)` with one argument is not
+        // SQL: the episode's own note *is* the expression then.
+        val own = listId?.let { id -> "COALESCE(NULLIF(${ownRow(id, "review", EPISODE_KEY)}, ''), " }
+            ?: return "NULLIF(e.review, '')"
+        return "$own" + "NULLIF(e.review, ''))"
     }
 
     /**
