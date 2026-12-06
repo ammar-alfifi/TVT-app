@@ -33,6 +33,8 @@ fun SmartListEditorRoute(
         onNumberChange = viewModel::onNumberChange,
         onStatusSelect = viewModel::onStatusSelect,
         onGenreSelect = viewModel::onGenreSelect,
+        onUnratedOnlyChange = viewModel::onUnratedOnlyChange,
+        onReviewedOnlyChange = viewModel::onReviewedOnlyChange,
         onSave = viewModel::onSave,
         onRetry = viewModel::retry,
         modifier = modifier,

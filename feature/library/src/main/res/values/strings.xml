@@ -577,6 +577,30 @@
     <!-- Default names of a smart list (language-free parts resolved here). -->
     <string name="smart_list_name_everything">كل الأعمال</string>
     <string name="smart_list_name_genre">نوع محدّد</string>
+
+    <string name="smart_list_name_my_rating_max">تقييمي ≤ %1$s</string>
+
+    <string name="smart_list_name_unrated">غير مقيّمة</string>
+
+    <string name="smart_list_name_reviewed">لها مراجعة</string>
+
+    <string name="smart_list_name_watched_within">شوهدت خلال %1$s يوماً</string>
+
+    <string name="smart_list_name_added_within">أُضيفت خلال %1$s يوماً</string>
+
+    <string name="library_smart_section_history">التاريخ</string>
+
+    <string name="library_smart_max_mine">أعلى تقييمي</string>
+
+    <string name="library_smart_unrated">غير مقيّمة</string>
+
+    <string name="library_smart_reviewed">لها مراجعة</string>
+
+    <string name="library_smart_watched_within">شوهدت خلال (أيام)</string>
+
+    <string name="library_smart_added_within">أُضيفت خلال (أيام)</string>
+
+    <string name="library_smart_window_error">أدخل عدداً بين 1 و3650 يوماً.</string>
     <string name="smart_list_name_unwatched">لم أشاهدها</string>
     <string name="smart_list_name_watched">شاهدتها</string>
     <string name="smart_list_name_watchlist">في قائمة الانتظار</string>

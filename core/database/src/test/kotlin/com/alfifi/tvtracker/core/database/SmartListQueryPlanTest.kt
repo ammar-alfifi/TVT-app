@@ -149,4 +149,45 @@ class SmartListQueryPlanTest {
         // genre + the scope's mediaType + the page's LIMIT/OFFSET.
         assertThat(query.argCount).isEqualTo(4)
     }
+
+    @Test
+    fun `the cheap rules bind their values and measure windows from the given instant`() {
+        val now = 1_700_000_000_000L
+        val query = SmartListQuery.page(
+            SmartListQuery.Params(
+                scope = SmartListScope.MOVIES,
+                maxMyRating = 6.5,
+                unratedOnly = true,
+                reviewedOnly = true,
+                watchedWithinDays = 30,
+                addedWithinDays = 7,
+                nowMillis = now,
+            ),
+        )
+
+        assertThat(query.sql).contains("<= ?")
+        assertThat(query.sql).contains("IS NULL")
+        assertThat(query.sql).contains("NULLIF(um.review, '')")
+        assertThat(query.sql).contains("um.watchedAt >= ?")
+        assertThat(query.sql).contains("um.createdAt >= ?")
+        // mediaType, max, two windows, then LIMIT/OFFSET: one bound value per rule, nothing else.
+        assertThat(query.argCount).isEqualTo(6)
+    }
+
+    @Test
+    fun `an episode plan has no added-within rule and reads its own review`() {
+        val sql = SmartListQuery.page(
+            SmartListQuery.Params(
+                scope = SmartListScope.EPISODES,
+                reviewedOnly = true,
+                watchedWithinDays = 7,
+                nowMillis = 1L,
+            ),
+        ).sql
+
+        assertThat(sql).contains("NULLIF(e.review, '')")
+        assertThat(sql).contains("e.watchedAt >= ?")
+        // The domain rejects it for episodes; the plan never grows a clause for a date they lack.
+        assertThat(sql).doesNotContain("um.createdAt")
+    }
 }

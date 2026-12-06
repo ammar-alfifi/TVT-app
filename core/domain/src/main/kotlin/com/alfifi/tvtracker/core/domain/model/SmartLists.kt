@@ -20,6 +20,9 @@ val SMART_LIST_YEAR_RANGE = 1900..2100
 /** Both score floors use the app's ten-point scale. */
 val SMART_LIST_RATING_RANGE = 0.0..10.0
 
+/** How far back a «خلال … يوم» rule may reach; a decade is longer than any library. */
+val SMART_LIST_DAYS_RANGE = 1..3650
+
 /** What a definition is allowed to match. Episodes are a separate scope, never a work kind. */
 enum class SmartListScope(val raw: String) {
     WORKS("works"),
@@ -64,6 +67,9 @@ enum class SmartListField {
     MIN_MY_RATING,
     PERSONAL_STATUS,
     GENRE,
+    MAX_MY_RATING,
+    WATCHED_WITHIN,
+    ADDED_WITHIN,
 }
 
 /** The conditions of a definition. All active conditions are ANDed; null means "not constrained". */
@@ -75,6 +81,16 @@ data class SmartListConditions(
     val personalStatus: SmartListPersonalStatus = SmartListPersonalStatus.ANY,
     /** A TMDB genre id, or null for "any genre". A work whose genres are unknown never matches. */
     val genreId: Int? = null,
+    /** The other end of «تقييمي»: at most this score. */
+    val maxMyRating: Double? = null,
+    /** «غير مقيّم» — a work with no score of mine at all. */
+    val unratedOnly: Boolean = false,
+    /** «له مراجعة» — a note I wrote, on the title or on this list's row of it. */
+    val reviewedOnly: Boolean = false,
+    /** «شوهد خلال» — watched within this many days; null means the rule is off. */
+    val watchedWithinDays: Int? = null,
+    /** «أُضيفت خلال» — joined the library within this many days. Episodes have no such date. */
+    val addedWithinDays: Int? = null,
 ) {
 
     /** The fields that hold a value this form cannot save. Never drop one silently: that widens the list. */
@@ -104,6 +120,21 @@ data class SmartListConditions(
         // lives inside one kind: «أفلام» or «مسلسلات». A wider scope removes the control, and the
         // domain keeps the promise that no rule is stored that cannot be honoured.
         if (genreId != null && (!scope.genreSupported || genreId <= 0)) add(SmartListField.GENRE)
+        // «غير مقيّم» and a ceiling on my score cannot both hold: storing the pair would promise a
+        // list that can never contain anything, so the form refuses it instead of showing it empty.
+        if (maxMyRating != null) {
+            val unusable = maxMyRating !in SMART_LIST_RATING_RANGE || !maxMyRating.isFinite()
+            if (unusable || unratedOnly) add(SmartListField.MAX_MY_RATING)
+        }
+        if (watchedWithinDays != null && watchedWithinDays !in SMART_LIST_DAYS_RANGE) {
+            add(SmartListField.WATCHED_WITHIN)
+        }
+        if (addedWithinDays != null) {
+            // An episode row has no «added» date: it exists because it was watched or scored.
+            if (scope.isEpisodes || addedWithinDays !in SMART_LIST_DAYS_RANGE) {
+                add(SmartListField.ADDED_WITHIN)
+            }
+        }
     }
 
     val isValidRange: Boolean get() = yearFrom == null || yearTo == null || yearFrom <= yearTo
@@ -124,7 +155,12 @@ data class SmartListDefinition(
             conditions.minMyRating,
         ).size +
             (if (conditions.personalStatus == SmartListPersonalStatus.ANY) 0 else 1) +
-            (if (conditions.genreId == null) 0 else 1)
+            (if (conditions.genreId == null) 0 else 1) +
+            (if (conditions.maxMyRating == null) 0 else 1) +
+            (if (conditions.unratedOnly) 1 else 0) +
+            (if (conditions.reviewedOnly) 1 else 0) +
+            (if (conditions.watchedWithinDays == null) 0 else 1) +
+            (if (conditions.addedWithinDays == null) 0 else 1)
 
     val isValid: Boolean get() = schemaVersion == SMART_LIST_SCHEMA_VERSION &&
         conditions.invalidFields(scope).isEmpty()
@@ -169,6 +205,11 @@ data class SmartListDefinition(
             else -> add(SmartListNamePart.YearRange(minOf(from, to), maxOf(from, to)))
         }
         conditions.genreId?.let { add(SmartListNamePart.Genre(it)) }
+        conditions.maxMyRating?.let { add(SmartListNamePart.MyRatingCeiling(it)) }
+        if (conditions.unratedOnly) add(SmartListNamePart.Unrated)
+        if (conditions.reviewedOnly) add(SmartListNamePart.Reviewed)
+        conditions.watchedWithinDays?.let { add(SmartListNamePart.WatchedWithin(it)) }
+        conditions.addedWithinDays?.let { add(SmartListNamePart.AddedWithin(it)) }
         conditions.minImdbRating?.let { add(SmartListNamePart.ImdbFloor(it)) }
         conditions.minMyRating?.let { add(SmartListNamePart.MyRatingFloor(it)) }
     }
@@ -198,6 +239,11 @@ sealed interface SmartListNamePart {
     data class Genre(val genreId: Int) : SmartListNamePart
     data class ImdbFloor(val rating: Double) : SmartListNamePart
     data class MyRatingFloor(val rating: Double) : SmartListNamePart
+    data class MyRatingCeiling(val rating: Double) : SmartListNamePart
+    data object Unrated : SmartListNamePart
+    data object Reviewed : SmartListNamePart
+    data class WatchedWithin(val days: Int) : SmartListNamePart
+    data class AddedWithin(val days: Int) : SmartListNamePart
 }
 
 /** The separator of the language-free name pieces; the UI joins the localized pieces with it. */

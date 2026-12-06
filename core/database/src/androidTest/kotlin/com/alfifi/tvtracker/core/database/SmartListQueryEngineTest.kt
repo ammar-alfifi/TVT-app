@@ -230,6 +230,35 @@ class SmartListQueryEngineTest {
         assertEquals(3, rows(action.copy(genreId = null)).size)
     }
 
+    @Test
+    fun the_cheap_history_rules_filter_on_the_dates_that_exist() = runBlocking {
+        val day = 24L * 60 * 60 * 1000
+        val now = 1_700_000_000_000L
+        // Two films: one watched and rated last week with a note, one untouched.
+        personal(id = 1, type = "movie", watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `userRating` = 5.0, `review` = 'ملاحظة', " +
+                "`watchedAt` = ${now - 3 * day}, `createdAt` = ${now - 10 * day}, `ratedAt` = $now " +
+                "WHERE `mediaId` = 1",
+        )
+        personal(id = 2, type = "movie", watched = false)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `createdAt` = ${now - 400 * day} WHERE `mediaId` = 2",
+        )
+
+        fun ids(params: SmartListQuery.Params) = runBlocking { rows(params).map { it.mediaId } }
+        val base = SmartListQuery.Params(scope = SmartListScope.MOVIES, nowMillis = now)
+
+        assertEquals(listOf(1L), ids(base.copy(watchedWithinDays = 30)))
+        assertEquals(listOf(1L), ids(base.copy(addedWithinDays = 30)))
+        // The old row is the only one with no score of mine (the pair with a ceiling is refused by
+        // the domain, so it never reaches a query).
+        assertEquals(listOf(2L), ids(base.copy(unratedOnly = true)))
+        assertEquals(listOf(1L), ids(base.copy(reviewedOnly = true)))
+        assertEquals(listOf(1L), ids(base.copy(maxMyRating = 5.0)))
+        assertEquals(emptyList<Long>(), ids(base.copy(maxMyRating = 4.0)))
+    }
+
     private suspend fun rows(params: SmartListQuery.Params) =
         db.smartListDao().observePage(SmartListQuery.page(params)).first()
 

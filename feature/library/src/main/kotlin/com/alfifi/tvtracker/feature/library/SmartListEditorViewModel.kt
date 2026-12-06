@@ -134,6 +134,11 @@ class SmartListEditorViewModel @Inject constructor(
                         yearTo = definition.conditions.yearTo?.toString().orEmpty(),
                         minImdb = definition.conditions.minImdbRating?.let(::smartRatingText).orEmpty(),
                         minMyRating = definition.conditions.minMyRating?.let(::smartRatingText).orEmpty(),
+                        maxMyRating = definition.conditions.maxMyRating?.let(::smartRatingText).orEmpty(),
+                        unrated = definition.conditions.unratedOnly,
+                        reviewed = definition.conditions.reviewedOnly,
+                        watchedWithin = definition.conditions.watchedWithinDays?.toString().orEmpty(),
+                        addedWithin = definition.conditions.addedWithinDays?.toString().orEmpty(),
                         status = definition.conditions.personalStatus,
                         genreId = definition.conditions.genreId,
                         genres = editor.genres,
@@ -214,6 +219,8 @@ class SmartListEditorViewModel @Inject constructor(
                 // Genre ids are per kind: switching kind drops the rule instead of silently
                 // keeping an id that means a different genre on the other side.
                 genreId = if (scope.genreSupported) state.genreId else null,
+                // Episodes have no «أضيفت» date, so the rule leaves with that scope.
+                addedWithin = if (episodes) "" else state.addedWithin,
                 genres = if (scope.genreSupported) state.genres else emptyList(),
                 status = if (episodes && state.status == SmartListPersonalStatus.WATCHLIST) {
                     SmartListPersonalStatus.ANY
@@ -225,6 +232,22 @@ class SmartListEditorViewModel @Inject constructor(
             ).named()
         }
         loadGenres()
+    }
+
+    /** «غير مقيّم» and «له مراجعة» are each one chip, and both can hold at once. */
+    fun onUnratedOnlyChange() = _uiState.update {
+        val unrated = !it.unrated
+        it.copy(
+            unrated = unrated,
+            // The two rules cannot both hold; turning one on clears the other.
+            maxMyRating = if (unrated) "" else it.maxMyRating,
+            dirty = true,
+            matchCount = null,
+        ).named()
+    }
+
+    fun onReviewedOnlyChange() = _uiState.update {
+        it.copy(reviewed = !it.reviewed, dirty = true, matchCount = null).named()
     }
 
     /** Picks a genre chip, or clears the rule with the same chip. */
@@ -255,6 +278,13 @@ class SmartListEditorViewModel @Inject constructor(
             SmartRuleField.YEAR_TO -> state.copy(yearTo = cleaned)
             SmartRuleField.MIN_IMDB -> state.copy(minImdb = cleaned)
             SmartRuleField.MIN_MY_RATING -> state.copy(minMyRating = cleaned)
+            // A ceiling on my score and «غير مقيّم» exclude each other; the box clears the chip.
+            SmartRuleField.MAX_MY_RATING -> state.copy(
+                maxMyRating = cleaned,
+                unrated = if (cleaned.isBlank()) state.unrated else false,
+            )
+            SmartRuleField.WATCHED_WITHIN -> state.copy(watchedWithin = cleaned)
+            SmartRuleField.ADDED_WITHIN -> state.copy(addedWithin = cleaned)
         }
         edited.copy(dirty = true, matchCount = null).named()
     }

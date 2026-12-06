@@ -157,6 +157,21 @@ object SmartListQuery {
     private fun episodeLiked(listId: Long?): String =
         listId?.let { "COALESCE(${ownListRow(it, "isLiked")}e.isLiked)" } ?: "e.isLiked"
 
+    /**
+     * The note the user wrote about a work: the library row's, or this list's own row of it.
+     *
+     * «له مراجعة» asks whether a note exists, so the same own-row-first order as the score applies —
+     * otherwise a review typed on a smart list's card would not count for that same list.
+     */
+    private fun workReview(listId: Long?): String {
+        val own = listId?.let { id ->
+            "(SELECT i.review FROM custom_list_items i WHERE i.listId = $id AND i.itemKey = $WORK_KEY)"
+        }
+        return "COALESCE(NULLIF(um.review, ''), ${own?.let { "NULLIF($it, ''), " } ?: ""}" +
+            "NULLIF((SELECT MAX(i2.review) FROM custom_list_items i2 " +
+            "WHERE i2.itemType = m.mediaType AND i2.itemKey = $WORK_KEY), ''))"
+    }
+
     /** `(SELECT i.<column> … WHERE i.listId = <id> AND i.itemKey = <key>), ` for one list. */
     private fun ownListRow(listId: Long, column: String): String =
         "(SELECT i.$column FROM custom_list_items i " +
@@ -180,6 +195,13 @@ object SmartListQuery {
         val personalStatus: SmartListPersonalStatus = SmartListPersonalStatus.ANY,
         /** A TMDB genre id; null means "any genre". */
         val genreId: Int? = null,
+        val maxMyRating: Double? = null,
+        val unratedOnly: Boolean = false,
+        val reviewedOnly: Boolean = false,
+        val watchedWithinDays: Int? = null,
+        val addedWithinDays: Int? = null,
+        /** The instant the «خلال … يوم» windows are measured back from; the caller owns the clock. */
+        val nowMillis: Long = 0L,
         val hideAdult: Boolean = true,
         val excludedListId: Long? = null,
         val sort: SmartListSort = SmartListSort.RELEVANCE,
@@ -308,13 +330,7 @@ object SmartListQuery {
             conditions += "instr(',' || COALESCE(m.genreIds, '') || ',', ',' || ? || ',') > 0"
             args += it.toString()
         }
-        params.minMyRating?.let {
-            // The rule reads the same score the row shows, this list's own row included: a rating
-            // typed inside this very list must count for «أدنى تقييمي», not only for the card.
-            val rating = if (episodes) episodeRating(listId) else workMyRating(listId)
-            conditions += "$rating IS NOT NULL AND $rating >= ?"
-            args += it
-        }
+        personalRules(params, episodes, listId, conditions, args)
         if (episodes) {
             episodeStatus(params.personalStatus, listId)?.let(conditions::add)
         } else {
@@ -328,6 +344,48 @@ object SmartListQuery {
         }
         // A definition with everything off still needs a clause so the SQL stays valid.
         return (conditions.ifEmpty { listOf("1 = 1") }.joinToString(" AND ")) to args
+    }
+
+    /**
+     * The rules that read a personal fact: my score (floor, ceiling, «غير مقيّم»), a note I wrote,
+     * and the two «خلال … يوم» windows — all measured from [Params.nowMillis].
+     *
+     * Every one of them reads the same expression the row draws, this list's own row included: a
+     * score typed inside this very list must count for its rules, not only for the card.
+     */
+    private fun personalRules(
+        params: Params,
+        episodes: Boolean,
+        listId: Long?,
+        conditions: MutableList<String>,
+        args: MutableList<Any>,
+    ) {
+        val myRating = if (episodes) episodeRating(listId) else workMyRating(listId)
+        params.minMyRating?.let {
+            conditions += "$myRating IS NOT NULL AND $myRating >= ?"
+            args += it
+        }
+        params.maxMyRating?.let {
+            conditions += "$myRating IS NOT NULL AND $myRating <= ?"
+            args += it
+        }
+        if (params.unratedOnly) conditions += "$myRating IS NULL"
+        if (params.reviewedOnly) {
+            val review = if (episodes) "NULLIF(e.review, '')" else workReview(listId)
+            conditions += "$review IS NOT NULL"
+        }
+        params.watchedWithinDays?.let { days ->
+            val watchedAt = if (episodes) "e.watchedAt" else "um.watchedAt"
+            conditions += "$watchedAt IS NOT NULL AND $watchedAt >= ?"
+            args += params.nowMillis - days.toLong() * MILLIS_PER_DAY
+        }
+        // An episode row has no «added» date, so the plan never grows a clause for one.
+        if (!episodes) {
+            params.addedWithinDays?.let { days ->
+                conditions += "um.createdAt IS NOT NULL AND um.createdAt >= ?"
+                args += params.nowMillis - days.toLong() * MILLIS_PER_DAY
+            }
+        }
     }
 
     private fun workStatus(status: SmartListPersonalStatus, listId: Long?): String? = when (status) {
@@ -385,4 +443,7 @@ object SmartListQuery {
         }
         return "ORDER BY $first, $id ASC"
     }
+
+    /** One day in milliseconds, so a «خلال N يوم» rule reads as days and not as magic numbers. */
+    private const val MILLIS_PER_DAY = 24L * 60 * 60 * 1000
 }

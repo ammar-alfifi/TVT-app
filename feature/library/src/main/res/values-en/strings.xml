@@ -511,6 +511,42 @@
     <string name="smart_list_name_everything">Everything</string>
 
     <string name="smart_list_name_genre">Selected genre</string>
+
+
+    <string name="smart_list_name_my_rating_max">My rating ≤ %1$s</string>
+
+
+    <string name="smart_list_name_unrated">Not rated</string>
+
+
+    <string name="smart_list_name_reviewed">Has a review</string>
+
+
+    <string name="smart_list_name_watched_within">Watched in %1$s days</string>
+
+
+    <string name="smart_list_name_added_within">Added in %1$s days</string>
+
+
+    <string name="library_smart_section_history">History</string>
+
+
+    <string name="library_smart_max_mine">Highest my rating</string>
+
+
+    <string name="library_smart_unrated">Not rated</string>
+
+
+    <string name="library_smart_reviewed">Has a review</string>
+
+
+    <string name="library_smart_watched_within">Watched within (days)</string>
+
+
+    <string name="library_smart_added_within">Added within (days)</string>
+
+
+    <string name="library_smart_window_error">Enter a number between 1 and 3650 days.</string>
     <string name="smart_list_name_unwatched">Unwatched</string>
     <string name="smart_list_name_watched">Watched</string>
     <string name="smart_list_name_watchlist">On my watchlist</string>

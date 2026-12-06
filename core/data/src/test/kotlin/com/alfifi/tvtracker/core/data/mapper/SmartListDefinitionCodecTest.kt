@@ -103,4 +103,30 @@ class SmartListDefinitionCodecTest {
         assertThat(decoded?.conditions?.personalStatus).isEqualTo(SmartListPersonalStatus.WATCHLIST)
         assertThat(decoded?.isValid).isTrue()
     }
+
+    @Test
+    fun `the cheap rules round-trip inside the version 2 payload`() {
+        val definition = SmartListDefinition(
+            scope = SmartListScope.SERIES,
+            conditions = SmartListConditions(
+                maxMyRating = 6.5,
+                reviewedOnly = true,
+                watchedWithinDays = 30,
+                addedWithinDays = 7,
+            ),
+        )
+
+        val raw = SmartListDefinitionCodec.encode(definition)
+
+        assertThat(raw).contains("\"schemaVersion\":2")
+        assertThat(SmartListDefinitionCodec.decode(raw)).isEqualTo(definition)
+
+        // «غير مقيّم» is its own rule (and excludes a ceiling); it round-trips the same way.
+        val unrated = definition.copy(
+            conditions = definition.conditions.copy(maxMyRating = null, unratedOnly = true),
+        )
+        assertThat(
+            SmartListDefinitionCodec.decode(SmartListDefinitionCodec.encode(unrated)),
+        ).isEqualTo(unrated)
+    }
 }

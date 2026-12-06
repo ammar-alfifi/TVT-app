@@ -18,6 +18,11 @@ private data class SmartConditionDto(
     val personalStatus: String = SmartListPersonalStatus.ANY.raw,
     /** Added in schema v2; a v1 payload has no such key and reads as "any genre". */
     val genreId: Int? = null,
+    val maxMyRating: Double? = null,
+    val unratedOnly: Boolean = false,
+    val reviewedOnly: Boolean = false,
+    val watchedWithinDays: Int? = null,
+    val addedWithinDays: Int? = null,
 )
 
 @Serializable
@@ -46,6 +51,11 @@ object SmartListDefinitionCodec {
                 minMyRating = definition.conditions.minMyRating,
                 personalStatus = definition.conditions.personalStatus.raw,
                 genreId = definition.conditions.genreId,
+                maxMyRating = definition.conditions.maxMyRating,
+                unratedOnly = definition.conditions.unratedOnly,
+                reviewedOnly = definition.conditions.reviewedOnly,
+                watchedWithinDays = definition.conditions.watchedWithinDays,
+                addedWithinDays = definition.conditions.addedWithinDays,
             ),
         ),
     )
@@ -77,6 +87,11 @@ object SmartListDefinitionCodec {
                 minMyRating = dto.conditions.minMyRating,
                 personalStatus = status,
                 genreId = dto.conditions.genreId,
+                maxMyRating = dto.conditions.maxMyRating,
+                unratedOnly = dto.conditions.unratedOnly,
+                reviewedOnly = dto.conditions.reviewedOnly,
+                watchedWithinDays = dto.conditions.watchedWithinDays,
+                addedWithinDays = dto.conditions.addedWithinDays,
             ),
         )
         return value.takeIf { it.isValid }
@@ -109,6 +124,11 @@ object SmartListDefinitionCodec {
                 personalStatus = SmartListPersonalStatus.fromRaw(dto.conditions.personalStatus)
                     ?: SmartListPersonalStatus.ANY,
                 genreId = dto.conditions.genreId?.takeIf { it > 0 },
+                maxMyRating = dto.conditions.maxMyRating?.takeIf { it.isFinite() },
+                unratedOnly = dto.conditions.unratedOnly,
+                reviewedOnly = dto.conditions.reviewedOnly,
+                watchedWithinDays = dto.conditions.watchedWithinDays?.takeIf { it > 0 },
+                addedWithinDays = dto.conditions.addedWithinDays?.takeIf { it > 0 },
             ),
         )
     }

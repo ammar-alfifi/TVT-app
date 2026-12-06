@@ -149,4 +149,52 @@ class SmartListDefinitionTest {
             ).isValid,
         ).isFalse()
     }
+
+    @Test
+    fun `the cheap rules are validated, counted and named`() {
+        val conditions = SmartListConditions(
+            maxMyRating = 6.5,
+            reviewedOnly = true,
+            watchedWithinDays = 30,
+        )
+        val definition = SmartListDefinition(scope = SmartListScope.MOVIES, conditions = conditions)
+
+        assertThat(definition.isValid).isTrue()
+        assertThat(definition.activeConditionCount).isEqualTo(3)
+        assertThat(definition.nameParts()).containsAtLeast(
+            SmartListNamePart.MyRatingCeiling(6.5),
+            SmartListNamePart.Reviewed,
+            SmartListNamePart.WatchedWithin(30),
+        )
+        // «غير مقيّم» is its own rule and has its own word in a suggested name.
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.MOVIES,
+                conditions = SmartListConditions(unratedOnly = true, addedWithinDays = 7),
+            ).nameParts(),
+        ).containsAtLeast(SmartListNamePart.Unrated, SmartListNamePart.AddedWithin(7))
+
+        // A ceiling and «غير مقيّم» cannot both hold: the form refuses the pair.
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.MOVIES,
+                conditions = SmartListConditions(maxMyRating = 6.5, unratedOnly = true),
+            ).conditions.invalidFields(SmartListScope.MOVIES),
+        ).contains(SmartListField.MAX_MY_RATING)
+
+        // A window of zero days is a typo, not "everything watched today".
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.MOVIES,
+                conditions = SmartListConditions(watchedWithinDays = 0),
+            ).isValid,
+        ).isFalse()
+        // Episodes have no «added» date: the rule cannot be stored for them.
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.EPISODES,
+                conditions = SmartListConditions(addedWithinDays = 7),
+            ).conditions.invalidFields(SmartListScope.EPISODES),
+        ).containsExactly(SmartListField.ADDED_WITHIN)
+    }
 }

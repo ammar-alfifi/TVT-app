@@ -70,6 +70,8 @@ internal fun SmartListEditorContent(
     onNumberChange: (SmartRuleField, String) -> Unit,
     onStatusSelect: (SmartListPersonalStatus) -> Unit,
     onGenreSelect: (Int?) -> Unit,
+    onUnratedOnlyChange: () -> Unit,
+    onReviewedOnlyChange: () -> Unit,
     onSave: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -109,6 +111,8 @@ internal fun SmartListEditorContent(
                 onNumberChange = onNumberChange,
                 onStatusSelect = onStatusSelect,
                 onGenreSelect = onGenreSelect,
+                onUnratedOnlyChange = onUnratedOnlyChange,
+                onReviewedOnlyChange = onReviewedOnlyChange,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -218,6 +222,8 @@ private fun SmartEditorForm(
     onNumberChange: (SmartRuleField, String) -> Unit,
     onStatusSelect: (SmartListPersonalStatus) -> Unit,
     onGenreSelect: (Int?) -> Unit,
+    onUnratedOnlyChange: () -> Unit,
+    onReviewedOnlyChange: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -232,7 +238,13 @@ private fun SmartEditorForm(
         }
         SmartIdentityFields(state, onNameChange, onDescriptionChange)
         SmartKindAndYears(state, onScopeSelect, onNumberChange, onGenreSelect)
-        SmartScoresAndStatus(state, onNumberChange, onStatusSelect)
+        SmartScoresAndStatus(
+            state = state,
+            onNumberChange = onNumberChange,
+            onStatusSelect = onStatusSelect,
+            onUnratedOnlyChange = onUnratedOnlyChange,
+            onReviewedOnlyChange = onReviewedOnlyChange,
+        )
     }
 }
 
@@ -345,13 +357,15 @@ private fun SmartKindAndYears(
     }
 }
 
-/** The two score floors and the one watch-state rule. */
+/** The two score bounds and the one watch-state rule. */
 @Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
 @Composable
 private fun SmartScoresAndStatus(
     state: SmartListEditorUiState,
     onNumberChange: (SmartRuleField, String) -> Unit,
     onStatusSelect: (SmartListPersonalStatus) -> Unit,
+    onUnratedOnlyChange: () -> Unit,
+    onReviewedOnlyChange: () -> Unit,
 ) {
     SmartSection(title = stringResource(R.string.library_smart_section_ratings))
     val episodes = state.scope == SmartListScope.EPISODES
@@ -376,21 +390,20 @@ private fun SmartScoresAndStatus(
             modifier = Modifier.weight(1f),
         )
     }
-    if (state.ratingError) {
-        SmartErrorText(text = stringResource(R.string.library_smart_rating_error))
-    }
+    SmartRatingExceptional(
+        state = state,
+        onNumberChange = onNumberChange,
+        onUnratedOnlyChange = onUnratedOnlyChange,
+        onReviewedOnlyChange = onReviewedOnlyChange,
+    )
 
-    SmartSection(title = stringResource(R.string.library_smart_section_status))
-    SmartListPersonalStatus.entries
-        // An episode has no watchlist row; offering it would promise a list that stays empty.
-        .filterNot { episodes && it == SmartListPersonalStatus.WATCHLIST }
-        .forEach { status ->
-            SmartOption(
-                label = stringResource(status.labelRes()),
-                selected = state.status == status,
-                onSelect = { onStatusSelect(status) },
-            )
-        }
+    SmartHistoryRules(state = state, onNumberChange = onNumberChange)
+
+    SmartStatusRules(
+        state = state,
+        episodes = episodes,
+        onStatusSelect = onStatusSelect,
+    )
 
     Text(
         text = stringResource(
@@ -464,6 +477,111 @@ private fun GenreChips(
                 onSelect = { onSelect(genre.id) },
             )
         }
+    }
+}
+
+/** The watch-state chips; an episode has no watchlist row, so that choice is not offered. */
+@Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
+@Composable
+private fun SmartStatusRules(
+    state: SmartListEditorUiState,
+    episodes: Boolean,
+    onStatusSelect: (SmartListPersonalStatus) -> Unit,
+) {
+    SmartSection(title = stringResource(R.string.library_smart_section_status))
+    SmartListPersonalStatus.entries
+        .filterNot { episodes && it == SmartListPersonalStatus.WATCHLIST }
+        .forEach { status ->
+            SmartOption(
+                label = stringResource(status.labelRes()),
+                selected = state.status == status,
+                onSelect = { onStatusSelect(status) },
+            )
+        }
+}
+
+/**
+ * The ceiling on my score and the two one-chip states, under the score fields.
+ *
+ * Kept apart so each composable emits its own block: one form fragment per idea, and each stays
+ * readable at fontScale 2.0.
+ */
+@Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
+@Composable
+private fun SmartRatingExceptional(
+    state: SmartListEditorUiState,
+    onNumberChange: (SmartRuleField, String) -> Unit,
+    onUnratedOnlyChange: () -> Unit,
+    onReviewedOnlyChange: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        SmartNumberField(
+            value = state.maxMyRating,
+            onValueChange = { onNumberChange(SmartRuleField.MAX_MY_RATING, it) },
+            label = R.string.library_smart_max_mine,
+            isError = state.ratingError,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    if (state.ratingError) {
+        SmartErrorText(text = stringResource(R.string.library_smart_rating_error))
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        SmartOption(
+            label = stringResource(R.string.library_smart_unrated),
+            selected = state.unrated,
+            onSelect = onUnratedOnlyChange,
+        )
+        SmartOption(
+            label = stringResource(R.string.library_smart_reviewed),
+            selected = state.reviewed,
+            onSelect = onReviewedOnlyChange,
+        )
+    }
+}
+
+/**
+ * The two «خلال … يوم» windows, under their own heading.
+ *
+ * «أُضيفت خلال» is not offered for episodes: an episode row exists because it was watched or
+ * scored, so it carries no «added» date to measure.
+ */
+@Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
+@Composable
+private fun SmartHistoryRules(
+    state: SmartListEditorUiState,
+    onNumberChange: (SmartRuleField, String) -> Unit,
+) {
+    SmartSection(title = stringResource(R.string.library_smart_section_history))
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        SmartNumberField(
+            value = state.watchedWithin,
+            onValueChange = { onNumberChange(SmartRuleField.WATCHED_WITHIN, it) },
+            label = R.string.library_smart_watched_within,
+            isError = state.windowError,
+            modifier = Modifier.weight(1f),
+        )
+        if (state.scope != SmartListScope.EPISODES) {
+            SmartNumberField(
+                value = state.addedWithin,
+                onValueChange = { onNumberChange(SmartRuleField.ADDED_WITHIN, it) },
+                label = R.string.library_smart_added_within,
+                isError = state.windowError,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+    if (state.windowError) {
+        SmartErrorText(text = stringResource(R.string.library_smart_window_error))
     }
 }
 

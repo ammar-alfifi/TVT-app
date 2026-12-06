@@ -9,8 +9,16 @@ import com.alfifi.tvtracker.core.domain.model.SmartListScope
 /** One genre chip of the editor: the TMDB id and the name the catalogue returned for it. */
 data class SmartListGenre(val id: Int, val name: String)
 
-/** The four number boxes of the editor, so one handler can tell them apart. */
-enum class SmartRuleField { YEAR_FROM, YEAR_TO, MIN_IMDB, MIN_MY_RATING }
+/** The number boxes of the editor, so one handler can tell them apart. */
+enum class SmartRuleField {
+    YEAR_FROM,
+    YEAR_TO,
+    MIN_IMDB,
+    MIN_MY_RATING,
+    MAX_MY_RATING,
+    WATCHED_WITHIN,
+    ADDED_WITHIN,
+}
 
 /**
  * Form state of the smart-list editor (`listId == null` means "create").
@@ -29,6 +37,11 @@ data class SmartListEditorUiState(
     val yearTo: String = "",
     val minImdb: String = "",
     val minMyRating: String = "",
+    val maxMyRating: String = "",
+    val unrated: Boolean = false,
+    val reviewed: Boolean = false,
+    val watchedWithin: String = "",
+    val addedWithin: String = "",
     val status: SmartListPersonalStatus = SmartListPersonalStatus.ANY,
     /** A TMDB genre id, offered only inside «أفلام» or «مسلسلات» (ids are per kind). */
     val genreId: Int? = null,
@@ -60,6 +73,11 @@ data class SmartListEditorUiState(
                 minMyRating = minMyRating.trim().toDoubleOrNull(),
                 personalStatus = status,
                 genreId = genreId,
+                maxMyRating = maxMyRating.trim().toDoubleOrNull(),
+                unratedOnly = unrated,
+                reviewedOnly = reviewed,
+                watchedWithinDays = watchedWithin.trim().toIntOrNull(),
+                addedWithinDays = addedWithin.trim().toIntOrNull(),
             ),
         )
 
@@ -74,7 +92,13 @@ data class SmartListEditorUiState(
 
     val ratingError: Boolean
         get() = SmartListField.MIN_IMDB in invalidFields ||
-            SmartListField.MIN_MY_RATING in invalidFields
+            SmartListField.MIN_MY_RATING in invalidFields ||
+            SmartListField.MAX_MY_RATING in invalidFields
+
+    /** A «خلال … يوم» box that holds a value no rule can honour. */
+    val windowError: Boolean
+        get() = SmartListField.WATCHED_WITHIN in invalidFields ||
+            SmartListField.ADDED_WITHIN in invalidFields
 
     /** True when the active kind can carry a genre rule at all. */
     val genreAvailable: Boolean get() = scope.genreSupported

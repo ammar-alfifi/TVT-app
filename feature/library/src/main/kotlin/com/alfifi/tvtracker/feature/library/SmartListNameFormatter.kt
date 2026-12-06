@@ -74,6 +74,20 @@ class AndroidSmartListNameFormatter @Inject constructor(
             smartRatingText(part.rating),
         )
 
+        is SmartListNamePart.MyRatingCeiling -> context.getString(
+            R.string.smart_list_name_my_rating_max,
+            smartRatingText(part.rating),
+        )
+
+        SmartListNamePart.Unrated -> context.getString(R.string.smart_list_name_unrated)
+        SmartListNamePart.Reviewed -> context.getString(R.string.smart_list_name_reviewed)
+
+        is SmartListNamePart.WatchedWithin ->
+            context.getString(R.string.smart_list_name_watched_within, part.days.toString())
+
+        is SmartListNamePart.AddedWithin ->
+            context.getString(R.string.smart_list_name_added_within, part.days.toString())
+
         is SmartListNamePart.MyRatingFloor -> context.getString(
             R.string.smart_list_name_my_rating,
             smartRatingText(part.rating),

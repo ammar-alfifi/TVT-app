@@ -245,4 +245,52 @@ class SmartListEditorViewModelTest {
 
         override suspend fun personDetail(personId: Long): PersonDetail = error("unused")
     }
+
+    @Test
+    fun `the cheap history rules reach the saved definition and drop with the scope`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+            viewModel.onNumberChange(SmartRuleField.WATCHED_WITHIN, "٣٠")
+            viewModel.onNumberChange(SmartRuleField.ADDED_WITHIN, "7")
+            viewModel.onUnratedOnlyChange()
+            viewModel.onReviewedOnlyChange()
+            advanceUntilIdle()
+
+            val conditions = viewModel.uiState.value.definition.conditions
+            // Arabic-Indic digits are folded before the box is read, as everywhere else.
+            assertThat(conditions.watchedWithinDays).isEqualTo(30)
+            assertThat(conditions.addedWithinDays).isEqualTo(7)
+            // The ceiling and «غير مقيّم» exclude each other: the chip cleared the box.
+            assertThat(conditions.unratedOnly).isTrue()
+            assertThat(conditions.maxMyRating).isNull()
+            assertThat(conditions.reviewedOnly).isTrue()
+            assertThat(viewModel.uiState.value.canSave).isTrue()
+
+            viewModel.onSave()
+            advanceUntilIdle()
+            assertThat(smartLists.created.single().third.conditions.addedWithinDays).isEqualTo(7)
+
+            // Episodes have no «added» date: the box leaves with that scope, and no invalid rule
+            // is left behind.
+            viewModel.onScopeSelect(SmartListScope.EPISODES)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.addedWithin).isEmpty()
+            assertThat(
+                viewModel.uiState.value.definition.conditions
+                    .invalidFields(viewModel.uiState.value.scope),
+            ).isEmpty()
+        }
+
+    @Test
+    fun `a window outside the accepted range blocks the save`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(null)
+
+        viewModel.onNumberChange(SmartRuleField.WATCHED_WITHIN, "0")
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.windowError).isTrue()
+        assertThat(viewModel.uiState.value.canSave).isFalse()
+    }
 }
