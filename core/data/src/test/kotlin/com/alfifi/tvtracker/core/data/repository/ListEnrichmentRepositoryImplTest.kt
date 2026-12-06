@@ -304,6 +304,10 @@ class ListEnrichmentRepositoryImplTest {
     /** Delegation base so this test file only spells out the members it actually exercises. */
     private class UnsupportedCustomListDao : CustomListDao {
         override fun observeLists(): Flow<List<CustomListEntity>> = unsupported()
+
+        /** The single-row read serves the editors; these fakes are read through the flow. */
+        override suspend fun summary(id: Long): CustomListSummary? = null
+
         override fun observeSummaries(): Flow<List<CustomListSummary>> = unsupported()
         override fun observeItems(listId: Long): Flow<List<CustomListItemEntity>> = unsupported()
         override suspend fun itemsOf(listId: Long): List<CustomListItemEntity> = unsupported()

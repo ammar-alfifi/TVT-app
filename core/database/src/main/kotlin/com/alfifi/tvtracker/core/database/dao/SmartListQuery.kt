@@ -141,22 +141,23 @@ object SmartListQuery {
             AS showTitle
     """
 
-    /** The episode's own score, with this list's row of it first when one was written. */
-    private fun episodeRating(listId: Long?): String = """
-        COALESCE(${ownListRow(listId, "personalRating")}e.userRating)
-    """
+    /**
+     * The episode's own score, with this list's row of it first when one was written.
+     *
+     * Without a list there is nothing to prefer, and `COALESCE(x)` with one argument is not SQL:
+     * the fallback then *is* the column, not a wrapper around it.
+     */
+    private fun episodeRating(listId: Long?): String =
+        listId?.let { "COALESCE(${ownListRow(it, "personalRating")}e.userRating)" } ?: "e.userRating"
 
     /** The episode's own like, with this list's row of it first. */
-    private fun episodeLiked(listId: Long?): String = """
-        COALESCE(${ownListRow(listId, "isLiked")}e.isLiked)
-    """
+    private fun episodeLiked(listId: Long?): String =
+        listId?.let { "COALESCE(${ownListRow(it, "isLiked")}e.isLiked)" } ?: "e.isLiked"
 
-    /** `(SELECT i.<column> … WHERE i.listId = <id> AND i.itemKey = <key>), ` or nothing. */
-    private fun ownListRow(listId: Long?, column: String): String =
-        listId?.let { id ->
-            "(SELECT i.$column FROM custom_list_items i " +
-                "WHERE i.listId = $id AND i.itemKey = $EPISODE_KEY), "
-        }.orEmpty()
+    /** `(SELECT i.<column> … WHERE i.listId = <id> AND i.itemKey = <key>), ` for one list. */
+    private fun ownListRow(listId: Long, column: String): String =
+        "(SELECT i.$column FROM custom_list_items i " +
+            "WHERE i.listId = $listId AND i.itemKey = $EPISODE_KEY), "
 
     private const val EPISODE_KEY =
         "e.mediaType || ':' || e.showId || ':s' || e.season || ':e' || e.episode"
@@ -181,26 +182,39 @@ object SmartListQuery {
         val limit: Int = 200,
     )
 
+    /**
+     * A finished plan: the SQL and the values it binds.
+     *
+     * Kept beside [page]/[preview] so a performance probe can run `EXPLAIN QUERY PLAN` over the
+     * *same* statement the app runs, bound values included, instead of a hand-copied approximation.
+     */
+    class Plan(val sql: String, val args: List<Any?>) {
+        fun toQuery(): SupportSQLiteQuery = SimpleSQLiteQuery(sql, args.toTypedArray())
+    }
+
     /** The rows of one page, ordered identically to the cover and the count. */
-    fun page(params: Params): SupportSQLiteQuery {
+    fun page(params: Params): SupportSQLiteQuery = pagePlan(params).toQuery()
+
+    /** The rows of one page as data, so a probe can explain it. */
+    fun pagePlan(params: Params): Plan {
         val piece = pieceFor(params)
         val sql = "SELECT ${piece.columns} ${piece.source} WHERE ${piece.where} " +
             "${piece.order} LIMIT ? OFFSET ?"
-        return SimpleSQLiteQuery(
-            sql,
-            (piece.args + listOf(params.limit.toLong(), params.offset.toLong())).toTypedArray(),
-        )
+        return Plan(sql, piece.args + listOf(params.limit.toLong(), params.offset.toLong()))
     }
 
     /** Count and automatic cover from a query with the same conditions and the same order. */
-    fun preview(params: Params): SupportSQLiteQuery {
+    fun preview(params: Params): SupportSQLiteQuery = previewPlan(params).toQuery()
+
+    /** Count and cover as data, so a probe can explain them. */
+    fun previewPlan(params: Params): Plan {
         val piece = pieceFor(params)
         val matched = "SELECT ${piece.columns} ${piece.source} WHERE ${piece.where}"
         val sql = """
             SELECT (SELECT COUNT(*) FROM ($matched)) AS itemCount,
                    (SELECT posterPath FROM ($matched ${piece.order}) LIMIT 1) AS coverPath
         """
-        return SimpleSQLiteQuery(sql, (piece.args + piece.args).toTypedArray())
+        return Plan(sql, piece.args + piece.args)
     }
 
     /**

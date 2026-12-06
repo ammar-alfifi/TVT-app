@@ -11,7 +11,13 @@ import androidx.room.Index
 @Entity(
     tableName = "browse_items",
     primaryKeys = ["label", "mediaType", "mediaId"],
-    indices = [Index(value = ["label", "orderIndex"])],
+    indices = [
+        Index(value = ["label", "orderIndex"]),
+        // The smart-list plan unions every feed then groups by (mediaType, mediaId). Without this
+        // index that scan ends in a temporary B-tree and the join builds a throwaway index on every
+        // query (measured: `SCAN browse_items` + `AUTOMATIC COVERING INDEX`), see د1.
+        Index(value = ["mediaType", "mediaId"]),
+    ],
 )
 data class BrowseItemEntity(
     val label: String,

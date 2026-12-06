@@ -116,4 +116,23 @@ class SmartListQueryPlanTest {
             }.exceptionOrNull(),
         ).isInstanceOf(IllegalArgumentException::class.java)
     }
+
+    @Test
+    fun `an episode plan without a list never builds a one-argument COALESCE`() {
+        // `COALESCE(x)` is not SQL: without a list there is nothing to prefer, so the column is
+        // the whole expression. The on-device engine test caught this; this one keeps it caught.
+        val sql = SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.EPISODES)).sql
+        assertThat(Regex("COALESCE\\(\\s*e\\.[a-zA-Z]+\\s*\\)").containsMatchIn(sql)).isFalse()
+        assertThat(sql).contains("e.userRating AS userRating")
+        assertThat(sql).contains("e.isLiked AS isLiked")
+    }
+
+    @Test
+    fun `an episode plan with a list still prefers that list's own row`() {
+        val sql = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.EPISODES, excludedListId = 7),
+        ).sql
+        assertThat(sql).contains("COALESCE((SELECT i.personalRating FROM custom_list_items i")
+        assertThat(sql).contains("i.listId = 7")
+    }
 }

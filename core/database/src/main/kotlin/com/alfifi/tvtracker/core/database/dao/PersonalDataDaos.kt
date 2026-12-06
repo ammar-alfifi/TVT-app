@@ -215,6 +215,29 @@ interface CustomListDao {
     )
     fun observeSummaries(): Flow<List<CustomListSummary>>
 
+    /**
+     * One list, read once, with the very projection [observeSummaries] uses.
+     *
+     * The hub flow is shared with a one-value replay (د1-3), so a screen that has just written a
+     * list's name must be able to ask the table directly instead of reading a replayed value.
+     */
+    @Query(
+        """
+        SELECT l.id AS id, l.name AS name, l.description AS description, l.coverUrl AS coverUrl,
+               l.createdAt AS createdAt, l.sortOrder AS sortOrder, l.fieldsConfig AS fieldsConfig,
+               (SELECT COUNT(*) FROM custom_list_items i WHERE i.listId = l.id) AS itemCount,
+               (SELECT COALESCE(i.customImagePath, i.imagePath) FROM custom_list_items i
+                 WHERE i.listId = l.id ORDER BY i.position ASC LIMIT 1) AS coverImagePath,
+               (SELECT COALESCE(i.customImagePath, i.imagePath) FROM custom_list_items i
+                 WHERE i.listId = l.id AND i.itemKey = l.coverItemKey) AS coverItemPath,
+               l.folderId AS folderId, l.viewMode AS viewMode, l.contentType AS contentType,
+               l.coverMode AS coverMode, l.coverItemKey AS coverItemKey, l.sourceId AS sourceId,
+               l.updatedAt AS updatedAt, l.sortMode AS sortMode, l.typeFilter AS typeFilter
+        FROM custom_lists l WHERE l.id = :id LIMIT 1
+        """
+    )
+    suspend fun summary(id: Long): CustomListSummary?
+
     @Query("SELECT * FROM custom_list_items WHERE listId = :listId ORDER BY position ASC")
     fun observeItems(listId: Long): Flow<List<CustomListItemEntity>>
 

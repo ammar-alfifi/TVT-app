@@ -651,6 +651,9 @@ private class ExportListDao(
 
     val itemsOfCalls = mutableListOf<Long>()
 
+    /** The single-row read serves the editors; these fakes are read through the flow. */
+    override suspend fun summary(id: Long): CustomListSummary? = null
+
     override fun observeSummaries(): Flow<List<CustomListSummary>> = flowOf(summaries)
 
     override suspend fun itemsOf(listId: Long): List<CustomListItemEntity> {

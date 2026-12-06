@@ -80,6 +80,16 @@ interface LibraryRepository {
     /** Custom lists with item counts, in the user's own order. */
     fun observeLists(): Flow<List<CustomList>>
 
+    /**
+     * One list as it is stored right now, read past the hub's shared flow.
+     *
+     * [observeLists] is shared between screens with a one-value replay (د1-3). A screen that has
+     * just written a list — its name, description or cover — must not reopen from a replayed value
+     * that predates the write, so the two editors read the row directly. Everything else keeps
+     * using the flow.
+     */
+    suspend fun currentList(id: Long): CustomList?
+
     /** Every folder of the hub, flat; [buildListsHub] turns them into the tree. */
     fun observeFolders(): Flow<List<ListFolder>>
 

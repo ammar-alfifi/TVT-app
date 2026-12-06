@@ -105,7 +105,8 @@ class SmartListEditorViewModel @Inject constructor(
             // A failed read must not take the screen down: the editor says it could not load and
             // offers a retry, and nothing it holds can be saved over the definition it never read.
             val loaded = runCatching {
-                val list = library.observeLists().first().firstOrNull { it.id == listId }
+                // The row, not the shared hub flow: a just-saved name must not come back replayed.
+                val list = library.currentList(listId)
                 val kind = smartLists.observeKind(listId).first()
                 Triple(list, kind, definitionFor(listId, kind))
             }

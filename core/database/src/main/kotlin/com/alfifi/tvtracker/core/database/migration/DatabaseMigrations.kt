@@ -623,3 +623,26 @@ val MIGRATION_24_25 = object : Migration(24, 25) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_episodes_showId` ON `episodes` (`showId`)")
     }
 }
+
+/**
+ * 27 → 28 adds the two indices the smart-list plan asked for in its own `EXPLAIN QUERY PLAN`.
+ *
+ * The measurement probe (`SmartListQueryPerformanceProbeTest`) showed the plan scanning
+ * `browse_items` and ending in a temporary B-tree for its `GROUP BY (mediaType, mediaId)`, plus a
+ * keyless lookup per result row on `custom_list_items` (`SEARCH i2` with no index). These two
+ * indices answer exactly those two accesses; nothing else about the schema changed.
+ *
+ * Creating an index rewrites nothing: the rows stay byte-for-byte as they were.
+ */
+val MIGRATION_27_28 = object : Migration(27, 28) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_browse_items_mediaType_mediaId` " +
+                "ON `browse_items` (`mediaType`, `mediaId`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_custom_list_items_itemKey` " +
+                "ON `custom_list_items` (`itemKey`)",
+        )
+    }
+}

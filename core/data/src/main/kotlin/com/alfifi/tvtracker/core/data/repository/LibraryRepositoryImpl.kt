@@ -1,4 +1,5 @@
 package com.alfifi.tvtracker.core.data.repository
+import com.alfifi.tvtracker.core.data.di.ApplicationScope
 import com.alfifi.tvtracker.core.data.mapper.ListFieldsCodec
 import com.alfifi.tvtracker.core.data.mapper.ListMetaCodec
 import com.alfifi.tvtracker.core.data.mapper.toCustomList
@@ -9,6 +10,7 @@ import com.alfifi.tvtracker.core.data.mapper.toListItemEntity
 import com.alfifi.tvtracker.core.data.mapper.toRatedEpisode
 import com.alfifi.tvtracker.core.data.mapper.toWatchedEpisode
 import com.alfifi.tvtracker.core.data.mapper.webTitleOrEmpty
+import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
@@ -42,14 +44,17 @@ import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -71,6 +76,7 @@ class LibraryRepositoryImpl @Inject constructor(
     private val transactionRunner: TransactionRunner,
     private val ratingsRepository: RatingsRepository,
     private val contentFilter: ContentFilterSettings,
+    @param:ApplicationScope private val appScope: CoroutineScope,
 ) : LibraryRepository {
 
     override fun observeWatchlist(mediaType: String?): Flow<List<LibraryEntry>> =
@@ -261,18 +267,44 @@ class LibraryRepositoryImpl @Inject constructor(
      * Every fact comes from the one smart-list plan. The revision flow observes the plan's tables,
      * so a personal write, an episode progress change or an exception reruns the preview without a
      * refresh button and without a cache of stale previews.
+     *
+     * **One execution, shared.** The hub, the add-to-list sheet and both collectors of the list
+     * screen all read this flow, and before the share every write ran the whole preview set once per
+     * collector — three or four times over. `shareIn` makes it one run per change for every reader,
+     * and the previews themselves fan out with a small parallel bound instead of one by one.
      */
-    override fun observeLists(): Flow<List<CustomList>> =
-        combine(
-            customListDao.observeSummaries(),
-            smartLists.observeKinds(),
-            smartListDao.observeCatalogRevision(),
-        ) { summaries, kinds, _ -> summaries to kinds }
-            .map { (summaries, kinds) ->
-                summaries.map { summary ->
-                    summary.toCustomList(kinds[summary.id]).withLivePreview()
-                }
+    override fun observeLists(): Flow<List<CustomList>> = sharedLists
+
+    private val sharedLists: Flow<List<CustomList>> = combine(
+        customListDao.observeSummaries(),
+        smartLists.observeKinds(),
+        smartListDao.observeCatalogRevision(),
+    ) { summaries, kinds, _ -> summaries to kinds }
+        .map { (summaries, kinds) ->
+            summaries.mapParallel(PREVIEW_CONCURRENCY) { summary ->
+                summary.toCustomList(kinds[summary.id]).withLivePreview()
             }
+        }
+        // No `flowOn`: the plan already runs on Room's own executor, and keeping the flow on its
+        // collector's context is what makes the share observable in a test without a thread race.
+        .shareIn(
+            scope = appScope,
+            // Five seconds covers a rotation and a quick hop between tabs; a closed hub stops the
+            // queries at once instead of keeping the catalogue awake forever.
+            started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
+            replay = 1,
+        )
+
+    /**
+     * The row itself, not the shared flow: the editors must see what they just wrote (د1-3).
+     *
+     * Reusing the same summary projection keeps the answer identical to the hub's — only its age is
+     * guaranteed to be zero.
+     */
+    override suspend fun currentList(id: Long): CustomList? =
+        customListDao.summary(id)
+            ?.toCustomList(smartLists.observeKind(id).first())
+            ?.withLivePreview()
 
     private suspend fun CustomList.withLivePreview(): CustomList {
         val definition = (kind as? CustomListKind.Smart)?.definition ?: return this
@@ -651,6 +683,12 @@ class LibraryRepositoryImpl @Inject constructor(
     private companion object {
         /** Matches the web's `maxlength="500"` on the review box. */
         const val MAX_REVIEW_LENGTH = 500
+
+        /**
+         * Previews in flight at once. They are independent reads of one small plan; four keeps the
+         * first paint quick without holding four cursors on one connection pool for long.
+         */
+        const val PREVIEW_CONCURRENCY = 4
     }
 
     /**

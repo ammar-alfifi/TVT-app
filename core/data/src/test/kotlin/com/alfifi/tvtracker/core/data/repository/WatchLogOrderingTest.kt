@@ -1,7 +1,9 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -26,6 +28,7 @@ class WatchLogOrderingTest {
         transactionRunner = TransactionRunner { block -> block() },
         ratingsRepository = FakeRatingsRepository(),
         contentFilter = FakeContentFilterSettings(),
+        appScope = CoroutineScope(UnconfinedTestDispatcher()),
     )
 
     @Test

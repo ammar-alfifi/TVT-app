@@ -36,6 +36,7 @@ import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,6 +68,8 @@ class LibraryRepositoryImplTest {
         transactionRunner = TransactionRunner { block -> block() },
         ratingsRepository = FakeRatingsRepository(),
         contentFilter = contentFilter,
+        // A scope that outlives the test body: the shared hub flow is asserted on directly here.
+        appScope = CoroutineScope(UnconfinedTestDispatcher()),
     )
 
     @Test
@@ -78,6 +81,55 @@ class LibraryRepositoryImplTest {
             .containsExactly(1L)
         assertThat(repository.observeWatchlist().first().map { it.mediaId })
             .containsExactly(1L, 2L)
+    }
+
+    @Test
+    fun `one emission runs each smart preview once for every reader of the hub`() = runTest {
+        // The hub, the add sheet and both list-screen collectors read this one flow: before the
+        // share, each of them ran every preview again on every write.
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val shared = LibraryRepositoryImpl(
+            userMediaDao = userMediaDao,
+            episodeDao = episodeDao,
+            customListDao = customListDao,
+            listFolderDao = listFolderDao,
+            smartListDao = StubSmartListDao(),
+            smartLists = smartLists,
+            transactionRunner = TransactionRunner { block -> block() },
+            ratingsRepository = FakeRatingsRepository(),
+            contentFilter = contentFilter,
+            // The sharing scope runs the upstream on the test scheduler, so a write's re-run is
+            // observable without a wall-clock wait.
+            appScope = CoroutineScope(dispatcher),
+        )
+        val listId = shared.createList("ذكية", null, null)
+        smartLists.kinds.value = mapOf(
+            listId to CustomListKind.Smart(SmartListDefinition.ALL),
+        )
+
+        val seen = mutableListOf<List<Long>>()
+        backgroundScope.launch(dispatcher) { shared.observeLists().collect { l -> seen += l.map { it.id } } }
+        backgroundScope.launch(dispatcher) { shared.observeLists().collect { } }
+        advanceUntilIdle()
+
+        assertThat(seen.last()).contains(listId)
+        assertThat(smartLists.previewCalls).isEqualTo(1)
+
+        // One write, one more run — not two, and not one per reader.
+        shared.createList("أخرى", null, null)
+        advanceUntilIdle()
+        assertThat(smartLists.previewCalls).isEqualTo(2)
+    }
+
+    @Test
+    fun `the editors read the row itself, not the shared flow's replay`() = runTest {
+        val id = repository.createList("قبل", null, null)
+        repository.updateList(id, "بعد", null, null)
+
+        // No collector ever subscribed to the hub here: the row is still what the DB holds.
+        assertThat(repository.currentList(id)?.name).isEqualTo("بعد")
+        assertThat(repository.currentList(id)?.itemCount).isEqualTo(0)
+        assertThat(repository.currentList(id + 1)).isNull()
     }
 
     @Test
@@ -95,6 +147,7 @@ class LibraryRepositoryImplTest {
             transactionRunner = TransactionRunner { block -> block() },
             ratingsRepository = ratings,
             contentFilter = contentFilter,
+            appScope = backgroundScope,
         )
         userMediaDao.upsert(userRow(mediaId = 1, rating = 4.0))
         backgroundScope.launch(dispatcher) { enriching.observeRated().collect { } }
@@ -759,6 +812,11 @@ internal class StubCustomListDao : CustomListDao {
     private var nextId = 1L
     override fun observeLists(): Flow<List<CustomListEntity>> =
         listRows.map { all -> all.sortedBy { it.sortOrder } }
+
+    /** The single-row read the editors use: the same projection, read once. */
+    override suspend fun summary(id: Long): CustomListSummary? =
+        observeSummaries().first().firstOrNull { it.id == id }
+
     override fun observeSummaries(): Flow<List<CustomListSummary>> =
         combine(listRows, itemRows) { lists, items ->
             lists.sortedBy { it.sortOrder }.map { list ->
@@ -1090,8 +1148,13 @@ internal class StubSmartListDao : SmartListDao() {
 
 /** A live preview source: the hub's count and cover come from one query, never a cache. */
 internal class StubSmartListRepository : SmartListRepository {
-    override fun observeKind(listId: Long): Flow<CustomListKind?> = flowOf(null)
-    override fun observeKinds(): Flow<Map<Long, CustomListKind>> = flowOf(emptyMap())
+
+    /** Definitions the hub sees, and how many previews it actually asked for. */
+    val kinds = MutableStateFlow<Map<Long, CustomListKind>>(emptyMap())
+    var previewCalls = 0
+
+    override fun observeKind(listId: Long): Flow<CustomListKind?> = flowOf(kinds.value[listId])
+    override fun observeKinds(): Flow<Map<Long, CustomListKind>> = kinds
     override suspend fun draft(listId: Long): SmartListDefinition? = null
     override fun observePage(
         definition: SmartListDefinition,
@@ -1103,7 +1166,10 @@ internal class StubSmartListRepository : SmartListRepository {
     override suspend fun preview(
         definition: SmartListDefinition,
         listId: Long?,
-    ): SmartListPreview = SmartListPreview(42, "/top.jpg")
+    ): SmartListPreview {
+        previewCalls++
+        return SmartListPreview(42, "/top.jpg")
+    }
     override suspend fun create(
         name: String,
         description: String?,

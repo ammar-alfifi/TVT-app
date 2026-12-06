@@ -101,7 +101,13 @@ data class CustomListSummary(
 @Entity(
     tableName = "custom_list_items",
     primaryKeys = ["listId", "itemKey"],
-    indices = [Index("listId"), Index(value = ["listId", "position"])],
+    indices = [
+        Index("listId"),
+        Index(value = ["listId", "position"]),
+        // The smart-list plan asks for one row by key on every result row (the `MAX(personalRating)`
+        // fallback), and an unindexed key made that a scan per row (measured: `SEARCH i2`), see د1.
+        Index("itemKey"),
+    ],
 )
 data class CustomListItemEntity(
     val listId: Long,

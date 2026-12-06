@@ -8,7 +8,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -33,7 +32,8 @@ class ListEditorViewModel @Inject constructor(
         }
         _uiState.value = ListEditorUiState(listId = listId)
         loadJob = viewModelScope.launch {
-            val list = repository.observeLists().first().firstOrNull { it.id == listId }
+            // The row, not the shared hub flow: the editor must open on what it just saved.
+            val list = repository.currentList(listId)
             _uiState.update {
                 it.copy(
                     name = list?.name.orEmpty(),

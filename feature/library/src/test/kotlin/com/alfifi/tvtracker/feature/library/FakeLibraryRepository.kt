@@ -123,6 +123,9 @@ internal class FakeLibraryRepository : LibraryRepository {
 
     override fun observeLists(): Flow<List<CustomList>> = lists
 
+    /** The row itself: the fakes store the same list here, so freshness is trivially the same. */
+    override suspend fun currentList(id: Long): CustomList? = lists.value.firstOrNull { it.id == id }
+
     override fun observeListItems(listId: Long): Flow<List<ListItem>> =
         listItems.map { items -> items[listId].orEmpty() }
     override fun observeListIdsFor(itemKey: String): Flow<Set<Long>> = memberships

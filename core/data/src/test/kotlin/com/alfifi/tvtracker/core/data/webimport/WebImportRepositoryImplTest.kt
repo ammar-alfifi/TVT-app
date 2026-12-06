@@ -1268,6 +1268,9 @@ private class ImportListDao : CustomListDao {
         }
     }
 
+    /** The single-row read serves the editors; these fakes are read through the flow. */
+    override suspend fun summary(id: Long): CustomListSummary? = null
+
     override fun observeSummaries(): Flow<List<CustomListSummary>> =
         lists.map { rows ->
             rows.map { row ->

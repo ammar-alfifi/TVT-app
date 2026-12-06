@@ -47,6 +47,7 @@ internal class FakeLogRepository : LibraryRepository {
     override fun observeWatchedEpisodes(): Flow<List<WatchedEpisode>> = unused()
     override fun observeRatedEpisodes(): Flow<List<RatedEpisode>> = unused()
     override fun observeLists(): Flow<List<CustomList>> = unused()
+    override suspend fun currentList(id: Long): CustomList? = unused()
     override fun observeFolders(): Flow<List<ListFolder>> = unused()
     override fun observeListItems(listId: Long): Flow<List<ListItem>> = unused()
     override fun observeListIdsFor(itemKey: String): Flow<Set<Long>> = unused()

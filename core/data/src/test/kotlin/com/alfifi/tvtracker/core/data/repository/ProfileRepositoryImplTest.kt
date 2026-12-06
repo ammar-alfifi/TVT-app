@@ -502,6 +502,10 @@ private class ProfileCustomListDao : CustomListDao {
     override fun observeMaxItemsInList(): Flow<Int> = maxItemsInList
 
     override fun observeLists(): Flow<List<CustomListEntity>> = unused()
+
+    /** The single-row read serves the editors; these fakes are read through the flow. */
+    override suspend fun summary(id: Long): CustomListSummary? = null
+
     override fun observeSummaries(): Flow<List<CustomListSummary>> = unused()
     override fun observeItems(listId: Long): Flow<List<CustomListItemEntity>> = unused()
     override suspend fun itemsOf(listId: Long): List<CustomListItemEntity> = unused()
