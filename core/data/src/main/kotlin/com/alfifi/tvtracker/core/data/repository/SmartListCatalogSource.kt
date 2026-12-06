@@ -10,6 +10,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.network.TmdbLanguage
@@ -53,25 +54,38 @@ class SmartListCatalogSource @Inject constructor(
     /** True when the rules are knowable by TMDB, so a fetch can add something. */
     fun supports(definition: SmartListDefinition): Boolean = SmartListCatalogRules.supports(definition)
 
-    suspend fun fetchPage(definition: SmartListDefinition): SmartListCatalogResult {
+    /**
+     * One page of candidates, fetched in the order the list itself shows ([sort]): the page TMDB
+     * hands over must be the one the list draws, or «تحميل المزيد» adds rows the top of the screen
+     * would never have shown.
+     */
+    suspend fun fetchPage(
+        definition: SmartListDefinition,
+        sort: SmartListSort = SmartListSort.RELEVANCE,
+    ): SmartListCatalogResult {
         if (!supports(definition)) return SmartListCatalogResult.Unsupported
-        return mutex.withLock { fetchLocked(definition) }
+        return mutex.withLock { fetchLocked(definition, sort) }
     }
 
     @Suppress("ReturnCount") // two failure exits (network, proxy) and one result; each is clear.
-    private suspend fun fetchLocked(definition: SmartListDefinition): SmartListCatalogResult {
-        val label = labelFor(definition)
+    private suspend fun fetchLocked(
+        definition: SmartListDefinition,
+        sort: SmartListSort,
+    ): SmartListCatalogResult {
+        val label = labelFor(definition, sort)
         val page = (browseDao.maxOrderIndex(label) ?: 0) + 1
         val now = clock.millis()
         val fetched = mutableListOf<FetchedKind>()
         try {
             SmartListCatalogRules.kindsOf(definition.scope).forEach { kind ->
                 val params = SmartListCatalogRules.discoverParams(definition.conditions, kind)
+                val order = SmartListCatalogRules.order(kind, sort)
                 val response = tmdbApi.discover(
                     kind = kind.raw,
                     language = TmdbLanguage.title,
                     page = page,
-                    sortBy = POPULARITY_SORT,
+                    sortBy = order.sortBy,
+                    voteCountGte = order.voteCountGte,
                     // The plan filters by genre in SQL; the fetch narrows to the same genre so a
                     // page of candidates is not wasted on works the rule will reject.
                     withGenres = params.withGenres,
@@ -126,18 +140,23 @@ class SmartListCatalogSource @Inject constructor(
         runCatching { ratingsRepository.resolveBrowse(summaries) }.getOrNull()
     }.orEmpty()
 
-    /** The storage label of one definition: `smart|<hash>|v=1`, never colliding with `browse|`. */
-    fun labelFor(definition: SmartListDefinition): String = SmartListCatalogRules.labelFor(definition)
+    /** The storage label of one fetch: `smart|<hash>|v=1`, never colliding with `browse|`. */
+    fun labelFor(
+        definition: SmartListDefinition,
+        sort: SmartListSort = SmartListSort.RELEVANCE,
+    ): String = SmartListCatalogRules.labelFor(definition, sort)
 
     /** One page of one kind, and whether TMDB has anything after it. */
     private data class FetchedKind(val summaries: List<MediaSummary>, val endReached: Boolean)
 
     private companion object {
-        const val POPULARITY_SORT = "popularity.desc"
         const val RATINGS_TIMEOUT_MILLIS = 30_000L
         const val STALE_AFTER_MILLIS = 30L * 24 * 60 * 60 * 1000
     }
 }
+
+/** The ordering one `tmdb/discover` call asks for, with the vote floor that goes with it. */
+internal data class DiscoverOrder(val sortBy: String, val voteCountGte: Int? = null)
 
 /** One `tmdb/discover` call's filters, translated from a definition's years. */
 internal data class DiscoverParams(
@@ -163,6 +182,14 @@ internal object SmartListCatalogRules {
         setOf(SmartListPersonalStatus.ANY, SmartListPersonalStatus.UNWATCHED)
 
     private const val HASH_CHARS = 16
+
+    private const val POPULARITY_SORT = "popularity.desc"
+    private const val TOP_RATED_SORT = "vote_average.desc"
+    private const val NEWEST_MOVIE_SORT = "primary_release_date.desc"
+    private const val NEWEST_SERIES_SORT = "first_air_date.desc"
+
+    /** Below this many votes a perfect average is noise, not a recommendation. */
+    const val MIN_RELEVANCE_VOTES = 50
 
     /**
      * A fetched row is a bare `browse_items` work: it carries no library row, no list row and no
@@ -211,11 +238,33 @@ internal object SmartListCatalogRules {
      * asked for. A new schema version or a personal rule changes the results, never the page TMDB
      * hands back, so it must not orphan every stored page and start again from page one.
      */
-    fun labelFor(definition: SmartListDefinition): String {
+    /**
+     * The order one discover call asks for, and the vote floor that keeps it honest.
+     *
+     * Only the orders TMDB can actually sort by are sent; the rest fall back to popularity, and the
+     * plan's own SQL re-orders the rows it receives. `vote_count.gte` is forwarded by the proxy (the
+     * explore screen already sends it), and it is what stops `vote_average.desc` from lifting a
+     * ten-vote film above a thousand-vote one.
+     */
+    fun order(kind: MediaKind, sort: SmartListSort): DiscoverOrder = when (sort) {
+        SmartListSort.RELEVANCE -> DiscoverOrder(TOP_RATED_SORT, MIN_RELEVANCE_VOTES)
+        SmartListSort.YEAR -> DiscoverOrder(
+            if (kind == MediaKind.MOVIE) NEWEST_MOVIE_SORT else NEWEST_SERIES_SORT,
+        )
+        // A local order (my score, the added date, the title) cannot be asked of TMDB.
+        SmartListSort.NAME, SmartListSort.ADDED, SmartListSort.RATING ->
+            DiscoverOrder(POPULARITY_SORT)
+    }
+
+    fun labelFor(
+        definition: SmartListDefinition,
+        sort: SmartListSort = SmartListSort.RELEVANCE,
+    ): String {
         val shape = buildString {
             append(definition.scope.raw)
             kindsOf(definition.scope).forEach { kind ->
                 val params = discoverParams(definition.conditions, kind)
+                val order = order(kind, sort)
                 append('|').append(kind.raw)
                 // One call's filters, in a fixed order; a null and a missing value read the same.
                 append(';').append(params.withGenres)
@@ -223,6 +272,10 @@ internal object SmartListCatalogRules {
                 append(';').append(params.airYear)
                 append(';').append(params.releaseDateGte)
                 append(';').append(params.firstAirDateGte)
+                // The order is part of the page, so it is part of the label: a name-ordered list
+                // must not serve the best-rated page stored by another list's fetch.
+                append(';').append(order.sortBy)
+                append(';').append(order.voteCountGte)
             }
         }
         val digest = MessageDigest.getInstance("SHA-256")

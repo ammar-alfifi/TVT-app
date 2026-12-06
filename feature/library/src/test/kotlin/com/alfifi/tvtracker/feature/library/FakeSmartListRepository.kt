@@ -34,6 +34,9 @@ internal class FakeSmartListRepository : SmartListRepository {
     var catalogsSupported = true
     var catalogResult: SmartListCatalogResult = SmartListCatalogResult.Stored(0, true)
     val catalogFetches = mutableListOf<SmartListDefinition>()
+
+    /** The order each fetch asked TMDB for (ك7). */
+    val catalogSorts = mutableListOf<SmartListSort>()
     var failRestore = false
     var restoreCalls = 0
 
@@ -105,8 +108,10 @@ internal class FakeSmartListRepository : SmartListRepository {
 
     override suspend fun fetchCatalogPage(
         definition: SmartListDefinition,
+        sort: SmartListSort,
     ): SmartListCatalogResult {
         catalogFetches += definition
+        catalogSorts += sort
         return catalogResult
     }
 

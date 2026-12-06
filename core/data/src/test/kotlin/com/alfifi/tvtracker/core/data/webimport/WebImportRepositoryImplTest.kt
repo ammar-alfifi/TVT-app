@@ -1734,5 +1734,6 @@ private class ImportSmartLists : SmartListRepository {
     override fun supportsCatalog(definition: SmartListDefinition): Boolean = false
     override suspend fun fetchCatalogPage(
         definition: SmartListDefinition,
+        sort: SmartListSort,
     ): SmartListCatalogResult = SmartListCatalogResult.Unsupported
 }

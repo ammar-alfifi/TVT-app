@@ -196,7 +196,8 @@ class SmartListRepositoryImpl @Inject constructor(
 
     override suspend fun fetchCatalogPage(
         definition: SmartListDefinition,
-    ): SmartListCatalogResult = catalogSource.fetchPage(definition)
+        sort: SmartListSort,
+    ): SmartListCatalogResult = catalogSource.fetchPage(definition, sort)
 
     private fun SmartListDefinition.toEntity(listId: Long, stamp: Long) =
         SmartListDefinitionEntity(

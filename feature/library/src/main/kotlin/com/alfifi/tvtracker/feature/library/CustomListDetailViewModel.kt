@@ -177,9 +177,9 @@ class CustomListDetailViewModel @Inject constructor(
     private suspend fun collectItems(query: RowQuery) {
         val definition = query.definition
         if (definition != null) {
-            // The device's own works are already on screen; the catalog only adds to them, once.
-            fetchCatalogOnce(definition)
             val sort = query.sort.toSmartSort() ?: SmartListSort.RELEVANCE
+            // The device's own works are already on screen; the catalog only adds to them, once.
+            fetchCatalogOnce(definition, sort)
             smartLists.observePage(
                 definition = definition,
                 listId = _uiState.value.listId,
@@ -248,7 +248,7 @@ class CustomListDetailViewModel @Inject constructor(
         _uiState.update { it.copy(pageLimit = it.pageLimit + SMART_PAGE_SIZE) }
         // The same gesture widens the local window and asks the catalog for its next page — but
         // only while TMDB still has one, and never a second time on a failed list.
-        if (_uiState.value.catalogState == CatalogState.IDLE) loadCatalogPage(definition)
+        if (_uiState.value.catalogState == CatalogState.IDLE) loadCatalogPage(definition, currentSort())
     }
 
     /**
@@ -257,22 +257,26 @@ class CustomListDetailViewModel @Inject constructor(
      * A failure here is not the screen's failure: the local rows stay, and the line that says the
      * catalog could not be reached is the whole of it.
      */
-    private fun fetchCatalogOnce(definition: SmartListDefinition) {
+    private fun fetchCatalogOnce(definition: SmartListDefinition, sort: SmartListSort) {
         if (catalogAttempted) return
         catalogAttempted = true
         if (!smartLists.supportsCatalog(definition)) {
             _uiState.update { it.copy(catalogState = CatalogState.UNSUPPORTED) }
             return
         }
-        loadCatalogPage(definition)
+        loadCatalogPage(definition, sort)
     }
 
-    private fun loadCatalogPage(definition: SmartListDefinition) {
+    /** The order the screen is showing, which is also the order the fetch must ask TMDB for. */
+    private fun currentSort(): SmartListSort =
+        _uiState.value.sortMode.toSmartSort() ?: SmartListSort.RELEVANCE
+
+    private fun loadCatalogPage(definition: SmartListDefinition, sort: SmartListSort) {
         viewModelScope.launch {
             _uiState.update { it.copy(catalogState = CatalogState.LOADING) }
             // The repository answers Failed for a network error; this is the last line of defence
             // so a fetch can never take the screen down with the rows it was going to add.
-            val result = runCatching { smartLists.fetchCatalogPage(definition) }
+            val result = runCatching { smartLists.fetchCatalogPage(definition, sort) }
                 .getOrElse { SmartListCatalogResult.Failed }
             _uiState.update { state ->
                 state.copy(

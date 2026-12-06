@@ -104,7 +104,14 @@ interface SmartListRepository {
      * Fetches one page of candidates into the local catalog. The rules are applied by the ordinary
      * query afterwards, never here; a failure leaves the local results untouched.
      */
-    suspend fun fetchCatalogPage(definition: SmartListDefinition): SmartListCatalogResult
+    /**
+     * Fetches one page of candidates **in the list's own order**: the page must be the one the
+     * screen shows, otherwise «تحميل المزيد» adds rows the top of the list would never display.
+     */
+    suspend fun fetchCatalogPage(
+        definition: SmartListDefinition,
+        sort: SmartListSort = SmartListSort.RELEVANCE,
+    ): SmartListCatalogResult
 
     companion object {
         const val DEFAULT_PAGE_SIZE = 200

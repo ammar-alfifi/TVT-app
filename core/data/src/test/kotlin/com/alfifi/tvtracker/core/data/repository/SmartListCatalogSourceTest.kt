@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.network.api.TmdbApi
@@ -114,6 +115,29 @@ class SmartListCatalogSourceTest {
         assertThat(browse.items).isEmpty()
     }
 
+    @Test
+    fun `a list ordered by year stores its page under that order and asks for it`() = runTest {
+        val definition = SmartListDefinition(scope = SmartListScope.MOVIES)
+
+        source.fetchPage(definition, SmartListSort.YEAR)
+
+        assertThat(api.calls.single().sortBy).isEqualTo("primary_release_date.desc")
+        assertThat(browse.items.map { it.label }.toSet())
+            .containsExactly(SmartListCatalogRules.labelFor(definition, SmartListSort.YEAR))
+        // The same definition in another order is a different page, under a different label.
+        assertThat(SmartListCatalogRules.labelFor(definition, SmartListSort.YEAR))
+            .isNotEqualTo(SmartListCatalogRules.labelFor(definition, SmartListSort.RELEVANCE))
+    }
+
+    @Test
+    fun `relevance asks for the vote floor that keeps a top-rated page honest`() = runTest {
+        source.fetchPage(SmartListDefinition(scope = SmartListScope.SERIES))
+
+        assertThat(api.calls.single().sortBy).isEqualTo("vote_average.desc")
+        assertThat(api.calls.single().voteCountGte)
+            .isEqualTo(SmartListCatalogRules.MIN_RELEVANCE_VOTES)
+    }
+
     /** A failure must leave the rows the device already holds untouched and say so. */
     @Test
     fun `a network failure is reported, not thrown`() = runTest {
@@ -159,6 +183,8 @@ class SmartListCatalogSourceTest {
         data class Call(
             val kind: String,
             val page: Int,
+            val sortBy: String,
+            val voteCountGte: Int?,
             val releaseYear: Int?,
             val airYear: Int?,
             val releaseDateGte: String?,
@@ -184,8 +210,10 @@ class SmartListCatalogSourceTest {
                     calls += Call(
                         kind = args[0] as String,
                         page = args[2] as Int,
+                        sortBy = args[3] as String,
+                        voteCountGte = args[13] as Int?,
                         // The interface's own parameter order: kind, language, page, sortBy, then
-                        // the four genre/provider slots, then the four date filters.
+                        // the four genre/provider slots, then the date filters and the vote floor.
                         releaseYear = args[9] as Int?,
                         airYear = args[10] as Int?,
                         releaseDateGte = args[11] as String?,

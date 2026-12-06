@@ -18,6 +18,7 @@ import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
@@ -324,6 +325,23 @@ class CustomListDetailViewModelTest {
         model.onLoadMore()
         advanceUntilIdle()
         assertThat(smartLists.catalogFetches).hasSize(2)
+    }
+
+    @Test
+    fun `the fetch asks tmdb for the list's own order`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "بالسنة").copy(
+                kind = CustomListKind.Smart(SmartListDefinition.ALL),
+                sortMode = ListSortMode.YEAR,
+            ),
+        )
+        smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
+
+        viewModel().onLoadMore()
+        advanceUntilIdle()
+
+        // (D-G): the page fetched is the page the order draws.
+        assertThat(smartLists.catalogSorts.toSet()).containsExactly(SmartListSort.YEAR)
     }
 
     @Test

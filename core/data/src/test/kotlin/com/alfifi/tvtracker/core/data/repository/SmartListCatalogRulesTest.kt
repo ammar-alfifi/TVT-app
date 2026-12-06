@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -185,6 +186,34 @@ class SmartListCatalogRulesTest {
             .containsExactly(MediaKind.MOVIE, MediaKind.SERIES)
             .inOrder()
         assertThat(SmartListCatalogRules.kindsOf(SmartListScope.EPISODES)).isEmpty()
+    }
+
+    @Test
+    fun `each order asks tmdb for what it can actually sort by`() {
+        // Relevance is TMDB's own top-rated order, with a vote floor so a ten-vote film is not
+        // lifted above a thousand-vote one.
+        assertThat(SmartListCatalogRules.order(MediaKind.MOVIE, SmartListSort.RELEVANCE))
+            .isEqualTo(DiscoverOrder("vote_average.desc", SmartListCatalogRules.MIN_RELEVANCE_VOTES))
+        // Newest, on the kind's own date parameter.
+        assertThat(SmartListCatalogRules.order(MediaKind.MOVIE, SmartListSort.YEAR).sortBy)
+            .isEqualTo("primary_release_date.desc")
+        assertThat(SmartListCatalogRules.order(MediaKind.SERIES, SmartListSort.YEAR).sortBy)
+            .isEqualTo("first_air_date.desc")
+        // A local order (my score, the added date, the title) cannot be asked of TMDB.
+        listOf(SmartListSort.NAME, SmartListSort.ADDED, SmartListSort.RATING).forEach { sort ->
+            assertThat(SmartListCatalogRules.order(MediaKind.MOVIE, sort))
+                .isEqualTo(DiscoverOrder("popularity.desc"))
+        }
+    }
+
+    @Test
+    fun `the order is part of the label, so two orders never share a stored page`() {
+        val movies = SmartListDefinition(scope = SmartListScope.MOVIES)
+
+        assertThat(SmartListCatalogRules.labelFor(movies, SmartListSort.NAME))
+            .isNotEqualTo(SmartListCatalogRules.labelFor(movies, SmartListSort.RELEVANCE))
+        assertThat(SmartListCatalogRules.labelFor(movies, SmartListSort.NAME))
+            .isEqualTo(SmartListCatalogRules.labelFor(movies, SmartListSort.NAME))
     }
 
     @Test
