@@ -125,6 +125,37 @@ class SmartListCatalogRulesTest {
     }
 
     @Test
+    fun `every rule a fetched row cannot carry blocks the fetch`() {
+        // A fetched row is a bare catalog work: no library row, no list row, no watch date.
+        listOf(
+            SmartListConditions(minMyRating = 7.0),
+            SmartListConditions(maxMyRating = 6.0),
+            SmartListConditions(reviewedOnly = true),
+            SmartListConditions(watchedWithinDays = 30),
+            SmartListConditions(addedWithinDays = 30),
+        ).forEach { conditions ->
+            assertThat(
+                SmartListCatalogRules.supports(SmartListDefinition(conditions = conditions)),
+            ).isFalse()
+        }
+        // A personal status the library alone knows blocks it too, for the same reason.
+        assertThat(
+            SmartListCatalogRules.supports(
+                SmartListDefinition(
+                    conditions = SmartListConditions(personalStatus = SmartListPersonalStatus.WATCHED),
+                ),
+            ),
+        ).isFalse()
+    }
+
+    @Test
+    fun `unrated only is still fetched because a fetched row has no score of mine`() {
+        assertThat(
+            SmartListCatalogRules.supports(SmartListDefinition(conditions = SmartListConditions(unratedOnly = true))),
+        ).isTrue()
+    }
+
+    @Test
     fun `the scopes map to the kinds tmdb knows`() {
         assertThat(SmartListCatalogRules.kindsOf(SmartListScope.MOVIES))
             .containsExactly(MediaKind.MOVIE)

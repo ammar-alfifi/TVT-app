@@ -89,6 +89,15 @@ class SmartListCatalogSourceTest {
 
         assertThat(source.fetchPage(episodes)).isEqualTo(SmartListCatalogResult.Unsupported)
         assertThat(source.fetchPage(mine)).isEqualTo(SmartListCatalogResult.Unsupported)
+        // A window or a note lives on a row a fetch never creates; nothing is asked of TMDB.
+        assertThat(
+            source.fetchPage(
+                SmartListDefinition(conditions = SmartListConditions(watchedWithinDays = 7)),
+            ),
+        ).isEqualTo(SmartListCatalogResult.Unsupported)
+        assertThat(
+            source.fetchPage(SmartListDefinition(conditions = SmartListConditions(reviewedOnly = true))),
+        ).isEqualTo(SmartListCatalogResult.Unsupported)
         assertThat(api.calls).isEmpty()
         assertThat(browse.items).isEmpty()
     }

@@ -165,10 +165,20 @@ internal object SmartListCatalogRules {
 
     private const val HASH_CHARS = 16
 
+    /**
+     * A fetched row is a bare `browse_items` work: it carries no library row, no list row and no
+     * watch date, so every rule that reads one of those facts can never match what is fetched.
+     * Fetching for such a definition would only grow the catalog with rows no rule can accept.
+     * «غير مقيّمة» stays fetchable: a work with no score is exactly the row a fetch stores.
+     */
     fun supports(definition: SmartListDefinition): Boolean {
         val conditions = definition.conditions
         return definition.scope != SmartListScope.EPISODES &&
             conditions.minMyRating == null &&
+            conditions.maxMyRating == null &&
+            !conditions.reviewedOnly &&
+            conditions.watchedWithinDays == null &&
+            conditions.addedWithinDays == null &&
             conditions.personalStatus in FETCHABLE_STATUSES
     }
 
