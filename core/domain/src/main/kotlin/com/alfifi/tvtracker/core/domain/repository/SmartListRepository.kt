@@ -101,12 +101,11 @@ interface SmartListRepository {
     fun supportsCatalog(definition: SmartListDefinition): Boolean
 
     /**
-     * Fetches one page of candidates into the local catalog. The rules are applied by the ordinary
-     * query afterwards, never here; a failure leaves the local results untouched.
-     */
-    /**
-     * Fetches one page of candidates **in the list's own order**: the page must be the one the
-     * screen shows, otherwise «تحميل المزيد» adds rows the top of the list would never display.
+     * Fetches one page of candidates **in the list's own order** into the local catalog.
+     *
+     * The rules are applied by the ordinary query afterwards, never here, and a failure leaves the
+     * local results untouched. The page must be the one the screen shows, otherwise «تحميل المزيد»
+     * adds rows the top of the list would never display.
      */
     suspend fun fetchCatalogPage(
         definition: SmartListDefinition,

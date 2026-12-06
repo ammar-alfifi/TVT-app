@@ -36,8 +36,9 @@ import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
-import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.model.toSmartSort
@@ -584,36 +585,37 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun exportList(listId: Long): CustomListExport? {
         val list = customListDao.get(listId) ?: return null
         val definition = (smartLists.observeKind(listId).first() as? CustomListKind.Smart)?.definition
-        if (definition != null) {
-            // A smart list stores no rows: its export is the answer its rules give right now, in
-            // the list's own order, and it says so (D-D) — «مثل القوائم العادية», without a store.
-            val sort = ListSortMode.fromRaw(list.sortMode).toSmartSort() ?: SmartListSort.RELEVANCE
-            val total = smartLists.preview(definition, listId, sort).itemCount
-            val items = if (total == 0) {
-                emptyList()
-            } else {
-                smartLists.observePage(
-                    definition = definition,
-                    listId = listId,
-                    sort = sort,
-                    offset = 0,
-                    limit = minOf(total, SNAPSHOT_LIMIT),
-                ).first().items
-            }
-            return CustomListExport(
-                listName = list.name,
-                description = list.description,
-                items = items,
-                exportedAt = now(),
-                isSnapshot = true,
-            )
+        val items = if (definition != null) {
+            smartSnapshot(listId, definition, ListSortMode.fromRaw(list.sortMode))
+        } else {
+            customListDao.itemsOf(listId).map { it.toListItem() }
         }
         return CustomListExport(
             listName = list.name,
             description = list.description,
-            items = customListDao.itemsOf(listId).map { it.toListItem() },
+            items = items,
             exportedAt = now(),
+            // A smart list stores no rows: its export is the answer its rules give right now (D-D).
+            isSnapshot = definition != null,
         )
+    }
+
+    /** Every row the rules answer with, in the list's own order, capped at [SNAPSHOT_LIMIT]. */
+    private suspend fun smartSnapshot(
+        listId: Long,
+        definition: SmartListDefinition,
+        sortMode: ListSortMode,
+    ): List<ListItem> {
+        val sort = sortMode.toSmartSort() ?: SmartListSort.RELEVANCE
+        val total = smartLists.preview(definition, listId, sort).itemCount
+        if (total == 0) return emptyList()
+        return smartLists.observePage(
+            definition = definition,
+            listId = listId,
+            sort = sort,
+            offset = 0,
+            limit = minOf(total, SNAPSHOT_LIMIT),
+        ).first().items
     }
 
     private fun entity(

@@ -71,17 +71,11 @@ internal fun ExportListDialog(
     }
     // Only the plain-text reading list needs the localized count line; the other three formats
     // carry their own shape, so the plural is not resolved for them.
-    val itemsLabel = if (format == ExportFormat.TEXT) exportItemsLabel(export.items.size) else ""
-    // A smart list has no stored rows: the export is a snapshot of its answer, and says so.
-    val snapshotLabel = if (format == ExportFormat.TEXT && export.isSnapshot) {
-        stringResource(R.string.library_export_snapshot)
-    } else {
-        null
-    }
-    val payload = remember(export, format, webPayload, shareLink, itemsLabel, snapshotLabel) {
+    val labels = exportLabels(export, format)
+    val payload = remember(export, format, webPayload, shareLink, labels) {
         when (format) {
             ExportFormat.JSON -> export.toJson()
-            ExportFormat.TEXT -> export.toPlainText(itemsLabel, snapshotLabel)
+            ExportFormat.TEXT -> export.toPlainText(labels.items, labels.snapshot)
             ExportFormat.WEB -> webPayload.orEmpty()
             ExportFormat.LINK -> shareLink.orEmpty()
         }
@@ -131,10 +125,21 @@ internal fun ExportListDialog(
     )
 }
 
-/** The localized «3 عناصر» / «3 items» line the plain-text export opens with. */
+/** The lines the plain-text export opens with; the other formats carry their own shape. */
+private data class ExportLabels(val items: String, val snapshot: String?)
+
+/**
+ * The localized count line, plus the snapshot line for a smart list — which has no stored rows,
+ * so its export is the answer its rules give at that moment (D-D).
+ */
 @Composable
-private fun exportItemsLabel(count: Int): String =
-    pluralStringResource(R.plurals.library_export_items, count, count)
+private fun exportLabels(export: CustomListExport, format: ExportFormat): ExportLabels {
+    if (format != ExportFormat.TEXT) return ExportLabels(items = "", snapshot = null)
+    return ExportLabels(
+        items = pluralStringResource(R.plurals.library_export_items, export.items.size, export.items.size),
+        snapshot = stringResource(R.string.library_export_snapshot).takeIf { export.isSnapshot },
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

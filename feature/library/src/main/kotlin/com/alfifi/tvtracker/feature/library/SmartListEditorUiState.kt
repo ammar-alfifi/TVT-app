@@ -89,7 +89,7 @@ data class SmartListEditorUiState(
 
     /** The fields holding a pair of rules that contradict each other (D-E): saving is blocked. */
     val contradictionFields: Set<SmartListField>
-        get() = definition.conditions.contradictions(scope)
+        get() = definition.conditions.contradictions()
 
     /**
      * One message per field, so each box says its own reason instead of one line for three boxes.

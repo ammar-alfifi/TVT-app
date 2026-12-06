@@ -76,18 +76,18 @@ class SmartListDefinitionTest {
     @Test
     fun `each contradiction names the fields it affects`() {
         val unratedAndBound = SmartListConditions(unratedOnly = true, minMyRating = 7.0)
-        assertThat(unratedAndBound.contradictions(SmartListScope.MOVIES))
+        assertThat(unratedAndBound.contradictions())
             .containsExactly(SmartListField.MIN_MY_RATING, SmartListField.MAX_MY_RATING)
 
         val floorAboveCeiling = SmartListConditions(minMyRating = 8.0, maxMyRating = 6.0)
-        assertThat(floorAboveCeiling.contradictions(SmartListScope.MOVIES))
+        assertThat(floorAboveCeiling.contradictions())
             .containsExactly(SmartListField.MIN_MY_RATING, SmartListField.MAX_MY_RATING)
 
         val watchedButUnwatched = SmartListConditions(
             watchedWithinDays = 30,
             personalStatus = SmartListPersonalStatus.UNWATCHED,
         )
-        assertThat(watchedButUnwatched.contradictions(SmartListScope.MOVIES))
+        assertThat(watchedButUnwatched.contradictions())
             .containsExactly(SmartListField.WATCHED_WITHIN, SmartListField.PERSONAL_STATUS)
 
         // Rules that agree contradict nothing.
@@ -97,7 +97,7 @@ class SmartListDefinitionTest {
             watchedWithinDays = 30,
             personalStatus = SmartListPersonalStatus.WATCHED,
         )
-        assertThat(coherent.contradictions(SmartListScope.MOVIES)).isEmpty()
+        assertThat(coherent.contradictions()).isEmpty()
     }
 
     @Test

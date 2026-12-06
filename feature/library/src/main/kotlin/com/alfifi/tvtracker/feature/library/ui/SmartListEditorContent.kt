@@ -341,16 +341,16 @@ private fun SmartKindAndYears(
             onValueChange = { onNumberChange(SmartRuleField.YEAR_FROM, it) },
             label = R.string.library_smart_year_from,
             isError = SmartListField.YEAR_FROM in state.fieldErrors,
-            errorRes = state.fieldErrors[SmartListField.YEAR_FROM],
             modifier = Modifier.weight(1f),
+            errorRes = state.fieldErrors[SmartListField.YEAR_FROM],
         )
         SmartNumberField(
             value = state.yearTo,
             onValueChange = { onNumberChange(SmartRuleField.YEAR_TO, it) },
             label = R.string.library_smart_year_to,
             isError = SmartListField.YEAR_TO in state.fieldErrors,
-            errorRes = state.fieldErrors[SmartListField.YEAR_TO],
             modifier = Modifier.weight(1f),
+            errorRes = state.fieldErrors[SmartListField.YEAR_TO],
         )
     }
 }
@@ -367,43 +367,9 @@ private fun SmartScoresAndStatus(
 ) {
     SmartSection(title = stringResource(R.string.library_smart_section_ratings))
     val episodes = state.scope == SmartListScope.EPISODES
-    if (!episodes) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            SmartNumberField(
-                value = state.minImdb,
-                onValueChange = { onNumberChange(SmartRuleField.MIN_IMDB, it) },
-                label = R.string.library_smart_min_imdb,
-                isError = SmartListField.MIN_IMDB in state.fieldErrors,
-                errorRes = state.fieldErrors[SmartListField.MIN_IMDB],
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
+    if (!episodes) SmartImdbField(state, onNumberChange)
     // «تقييمي» is one row — from and to — with its «غير مقيّم» chip directly under it (ش4).
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        SmartNumberField(
-            value = state.minMyRating,
-            onValueChange = { onNumberChange(SmartRuleField.MIN_MY_RATING, it) },
-            label = R.string.library_smart_min_mine,
-            isError = SmartListField.MIN_MY_RATING in state.fieldErrors,
-            errorRes = state.fieldErrors[SmartListField.MIN_MY_RATING],
-            modifier = Modifier.weight(1f),
-        )
-        SmartNumberField(
-            value = state.maxMyRating,
-            onValueChange = { onNumberChange(SmartRuleField.MAX_MY_RATING, it) },
-            label = R.string.library_smart_max_mine,
-            isError = SmartListField.MAX_MY_RATING in state.fieldErrors,
-            errorRes = state.fieldErrors[SmartListField.MAX_MY_RATING],
-            modifier = Modifier.weight(1f),
-        )
-    }
+    SmartMyRatingRow(state, onNumberChange)
     SmartRatingChips(
         unrated = state.unrated,
         reviewed = state.reviewed,
@@ -517,6 +483,56 @@ private fun SmartStatusRules(
     }
 }
 
+/** The public score floor; it has its own row so «تقييمي» can be the two bounds alone. */
+@Composable
+private fun SmartImdbField(
+    state: SmartListEditorUiState,
+    onNumberChange: (SmartRuleField, String) -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        SmartNumberField(
+            value = state.minImdb,
+            onValueChange = { onNumberChange(SmartRuleField.MIN_IMDB, it) },
+            label = R.string.library_smart_min_imdb,
+            isError = SmartListField.MIN_IMDB in state.fieldErrors,
+            modifier = Modifier.weight(1f),
+            errorRes = state.fieldErrors[SmartListField.MIN_IMDB],
+        )
+    }
+}
+
+/** My score: the floor and the ceiling in one row, each with its own message. */
+@Composable
+private fun SmartMyRatingRow(
+    state: SmartListEditorUiState,
+    onNumberChange: (SmartRuleField, String) -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        SmartNumberField(
+            value = state.minMyRating,
+            onValueChange = { onNumberChange(SmartRuleField.MIN_MY_RATING, it) },
+            label = R.string.library_smart_min_mine,
+            isError = SmartListField.MIN_MY_RATING in state.fieldErrors,
+            modifier = Modifier.weight(1f),
+            errorRes = state.fieldErrors[SmartListField.MIN_MY_RATING],
+        )
+        SmartNumberField(
+            value = state.maxMyRating,
+            onValueChange = { onNumberChange(SmartRuleField.MAX_MY_RATING, it) },
+            label = R.string.library_smart_max_mine,
+            isError = SmartListField.MAX_MY_RATING in state.fieldErrors,
+            modifier = Modifier.weight(1f),
+            errorRes = state.fieldErrors[SmartListField.MAX_MY_RATING],
+        )
+    }
+}
+
 /**
  * The two one-chip states, directly under «تقييمي».
  *
@@ -568,8 +584,8 @@ private fun SmartHistoryRules(
             onValueChange = { onNumberChange(SmartRuleField.WATCHED_WITHIN, it) },
             label = R.string.library_smart_watched_within,
             isError = SmartListField.WATCHED_WITHIN in state.fieldErrors,
-            errorRes = state.fieldErrors[SmartListField.WATCHED_WITHIN],
             modifier = Modifier.weight(1f),
+            errorRes = state.fieldErrors[SmartListField.WATCHED_WITHIN],
         )
         if (state.scope != SmartListScope.EPISODES) {
             SmartNumberField(
@@ -577,8 +593,8 @@ private fun SmartHistoryRules(
                 onValueChange = { onNumberChange(SmartRuleField.ADDED_WITHIN, it) },
                 label = R.string.library_smart_added_within,
                 isError = SmartListField.ADDED_WITHIN in state.fieldErrors,
-                errorRes = state.fieldErrors[SmartListField.ADDED_WITHIN],
                 modifier = Modifier.weight(1f),
+                errorRes = state.fieldErrors[SmartListField.ADDED_WITHIN],
             )
         }
     }
@@ -601,9 +617,9 @@ private fun SmartNumberField(
     onValueChange: (String) -> Unit,
     label: Int,
     isError: Boolean,
+    modifier: Modifier = Modifier,
     /** The box's own message; null when only another field of the same rule is wrong. */
     errorRes: Int? = null,
-    modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
         value = value,

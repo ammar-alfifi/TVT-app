@@ -55,7 +55,7 @@ class SmartListDefinitionCodecTest {
 
         assertThat(definition).isNotNull()
         assertThat(definition!!.isValid).isTrue()
-        assertThat(definition.conditions.contradictions(definition.scope)).isNotEmpty()
+        assertThat(definition.conditions.contradictions()).isNotEmpty()
     }
 
     @Test

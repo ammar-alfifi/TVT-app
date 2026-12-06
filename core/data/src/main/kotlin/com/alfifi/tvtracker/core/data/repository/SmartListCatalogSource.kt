@@ -140,7 +140,13 @@ class SmartListCatalogSource @Inject constructor(
         runCatching { ratingsRepository.resolveBrowse(summaries) }.getOrNull()
     }.orEmpty()
 
-    /** The storage label of one fetch: `smart|<hash>|v=1`, never colliding with `browse|`. */
+    /**
+     * The storage label of one fetch: `smart|<hash>|v=1`, never colliding with `browse|`.
+     *
+     * It names the **fetch**, not the definition: scope, the filters TMDB is actually asked for and
+     * the order the page arrives in. A new schema version or a personal rule changes the results,
+     * never the page TMDB hands back, so it must not orphan every stored page.
+     */
     fun labelFor(
         definition: SmartListDefinition,
         sort: SmartListSort = SmartListSort.RELEVANCE,
@@ -233,11 +239,6 @@ internal object SmartListCatalogRules {
         )
     }
 
-    /**
-     * The label names the **fetch**, not the definition: scope and the filters TMDB is actually
-     * asked for. A new schema version or a personal rule changes the results, never the page TMDB
-     * hands back, so it must not orphan every stored page and start again from page one.
-     */
     /**
      * The order one discover call asks for, and the vote floor that keeps it honest.
      *

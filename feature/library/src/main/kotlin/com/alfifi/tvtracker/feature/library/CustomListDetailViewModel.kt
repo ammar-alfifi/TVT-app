@@ -20,7 +20,6 @@ import com.alfifi.tvtracker.core.domain.model.toSnapshot
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
-import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -101,13 +100,13 @@ class CustomListDetailViewModel @Inject constructor(
     /** Counts the removals, so every one of them gets its own snackbar. */
     private var undoCounter = 0L
 
-    /**
-     * The fetch shape an automatic page was already asked for: the definition and the order.
-     *
-     * Keyed by the shape, not a boolean: switching the list's order changes the page TMDB must hand
-     * back, and a boolean would leave the new order without a store forever.
-     */
-    private var catalogAttemptedFor: Pair<SmartListDefinition, SmartListSort>? = null
+    /** The catalog policy of this screen: one automatic page per fetch shape (D-F). */
+    private val catalog = SmartListCatalogFetcher(
+        smartLists = smartLists,
+        scope = viewModelScope,
+        readState = { _uiState.value.catalogState },
+        writeState = { state -> _uiState.update { it.copy(catalogState = state) } },
+    )
 
     /** The series backdrop behind every season row, resolved once per show from the details cache. */
     private val seasonBackdrops = mutableMapOf<Long, String?>()
@@ -122,7 +121,7 @@ class CustomListDetailViewModel @Inject constructor(
         // A snackbar from the previous list must never undo a write on the new one.
         lastPersonal = null
         lastLike = null
-        catalogAttemptedFor = null
+        catalog.reset()
         _uiState.value = CustomListDetailUiState(listId = listId, loading = true)
         loadJob = viewModelScope.launch {
             // The header follows every list-field write, so a new sort mode, type filter or name
@@ -204,7 +203,7 @@ class CustomListDetailViewModel @Inject constructor(
                     }
                     // Decided after the first read, because the page's own size is the answer:
                     // a full window needs no fetch (D-F).
-                    fetchCatalogOnce(definition, sort, page.totalCount)
+                    catalog.onPage(definition, sort, page.totalCount)
                 }
             return
         }
@@ -254,66 +253,7 @@ class CustomListDetailViewModel @Inject constructor(
         _uiState.update { it.copy(pageLimit = it.pageLimit + SMART_PAGE_SIZE) }
         // The same gesture widens the local window and asks the catalog for its next page — but
         // only while TMDB still has one, and never a second time on a failed list.
-        if (_uiState.value.catalogState == CatalogState.IDLE) loadCatalogPage(definition, currentSort())
-    }
-
-    /**
-     * The first fetch of a list that was just opened: once, and only when the rules are fetchable.
-     *
-     * A failure here is not the screen's failure: the local rows stay, and the line that says the
-     * catalog could not be reached is the whole of it.
-     */
-    private fun fetchCatalogOnce(
-        definition: SmartListDefinition,
-        sort: SmartListSort,
-        totalCount: Int,
-    ) {
-        val shape = definition to sort
-        if (catalogAttemptedFor == shape) return
-        // A full window already fills the screen: widening the catalog would only grow the store
-        // (and invalidate every list) without adding a row the user can see. «تحميل المزيد» decides.
-        if (totalCount >= SMART_PAGE_SIZE) {
-            // The initial state means "nothing was asked yet"; a full window asked for nothing.
-            _uiState.update { state ->
-                if (state.catalogState == CatalogState.UNSUPPORTED) {
-                    state.copy(catalogState = CatalogState.IDLE)
-                } else {
-                    state
-                }
-            }
-            return
-        }
-        catalogAttemptedFor = shape
-        if (!smartLists.supportsCatalog(definition)) {
-            _uiState.update { it.copy(catalogState = CatalogState.UNSUPPORTED) }
-            return
-        }
-        loadCatalogPage(definition, sort)
-    }
-
-    /** The order the screen is showing, which is also the order the fetch must ask TMDB for. */
-    private fun currentSort(): SmartListSort =
-        _uiState.value.sortMode.toSmartSort() ?: SmartListSort.RELEVANCE
-
-    private fun loadCatalogPage(definition: SmartListDefinition, sort: SmartListSort) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(catalogState = CatalogState.LOADING) }
-            // The repository answers Failed for a network error; this is the last line of defence
-            // so a fetch can never take the screen down with the rows it was going to add.
-            val result = runCatching { smartLists.fetchCatalogPage(definition, sort) }
-                .getOrElse { SmartListCatalogResult.Failed }
-            _uiState.update { state ->
-                state.copy(
-                    catalogState = when (result) {
-                        is SmartListCatalogResult.Stored ->
-                            if (result.endReached) CatalogState.END else CatalogState.IDLE
-
-                        SmartListCatalogResult.Unsupported -> CatalogState.UNSUPPORTED
-                        SmartListCatalogResult.Failed -> CatalogState.FAILED
-                    },
-                )
-            }
-        }
+        catalog.loadMore(definition, _uiState.value.sortMode.toSmartSort() ?: SmartListSort.RELEVANCE)
     }
 
     /**

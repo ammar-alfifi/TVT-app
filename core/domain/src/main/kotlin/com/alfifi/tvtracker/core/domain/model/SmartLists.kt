@@ -146,7 +146,7 @@ data class SmartListConditions(
      * Kept apart from [invalidFields] on purpose: a list already saved by an older build must never
      * turn into «تحتاج إصلاح» because the app learned a new objection (D-E).
      */
-    fun contradictions(scope: SmartListScope): Set<SmartListField> = buildSet {
+    fun contradictions(): Set<SmartListField> = buildSet {
         // «غير مقيّم» says there is no score; a bound on that score says there is one.
         if (unratedOnly && (minMyRating != null || maxMyRating != null)) {
             add(SmartListField.MIN_MY_RATING)
