@@ -77,6 +77,13 @@ class IndexMigration27To28Test {
                 "AND `mediaId` = 941").any { it.contains(BROWSE_INDEX) })
             assertTrue(planOf(db, "SELECT `personalRating` FROM `custom_list_items` " +
                 "WHERE `itemKey` = 'movie:941'").any { it.contains(ITEM_KEY_INDEX) })
+
+            // The genre column belongs to this same migration (D8): an old row has no genres, so a
+            // genre rule honestly cannot match it until the row is fetched again.
+            db.query("SELECT `genreIds` FROM `browse_items`").use { cursor ->
+                cursor.moveToFirst()
+                assertTrue(cursor.isNull(0))
+            }
         }
     }
 

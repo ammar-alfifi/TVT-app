@@ -58,6 +58,7 @@ fun MediaSummary.toBrowseItem(
     imdbVotes = rating?.votes,
     ratingSource = rating?.source?.raw,
     isAdult = isAdult,
+    genreIds = genreIds.takeIf { it.isNotEmpty() }?.joinToString(","),
     fetchedAt = fetchedAt,
 )
 

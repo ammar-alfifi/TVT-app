@@ -25,18 +25,20 @@ object SmartListQuery {
     /** Every local source of a work, with an explicit rank for deterministic snapshot selection. */
     private const val SOURCES = """
         SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
-               NULL AS userRating, isAdult, fetchedAt AS stamp, 1 AS sourceRank
+               NULL AS userRating, isAdult, fetchedAt AS stamp, 1 AS sourceRank,
+               genreIds
         FROM browse_items WHERE mediaType IN ('movie', 'tv')
         UNION ALL
         SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
-               userRating, isAdult, updatedAt AS stamp, 0 AS sourceRank
+               userRating, isAdult, updatedAt AS stamp, 0 AS sourceRank,
+               genres AS genreIds
         FROM user_media
         UNION ALL
         SELECT itemType AS mediaType,
                CAST(substr(itemKey, instr(itemKey, ':') + 1) AS INTEGER) AS mediaId,
                title, imagePath AS posterPath, NULL AS backdropPath,
                NULL AS releaseDate, NULL AS imdbRating, personalRating, 0 AS isAdult,
-               -1 AS stamp, 2 AS sourceRank
+               -1 AS stamp, 2 AS sourceRank, NULL AS genreIds
         FROM custom_list_items WHERE itemType IN ('movie', 'tv')
     """
 
@@ -50,7 +52,8 @@ object SmartListQuery {
                MAX(backdropPath) AS backdropPath,
                MAX(releaseDate) AS releaseDate,
                MAX(imdbRating) AS imdbRating,
-               MAX(isAdult) AS isAdult
+               MAX(isAdult) AS isAdult,
+               MAX(genreIds) AS genreIds
         FROM ($SOURCES) GROUP BY mediaType, mediaId
     """
 
@@ -175,6 +178,8 @@ object SmartListQuery {
         val minImdb: Double? = null,
         val minMyRating: Double? = null,
         val personalStatus: SmartListPersonalStatus = SmartListPersonalStatus.ANY,
+        /** A TMDB genre id; null means "any genre". */
+        val genreId: Int? = null,
         val hideAdult: Boolean = true,
         val excludedListId: Long? = null,
         val sort: SmartListSort = SmartListSort.RELEVANCE,
@@ -296,6 +301,12 @@ object SmartListQuery {
                 conditions += "m.imdbRating IS NOT NULL AND m.imdbRating >= ?"
                 args += it
             }
+        }
+        // `'%1,18,35,%'.contains(',18,')` style matching on the comma-separated id list: an
+        // unknown genre (NULL) cannot match, which is the honest answer.
+        params.genreId?.let {
+            conditions += "instr(',' || COALESCE(m.genreIds, '') || ',', ',' || ? || ',') > 0"
+            args += it.toString()
         }
         params.minMyRating?.let {
             // The rule reads the same score the row shows, this list's own row included: a rating

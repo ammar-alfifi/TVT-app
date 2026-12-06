@@ -37,5 +37,12 @@ data class BrowseItemEntity(
     val ratingSource: String? = null,
     /** TMDB adult flag, filtered client-side from every list (MODIFICATIONS §5.3). */
     val isAdult: Boolean = false,
+    /**
+     * Comma-separated TMDB genre ids, exactly like `user_media.genres`.
+     *
+     * Null means "not known yet" — a roster row written before this column, or a feed answer without
+     * genres. A work with unknown genres never matches a genre rule: silence beats a wrong match.
+     */
+    val genreIds: String? = null,
     val fetchedAt: Long,
 )

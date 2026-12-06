@@ -23,7 +23,7 @@ class SmartListDefinitionCodecTest {
             ),
         )
         val raw = SmartListDefinitionCodec.encode(definition)
-        assertThat(raw).contains("\"schemaVersion\":1")
+        assertThat(raw).contains("\"schemaVersion\":$SMART_LIST_SCHEMA_VERSION")
         assertThat(raw).contains("\"scope\":\"episodes\"")
         assertThat(SmartListDefinitionCodec.decode(raw)).isEqualTo(definition)
     }
@@ -53,5 +53,54 @@ class SmartListDefinitionCodecTest {
             .isEqualTo(SmartListScope.MOVIES)
         assertThat(SmartListDefinitionCodec.decodePartially(raw)?.conditions?.yearFrom)
             .isEqualTo(2001)
+    }
+
+    @Test
+    fun `a genre rule round-trips as part of the payload`() {
+        val definition = SmartListDefinition(
+            scope = SmartListScope.MOVIES,
+            conditions = SmartListConditions(genreId = 28),
+        )
+
+        val raw = SmartListDefinitionCodec.encode(definition)
+
+        assertThat(raw).contains("\"genreId\":28")
+        assertThat(SmartListDefinitionCodec.decode(raw)).isEqualTo(definition)
+    }
+
+    @Test
+    fun `a version 1 payload is upgraded on read and keeps its results`() {
+        // Written by a build before the genre rule existed: no `genreId` key at all.
+        val v1 = """{"schemaVersion":1,"scope":"movies","conditions":{"yearFrom":2000,""" +
+            """"yearTo":2016,"minImdbRating":8.0,"personalStatus":"unwatched"}}"""
+
+        val decoded = SmartListDefinitionCodec.decode(v1)
+
+        // The upgrade happens here, once: the stored payload is never rewritten to be readable.
+        assertThat(decoded?.schemaVersion).isEqualTo(SMART_LIST_SCHEMA_VERSION)
+        assertThat(decoded?.scope).isEqualTo(SmartListScope.MOVIES)
+        assertThat(decoded?.conditions).isEqualTo(
+            SmartListConditions(
+                yearFrom = 2000,
+                yearTo = 2016,
+                minImdbRating = 8.0,
+                personalStatus = SmartListPersonalStatus.UNWATCHED,
+            ),
+        )
+        // «any genre» is exactly what the v1 list meant, so its results do not change.
+        assertThat(decoded?.isValid).isTrue()
+    }
+
+    @Test
+    fun `a pre-migration payload from v25 is still read after the version bump`() {
+        // `MIGRATION_25_26` writes the fields as they were then (status spelled the old way), with
+        // whatever version the constant held: the reader must not care which one it was.
+        val migrated = """{"schemaVersion":1,"scope":"series","conditions":{""" +
+            """"minUserRating":null,"personalStatus":"watchlist"}}"""
+
+        val decoded = SmartListDefinitionCodec.decode(migrated)
+
+        assertThat(decoded?.conditions?.personalStatus).isEqualTo(SmartListPersonalStatus.WATCHLIST)
+        assertThat(decoded?.isValid).isTrue()
     }
 }

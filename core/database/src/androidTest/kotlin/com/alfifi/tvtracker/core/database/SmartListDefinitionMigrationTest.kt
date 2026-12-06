@@ -89,7 +89,12 @@ class SmartListDefinitionMigrationTest {
                 "FROM `smart_list_definitions` WHERE `listId` = $TRIVIA")
                 .use { cursor ->
                     cursor.moveToFirst()
-                    assertEquals(1, cursor.getInt(0))
+                    // The migration writes the payload at whatever version is current; the reader
+                    // upgrades it, so the assertion follows the constant instead of a literal 1.
+                    assertEquals(
+                        com.alfifi.tvtracker.core.domain.model.SMART_LIST_SCHEMA_VERSION,
+                        cursor.getInt(0),
+                    )
                     val payload = org.json.JSONObject(cursor.getString(1))
                     assertEquals("movies", payload.getString("scope"))
                     assertEquals("unwatched",

@@ -6,6 +6,9 @@ import com.alfifi.tvtracker.core.domain.model.SmartListField
 import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
 
+/** One genre chip of the editor: the TMDB id and the name the catalogue returned for it. */
+data class SmartListGenre(val id: Int, val name: String)
+
 /** The four number boxes of the editor, so one handler can tell them apart. */
 enum class SmartRuleField { YEAR_FROM, YEAR_TO, MIN_IMDB, MIN_MY_RATING }
 
@@ -27,6 +30,10 @@ data class SmartListEditorUiState(
     val minImdb: String = "",
     val minMyRating: String = "",
     val status: SmartListPersonalStatus = SmartListPersonalStatus.ANY,
+    /** A TMDB genre id, offered only inside «أفلام» or «مسلسلات» (ids are per kind). */
+    val genreId: Int? = null,
+    /** The genres of the current kind, as the catalogue localized them. */
+    val genres: List<SmartListGenre> = emptyList(),
     /** True once the user typed a name; the suggested one stops following the rules. */
     val nameEdited: Boolean = false,
     val loaded: Boolean = false,
@@ -52,8 +59,12 @@ data class SmartListEditorUiState(
                 minImdbRating = minImdb.trim().toDoubleOrNull(),
                 minMyRating = minMyRating.trim().toDoubleOrNull(),
                 personalStatus = status,
+                genreId = genreId,
             ),
         )
+
+    /** The genre's own name for the suggested list name; the domain only knows its id. */
+    val genreLabels: Map<Int, String> get() = genres.associate { it.id to it.name }
 
     /** The fields holding a value this form cannot save; every one is shown at its own box. */
     val invalidFields get() = definition.conditions.invalidFields(scope)
@@ -64,6 +75,9 @@ data class SmartListEditorUiState(
     val ratingError: Boolean
         get() = SmartListField.MIN_IMDB in invalidFields ||
             SmartListField.MIN_MY_RATING in invalidFields
+
+    /** True when the active kind can carry a genre rule at all. */
+    val genreAvailable: Boolean get() = scope.genreSupported
 
     /** Saving is blocked by a blank name and by any invalid box. */
     val canSave: Boolean

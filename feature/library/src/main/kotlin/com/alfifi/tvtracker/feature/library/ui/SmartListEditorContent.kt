@@ -5,6 +5,8 @@ package com.alfifi.tvtracker.feature.library.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +46,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 import com.alfifi.tvtracker.feature.library.SmartListEditorUiState
+import com.alfifi.tvtracker.feature.library.SmartListGenre
 import com.alfifi.tvtracker.feature.library.SmartRuleField
 
 /**
@@ -53,7 +56,10 @@ import com.alfifi.tvtracker.feature.library.SmartRuleField
  * Every rule is optional and "empty" means off, so the screen opens as the widest possible list and
  * the user narrows it. The name follows the rules until they type one — a name the user chose must
  * never be rewritten by a later edit of the rules.
+ *
+ * One screen: its top bar, its form, its save bar and the discard dialog, each a named piece.
  */
+@Suppress("LongMethod")
 @Composable
 internal fun SmartListEditorContent(
     state: SmartListEditorUiState,
@@ -63,6 +69,7 @@ internal fun SmartListEditorContent(
     onScopeSelect: (SmartListScope) -> Unit,
     onNumberChange: (SmartRuleField, String) -> Unit,
     onStatusSelect: (SmartListPersonalStatus) -> Unit,
+    onGenreSelect: (Int?) -> Unit,
     onSave: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -101,6 +108,7 @@ internal fun SmartListEditorContent(
                 onScopeSelect = onScopeSelect,
                 onNumberChange = onNumberChange,
                 onStatusSelect = onStatusSelect,
+                onGenreSelect = onGenreSelect,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -209,6 +217,7 @@ private fun SmartEditorForm(
     onScopeSelect: (SmartListScope) -> Unit,
     onNumberChange: (SmartRuleField, String) -> Unit,
     onStatusSelect: (SmartListPersonalStatus) -> Unit,
+    onGenreSelect: (Int?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -222,7 +231,7 @@ private fun SmartEditorForm(
             SmartErrorText(text = stringResource(R.string.library_smart_repair_warning))
         }
         SmartIdentityFields(state, onNameChange, onDescriptionChange)
-        SmartKindAndYears(state, onScopeSelect, onNumberChange)
+        SmartKindAndYears(state, onScopeSelect, onNumberChange, onGenreSelect)
         SmartScoresAndStatus(state, onNumberChange, onStatusSelect)
     }
 }
@@ -272,6 +281,7 @@ private fun SmartKindAndYears(
     state: SmartListEditorUiState,
     onScopeSelect: (SmartListScope) -> Unit,
     onNumberChange: (SmartRuleField, String) -> Unit,
+    onGenreSelect: (Int?) -> Unit,
 ) {
     SmartSection(title = stringResource(R.string.library_smart_section_type))
     SmartOption(
@@ -294,6 +304,16 @@ private fun SmartKindAndYears(
         selected = state.scope == SmartListScope.EPISODES,
         onSelect = { onScopeSelect(SmartListScope.EPISODES) },
     )
+
+    // Genre ids are per kind, so the chips appear exactly where a genre rule can be honoured.
+    if (state.genreAvailable) {
+        SmartSection(title = stringResource(R.string.library_smart_section_genre))
+        GenreChips(
+            genres = state.genres,
+            selected = state.genreId,
+            onSelect = onGenreSelect,
+        )
+    }
 
     SmartSection(title = stringResource(R.string.library_smart_section_years))
     Row(
@@ -411,6 +431,40 @@ private fun SmartErrorText(text: String) {
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.error,
     )
+}
+
+/**
+ * The genre chips, «الكل» first.
+ *
+ * The names come from the catalogue in the active language, so a chip is never a translation the
+ * app invented. A flow, not a scroll row: a series can have twenty genres and the row must wrap.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GenreChips(
+    genres: List<SmartListGenre>,
+    selected: Int?,
+    onSelect: (Int?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        SmartOption(
+            label = stringResource(R.string.library_smart_genre_any),
+            selected = selected == null,
+            onSelect = { onSelect(null) },
+        )
+        genres.forEach { genre ->
+            SmartOption(
+                label = genre.name,
+                selected = selected == genre.id,
+                onSelect = { onSelect(genre.id) },
+            )
+        }
+    }
 }
 
 /** One selectable rule value; a chip reads as a switch and stays remote-friendly at 48dp. */

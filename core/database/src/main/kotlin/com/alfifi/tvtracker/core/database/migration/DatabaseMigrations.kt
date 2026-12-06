@@ -625,7 +625,10 @@ val MIGRATION_24_25 = object : Migration(24, 25) {
 }
 
 /**
- * 27 → 28 adds the two indices the smart-list plan asked for in its own `EXPLAIN QUERY PLAN`.
+ * 27 → 28 adds the two indices the smart-list plan asked for, and the genre column the genre rule
+ * reads (D8: one migration, one schema version — the column and its indices are one release).
+ *
+ * The two indices came from the plan's own `EXPLAIN QUERY PLAN`.
  *
  * The measurement probe (`SmartListQueryPerformanceProbeTest`) showed the plan scanning
  * `browse_items` and ending in a temporary B-tree for its `GROUP BY (mediaType, mediaId)`, plus a
@@ -636,6 +639,8 @@ val MIGRATION_24_25 = object : Migration(24, 25) {
  */
 val MIGRATION_27_28 = object : Migration(27, 28) {
     override fun migrate(db: SupportSQLiteDatabase) {
+        // Unknown genres stay NULL: an old row does not match a genre rule until it is re-fetched.
+        db.execSQL("ALTER TABLE `browse_items` ADD COLUMN `genreIds` TEXT")
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS `index_browse_items_mediaType_mediaId` " +
                 "ON `browse_items` (`mediaType`, `mediaId`)",

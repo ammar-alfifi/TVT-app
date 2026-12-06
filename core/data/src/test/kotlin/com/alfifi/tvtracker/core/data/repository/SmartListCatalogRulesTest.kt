@@ -135,4 +135,15 @@ class SmartListCatalogRulesTest {
             .inOrder()
         assertThat(SmartListCatalogRules.kindsOf(SmartListScope.EPISODES)).isEmpty()
     }
+
+    @Test
+    fun `a genre rule narrows the fetch to the same genre the query filters on`() {
+        val conditions = SmartListConditions(genreId = 28)
+
+        val movie = SmartListCatalogRules.discoverParams(conditions, MediaKind.MOVIE)
+        assertThat(movie.withGenres).isEqualTo("28")
+        // No genre rule: nothing is sent, so the proxy is not asked to filter by nothing.
+        assertThat(SmartListCatalogRules.discoverParams(SmartListConditions(), MediaKind.MOVIE).withGenres)
+            .isNull()
+    }
 }

@@ -230,6 +230,7 @@ class SmartListRepositoryImpl @Inject constructor(
         minImdb = conditions.minImdbRating,
         minMyRating = conditions.minMyRating,
         personalStatus = conditions.personalStatus,
+        genreId = conditions.genreId,
         hideAdult = hideAdult,
         excludedListId = listId,
         sort = sort,

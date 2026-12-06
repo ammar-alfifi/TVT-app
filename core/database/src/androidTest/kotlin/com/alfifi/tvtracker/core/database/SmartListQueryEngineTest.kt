@@ -204,6 +204,32 @@ class SmartListQueryEngineTest {
         assertEquals(0, rows(strict.copy(excludedListId = null)).size)
     }
 
+    @Test
+    fun a_genre_rule_matches_known_genres_only() = runBlocking {
+        // One film with genres from the catalogue, one from the library, one with none known.
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `browse_items` (`label`, `orderIndex`, `mediaId`, `mediaType`, `title`, " +
+                "`releaseDate`, `imdbRating`, `isAdult`, `genreIds`, `fetchedAt`) " +
+                "VALUES ('a', 0, 1, 'movie', 'Action', '2019-01-01', 7.0, 0, '28,35', 1)",
+        )
+        personal(id = 2, type = "movie", watched = false)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `genres` = '35' WHERE `mediaId` = 2",
+        )
+        personal(id = 3, type = "movie", watched = false)
+
+        val action = SmartListQuery.Params(scope = SmartListScope.MOVIES, genreId = 28)
+        // The catalogue row matches; the library row is a comedy; the third has no genres at all.
+        assertEquals(listOf(1L), rows(action).map { it.mediaId })
+        assertEquals(
+            listOf(1L, 2L),
+            rows(action.copy(genreId = 35)).map { it.mediaId },
+        )
+        assertEquals(0, rows(action.copy(genreId = 18)).size)
+        // Without the rule all three are in the list; with one, a work of unknown genre stays out.
+        assertEquals(3, rows(action.copy(genreId = null)).size)
+    }
+
     private suspend fun rows(params: SmartListQuery.Params) =
         db.smartListDao().observePage(SmartListQuery.page(params)).first()
 

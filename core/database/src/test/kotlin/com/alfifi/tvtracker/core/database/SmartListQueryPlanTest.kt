@@ -135,4 +135,18 @@ class SmartListQueryPlanTest {
         assertThat(sql).contains("COALESCE((SELECT i.personalRating FROM custom_list_items i")
         assertThat(sql).contains("i.listId = 7")
     }
+
+    @Test
+    fun `a genre rule matches the comma-separated id list and never an unknown genre`() {
+        val query = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.MOVIES, genreId = 28),
+        )
+
+        // `,28,` inside `,28,35,` — and a NULL genre list can never match: «صادق» rather than wide.
+        assertThat(query.sql).contains(
+            "instr(',' || COALESCE(m.genreIds, '') || ',', ',' || ? || ',') > 0",
+        )
+        // genre + the scope's mediaType + the page's LIMIT/OFFSET.
+        assertThat(query.argCount).isEqualTo(4)
+    }
 }

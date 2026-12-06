@@ -5,8 +5,14 @@ package com.alfifi.tvtracker.core.domain.model
  * it against data already on the device. Nothing here knows Room, JSON, Android or a resource id.
  */
 
-/** Version of the stored definition payload. Bump only with a reader that understands the older one. */
-const val SMART_LIST_SCHEMA_VERSION = 1
+/**
+ * Version of the stored definition payload.
+ *
+ * Version 2 added the genre rule. [com.alfifi.tvtracker.core.domain.model.SmartLists] readers accept
+ * v1 and upgrade it on read: a saved list must never become «تحتاج إصلاح» because the app learned a
+ * new rule (D9).
+ */
+const val SMART_LIST_SCHEMA_VERSION = 2
 
 /** Years a release-date rule may name; anything else is a typo, not a silent widening of the list. */
 val SMART_LIST_YEAR_RANGE = 1900..2100
@@ -27,6 +33,9 @@ enum class SmartListScope(val raw: String) {
     /** An episode has no public score and no watchlist row in the local store. */
     val supportsImdb: Boolean get() = !isEpisodes
     val supportsWatchlist: Boolean get() = !isEpisodes
+
+    /** Genre ids are per kind, so a genre rule needs a single kind: «أفلام» or «مسلسلات». */
+    val genreSupported: Boolean get() = this == MOVIES || this == SERIES
 
     companion object {
         fun fromRaw(raw: String?): SmartListScope? = entries.firstOrNull { it.raw == raw }
@@ -54,6 +63,7 @@ enum class SmartListField {
     MIN_IMDB,
     MIN_MY_RATING,
     PERSONAL_STATUS,
+    GENRE,
 }
 
 /** The conditions of a definition. All active conditions are ANDed; null means "not constrained". */
@@ -63,6 +73,8 @@ data class SmartListConditions(
     val minImdbRating: Double? = null,
     val minMyRating: Double? = null,
     val personalStatus: SmartListPersonalStatus = SmartListPersonalStatus.ANY,
+    /** A TMDB genre id, or null for "any genre". A work whose genres are unknown never matches. */
+    val genreId: Int? = null,
 ) {
 
     /** The fields that hold a value this form cannot save. Never drop one silently: that widens the list. */
@@ -88,6 +100,10 @@ data class SmartListConditions(
         }
         if (minImdbRating?.isFinite() == false) add(SmartListField.MIN_IMDB)
         if (minMyRating?.isFinite() == false) add(SmartListField.MIN_MY_RATING)
+        // TMDB genre ids are per kind (`28` is Action for films, `10759` for series), so a genre rule
+        // lives inside one kind: «أفلام» or «مسلسلات». A wider scope removes the control, and the
+        // domain keeps the promise that no rule is stored that cannot be honoured.
+        if (genreId != null && (!scope.genreSupported || genreId <= 0)) add(SmartListField.GENRE)
     }
 
     val isValidRange: Boolean get() = yearFrom == null || yearTo == null || yearFrom <= yearTo
@@ -106,7 +122,9 @@ data class SmartListDefinition(
             conditions.yearTo,
             conditions.minImdbRating,
             conditions.minMyRating,
-        ).size + if (conditions.personalStatus == SmartListPersonalStatus.ANY) 0 else 1
+        ).size +
+            (if (conditions.personalStatus == SmartListPersonalStatus.ANY) 0 else 1) +
+            (if (conditions.genreId == null) 0 else 1)
 
     val isValid: Boolean get() = schemaVersion == SMART_LIST_SCHEMA_VERSION &&
         conditions.invalidFields(scope).isEmpty()
@@ -150,6 +168,7 @@ data class SmartListDefinition(
             from == to -> add(SmartListNamePart.Year(from))
             else -> add(SmartListNamePart.YearRange(minOf(from, to), maxOf(from, to)))
         }
+        conditions.genreId?.let { add(SmartListNamePart.Genre(it)) }
         conditions.minImdbRating?.let { add(SmartListNamePart.ImdbFloor(it)) }
         conditions.minMyRating?.let { add(SmartListNamePart.MyRatingFloor(it)) }
     }
@@ -174,6 +193,9 @@ sealed interface SmartListNamePart {
     data class YearFrom(val year: Int) : SmartListNamePart
     data class YearUntil(val year: Int) : SmartListNamePart
     data class YearRange(val from: Int, val to: Int) : SmartListNamePart
+
+    /** A genre by its TMDB id: the UI owns the name, which the catalogue already localizes. */
+    data class Genre(val genreId: Int) : SmartListNamePart
     data class ImdbFloor(val rating: Double) : SmartListNamePart
     data class MyRatingFloor(val rating: Double) : SmartListNamePart
 }

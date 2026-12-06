@@ -110,12 +110,18 @@ WhileSubscribed(5s), replay = 1)`، والمعاينات تُنفَّذ بـ`map
 > **تصحيح مهم:** د1 (الفهارس) يرفع إصدار **Room** فقط (27→28) ولا يمسّ إصدار التعريف. عمود الأنواع
 > يرفع الاثنين معاً: Room (عمود في `browse_items`) والتعريف (قاعدة جديدة).
 
-- **هـ1 — النوع (genre):** الوسيط يمرّر `with_genres`، لكن `browse_items` بلا عمود أنواع. يلزم:
-  عمود `genreIds` في `browse_items` (migration) + إضافته إلى `SOURCES`/`CATALOG` + فلتر SQL موحّد
-  (`instr(',' || genreIds || ',', ',' || ? || ',') > 0`) + رقائق النوع في المحرر من
-  `BrowseRepository.genres(kind)` + `with_genres` في المُغذّي. الأعمال التي لا تُعرف أنواعها لا تطابق
-  (صادق). **التوقيت (D8):** بعد د1؛ في ترحيل الفهارس نفسه إن اعتُمدت، وإلا ترحيله الخاص في أول هـ.
-  **ليس الآن** لأنّه يغيّر شكل `SOURCES`/`CATALOG` الذي يقيسه د1.
+**هـ1 (النوع) — منفَّذ.** عمود `genreIds` في `browse_items` (بصيغة `user_media.genres` نفسها)،
+داخل `MIGRATION_27_28` نفسه (D8)، والـ`CATALOG` يأخذه من الثلاثة (`browse_items.genreIds`،
+`user_media.genres`، `NULL` لصفوف القوائم)، والفلتر
+`instr(',' || COALESCE(m.genreIds,'') || ',', ',' || ? || ',') > 0` — نوع مجهول **لا يطابق**.
+المحرر يعرض رقائق النوع من `BrowseRepository.genres(kind)` بالاسم المترجم، و«الكل» للتصفير،
+ولا يعرضها إلا في «أفلام»/«مسلسلات» لأن معرّفات TMDB لكل نوع على حدة (`28` أكشن للأفلام،
+`10759` للمسلسلات). المُغذّي يمرّر `with_genres` بالمعرّف نفسه.
+`SMART_LIST_SCHEMA_VERSION = 2` مع قارئ v1 في `decode`/`decodePartially` (D9): حمولة v1 تُرقّى
+عند القراءة إلى نفس النتيجة، واختباراتها في `SmartListDefinitionCodecTest`.
+دليل على الجهاز: `SmartListQueryEngineTest.a_genre_rule_matches_known_genres_only`،
+`IndexMigration27To28Test` (العمود NULL للصفوف القديمة + إنشاء الفهرين).
+
 - **هـ2 — قواعد رخيصة:** حد أعلى للتقييم، «غير مقيّم»، «له مراجعة»، «شوهدت خلال»، «أُضيفت خلال»
   (الأعمدة موجودة: `user_media.watchedAt/ratedAt/createdAt`، `episodes.watchedAt/ratedAt`).
   هذه تحتاج بدورها ترقية الإصدار إلى 2 مع قارئ للإصدار 1، بالقاعدة أعلاه (D9) لا قبلها.

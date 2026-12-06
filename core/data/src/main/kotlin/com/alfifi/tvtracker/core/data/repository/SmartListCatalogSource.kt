@@ -73,6 +73,9 @@ class SmartListCatalogSource @Inject constructor(
                     language = TmdbLanguage.title,
                     page = page,
                     sortBy = POPULARITY_SORT,
+                    // The plan filters by genre in SQL; the fetch narrows to the same genre so a
+                    // page of candidates is not wasted on works the rule will reject.
+                    withGenres = params.withGenres,
                     releaseYear = params.releaseYear,
                     airYear = params.airYear,
                     releaseDateGte = params.releaseDateGte,
@@ -139,6 +142,8 @@ class SmartListCatalogSource @Inject constructor(
 
 /** One `tmdb/discover` call's filters, translated from a definition's years. */
 internal data class DiscoverParams(
+    /** `with_genres`: the proxy forwards it, and the genre rule needs the narrow fetch. */
+    val withGenres: String? = null,
     val releaseYear: Int? = null,
     val airYear: Int? = null,
     val releaseDateGte: String? = null,
@@ -184,6 +189,7 @@ internal object SmartListCatalogRules {
         val year = conditions.singleYear()
         val floor = conditions.yearFloor()
         return DiscoverParams(
+            withGenres = conditions.genreId?.toString(),
             releaseYear = year.takeIf { kind == MediaKind.MOVIE },
             airYear = year.takeIf { kind == MediaKind.SERIES },
             releaseDateGte = floor.takeIf { kind == MediaKind.MOVIE },

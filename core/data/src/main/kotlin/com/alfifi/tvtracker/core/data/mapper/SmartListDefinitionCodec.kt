@@ -16,6 +16,8 @@ private data class SmartConditionDto(
     val minImdbRating: Double? = null,
     val minMyRating: Double? = null,
     val personalStatus: String = SmartListPersonalStatus.ANY.raw,
+    /** Added in schema v2; a v1 payload has no such key and reads as "any genre". */
+    val genreId: Int? = null,
 )
 
 @Serializable
@@ -43,20 +45,30 @@ object SmartListDefinitionCodec {
                 minImdbRating = definition.conditions.minImdbRating,
                 minMyRating = definition.conditions.minMyRating,
                 personalStatus = definition.conditions.personalStatus.raw,
+                genreId = definition.conditions.genreId,
             ),
         ),
     )
 
-    /** Null means the payload is unreadable, from an unsupported version or illegal. */
+    /**
+     * Null means the payload is unreadable, from an unsupported version or illegal.
+     *
+     * A **v1** payload is upgraded on read (D9): the fields it has are kept, the genre it never knew
+     * is `null`, and the result is a v2 definition giving exactly the same results it gave before.
+     * A version above [SMART_LIST_SCHEMA_VERSION] is still refused — that is what keeps
+     * «تحتاج إصلاح» honest for a payload written by a newer build.
+     */
     @Suppress("ReturnCount")
     fun decode(raw: String?): SmartListDefinition? {
         if (raw.isNullOrBlank()) return null
         val dto = runCatching { json.decodeFromString<SmartDefinitionDto>(raw) }.getOrNull()
             ?: return null
+        if (dto.schemaVersion !in 1..SMART_LIST_SCHEMA_VERSION) return null
         val scope = SmartListScope.fromRaw(dto.scope) ?: return null
         val status = SmartListPersonalStatus.fromRaw(dto.conditions.personalStatus) ?: return null
         val value = SmartListDefinition(
-            schemaVersion = dto.schemaVersion,
+            // Stored as the current version: the upgrade happens here, once, and never at write.
+            schemaVersion = SMART_LIST_SCHEMA_VERSION,
             scope = scope,
             conditions = SmartListConditions(
                 yearFrom = dto.conditions.yearFrom,
@@ -64,6 +76,7 @@ object SmartListDefinitionCodec {
                 minImdbRating = dto.conditions.minImdbRating,
                 minMyRating = dto.conditions.minMyRating,
                 personalStatus = status,
+                genreId = dto.conditions.genreId,
             ),
         )
         return value.takeIf { it.isValid }
@@ -95,6 +108,7 @@ object SmartListDefinitionCodec {
                 minMyRating = dto.conditions.minMyRating?.takeIf { it.isFinite() },
                 personalStatus = SmartListPersonalStatus.fromRaw(dto.conditions.personalStatus)
                     ?: SmartListPersonalStatus.ANY,
+                genreId = dto.conditions.genreId?.takeIf { it > 0 },
             ),
         )
     }

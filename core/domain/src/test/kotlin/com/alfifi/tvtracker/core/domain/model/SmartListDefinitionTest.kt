@@ -118,4 +118,35 @@ class SmartListDefinitionTest {
         ).inOrder()
         assertThat(parts.joinToString { it.toString() }).doesNotContain("فيلم")
     }
+
+    @Test
+    fun `a genre rule lives inside one kind and cannot be stored outside it`() {
+        val movies = SmartListDefinition(
+            scope = SmartListScope.MOVIES,
+            conditions = SmartListConditions(genreId = 28),
+        )
+        assertThat(movies.isValid).isTrue()
+        assertThat(movies.activeConditionCount).isEqualTo(1)
+        assertThat(movies.nameParts()).containsExactly(
+            SmartListNamePart.Movies,
+            SmartListNamePart.Genre(28),
+        ).inOrder()
+
+        // A TMDB genre id is per kind: «كل الأعمال» or «حلقات» cannot honour it.
+        listOf(SmartListScope.WORKS, SmartListScope.EPISODES).forEach { scope ->
+            val invalid = SmartListDefinition(
+                scope = scope,
+                conditions = SmartListConditions(genreId = 28),
+            )
+            assertThat(invalid.isValid).isFalse()
+            assertThat(invalid.conditions.invalidFields(scope)).contains(SmartListField.GENRE)
+        }
+        // And an id that cannot exist is a typo, not "any genre".
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.SERIES,
+                conditions = SmartListConditions(genreId = 0),
+            ).isValid,
+        ).isFalse()
+    }
 }

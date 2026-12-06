@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 28,
-    "identityHash": "e58c5cea6e1ad0f8084811c579f08f62",
+    "identityHash": "72cafab65d6e0c6ac0d30372bcad36cb",
     "entities": [
       {
         "tableName": "browse_items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`label` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, `mediaId` INTEGER NOT NULL, `mediaType` TEXT NOT NULL, `title` TEXT NOT NULL, `posterPath` TEXT, `backdropPath` TEXT, `overview` TEXT, `releaseDate` TEXT, `imdbRating` REAL, `imdbVotes` INTEGER, `ratingSource` TEXT, `isAdult` INTEGER NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`label`, `mediaType`, `mediaId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`label` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, `mediaId` INTEGER NOT NULL, `mediaType` TEXT NOT NULL, `title` TEXT NOT NULL, `posterPath` TEXT, `backdropPath` TEXT, `overview` TEXT, `releaseDate` TEXT, `imdbRating` REAL, `imdbVotes` INTEGER, `ratingSource` TEXT, `isAdult` INTEGER NOT NULL, `genreIds` TEXT, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`label`, `mediaType`, `mediaId`))",
         "fields": [
           {
             "fieldPath": "label",
@@ -78,6 +78,11 @@
             "columnName": "isAdult",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "genreIds",
+            "columnName": "genreIds",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "fetchedAt",
@@ -1668,7 +1673,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e58c5cea6e1ad0f8084811c579f08f62')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '72cafab65d6e0c6ac0d30372bcad36cb')"
     ]
   }
 }

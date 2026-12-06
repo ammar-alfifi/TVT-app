@@ -1,8 +1,15 @@
 package com.alfifi.tvtracker.feature.library
 
+import com.alfifi.tvtracker.core.domain.model.BrowseFilters
+import com.alfifi.tvtracker.core.domain.model.Genre
+import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.PersonDetail
+import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,7 +31,17 @@ class SmartListEditorViewModelTest {
     private val library = FakeLibraryRepository()
     private val smartLists = FakeSmartListRepository()
 
-    private fun viewModel() = SmartListEditorViewModel(library, smartLists) { "اسم" }
+    private val browse = FakeGenreSource()
+
+    private fun viewModel() = SmartListEditorViewModel(library, smartLists, browse) { definition, labels ->
+        definition.nameParts().joinToString(" · ") { part ->
+            if (part is com.alfifi.tvtracker.core.domain.model.SmartListNamePart.Genre) {
+                labels[part.genreId] ?: "نوع"
+            } else {
+                part.javaClass.simpleName
+            }
+        }
+    }
 
     @Test
     fun `the count follows a changed rule and the query sees it`() = runTest(testDispatcher) {
@@ -165,4 +182,67 @@ class SmartListEditorViewModelTest {
             assertThat(state.loaded).isTrue()
             assertThat(state.loadError).isFalse()
         }
+
+    @Test
+    fun `a genre rule survives a save and clears when the kind stops carrying genres`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+            viewModel.onScopeSelect(SmartListScope.MOVIES)
+            advanceUntilIdle()
+
+            // The chips come from the catalogue, localized, for the active kind only.
+            assertThat(viewModel.uiState.value.genres.map { it.id }).containsExactly(28, 35).inOrder()
+            viewModel.onGenreSelect(28)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.definition.conditions.genreId).isEqualTo(28)
+            assertThat(viewModel.uiState.value.name).contains("أكشن")
+
+            viewModel.onSave()
+            advanceUntilIdle()
+            assertThat(smartLists.created.single().third.conditions.genreId).isEqualTo(28)
+
+            // «كل الأعمال» cannot honour a per-kind genre id: the rule leaves with the kind.
+            viewModel.onScopeSelect(SmartListScope.WORKS)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.definition.conditions.genreId).isNull()
+            assertThat(viewModel.uiState.value.genres).isEmpty()
+        }
+
+    @Test
+    fun `a genre is only offered where it can be honoured`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(null)
+        viewModel.onScopeSelect(SmartListScope.MOVIES)
+        viewModel.onGenreSelect(28)
+        advanceUntilIdle()
+
+        viewModel.onScopeSelect(SmartListScope.EPISODES)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.genreAvailable).isFalse()
+        assertThat(state.genreId).isNull()
+        assertThat(state.definition.conditions.invalidFields(state.scope)).isEmpty()
+    }
+
+    /** The catalogue's localized genre list, one kind at a time. */
+    private class FakeGenreSource : BrowseRepository {
+        // The editor never pages a feed; this member exists to satisfy the contract.
+        override fun browsePaging(filters: BrowseFilters) = error("unused")
+
+        override suspend fun refresh(filters: BrowseFilters) = Unit
+
+        override suspend fun genres(kind: MediaKind): List<Genre> = when (kind) {
+            MediaKind.MOVIE -> listOf(Genre(28, "أكشن"), Genre(35, "كوميديا"))
+            MediaKind.SERIES -> listOf(Genre(10759, "أكشن ومغامرة"))
+        }
+
+        override suspend fun watchProviders(kind: MediaKind, region: String): List<WatchProvider> =
+            emptyList()
+
+        override suspend fun search(query: String): List<SearchResult> = emptyList()
+
+        override suspend fun personDetail(personId: Long): PersonDetail = error("unused")
+    }
 }
