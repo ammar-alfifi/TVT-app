@@ -137,9 +137,10 @@ data class SmartListEditorUiState(
                 ) {
                     put(SmartListField.MAX_MY_RATING, ratingRes)
                 }
-                if (SmartListField.WATCHED_WITHIN in invalid ||
-                    SmartListField.WATCHED_WITHIN in conflicts
-                ) {
+                if (SmartListField.WATCHED_WITHIN in conflicts) {
+                    // The number is fine; the pair it forms with «لم أشاهدها» is what cannot hold.
+                    put(SmartListField.WATCHED_WITHIN, R.string.library_smart_status_conflict)
+                } else if (SmartListField.WATCHED_WITHIN in invalid) {
                     put(SmartListField.WATCHED_WITHIN, R.string.library_smart_window_error)
                 }
                 if (SmartListField.ADDED_WITHIN in invalid) {
