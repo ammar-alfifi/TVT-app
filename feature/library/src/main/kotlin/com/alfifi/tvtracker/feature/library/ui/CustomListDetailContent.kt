@@ -68,6 +68,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,14 +77,12 @@ import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
-import com.alfifi.tvtracker.core.domain.model.SMART_LIST_NAME_SEPARATOR
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
-import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
-import com.alfifi.tvtracker.core.domain.model.smartRatingText
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
+import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
+import com.alfifi.tvtracker.feature.library.AndroidSmartListNameFormatter
 import com.alfifi.tvtracker.feature.library.CatalogState
 import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
 import com.alfifi.tvtracker.feature.library.R
@@ -553,8 +552,8 @@ private fun listMeta(state: CustomListDetailUiState): String {
             state.selectedCount,
         )
     } else {
-        val seasons = state.items.count { it.itemType == ListItemType.SEASON }
-        val episodes = state.items.count { it.itemType == ListItemType.EPISODE }
+        val seasons = state.seasonCount
+        val episodes = state.episodeCount
         // The count is the list's, not the page's: a 450-work list says 450 while 200 are drawn.
         listOfNotNull(
             itemsCount(state.totalCount),
@@ -1021,65 +1020,22 @@ private fun listHeaderData(state: CustomListDetailUiState): ListHeaderData {
 }
 
 /**
- * A smart list's rules as one line («لم أشاهدها · 2000–2016 · IMDb ≥ 8»), read from the strings
- * rather than from the generated name: the name is the user's to edit, the rules are the facts.
+ * A smart list's rules as one line («لم أشاهدها · أفلام · 2000–2016 · IMDb ≥ 8»).
+ *
+ * Read from the same formatter the editor suggests names with, so a rule the user added can never
+ * be missing here: the header and the suggested name are one implementation (ع2, الحقيقة 13).
  */
 @Composable
 private fun smartRulesSummary(definition: SmartListDefinition): String {
-    val parts = listOfNotNull(
-        smartStatusLabel(definition.conditions.personalStatus),
-        smartKindLabel(definition.scope),
-        smartYearLabel(definition),
-    ) + listOfNotNull(
-        definition.conditions.minImdbRating?.let {
-            stringResource(R.string.library_smart_rule_imdb, smartRatingText(it))
-        },
-        definition.conditions.minMyRating?.let {
-            stringResource(R.string.library_smart_rule_mine, smartRatingText(it))
-        },
-    )
-    return parts.ifEmpty { listOf(stringResource(R.string.library_smart_status_any)) }
-        .joinToString(SMART_LIST_NAME_SEPARATOR)
-}
-
-@Composable
-private fun smartStatusLabel(status: SmartListPersonalStatus): String? = when (status) {
-    SmartListPersonalStatus.ANY -> null
-    SmartListPersonalStatus.UNWATCHED ->
-        stringResource(R.string.library_smart_status_unwatched)
-
-    SmartListPersonalStatus.WATCHED ->
-        stringResource(R.string.library_smart_status_watched)
-
-    SmartListPersonalStatus.WATCHLIST ->
-        stringResource(R.string.library_smart_status_watchlist)
-
-    SmartListPersonalStatus.LIKED ->
-        stringResource(R.string.library_smart_status_liked)
-}
-
-@Composable
-private fun smartKindLabel(scope: SmartListScope): String? = when (scope) {
-    SmartListScope.WORKS -> null
-    SmartListScope.MOVIES -> stringResource(R.string.library_smart_type_movie)
-    SmartListScope.SERIES -> stringResource(R.string.library_smart_type_tv)
-    SmartListScope.EPISODES -> stringResource(R.string.library_smart_type_episode)
-}
-
-@Composable
-@Suppress("CyclomaticComplexMethod")
-private fun smartYearLabel(definition: SmartListDefinition): String? {
-    val from = definition.conditions.yearFrom
-    val to = definition.conditions.yearTo
-    if (from == null && to == null) return null
-    val first: Int = minOf(from ?: to ?: 0, to ?: from ?: 0)
-    val last: Int = maxOf(from ?: to ?: 0, to ?: from ?: 0)
-    return when {
-        from == null -> stringResource(R.string.library_smart_rule_years_to, last)
-        to == null -> stringResource(R.string.library_smart_rule_years_from, first)
-        first == last -> first.toString()
-        else -> stringResource(R.string.library_smart_rule_years_range, first, last)
+    val context = LocalContext.current
+    // The genre's name is the app's own table (localized by id); everything else is the formatter.
+    val genreId = definition.conditions.genreId
+    val genreName = genreId?.let { genreLabel(it, "") }.orEmpty()
+    val genreLabels = remember(genreId, genreName) {
+        if (genreId != null && genreName.isNotBlank()) mapOf(genreId to genreName) else emptyMap()
     }
+    val formatter = remember(context) { AndroidSmartListNameFormatter(context) }
+    return formatter.suggested(definition, genreLabels)
 }
 
 /**

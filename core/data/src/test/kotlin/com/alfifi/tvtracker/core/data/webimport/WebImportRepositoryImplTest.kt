@@ -1705,6 +1705,7 @@ private class ImportSmartLists : SmartListRepository {
     override suspend fun preview(
         definition: SmartListDefinition,
         listId: Long?,
+        sort: SmartListSort,
     ): SmartListPreview = SmartListPreview(0, null)
 
     override suspend fun create(

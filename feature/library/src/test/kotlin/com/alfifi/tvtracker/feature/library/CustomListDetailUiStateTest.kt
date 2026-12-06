@@ -1,9 +1,11 @@
 package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
+import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -36,5 +38,41 @@ class CustomListDetailUiStateTest {
         )
 
         assertThat(state.visibleItems).containsExactly(movie)
+    }
+
+    @Test
+    fun `a paginated episode list counts its total, not the window on screen`() {
+        val window = (1..3).map { number ->
+            libraryItem(number.toLong(), position = number).copy(
+                itemKey = "tv:9:s1:e$number",
+                itemType = ListItemType.EPISODE,
+            )
+        }
+        val state = CustomListDetailUiState(
+            list = customList(id = 1L, itemCount = 450).copy(
+                kind = CustomListKind.Smart(SmartListDefinition(scope = SmartListScope.EPISODES)),
+            ),
+            items = window,
+            totalCount = 450,
+        )
+
+        // (14) of the plan: «450 عنصراً · 450 حلقة», never «· 3 حلقة».
+        assertThat(state.episodeCount).isEqualTo(450)
+        assertThat(state.seasonCount).isEqualTo(0)
+    }
+
+    @Test
+    fun `a mixed window never claims its own count as the total`() {
+        val items = listOf(
+            libraryItem(1, position = 0),
+            libraryItem(2, position = 1).copy(
+                itemKey = "tv:9:s1:e2",
+                itemType = ListItemType.EPISODE,
+            ),
+        )
+        val state = CustomListDetailUiState(items = items, totalCount = 12)
+
+        // Only one row is an episode, so the total says nothing about how many episodes there are.
+        assertThat(state.episodeCount).isEqualTo(1)
     }
 }

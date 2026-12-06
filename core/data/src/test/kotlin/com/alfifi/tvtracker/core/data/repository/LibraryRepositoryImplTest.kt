@@ -122,6 +122,18 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
+    fun `the hub's automatic cover follows the list's saved order`() = runTest {
+        val id = repository.createList("بالاسم", null, null)
+        smartLists.kinds.value = mapOf(id to CustomListKind.Smart(SmartListDefinition.ALL))
+        repository.updateListView(id, ListSortMode.NAME, ListTypeFilter.ALL)
+
+        repository.observeLists().first()
+
+        // (12) of the plan: the tile draws the list's first row, not its best-rated work.
+        assertThat(smartLists.previewSorts.last()).isEqualTo(SmartListSort.NAME)
+    }
+
+    @Test
     fun `the editors read the row itself, not the shared flow's replay`() = runTest {
         val id = repository.createList("قبل", null, null)
         repository.updateList(id, "بعد", null, null)
@@ -1153,6 +1165,9 @@ internal class StubSmartListRepository : SmartListRepository {
     val kinds = MutableStateFlow<Map<Long, CustomListKind>>(emptyMap())
     var previewCalls = 0
 
+    /** The order each preview was asked for; the hub's cover must follow the list's saved one. */
+    val previewSorts = mutableListOf<SmartListSort>()
+
     override fun observeKind(listId: Long): Flow<CustomListKind?> = flowOf(kinds.value[listId])
     override fun observeKinds(): Flow<Map<Long, CustomListKind>> = kinds
     override suspend fun draft(listId: Long): SmartListDefinition? = null
@@ -1166,8 +1181,10 @@ internal class StubSmartListRepository : SmartListRepository {
     override suspend fun preview(
         definition: SmartListDefinition,
         listId: Long?,
+        sort: SmartListSort,
     ): SmartListPreview {
         previewCalls++
+        previewSorts += sort
         return SmartListPreview(42, "/top.jpg")
     }
     override suspend fun create(

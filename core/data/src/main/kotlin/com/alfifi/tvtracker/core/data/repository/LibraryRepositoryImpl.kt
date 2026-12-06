@@ -36,9 +36,11 @@ import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
+import com.alfifi.tvtracker.core.domain.model.toSmartSort
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
@@ -308,7 +310,8 @@ class LibraryRepositoryImpl @Inject constructor(
 
     private suspend fun CustomList.withLivePreview(): CustomList {
         val definition = (kind as? CustomListKind.Smart)?.definition ?: return this
-        val preview = smartLists.preview(definition, id)
+        // The tile's cover is the first row the screen draws, so it follows the saved order.
+        val preview = smartLists.preview(definition, id, sortMode.toSmartSort() ?: SmartListSort.RELEVANCE)
         return copy(
             itemCount = preview.itemCount,
             coverImagePath = preview.coverPath?.takeIf(String::isNotBlank) ?: coverImagePath,

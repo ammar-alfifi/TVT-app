@@ -85,11 +85,12 @@ class SmartListRepositoryImpl @Inject constructor(
     override suspend fun preview(
         definition: SmartListDefinition,
         listId: Long?,
+        sort: SmartListSort,
     ): SmartListPreview {
         require(definition.isValid) { "An invalid definition cannot be previewed" }
         val params = definition.toParams(
             listId = listId,
-            sort = SmartListSort.RELEVANCE,
+            sort = sort,
             offset = 0,
             limit = SmartListRepository.DEFAULT_PAGE_SIZE,
             hideAdult = contentFilter.hideAdult.value,

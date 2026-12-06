@@ -60,6 +60,7 @@ internal class FakeSmartListRepository : SmartListRepository {
     override suspend fun preview(
         definition: SmartListDefinition,
         listId: Long?,
+        sort: SmartListSort,
     ): SmartListPreview {
         if (failPreview) error("wired preview failure")
         previews += definition to listId

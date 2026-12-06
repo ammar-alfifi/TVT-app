@@ -55,7 +55,15 @@ interface SmartListRepository {
     ): Flow<SmartListPage>
 
     /** The count and cover for a definition not yet saved, or for a list being edited. */
-    suspend fun preview(definition: SmartListDefinition, listId: Long?): SmartListPreview
+    suspend fun preview(
+        definition: SmartListDefinition,
+        listId: Long?,
+        /**
+         * The list's saved order. The automatic cover must be the first row the screen draws:
+         * a name-ordered list whose tile shows its best-rated work is two different lists.
+         */
+        sort: SmartListSort = SmartListSort.RELEVANCE,
+    ): SmartListPreview
 
     /**
      * Creates the list row and its definition in one transaction. Only the definition part is

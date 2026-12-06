@@ -554,11 +554,6 @@
     <string name="library_smart_load_more">تحميل المزيد</string>
     <string name="library_smart_restore_one">استعادة</string>
     <string name="library_smart_restore_all">استعادة الكل</string>
-    <string name="library_smart_rule_years_from">من %1$d</string>
-    <string name="library_smart_rule_years_to">حتى %1$d</string>
-    <string name="library_smart_rule_years_range">%1$d–%2$d</string>
-    <string name="library_smart_rule_imdb">IMDb ≥ %1$s</string>
-    <string name="library_smart_rule_mine">تقييمي ≥ %1$s</string>
     <string name="library_list_separator">"، "</string>
     <string name="library_import_note_line">• %1$s</string>
 

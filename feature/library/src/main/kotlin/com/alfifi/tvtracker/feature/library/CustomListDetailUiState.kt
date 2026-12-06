@@ -4,6 +4,7 @@ import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
@@ -98,6 +99,26 @@ data class CustomListDetailUiState(
         } else {
             items.applyListView(sortMode, typeFilter)
         }
+
+    /**
+     * How many seasons the **whole** list holds, not just the page on screen.
+     *
+     * The page is a window: counting it made «450 عنصراً · 12 حلقة» claim that twelve was the total
+     * when it was only the first two hundred rows. When every row of the unfiltered window is of
+     * the counted kind, the window's own count *is* the total, so the total is the honest number.
+     */
+    val seasonCount: Int get() = countOfKind(ListItemType.SEASON)
+
+    /** See [seasonCount]: episodes are counted the same way. */
+    val episodeCount: Int get() = countOfKind(ListItemType.EPISODE)
+
+    private fun countOfKind(kind: ListItemType): Int {
+        val inWindow = items.count { it.itemType == kind }
+        val wholeListIsThisKind = typeFilter == ListTypeFilter.ALL &&
+            items.isNotEmpty() &&
+            inWindow == items.size
+        return if (wholeListIsThisKind) totalCount else inWindow
+    }
 }
 
 /** One page of a smart list's results, as the plan's default. */
