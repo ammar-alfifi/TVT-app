@@ -328,6 +328,48 @@ class CustomListDetailViewModelTest {
     }
 
     @Test
+    fun `a list that already fills the window fetches nothing on open`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "ممتلئة").copy(
+                kind = CustomListKind.Smart(SmartListDefinition.ALL),
+            ),
+        )
+        // 450 matches, one page on screen: the local window is the whole request (D-F).
+        smartLists.page.value = SmartListPage(
+            (0 until SMART_PAGE_SIZE).map { libraryItem(it.toLong(), position = it) },
+            totalCount = 450,
+            coverPath = null,
+        )
+
+        val model = viewModel()
+        advanceUntilIdle()
+
+        assertThat(model.uiState.value.totalCount).isEqualTo(450)
+        assertThat(smartLists.catalogFetches).isEmpty()
+        assertThat(model.uiState.value.catalogState).isEqualTo(CatalogState.IDLE)
+
+        // Opening it again changes nothing either — the catalog does not grow with every visit.
+        viewModel()
+        advanceUntilIdle()
+        assertThat(smartLists.catalogFetches).isEmpty()
+    }
+
+    @Test
+    fun `a short list asks for exactly one page`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "قصيرة").copy(
+                kind = CustomListKind.Smart(SmartListDefinition.ALL),
+            ),
+        )
+        smartLists.page.value = SmartListPage(listOf(libraryItem(7, position = 0)), 1, null)
+
+        viewModel()
+        advanceUntilIdle()
+
+        assertThat(smartLists.catalogFetches).hasSize(1)
+    }
+
+    @Test
     fun `the fetch asks tmdb for the list's own order`() = runTest(testDispatcher) {
         repository.lists.value = listOf(
             customList(id = LIST_ID, name = "بالسنة").copy(

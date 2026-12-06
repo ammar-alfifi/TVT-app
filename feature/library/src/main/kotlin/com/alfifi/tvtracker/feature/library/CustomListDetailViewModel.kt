@@ -101,8 +101,13 @@ class CustomListDetailViewModel @Inject constructor(
     /** Counts the removals, so every one of them gets its own snackbar. */
     private var undoCounter = 0L
 
-    /** One automatic catalog fetch per opened list; «تحميل المزيد» asks for the rest. */
-    private var catalogAttempted = false
+    /**
+     * The fetch shape an automatic page was already asked for: the definition and the order.
+     *
+     * Keyed by the shape, not a boolean: switching the list's order changes the page TMDB must hand
+     * back, and a boolean would leave the new order without a store forever.
+     */
+    private var catalogAttemptedFor: Pair<SmartListDefinition, SmartListSort>? = null
 
     /** The series backdrop behind every season row, resolved once per show from the details cache. */
     private val seasonBackdrops = mutableMapOf<Long, String?>()
@@ -117,7 +122,7 @@ class CustomListDetailViewModel @Inject constructor(
         // A snackbar from the previous list must never undo a write on the new one.
         lastPersonal = null
         lastLike = null
-        catalogAttempted = false
+        catalogAttemptedFor = null
         _uiState.value = CustomListDetailUiState(listId = listId, loading = true)
         loadJob = viewModelScope.launch {
             // The header follows every list-field write, so a new sort mode, type filter or name
@@ -178,8 +183,6 @@ class CustomListDetailViewModel @Inject constructor(
         val definition = query.definition
         if (definition != null) {
             val sort = query.sort.toSmartSort() ?: SmartListSort.RELEVANCE
-            // The device's own works are already on screen; the catalog only adds to them, once.
-            fetchCatalogOnce(definition, sort)
             smartLists.observePage(
                 definition = definition,
                 listId = _uiState.value.listId,
@@ -199,6 +202,9 @@ class CustomListDetailViewModel @Inject constructor(
                             canLoadMore = page.items.size < page.totalCount,
                         )
                     }
+                    // Decided after the first read, because the page's own size is the answer:
+                    // a full window needs no fetch (D-F).
+                    fetchCatalogOnce(definition, sort, page.totalCount)
                 }
             return
         }
@@ -257,9 +263,27 @@ class CustomListDetailViewModel @Inject constructor(
      * A failure here is not the screen's failure: the local rows stay, and the line that says the
      * catalog could not be reached is the whole of it.
      */
-    private fun fetchCatalogOnce(definition: SmartListDefinition, sort: SmartListSort) {
-        if (catalogAttempted) return
-        catalogAttempted = true
+    private fun fetchCatalogOnce(
+        definition: SmartListDefinition,
+        sort: SmartListSort,
+        totalCount: Int,
+    ) {
+        val shape = definition to sort
+        if (catalogAttemptedFor == shape) return
+        // A full window already fills the screen: widening the catalog would only grow the store
+        // (and invalidate every list) without adding a row the user can see. «تحميل المزيد» decides.
+        if (totalCount >= SMART_PAGE_SIZE) {
+            // The initial state means "nothing was asked yet"; a full window asked for nothing.
+            _uiState.update { state ->
+                if (state.catalogState == CatalogState.UNSUPPORTED) {
+                    state.copy(catalogState = CatalogState.IDLE)
+                } else {
+                    state
+                }
+            }
+            return
+        }
+        catalogAttemptedFor = shape
         if (!smartLists.supportsCatalog(definition)) {
             _uiState.update { it.copy(catalogState = CatalogState.UNSUPPORTED) }
             return
