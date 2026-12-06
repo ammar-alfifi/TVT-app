@@ -259,6 +259,42 @@ class SmartListQueryEngineTest {
         assertEquals(emptyList<Long>(), ids(base.copy(maxMyRating = 4.0)))
     }
 
+    @Test
+    fun a_series_is_watched_by_its_last_episode_not_only_by_its_completion_date() = runBlocking {
+        val day = 24L * 60 * 60 * 1000
+        val now = 1_700_000_000_000L
+        // A series being followed today: an episode yesterday, no completion date at all.
+        personal(id = 30, type = "tv", watched = false)
+        episode(show = 30, season = 1, number = 1, watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `episodes` SET `watchedAt` = ${now - day} WHERE `showId` = 30",
+        )
+        // Completed today, last episode sixty days ago: the latest evidence is today.
+        personal(id = 31, type = "tv", watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `watchedAt` = $now WHERE `mediaId` = 31",
+        )
+        episode(show = 31, season = 1, number = 1, watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `episodes` SET `watchedAt` = ${now - 60 * day} WHERE `showId` = 31",
+        )
+        // Only evidence is sixty days old.
+        personal(id = 32, type = "tv", watched = false)
+        episode(show = 32, season = 1, number = 1, watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `episodes` SET `watchedAt` = ${now - 60 * day} WHERE `showId` = 32",
+        )
+
+        val params = SmartListQuery.Params(
+            scope = SmartListScope.SERIES,
+            watchedWithinDays = 30,
+            nowMillis = now,
+        )
+
+        // (16) of the plan: the followed series used to be missed because only `watchedAt` was read.
+        assertEquals(setOf(30L, 31L), rows(params).map { it.mediaId }.toSet())
+    }
+
     private suspend fun rows(params: SmartListQuery.Params) =
         db.smartListDao().observePage(SmartListQuery.page(params)).first()
 

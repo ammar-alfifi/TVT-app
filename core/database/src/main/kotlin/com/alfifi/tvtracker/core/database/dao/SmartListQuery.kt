@@ -229,6 +229,21 @@ object SmartListQuery {
                 AND e2.mediaType = m.mediaType AND e2.isWatched = 1)
     """
 
+    /**
+     * When a work was last watched: the completion date or its last watched episode, whichever is
+     * newer (D-C).
+     *
+     * A series the user is following today carries no completion date — its `user_media.watchedAt`
+     * is only written when the series is marked complete — so reading that column alone made «شوهدت
+     * خلال 7 أيام» miss the very series being watched. A film has no episode rows, so the second
+     * half is zero and the expression is just its own date.
+     */
+    private const val LAST_WATCHED_WORK = """
+        MAX(COALESCE(um.watchedAt, 0),
+            COALESCE((SELECT MAX(e3.watchedAt) FROM episodes e3
+                      WHERE e3.showId = m.mediaId AND e3.mediaType = m.mediaType), 0))
+    """
+
     /** A bound plan: the definition, the read policy and the page window are already resolved. */
     data class Params(
         val scope: SmartListScope,
@@ -420,8 +435,13 @@ object SmartListQuery {
             conditions += "$review IS NOT NULL"
         }
         params.watchedWithinDays?.let { days ->
-            val watchedAt = if (episodes) "e.watchedAt" else "um.watchedAt"
-            conditions += "$watchedAt IS NOT NULL AND $watchedAt >= ?"
+            val watchedAt = if (episodes) "e.watchedAt" else LAST_WATCHED_WORK
+            conditions += when {
+                // The work's expression is the scalar max of two timestamps; zero is "never" and
+                // is below every real instant, so it needs no null test of its own.
+                episodes -> "$watchedAt IS NOT NULL AND $watchedAt >= ?"
+                else -> "$watchedAt >= ?"
+            }
             args += params.nowMillis - days.toLong() * MILLIS_PER_DAY
         }
         // An episode row has no «added» date, so the plan never grows a clause for one.

@@ -205,7 +205,9 @@ class SmartListQueryPlanTest {
         assertThat(query.sql).contains("<= ?")
         assertThat(query.sql).contains("IS NULL")
         assertThat(query.sql).contains("NULLIF(um.review, '')")
-        assertThat(query.sql).contains("um.watchedAt >= ?")
+        // «شوهدت خلال» reads the latest evidence: a completion date or a watched episode (D-C).
+        assertThat(query.sql).contains("MAX(COALESCE(um.watchedAt, 0)")
+        assertThat(query.sql).contains("MAX(e3.watchedAt)")
         assertThat(query.sql).contains("um.createdAt >= ?")
         // mediaType, max, two windows, then LIMIT/OFFSET: one bound value per rule, nothing else.
         assertThat(query.argCount).isEqualTo(6)
