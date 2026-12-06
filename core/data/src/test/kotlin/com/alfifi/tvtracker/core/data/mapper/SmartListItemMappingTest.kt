@@ -115,6 +115,15 @@ class SmartListItemMappingTest {
     }
 
     @Test
+    fun `a library note never becomes this row's reviewed flag`() {
+        // The note is the library's; the row carries no flag of its own in the database.
+        val item = row(mediaType = "movie").copy(review = "ملاحظة المكتبة", reviewed = false).toListItem(0)
+
+        assertThat(item.review).isEqualTo("ملاحظة المكتبة")
+        assertThat(item.reviewed).isFalse()
+    }
+
+    @Test
     fun `an episode row paints its own still as its backdrop and keeps its custom images`() {
         val item = row(
             mediaType = "episode",

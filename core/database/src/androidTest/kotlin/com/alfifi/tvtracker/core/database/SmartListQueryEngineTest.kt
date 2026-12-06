@@ -205,6 +205,106 @@ class SmartListQueryEngineTest {
     }
 
     @Test
+    fun the_rows_own_note_images_and_dates_win_over_the_library_record() = runBlocking {
+        list(id = 9)
+        personal(id = 1, type = "movie", watched = false)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `review` = 'ملاحظة المكتبة', `watchedAt` = 100, " +
+                "`createdAt` = 50 WHERE `mediaId` = 1",
+        )
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `custom_list_items` (`listId`, `itemKey`, `itemType`, `position`, " +
+                "`title`, `imageKind`, `personalRating`, `addedAt`, `isLiked`, `reviewed`, " +
+                "`review`, `customImagePath`, `secondaryImagePath`, `watchedDate`) VALUES " +
+                "(9, 'movie:1', 'movie', 0, 'Work 1', 'POSTER', 9.0, 500, 1, 1, " +
+                "'نص قائمتي', '/mine.jpg', '/second.jpg', 300)",
+        )
+
+        val row = rows(SmartListQuery.Params(scope = SmartListScope.MOVIES, excludedListId = 9)).single()
+
+        // (ع1): the row of this very list is what the card draws, in every field it carries.
+        assertEquals("نص قائمتي", row.review)
+        assertEquals("/mine.jpg", row.customImagePath)
+        assertEquals("/second.jpg", row.secondaryImagePath)
+        assertEquals(300L, row.watchedDate)
+        assertEquals(500L, row.addedAt)
+        assertTrue(row.reviewed)
+        // Without this list the library's own note and date are the answer.
+        val library = rows(SmartListQuery.Params(scope = SmartListScope.MOVIES)).single()
+        assertEquals("ملاحظة المكتبة", library.review)
+        assertEquals(100L, library.watchedDate)
+        assertNull(library.customImagePath)
+    }
+
+    @Test
+    fun two_smart_lists_never_share_a_score_a_like_or_a_note() = runBlocking {
+        list(id = 9)
+        list(id = 10)
+        personal(id = 1, type = "movie", watched = false)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `userRating` = 4.0, `isLiked` = 0, `review` = 'مكتبية' " +
+                "WHERE `mediaId` = 1",
+        )
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `custom_list_items` (`listId`, `itemKey`, `itemType`, `position`, " +
+                "`title`, `imageKind`, `personalRating`, `addedAt`, `isLiked`, `reviewed`, " +
+                "`review`, `customImagePath`) VALUES " +
+                "(9, 'movie:1', 'movie', 0, 'Work 1', 'POSTER', 9.0, 1, 1, 1, 'A', '/a.jpg')",
+        )
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `custom_list_items` (`listId`, `itemKey`, `itemType`, `position`, " +
+                "`title`, `imageKind`, `personalRating`, `addedAt`, `isLiked`, `reviewed`, " +
+                "`review`, `customImagePath`) VALUES " +
+                "(10, 'movie:1', 'movie', 0, 'Work 1', 'POSTER', 3.0, 1, 0, 0, 'B', '/b.jpg')",
+        )
+
+        val a = rows(SmartListQuery.Params(scope = SmartListScope.MOVIES, excludedListId = 9)).single()
+        val b = rows(SmartListQuery.Params(scope = SmartListScope.MOVIES, excludedListId = 10)).single()
+        // A list that never held this work reads the library's own row, not another list's.
+        list(id = 11)
+        val neither = rows(SmartListQuery.Params(scope = SmartListScope.MOVIES, excludedListId = 11)).single()
+
+        // D-J: a score, a like and a note written in one list belong to that list alone.
+        assertEquals(9.0, a.userRating ?: 0.0, 0.0)
+        assertEquals(3.0, b.userRating ?: 0.0, 0.0)
+        assertEquals(4.0, neither.userRating ?: 0.0, 0.0)
+        assertTrue(a.isLiked)
+        assertEquals(false, b.isLiked)
+        assertEquals(false, neither.isLiked)
+        assertEquals("A", a.review)
+        assertEquals("B", b.review)
+        assertEquals("مكتبية", neither.review)
+        assertEquals("/a.jpg", a.customImagePath)
+        assertEquals("/b.jpg", b.customImagePath)
+        assertNull(neither.customImagePath)
+    }
+
+    @Test
+    fun a_note_on_this_lists_episode_row_counts_for_its_review_rule() = runBlocking {
+        list(id = 9)
+        personal(id = 2, type = "tv", watched = false)
+        episode(show = 2, season = 1, number = 1, watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `custom_list_items` (`listId`, `itemKey`, `itemType`, `position`, " +
+                "`title`, `imageKind`, `personalRating`, `addedAt`, `isLiked`, `reviewed`, " +
+                "`review`) VALUES (9, 'tv:2:s1:e1', 'episode', 0, 'E1', 'STILL', NULL, 1, 0, 1, " +
+                "'مراجعة الحلقة')",
+        )
+
+        val episodes = SmartListQuery.Params(
+            scope = SmartListScope.EPISODES,
+            excludedListId = 9,
+            reviewedOnly = true,
+        )
+
+        // (19): the rule and the card read the same expression, so the note written here counts.
+        assertEquals(listOf(2L), rows(episodes).map { it.mediaId })
+        assertEquals("مراجعة الحلقة", rows(episodes).single().review)
+        // Without this list the episode's own row has no note, so the rule matches nothing.
+        assertEquals(0, rows(episodes.copy(excludedListId = null)).size)
+    }
+
+    @Test
     fun a_genre_rule_matches_known_genres_only() = runBlocking {
         // One film with genres from the catalogue, one from the library, one with none known.
         db.openHelper.writableDatabase.execSQL(

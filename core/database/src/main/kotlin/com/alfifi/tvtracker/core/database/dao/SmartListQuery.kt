@@ -72,36 +72,19 @@ object SmartListQuery {
     private const val WORK_KEY = "m.mediaType || ':' || m.mediaId"
 
     /**
-     * The user's own score of a work, preferring the row this very list holds.
+     * The user's own score of a work: this list's own row, then the library's record.
      *
-     * A score typed on a smart list's card is stored on that list's row: returning `user_media`
-     * first would paint the old value back and made every rating look unsaved. The row of *this*
-     * list comes first, then the library's own record, then any other list's row.
+     * A score typed on a smart list's card is stored on that list's row, so the row must come first
+     * or the old library value would paint back over it. It is also the *only* row read: a score
+     * typed in one list belongs to that list, exactly as it does on a manual list (D-J), so two
+     * smart lists holding the same work can show two different scores.
      */
-    private fun workMyRating(listId: Long?): String {
-        val own = listId?.let { id ->
-            "(SELECT i.personalRating FROM custom_list_items i " +
-                "WHERE i.listId = $id AND i.itemKey = $WORK_KEY)"
-        }
-        return """
-        COALESCE(${own?.let { "$it," } ?: ""}um.userRating,
-                 (SELECT MAX(i2.personalRating) FROM custom_list_items i2
-                  WHERE i2.itemType = m.mediaType AND i2.itemKey = $WORK_KEY))
-        """
-    }
+    private fun workMyRating(listId: Long?): String =
+        "COALESCE(${ownRow(listId, "personalRating", WORK_KEY)}, um.userRating)"
 
-    /** The like of a work, with the same identity-first precedence as [workMyRating]. */
-    private fun workLiked(listId: Long?): String {
-        val own = listId?.let { id ->
-            "(SELECT i.isLiked FROM custom_list_items i " +
-                "WHERE i.listId = $id AND i.itemKey = $WORK_KEY)"
-        }
-        return """
-        COALESCE(${own?.let { "$it," } ?: ""}um.isLiked,
-                 (SELECT MAX(i2.isLiked) FROM custom_list_items i2
-                  WHERE i2.itemType = m.mediaType AND i2.itemKey = $WORK_KEY), 0)
-        """
-    }
+    /** The like of a work, with the same own-row-then-library precedence as [workMyRating]. */
+    private fun workLiked(listId: Long?): String =
+        "COALESCE(${ownRow(listId, "isLiked", WORK_KEY)}, um.isLiked, 0)"
 
     private fun workColumns(listId: Long?): String = """
         m.mediaType AS mediaType, m.mediaId AS mediaId,
@@ -199,17 +182,14 @@ object SmartListQuery {
     }
 
     /**
-     * The note the user wrote about a work: the library row's, or this list's own row of it.
+     * The note the user wrote about a work: this list's row of it, then the library's record.
      *
-     * «له مراجعة» asks whether a note exists, so the same own-row-first order as the score applies —
-     * otherwise a review typed on a smart list's card would not count for that same list.
+     * «لها مراجعة» asks whether a note exists, so the rule and the card read this same expression —
+     * and, as with the score, only this list's row and the library: a note written in another list
+     * is that list's (D-J).
      */
-    private fun workReview(listId: Long?): String {
-        val own = listId?.let { id -> "NULLIF(${ownRow(id, "review", WORK_KEY)}, ''), " }
-        return "COALESCE(${own ?: ""}NULLIF(um.review, ''), " +
-            "NULLIF((SELECT MAX(i2.review) FROM custom_list_items i2 " +
-            "WHERE i2.itemType = m.mediaType AND i2.itemKey = $WORK_KEY), ''))"
-    }
+    private fun workReview(listId: Long?): String =
+        "COALESCE(NULLIF(${ownRow(listId, "review", WORK_KEY)}, ''), NULLIF(um.review, ''))"
 
     /**
      * This list's own row of one target, or `NULL` when the plan names no list.

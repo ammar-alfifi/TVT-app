@@ -112,7 +112,10 @@ class SmartListCatalogSource @Inject constructor(
         }
 
         val summaries = fetched.flatMap { kind -> kind.summaries }
-        val ratings = definition.conditions.minImdbRating?.let { resolveRatings(summaries) }.orEmpty()
+        // A relevance page is ordered by the very score the plan sorts on, and rows fetched without
+        // it land under every scored local work: «تحميل المزيد» would add rows nobody sees on top.
+        val needsScores = definition.conditions.minImdbRating != null || sort == SmartListSort.RELEVANCE
+        val ratings = if (needsScores) resolveRatings(summaries) else emptyMap()
         val items = summaries.map { summary ->
             summary.toBrowseItem(
                 label = label,
@@ -273,6 +276,9 @@ internal object SmartListCatalogRules {
                 append(';').append(params.airYear)
                 append(';').append(params.releaseDateGte)
                 append(';').append(params.firstAirDateGte)
+                // A definition that resolves IMDb scores stores them on its rows; one that does not
+                // stores them empty. Sharing a label would let one overwrite the other's rows.
+                if (definition.conditions.minImdbRating != null) append(";imdb")
                 // The order is part of the page, so it is part of the label: a name-ordered list
                 // must not serve the best-rated page stored by another list's fetch.
                 append(';').append(order.sortBy)

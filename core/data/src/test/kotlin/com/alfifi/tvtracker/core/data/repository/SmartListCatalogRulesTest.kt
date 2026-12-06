@@ -159,7 +159,8 @@ class SmartListCatalogRulesTest {
     @Test
     fun `a personal rule does not change the label, a different fetch does`() {
         val movies = SmartListDefinition(scope = SmartListScope.MOVIES)
-        val sameFetch = movies.copy(conditions = movies.conditions.copy(minImdbRating = 7.5))
+        // A rule the device answers itself: it filters the page, it does not change the page.
+        val sameFetch = movies.copy(conditions = movies.conditions.copy(minMyRating = 7.5))
         val otherScope = SmartListDefinition(scope = SmartListScope.SERIES)
         val otherYear = movies.copy(conditions = movies.conditions.copy(yearFrom = 2015, yearTo = 2015))
         val otherGenre = movies.copy(conditions = movies.conditions.copy(genreId = 28))

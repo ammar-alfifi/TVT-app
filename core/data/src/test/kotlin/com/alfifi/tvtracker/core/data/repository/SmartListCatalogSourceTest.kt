@@ -3,6 +3,9 @@ package com.alfifi.tvtracker.core.data.repository
 import androidx.paging.PagingSource
 import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
+import com.alfifi.tvtracker.core.domain.model.MediaRef
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
@@ -34,10 +37,11 @@ class SmartListCatalogSourceTest {
 
     private val browse = RecordingBrowseDao()
     private val api = RecordingTmdbApi()
+    private val ratings = RecordingRatings()
     private val source = SmartListCatalogSource(
         tmdbApi = api.proxy,
         browseDao = browse,
-        ratingsRepository = unusedRatings(),
+        ratingsRepository = ratings.repository,
         transactionRunner = { block -> block() },
         clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC),
     )
@@ -230,20 +234,67 @@ class SmartListCatalogSourceTest {
         } as TmdbApi
     }
 
+    @Test
+    fun `a relevance page resolves the scores it is ordered by`() = runTest {
+        // The plan orders a relevance page by the public score; a row stored without one sinks
+        // below every scored local work, so the fetched page would add rows offline never shows.
+        source.fetchPage(SmartListDefinition(scope = SmartListScope.MOVIES), SmartListSort.RELEVANCE)
+
+        assertThat(ratings.resolved).hasSize(2)
+        // A name-ordered page needs no score for its order, so the slow chain is skipped.
+        ratings.resolved = emptyList()
+        source.fetchPage(SmartListDefinition(scope = SmartListScope.MOVIES), SmartListSort.NAME)
+        assertThat(ratings.resolved).isEmpty()
+    }
+
+    @Test
+    fun `an imdb rule resolves scores whatever the order is`() = runTest {
+        source.fetchPage(
+            SmartListDefinition(
+                scope = SmartListScope.MOVIES,
+                conditions = SmartListConditions(minImdbRating = 8.0),
+            ),
+            SmartListSort.NAME,
+        )
+
+        assertThat(ratings.resolved).hasSize(2)
+    }
+
+    @Test
+    fun `an imdb rule never shares a store with the same fetch without it`() {
+        val base = SmartListDefinition(scope = SmartListScope.MOVIES)
+        val withScores = base.copy(conditions = SmartListConditions(minImdbRating = 8.0))
+
+        // One stores the resolved IMDb score on its rows, the other stores none.
+        assertThat(SmartListCatalogRules.labelFor(withScores))
+            .isNotEqualTo(SmartListCatalogRules.labelFor(base))
+    }
+
     private companion object {
         const val NOW = 1_700_000_000_000L
-
-        /** The feeder must not enrich unless an IMDb rule asks; any call is a test failure. */
-        fun unusedRatings(): RatingsRepository = Proxy.newProxyInstance(
-            RatingsRepository::class.java.classLoader,
-            arrayOf(RatingsRepository::class.java),
-        ) { _, method, _ ->
-            when (method.name) {
-                "equals" -> false
-                "hashCode" -> System.identityHashCode(method)
-                "toString" -> "unusedRatings"
-                else -> error("ratings were resolved without an IMDb rule: ${method.name}")
-            }
-        } as RatingsRepository
     }
+}
+
+/** Records every score a fetch asks for: the order and the rules decide whether it asks at all. */
+private class RecordingRatings {
+
+    var resolved: List<MediaSummary> = emptyList()
+
+    val repository: RatingsRepository = Proxy.newProxyInstance(
+        RatingsRepository::class.java.classLoader,
+        arrayOf(RatingsRepository::class.java),
+    ) { proxy, method, args ->
+        when (method.name) {
+            "resolveBrowse" -> {
+                @Suppress("UNCHECKED_CAST")
+                resolved = resolved + (args[0] as List<MediaSummary>)
+                emptyMap<MediaRef, RatingValue?>()
+            }
+
+            "equals" -> proxy === args[0]
+            "hashCode" -> System.identityHashCode(proxy)
+            "toString" -> "RecordingRatings"
+            else -> error("unexpected ratings call ${method.name}")
+        }
+    } as RatingsRepository
 }

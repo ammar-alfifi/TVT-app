@@ -154,8 +154,9 @@ internal fun SmartListItemRow.toListItem(position: Int): ListItem {
         review = review,
         watchedDate = watchedDate,
         ratedAt = ratedAt,
-        // The web's flag and a written note say the same thing; either marks the row reviewed.
-        reviewed = reviewed || !review.isNullOrBlank(),
+        // The row's own flag, exactly as stored: a note that comes from the library record is the
+        // library's, and writing this row back must not turn it into a list-level flag.
+        reviewed = reviewed,
         secondaryImagePath = secondaryImagePath,
         customImageSource = customImageSource,
         secondaryImageSource = secondaryImageSource,
