@@ -217,6 +217,38 @@ class SmartListSnapshotFreshnessTest {
     }
 
     /**
+     * The structural half of ك6: a page read touches the derived table only.
+     *
+     * The plan's own query is the refresh; the screen's read must be one range over the index,
+     * with no source table and no grouping in it at all.
+     */
+    @Test
+    fun the_page_read_is_one_indexed_range_over_the_derived_table() {
+        val plan = explain(
+            "SELECT * FROM `smart_list_results` WHERE `listId` = 1 " +
+                "ORDER BY `sortRank` ASC LIMIT 200 OFFSET 0",
+        )
+
+        assertTrue(
+            "the page read does not use the rank index: $plan",
+            plan.any { it.contains("index_smart_list_results_listId_sortRank") },
+        )
+        val sources = listOf("browse_items", "user_media", "episodes", "custom_list_items")
+        sources.forEach { table ->
+            assertTrue("the page read still scans $table: $plan", plan.none { it.contains(table) })
+        }
+        assertTrue("the page read sorts in a temp tree: $plan", plan.none { it.contains("TEMP B-TREE") })
+    }
+
+    private fun explain(sql: String): List<String> =
+        db.query("EXPLAIN QUERY PLAN $sql", emptyArray()).use { cursor ->
+            val detail = cursor.getColumnIndex("detail")
+            buildList {
+                while (cursor.moveToNext()) add(cursor.getString(detail))
+            }
+        }
+
+    /**
      * D-A2: the size of the derived tables at the shape the plan refused to cap.
      *
      * Prints one `PROBE` line per step so the number reaches the report; the assertions only check
@@ -244,8 +276,19 @@ class SmartListSnapshotFreshnessTest {
         ids.forEach { id -> awaitPlan(id) }
         ids.forEach { id -> assertEquals(works, repository.stats(id)!!.totalCount) }
 
+        // The two reads the app actually makes once the snapshot exists: one indexed page, and the
+        // hub's one row per list. They are timed here, on the same data, because the plan's own
+        // probe now measures the *refresh* the desktop path no longer runs.
+        val page = ids.first()
+        // Three subscriptions each — the screen subscribes once per list, and Room runs the query
+        // on subscribe, so the middle value is the one a user can feel.
+        val pageMs = (1..3).map { timeMs { repository.observePage(page, 0, SMART_PAGE_SIZE).first() } }
+            .sorted()[1]
+        val statsMs = (1..3).map { timeMs { repository.observeStats().first() } }.sorted()[1]
         println("PROBE derived_rows=${count("smart_list_results")} lists=${ids.size} works=$works")
         println("PROBE database_bytes=$before -> ${databaseBytes()}")
+        println("PROBE time snapshot_page=$pageMs ms (page of $SMART_PAGE_SIZE of $works)")
+        println("PROBE time snapshot_hub_stats=$statsMs ms (${ids.size} lists)")
     }
 
     // ---- helpers ---------------------------------------------------------------------------
@@ -341,6 +384,12 @@ class SmartListSnapshotFreshnessTest {
             cursor.getInt(0)
         }
 
+    private inline fun timeMs(block: () -> Unit): String {
+        val start = System.nanoTime()
+        block()
+        return String.format(java.util.Locale.US, "%.2f", (System.nanoTime() - start) / 1_000_000.0)
+    }
+
     private fun databaseBytes(): Long =
         db.query("PRAGMA page_count", emptyArray()).use { pages ->
             pages.moveToFirst()
@@ -374,5 +423,8 @@ class SmartListSnapshotFreshnessTest {
 
     private companion object {
         const val DB_NAME = "smart-list-freshness.db"
+
+        /** The screen's first window, so the timed page read is the one a user waits for. */
+        const val SMART_PAGE_SIZE = 200
     }
 }
