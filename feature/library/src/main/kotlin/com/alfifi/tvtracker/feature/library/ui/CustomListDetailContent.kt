@@ -190,8 +190,8 @@ internal fun CustomListDetailContent(
                         ?: stringResource(R.string.library_list_title_fallback),
                     meta = listMeta(state),
                     onBack = onBack,
-                    // A smart list stores no rows, so there is nothing to export.
-                    onExport = onExport.takeUnless { state.smartDefinition != null },
+                    // A smart list stores no rows; its export is a snapshot of its answer (D-D).
+                    onExport = onExport,
                     onEdit = onEdit,
                     // A hidden work is a fact of this list only; the count is the whole remedy.
                     onRestoreEveryTarget = onRestoreEveryTarget.takeIf { state.hiddenCount > 0 },
@@ -543,6 +543,10 @@ private fun EmptyListBody(content: @Composable ColumnScope.() -> Unit) {
  */
 @Composable
 private fun listMeta(state: CustomListDetailUiState): String {
+    // Counting the window is the one expensive part of this line; it changes with the rows only.
+    val (seasons, episodes) = remember(state.items, state.totalCount, state.typeFilter) {
+        state.seasonCount to state.episodeCount
+    }
     // The rows are still on their way: a count of zero here would be a guess, not a fact.
     if (!state.itemsLoaded) return ""
     return if (state.selectionMode) {
@@ -552,8 +556,6 @@ private fun listMeta(state: CustomListDetailUiState): String {
             state.selectedCount,
         )
     } else {
-        val seasons = state.seasonCount
-        val episodes = state.episodeCount
         // The count is the list's, not the page's: a 450-work list says 450 while 200 are drawn.
         listOfNotNull(
             itemsCount(state.totalCount),
@@ -1000,12 +1002,14 @@ private data class ListHeaderData(
 @Composable
 private fun listHeaderData(state: CustomListDetailUiState): ListHeaderData {
     val definition = state.smartDefinition
+    // The only part of the header that reads every row: remember it, or a scroll recomputes it.
+    val kinds = remember(state.items) { state.items.map { it.itemType }.distinct() }
     return ListHeaderData(
         name = state.list?.name.orEmpty(),
         description = state.list?.description,
         updatedAt = state.list?.updatedAt ?: 0L,
         cover = state.list?.effectiveCoverPath,
-        kinds = kindLabels(state.items),
+        kinds = kinds.map { it.kindLabel() },
         rules = definition?.let { smartRulesSummary(it) },
         source = definition?.let {
             stringResource(

@@ -35,11 +35,6 @@ internal fun ListItemType.toFilter(): ListTypeFilter = when (this) {
     ListItemType.CHARACTER -> ListTypeFilter.CHARACTER
 }
 
-/** The kinds of the list in words, for the badge under its name. */
-@Composable
-internal fun kindLabels(items: List<ListItem>): List<String> =
-    items.map { it.itemType }.distinct().map { it.kindLabel() }
-
 @Composable
 internal fun ListItemType.kindLabel(): String = when (this) {
     ListItemType.MOVIE -> stringResource(R.string.library_list_type_movie)
