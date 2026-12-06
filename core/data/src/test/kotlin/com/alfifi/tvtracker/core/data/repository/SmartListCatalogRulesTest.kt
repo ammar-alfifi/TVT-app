@@ -156,6 +156,26 @@ class SmartListCatalogRulesTest {
     }
 
     @Test
+    fun `a personal rule does not change the label, a different fetch does`() {
+        val movies = SmartListDefinition(scope = SmartListScope.MOVIES)
+        val sameFetch = movies.copy(conditions = movies.conditions.copy(minImdbRating = 7.5))
+        val otherScope = SmartListDefinition(scope = SmartListScope.SERIES)
+        val otherYear = movies.copy(conditions = movies.conditions.copy(yearFrom = 2015, yearTo = 2015))
+        val otherGenre = movies.copy(conditions = movies.conditions.copy(genreId = 28))
+
+        // The store holds pages TMDB handed back; a rule that filters them later must not orphan it.
+        assertThat(SmartListCatalogRules.labelFor(sameFetch))
+            .isEqualTo(SmartListCatalogRules.labelFor(movies))
+        assertThat(SmartListCatalogRules.labelFor(otherScope))
+            .isNotEqualTo(SmartListCatalogRules.labelFor(movies))
+        assertThat(SmartListCatalogRules.labelFor(otherYear))
+            .isNotEqualTo(SmartListCatalogRules.labelFor(movies))
+        assertThat(SmartListCatalogRules.labelFor(otherGenre))
+            .isNotEqualTo(SmartListCatalogRules.labelFor(movies))
+        assertThat(SmartListCatalogRules.labelFor(movies)).doesNotContain("browse|")
+    }
+
+    @Test
     fun `the scopes map to the kinds tmdb knows`() {
         assertThat(SmartListCatalogRules.kindsOf(SmartListScope.MOVIES))
             .containsExactly(MediaKind.MOVIE)

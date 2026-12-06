@@ -1,6 +1,5 @@
 package com.alfifi.tvtracker.core.data.repository
 
-import com.alfifi.tvtracker.core.data.mapper.SmartListDefinitionCodec
 import com.alfifi.tvtracker.core.data.mapper.toBrowseItem
 import com.alfifi.tvtracker.core.data.mapper.toSummary
 import com.alfifi.tvtracker.core.database.dao.BrowseDao
@@ -207,9 +206,27 @@ internal object SmartListCatalogRules {
         )
     }
 
+    /**
+     * The label names the **fetch**, not the definition: scope and the filters TMDB is actually
+     * asked for. A new schema version or a personal rule changes the results, never the page TMDB
+     * hands back, so it must not orphan every stored page and start again from page one.
+     */
     fun labelFor(definition: SmartListDefinition): String {
+        val shape = buildString {
+            append(definition.scope.raw)
+            kindsOf(definition.scope).forEach { kind ->
+                val params = discoverParams(definition.conditions, kind)
+                append('|').append(kind.raw)
+                // One call's filters, in a fixed order; a null and a missing value read the same.
+                append(';').append(params.withGenres)
+                append(';').append(params.releaseYear)
+                append(';').append(params.airYear)
+                append(';').append(params.releaseDateGte)
+                append(';').append(params.firstAirDateGte)
+            }
+        }
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest(SmartListDefinitionCodec.encode(definition).toByteArray())
+            .digest(shape.toByteArray())
             .joinToString(separator = "") { byte -> String.format(Locale.US, "%02x", byte) }
         return "smart|${digest.take(HASH_CHARS)}|v=1"
     }
