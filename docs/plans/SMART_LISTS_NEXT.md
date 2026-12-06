@@ -324,9 +324,11 @@ smart_list_exclusions ─┘
 
 ## 4-ب) قياس مرجعي مسجَّل (خارج البطاقات)
 
-قياس على `tvt35` من `SmartListQueryPerformanceProbeTest` (مخرجاته الخام في
-`core/database/build/outputs/androidTest-results/`، مستبعدة من git؛ يُعاد بتشغيل
-`scripts/emu.sh androidtest core:database --tests "*SmartListQueryPerformanceProbeTest*"`).
+قياس **خارج البطاقات** أجراه المراجع على `tvt35` بمسبار الشجرة نفسه
+(`SmartListQueryPerformanceProbeTest`)، ومخرجاته الخام في
+`core/database/build/outputs/androidTest-results/` (مستبعدة من git). يُعاد بتشغيل
+`scripts/emu.sh androidtest core:database` — المسبار داخل المجموعة — ثم تُقرأ خطة `EXPLAIN` والزمن
+من `logcat-…ProbeTest….txt`.
 
 | القياس | قبل ع1 | بعد ع1 | بعد D-J (اليوم) |
 |---|---|---|---|
