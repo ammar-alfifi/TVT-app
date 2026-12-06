@@ -244,6 +244,7 @@
     <string name="library_list_search_close">Close search</string>
 
     <string name="library_export">Export</string>
+    <string name="library_export_snapshot">A snapshot at export time: the list may change afterwards.</string>
     <string name="library_export_title">Export list</string>
     <string name="library_export_json">Data file</string>
     <string name="library_export_text">Text</string>

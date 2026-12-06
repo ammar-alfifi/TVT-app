@@ -20,8 +20,11 @@ import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
+import com.alfifi.tvtracker.core.domain.model.ListImageKind
+import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
+import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
@@ -416,6 +419,36 @@ class LibraryRepositoryImplTest {
         assertThat(export?.description).isEqualTo("desc")
         assertThat(export?.items?.map { it.itemKey }).containsExactly("movie:1")
         assertThat(repository.exportList(999L)).isNull()
+    }
+
+    @Test
+    fun `a smart list exports the rows its rules answer now, and says it is a snapshot`() = runTest {
+        val id = repository.createList("ذكية", "وصف", null)
+        smartLists.kinds.value = mapOf(id to CustomListKind.Smart(SmartListDefinition.ALL))
+        val rows = listOf(
+            ListItem(
+                itemKey = "movie:1",
+                itemType = ListItemType.MOVIE,
+                title = "أول",
+                subtitle = null,
+                workTitle = null,
+                imagePath = null,
+                imageKind = ListImageKind.POSTER,
+                personalRating = null,
+                customImagePath = null,
+                position = 0,
+            ),
+        )
+        smartLists.page = SmartListPage(rows, 1, null)
+
+        val export = repository.exportList(id)
+
+        assertThat(export?.isSnapshot).isTrue()
+        assertThat(export?.items?.map { it.itemKey }).containsExactly("movie:1").inOrder()
+        // The whole answer, not the screen's first page: a snapshot is the list at export time.
+        assertThat(smartLists.pageWindows).isNotEmpty()
+        // The stub's preview count is the export's window: all of the answer, none of the screen.
+        assertThat(smartLists.pageWindows.last()).isEqualTo(0 to 42)
     }
 
     @Test
@@ -1168,6 +1201,12 @@ internal class StubSmartListRepository : SmartListRepository {
     /** The order each preview was asked for; the hub's cover must follow the list's saved one. */
     val previewSorts = mutableListOf<SmartListSort>()
 
+    /** The rows the plan answers with; a snapshot export reads exactly these. */
+    var page = SmartListPage(emptyList(), 0, null)
+
+    /** The window each page read asked for, so a snapshot export can prove it read all of it. */
+    val pageWindows = mutableListOf<Pair<Int, Int>>()
+
     override fun observeKind(listId: Long): Flow<CustomListKind?> = flowOf(kinds.value[listId])
     override fun observeKinds(): Flow<Map<Long, CustomListKind>> = kinds
     override suspend fun draft(listId: Long): SmartListDefinition? = null
@@ -1177,7 +1216,10 @@ internal class StubSmartListRepository : SmartListRepository {
         sort: SmartListSort,
         offset: Int,
         limit: Int,
-    ): Flow<SmartListPage> = flowOf(SmartListPage(emptyList(), 0, null))
+    ): Flow<SmartListPage> {
+        pageWindows += offset to limit
+        return flowOf(page)
+    }
     override suspend fun preview(
         definition: SmartListDefinition,
         listId: Long?,

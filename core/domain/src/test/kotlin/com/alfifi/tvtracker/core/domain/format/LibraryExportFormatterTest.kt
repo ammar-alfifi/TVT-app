@@ -10,6 +10,17 @@ import org.junit.Test
 class LibraryExportFormatterTest {
 
     @Test
+    fun `a snapshot export says it is a snapshot at export time`() {
+        val export = export(itemCount = 2).copy(isSnapshot = true)
+
+        val text = export.toPlainText("2 عنصران", "لقطة وقت التصدير")
+
+        assertThat(text).contains("لقطة وقت التصدير")
+        // A stored list never claims to be a snapshot of anything.
+        assertThat(export.copy(isSnapshot = false).toPlainText("2 عنصران")).doesNotContain("لقطة")
+    }
+
+    @Test
     fun `json export carries the metadata and every item`() {
         val json = export(itemCount = 50).toJson()
 

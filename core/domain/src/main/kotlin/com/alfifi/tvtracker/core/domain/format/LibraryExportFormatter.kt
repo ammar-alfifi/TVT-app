@@ -35,10 +35,16 @@ fun CustomListExport.toJson(): String = buildString {
  * [itemsLabel] is the already-localized count line («3 عناصر» / «3 items»): the domain has no
  * resources, and the English UI must not receive Arabic (BUG-03).
  */
-fun CustomListExport.toPlainText(itemsLabel: String): String = buildString {
+fun CustomListExport.toPlainText(
+    itemsLabel: String,
+    /** The localized «snapshot at export time» line; only a smart list passes one. */
+    snapshotLabel: String? = null,
+): String = buildString {
     append(listName).append('\n')
     description?.takeIf { it.isNotBlank() }?.let { append(it).append('\n') }
-    append("— ").append(itemsLabel).append("\n\n")
+    append("— ").append(itemsLabel).append('\n')
+    snapshotLabel?.takeIf { it.isNotBlank() }?.let { append(it).append('\n') }
+    append('\n')
     items.forEachIndexed { index, item ->
         append(index + 1).append(". ").append(item.title)
         item.tmdbUrl()?.let { append(" — ").append(it) }

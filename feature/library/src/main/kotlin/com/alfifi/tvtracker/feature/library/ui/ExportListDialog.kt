@@ -72,10 +72,16 @@ internal fun ExportListDialog(
     // Only the plain-text reading list needs the localized count line; the other three formats
     // carry their own shape, so the plural is not resolved for them.
     val itemsLabel = if (format == ExportFormat.TEXT) exportItemsLabel(export.items.size) else ""
-    val payload = remember(export, format, webPayload, shareLink, itemsLabel) {
+    // A smart list has no stored rows: the export is a snapshot of its answer, and says so.
+    val snapshotLabel = if (format == ExportFormat.TEXT && export.isSnapshot) {
+        stringResource(R.string.library_export_snapshot)
+    } else {
+        null
+    }
+    val payload = remember(export, format, webPayload, shareLink, itemsLabel, snapshotLabel) {
         when (format) {
             ExportFormat.JSON -> export.toJson()
-            ExportFormat.TEXT -> export.toPlainText(itemsLabel)
+            ExportFormat.TEXT -> export.toPlainText(itemsLabel, snapshotLabel)
             ExportFormat.WEB -> webPayload.orEmpty()
             ExportFormat.LINK -> shareLink.orEmpty()
         }

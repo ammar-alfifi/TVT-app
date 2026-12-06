@@ -507,6 +507,11 @@ data class CustomListExport(
     val description: String?,
     val items: List<ListItem>,
     val exportedAt: Long,
+    /**
+     * True for a smart list: its rows are a **snapshot** of the rules' answer at [exportedAt], not
+     * stored rows. The export says so, because the same rules may answer differently tomorrow.
+     */
+    val isSnapshot: Boolean = false,
 )
 
 /** Shared key format so Room rows and UI state agree on identity. */

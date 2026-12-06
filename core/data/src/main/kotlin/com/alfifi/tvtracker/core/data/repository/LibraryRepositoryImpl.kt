@@ -583,6 +583,31 @@ class LibraryRepositoryImpl @Inject constructor(
 
     override suspend fun exportList(listId: Long): CustomListExport? {
         val list = customListDao.get(listId) ?: return null
+        val definition = (smartLists.observeKind(listId).first() as? CustomListKind.Smart)?.definition
+        if (definition != null) {
+            // A smart list stores no rows: its export is the answer its rules give right now, in
+            // the list's own order, and it says so (D-D) — «مثل القوائم العادية», without a store.
+            val sort = ListSortMode.fromRaw(list.sortMode).toSmartSort() ?: SmartListSort.RELEVANCE
+            val total = smartLists.preview(definition, listId, sort).itemCount
+            val items = if (total == 0) {
+                emptyList()
+            } else {
+                smartLists.observePage(
+                    definition = definition,
+                    listId = listId,
+                    sort = sort,
+                    offset = 0,
+                    limit = minOf(total, SNAPSHOT_LIMIT),
+                ).first().items
+            }
+            return CustomListExport(
+                listName = list.name,
+                description = list.description,
+                items = items,
+                exportedAt = now(),
+                isSnapshot = true,
+            )
+        }
         return CustomListExport(
             listName = list.name,
             description = list.description,
@@ -692,6 +717,9 @@ class LibraryRepositoryImpl @Inject constructor(
          * first paint quick without holding four cursors on one connection pool for long.
          */
         const val PREVIEW_CONCURRENCY = 4
+
+        /** The most rows a smart list's snapshot export writes: beyond this a text file is unusable. */
+        const val SNAPSHOT_LIMIT = 10_000
     }
 
     /**
