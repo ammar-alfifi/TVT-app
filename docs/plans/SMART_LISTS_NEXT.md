@@ -320,9 +320,10 @@ scripts/emu.sh androidtest core:database
 
 ### ملاحظات معروفة خارج الخطة
 
-- `feature:settings` فيه اختبار متقطع (`UncaughtExceptionsBeforeTest` في
-  `SettingsViewModelTest.a repository that throws during backup clears busy and reports failure`):
-  ينجح منفرداً ويفشل أحياناً داخل المجموعة. يحتاج بطاقة مستقلة، ولا يخصّ القوائم الذكية.
+- `feature:settings` كان فيه اختبار متقطع (`UncaughtExceptionsBeforeTest`): كل سياق اختبار كان
+  يتشارك DataStore واحداً عمره عمر الـJVM، فيعود جامعُه على `Dispatchers.Main` بعد أن أعادته
+  القاعدة. أُصلح في `PreferencesDataStore` (مخزن لكل `filesDir`، ومخزن التطبيق واحد كما كان)،
+  وتحقّق بتشغيل المجموعة ثلاث مرات متتالية.
 
 ### رسالة الإصدار (تُذكر للمستخدم)
 
