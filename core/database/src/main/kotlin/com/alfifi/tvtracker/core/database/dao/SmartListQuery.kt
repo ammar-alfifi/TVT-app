@@ -22,28 +22,49 @@ import com.alfifi.tvtracker.core.domain.model.SmartListSort
 @Suppress("TooManyFunctions")
 object SmartListQuery {
 
-    /** Every local source of a work, with an explicit rank for deterministic snapshot selection. */
-    private const val SOURCES = """
+    /**
+     * Every local source of a work, with an explicit rank for deterministic snapshot selection.
+     *
+     * A **movies** or **series** plan pushes its own kind into each branch, where the type is part of
+     * the row's identity (`mediaType` is in the `GROUP BY` key, and `itemType` has the same role for
+     * a list row): a row of the other kind could never join a group of this one, so dropping it
+     * inside the branch cannot change any row the plan would return. Every other rule stays outside
+     * on the aggregate — pushing one of those would drop rows that are not the aggregate's own
+     * winner, and `MAX(...)` means a dropped loser can flip a group from excluded to included (ك5).
+     */
+    private fun sources(scope: SmartListScope): Pair<String, List<Any>> {
+        val kind = when (scope) {
+            SmartListScope.MOVIES -> "movie"
+            SmartListScope.SERIES -> "tv"
+            SmartListScope.WORKS, SmartListScope.EPISODES -> null
+        }
+        val args = if (kind == null) emptyList() else listOf(kind, kind, kind)
+        val browseTypes = if (kind == null) "IN ('movie', 'tv')" else "= ?"
+        val libraryTypes = if (kind == null) "IN ('movie', 'tv')" else "= ?"
+        val listTypes = if (kind == null) "IN ('movie', 'tv')" else "= ?"
+        val sql = """
         SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
                NULL AS userRating, isAdult, fetchedAt AS stamp, 1 AS sourceRank,
                genreIds, imdbVotes, overview
-        FROM browse_items WHERE mediaType IN ('movie', 'tv')
+        FROM browse_items WHERE mediaType $browseTypes
         UNION ALL
         SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
                userRating, isAdult, updatedAt AS stamp, 0 AS sourceRank,
                genres AS genreIds, NULL AS imdbVotes, NULL AS overview
-        FROM user_media
+        FROM user_media WHERE mediaType $libraryTypes
         UNION ALL
         SELECT itemType AS mediaType,
                CAST(substr(itemKey, instr(itemKey, ':') + 1) AS INTEGER) AS mediaId,
                title, imagePath AS posterPath, NULL AS backdropPath,
                NULL AS releaseDate, NULL AS imdbRating, personalRating, 0 AS isAdult,
                -1 AS stamp, 2 AS sourceRank, NULL AS genreIds, NULL AS imdbVotes, NULL AS overview
-        FROM custom_list_items WHERE itemType IN ('movie', 'tv')
-    """
+        FROM custom_list_items WHERE itemType $listTypes
+        """
+        return sql to args
+    }
 
     /** One deterministic row per work; every aggregate names its column explicitly. */
-    private const val CATALOG = """
+    private fun catalog(sources: String): String = """
         SELECT mediaType, mediaId,
                MAX(CASE WHEN sourceRank = 0 THEN title END) AS personalTitle,
                MAX(CASE WHEN sourceRank = 1 THEN title END) AS browseTitle,
@@ -56,7 +77,7 @@ object SmartListQuery {
                MAX(genreIds) AS genreIds,
                MAX(imdbVotes) AS imdbVotes,
                MAX(overview) AS overview
-        FROM ($SOURCES) GROUP BY mediaType, mediaId
+        FROM ($sources) GROUP BY mediaType, mediaId
     """
 
     private const val WORK_TITLE =
@@ -108,16 +129,16 @@ object SmartListQuery {
         COALESCE(m.isAdult, 0) AS isAdult
     """
 
-    private const val WORK_FROM = """
-        FROM ($CATALOG) AS m
+    private fun workFrom(catalog: String): String = """
+        FROM ($catalog) AS m
         LEFT JOIN user_media AS um
                ON um.mediaType = m.mediaType AND um.mediaId = m.mediaId
     """
 
     /** The episode's show metadata comes from the same canonical projection as a work. */
-    private const val EPISODE_FROM = """
+    private fun episodeFrom(catalog: String): String = """
         FROM episodes AS e
-        LEFT JOIN ($CATALOG) AS s
+        LEFT JOIN ($catalog) AS s
                ON s.mediaType = e.mediaType AND s.mediaId = e.showId
     """
 
@@ -323,13 +344,17 @@ object SmartListQuery {
         // (columns, order, conditions), and adding a parameter per appearance would renumber every
         // argument the plan already binds. It is an id of a row this process read, not user text.
         val listId = params.excludedListId?.also { require(it >= 0) { "A list id cannot be negative" } }
-        val (where, args) = conditions(params, episodes, listId)
+        val (where, whereArgs) = conditions(params, episodes, listId)
+        val (sources, sourceArgs) = sources(params.scope)
+        val catalog = catalog(sources)
         return Piece(
             columns = if (episodes) episodeColumns(listId) else workColumns(listId),
-            source = if (episodes) EPISODE_FROM else WORK_FROM,
+            source = if (episodes) episodeFrom(catalog) else workFrom(catalog),
             where = where,
             order = order(params, episodes, listId),
-            args = args,
+            // The sources are part of the statement, so their values come first, exactly as the
+            // SQL reads them: the subquery is written before the outer WHERE.
+            args = sourceArgs + whereArgs,
         )
     }
 

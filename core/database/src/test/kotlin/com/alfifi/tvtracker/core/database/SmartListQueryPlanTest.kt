@@ -27,7 +27,8 @@ class SmartListQueryPlanTest {
         assertThat(query.sql).contains("smart_list_exclusions")
         assertThat(query.sql).contains("m.mediaType = ?")
         assertThat(query.sql).contains("m.mediaId ASC")
-        assertThat(query.argCount).isEqualTo(6)
+        // The kind once per source branch (ك5), then the rules and the page window.
+        assertThat(query.argCount).isEqualTo(9)
     }
 
     @Test
@@ -45,6 +46,24 @@ class SmartListQueryPlanTest {
         assertThat(preview.sql).contains("COUNT(*)")
         assertThat(preview.sql).contains("posterPath")
         assertThat(rows.sql).contains("ORDER BY title COLLATE NOCASE ASC, m.mediaId ASC")
+    }
+
+    @Test
+    fun `a scoped plan pushes its kind into every source branch and a wide one pushes nothing`() {
+        val movies = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.MOVIES),
+        )
+        // Where the type is part of the row's identity, dropping the other kind cannot change a row.
+        assertThat(movies.sql).contains("FROM browse_items WHERE mediaType = ?")
+        assertThat(movies.sql).contains("FROM user_media WHERE mediaType = ?")
+        assertThat(movies.sql).contains("FROM custom_list_items WHERE itemType = ?")
+
+        // «كل الأعمال» has no kind to push, and no rule may be pushed: a MAX loser that satisfies
+        // the aggregate's own winner is not the row the plan returns (ك5).
+        val works = SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.WORKS))
+        assertThat(works.sql).contains("WHERE mediaType IN ('movie', 'tv')")
+        assertThat(works.sql).doesNotContain("WHERE mediaType = ?")
+        assertThat(works.sql).contains("COALESCE(m.isAdult, 0) = 0")
     }
 
     @Test
@@ -183,8 +202,8 @@ class SmartListQueryPlanTest {
         assertThat(query.sql).contains(
             "instr(',' || COALESCE(m.genreIds, '') || ',', ',' || ? || ',') > 0",
         )
-        // genre + the scope's mediaType + the page's LIMIT/OFFSET.
-        assertThat(query.argCount).isEqualTo(4)
+        // genre + the scope's kind in three branches + its mediaType + the page's LIMIT/OFFSET.
+        assertThat(query.argCount).isEqualTo(7)
     }
 
     @Test
@@ -198,8 +217,8 @@ class SmartListQueryPlanTest {
             "(instr(',' || COALESCE(m.genreIds, '') || ',', ',' || ? || ',') > 0 OR " +
                 "instr(',' || COALESCE(m.genreIds, '') || ',', ',' || ? || ',') > 0)",
         )
-        // Two genre ids + the scope's mediaType + the page's LIMIT/OFFSET.
-        assertThat(query.argCount).isEqualTo(5)
+        // Two genre ids + the scope's kind in three branches + its mediaType + LIMIT/OFFSET.
+        assertThat(query.argCount).isEqualTo(8)
     }
 
     @Test
@@ -220,9 +239,9 @@ class SmartListQueryPlanTest {
                 "AND i.itemKey = m.mediaType || ':' || m.mediaId)",
         )
         assertThat(query.sql).contains("um.ratedAt IS NOT NULL AND um.ratedAt >= ?")
-        // library has no value of its own (a presence test) + list + window + mediaType +
-        // LIMIT/OFFSET.
-        assertThat(query.argCount).isEqualTo(5)
+        // library has no value of its own (a presence test) + list + window + the kind in three
+        // branches + mediaType + LIMIT/OFFSET.
+        assertThat(query.argCount).isEqualTo(8)
     }
 
     @Test
@@ -257,8 +276,9 @@ class SmartListQueryPlanTest {
         assertThat(query.sql).contains("MAX(COALESCE(um.watchedAt, 0)")
         assertThat(query.sql).contains("MAX(e3.watchedAt)")
         assertThat(query.sql).contains("um.createdAt >= ?")
-        // mediaType, max, two windows, then LIMIT/OFFSET: one bound value per rule, nothing else.
-        assertThat(query.argCount).isEqualTo(6)
+        // The kind in three branches, then mediaType, max, two windows and LIMIT/OFFSET: one bound
+        // value per rule, nothing else.
+        assertThat(query.argCount).isEqualTo(9)
     }
 
     @Test
