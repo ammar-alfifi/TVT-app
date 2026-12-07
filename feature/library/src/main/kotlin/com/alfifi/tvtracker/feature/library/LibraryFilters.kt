@@ -1,9 +1,9 @@
 package com.alfifi.tvtracker.feature.library
 
+import com.alfifi.tvtracker.core.domain.format.arabicCollator
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
-import com.alfifi.tvtracker.feature.library.ui.arabicCollator
 
 /**
  * The three lists "مكتبتي" pins at the top of its surface.

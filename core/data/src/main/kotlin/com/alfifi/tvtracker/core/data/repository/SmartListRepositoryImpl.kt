@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListStatsEntity
+import com.alfifi.tvtracker.core.domain.format.arabicCollator
 import com.alfifi.tvtracker.core.domain.format.foldForSearch
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
@@ -196,9 +197,17 @@ class SmartListRepositoryImpl @Inject constructor(
             return
         }
         val sort = savedSort(listId)
-        val rows = smartListDao.readPage(
+        val planRows = smartListDao.readPage(
             SmartListQuery.page(definition.toParams(listId, sort, 0, ALL_ROWS, hideAdult)),
         )
+        // A name order is not an SQL order: «أ» and «ا» are one letter to a reader, and `COLLATE`
+        // cannot know that. The ranks are assigned here with the very comparator the manual lists
+        // sort by, so the same titles read in the same order on both kinds of list (ع4).
+        val rows = if (sort == SmartListSort.NAME) {
+            planRows.sortedWith(compareBy(arabicCollator) { it.title.orEmpty() })
+        } else {
+            planRows
+        }
         val snapshot = SmartListStatsEntity(
             listId = listId,
             totalCount = rows.size,

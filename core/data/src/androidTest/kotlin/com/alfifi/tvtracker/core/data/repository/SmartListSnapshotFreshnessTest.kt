@@ -12,6 +12,7 @@ import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.database.migration.SmartListDerivedSchema
+import com.alfifi.tvtracker.core.domain.format.arabicCollator
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
@@ -294,6 +295,29 @@ class SmartListSnapshotFreshnessTest {
         assertEquals(60, repository.observePage(listId, 0, 100).first().totalCount)
     }
 
+    @Test
+    fun a_name_ordered_snapshot_uses_the_apps_arabic_comparator() = runBlocking {
+        // The four spellings a reader treats as one letter, plus a diacritic.
+        val titles = listOf("ب", "إياد", "احمد", "أمل", "آية")
+        titles.forEachIndexed { index, title ->
+            db.openHelper.writableDatabase.execSQL(
+                "INSERT INTO `browse_items` (`label`, `orderIndex`, `mediaId`, `mediaType`, " +
+                    "`title`, `isAdult`, `fetchedAt`) VALUES ('p', 0, ${index + 1}, 'movie', " +
+                    "'$title', 0, 1)",
+            )
+        }
+        val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `custom_lists` SET `sortMode` = 'name' WHERE `id` = $listId",
+        )
+
+        val page = awaitPlan(listId)
+
+        // The manual list's own comparator over the same titles — one source, two readers.
+        val expected = titles.sortedWith(compareBy(arabicCollator) { it })
+        assertEquals(expected, page.items.map { it.title })
+    }
+
     /**
      * D-A2: the size of the derived tables at the shape the plan refused to cap.
      *
@@ -344,7 +368,23 @@ class SmartListSnapshotFreshnessTest {
         .also { page -> assertEquals(planKeys(listId), page.items.map { it.itemKey }) }
 
     private suspend fun planKeys(listId: Long): List<String> =
-        planRows(listId).mapIndexed { rank, row -> row.toResultEntity(listId, rank).targetKey }
+        orderedPlanRows(listId).mapIndexed { rank, row ->
+            row.toResultEntity(listId, rank).targetKey
+        }
+
+    /** The plan's rows in the order a snapshot would rank them (a name order is Kotlin's, ع4). */
+    private suspend fun orderedPlanRows(
+        listId: Long,
+    ): List<com.alfifi.tvtracker.core.database.dao.SmartListItemRow> {
+        val rows = planRows(listId)
+        val sort = db.customListDao().get(listId)?.sortMode
+            ?.let { ListSortMode.fromRaw(it) }
+        return if (sort == ListSortMode.NAME) {
+            rows.sortedWith(compareBy(arabicCollator) { it.title.orEmpty() })
+        } else {
+            rows
+        }
+    }
 
     private suspend fun planRows(listId: Long): List<com.alfifi.tvtracker.core.database.dao.SmartListItemRow> {
         val row = db.smartListDao().definition(listId)

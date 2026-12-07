@@ -473,6 +473,8 @@ object SmartListQuery {
                 "(m.imdbRating IS NULL), m.imdbRating DESC, $year DESC"
             }
 
+            // Only the editor's live preview still reads this order: a saved list's rows are ranked
+            // in Kotlin with the app's Arabic comparator (ع4), because SQL cannot fold أ/ا.
             SmartListSort.NAME -> "title COLLATE NOCASE ASC"
             SmartListSort.ADDED -> if (episodes) {
                 "COALESCE(e.watchedAt, 0) DESC"
