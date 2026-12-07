@@ -16,6 +16,8 @@ fun CustomListExport.toJson(): String = buildString {
     append("  \"description\": ").append(description?.let(::quote) ?: "null").append(",\n")
     append("  \"exportedAt\": ").append(exportedAt).append(",\n")
     append("  \"count\": ").append(items.size).append(",\n")
+    // Only a snapshot export writes the flag, so a stored list's file stays byte-identical.
+    if (isSnapshot) append("  \"snapshot\": true,\n")
     append("  \"items\": [")
     if (items.isNotEmpty()) {
         append('\n')
@@ -39,11 +41,14 @@ fun CustomListExport.toPlainText(
     itemsLabel: String,
     /** The localized «snapshot at export time» line; only a smart list passes one. */
     snapshotLabel: String? = null,
+    /** The localized «the list is longer; this is the first N» line, from the UI's own strings. */
+    truncatedLabel: String? = null,
 ): String = buildString {
     append(listName).append('\n')
     description?.takeIf { it.isNotBlank() }?.let { append(it).append('\n') }
     append("— ").append(itemsLabel).append('\n')
     snapshotLabel?.takeIf { it.isNotBlank() }?.let { append(it).append('\n') }
+    truncatedLabel?.takeIf { it.isNotBlank() }?.let { append(it).append('\n') }
     append('\n')
     items.forEachIndexed { index, item ->
         append(index + 1).append(". ").append(item.title)

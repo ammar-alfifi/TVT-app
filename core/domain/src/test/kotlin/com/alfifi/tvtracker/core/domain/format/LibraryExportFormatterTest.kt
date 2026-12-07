@@ -10,6 +10,18 @@ import org.junit.Test
 class LibraryExportFormatterTest {
 
     @Test
+    fun `a truncated export says where it stopped`() {
+        val export = export(itemCount = 2).copy(isSnapshot = true, isTruncated = true)
+
+        val text = export.toPlainText("2 عنصران", null, "هذا الملف يحمل أول 2 عنصر")
+
+        assertThat(text).contains("هذا الملف يحمل أول 2 عنصر")
+        // A stored list's JSON stays exactly what it was; a snapshot names itself.
+        assertThat(export.copy(isSnapshot = false).toJson()).doesNotContain("\"snapshot\"")
+        assertThat(export.toJson()).contains("\"snapshot\": true")
+    }
+
+    @Test
     fun `a snapshot export says it is a snapshot at export time`() {
         val export = export(itemCount = 2).copy(isSnapshot = true)
 

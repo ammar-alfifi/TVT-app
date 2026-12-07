@@ -75,7 +75,8 @@ internal fun ExportListDialog(
     val payload = remember(export, format, webPayload, shareLink, labels) {
         when (format) {
             ExportFormat.JSON -> export.toJson()
-            ExportFormat.TEXT -> export.toPlainText(labels.items, labels.snapshot)
+            ExportFormat.TEXT ->
+                export.toPlainText(labels.items, labels.snapshot, labels.truncated)
             ExportFormat.WEB -> webPayload.orEmpty()
             ExportFormat.LINK -> shareLink.orEmpty()
         }
@@ -126,7 +127,7 @@ internal fun ExportListDialog(
 }
 
 /** The lines the plain-text export opens with; the other formats carry their own shape. */
-private data class ExportLabels(val items: String, val snapshot: String?)
+private data class ExportLabels(val items: String, val snapshot: String?, val truncated: String?)
 
 /**
  * The localized count line, plus the snapshot line for a smart list — which has no stored rows,
@@ -134,10 +135,13 @@ private data class ExportLabels(val items: String, val snapshot: String?)
  */
 @Composable
 private fun exportLabels(export: CustomListExport, format: ExportFormat): ExportLabels {
-    if (format != ExportFormat.TEXT) return ExportLabels(items = "", snapshot = null)
+    if (format != ExportFormat.TEXT) return ExportLabels(items = "", snapshot = null, truncated = null)
     return ExportLabels(
         items = pluralStringResource(R.plurals.library_export_items, export.items.size, export.items.size),
         snapshot = stringResource(R.string.library_export_snapshot).takeIf { export.isSnapshot },
+        // The cap is a fact of the file, so the file says it instead of ending silently.
+        truncated = stringResource(R.string.library_export_truncated, export.items.size)
+            .takeIf { export.isTruncated },
     )
 }
 

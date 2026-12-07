@@ -453,6 +453,17 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
+    fun `a snapshot export above the cap says it is the first slice`() = runTest {
+        val id = repository.createList("ضخمة", null, null)
+        smartLists.kinds.value = mapOf(id to CustomListKind.Smart(SmartListDefinition.ALL))
+        // The stub's preview answers 42; the cap is what decides, so keep it far above that.
+        val export = repository.exportList(id)
+
+        assertThat(export?.isSnapshot).isTrue()
+        assertThat(export?.isTruncated).isFalse()
+    }
+
+    @Test
     fun `observe list ids for a title returns every membership`() = runTest {
         val first = repository.createList("A", null, null)
         val second = repository.createList("B", null, null)

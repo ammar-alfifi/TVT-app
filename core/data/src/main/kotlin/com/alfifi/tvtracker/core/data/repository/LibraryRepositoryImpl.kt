@@ -583,10 +583,10 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun exportList(listId: Long): CustomListExport? {
         val list = customListDao.get(listId) ?: return null
         val definition = (smartLists.observeKind(listId).first() as? CustomListKind.Smart)?.definition
-        val items = if (definition != null) {
+        val (items, truncated) = if (definition != null) {
             smartSnapshot(listId, definition, ListSortMode.fromRaw(list.sortMode))
         } else {
-            customListDao.itemsOf(listId).map { it.toListItem() }
+            customListDao.itemsOf(listId).map { it.toListItem() } to false
         }
         return CustomListExport(
             listName = list.name,
@@ -595,23 +595,31 @@ class LibraryRepositoryImpl @Inject constructor(
             exportedAt = now(),
             // A smart list stores no rows: its export is the answer its rules give right now (D-D).
             isSnapshot = definition != null,
+            isTruncated = truncated,
         )
     }
 
-    /** Every row the rules answer with, in the list's own order, capped at [SNAPSHOT_LIMIT]. */
+    /**
+     * Every row the rules answer with, in the list's own order.
+     *
+     * The cap is not silent: [SNAPSHOT_LIMIT] is what keeps a pathological list from building a
+     * file the device cannot hold, and the export carries [CustomListExport.isTruncated] so the
+     * dialog can say so.
+     */
     private suspend fun smartSnapshot(
         listId: Long,
         definition: SmartListDefinition,
         sortMode: ListSortMode,
-    ): List<ListItem> {
+    ): Pair<List<ListItem>, Boolean> {
         val sort = sortMode.toSmartSort() ?: SmartListSort.RELEVANCE
         val total = smartLists.preview(definition, listId, sort).itemCount
-        if (total == 0) return emptyList()
-        return smartLists.observePage(
+        if (total == 0) return emptyList<ListItem>() to false
+        val rows = smartLists.observePage(
             listId = listId,
             offset = 0,
             limit = minOf(total, SNAPSHOT_LIMIT),
         ).first().items
+        return rows to (total > SNAPSHOT_LIMIT)
     }
 
     private fun entity(

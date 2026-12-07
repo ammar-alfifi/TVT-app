@@ -512,6 +512,8 @@ data class CustomListExport(
      * stored rows. The export says so, because the same rules may answer differently tomorrow.
      */
     val isSnapshot: Boolean = false,
+    /** True when the list held more rows than the export cap, so the file is the first slice. */
+    val isTruncated: Boolean = false,
 )
 
 /** Shared key format so Room rows and UI state agree on identity. */

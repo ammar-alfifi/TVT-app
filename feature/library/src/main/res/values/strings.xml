@@ -302,6 +302,7 @@
 
     <!-- Export -->
     <string name="library_export">تصدير</string>
+    <string name="library_export_truncated">القائمة أطول من الملف: يحمل أول %1$d من عناصرها.</string>
     <string name="library_export_snapshot">لقطة وقت التصدير: قد تتغير القائمة بعدها.</string>
     <string name="library_export_title">تصدير القائمة</string>
     <string name="library_export_json">ملف البيانات</string>

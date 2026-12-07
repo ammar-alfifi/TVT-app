@@ -149,7 +149,9 @@ object SmartListQuery {
         COALESCE(${ownRow(listId, "watchedDate", EPISODE_KEY)}, e.watchedAt) AS watchedDate,
         e.ratedAt AS ratedAt,
         0 AS addedAt,
-        s.genreIds AS genreIds, s.overview AS overview, NULL AS runtimeMinutes,
+        -- The show's synopsis is not the episode's: the row stays silent and the shared snapshot
+        -- fills the episode's own summary and runtime (ع8).
+        s.genreIds AS genreIds, NULL AS overview, NULL AS runtimeMinutes,
         COALESCE(s.isAdult, 0) AS isAdult
     """
 
