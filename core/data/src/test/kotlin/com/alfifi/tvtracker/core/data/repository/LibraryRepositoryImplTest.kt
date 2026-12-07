@@ -1191,6 +1191,9 @@ internal class StubSmartListDao : SmartListDao() {
     override fun observeRevision() = MutableStateFlow(0L)
     override fun observeResults(listId: Long, limit: Int, offset: Int) =
         MutableStateFlow<List<SmartListResultEntity>>(emptyList())
+    override fun observeResultsMatching(listId: Long, needle: String, limit: Int, offset: Int) =
+        MutableStateFlow<List<SmartListResultEntity>>(emptyList())
+    override fun observeMatchCount(listId: Long, needle: String) = MutableStateFlow(0)
     override fun observeStats(listId: Long) = MutableStateFlow<SmartListStatsEntity?>(null)
     override fun observeAllStats() = MutableStateFlow<List<SmartListStatsEntity>>(emptyList())
     override suspend fun stats(listId: Long): SmartListStatsEntity? = null
@@ -1219,7 +1222,12 @@ internal class StubSmartListRepository : SmartListRepository {
     override fun observeKind(listId: Long): Flow<CustomListKind?> = flowOf(kinds.value[listId])
     override fun observeKinds(): Flow<Map<Long, CustomListKind>> = kinds
     override suspend fun draft(listId: Long): SmartListDefinition? = null
-    override fun observePage(listId: Long, offset: Int, limit: Int): Flow<SmartListPage> {
+    override fun observePage(
+        listId: Long,
+        offset: Int,
+        limit: Int,
+        query: String,
+    ): Flow<SmartListPage> {
         pageWindows += offset to limit
         return flowOf(page)
     }

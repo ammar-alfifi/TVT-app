@@ -238,6 +238,7 @@ private fun ListDetailScreen(
         onEdit = onEdit,
         onSortModeChange = viewModel::onSortModeChange,
         onTypeFilterChange = viewModel::onTypeFilterChange,
+        onQueryChange = viewModel::onQueryChange,
         onStartSelection = viewModel::onStartSelection,
         onToggleSelection = viewModel::onToggleSelection,
         onSelectAll = viewModel::onSelectAll,

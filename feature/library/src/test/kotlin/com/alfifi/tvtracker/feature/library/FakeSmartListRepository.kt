@@ -57,6 +57,7 @@ internal class FakeSmartListRepository : SmartListRepository {
         listId: Long,
         offset: Int,
         limit: Int,
+        query: String,
     ): Flow<SmartListPage> {
         pageRequests += offset to limit
         return page

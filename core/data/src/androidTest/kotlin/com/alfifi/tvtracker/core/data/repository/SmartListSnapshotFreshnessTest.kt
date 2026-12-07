@@ -266,6 +266,34 @@ class SmartListSnapshotFreshnessTest {
             }
         }
 
+    @Test
+    fun a_search_finds_a_row_outside_the_window_and_reports_its_own_total() = runBlocking {
+        (1..60).forEach { id -> feed(id = id.toLong(), type = "movie", title = if (id == 57) "الأوديسة" else "Film $id") }
+        val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))
+        awaitPlan(listId)
+
+        // A window of ten rows does not even contain the row; the search must still find it.
+        val window = repository.observePage(listId, 0, 10).first()
+        assertEquals(10, window.items.size)
+        assertTrue(window.items.none { it.title == "الأوديسة" })
+
+        // Folded both ways: the hamza is stripped from both sides, so a query typed without it
+        // finds a title stored with it. (ة → ه is not a decomposition; that pair stays distinct.)
+        val hit = repository.observePage(listId, 0, 10, query = "الاوديسة").first()
+        assertEquals(listOf("الأوديسة"), hit.items.map { it.title })
+        // The count under a search is the matches', not the list's 60.
+        assertEquals(1, hit.totalCount)
+        assertEquals(false, hit.items.size < hit.totalCount)
+
+        // Two matches are two, and the window still holds them all.
+        val several = repository.observePage(listId, 0, 30, query = "film 5").first()
+        assertTrue(several.items.isNotEmpty())
+        assertEquals(several.items.size, several.totalCount)
+
+        // A blank query is the whole list again.
+        assertEquals(60, repository.observePage(listId, 0, 100).first().totalCount)
+    }
+
     /**
      * D-A2: the size of the derived tables at the shape the plan refused to cap.
      *

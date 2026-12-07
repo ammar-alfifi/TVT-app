@@ -118,6 +118,7 @@ internal fun CustomListDetailContent(
     onEdit: () -> Unit,
     onSortModeChange: (ListSortMode) -> Unit,
     onTypeFilterChange: (ListTypeFilter) -> Unit,
+    onQueryChange: (String) -> Unit,
     onStartSelection: () -> Unit,
     onToggleSelection: (ListItem) -> Unit,
     onSelectAll: (Set<String>) -> Unit,
@@ -134,7 +135,6 @@ internal fun CustomListDetailContent(
     modifier: Modifier = Modifier,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
     var hiddenOpen by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -168,9 +168,8 @@ internal fun CustomListDetailContent(
 
     // «تحديد الكل» used to pick every row of the list while the screen drew only the search hits,
     // so a tap on it under an active search armed a deletion of works the user could not see.
-    val shownKeys = remember(state.items, state.sortMode, state.typeFilter, query) {
-        state.visibleItems.filterByQuery(query).map { item -> item.key }.toSet()
-    }
+    // After ع3 the drawn rows themselves are the search's answer: a smart list searched in SQL.
+    val shownKeys = remember(state.shownItems) { state.shownItems.map { item -> item.key }.toSet() }
 
     // A mode is a place the user walked into: back leaves it before it leaves the screen.
     BackHandler(enabled = state.selectionMode || modes.reorderMode) {
@@ -234,17 +233,17 @@ internal fun CustomListDetailContent(
                 modes = modes,
                 callbacks = callbacks,
                 header = header,
-                query = query,
+                query = state.query,
                 listState = listState,
                 searchOpen = searchOpen,
-                onQueryChange = { query = it },
+                onQueryChange = onQueryChange,
                 onOpenSearch = { searchOpen = true },
                 onCloseSearch = {
                     searchOpen = false
-                    query = ""
+                    onQueryChange("")
                 },
                 onClearSearch = {
-                    query = ""
+                    onQueryChange("")
                     searchOpen = false
                 },
                 onSortModeChange = onSortModeChange,
@@ -358,7 +357,7 @@ private fun ListScreenBody(
             ListToolbar(
                 state = state,
                 modes = modes,
-                query = query,
+                query = state.query,
                 searchOpen = searchOpen,
                 onQueryChange = onQueryChange,
                 onOpenSearch = onOpenSearch,
@@ -399,7 +398,7 @@ private fun ListScreenBody(
                 modes = modes,
                 callbacks = callbacks,
                 header = header,
-                query = query,
+                query = state.query,
                 listState = listState,
                 onClearSearch = onClearSearch,
                 onMove = onMove,
@@ -432,7 +431,9 @@ private fun ListContent(
     modifier: Modifier = Modifier,
 ) {
     val visible = remember(state.items, state.sortMode, state.typeFilter) { state.visibleItems }
-    val filtered = remember(visible, query) { visible.filterByQuery(query) }
+    // A smart list already searched in SQL over all of its results; filtering again would hide
+    // nothing true and would re-scan the window for every keystroke.
+    val filtered = remember(visible, query, state.smartDefinition) { state.shownItems }
     // Dragging indexes the filtered rows, but the database order is the full list: translate the
     // visible positions back to their real positions before persisting a move.
     val moveFiltered: (Int, Int) -> Unit = { from, to ->
@@ -489,7 +490,7 @@ private fun ListContent(
                 header = { ListHeader(data = header) },
                 // A smart list can match more works than one read returns; the footer is how the
                 // next window is asked for. A plain list never reaches it.
-                footer = if (state.canLoadMore && query.isBlank()) {
+                footer = if (state.canLoadMore) {
                     { LoadMoreFooter(onLoadMore = onLoadMore) }
                 } else {
                     null
@@ -723,7 +724,7 @@ private fun ListToolbar(
         } else {
             if (searchOpen) {
                 SearchField(
-                    query = query,
+                    query = state.query,
                     onQueryChange = onQueryChange,
                     onClose = onCloseSearch,
                     modifier = Modifier.weight(1f),

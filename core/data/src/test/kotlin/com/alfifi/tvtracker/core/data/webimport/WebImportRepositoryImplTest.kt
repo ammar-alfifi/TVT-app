@@ -1699,6 +1699,7 @@ private class ImportSmartLists : SmartListRepository {
         listId: Long,
         offset: Int,
         limit: Int,
+        query: String,
     ): Flow<SmartListPage> = flowOf(SmartListPage(emptyList(), 0, null))
 
     override suspend fun stats(listId: Long): SmartListStats? = null

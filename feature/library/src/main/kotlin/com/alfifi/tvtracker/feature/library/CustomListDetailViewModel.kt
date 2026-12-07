@@ -141,9 +141,9 @@ class CustomListDetailViewModel @Inject constructor(
                     repository.observeLists()
                         .map { lists -> lists.firstOrNull { list -> list.id == listId } },
                     // The page window is part of the query: «تحميل المزيد» widens it in place.
-                    _uiState.map { state -> state.pageLimit }.distinctUntilChanged(),
-                ) { list, pageLimit -> list to pageLimit }
-                    .map { (list, pageLimit) -> RowQuery.of(list, pageLimit) }
+                    _uiState.map { state -> state.pageLimit to state.query }.distinctUntilChanged(),
+                ) { list, window -> list to window }
+                    .map { (list, window) -> RowQuery.of(list, window.first, window.second) }
                     // Renaming a smart list must not restart its query; its rules or order must.
                     .distinctUntilChanged()
                     .catch { fail(it) }
@@ -186,6 +186,7 @@ class CustomListDetailViewModel @Inject constructor(
                 listId = _uiState.value.listId,
                 offset = 0,
                 limit = query.pageLimit,
+                query = query.query,
             )
                 .catch { fail(it) }
                 .collect { page ->
@@ -229,22 +230,30 @@ class CustomListDetailViewModel @Inject constructor(
         val sort: ListSortMode,
         val typeFilter: ListTypeFilter,
         val pageLimit: Int,
+        /** The screen's search: part of the smart list's SQL, never of a manual list's read. */
+        val query: String,
     ) {
         companion object {
-            fun of(list: CustomList?, pageLimit: Int) = RowQuery(
+            fun of(list: CustomList?, pageLimit: Int, query: String) = RowQuery(
                 definition = (list?.kind as? CustomListKind.Smart)?.definition,
                 sort = list?.sortMode ?: ListSortMode.MANUAL,
                 typeFilter = list?.typeFilter ?: ListTypeFilter.ALL,
                 pageLimit = pageLimit,
+                query = query,
             )
         }
+    }
+
+    /** The screen's search: a smart list asks SQL for every match, a manual list filters locally. */
+    fun onQueryChange(value: String) {
+        _uiState.update { it.copy(query = value) }
     }
 
     /**
      * One more page of a smart list.
      *
-     * The window widens instead of moving an offset: the query's order is total and tie-broken by
-     * identity, so rows already shown cannot shift, repeat or fall into a gap.
+     * The window widens instead of moving an offset: the order is total and tie-broken by identity,
+     * so rows already shown cannot shift, repeat or fall into a gap.
      */
     fun onLoadMore() {
         val definition = _uiState.value.smartDefinition ?: return

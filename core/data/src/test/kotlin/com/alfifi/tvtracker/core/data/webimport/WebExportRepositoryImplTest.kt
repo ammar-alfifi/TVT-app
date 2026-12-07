@@ -907,6 +907,15 @@ internal class ExportSmartListDao(
         offset: Int,
     ): Flow<List<SmartListResultEntity>> = flowOf(emptyList())
 
+    override fun observeResultsMatching(
+        listId: Long,
+        needle: String,
+        limit: Int,
+        offset: Int,
+    ): Flow<List<SmartListResultEntity>> = flowOf(emptyList())
+
+    override fun observeMatchCount(listId: Long, needle: String): Flow<Int> = flowOf(0)
+
     override fun observeStats(listId: Long): Flow<SmartListStatsEntity?> = flowOf(null)
 
     override fun observeAllStats(): Flow<List<SmartListStatsEntity>> = flowOf(emptyList())

@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListStatsEntity
+import com.alfifi.tvtracker.core.domain.format.foldForSearch
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
@@ -79,28 +80,50 @@ class SmartListRepositoryImpl @Inject constructor(
      * inside the writing transaction — and only then is the page query subscribed, so the rows a
      * reader sees are never older than the last write.
      */
-    override fun observePage(listId: Long, offset: Int, limit: Int): Flow<SmartListPage> {
+    override fun observePage(
+        listId: Long,
+        offset: Int,
+        limit: Int,
+        query: String,
+    ): Flow<SmartListPage> {
         require(offset >= 0 && limit > 0) { "A page window must be positive" }
+        // Folded once here: the column stores the folded text, so both sides are compared folded.
+        val needle = query.trim().foldForSearch()
         return contentFilter.hideAdult.flatMapLatest { hideAdult ->
             smartListDao.observeRevision().flatMapLatest {
                 flow {
                     ensureFresh(listId, hideAdult)
-                    emitAll(pageFlow(listId, offset, limit))
+                    emitAll(pageFlow(listId, offset, limit, needle))
                 }
             }
         }.flowOn(Dispatchers.IO)
     }
 
-    private fun pageFlow(listId: Long, offset: Int, limit: Int): Flow<SmartListPage> = combine(
-        smartListDao.observeResults(listId, limit, offset),
-        smartListDao.observeStats(listId),
-    ) { rows, stats ->
-        SmartListPage(
-            items = rows.map { it.toListItem() },
-            // The count is the snapshot's, so the header cannot claim a number the rows contradict.
-            totalCount = stats?.totalCount ?: rows.size,
-            coverPath = stats?.coverPath,
-        )
+    private fun pageFlow(
+        listId: Long,
+        offset: Int,
+        limit: Int,
+        needle: String,
+    ): Flow<SmartListPage> {
+        val rows = if (needle.isEmpty()) {
+            smartListDao.observeResults(listId, limit, offset)
+        } else {
+            smartListDao.observeResultsMatching(listId, needle, limit, offset)
+        }
+        val total = if (needle.isEmpty()) {
+            smartListDao.observeStats(listId).map { it?.totalCount }
+        } else {
+            smartListDao.observeMatchCount(listId, needle)
+        }
+        return combine(rows, smartListDao.observeStats(listId), total) { page, stats, count ->
+            SmartListPage(
+                items = page.map { it.toListItem() },
+                // While searching the count is the matches', so the header and the footer agree
+                // with what is on screen; otherwise it is the snapshot's own total.
+                totalCount = count ?: stats?.totalCount ?: page.size,
+                coverPath = stats?.coverPath,
+            )
+        }
     }
 
     override suspend fun stats(listId: Long): SmartListStats? {

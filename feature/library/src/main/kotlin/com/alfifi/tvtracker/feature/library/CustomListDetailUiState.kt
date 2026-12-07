@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
+import com.alfifi.tvtracker.feature.library.ui.filterByQuery
 
 /** State of one custom list screen: its metadata, its ordered items and the pending export. */
 data class CustomListDetailUiState(
@@ -55,6 +56,13 @@ data class CustomListDetailUiState(
     val totalCount: Int = 0,
     /** True while the list holds more matches than the page on screen. */
     val canLoadMore: Boolean = false,
+    /**
+     * The search of this screen *in the list's own rows*, not in the window drawn.
+     *
+     * It lives in the state (not in a composable) because a smart list searches in SQL over every
+     * result it holds; a manual list still filters in memory with the same fold.
+     */
+    val query: String = "",
     /** The catalog fetch behind the rules; [CatalogState.UNSUPPORTED] for a plain list. */
     val catalogState: CatalogState = CatalogState.UNSUPPORTED,
     /**
@@ -78,6 +86,13 @@ data class CustomListDetailUiState(
 
     /** Which kind of item the list shows. */
     val typeFilter: ListTypeFilter get() = list?.typeFilter ?: ListTypeFilter.ALL
+
+    /** True while a search is narrowing the rows. */
+    val searching: Boolean get() = query.isNotBlank()
+
+    /** The rows the screen draws: a smart list's search already happened in its query. */
+    val shownItems: List<ListItem>
+        get() = if (smartDefinition != null) visibleItems else visibleItems.filterByQuery(query)
 
     /** How many works the user hid from this list. */
     val hiddenCount: Int get() = hidden.size

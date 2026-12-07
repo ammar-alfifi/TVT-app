@@ -133,6 +133,31 @@ abstract class SmartListDao {
         offset: Int,
     ): Flow<List<SmartListResultEntity>>
 
+    /**
+     * The same page, narrowed by the folded query.
+     *
+     * `searchText` holds the folded title, work title and subtitle, so this is a plain scan of the
+     * list's own rows — never a re-evaluation of the plan, and never a window-limited search.
+     */
+    @Query(
+        "SELECT * FROM smart_list_results WHERE listId = :listId " +
+            "AND searchText LIKE '%' || :needle || '%' " +
+            "ORDER BY sortRank ASC LIMIT :limit OFFSET :offset",
+    )
+    abstract fun observeResultsMatching(
+        listId: Long,
+        needle: String,
+        limit: Int,
+        offset: Int,
+    ): Flow<List<SmartListResultEntity>>
+
+    /** How many rows of the list match the same folded query; the search's honest total. */
+    @Query(
+        "SELECT COUNT(*) FROM smart_list_results WHERE listId = :listId " +
+            "AND searchText LIKE '%' || :needle || '%'",
+    )
+    abstract fun observeMatchCount(listId: Long, needle: String): Flow<Int>
+
     @Query("SELECT * FROM smart_list_stats WHERE listId = :listId")
     abstract fun observeStats(listId: Long): Flow<SmartListStatsEntity?>
 

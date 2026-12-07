@@ -54,6 +54,12 @@ interface SmartListRepository {
         listId: Long,
         offset: Int = 0,
         limit: Int = DEFAULT_PAGE_SIZE,
+        /**
+         * A search over **all** of the list's results, not the window on screen. The query is
+         * folded with [com.alfifi.tvtracker.core.domain.format.foldForSearch] before it is compared,
+         * so «افلام» finds «أفلام». Blank means "the whole list".
+         */
+        query: String = "",
     ): Flow<SmartListPage>
 
     /**
