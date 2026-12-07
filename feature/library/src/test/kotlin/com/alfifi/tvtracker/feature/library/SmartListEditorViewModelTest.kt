@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.Genre
+import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.PersonDetail
 import com.alfifi.tvtracker.core.domain.model.SearchResult
@@ -304,6 +305,35 @@ class SmartListEditorViewModelTest {
         viewModel.onScopeSelect(SmartListScope.MOVIES)
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.definition.conditions.showId).isNull()
+    }
+
+    @Test
+    fun `a series that is not being followed can still be named by an episode list`() = runTest(testDispatcher) {
+        // A finished series is gone from «أتابعها الآن», but its episodes are still on the device:
+        // the picker used to be empty for it, so the rule could not be written at all (F1).
+        library.continueWatching.value = emptyList()
+        library.entries.value = listOf(
+            LibraryEntry(
+                mediaId = 77,
+                mediaType = "tv",
+                title = "مسلسل مكتمل",
+                posterPath = null,
+                backdropPath = null,
+                userRating = null,
+                review = null,
+                isLiked = false,
+                isInWatchlist = false,
+                isWatched = true,
+                watchedAt = 1L,
+                updatedAt = 1L,
+            ),
+        )
+        val viewModel = viewModel()
+        viewModel.load(null)
+        viewModel.onScopeSelect(SmartListScope.EPISODES)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.shows.map { it.title }).contains("مسلسل مكتمل")
     }
 
     @Test

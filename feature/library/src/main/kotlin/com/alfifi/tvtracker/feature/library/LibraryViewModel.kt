@@ -50,7 +50,7 @@ class LibraryViewModel @Inject constructor(
         jobs.clear()
         _uiState.update { it.copy(loadError = false, loading = true) }
         observe(repository.observeStats(null)) { stats -> copy(stats = stats, loading = false) }
-        observe(repository.observeLists()) { copy(lists = it) }
+        observe(repository.observeLists()) { copy(lists = it, listsLoaded = true) }
         observe(repository.observeFolders()) { copy(folders = it) }
         observe(
             combine(

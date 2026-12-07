@@ -38,6 +38,13 @@ data class CustomListDetailUiState(
     val loadError: Boolean = false,
     /** The names of the user's lists, so «من قائمة» reads as a name and not as an id. */
     val listNames: Map<Long, String> = emptyMap(),
+    /**
+     * The title of the show a «حلقات مسلسل بعينه» rule names.
+     *
+     * Read once per list from the top of its own snapshot, not from the rows on screen: a search
+     * or an empty window must not turn a named show back into «مسلسل محدّد» (F5).
+     */
+    val showTitle: String? = null,
     /** The items the user picked in the selection mode. */
     val selectedKeys: Set<String> = emptySet(),
     /** True while the screen is in the multi-select mode. */

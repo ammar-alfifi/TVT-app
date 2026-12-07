@@ -123,6 +123,7 @@ internal fun LibraryContent(
                 onCreateList = onCreateList,
                 onCreateSmartList = onCreateSmartList,
                 onEditSmartList = onEditSmartList,
+                listsLoaded = state.listsLoaded,
                 modifier = contentModifier,
                 rootHeader = {
                     LibraryRootHeader(

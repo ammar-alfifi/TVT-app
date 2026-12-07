@@ -574,6 +574,8 @@
     <string name="library_smart_hidden_title">المخفي (%1$d)</string>
     <string name="library_smart_load_more">تحميل المزيد</string>
     <string name="library_smart_restore_one">استعادة</string>
+    <string name="library_smart_all_hidden_title">كل النتائج مخفية</string>
+    <string name="library_smart_all_hidden_desc">أخفيت كل ما تطابقه الشروط. أعِد المخفي لتعود القائمة.</string>
     <string name="library_smart_restore_all">استعادة الكل</string>
     <string name="library_list_separator">"، "</string>
     <string name="library_import_note_line">• %1$s</string>

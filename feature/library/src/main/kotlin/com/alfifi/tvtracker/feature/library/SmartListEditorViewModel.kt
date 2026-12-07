@@ -221,12 +221,22 @@ class SmartListEditorViewModel @Inject constructor(
             .map { list -> SmartListOption(list.id, list.name) }
     }
 
-    /** The shows «حلقات مسلسل بعينه» may name: the series the user is watching right now. */
+    /**
+     * The shows «حلقات مسلسل بعينه» may name: every series the user has on the device.
+     *
+     * «أتابعها الآن» alone was too narrow — a finished series drops out of it, so a list of its
+     * episodes could not be built at all. The library's own series are added, deduplicated by id.
+     */
     private suspend fun showsFor(scope: SmartListScope): List<SmartListShow> {
         if (!scope.isEpisodes) return emptyList()
-        return runCatching { library.observeContinueWatching().first() }
+        val watching = runCatching { library.observeContinueWatching().first() }
             .getOrDefault(emptyList())
             .map { show -> SmartListShow(show.mediaId, show.title) }
+        val inLibrary = runCatching { library.observeAllEntries().first() }
+            .getOrDefault(emptyList())
+            .filter { entry -> entry.mediaType == "tv" }
+            .map { entry -> SmartListShow(entry.mediaId, entry.title) }
+        return (watching + inLibrary).distinctBy { it.id }.sortedBy { it.title }
     }
 
     /** One preview answer, with the two facts the editor needs from the same definition. */

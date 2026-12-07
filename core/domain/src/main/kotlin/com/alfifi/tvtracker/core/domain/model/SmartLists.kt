@@ -269,14 +269,19 @@ data class SmartListDefinition(
             SmartListPersonalStatus.LIKED -> add(SmartListNamePart.Liked)
             SmartListPersonalStatus.ANY -> Unit
         }
-        add(
-            when (scope) {
-                SmartListScope.WORKS -> SmartListNamePart.Everything
-                SmartListScope.MOVIES -> SmartListNamePart.Movies
-                SmartListScope.SERIES -> SmartListNamePart.Series
-                SmartListScope.EPISODES -> SmartListNamePart.Episodes
-            },
-        )
+        // «حلقات Breaking Bad», not «حلقات · حلقات Breaking Bad»: a named show already says the
+        // scope, and the show's own part carries the word «حلقات» with its title.
+        val namedShow = conditions.showId != null
+        if (!(scope == SmartListScope.EPISODES && namedShow)) {
+            add(
+                when (scope) {
+                    SmartListScope.WORKS -> SmartListNamePart.Everything
+                    SmartListScope.MOVIES -> SmartListNamePart.Movies
+                    SmartListScope.SERIES -> SmartListNamePart.Series
+                    SmartListScope.EPISODES -> SmartListNamePart.Episodes
+                },
+            )
+        }
         val from = conditions.yearFrom
         val to = conditions.yearTo
         when {

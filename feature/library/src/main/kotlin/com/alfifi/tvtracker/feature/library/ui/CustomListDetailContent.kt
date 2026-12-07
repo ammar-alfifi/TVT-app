@@ -258,6 +258,9 @@ internal fun CustomListDetailContent(
                 onRetry = onRetry,
                 onRepair = onRepair,
                 onBack = onBack,
+                // The empty state's «استعادة الكل» is the same action the overflow menu offers;
+                // only a smart list with hidden rows can see it.
+                onRestoreEveryTarget = onRestoreEveryTarget.takeIf { state.hiddenCount > 0 },
                 modifier = Modifier.padding(padding),
             )
         }
@@ -345,6 +348,7 @@ private fun ListScreenBody(
     onRepair: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onRestoreEveryTarget: (() -> Unit)? = null,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         // A definition the reader could not understand: the list opens empty, so the reason and
@@ -354,7 +358,11 @@ private fun ListScreenBody(
         }
         // A selection is a mode: the rows own the taps, and sort/filter/view do not apply to the
         // picks. The bottom action bar and the count in the app bar are the whole chrome of it.
-        if (state.items.isNotEmpty() && !state.loading && !state.selectionMode) {
+        //
+        // A search that matches nothing empties the window, and hiding the bar with it left the
+        // field — and the only way to clear it — gone: the screen looked broken until it was left
+        // and reopened (F4). The bar stays as long as there is a query to see or a search to close.
+        if (toolbarApplies(state, query, searchOpen)) {
             ListToolbar(
                 state = state,
                 modes = modes,
@@ -405,8 +413,56 @@ private fun ListScreenBody(
                 onMove = onMove,
                 onAddItems = onAddItems,
                 onLoadMore = onLoadMore,
+                onRestoreAll = onRestoreEveryTarget,
             )
         }
+    }
+}
+
+/**
+ * Why a list holds no rows: nothing yet, every match hidden, or a definition that cannot be read.
+ *
+ * Three different facts, three different sentences — «خفّف الشروط» would be a lie when the rules
+ * did match and the rows were hidden by hand (F6).
+ */
+@Composable
+private fun EmptyRowsState(
+    state: CustomListDetailUiState,
+    query: String,
+    onAddItems: () -> Unit,
+    onClearSearch: () -> Unit,
+    onRestoreAll: (() -> Unit)?,
+) {
+    val hidden = state.smartDefinition != null && state.hiddenCount > 0
+    when {
+        // A search that matched nothing is not the rules' fault: a smart list searches in SQL, so
+        // its window — and not the `filtered` branch below — is what empties (F4).
+        query.isNotBlank() -> LibraryEmptyState(
+            title = stringResource(R.string.library_list_empty_search_title),
+            description = stringResource(R.string.library_list_empty_search_desc),
+            actionLabel = stringResource(R.string.library_list_search_clear),
+            onAction = onClearSearch,
+        )
+
+        hidden -> LibraryEmptyState(
+            title = stringResource(R.string.library_smart_all_hidden_title),
+            description = stringResource(R.string.library_smart_all_hidden_desc),
+            actionLabel = stringResource(R.string.library_smart_restore_all),
+            onAction = onRestoreAll,
+        )
+
+        state.smartDefinition != null -> LibraryEmptyState(
+            // Nothing to add: a smart list fills itself once its rules match something.
+            title = stringResource(R.string.library_smart_empty_title),
+            description = stringResource(R.string.library_smart_empty_desc),
+        )
+
+        else -> LibraryEmptyState(
+            title = stringResource(R.string.library_list_empty_title),
+            description = stringResource(R.string.library_list_empty_desc),
+            actionLabel = stringResource(R.string.library_list_empty_action),
+            onAction = onAddItems,
+        )
     }
 }
 
@@ -430,6 +486,7 @@ private fun ListContent(
     onAddItems: () -> Unit,
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
+    onRestoreAll: (() -> Unit)? = null,
 ) {
     val visible = remember(state.items, state.sortMode, state.typeFilter) { state.visibleItems }
     // A smart list already searched in SQL over all of its results; filtering again would hide
@@ -448,20 +505,13 @@ private fun ListContent(
         when {
             state.items.isEmpty() -> EmptyListBody {
                 ListHeader(data = header)
-                if (state.smartDefinition != null) {
-                    // Nothing to add: a smart list fills itself once its rules match something.
-                    LibraryEmptyState(
-                        title = stringResource(R.string.library_smart_empty_title),
-                        description = stringResource(R.string.library_smart_empty_desc),
-                    )
-                } else {
-                    LibraryEmptyState(
-                        title = stringResource(R.string.library_list_empty_title),
-                        description = stringResource(R.string.library_list_empty_desc),
-                        actionLabel = stringResource(R.string.library_list_empty_action),
-                        onAction = onAddItems,
-                    )
-                }
+                EmptyRowsState(
+                    state = state,
+                    query = query,
+                    onAddItems = onAddItems,
+                    onClearSearch = onClearSearch,
+                    onRestoreAll = onRestoreAll,
+                )
             }
 
             visible.isEmpty() -> EmptyListBody {
@@ -685,6 +735,18 @@ private fun ListActionsMenu(
         }
     }
 }
+
+/**
+ * Whether the toolbar has anything to act on.
+ *
+ * A query keeps it even with no rows, so the field that would clear the query is still there.
+ */
+private fun toolbarApplies(
+    state: CustomListDetailUiState,
+    query: String,
+    searchOpen: Boolean,
+): Boolean = !state.loading && !state.selectionMode &&
+    (state.items.isNotEmpty() || query.isNotBlank() || searchOpen)
 
 /**
  * The content toolbar: one row that holds every view control.
@@ -1045,8 +1107,8 @@ private fun smartRulesSummary(
     // A «حلقات مسلسل» rule names a show the rows already carry: an episode row knows its show's
     // title, so the header reads «حلقات …» without a fetch of its own.
     val showId = definition.conditions.showId
-    val showTitles = remember(showId, state.items) {
-        val title = state.items.asSequence().mapNotNull { it.workTitle }.firstOrNull()
+    val showTitles = remember(showId, state.showTitle) {
+        val title = state.showTitle
         if (showId != null && title != null) mapOf(showId to title) else emptyMap()
     }
     val source = remember(genreLabels, state.listNames, showTitles) {

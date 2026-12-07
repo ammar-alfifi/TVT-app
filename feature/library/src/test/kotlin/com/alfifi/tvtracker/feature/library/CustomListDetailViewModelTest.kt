@@ -286,8 +286,10 @@ class CustomListDetailViewModelTest {
         assertThat(second.pageLimit).isEqualTo(2 * SMART_PAGE_SIZE)
         assertThat(second.totalCount).isEqualTo(12_000)
         // Every read starts at zero and only widens: the order is total, so no row can repeat.
-        assertThat(smartLists.pageRequests.map { it.first }.toSet()).containsExactly(0)
-        assertThat(smartLists.pageRequests.map { it.second })
+        // The header's one-row show probe is not a window; the rows are read from offset zero.
+        val windows = smartLists.pageRequests.filterNot { it.second == 1 }
+        assertThat(windows.map { it.first }.toSet()).containsExactly(0)
+        assertThat(windows.map { it.second })
             .containsExactly(SMART_PAGE_SIZE, 2 * SMART_PAGE_SIZE)
             .inOrder()
     }
@@ -342,8 +344,9 @@ class CustomListDetailViewModelTest {
         advanceUntilIdle()
 
         // The first read is the window; the state then asks for all of it (ع5).
-        assertThat(smartLists.pageRequests.first()).isEqualTo(0 to SMART_PAGE_SIZE)
-        assertThat(smartLists.pageRequests.last()).isEqualTo(0 to 450)
+        val windows = smartLists.pageRequests.filterNot { it.second == 1 }
+        assertThat(windows.first()).isEqualTo(0 to SMART_PAGE_SIZE)
+        assertThat(windows.last()).isEqualTo(0 to 450)
         assertThat(model.uiState.value.canLoadMore).isFalse()
         assertThat(model.uiState.value.totalCount).isEqualTo(450)
     }
@@ -360,12 +363,14 @@ class CustomListDetailViewModelTest {
         val model = viewModel()
         advanceUntilIdle()
 
-        assertThat(smartLists.pageRequests.toSet()).containsExactly(0 to SMART_PAGE_SIZE)
+        assertThat(smartLists.pageRequests.filterNot { it.second == 1 }.toSet())
+            .containsExactly(0 to SMART_PAGE_SIZE)
         assertThat(model.uiState.value.canLoadMore).isTrue()
         // «تحميل المزيد» widens the window; the total stays the true one.
         model.onLoadMore()
         advanceUntilIdle()
-        assertThat(smartLists.pageRequests.last()).isEqualTo(0 to 2 * SMART_PAGE_SIZE)
+        assertThat(smartLists.pageRequests.filterNot { it.second == 1 }.last())
+            .isEqualTo(0 to 2 * SMART_PAGE_SIZE)
         assertThat(model.uiState.value.totalCount).isEqualTo(12_000)
     }
 

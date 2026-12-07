@@ -508,6 +508,8 @@
     <string name="library_smart_hidden_title">Hidden (%1$d)</string>
     <string name="library_smart_load_more">Load more</string>
     <string name="library_smart_restore_one">Restore</string>
+    <string name="library_smart_all_hidden_title">All results are hidden</string>
+    <string name="library_smart_all_hidden_desc">You hid every row the rules match. Restore them to bring the list back.</string>
     <string name="library_smart_restore_all">Restore all</string>
     <string name="library_list_separator">", "</string>
     <string name="library_import_note_line">• %1$s</string>

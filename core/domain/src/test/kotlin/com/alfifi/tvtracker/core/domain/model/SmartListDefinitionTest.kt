@@ -310,13 +310,18 @@ class SmartListDefinitionTest {
             ),
         )
 
-        assertThat(definition.nameParts()).containsAtLeast(
-            SmartListNamePart.Episodes,
+        // «حلقات Breaking Bad», not «حلقات · حلقات …»: a named show carries the scope's word.
+        assertThat(definition.nameParts()).containsExactly(
             SmartListNamePart.OneShow(55L),
             SmartListNamePart.InLibrary,
             SmartListNamePart.MemberOfList(12L),
             SmartListNamePart.RatedWithin(30),
         ).inOrder()
+
+        // An episode list that names no show still says its scope.
+        assertThat(
+            SmartListDefinition(scope = SmartListScope.EPISODES).nameParts(),
+        ).containsExactly(SmartListNamePart.Episodes)
 
         val series = SmartListDefinition(
             scope = SmartListScope.SERIES,

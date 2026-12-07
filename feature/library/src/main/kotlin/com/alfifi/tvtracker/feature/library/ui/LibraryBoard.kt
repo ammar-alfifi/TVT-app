@@ -106,6 +106,8 @@ internal fun LibraryBoard(
     onCreateSmartList: () -> Unit,
     onEditSmartList: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    /** False until the first read of the user's lists arrives: no «لا قوائم» before then (F7). */
+    listsLoaded: Boolean = true,
 ) {
     // Survives rotation and process death: walking back to the root after a rotation was a bug.
     var currentFolderId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -155,6 +157,7 @@ internal fun LibraryBoard(
         folders = visibleFolders,
         lists = visibleLists,
         searching = query.isNotBlank(),
+        listsLoaded = listsLoaded,
         gridState = gridState,
         onOpenFolder = { navigateTo(it) },
         onCreateChildFolder = { newFolderParent = FolderTarget(it) },
@@ -299,6 +302,7 @@ private fun HubGrid(
     folders: List<ListsHubNode>,
     lists: List<CustomList>,
     searching: Boolean,
+    listsLoaded: Boolean,
     gridState: LazyGridState,
     onOpenFolder: (Long) -> Unit,
     onCreateChildFolder: (Long) -> Unit,
@@ -350,7 +354,7 @@ private fun HubGrid(
                 onMove = { onMoveList(list) },
             )
         }
-        if (folders.isEmpty() && lists.isEmpty()) {
+        if (folders.isEmpty() && lists.isEmpty() && listsLoaded) {
             item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                 // A search that matches nothing must not look like an empty library: the two
                 // states carry different words, and only the empty one offers the first list.

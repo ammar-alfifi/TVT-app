@@ -22,6 +22,14 @@ data class LibraryUiState(
     val continueWatchingCollapsed: Boolean = false,
     val lists: List<CustomList> = emptyList(),
     val folders: List<ListFolder> = emptyList(),
+    /**
+     * True once the lists have been read at least once.
+     *
+     * The hub's lists come from a shared flow that stops five seconds after the screen closes, so
+     * the first emission after coming back is not instant. Without this flag the empty state
+     * («لا قوائم ولا مجلدات بعد») painted over seven existing lists until the flow woke up (F7).
+     */
+    val listsLoaded: Boolean = false,
     /** A complete `backup.json` body waiting to be shared, or null. */
     val webBackup: String? = null,
     val webBackupEmpty: Boolean = false,

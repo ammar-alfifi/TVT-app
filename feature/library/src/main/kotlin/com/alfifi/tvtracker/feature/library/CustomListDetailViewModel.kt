@@ -71,7 +71,9 @@ sealed interface CustomListWriteEvent {
  * the multi-select mode (with its undo) and the explicit reorder mode of the rows.
  */
 @HiltViewModel
-@Suppress("TooManyFunctions") // one coherent screen: list view, selection, undo, reorder and export.
+// One coherent screen: list view, selection, undo, reorder, export — and the title its header must
+// read from the snapshot rather than guess from the rows on screen (F5).
+@Suppress("TooManyFunctions", "LargeClass")
 class CustomListDetailViewModel @Inject constructor(
     private val repository: LibraryRepository,
     private val smartLists: SmartListRepository,
@@ -153,6 +155,11 @@ class CustomListDetailViewModel @Inject constructor(
                     .distinctUntilChanged()
                     .catch { fail(it) }
                     .collectLatest { query -> collectItems(query) }
+            }
+            launch {
+                showTitleOf(smartLists, listId)?.let { title ->
+                    _uiState.update { it.copy(showTitle = title) }
+                }
             }
             launch {
                 smartLists.observeHiddenTargets(listId)
@@ -865,3 +872,10 @@ class CustomListDetailViewModel @Inject constructor(
 
 /** The name of every list, so «من قائمة 12» can read as the name its user gave it. */
 private fun List<CustomList>.namesById(): Map<Long, String> = associate { it.id to it.name }
+
+/** The title of the show a «حلقات مسلسل بعينه» rule points at, from the list's own snapshot. */
+private suspend fun showTitleOf(smartLists: SmartListRepository, listId: Long): String? =
+    runCatching {
+        smartLists.observePage(listId = listId, offset = 0, limit = 1)
+            .first().items.firstOrNull()?.workTitle
+    }.getOrNull()?.takeIf { it.isNotBlank() }
