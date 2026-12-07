@@ -176,7 +176,7 @@ class SmartListQueryPlanTest {
     @Test
     fun `a genre rule matches the comma-separated id list and never an unknown genre`() {
         val query = SmartListQuery.page(
-            SmartListQuery.Params(scope = SmartListScope.MOVIES, genreId = 28),
+            SmartListQuery.Params(scope = SmartListScope.MOVIES, genreIds = listOf(28)),
         )
 
         // `,28,` inside `,28,35,` — and a NULL genre list can never match: «صادق» rather than wide.
@@ -185,6 +185,54 @@ class SmartListQueryPlanTest {
         )
         // genre + the scope's mediaType + the page's LIMIT/OFFSET.
         assertThat(query.argCount).isEqualTo(4)
+    }
+
+    @Test
+    fun `several genres are ORed and each binds its own id`() {
+        val query = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.MOVIES, genreIds = listOf(28, 35)),
+        )
+
+        // «أي من هذه»: two instr clauses inside one parenthesised OR, never a single ANDed pair.
+        assertThat(query.sql).contains(
+            "(instr(',' || COALESCE(m.genreIds, '') || ',', ',' || ? || ',') > 0 OR " +
+                "instr(',' || COALESCE(m.genreIds, '') || ',', ',' || ? || ',') > 0)",
+        )
+        // Two genre ids + the scope's mediaType + the page's LIMIT/OFFSET.
+        assertThat(query.argCount).isEqualTo(5)
+    }
+
+    @Test
+    fun `the version 3 membership rules bind one value each and stay in the WHERE`() {
+        val query = SmartListQuery.page(
+            SmartListQuery.Params(
+                scope = SmartListScope.MOVIES,
+                inLibrary = false,
+                memberOfListId = 12,
+                ratedWithinDays = 30,
+                nowMillis = 1_700_000_000_000L,
+            ),
+        )
+
+        assertThat(query.sql).contains("NOT (um.mediaId IS NOT NULL)")
+        assertThat(query.sql).contains(
+            "EXISTS (SELECT 1 FROM custom_list_items i WHERE i.listId = ? " +
+                "AND i.itemKey = m.mediaType || ':' || m.mediaId)",
+        )
+        assertThat(query.sql).contains("um.ratedAt IS NOT NULL AND um.ratedAt >= ?")
+        // library has no value of its own (a presence test) + list + window + mediaType +
+        // LIMIT/OFFSET.
+        assertThat(query.argCount).isEqualTo(5)
+    }
+
+    @Test
+    fun `a show rule filters an episode plan by the show's own id`() {
+        val query = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.EPISODES, showId = 55),
+        )
+
+        assertThat(query.sql).contains("e.showId = ?")
+        assertThat(query.argCount).isEqualTo(3)
     }
 
     @Test

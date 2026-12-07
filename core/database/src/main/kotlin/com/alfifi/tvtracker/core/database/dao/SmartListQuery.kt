@@ -237,13 +237,20 @@ object SmartListQuery {
         val minImdb: Double? = null,
         val minMyRating: Double? = null,
         val personalStatus: SmartListPersonalStatus = SmartListPersonalStatus.ANY,
-        /** A TMDB genre id; null means "any genre". */
-        val genreId: Int? = null,
+        /** TMDB genre ids, matched as "any of"; empty means "any genre". */
+        val genreIds: List<Int> = emptyList(),
         val maxMyRating: Double? = null,
         val unratedOnly: Boolean = false,
         val reviewedOnly: Boolean = false,
         val watchedWithinDays: Int? = null,
         val addedWithinDays: Int? = null,
+        val ratedWithinDays: Int? = null,
+        /** True: only rows in the library; false: only rows outside it; null: no rule. */
+        val inLibrary: Boolean? = null,
+        /** Only rows that are also in this manual list. */
+        val memberOfListId: Long? = null,
+        /** One show's episodes; an episode scope only. */
+        val showId: Long? = null,
         /** The instant the «خلال … يوم» windows are measured back from; the caller owns the clock. */
         val nowMillis: Long = 0L,
         val hideAdult: Boolean = true,
@@ -368,12 +375,7 @@ object SmartListQuery {
                 args += it
             }
         }
-        // `'%1,18,35,%'.contains(',18,')` style matching on the comma-separated id list: an
-        // unknown genre (NULL) cannot match, which is the honest answer.
-        params.genreId?.let {
-            conditions += "instr(',' || COALESCE(m.genreIds, '') || ',', ',' || ? || ',') > 0"
-            args += it.toString()
-        }
+        membershipRules(params, episodes, conditions, args)
         personalRules(params, episodes, listId, conditions, args)
         if (episodes) {
             episodeStatus(params.personalStatus, listId)?.let(conditions::add)
@@ -388,6 +390,65 @@ object SmartListQuery {
         }
         // A definition with everything off still needs a clause so the SQL stays valid.
         return (conditions.ifEmpty { listOf("1 = 1") }.joinToString(" AND ")) to args
+    }
+
+    /**
+     * The three rules about where a row already lives: which genres it carries, which show it
+     * belongs to, which library and which manual lists it is in.
+     */
+    private fun membershipRules(
+        params: Params,
+        episodes: Boolean,
+        conditions: MutableList<String>,
+        args: MutableList<Any>,
+    ) {
+        // «أي من الأنواع»: `'%1,18,35,%'.contains(',18,')` on the comma-separated id list, once per
+        // id and ORed. An unknown genre (NULL) cannot match, which is the honest answer; several
+        // ids mean "one of these", never "all of them".
+        if (params.genreIds.isNotEmpty()) {
+            val anyOf = params.genreIds.map {
+                args += it.toString()
+                "instr(',' || COALESCE(m.genreIds, '') || ',', ',' || ? || ',') > 0"
+            }
+            conditions += anyOf.joinToString(" OR ", prefix = "(", postfix = ")")
+        }
+        params.showId?.let {
+            require(episodes) { "A show rule belongs to an episode scope" }
+            conditions += "e.showId = ?"
+            args += it
+        }
+        libraryMembership(params.inLibrary, episodes, conditions)
+        params.memberOfListId?.let { listId ->
+            val key = if (episodes) EPISODE_KEY else WORK_KEY
+            conditions += "EXISTS (SELECT 1 FROM custom_list_items i " +
+                "WHERE i.listId = ? AND i.itemKey = $key)"
+            args += listId
+        }
+    }
+
+    /**
+     * «في مكتبتي» / «ليست في مكتبتي».
+     *
+     * A work asks whether it has a library row. An episode asks the same of its **show**: the
+     * library stores shows, and an episode is in the library because the series is.
+     */
+    private fun libraryMembership(
+        inLibrary: Boolean?,
+        episodes: Boolean,
+        conditions: MutableList<String>,
+    ) {
+        // A work is in the library when it has a row; an episode when its show has one.
+        val present = if (!episodes) {
+            "um.mediaId IS NOT NULL"
+        } else {
+            "EXISTS (SELECT 1 FROM user_media um2 WHERE um2.mediaType = e.mediaType " +
+                "AND um2.mediaId = e.showId)"
+        }
+        when (inLibrary) {
+            true -> conditions += present
+            false -> conditions += "NOT ($present)"
+            null -> Unit
+        }
     }
 
     /**
@@ -419,6 +480,19 @@ object SmartListQuery {
             val review = if (episodes) episodeReview(listId) else workReview(listId)
             conditions += "$review IS NOT NULL"
         }
+        windowRules(params, episodes, conditions, args)
+    }
+
+    /**
+     * The three «خلال … يوم» windows, measured back from [Params.nowMillis]: watched, rated and
+     * added. An episode row has no «added» date, so that clause never grows for one.
+     */
+    private fun windowRules(
+        params: Params,
+        episodes: Boolean,
+        conditions: MutableList<String>,
+        args: MutableList<Any>,
+    ) {
         params.watchedWithinDays?.let { days ->
             val watchedAt = if (episodes) "e.watchedAt" else LAST_WATCHED_WORK
             conditions += when {
@@ -427,6 +501,11 @@ object SmartListQuery {
                 episodes -> "$watchedAt IS NOT NULL AND $watchedAt >= ?"
                 else -> "$watchedAt >= ?"
             }
+            args += params.nowMillis - days.toLong() * MILLIS_PER_DAY
+        }
+        params.ratedWithinDays?.let { days ->
+            val ratedAt = if (episodes) "e.ratedAt" else "um.ratedAt"
+            conditions += "$ratedAt IS NOT NULL AND $ratedAt >= ?"
             args += params.nowMillis - days.toLong() * MILLIS_PER_DAY
         }
         // An episode row has no «added» date, so the plan never grows a clause for one.
@@ -446,6 +525,11 @@ object SmartListQuery {
         SmartListPersonalStatus.WATCHED ->
             "(um.isWatched = 1 OR $WATCHED_EPISODE)"
 
+        // «أتابعها الآن»: an episode of it was watched and the show itself is not finished. A film
+        // has no episodes, so the first half is false and it can never appear in this list.
+        SmartListPersonalStatus.IN_PROGRESS ->
+            "$WATCHED_EPISODE AND COALESCE(um.isWatched, 0) = 0"
+
         SmartListPersonalStatus.WATCHLIST -> "COALESCE(um.isInWatchlist, 0) = 1"
         // The like of this list's own row is the one the card shows, so it is the one the rule reads.
         SmartListPersonalStatus.LIKED -> "${workLiked(listId)} = 1"
@@ -455,6 +539,8 @@ object SmartListQuery {
         SmartListPersonalStatus.ANY -> null
         SmartListPersonalStatus.UNWATCHED -> "e.isWatched = 0"
         SmartListPersonalStatus.WATCHED -> "e.isWatched = 1"
+        // «أتابعها الآن» is a fact of the show, not of its episode rows; the domain refuses it here.
+        SmartListPersonalStatus.IN_PROGRESS -> "1 = 0"
         // There is no per-episode watchlist row; the editor never offers the choice.
         SmartListPersonalStatus.WATCHLIST -> "1 = 0"
         SmartListPersonalStatus.LIKED -> "${episodeLiked(listId)} = 1"

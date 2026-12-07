@@ -533,6 +533,21 @@
     <string name="library_smart_rating_bounds_conflict">الحد الأدنى لتقييمي أكبر من حدّه الأعلى.</string>
     <string name="library_smart_status_conflict">«لم أشاهدها» لا تجتمع مع «شوهدت خلال»: امسح أحد الشرطين.</string>
     <string name="library_smart_section_status">الحالة</string>
+    <string name="library_smart_status_in_progress">أتابعها الآن</string>
+    <string name="library_smart_section_show">المسلسل</string>
+    <string name="library_smart_show_any">كل المسلسلات</string>
+    <string name="library_smart_show_missing">المسلسل لم يبقَ في «أتابعها»؛ القاعدة تبقى وتطابق حلقاته.</string>
+    <string name="library_smart_show_error">المسلسل لا يصلح لنطاق غير الحلقات.</string>
+    <string name="library_smart_section_library">المكتبة</string>
+    <string name="library_smart_any_membership">الكل</string>
+    <string name="library_smart_in_library">في مكتبتي</string>
+    <string name="library_smart_not_in_library">ليست في مكتبتي</string>
+    <string name="library_smart_section_member_of">من قائمة</string>
+    <string name="library_smart_member_of_any">أي قائمة</string>
+    <string name="library_smart_member_missing">القائمة حُذفت؛ القاعدة تبقى ولن تطابق شيئاً.</string>
+    <string name="library_smart_member_error">معرّف القائمة غير صالح.</string>
+    <string name="library_smart_rated_within">قيّمتها خلال (يوم)</string>
+    <string name="library_smart_status_error">هذه الحالة لا تصلح لهذا النطاق.</string>
     <string name="library_smart_status_any">كل الأعمال</string>
     <string name="library_smart_status_unwatched">لم أشاهدها</string>
     <string name="library_smart_status_watched">شاهدتها</string>
@@ -577,6 +592,15 @@
 
     <!-- Default names of a smart list (language-free parts resolved here). -->
     <string name="smart_list_name_everything">كل الأعمال</string>
+    <string name="smart_list_name_genre_joiner">أو</string>
+    <string name="smart_list_name_in_progress">أتابعها الآن</string>
+    <string name="smart_list_name_in_library">في مكتبتي</string>
+    <string name="smart_list_name_not_in_library">ليست في مكتبتي</string>
+    <string name="smart_list_name_member_of">من قائمة %1$s</string>
+    <string name="smart_list_name_member_of_unknown">من قائمة محذوفة</string>
+    <string name="smart_list_name_one_show">حلقات %1$s</string>
+    <string name="smart_list_name_one_show_unknown">حلقات مسلسل محدّد</string>
+    <string name="smart_list_name_rated_within">قيّمتها خلال %1$s يوماً</string>
     <string name="smart_list_name_genre">نوع محدّد</string>
 
     <string name="smart_list_name_my_rating_max">تقييمي ≤ %1$s</string>

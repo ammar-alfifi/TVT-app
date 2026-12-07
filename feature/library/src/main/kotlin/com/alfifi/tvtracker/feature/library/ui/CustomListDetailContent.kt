@@ -85,6 +85,7 @@ import com.alfifi.tvtracker.feature.library.AndroidSmartListNameFormatter
 import com.alfifi.tvtracker.feature.library.CatalogState
 import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
 import com.alfifi.tvtracker.feature.library.R
+import com.alfifi.tvtracker.feature.library.SmartListNameSource
 import kotlinx.coroutines.delay
 
 /**
@@ -1010,7 +1011,7 @@ private fun listHeaderData(state: CustomListDetailUiState): ListHeaderData {
         updatedAt = state.list?.updatedAt ?: 0L,
         cover = state.list?.effectiveCoverPath,
         kinds = kinds.map { it.kindLabel() },
-        rules = definition?.let { smartRulesSummary(it) },
+        rules = definition?.let { smartRulesSummary(it, state) },
         source = definition?.let {
             stringResource(
                 if (it.activeConditionCount == 0) {
@@ -1030,16 +1031,33 @@ private fun listHeaderData(state: CustomListDetailUiState): ListHeaderData {
  * be missing here: the header and the suggested name are one implementation (ع2, الحقيقة 13).
  */
 @Composable
-private fun smartRulesSummary(definition: SmartListDefinition): String {
+private fun smartRulesSummary(
+    definition: SmartListDefinition,
+    state: CustomListDetailUiState,
+): String {
     val context = LocalContext.current
-    // The genre's name is the app's own table (localized by id); everything else is the formatter.
-    val genreId = definition.conditions.genreId
-    val genreName = genreId?.let { genreLabel(it, "") }.orEmpty()
-    val genreLabels = remember(genreId, genreName) {
-        if (genreId != null && genreName.isNotBlank()) mapOf(genreId to genreName) else emptyMap()
+    // The genres' names are the app's own table (localized by id); the list's and the show's names
+    // come from the screen's own flows. Everything else is the formatter's words.
+    // A handful of ids, resolved from the app's own table: cheaper than a remember per keystroke.
+    val genreLabels = definition.conditions.genreIds.sorted().mapNotNull { id ->
+        genreLabel(id, "").takeIf { it.isNotBlank() }?.let { name -> id to name }
+    }.toMap()
+    // A «حلقات مسلسل» rule names a show the rows already carry: an episode row knows its show's
+    // title, so the header reads «حلقات …» without a fetch of its own.
+    val showId = definition.conditions.showId
+    val showTitles = remember(showId, state.items) {
+        val title = state.items.asSequence().mapNotNull { it.workTitle }.firstOrNull()
+        if (showId != null && title != null) mapOf(showId to title) else emptyMap()
+    }
+    val source = remember(genreLabels, state.listNames, showTitles) {
+        SmartListNameSource(
+            genreLabels = genreLabels,
+            listNames = state.listNames,
+            showTitles = showTitles,
+        )
     }
     val formatter = remember(context) { AndroidSmartListNameFormatter(context) }
-    return formatter.suggested(definition, genreLabels)
+    return formatter.suggested(definition, source)
 }
 
 /**

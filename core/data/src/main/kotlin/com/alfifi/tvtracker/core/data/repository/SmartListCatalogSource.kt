@@ -228,6 +228,10 @@ internal object SmartListCatalogRules {
             !conditions.reviewedOnly &&
             conditions.watchedWithinDays == null &&
             conditions.addedWithinDays == null &&
+            conditions.ratedWithinDays == null &&
+            conditions.inLibrary == null &&
+            conditions.memberOfListId == null &&
+            conditions.showId == null &&
             conditions.personalStatus in FETCHABLE_STATUSES
     }
 
@@ -248,7 +252,9 @@ internal object SmartListCatalogRules {
         val year = conditions.singleYear()
         val floor = conditions.yearFloor()
         return DiscoverParams(
-            withGenres = conditions.genreId?.toString(),
+            // «أي من الأنواع» is TMDB's own OR: `with_genres=28|35`. A comma here would mean AND
+            // and quietly turn «أكشن أو خيال علمي» into «أكشن وخيال علمي».
+            withGenres = conditions.genreIds.sorted().joinToString("|").takeIf { it.isNotEmpty() },
             releaseYear = year.takeIf { kind == MediaKind.MOVIE },
             airYear = year.takeIf { kind == MediaKind.SERIES },
             releaseDateGte = floor.takeIf { kind == MediaKind.MOVIE },

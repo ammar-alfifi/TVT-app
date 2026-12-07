@@ -134,11 +134,11 @@ class CustomListDetailViewModel @Inject constructor(
             // change the rows: renaming a smart list updates the title without restarting its query.
             launch {
                 repository.observeLists()
-                    .map { lists -> lists.firstOrNull { list -> list.id == listId } }
+                    .map { lists -> lists.firstOrNull { it.id == listId } to lists.namesById() }
                     .distinctUntilChanged()
                     .catch { fail(it) }
-                    .collect { list ->
-                        _uiState.update { state -> state.copy(list = list, loading = false) }
+                    .collect { (list, names) ->
+                        _uiState.update { it.copy(list = list, listNames = names, loading = false) }
                     }
             }
             launch {
@@ -862,3 +862,6 @@ class CustomListDetailViewModel @Inject constructor(
         const val ENRICH_BATCH = 40
     }
 }
+
+/** The name of every list, so «من قائمة 12» can read as the name its user gave it. */
+private fun List<CustomList>.namesById(): Map<Long, String> = associate { it.id to it.name }

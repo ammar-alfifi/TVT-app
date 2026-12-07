@@ -163,7 +163,7 @@ class SmartListCatalogRulesTest {
         val sameFetch = movies.copy(conditions = movies.conditions.copy(minMyRating = 7.5))
         val otherScope = SmartListDefinition(scope = SmartListScope.SERIES)
         val otherYear = movies.copy(conditions = movies.conditions.copy(yearFrom = 2015, yearTo = 2015))
-        val otherGenre = movies.copy(conditions = movies.conditions.copy(genreId = 28))
+        val otherGenre = movies.copy(conditions = movies.conditions.copy(genreIds = setOf(28)))
 
         // The store holds pages TMDB handed back; a rule that filters them later must not orphan it.
         assertThat(SmartListCatalogRules.labelFor(sameFetch))
@@ -219,7 +219,7 @@ class SmartListCatalogRulesTest {
 
     @Test
     fun `a genre rule narrows the fetch to the same genre the query filters on`() {
-        val conditions = SmartListConditions(genreId = 28)
+        val conditions = SmartListConditions(genreIds = setOf(28))
 
         val movie = SmartListCatalogRules.discoverParams(conditions, MediaKind.MOVIE)
         assertThat(movie.withGenres).isEqualTo("28")

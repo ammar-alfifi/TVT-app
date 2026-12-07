@@ -14,6 +14,21 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * The words a suggested name needs from the app: the domain knows ids, the screen knows names.
+ *
+ * Every map is optional: a screen that cannot resolve an id gets the resource's own fallback
+ * («نوع محدّد»), never an empty gap in the name.
+ */
+data class SmartListNameSource(
+    /** TMDB genre id → its name in the active language; the catalogue localizes them. */
+    val genreLabels: Map<Int, String> = emptyMap(),
+    /** Manual list id → the name the user gave it. */
+    val listNames: Map<Long, String> = emptyMap(),
+    /** Show id → the show's title. */
+    val showTitles: Map<Long, String> = emptyMap(),
+)
+
+/**
  * Builds a suggested name from a definition's language-free parts.
  *
  * The domain never holds a word of Arabic or English: the parts say what the list means, and the
@@ -21,10 +36,10 @@ import javax.inject.Singleton
  */
 fun interface SmartListNameFormatter {
     /**
-     * @param genreLabels TMDB genre id → its name in the active language. The catalogue localizes
-     *   them, so the name of a list never guesses: an unknown id falls back to «نوع محدّد».
+     * An unknown id falls back to a resource of its own («نوع محدّد», «قائمة محذوفة», «مسلسل
+     * محدّد»), so a name never guesses and never shows an id to the user.
      */
-    fun suggested(definition: SmartListDefinition, genreLabels: Map<Int, String>): String
+    fun suggested(definition: SmartListDefinition, source: SmartListNameSource): String
 }
 
 /** Unscoped on purpose: the singleton lives on the binding method in [SmartListNameModule]. */
@@ -32,9 +47,12 @@ class AndroidSmartListNameFormatter @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : SmartListNameFormatter {
 
-    override fun suggested(definition: SmartListDefinition, genreLabels: Map<Int, String>): String =
+    override fun suggested(
+        definition: SmartListDefinition,
+        source: SmartListNameSource,
+    ): String =
         definition.nameParts()
-            .map { part -> partText(part, genreLabels) }
+            .map { part -> partText(part, source) }
             .joinToString(SMART_LIST_NAME_SEPARATOR)
 
     /**
@@ -42,12 +60,23 @@ class AndroidSmartListNameFormatter @Inject constructor(
      * digits, but `docs/TERMS.md` requires Western digits in every user-facing number.
      */
     @Suppress("CyclomaticComplexMethod") // one branch per language-free part.
-    private fun partText(part: SmartListNamePart, genreLabels: Map<Int, String>): String = when (part) {
+    private fun partText(part: SmartListNamePart, source: SmartListNameSource): String = when (part) {
         SmartListNamePart.Everything -> context.getString(R.string.smart_list_name_everything)
         SmartListNamePart.Unwatched -> context.getString(R.string.smart_list_name_unwatched)
         SmartListNamePart.Watched -> context.getString(R.string.smart_list_name_watched)
         SmartListNamePart.Watchlist -> context.getString(R.string.smart_list_name_watchlist)
         SmartListNamePart.Liked -> context.getString(R.string.smart_list_name_liked)
+        SmartListNamePart.InProgress -> context.getString(R.string.smart_list_name_in_progress)
+        SmartListNamePart.InLibrary -> context.getString(R.string.smart_list_name_in_library)
+        SmartListNamePart.NotInLibrary -> context.getString(R.string.smart_list_name_not_in_library)
+
+        is SmartListNamePart.MemberOfList -> source.listNames[part.listId]?.let { name ->
+            context.getString(R.string.smart_list_name_member_of, name)
+        } ?: context.getString(R.string.smart_list_name_member_of_unknown)
+
+        is SmartListNamePart.OneShow -> source.showTitles[part.showId]?.let { title ->
+            context.getString(R.string.smart_list_name_one_show, title)
+        } ?: context.getString(R.string.smart_list_name_one_show_unknown)
         SmartListNamePart.Movies -> context.getString(R.string.smart_list_name_movies)
         SmartListNamePart.Series -> context.getString(R.string.smart_list_name_series)
         SmartListNamePart.Episodes -> context.getString(R.string.smart_list_name_episodes)
@@ -66,8 +95,15 @@ class AndroidSmartListNameFormatter @Inject constructor(
             part.to.toString(),
         )
 
-        is SmartListNamePart.Genre -> genreLabels[part.genreId]
-            ?: context.getString(R.string.smart_list_name_genre)
+        // «أكشن أو خيال علمي»: the joining word is a resource; the spaces around it are layout.
+        is SmartListNamePart.Genres -> {
+            val joiner = context.getString(R.string.smart_list_name_genre_joiner)
+            part.genreIds
+                .map { id ->
+                    source.genreLabels[id] ?: context.getString(R.string.smart_list_name_genre)
+                }
+                .joinToString(" $joiner ")
+        }
 
         is SmartListNamePart.ImdbFloor -> context.getString(
             R.string.smart_list_name_imdb,
@@ -87,6 +123,9 @@ class AndroidSmartListNameFormatter @Inject constructor(
 
         is SmartListNamePart.AddedWithin ->
             context.getString(R.string.smart_list_name_added_within, part.days.toString())
+
+        is SmartListNamePart.RatedWithin ->
+            context.getString(R.string.smart_list_name_rated_within, part.days.toString())
 
         is SmartListNamePart.MyRatingFloor -> context.getString(
             R.string.smart_list_name_my_rating,

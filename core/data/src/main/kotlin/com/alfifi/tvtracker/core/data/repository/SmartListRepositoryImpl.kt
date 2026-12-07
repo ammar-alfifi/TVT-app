@@ -420,12 +420,16 @@ class SmartListRepositoryImpl @Inject constructor(
         minImdb = conditions.minImdbRating,
         minMyRating = conditions.minMyRating,
         personalStatus = conditions.personalStatus,
-        genreId = conditions.genreId,
+        genreIds = conditions.genreIds.sorted(),
         maxMyRating = conditions.maxMyRating,
         unratedOnly = conditions.unratedOnly,
         reviewedOnly = conditions.reviewedOnly,
         watchedWithinDays = conditions.watchedWithinDays,
         addedWithinDays = conditions.addedWithinDays,
+        ratedWithinDays = conditions.ratedWithinDays,
+        inLibrary = conditions.inLibrary,
+        memberOfListId = conditions.memberOfListId,
+        showId = conditions.showId,
         // The window rules are measured from now, and now is the repository's to read: the plan
         // itself stays a pure function of its parameters.
         nowMillis = System.currentTimeMillis(),

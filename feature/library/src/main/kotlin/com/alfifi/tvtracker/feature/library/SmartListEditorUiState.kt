@@ -9,6 +9,12 @@ import com.alfifi.tvtracker.core.domain.model.SmartListScope
 /** One genre chip of the editor: the TMDB id and the name the catalogue returned for it. */
 data class SmartListGenre(val id: Int, val name: String)
 
+/** One «من قائمة» chip: a manual list the user owns, by its id and the name they gave it. */
+data class SmartListOption(val id: Long, val name: String)
+
+/** One «حلقات مسلسل» chip: a show the user is watching, by its id and title. */
+data class SmartListShow(val id: Long, val title: String)
+
 /** The number boxes of the editor, so one handler can tell them apart. */
 enum class SmartRuleField {
     YEAR_FROM,
@@ -18,6 +24,7 @@ enum class SmartRuleField {
     MAX_MY_RATING,
     WATCHED_WITHIN,
     ADDED_WITHIN,
+    RATED_WITHIN,
 }
 
 /**
@@ -42,11 +49,22 @@ data class SmartListEditorUiState(
     val reviewed: Boolean = false,
     val watchedWithin: String = "",
     val addedWithin: String = "",
+    val ratedWithin: String = "",
     val status: SmartListPersonalStatus = SmartListPersonalStatus.ANY,
-    /** A TMDB genre id, offered only inside «أفلام» or «مسلسلات» (ids are per kind). */
-    val genreId: Int? = null,
+    /** TMDB genre ids, as "any of", offered only inside «أفلام» or «مسلسلات» (ids are per kind). */
+    val genreIds: Set<Int> = emptySet(),
     /** The genres of the current kind, as the catalogue localized them. */
     val genres: List<SmartListGenre> = emptyList(),
+    /** «في مكتبتي» / «ليست في مكتبتي»; null leaves the dimension alone. */
+    val inLibrary: Boolean? = null,
+    /** The manual lists that can stand behind «من قائمة». */
+    val lists: List<SmartListOption> = emptyList(),
+    /** «من قائمة»: the chosen list, or null for «أي قائمة». */
+    val memberOfListId: Long? = null,
+    /** The shows the user follows, offered for «حلقات مسلسل بعينه». */
+    val shows: List<SmartListShow> = emptyList(),
+    /** «حلقات مسلسل»: the chosen show, or null for «كل الحلقات». */
+    val showId: Long? = null,
     /** True once the user typed a name; the suggested one stops following the rules. */
     val nameEdited: Boolean = false,
     val loaded: Boolean = false,
@@ -72,17 +90,41 @@ data class SmartListEditorUiState(
                 minImdbRating = minImdb.trim().toDoubleOrNull(),
                 minMyRating = minMyRating.trim().toDoubleOrNull(),
                 personalStatus = status,
-                genreId = genreId,
+                genreIds = genreIds,
                 maxMyRating = maxMyRating.trim().toDoubleOrNull(),
                 unratedOnly = unrated,
                 reviewedOnly = reviewed,
                 watchedWithinDays = watchedWithin.trim().toIntOrNull(),
                 addedWithinDays = addedWithin.trim().toIntOrNull(),
+                ratedWithinDays = ratedWithin.trim().toIntOrNull(),
+                inLibrary = inLibrary,
+                memberOfListId = memberOfListId,
+                showId = showId,
             ),
         )
 
-    /** The genre's own name for the suggested list name; the domain only knows its id. */
-    val genreLabels: Map<Int, String> get() = genres.associate { it.id to it.name }
+    /** The names a suggested list name needs; the domain only knows ids. */
+    val nameSource: SmartListNameSource
+        get() = SmartListNameSource(
+            genreLabels = genres.associate { it.id to it.name },
+            listNames = lists.associate { it.id to it.name },
+            showTitles = shows.associate { it.id to it.title },
+        )
+
+    /** Kept for the two call sites that only know a genre: the editor's own name source. */
+    val genreLabels: Map<Int, String> get() = nameSource.genreLabels
+
+    /**
+     * The chosen «من قائمة» list is gone: it still matches nothing, so the rule stays as written and
+     * the screen says so instead of silently dropping it (which would widen the list).
+     */
+    val memberOfListMissing: Boolean
+        get() = memberOfListId != null && lists.isNotEmpty() &&
+            lists.none { it.id == memberOfListId }
+
+    /** The chosen show is no longer in the followed list: same rule, said on screen. */
+    val showMissing: Boolean
+        get() = showId != null && shows.isNotEmpty() && shows.none { it.id == showId }
 
     /** The fields holding a value this form cannot save; every one is shown at its own box. */
     val invalidFields get() = definition.conditions.invalidFields(scope)
@@ -146,8 +188,20 @@ data class SmartListEditorUiState(
                 if (SmartListField.ADDED_WITHIN in invalid) {
                     put(SmartListField.ADDED_WITHIN, R.string.library_smart_window_error)
                 }
+                if (SmartListField.PERSONAL_STATUS in invalid) {
+                    put(SmartListField.PERSONAL_STATUS, R.string.library_smart_status_error)
+                }
                 if (SmartListField.GENRE in invalid) {
                     put(SmartListField.GENRE, R.string.library_smart_genre_error)
+                }
+                if (SmartListField.RATED_WITHIN in invalid) {
+                    put(SmartListField.RATED_WITHIN, R.string.library_smart_window_error)
+                }
+                if (SmartListField.MEMBER_OF_LIST in invalid) {
+                    put(SmartListField.MEMBER_OF_LIST, R.string.library_smart_member_error)
+                }
+                if (SmartListField.SHOW in invalid) {
+                    put(SmartListField.SHOW, R.string.library_smart_show_error)
                 }
             }
         }

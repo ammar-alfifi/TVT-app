@@ -18,11 +18,18 @@ private data class SmartConditionDto(
     val personalStatus: String = SmartListPersonalStatus.ANY.raw,
     /** Added in schema v2; a v1 payload has no such key and reads as "any genre". */
     val genreId: Int? = null,
+    /** Added in schema v3: "any of" these genres. A v1/v2 payload only knows [genreId]. */
+    val genreIds: List<Int>? = null,
     val maxMyRating: Double? = null,
     val unratedOnly: Boolean = false,
     val reviewedOnly: Boolean = false,
     val watchedWithinDays: Int? = null,
     val addedWithinDays: Int? = null,
+    /** Added in schema v3. */
+    val ratedWithinDays: Int? = null,
+    val inLibrary: Boolean? = null,
+    val memberOfListId: Long? = null,
+    val showId: Long? = null,
 )
 
 @Serializable
@@ -50,12 +57,16 @@ object SmartListDefinitionCodec {
                 minImdbRating = definition.conditions.minImdbRating,
                 minMyRating = definition.conditions.minMyRating,
                 personalStatus = definition.conditions.personalStatus.raw,
-                genreId = definition.conditions.genreId,
+                genreIds = definition.conditions.genreIds.sorted().takeIf { it.isNotEmpty() },
                 maxMyRating = definition.conditions.maxMyRating,
                 unratedOnly = definition.conditions.unratedOnly,
                 reviewedOnly = definition.conditions.reviewedOnly,
                 watchedWithinDays = definition.conditions.watchedWithinDays,
                 addedWithinDays = definition.conditions.addedWithinDays,
+                ratedWithinDays = definition.conditions.ratedWithinDays,
+                inLibrary = definition.conditions.inLibrary,
+                memberOfListId = definition.conditions.memberOfListId,
+                showId = definition.conditions.showId,
             ),
         ),
     )
@@ -63,8 +74,9 @@ object SmartListDefinitionCodec {
     /**
      * Null means the payload is unreadable, from an unsupported version or illegal.
      *
-     * A **v1** payload is upgraded on read (D9): the fields it has are kept, the genre it never knew
-     * is `null`, and the result is a v2 definition giving exactly the same results it gave before.
+     * A **v1** or **v2** payload is upgraded on read (D9): the fields it has are kept, the rules it
+     * never knew stay off, and the result is a v3 definition giving exactly the same rows it gave
+     * before. v2's single `genreId` becomes a one-element [SmartListConditions.genreIds].
      * A version above [SMART_LIST_SCHEMA_VERSION] is still refused — that is what keeps
      * «تحتاج إصلاح» honest for a payload written by a newer build.
      */
@@ -86,12 +98,16 @@ object SmartListDefinitionCodec {
                 minImdbRating = dto.conditions.minImdbRating,
                 minMyRating = dto.conditions.minMyRating,
                 personalStatus = status,
-                genreId = dto.conditions.genreId,
+                genreIds = genres(dto),
                 maxMyRating = dto.conditions.maxMyRating,
                 unratedOnly = dto.conditions.unratedOnly,
                 reviewedOnly = dto.conditions.reviewedOnly,
                 watchedWithinDays = dto.conditions.watchedWithinDays,
                 addedWithinDays = dto.conditions.addedWithinDays,
+                ratedWithinDays = dto.conditions.ratedWithinDays,
+                inLibrary = dto.conditions.inLibrary,
+                memberOfListId = dto.conditions.memberOfListId,
+                showId = dto.conditions.showId,
             ),
         )
         return value.takeIf { it.isValid }
@@ -123,13 +139,29 @@ object SmartListDefinitionCodec {
                 minMyRating = dto.conditions.minMyRating?.takeIf { it.isFinite() },
                 personalStatus = SmartListPersonalStatus.fromRaw(dto.conditions.personalStatus)
                     ?: SmartListPersonalStatus.ANY,
-                genreId = dto.conditions.genreId?.takeIf { it > 0 },
+                genreIds = genres(dto),
                 maxMyRating = dto.conditions.maxMyRating?.takeIf { it.isFinite() },
                 unratedOnly = dto.conditions.unratedOnly,
                 reviewedOnly = dto.conditions.reviewedOnly,
                 watchedWithinDays = dto.conditions.watchedWithinDays?.takeIf { it > 0 },
                 addedWithinDays = dto.conditions.addedWithinDays?.takeIf { it > 0 },
+                ratedWithinDays = dto.conditions.ratedWithinDays?.takeIf { it > 0 },
+                inLibrary = dto.conditions.inLibrary,
+                memberOfListId = dto.conditions.memberOfListId?.takeIf { it > 0 },
+                showId = dto.conditions.showId?.takeIf { it > 0 },
             ),
         )
+    }
+
+    /**
+     * The genre rule of a payload, whichever version wrote it: v3's list, else v2's single id.
+     *
+     * A v1 payload has neither and reads as "any genre". Non-positive ids are dropped: the decoder
+     * upgrades rather than repairs, so a typo becomes "off" instead of an unreadable list.
+     */
+    private fun genres(dto: SmartDefinitionDto): Set<Int> {
+        val listed = dto.conditions.genreIds?.filter { it > 0 }?.toSet()
+        val single = dto.conditions.genreId?.takeIf { it > 0 }?.let(::setOf)
+        return listed ?: single ?: emptySet()
     }
 }

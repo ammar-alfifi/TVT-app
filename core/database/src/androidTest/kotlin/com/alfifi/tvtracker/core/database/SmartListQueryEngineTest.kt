@@ -318,16 +318,16 @@ class SmartListQueryEngineTest {
         )
         personal(id = 3, type = "movie", watched = false)
 
-        val action = SmartListQuery.Params(scope = SmartListScope.MOVIES, genreId = 28)
+        val action = SmartListQuery.Params(scope = SmartListScope.MOVIES, genreIds = listOf(28))
         // The catalogue row matches; the library row is a comedy; the third has no genres at all.
         assertEquals(listOf(1L), rows(action).map { it.mediaId })
         assertEquals(
             listOf(1L, 2L),
-            rows(action.copy(genreId = 35)).map { it.mediaId },
+            rows(action.copy(genreIds = listOf(35))).map { it.mediaId },
         )
-        assertEquals(0, rows(action.copy(genreId = 18)).size)
+        assertEquals(0, rows(action.copy(genreIds = listOf(18))).size)
         // Without the rule all three are in the list; with one, a work of unknown genre stays out.
-        assertEquals(3, rows(action.copy(genreId = null)).size)
+        assertEquals(3, rows(action.copy(genreIds = emptyList())).size)
     }
 
     @Test
@@ -393,6 +393,143 @@ class SmartListQueryEngineTest {
 
         // (16) of the plan: the followed series used to be missed because only `watchedAt` was read.
         assertEquals(setOf(30L, 31L), rows(params).map { it.mediaId }.toSet())
+    }
+
+    @Test
+    fun several_genres_match_any_of_them_and_never_all_of_them() = runBlocking {
+        listOf(1L to "28,12", 2L to "28", 3L to "35", 4L to null).forEach { (id, genres) ->
+            browse(label = "a", id = id, date = "2000-01-01", rating = 8.0, stamp = 1)
+            db.openHelper.writableDatabase.execSQL(
+                "UPDATE `browse_items` SET `genreIds` = ? WHERE `mediaId` = ?",
+                arrayOf<Any?>(genres, id),
+            )
+        }
+        val base = SmartListQuery.Params(scope = SmartListScope.MOVIES)
+
+        // «أكشن أو خيال علمي»: a work carrying either one is in, a work carrying both is in once.
+        assertEquals(
+            setOf(1L, 2L, 3L),
+            rows(base.copy(genreIds = listOf(28, 35))).map { it.mediaId }.toSet(),
+        )
+        assertEquals(listOf(3L), rows(base.copy(genreIds = listOf(35))).map { it.mediaId })
+        // A work with no genre list at all never matches a genre rule.
+        assertEquals(0, rows(base.copy(genreIds = listOf(18))).size)
+        assertEquals(4, rows(base).size)
+    }
+
+    @Test
+    fun library_membership_separates_what_is_in_the_library_from_what_is_not() = runBlocking {
+        browse(label = "a", id = 1, date = "2000-01-01", rating = 8.0, stamp = 1)
+        browse(label = "a", id = 2, date = "2000-01-01", rating = 8.0, stamp = 1)
+        personal(id = 2, type = "movie", watched = false)
+        val base = SmartListQuery.Params(scope = SmartListScope.WORKS)
+
+        assertEquals(listOf(2L), rows(base.copy(inLibrary = true)).map { it.mediaId })
+        assertEquals(listOf(1L), rows(base.copy(inLibrary = false)).map { it.mediaId })
+        assertEquals(setOf(1L, 2L), rows(base).map { it.mediaId }.toSet())
+    }
+
+    @Test
+    fun an_episode_is_in_the_library_because_its_show_is() = runBlocking {
+        personal(id = 5, type = "tv", watched = false)
+        episode(show = 5, season = 1, number = 1, watched = true)
+        episode(show = 6, season = 1, number = 1, watched = true)
+        val base = SmartListQuery.Params(scope = SmartListScope.EPISODES)
+
+        assertEquals(
+            listOf(5L),
+            rows(base.copy(inLibrary = true)).map { it.mediaId },
+        )
+        assertEquals(
+            listOf(6L),
+            rows(base.copy(inLibrary = false)).map { it.mediaId },
+        )
+    }
+
+    @Test
+    fun membership_of_another_list_reads_that_lists_own_rows() = runBlocking {
+        list(id = 10)
+        browse(label = "a", id = 1, date = "2000-01-01", rating = 8.0, stamp = 1)
+        browse(label = "a", id = 2, date = "2000-01-01", rating = 8.0, stamp = 1)
+        // The entity's own defaults are Kotlin-side, not SQL-side: a raw insert writes them all.
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `custom_list_items` (`listId`, `itemKey`, `itemType`, `position`, " +
+                "`title`, `imageKind`, `addedAt`, `isLiked`, `reviewed`) " +
+                "VALUES (10, 'movie:1', 'movie', 0, 'A', 'poster', 1, 0, 0)",
+        )
+
+        assertEquals(
+            listOf(1L),
+            rows(
+                SmartListQuery.Params(scope = SmartListScope.MOVIES, memberOfListId = 10),
+            ).map { it.mediaId },
+        )
+        // The list was deleted: the rule matches nothing rather than everything.
+        assertEquals(
+            emptyList<Long>(),
+            rows(
+                SmartListQuery.Params(scope = SmartListScope.MOVIES, memberOfListId = 99),
+            ).map { it.mediaId },
+        )
+    }
+
+    @Test
+    fun one_shows_episodes_are_named_by_the_shows_own_id() = runBlocking {
+        episode(show = 5, season = 1, number = 1, watched = true)
+        episode(show = 5, season = 1, number = 2, watched = false)
+        episode(show = 6, season = 1, number = 1, watched = true)
+
+        assertEquals(
+            listOf(1, 2),
+            rows(
+                SmartListQuery.Params(scope = SmartListScope.EPISODES, showId = 5),
+            ).map { it.episode },
+        )
+    }
+
+    @Test
+    fun a_show_started_and_not_finished_is_in_progress_and_a_film_never_is() = runBlocking {
+        // A series with one watched episode and no completion date: being followed right now.
+        personal(id = 5, type = "tv", watched = false)
+        episode(show = 5, season = 1, number = 1, watched = true)
+        // A completed series: it has episodes, but it is not «being followed».
+        personal(id = 6, type = "tv", watched = true)
+        episode(show = 6, season = 1, number = 1, watched = true)
+        // A film, completed: it can never be in progress.
+        browse(label = "a", id = 7, date = "2000-01-01", rating = 8.0, stamp = 1)
+        personal(id = 7, type = "movie", watched = true)
+
+        val params = SmartListQuery.Params(
+            scope = SmartListScope.WORKS,
+            personalStatus = SmartListPersonalStatus.IN_PROGRESS,
+        )
+
+        assertEquals(listOf(5L), rows(params).map { it.mediaId })
+    }
+
+    @Test
+    fun a_score_written_recently_is_a_window_over_the_rating_date() = runBlocking {
+        val day = 24L * 60 * 60 * 1000
+        val now = 1_700_000_000_000L
+        personal(id = 1, type = "movie", watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `ratedAt` = ${now - 3 * day}, `userRating` = 8.0 " +
+                "WHERE `mediaId` = 1",
+        )
+        personal(id = 2, type = "movie", watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `ratedAt` = ${now - 90 * day}, `userRating` = 8.0 " +
+                "WHERE `mediaId` = 2",
+        )
+        // A score with no date at all (written by an older build) is never "recent".
+        personal(id = 3, type = "movie", watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `userRating` = 8.0 WHERE `mediaId` = 3",
+        )
+        val base = SmartListQuery.Params(scope = SmartListScope.MOVIES, nowMillis = now)
+
+        assertEquals(listOf(1L), rows(base.copy(ratedWithinDays = 30)).map { it.mediaId })
+        assertEquals(3, rows(base).size)
     }
 
     private suspend fun rows(params: SmartListQuery.Params) =

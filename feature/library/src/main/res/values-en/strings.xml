@@ -467,6 +467,21 @@
     <string name="library_smart_rating_bounds_conflict">The minimum of my rating is above its maximum.</string>
     <string name="library_smart_status_conflict">"Unwatched" cannot be combined with "watched within": clear one of them.</string>
     <string name="library_smart_section_status">Status</string>
+    <string name="library_smart_status_in_progress">Watching now</string>
+    <string name="library_smart_section_show">Show</string>
+    <string name="library_smart_show_any">All shows</string>
+    <string name="library_smart_show_missing">That show is no longer in «Watching now»; the rule stays and still matches its episodes.</string>
+    <string name="library_smart_show_error">A show rule belongs to the episodes scope.</string>
+    <string name="library_smart_section_library">Library</string>
+    <string name="library_smart_any_membership">All</string>
+    <string name="library_smart_in_library">In my library</string>
+    <string name="library_smart_not_in_library">Not in my library</string>
+    <string name="library_smart_section_member_of">From list</string>
+    <string name="library_smart_member_of_any">Any list</string>
+    <string name="library_smart_member_missing">That list was deleted; the rule stays and matches nothing.</string>
+    <string name="library_smart_member_error">The list id is not valid.</string>
+    <string name="library_smart_rated_within">Rated within (days)</string>
+    <string name="library_smart_status_error">This state does not fit this scope.</string>
     <string name="library_smart_status_any">Every work</string>
     <string name="library_smart_status_unwatched">Not watched</string>
     <string name="library_smart_status_watched">Watched</string>
@@ -511,6 +526,15 @@
 
     <string name="smart_list_name_everything">Everything</string>
 
+    <string name="smart_list_name_genre_joiner">or</string>
+    <string name="smart_list_name_in_progress">Watching now</string>
+    <string name="smart_list_name_in_library">In my library</string>
+    <string name="smart_list_name_not_in_library">Not in my library</string>
+    <string name="smart_list_name_member_of">From list %1$s</string>
+    <string name="smart_list_name_member_of_unknown">From a deleted list</string>
+    <string name="smart_list_name_one_show">Episodes of %1$s</string>
+    <string name="smart_list_name_one_show_unknown">Episodes of one show</string>
+    <string name="smart_list_name_rated_within">Rated within %1$s days</string>
     <string name="smart_list_name_genre">Selected genre</string>
 
 

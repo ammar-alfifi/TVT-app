@@ -104,6 +104,13 @@ class SmartListEditorViewModel @Inject constructor(
         loadJob?.cancel()
         if (listId == null) {
             _uiState.value = SmartListEditorUiState(loaded = true).named()
+            // A new list still needs the chips its rules pick from: its own manual lists and,
+            // once the scope is «حلقات», the shows being followed.
+            loadJob = viewModelScope.launch {
+                val lists = memberListOptions(selfId = null)
+                _uiState.update { state -> state.copy(lists = lists) }
+                loadShows()
+            }
             return
         }
         _uiState.value = SmartListEditorUiState(listId = listId)
@@ -115,36 +122,18 @@ class SmartListEditorViewModel @Inject constructor(
                 val list = library.currentList(listId)
                 val kind = smartLists.observeKind(listId).first()
                 val definition = definitionFor(listId, kind)
-                LoadedEditor(list, kind, definition, genresFor(definition.scope))
+                LoadedEditor(
+                    list = list,
+                    kind = kind,
+                    definition = definition,
+                    genres = genresFor(definition.scope),
+                    lists = memberListOptions(listId),
+                    shows = showsFor(definition.scope),
+                )
             }
             loaded.fold(
                 onSuccess = { editor ->
-                    val list = editor.list
-                    val kind = editor.kind
-                    val definition = editor.definition
-                    _uiState.value = SmartListEditorUiState(
-                        listId = listId,
-                        // An existing list keeps the name its user gave it: editing rules never renames it.
-                        name = list?.name.orEmpty(),
-                        nameEdited = true,
-                        coverUrl = list?.coverUrl.orEmpty(),
-                        description = list?.description.orEmpty(),
-                        scope = definition.scope,
-                        yearFrom = definition.conditions.yearFrom?.toString().orEmpty(),
-                        yearTo = definition.conditions.yearTo?.toString().orEmpty(),
-                        minImdb = definition.conditions.minImdbRating?.let(::smartRatingText).orEmpty(),
-                        minMyRating = definition.conditions.minMyRating?.let(::smartRatingText).orEmpty(),
-                        maxMyRating = definition.conditions.maxMyRating?.let(::smartRatingText).orEmpty(),
-                        unrated = definition.conditions.unratedOnly,
-                        reviewed = definition.conditions.reviewedOnly,
-                        watchedWithin = definition.conditions.watchedWithinDays?.toString().orEmpty(),
-                        addedWithin = definition.conditions.addedWithinDays?.toString().orEmpty(),
-                        status = definition.conditions.personalStatus,
-                        genreId = definition.conditions.genreId,
-                        genres = editor.genres,
-                        loaded = true,
-                        needsRepair = kind is CustomListKind.NeedsRepair,
-                    )
+                    _uiState.value = editor.toForm(listId)
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
@@ -178,13 +167,67 @@ class SmartListEditorViewModel @Inject constructor(
             CustomListKind.Manual, null -> SmartListDefinition.ALL
         }
 
-    /** What one load produced; named because four values in a tuple stopped being readable. */
+    /** The form of one loaded list: the row's own words and the definition's rules, one per box. */
+    private fun LoadedEditor.toForm(listId: Long): SmartListEditorUiState = SmartListEditorUiState(
+        listId = listId,
+        // An existing list keeps the name its user gave it: editing rules never renames it.
+        name = list?.name.orEmpty(),
+        nameEdited = true,
+        coverUrl = list?.coverUrl.orEmpty(),
+        description = list?.description.orEmpty(),
+        scope = definition.scope,
+        yearFrom = definition.conditions.yearFrom?.toString().orEmpty(),
+        yearTo = definition.conditions.yearTo?.toString().orEmpty(),
+        minImdb = definition.conditions.minImdbRating?.let(::smartRatingText).orEmpty(),
+        minMyRating = definition.conditions.minMyRating?.let(::smartRatingText).orEmpty(),
+        maxMyRating = definition.conditions.maxMyRating?.let(::smartRatingText).orEmpty(),
+        unrated = definition.conditions.unratedOnly,
+        reviewed = definition.conditions.reviewedOnly,
+        watchedWithin = definition.conditions.watchedWithinDays?.toString().orEmpty(),
+        addedWithin = definition.conditions.addedWithinDays?.toString().orEmpty(),
+        status = definition.conditions.personalStatus,
+        genreIds = definition.conditions.genreIds,
+        genres = genres,
+        inLibrary = definition.conditions.inLibrary,
+        memberOfListId = definition.conditions.memberOfListId,
+        showId = definition.conditions.showId,
+        lists = lists,
+        shows = shows,
+        loaded = true,
+        needsRepair = kind is CustomListKind.NeedsRepair,
+    )
+
+    /** What one load produced; named because five values in a tuple stopped being readable. */
     private data class LoadedEditor(
         val list: CustomList?,
         val kind: CustomListKind?,
         val definition: SmartListDefinition,
         val genres: List<SmartListGenre>,
+        val lists: List<SmartListOption>,
+        val shows: List<SmartListShow>,
     )
+
+    /**
+     * The lists «من قائمة» may name: the user's own manual lists, never this one.
+     *
+     * A smart list stores no rows, so `EXISTS` on its id could never match; offering it would be a
+     * rule the screen promises and the plan cannot honour.
+     */
+    private suspend fun memberListOptions(selfId: Long?): List<SmartListOption> {
+        val kinds = runCatching { smartLists.observeKinds().first() }.getOrDefault(emptyMap())
+        return runCatching { library.observeLists().first() }
+            .getOrDefault(emptyList())
+            .filter { list -> list.id != selfId && kinds[list.id] !is CustomListKind.Smart }
+            .map { list -> SmartListOption(list.id, list.name) }
+    }
+
+    /** The shows «حلقات مسلسل بعينه» may name: the series the user is watching right now. */
+    private suspend fun showsFor(scope: SmartListScope): List<SmartListShow> {
+        if (!scope.isEpisodes) return emptyList()
+        return runCatching { library.observeContinueWatching().first() }
+            .getOrDefault(emptyList())
+            .map { show -> SmartListShow(show.mediaId, show.title) }
+    }
 
     /** One preview answer, with the two facts the editor needs from the same definition. */
     private data class PreviewAnswer(
@@ -217,21 +260,40 @@ class SmartListEditorViewModel @Inject constructor(
                 scope = scope,
                 minImdb = if (episodes) "" else state.minImdb,
                 // Genre ids are per kind: switching kind drops the rule instead of silently
-                // keeping an id that means a different genre on the other side.
-                genreId = if (scope.genreSupported) state.genreId else null,
+                // keeping ids that mean different genres on the other side.
+                genreIds = if (scope.genreSupported) state.genreIds else emptySet(),
                 // Episodes have no «أضيفت» date, so the rule leaves with that scope.
                 addedWithin = if (episodes) "" else state.addedWithin,
+                // «حلقات مسلسل بعينه» is an episode rule alone; the works scope ignores a show.
+                showId = if (episodes) state.showId else null,
                 genres = if (scope.genreSupported) state.genres else emptyList(),
-                status = if (episodes && state.status == SmartListPersonalStatus.WATCHLIST) {
-                    SmartListPersonalStatus.ANY
-                } else {
-                    state.status
+                status = when {
+                    episodes && state.status == SmartListPersonalStatus.WATCHLIST ->
+                        SmartListPersonalStatus.ANY
+                    // «أتابعها الآن» is about a series; a film scope keeps no such rule.
+                    state.status == SmartListPersonalStatus.IN_PROGRESS &&
+                        !scope.inProgressSupported -> SmartListPersonalStatus.ANY
+
+                    else -> state.status
                 },
                 dirty = state.dirty || scope != state.scope,
                 matchCount = null,
             ).named()
         }
         loadGenres()
+        loadShows()
+    }
+
+    /** Fills the show chips once the scope is «حلقات»; an episode rule needs a show to name. */
+    private fun loadShows() {
+        val scope = _uiState.value.scope
+        if (!scope.isEpisodes) return
+        viewModelScope.launch {
+            val shows = showsFor(scope)
+            _uiState.update { state ->
+                if (state.scope == scope) state.copy(shows = shows) else state
+            }
+        }
     }
 
     /**
@@ -252,10 +314,39 @@ class SmartListEditorViewModel @Inject constructor(
         it.copy(reviewed = !it.reviewed, dirty = true, matchCount = null).named()
     }
 
-    /** Picks a genre chip, or clears the rule with the same chip. */
+    /** Toggles one genre chip: several ids mean «أي من هذه», never «كلها» together. */
     fun onGenreSelect(genreId: Int?) = _uiState.update { state ->
+        val selected = state.genreIds
+        val updated = when {
+            genreId == null -> emptySet()
+            genreId in selected -> selected - genreId
+            else -> selected + genreId
+        }
+        state.copy(genreIds = updated, dirty = true, matchCount = null).named()
+    }
+
+    /** «في مكتبتي» / «ليست في مكتبتي»: a second tap on the chosen answer clears the rule. */
+    fun onLibraryMembershipSelect(inLibrary: Boolean?) = _uiState.update { state ->
         state.copy(
-            genreId = if (state.genreId == genreId) null else genreId,
+            inLibrary = if (state.inLibrary == inLibrary) null else inLibrary,
+            dirty = true,
+            matchCount = null,
+        ).named()
+    }
+
+    /** «من قائمة»: picks a manual list, or clears the rule with the same chip. */
+    fun onMemberListSelect(listId: Long?) = _uiState.update { state ->
+        state.copy(
+            memberOfListId = if (state.memberOfListId == listId) null else listId,
+            dirty = true,
+            matchCount = null,
+        ).named()
+    }
+
+    /** «حلقات مسلسل بعينه»: picks a show, or clears the rule with the same chip. */
+    fun onShowSelect(showId: Long?) = _uiState.update { state ->
+        state.copy(
+            showId = if (state.showId == showId) null else showId,
             dirty = true,
             matchCount = null,
         ).named()
@@ -284,6 +375,7 @@ class SmartListEditorViewModel @Inject constructor(
             SmartRuleField.MAX_MY_RATING -> state.copy(maxMyRating = cleaned)
             SmartRuleField.WATCHED_WITHIN -> state.copy(watchedWithin = cleaned)
             SmartRuleField.ADDED_WITHIN -> state.copy(addedWithin = cleaned)
+            SmartRuleField.RATED_WITHIN -> state.copy(ratedWithin = cleaned)
         }
         edited.copy(dirty = true, matchCount = null).named()
     }
@@ -323,7 +415,7 @@ class SmartListEditorViewModel @Inject constructor(
 
     /** Recomputes the suggested name while the user has not typed one of their own. */
     private fun SmartListEditorUiState.named(): SmartListEditorUiState =
-        if (nameEdited) this else copy(name = names.suggested(definition, genreLabels))
+        if (nameEdited) this else copy(name = names.suggested(definition, nameSource))
 
     /**
      * Digits and one decimal separator only. Arabic-Indic digits are folded first: they pass

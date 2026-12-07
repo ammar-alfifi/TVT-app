@@ -8,11 +8,13 @@ package com.alfifi.tvtracker.core.domain.model
 /**
  * Version of the stored definition payload.
  *
- * Version 2 added the genre rule. [com.alfifi.tvtracker.core.domain.model.SmartLists] readers accept
- * v1 and upgrade it on read: a saved list must never become «تحتاج إصلاح» because the app learned a
- * new rule (D9).
+ * Version 2 added the genre rule; version 3 added the six rules of D-B (several genres, library
+ * membership, membership of another list, one show, «أتابعها الآن» and «قيّمتها خلال»). Readers
+ * accept v1 and v2 and upgrade them on read: a saved list must never become «تحتاج إصلاح» because
+ * the app learned a new rule (D9). A payload from a *newer* version is still refused, which is what
+ * keeps «تحتاج إصلاح» honest when an older build opens a list written by a newer one.
  */
-const val SMART_LIST_SCHEMA_VERSION = 2
+const val SMART_LIST_SCHEMA_VERSION = 3
 
 /** Years a release-date rule may name; anything else is a typo, not a silent widening of the list. */
 val SMART_LIST_YEAR_RANGE = 1900..2100
@@ -40,6 +42,9 @@ enum class SmartListScope(val raw: String) {
     /** Genre ids are per kind, so a genre rule needs a single kind: «أفلام» or «مسلسلات». */
     val genreSupported: Boolean get() = this == MOVIES || this == SERIES
 
+    /** «أتابعها الآن» is a show being watched episode by episode: it has no meaning for a film. */
+    val inProgressSupported: Boolean get() = this == WORKS || this == SERIES
+
     companion object {
         fun fromRaw(raw: String?): SmartListScope? = entries.firstOrNull { it.raw == raw }
     }
@@ -50,6 +55,9 @@ enum class SmartListPersonalStatus(val raw: String) {
     ANY("any"),
     UNWATCHED("unwatched"),
     WATCHED("watched"),
+
+    /** «أتابعها الآن»: a series started and not finished — some episode watched, the show not. */
+    IN_PROGRESS("in_progress"),
     WATCHLIST("watchlist"),
     LIKED("liked"),
     ;
@@ -70,6 +78,10 @@ enum class SmartListField {
     MAX_MY_RATING,
     WATCHED_WITHIN,
     ADDED_WITHIN,
+    LIBRARY_MEMBERSHIP,
+    MEMBER_OF_LIST,
+    SHOW,
+    RATED_WITHIN,
 }
 
 /** The conditions of a definition. All active conditions are ANDed; null means "not constrained". */
@@ -79,8 +91,11 @@ data class SmartListConditions(
     val minImdbRating: Double? = null,
     val minMyRating: Double? = null,
     val personalStatus: SmartListPersonalStatus = SmartListPersonalStatus.ANY,
-    /** A TMDB genre id, or null for "any genre". A work whose genres are unknown never matches. */
-    val genreId: Int? = null,
+    /**
+     * TMDB genre ids, matched as "any of": a work carrying one of them matches. Ids are per kind,
+     * so the rule lives inside «أفلام» or «مسلسلات». A work whose genres are unknown never matches.
+     */
+    val genreIds: Set<Int> = emptySet(),
     /** The other end of «تقييمي»: at most this score. */
     val maxMyRating: Double? = null,
     /** «غير مقيّم» — a work with no score of mine at all. */
@@ -91,6 +106,17 @@ data class SmartListConditions(
     val watchedWithinDays: Int? = null,
     /** «أُضيفت خلال» — joined the library within this many days. Episodes have no such date. */
     val addedWithinDays: Int? = null,
+    /** «قيّمتها خلال» — I scored it within this many days (a work's or an episode's own date). */
+    val ratedWithinDays: Int? = null,
+    /** «في مكتبتي» / «ليست في مكتبتي»: null leaves the dimension alone. */
+    val inLibrary: Boolean? = null,
+    /**
+     * «من قائمة»: only rows that are also in this manual list. A list that was deleted matches
+     * nothing, which is the honest answer — the editor marks it rather than widening the rule.
+     */
+    val memberOfListId: Long? = null,
+    /** «حلقات مسلسل بعينه»: the show's id, for an episode scope only. */
+    val showId: Long? = null,
 ) {
 
     /** The fields that hold a value this form cannot save. Never drop one silently: that widens the list. */
@@ -119,7 +145,9 @@ data class SmartListConditions(
         // TMDB genre ids are per kind (`28` is Action for films, `10759` for series), so a genre rule
         // lives inside one kind: «أفلام» or «مسلسلات». A wider scope removes the control, and the
         // domain keeps the promise that no rule is stored that cannot be honoured.
-        if (genreId != null && (!scope.genreSupported || genreId <= 0)) add(SmartListField.GENRE)
+        if (genreIds.isNotEmpty()) {
+            if (!scope.genreSupported || genreIds.any { it <= 0 }) add(SmartListField.GENRE)
+        }
         // «غير مقيّم» and a ceiling on my score cannot both hold: storing the pair would promise a
         // list that can never contain anything, so the form refuses it instead of showing it empty.
         if (maxMyRating != null) {
@@ -134,6 +162,17 @@ data class SmartListConditions(
             if (scope.isEpisodes || addedWithinDays !in SMART_LIST_DAYS_RANGE) {
                 add(SmartListField.ADDED_WITHIN)
             }
+        }
+        if (ratedWithinDays != null && ratedWithinDays !in SMART_LIST_DAYS_RANGE) {
+            add(SmartListField.RATED_WITHIN)
+        }
+        if (memberOfListId != null && memberOfListId <= 0) add(SmartListField.MEMBER_OF_LIST)
+        // One show's episodes are an episode-scope rule; on a works scope it would promise a
+        // filter the plan does not apply.
+        if (showId != null && !scope.isEpisodes) add(SmartListField.SHOW)
+        // «أتابعها الآن» says a series is being watched, so a film scope can never hold one.
+        if (personalStatus == SmartListPersonalStatus.IN_PROGRESS && !scope.inProgressSupported) {
+            add(SmartListField.PERSONAL_STATUS)
         }
     }
 
@@ -162,7 +201,20 @@ data class SmartListConditions(
             add(SmartListField.WATCHED_WITHIN)
             add(SmartListField.PERSONAL_STATUS)
         }
+        // «ليست في مكتبتي» needs no library row, so every rule that reads one can never match.
+        if (inLibrary == false && needsLibraryRow()) {
+            add(SmartListField.LIBRARY_MEMBERSHIP)
+            add(SmartListField.PERSONAL_STATUS)
+        }
     }
+
+    /** True when an active rule reads a `user_media` row — the one «ليست في مكتبتي» denies. */
+    private fun needsLibraryRow(): Boolean =
+        personalStatus == SmartListPersonalStatus.WATCHED ||
+            personalStatus == SmartListPersonalStatus.IN_PROGRESS ||
+            personalStatus == SmartListPersonalStatus.WATCHLIST ||
+            personalStatus == SmartListPersonalStatus.LIKED ||
+            addedWithinDays != null
 }
 
 /** A saved smart-list definition: a scope and the conditions evaluated inside it. */
@@ -180,12 +232,16 @@ data class SmartListDefinition(
             conditions.minMyRating,
         ).size +
             (if (conditions.personalStatus == SmartListPersonalStatus.ANY) 0 else 1) +
-            (if (conditions.genreId == null) 0 else 1) +
+            (if (conditions.genreIds.isEmpty()) 0 else 1) +
             (if (conditions.maxMyRating == null) 0 else 1) +
             (if (conditions.unratedOnly) 1 else 0) +
             (if (conditions.reviewedOnly) 1 else 0) +
             (if (conditions.watchedWithinDays == null) 0 else 1) +
-            (if (conditions.addedWithinDays == null) 0 else 1)
+            (if (conditions.addedWithinDays == null) 0 else 1) +
+            (if (conditions.ratedWithinDays == null) 0 else 1) +
+            (if (conditions.inLibrary == null) 0 else 1) +
+            (if (conditions.memberOfListId == null) 0 else 1) +
+            (if (conditions.showId == null) 0 else 1)
 
     val isValid: Boolean get() = schemaVersion == SMART_LIST_SCHEMA_VERSION &&
         conditions.invalidFields(scope).isEmpty()
@@ -208,6 +264,7 @@ data class SmartListDefinition(
         when (conditions.personalStatus) {
             SmartListPersonalStatus.UNWATCHED -> add(SmartListNamePart.Unwatched)
             SmartListPersonalStatus.WATCHED -> add(SmartListNamePart.Watched)
+            SmartListPersonalStatus.IN_PROGRESS -> add(SmartListNamePart.InProgress)
             SmartListPersonalStatus.WATCHLIST -> add(SmartListNamePart.Watchlist)
             SmartListPersonalStatus.LIKED -> add(SmartListNamePart.Liked)
             SmartListPersonalStatus.ANY -> Unit
@@ -229,12 +286,22 @@ data class SmartListDefinition(
             from == to -> add(SmartListNamePart.Year(from))
             else -> add(SmartListNamePart.YearRange(minOf(from, to), maxOf(from, to)))
         }
-        conditions.genreId?.let { add(SmartListNamePart.Genre(it)) }
+        if (conditions.genreIds.isNotEmpty()) {
+            add(SmartListNamePart.Genres(conditions.genreIds.sorted()))
+        }
+        conditions.showId?.let { add(SmartListNamePart.OneShow(it)) }
+        when (conditions.inLibrary) {
+            true -> add(SmartListNamePart.InLibrary)
+            false -> add(SmartListNamePart.NotInLibrary)
+            null -> Unit
+        }
+        conditions.memberOfListId?.let { add(SmartListNamePart.MemberOfList(it)) }
         conditions.maxMyRating?.let { add(SmartListNamePart.MyRatingCeiling(it)) }
         if (conditions.unratedOnly) add(SmartListNamePart.Unrated)
         if (conditions.reviewedOnly) add(SmartListNamePart.Reviewed)
         conditions.watchedWithinDays?.let { add(SmartListNamePart.WatchedWithin(it)) }
         conditions.addedWithinDays?.let { add(SmartListNamePart.AddedWithin(it)) }
+        conditions.ratedWithinDays?.let { add(SmartListNamePart.RatedWithin(it)) }
         conditions.minImdbRating?.let { add(SmartListNamePart.ImdbFloor(it)) }
         conditions.minMyRating?.let { add(SmartListNamePart.MyRatingFloor(it)) }
     }
@@ -252,6 +319,7 @@ sealed interface SmartListNamePart {
     data object Watched : SmartListNamePart
     data object Watchlist : SmartListNamePart
     data object Liked : SmartListNamePart
+    data object InProgress : SmartListNamePart
     data object Movies : SmartListNamePart
     data object Series : SmartListNamePart
     data object Episodes : SmartListNamePart
@@ -260,8 +328,16 @@ sealed interface SmartListNamePart {
     data class YearUntil(val year: Int) : SmartListNamePart
     data class YearRange(val from: Int, val to: Int) : SmartListNamePart
 
-    /** A genre by its TMDB id: the UI owns the name, which the catalogue already localizes. */
-    data class Genre(val genreId: Int) : SmartListNamePart
+    /** Genres by their TMDB ids: the UI owns the names, which the catalogue already localizes. */
+    data class Genres(val genreIds: List<Int>) : SmartListNamePart
+
+    /** One show's episodes, by the show's id; the UI owns its title. */
+    data class OneShow(val showId: Long) : SmartListNamePart
+    data object InLibrary : SmartListNamePart
+    data object NotInLibrary : SmartListNamePart
+
+    /** A manual list's rows, by that list's id; the UI owns its name. */
+    data class MemberOfList(val listId: Long) : SmartListNamePart
     data class ImdbFloor(val rating: Double) : SmartListNamePart
     data class MyRatingFloor(val rating: Double) : SmartListNamePart
     data class MyRatingCeiling(val rating: Double) : SmartListNamePart
@@ -269,6 +345,7 @@ sealed interface SmartListNamePart {
     data object Reviewed : SmartListNamePart
     data class WatchedWithin(val days: Int) : SmartListNamePart
     data class AddedWithin(val days: Int) : SmartListNamePart
+    data class RatedWithin(val days: Int) : SmartListNamePart
 }
 
 /** The separator of the language-free name pieces; the UI joins the localized pieces with it. */

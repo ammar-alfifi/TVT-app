@@ -1,11 +1,17 @@
 package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
+import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
+import com.alfifi.tvtracker.core.domain.model.CustomList
+import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.PersonDetail
 import com.alfifi.tvtracker.core.domain.model.SearchResult
+import com.alfifi.tvtracker.core.domain.model.SmartListConditions
+import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListField
+import com.alfifi.tvtracker.core.domain.model.SmartListNamePart
 import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
@@ -34,10 +40,10 @@ class SmartListEditorViewModelTest {
 
     private val browse = FakeGenreSource()
 
-    private fun viewModel() = SmartListEditorViewModel(library, smartLists, browse) { definition, labels ->
+    private fun viewModel() = SmartListEditorViewModel(library, smartLists, browse) { definition, source ->
         definition.nameParts().joinToString(" · ") { part ->
-            if (part is com.alfifi.tvtracker.core.domain.model.SmartListNamePart.Genre) {
-                labels[part.genreId] ?: "نوع"
+            if (part is SmartListNamePart.Genres) {
+                part.genreIds.joinToString(" أو ") { id -> source.genreLabels[id] ?: "نوع" }
             } else {
                 part.javaClass.simpleName
             }
@@ -185,6 +191,152 @@ class SmartListEditorViewModelTest {
         }
 
     @Test
+    fun `several genres toggle on and off and reach the saved definition`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(null)
+        viewModel.onScopeSelect(SmartListScope.MOVIES)
+        advanceUntilIdle()
+
+        viewModel.onGenreSelect(28)
+        viewModel.onGenreSelect(35)
+        advanceUntilIdle()
+        // «أكشن أو خيال علمي»: two chips, one rule, and the suggestion names both.
+        assertThat(viewModel.uiState.value.definition.conditions.genreIds)
+            .containsExactly(28, 35)
+        assertThat(viewModel.uiState.value.name).contains("أكشن أو كوميديا")
+
+        // A second tap on a chosen chip removes only that one.
+        viewModel.onGenreSelect(28)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.definition.conditions.genreIds).containsExactly(35)
+
+        viewModel.onSave()
+        advanceUntilIdle()
+        assertThat(smartLists.created.single().third.conditions.genreIds).containsExactly(35)
+    }
+
+    @Test
+    fun `the library rule and a manual list rule reach the saved definition`() = runTest(testDispatcher) {
+        library.lists.value = listOf(
+            CustomList(
+                id = 4,
+                name = "قائمتي",
+                description = null,
+                coverUrl = null,
+                itemCount = 2,
+                createdAt = 1,
+                sortOrder = 0,
+            ),
+        )
+        val viewModel = viewModel()
+        viewModel.load(null)
+        advanceUntilIdle()
+
+        // «من قائمة» offers manual lists only; a smart list stores no rows to belong to.
+        assertThat(viewModel.uiState.value.lists.map { it.name }).contains("قائمتي")
+
+        viewModel.onLibraryMembershipSelect(true)
+        viewModel.onMemberListSelect(4)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.definition.conditions.inLibrary).isTrue()
+        assertThat(viewModel.uiState.value.definition.conditions.memberOfListId).isEqualTo(4)
+
+        viewModel.onSave()
+        advanceUntilIdle()
+        val saved = smartLists.created.single().third.conditions
+        assertThat(saved.inLibrary).isTrue()
+        assertThat(saved.memberOfListId).isEqualTo(4)
+    }
+
+    @Test
+    fun `a list deleted after the rule was saved is marked, never dropped`() = runTest(testDispatcher) {
+        smartLists.kinds.value = mapOf(
+            9L to CustomListKind.Smart(
+                SmartListDefinition(
+                    conditions = SmartListConditions(memberOfListId = 4),
+                ),
+            ),
+        )
+        library.lists.value = listOf(
+            CustomList(
+                id = 5,
+                name = "قائمة أخرى",
+                description = null,
+                coverUrl = null,
+                itemCount = 1,
+                createdAt = 1,
+                sortOrder = 0,
+            ),
+        )
+        val viewModel = viewModel()
+        viewModel.load(9L)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        // Saved with a rule naming list 4; that list is gone from the hub.
+        assertThat(state.definition.conditions.memberOfListId).isEqualTo(4)
+        assertThat(state.memberOfListMissing).isTrue()
+    }
+
+    @Test
+    fun `an episode list offers the shows being followed as chips`() = runTest(testDispatcher) {
+        library.continueWatching.value = listOf(
+            ContinueWatchingShow(
+                mediaId = 55,
+                title = "مسلسلي",
+                posterPath = null,
+                watchedEpisodes = 3,
+                lastSeason = 1,
+                lastEpisode = 3,
+            ),
+        )
+        val viewModel = viewModel()
+        viewModel.load(null)
+        viewModel.onScopeSelect(SmartListScope.EPISODES)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.shows.map { it.title }).contains("مسلسلي")
+        viewModel.onShowSelect(55)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.definition.conditions.showId).isEqualTo(55)
+
+        // Switching away from the episode scope drops the show rule with it.
+        viewModel.onScopeSelect(SmartListScope.MOVIES)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.definition.conditions.showId).isNull()
+    }
+
+    @Test
+    fun `the rated-within window is part of the definition and of the save`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(null)
+        viewModel.onScopeSelect(SmartListScope.MOVIES)
+        viewModel.onNumberChange(SmartRuleField.RATED_WITHIN, "30")
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.definition.conditions.ratedWithinDays).isEqualTo(30)
+        viewModel.onSave()
+        advanceUntilIdle()
+        assertThat(smartLists.created.single().third.conditions.ratedWithinDays).isEqualTo(30)
+    }
+
+    @Test
+    fun `watching now is offered only where it can be honoured`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(null)
+        viewModel.onScopeSelect(SmartListScope.SERIES)
+        viewModel.onStatusSelect(SmartListPersonalStatus.IN_PROGRESS)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.canSave).isTrue()
+
+        // A film scope keeps no «أتابعها الآن»: the rule leaves with the kind.
+        viewModel.onScopeSelect(SmartListScope.MOVIES)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.definition.conditions.personalStatus)
+            .isEqualTo(SmartListPersonalStatus.ANY)
+    }
+
+    @Test
     fun `a genre rule survives a save and clears when the kind stops carrying genres`() =
         runTest(testDispatcher) {
             val viewModel = viewModel()
@@ -196,17 +348,19 @@ class SmartListEditorViewModelTest {
             assertThat(viewModel.uiState.value.genres.map { it.id }).containsExactly(28, 35).inOrder()
             viewModel.onGenreSelect(28)
             advanceUntilIdle()
-            assertThat(viewModel.uiState.value.definition.conditions.genreId).isEqualTo(28)
+            assertThat(viewModel.uiState.value.definition.conditions.genreIds)
+                .containsExactly(28)
             assertThat(viewModel.uiState.value.name).contains("أكشن")
 
             viewModel.onSave()
             advanceUntilIdle()
-            assertThat(smartLists.created.single().third.conditions.genreId).isEqualTo(28)
+            assertThat(smartLists.created.single().third.conditions.genreIds)
+                .containsExactly(28)
 
             // «كل الأعمال» cannot honour a per-kind genre id: the rule leaves with the kind.
             viewModel.onScopeSelect(SmartListScope.WORKS)
             advanceUntilIdle()
-            assertThat(viewModel.uiState.value.definition.conditions.genreId).isNull()
+            assertThat(viewModel.uiState.value.definition.conditions.genreIds).isEmpty()
             assertThat(viewModel.uiState.value.genres).isEmpty()
         }
 
@@ -223,7 +377,7 @@ class SmartListEditorViewModelTest {
 
         val state = viewModel.uiState.value
         assertThat(state.genreAvailable).isFalse()
-        assertThat(state.genreId).isNull()
+        assertThat(state.genreIds).isEmpty()
         assertThat(state.definition.conditions.invalidFields(state.scope)).isEmpty()
     }
 

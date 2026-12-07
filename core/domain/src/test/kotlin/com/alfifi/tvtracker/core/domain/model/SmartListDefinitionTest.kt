@@ -150,20 +150,20 @@ class SmartListDefinitionTest {
     fun `a genre rule lives inside one kind and cannot be stored outside it`() {
         val movies = SmartListDefinition(
             scope = SmartListScope.MOVIES,
-            conditions = SmartListConditions(genreId = 28),
+            conditions = SmartListConditions(genreIds = setOf(28)),
         )
         assertThat(movies.isValid).isTrue()
         assertThat(movies.activeConditionCount).isEqualTo(1)
         assertThat(movies.nameParts()).containsExactly(
             SmartListNamePart.Movies,
-            SmartListNamePart.Genre(28),
+            SmartListNamePart.Genres(listOf(28)),
         ).inOrder()
 
         // A TMDB genre id is per kind: «كل الأعمال» or «حلقات» cannot honour it.
         listOf(SmartListScope.WORKS, SmartListScope.EPISODES).forEach { scope ->
             val invalid = SmartListDefinition(
                 scope = scope,
-                conditions = SmartListConditions(genreId = 28),
+                conditions = SmartListConditions(genreIds = setOf(28)),
             )
             assertThat(invalid.isValid).isFalse()
             assertThat(invalid.conditions.invalidFields(scope)).contains(SmartListField.GENRE)
@@ -172,7 +172,7 @@ class SmartListDefinitionTest {
         assertThat(
             SmartListDefinition(
                 scope = SmartListScope.SERIES,
-                conditions = SmartListConditions(genreId = 0),
+                conditions = SmartListConditions(genreIds = setOf(0)),
             ).isValid,
         ).isFalse()
     }
@@ -223,5 +223,115 @@ class SmartListDefinitionTest {
                 conditions = SmartListConditions(addedWithinDays = 7),
             ).conditions.invalidFields(SmartListScope.EPISODES),
         ).containsExactly(SmartListField.ADDED_WITHIN)
+    }
+
+    @Test
+    fun `the version 3 rules are validated against the scope that can honour them`() {
+        val movies = SmartListDefinition(
+            scope = SmartListScope.MOVIES,
+            conditions = SmartListConditions(
+                genreIds = setOf(28, 35),
+                inLibrary = true,
+                memberOfListId = 12L,
+                ratedWithinDays = 30,
+            ),
+        )
+        assertThat(movies.isValid).isTrue()
+        // Five active rules: the genre row counts once however many ids it holds.
+        assertThat(movies.activeConditionCount).isEqualTo(4)
+
+        // A show rule is the episode scope's alone; on a works scope the plan would ignore it.
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.WORKS,
+                conditions = SmartListConditions(showId = 55L),
+            ).isValid,
+        ).isFalse()
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.EPISODES,
+                conditions = SmartListConditions(showId = 55L),
+            ).isValid,
+        ).isTrue()
+
+        // «أتابعها الآن» is a show being followed, so a film scope cannot carry it.
+        listOf(SmartListScope.MOVIES, SmartListScope.EPISODES).forEach { scope ->
+            assertThat(
+                SmartListDefinition(
+                    scope = scope,
+                    conditions = SmartListConditions(
+                        personalStatus = SmartListPersonalStatus.IN_PROGRESS,
+                    ),
+                ).conditions.invalidFields(scope),
+            ).contains(SmartListField.PERSONAL_STATUS)
+        }
+        // A window of zero days and a non-positive list id are typos, never "off".
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.MOVIES,
+                conditions = SmartListConditions(ratedWithinDays = 0, memberOfListId = 0),
+            ).conditions.invalidFields(SmartListScope.MOVIES),
+        ).containsExactly(SmartListField.RATED_WITHIN, SmartListField.MEMBER_OF_LIST)
+    }
+
+    @Test
+    fun `not in my library cannot be asked together with a rule that needs the library row`() {
+        val outside = SmartListDefinition(
+            scope = SmartListScope.MOVIES,
+            conditions = SmartListConditions(
+                inLibrary = false,
+                personalStatus = SmartListPersonalStatus.WATCHLIST,
+            ),
+        )
+        assertThat(outside.isValid).isTrue()
+        assertThat(outside.conditions.contradictions()).containsAtLeast(
+            SmartListField.LIBRARY_MEMBERSHIP,
+            SmartListField.PERSONAL_STATUS,
+        )
+
+        // A plain «ليست في مكتبتي» contradicting nothing is a legal list.
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.MOVIES,
+                conditions = SmartListConditions(inLibrary = false),
+            ).conditions.contradictions(),
+        ).isEmpty()
+    }
+
+    @Test
+    fun `the version 3 rules each add their own piece to the suggested name`() {
+        val definition = SmartListDefinition(
+            scope = SmartListScope.EPISODES,
+            conditions = SmartListConditions(
+                showId = 55L,
+                inLibrary = true,
+                memberOfListId = 12L,
+                ratedWithinDays = 30,
+            ),
+        )
+
+        assertThat(definition.nameParts()).containsAtLeast(
+            SmartListNamePart.Episodes,
+            SmartListNamePart.OneShow(55L),
+            SmartListNamePart.InLibrary,
+            SmartListNamePart.MemberOfList(12L),
+            SmartListNamePart.RatedWithin(30),
+        ).inOrder()
+
+        val series = SmartListDefinition(
+            scope = SmartListScope.SERIES,
+            conditions = SmartListConditions(
+                genreIds = setOf(35, 28),
+                inLibrary = false,
+                personalStatus = SmartListPersonalStatus.IN_PROGRESS,
+            ),
+        )
+        // The ids are sorted, so two builds suggest the same name for the same rules.
+        assertThat(series.nameParts()).containsAtLeast(
+            SmartListNamePart.InProgress,
+            SmartListNamePart.Series,
+            SmartListNamePart.Genres(listOf(28, 35)),
+            SmartListNamePart.NotInLibrary,
+        ).inOrder()
     }
 }

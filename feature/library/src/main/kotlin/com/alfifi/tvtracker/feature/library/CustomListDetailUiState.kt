@@ -36,6 +36,8 @@ data class CustomListDetailUiState(
     val ratingTarget: ListItem? = null,
     /** The list row or its items could not be read; offer a retry rather than an empty screen. */
     val loadError: Boolean = false,
+    /** The names of the user's lists, so «من قائمة» reads as a name and not as an id. */
+    val listNames: Map<Long, String> = emptyMap(),
     /** The items the user picked in the selection mode. */
     val selectedKeys: Set<String> = emptySet(),
     /** True while the screen is in the multi-select mode. */

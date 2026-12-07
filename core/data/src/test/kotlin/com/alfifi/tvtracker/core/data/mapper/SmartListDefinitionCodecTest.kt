@@ -72,13 +72,76 @@ class SmartListDefinitionCodecTest {
     fun `a genre rule round-trips as part of the payload`() {
         val definition = SmartListDefinition(
             scope = SmartListScope.MOVIES,
-            conditions = SmartListConditions(genreId = 28),
+            conditions = SmartListConditions(genreIds = setOf(28)),
         )
 
         val raw = SmartListDefinitionCodec.encode(definition)
 
-        assertThat(raw).contains("\"genreId\":28")
+        assertThat(raw).contains("\"genreIds\":[28]")
         assertThat(SmartListDefinitionCodec.decode(raw)).isEqualTo(definition)
+    }
+
+    @Test
+    fun `a version 2 payload becomes one genre and keeps every other rule`() {
+        // Written by the build that only knew a single genre id.
+        val v2 = """{"schemaVersion":2,"scope":"series","conditions":{"genreId":10759,""" +
+            """"minImdbRating":7.0,"personalStatus":"watched","addedWithinDays":30}}"""
+
+        val decoded = SmartListDefinitionCodec.decode(v2)
+
+        assertThat(decoded?.schemaVersion).isEqualTo(SMART_LIST_SCHEMA_VERSION)
+        assertThat(decoded?.conditions?.genreIds).containsExactly(10759)
+        assertThat(decoded?.conditions?.minImdbRating).isEqualTo(7.0)
+        assertThat(decoded?.conditions?.personalStatus).isEqualTo(SmartListPersonalStatus.WATCHED)
+        assertThat(decoded?.conditions?.addedWithinDays).isEqualTo(30)
+        // The upgrade is a read: the list gives the same rows it gave before.
+        assertThat(decoded?.isValid).isTrue()
+    }
+
+    @Test
+    fun `the six version 3 rules round-trip together`() {
+        // A series scope can carry every one of them: genres are per kind, and «أتابعها الآن» is
+        // about a show. The show rule itself is the episode scope's, tested on its own below.
+        val definition = SmartListDefinition(
+            scope = SmartListScope.SERIES,
+            conditions = SmartListConditions(
+                genreIds = setOf(28, 35),
+                inLibrary = true,
+                memberOfListId = 12L,
+                ratedWithinDays = 30,
+                personalStatus = SmartListPersonalStatus.IN_PROGRESS,
+            ),
+        )
+
+        val raw = SmartListDefinitionCodec.encode(definition)
+
+        assertThat(raw).contains("\"schemaVersion\":$SMART_LIST_SCHEMA_VERSION")
+        assertThat(raw).contains("\"genreIds\":[28,35]")
+        assertThat(raw).contains("\"memberOfListId\":12")
+        assertThat(raw).contains("\"inLibrary\":true")
+        assertThat(raw).contains("\"ratedWithinDays\":30")
+        assertThat(raw).contains("\"personalStatus\":\"in_progress\"")
+        assertThat(SmartListDefinitionCodec.decode(raw)).isEqualTo(definition)
+    }
+
+    @Test
+    fun `a show rule round-trips inside an episode scope`() {
+        val definition = SmartListDefinition(
+            scope = SmartListScope.EPISODES,
+            conditions = SmartListConditions(showId = 55L),
+        )
+
+        assertThat(SmartListDefinitionCodec.decode(SmartListDefinitionCodec.encode(definition)))
+            .isEqualTo(definition)
+    }
+
+    @Test
+    fun `a version 3 payload on an older build is still refused, not half read`() {
+        // The reader only accepts up to its own version: that is what keeps «تحتاج إصلاح» honest.
+        val newer = """{"schemaVersion":4,"scope":"movies","conditions":{"genreIds":[28]}}"""
+
+        assertThat(SmartListDefinitionCodec.decode(newer)).isNull()
+        assertThat(SmartListDefinitionCodec.versionOf(newer)).isEqualTo(4)
     }
 
     @Test
@@ -118,7 +181,7 @@ class SmartListDefinitionCodecTest {
     }
 
     @Test
-    fun `the cheap rules round-trip inside the version 2 payload`() {
+    fun `the cheap rules round-trip inside the current payload`() {
         val definition = SmartListDefinition(
             scope = SmartListScope.SERIES,
             conditions = SmartListConditions(
@@ -131,7 +194,7 @@ class SmartListDefinitionCodecTest {
 
         val raw = SmartListDefinitionCodec.encode(definition)
 
-        assertThat(raw).contains("\"schemaVersion\":2")
+        assertThat(raw).contains("\"schemaVersion\":$SMART_LIST_SCHEMA_VERSION")
         assertThat(SmartListDefinitionCodec.decode(raw)).isEqualTo(definition)
 
         // «غير مقيّم» is its own rule (and excludes a ceiling); it round-trips the same way.
