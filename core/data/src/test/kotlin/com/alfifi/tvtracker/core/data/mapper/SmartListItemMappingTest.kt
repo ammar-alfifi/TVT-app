@@ -4,6 +4,7 @@ import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
@@ -121,6 +122,40 @@ class SmartListItemMappingTest {
 
         assertThat(item.review).isEqualTo("ملاحظة المكتبة")
         assertThat(item.reviewed).isFalse()
+    }
+
+    @Test
+    fun `a shared snapshot fills the gaps of a row and never overwrites it`() {
+        val row = row(mediaType = "episode", season = 1, episode = 2, posterPath = "/still.jpg")
+            .copy(review = "مراجعتي", userRating = 9.0)
+            .toResultEntity(listId = 3, rank = 0)
+
+        val snapshot = ListItemSnapshot(
+            title = "عنوان من الكتالوج",
+            imagePath = "/catalog.jpg",
+            meta = ListMeta(
+                rating = 8.1,
+                runtimeMinutes = 52,
+                network = "HBO",
+                overview = "ملخص الحلقة",
+                genreIds = listOf(18),
+            ),
+        ).toSnapshotEntity(targetKey = row.targetKey, fetchedAt = 1)
+
+        val merged = row.toListItem(snapshot)
+
+        // The row's own facts stay: its title, its note, its score, its still.
+        assertThat(merged.title).isEqualTo("عنوان")
+        assertThat(merged.review).isEqualTo("مراجعتي")
+        assertThat(merged.personalRating).isEqualTo(9.0)
+        assertThat(merged.imagePath).isEqualTo("/still.jpg")
+        // The chips the device did not know are the snapshot's.
+        assertThat(merged.meta?.rating).isEqualTo(8.1)
+        assertThat(merged.meta?.runtimeMinutes).isEqualTo(52)
+        assertThat(merged.meta?.network).isEqualTo("HBO")
+        assertThat(merged.meta?.overview).isEqualTo("ملخص الحلقة")
+        // No snapshot at all draws exactly the row the plan gave.
+        assertThat(row.toListItem(null)).isEqualTo(row.toListItem())
     }
 
     @Test

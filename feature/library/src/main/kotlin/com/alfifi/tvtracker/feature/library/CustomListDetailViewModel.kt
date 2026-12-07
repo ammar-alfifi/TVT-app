@@ -88,6 +88,9 @@ class CustomListDetailViewModel @Inject constructor(
 
     private var loadJob: Job? = null
 
+    /** The smart list's enrichment loop: one per open list, replaced when the list changes. */
+    private var enrichJob: Job? = null
+
     /** The sheet values a row had before the last save, kept for the snackbar's undo. */
     private var lastPersonal: PreviousPersonal? = null
 
@@ -122,6 +125,8 @@ class CustomListDetailViewModel @Inject constructor(
         lastPersonal = null
         lastLike = null
         catalog.reset()
+        enrichJob?.cancel()
+        enrichJob = null
         _uiState.value = CustomListDetailUiState(listId = listId, loading = true)
         loadJob = viewModelScope.launch {
             // The header follows every list-field write, so a new sort mode, type filter or name
@@ -157,7 +162,12 @@ class CustomListDetailViewModel @Inject constructor(
             launch {
                 enrichment.observePendingCount(listId)
                     .catch { fail(it) }
-                    .collect { pending -> _uiState.update { it.copy(pendingEnrichment = pending) } }
+                    .collect { pending ->
+                        // A smart list counts its own waiting rows; this stream would always say 0.
+                        if (_uiState.value.smartDefinition == null) {
+                            _uiState.update { it.copy(pendingEnrichment = pending) }
+                        }
+                    }
             }
             // Imported lists arrive as keys. Two passes, because only one of them is «loading»:
             // first the rows with nothing to draw — the banner's own count — until none is left,
@@ -208,6 +218,7 @@ class CustomListDetailViewModel @Inject constructor(
                     // Decided after the first read, because the page's own size is the answer:
                     // a full window needs no fetch (D-F).
                     catalog.onPage(definition, sort, page.totalCount)
+                    enrichDrawnRows(page.items.size)
                 }
             return
         }
@@ -246,6 +257,29 @@ class CustomListDetailViewModel @Inject constructor(
                 pageLimit = pageLimit,
                 query = query,
             )
+        }
+    }
+
+    /**
+     * Fills the shared snapshot of the rows on screen, in the background, in batches.
+     *
+     * Only the drawn window is asked for (D-H), and only once per frame: a running pass is not
+     * restarted by an unrelated re-emission. The banner's count comes from SQL, so it reports the
+     * rows that are actually still waiting — never a guess made here.
+     */
+    private fun enrichDrawnRows(window: Int) {
+        val listId = _uiState.value.listId
+        if (enrichJob?.isActive == true) return
+        enrichJob = viewModelScope.launch {
+            enrichment.observeSmartPendingCount(listId, window)
+                .catch { fail(it) }
+                .collect { pending -> _uiState.update { it.copy(pendingEnrichment = pending) } }
+        }
+        viewModelScope.launch {
+            // Batches of RESOLVE batches; the rows arrive through the page flow as each lands.
+            while (enrichment.enrichSmartList(listId, window, ENRICH_BATCH) > 0) {
+                if (_uiState.value.listId != listId) return@launch
+            }
         }
     }
 

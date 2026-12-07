@@ -6,6 +6,7 @@ import androidx.room.Query
 import androidx.room.RawQuery
 import androidx.room.Upsert
 import androidx.sqlite.db.SupportSQLiteQuery
+import com.alfifi.tvtracker.core.database.entity.SmartItemSnapshotEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListResultEntity
@@ -166,6 +167,39 @@ abstract class SmartListDao {
 
     @Query("SELECT * FROM smart_list_stats WHERE listId = :listId")
     abstract suspend fun stats(listId: Long): SmartListStatsEntity?
+
+    /**
+     * The first [limit] rows of the list, inside [window], whose target has no shared snapshot.
+     *
+     * Only rows the screen is drawing are asked for: an unanswered network must never queue ten
+     * thousand titles, and a row outside the window is not on screen to be improved (D-H).
+     */
+    @Query(
+        "SELECT r.* FROM smart_list_results r " +
+            "WHERE r.listId = :listId AND r.sortRank < :window " +
+            "AND NOT EXISTS (SELECT 1 FROM smart_item_snapshots s WHERE s.targetKey = r.targetKey) " +
+            "ORDER BY r.sortRank ASC LIMIT :limit",
+    )
+    abstract suspend fun rowsWithoutSnapshot(
+        listId: Long,
+        window: Int,
+        limit: Int,
+    ): List<SmartListResultEntity>
+
+    /** How many rows inside [window] still wait for their shared snapshot. */
+    @Query(
+        "SELECT COUNT(*) FROM smart_list_results r WHERE r.listId = :listId " +
+            "AND r.sortRank < :window AND NOT EXISTS " +
+            "(SELECT 1 FROM smart_item_snapshots s WHERE s.targetKey = r.targetKey)",
+    )
+    abstract fun observeUnsnapshotted(listId: Long, window: Int): Flow<Int>
+
+    /** Every snapshot, read beside the page: one small table, never a join per row. */
+    @Query("SELECT * FROM smart_item_snapshots")
+    abstract fun observeSnapshots(): Flow<List<SmartItemSnapshotEntity>>
+
+    @Upsert
+    abstract suspend fun upsertSnapshot(snapshot: SmartItemSnapshotEntity)
 
     @Query("DELETE FROM smart_list_results WHERE listId = :listId")
     abstract suspend fun clearResults(listId: Long)

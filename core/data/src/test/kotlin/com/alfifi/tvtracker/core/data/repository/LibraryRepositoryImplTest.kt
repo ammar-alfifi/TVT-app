@@ -15,6 +15,7 @@ import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
+import com.alfifi.tvtracker.core.database.entity.SmartItemSnapshotEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListResultEntity
@@ -1194,6 +1195,13 @@ internal class StubSmartListDao : SmartListDao() {
     override fun observeResultsMatching(listId: Long, needle: String, limit: Int, offset: Int) =
         MutableStateFlow<List<SmartListResultEntity>>(emptyList())
     override fun observeMatchCount(listId: Long, needle: String) = MutableStateFlow(0)
+    var rowsWithoutSnapshot = emptyList<SmartListResultEntity>()
+
+    override suspend fun rowsWithoutSnapshot(listId: Long, window: Int, limit: Int) =
+        rowsWithoutSnapshot
+    override fun observeUnsnapshotted(listId: Long, window: Int) = MutableStateFlow(0)
+    override fun observeSnapshots() = MutableStateFlow<List<SmartItemSnapshotEntity>>(emptyList())
+    override suspend fun upsertSnapshot(snapshot: SmartItemSnapshotEntity) = Unit
     override fun observeStats(listId: Long) = MutableStateFlow<SmartListStatsEntity?>(null)
     override fun observeAllStats() = MutableStateFlow<List<SmartListStatsEntity>>(emptyList())
     override suspend fun stats(listId: Long): SmartListStatsEntity? = null

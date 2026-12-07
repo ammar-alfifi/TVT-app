@@ -38,6 +38,23 @@ interface ListEnrichmentRepository {
     /** How many rows of the list still have nothing to draw. */
     fun observePendingCount(listId: Long): Flow<Int>
 
+    /**
+     * Fills the shared snapshot of up to [limit] rows of a smart list, inside [window].
+     *
+     * Smart rows are derived from a query, so their enrichment lives in one table per *target*:
+     * a work enriched for one list is already complete for every other list that holds it. Only
+     * the rows the screen is drawing are asked for — an unanswered network must never queue ten
+     * thousand titles — and a row whose device data is complete gets nothing overwritten (D-H).
+     */
+    suspend fun enrichSmartList(
+        listId: Long,
+        window: Int,
+        limit: Int = DEFAULT_BATCH,
+    ): Int
+
+    /** How many rows inside [window] of a smart list still wait for their snapshot. */
+    fun observeSmartPendingCount(listId: Long, window: Int): Flow<Int>
+
     companion object {
         /** Small enough to keep a screen responsive, large enough to make progress. */
         const val DEFAULT_BATCH = 25

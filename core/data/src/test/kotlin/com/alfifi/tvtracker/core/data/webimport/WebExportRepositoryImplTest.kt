@@ -20,6 +20,7 @@ import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
+import com.alfifi.tvtracker.core.database.entity.SmartItemSnapshotEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListResultEntity
@@ -915,6 +916,18 @@ internal class ExportSmartListDao(
     ): Flow<List<SmartListResultEntity>> = flowOf(emptyList())
 
     override fun observeMatchCount(listId: Long, needle: String): Flow<Int> = flowOf(0)
+
+    override suspend fun rowsWithoutSnapshot(
+        listId: Long,
+        window: Int,
+        limit: Int,
+    ): List<SmartListResultEntity> = emptyList()
+
+    override fun observeUnsnapshotted(listId: Long, window: Int): Flow<Int> = flowOf(0)
+
+    override fun observeSnapshots(): Flow<List<SmartItemSnapshotEntity>> = flowOf(emptyList())
+
+    override suspend fun upsertSnapshot(snapshot: SmartItemSnapshotEntity) = Unit
 
     override fun observeStats(listId: Long): Flow<SmartListStatsEntity?> = flowOf(null)
 

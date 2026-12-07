@@ -1,7 +1,9 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.data.mapper.ListMetaCodec
+import com.alfifi.tvtracker.core.data.mapper.toSnapshotEntity
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
+import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
@@ -37,6 +39,7 @@ import javax.inject.Singleton
 @Singleton
 class ListEnrichmentRepositoryImpl @Inject constructor(
     private val customListDao: CustomListDao,
+    private val smartListDao: SmartListDao,
     private val resolver: ListItemResolver,
 ) : ListEnrichmentRepository {
 
@@ -53,6 +56,39 @@ class ListEnrichmentRepositoryImpl @Inject constructor(
     )
 
     override fun observePendingCount(listId: Long): Flow<Int> = customListDao.observeUndrawnCount(listId)
+
+    /**
+     * The smart-list pass: resolve the visible rows that have no shared snapshot, then write it.
+     *
+     * The write is an upsert per target, so two smart lists enriching the same work at once cannot
+     * lose each other's result — the last identical snapshot wins.
+     */
+    override suspend fun enrichSmartList(listId: Long, window: Int, limit: Int): Int {
+        val pendingsmartListDaoRows = smartListDao.rowsWithoutSnapshot(
+            listId = listId,
+            window = window.coerceAtLeast(1),
+            limit = limit.coerceAtLeast(1),
+        )
+        if (pendingsmartListDaoRows.isEmpty()) return 0
+        val gate = Semaphore(ListEnrichmentRepository.RESOLVE_CONCURRENCY)
+        val filled = AtomicInteger(0)
+        coroutineScope {
+            pendingsmartListDaoRows.forEach { row ->
+                launch(Dispatchers.IO) {
+                    val ref = parseListItemKey(row.targetKey) ?: return@launch
+                    val snapshot = gate.withPermit { resolver.resolve(ref) } ?: return@launch
+                    smartListDao.upsertSnapshot(
+                        snapshot.toSnapshotEntity(row.targetKey, System.currentTimeMillis()),
+                    )
+                    filled.incrementAndGet()
+                }
+            }
+        }
+        return filled.get()
+    }
+
+    override fun observeSmartPendingCount(listId: Long, window: Int): Flow<Int> =
+        smartListDao.observeUnsnapshotted(listId, window.coerceAtLeast(1))
 
     /**
      * Resolves [rows] concurrently, then writes the snapshots one at a time.

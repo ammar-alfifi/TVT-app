@@ -164,3 +164,26 @@ data class SmartListMetaEntity(
         const val SINGLETON_ID = 1
     }
 }
+
+/**
+ * The enrichment of one target, shared by every smart list that holds it.
+ *
+ * Smart rows are derived from a query, so there is nowhere on a row to keep "what the catalogue
+ * knows". This table is that place: one row per target, written by the resolver the imported lists
+ * already use, read as a **filler** — a column the device's own data already knows is never
+ * overwritten by it (D-H). Derived and disposable: not part of any backup payload.
+ */
+@Entity(tableName = "smart_item_snapshots")
+data class SmartItemSnapshotEntity(
+    /** `movie:<id>` / `tv:<id>` / `tv:<show>:s<season>:e<episode>`. */
+    @PrimaryKey
+    val targetKey: String,
+    val title: String? = null,
+    val subtitle: String? = null,
+    val workTitle: String? = null,
+    val imagePath: String? = null,
+    val imageKind: String,
+    val metaJson: String? = null,
+    val titleLang: String? = null,
+    val fetchedAt: Long,
+)

@@ -39,6 +39,7 @@ import com.alfifi.tvtracker.core.database.migration.MIGRATION_25_26
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_26_27
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_27_28
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_28_29
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_29_30
 import com.alfifi.tvtracker.core.database.migration.SmartListDerivedSchema
 import dagger.Module
 import dagger.Provides
@@ -81,6 +82,7 @@ object DatabaseModule {
         MIGRATION_26_27,
         MIGRATION_27_28,
         MIGRATION_28_29,
+        MIGRATION_29_30,
     ).addCallback(SmartListDerivedSchema.callback).build()
 
     @Provides

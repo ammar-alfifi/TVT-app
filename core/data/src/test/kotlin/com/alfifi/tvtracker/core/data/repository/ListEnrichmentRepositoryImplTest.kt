@@ -29,7 +29,8 @@ class ListEnrichmentRepositoryImplTest {
 
     private val dao = FakeCustomListDao()
     private val resolver = FakeResolver()
-    private val repository = ListEnrichmentRepositoryImpl(dao, resolver)
+    private val smartDao = StubSmartListDao()
+    private val repository = ListEnrichmentRepositoryImpl(dao, smartDao, resolver)
 
     @Test
     fun `a resolvable key gets its real title and poster`() = runTest {

@@ -116,9 +116,16 @@ class SmartListRepositoryImpl @Inject constructor(
         } else {
             smartListDao.observeMatchCount(listId, needle)
         }
-        return combine(rows, smartListDao.observeStats(listId), total) { page, stats, count ->
+        return combine(
+            rows,
+            smartListDao.observeStats(listId),
+            total,
+            // The shared enrichment: a filler for the chips the device does not know (D-H).
+            smartListDao.observeSnapshots(),
+        ) { page, stats, count, snapshots ->
+            val byKey = snapshots.associateBy { it.targetKey }
             SmartListPage(
-                items = page.map { it.toListItem() },
+                items = page.map { row -> row.toListItem(byKey[row.targetKey]) },
                 // While searching the count is the matches', so the header and the footer agree
                 // with what is on screen; otherwise it is the snapshot's own total.
                 totalCount = count ?: stats?.totalCount ?: page.size,

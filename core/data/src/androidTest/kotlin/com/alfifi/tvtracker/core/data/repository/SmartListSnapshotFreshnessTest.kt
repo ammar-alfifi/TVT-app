@@ -13,12 +13,16 @@ import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.database.migration.SmartListDerivedSchema
 import com.alfifi.tvtracker.core.domain.format.arabicCollator
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
+import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.toSmartSort
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
+import com.alfifi.tvtracker.core.domain.repository.ListItemResolver
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.alfifi.tvtracker.core.network.api.TmdbApi
@@ -316,6 +320,60 @@ class SmartListSnapshotFreshnessTest {
         // The manual list's own comparator over the same titles — one source, two readers.
         val expected = titles.sortedWith(compareBy(arabicCollator) { it })
         assertEquals(expected, page.items.map { it.title })
+    }
+
+    @Test
+    fun the_visible_rows_are_enriched_once_into_a_shared_snapshot() = runBlocking {
+        (1..3).forEach { id -> feed(id = id.toLong(), type = "movie", title = "Film $id") }
+        val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))
+        awaitPlan(listId)
+        val enrichment = ListEnrichmentRepositoryImpl(
+            customListDao = db.customListDao(),
+            smartListDao = db.smartListDao(),
+            resolver = object : ListItemResolver {
+                override suspend fun resolve(ref: ListItemRef): ListItemSnapshot? =
+                    ListItemSnapshot(
+                        title = "من الكتالوج",
+                        meta = ListMeta(rating = 8.4, overview = "ملخص"),
+                    ).takeIf { ref is ListItemRef.Movie }
+            },
+        )
+
+        // Only the drawn window is asked for: here two of three rows.
+        val filled = enrichment.enrichSmartList(listId, window = 2, limit = 40)
+
+        assertEquals(2, filled)
+        assertEquals(2, count("smart_item_snapshots"))
+        // The page now carries the filled chips and keeps the row's own title.
+        val page = repository.observePage(listId, 0, Int.MAX_VALUE).first()
+        assertEquals("Film 1", page.items.first().title)
+        // The row already knows its public score (the feed wrote it), so the snapshot never
+        // overwrites it; it only fills what the row is silent about.
+        assertEquals(7.0, page.items.first().meta?.rating ?: 0.0, 0.0)
+        assertEquals("ملخص", page.items.first().meta?.overview)
+        // The third row was outside the window, so nothing was resolved for it: the overview it
+        // never had stays absent, while the first two carry the snapshot's.
+        assertEquals(null, page.items.last().meta?.overview)
+        // A second pass has nothing left inside the window to ask for.
+        assertEquals(0, enrichment.enrichSmartList(listId, window = 2, limit = 40))
+    }
+
+    @Test
+    fun an_unanswered_resolver_leaves_the_rows_exactly_as_they_were() = runBlocking {
+        feed(id = 1, type = "movie", title = "Film 1")
+        val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))
+        awaitPlan(listId)
+        val offline = ListEnrichmentRepositoryImpl(
+            customListDao = db.customListDao(),
+            smartListDao = db.smartListDao(),
+            resolver = object : ListItemResolver {
+                override suspend fun resolve(ref: ListItemRef): ListItemSnapshot? = null
+            },
+        )
+
+        assertEquals(0, offline.enrichSmartList(listId, window = 10, limit = 40))
+        assertEquals(0, count("smart_item_snapshots"))
+        assertEquals(listOf("Film 1"), repository.observePage(listId, 0, 10).first().items.map { it.title })
     }
 
     /**

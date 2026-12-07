@@ -135,3 +135,21 @@ val MIGRATION_28_29 = object : Migration(28, 29) {
         SmartListDerivedSchema.create(db)
     }
 }
+
+/**
+ * Room 29 → 30: the shared enrichment of one target, for the smart rows that need it.
+ *
+ * The table is derived and disposable, so the migration only creates it — no row to carry over,
+ * and no trigger: a snapshot does not change what a list *contains*, only how an existing row is
+ * drawn, and the page flow reads this table directly.
+ */
+val MIGRATION_29_30 = object : Migration(29, 30) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `smart_item_snapshots` (`targetKey` TEXT NOT NULL, " +
+                "`title` TEXT, `subtitle` TEXT, `workTitle` TEXT, `imagePath` TEXT, " +
+                "`imageKind` TEXT NOT NULL, `metaJson` TEXT, `titleLang` TEXT, " +
+                "`fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`targetKey`))",
+        )
+    }
+}

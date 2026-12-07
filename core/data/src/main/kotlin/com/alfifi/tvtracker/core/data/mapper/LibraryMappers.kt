@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
+import com.alfifi.tvtracker.core.database.entity.SmartItemSnapshotEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListResultEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.format.foldForSearch
@@ -18,6 +19,7 @@ import com.alfifi.tvtracker.core.domain.model.ListFolder
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
@@ -151,6 +153,62 @@ private fun listItemOf(
     customImageSource = customImageSource,
     secondaryImageSource = secondaryImageSource,
     meta = meta,
+)
+
+/**
+ * The materialised row as the screen draws it, with the shared snapshot filling its gaps.
+ *
+ * The snapshot is a **filler** (D-H): a title the row already has, an image it already carries, a
+ * score or a synopsis the device already knows, all stay. It only answers what the row is silent
+ * about — the episode's public score, its runtime, the network, the synopsis.
+ */
+internal fun SmartListResultEntity.toListItem(
+    snapshot: SmartItemSnapshotEntity?,
+): ListItem {
+    val row = toListItem()
+    if (snapshot == null) return row
+    return row.copy(
+        title = row.title.ifBlank { snapshot.title.orEmpty() },
+        imagePath = row.imagePath ?: snapshot.imagePath,
+        meta = mergeMeta(row.meta, ListMetaCodec.decode(snapshot.metaJson)),
+    )
+}
+
+/** Each missing chip is filled from [filler]; nothing the row already states is replaced. */
+internal fun mergeMeta(meta: ListMeta?, filler: ListMeta?): ListMeta? {
+    if (filler == null) return meta
+    val base = meta ?: ListMeta()
+    return base.copy(
+        rating = base.rating ?: filler.rating,
+        votes = base.votes ?: filler.votes,
+        year = base.year ?: filler.year,
+        runtimeMinutes = base.runtimeMinutes ?: filler.runtimeMinutes,
+        network = base.network ?: filler.network,
+        episodeCount = base.episodeCount ?: filler.episodeCount,
+        seasonCount = base.seasonCount ?: filler.seasonCount,
+        genres = base.genres.ifEmpty { filler.genres },
+        genreIds = base.genreIds.ifEmpty { filler.genreIds },
+        overview = base.overview ?: filler.overview,
+        stillPath = base.stillPath ?: filler.stillPath,
+        isAdult = base.isAdult || filler.isAdult,
+        ageRating = base.ageRating ?: filler.ageRating,
+    )
+}
+
+/** The resolver's snapshot → the shared table's row. */
+internal fun ListItemSnapshot.toSnapshotEntity(
+    targetKey: String,
+    fetchedAt: Long,
+): SmartItemSnapshotEntity = SmartItemSnapshotEntity(
+    targetKey = targetKey,
+    title = title,
+    subtitle = subtitle,
+    workTitle = workTitle,
+    imagePath = imagePath,
+    imageKind = imageKind.name,
+    metaJson = ListMetaCodec.encode(meta),
+    titleLang = TmdbLanguage.title,
+    fetchedAt = fetchedAt,
 )
 
 /**

@@ -39,6 +39,7 @@ import com.alfifi.tvtracker.core.database.entity.NotificationInboxStateEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationOutboxEntity
 import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.database.entity.SearchHistoryEntity
+import com.alfifi.tvtracker.core.database.entity.SmartItemSnapshotEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListMetaEntity
@@ -61,6 +62,7 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         SmartListResultEntity::class,
         SmartListStatsEntity::class,
         SmartListMetaEntity::class,
+        SmartItemSnapshotEntity::class,
         ListFolderEntity::class,
         DetailCacheEntity::class,
         FavoritePersonEntity::class,
@@ -76,7 +78,7 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         ExternalIdEntity::class,
         EpisodeRatingEntity::class,
     ],
-    version = 29,
+    version = 30,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {

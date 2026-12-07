@@ -409,6 +409,10 @@ internal class FakeListEnrichmentRepository : ListEnrichmentRepository {
 
     override suspend fun enrichUndrawn(listId: Long, limit: Int): Int = 0
 
+    override suspend fun enrichSmartList(listId: Long, window: Int, limit: Int): Int = 0
+
+    override fun observeSmartPendingCount(listId: Long, window: Int) = pending
+
     override fun observePendingCount(listId: Long): Flow<Int> = pending
 }
 
