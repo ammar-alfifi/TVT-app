@@ -161,6 +161,8 @@ dependencies {
     testImplementation(project(":core:testing"))
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.espresso.core)
+    androidTestImplementation(libs.test.ext.junit)
+    androidTestImplementation(libs.test.core)
 }
 
 /**

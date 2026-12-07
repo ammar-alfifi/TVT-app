@@ -224,7 +224,9 @@ internal fun SmartListItemRow.toResultEntity(listId: Long, rank: Int): SmartList
         targetKey = item.itemKey,
         itemType = item.itemType.raw,
         sortRank = rank,
-        title = item.title,
+        // A row whose title is unknown stays blank and the screen says so in its own words; a key
+        // is not a title, and an imported row that never learned one used to paint «tv:60574».
+        title = item.title.takeUnless { it == item.itemKey }.orEmpty(),
         subtitle = item.subtitle,
         workTitle = item.workTitle,
         imagePath = item.imagePath,
@@ -242,7 +244,7 @@ internal fun SmartListItemRow.toResultEntity(listId: Long, rank: Int): SmartList
         secondaryImageSource = item.secondaryImageSource,
         metaJson = ListMetaCodec.encode(item.meta),
         // The search index is built here, once per refresh, from what the row actually shows.
-        searchText = listOfNotNull(item.title, item.workTitle, item.subtitle)
+        searchText = listOfNotNull(item.title.takeUnless { it == item.itemKey }, item.workTitle, item.subtitle)
             .filter(String::isNotBlank)
             .joinToString(" ")
             .takeIf(String::isNotBlank)

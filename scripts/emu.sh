@@ -1036,9 +1036,13 @@ cmd_androidtest() {
     done
     say "running on $SERIAL: ${tasks[*]}"
     local gradle="$ROOT/gradlew"
+    # Keep the app installed: Gradle uninstalls it after the run by default, which wipes the very
+    # data a verification pass needs (lists, marks, ratings) and silently changes the next check.
     ANDROID_SERIAL="$SERIAL" LC_ALL=C.UTF-8 \
         JAVA_HOME="${JAVA_HOME:-$HOME/.local/share/jdk/current}" ANDROID_HOME="$ANDROID_HOME" \
-        "$gradle" "${tasks[@]}" --console=plain || die "instrumented tests failed (reports: */build/reports/androidTests/)"
+        "$gradle" "${tasks[@]}" --console=plain \
+        -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
+        || die "instrumented tests failed (reports: */build/reports/androidTests/)"
     say "instrumented tests passed"
 }
 
