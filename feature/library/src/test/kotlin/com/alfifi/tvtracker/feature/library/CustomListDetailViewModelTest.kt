@@ -270,11 +270,12 @@ class CustomListDetailViewModelTest {
         repository.lists.value = listOf(
             customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
         )
-        smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 450, null)
+        // Above the whole-list limit, so the window still grows page by page (ع5).
+        smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 12_000, null)
         val model = viewModel()
 
         val first = model.uiState.value
-        assertThat(first.totalCount).isEqualTo(450)
+        assertThat(first.totalCount).isEqualTo(12_000)
         assertThat(first.canLoadMore).isTrue()
         assertThat(first.items).hasSize(1)
 
@@ -283,7 +284,7 @@ class CustomListDetailViewModelTest {
 
         val second = model.uiState.value
         assertThat(second.pageLimit).isEqualTo(2 * SMART_PAGE_SIZE)
-        assertThat(second.totalCount).isEqualTo(450)
+        assertThat(second.totalCount).isEqualTo(12_000)
         // Every read starts at zero and only widens: the order is total, so no row can repeat.
         assertThat(smartLists.pageRequests.map { it.first }.toSet()).containsExactly(0)
         assertThat(smartLists.pageRequests.map { it.second })
@@ -325,6 +326,47 @@ class CustomListDetailViewModelTest {
         model.onLoadMore()
         advanceUntilIdle()
         assertThat(smartLists.catalogFetches).hasSize(2)
+    }
+
+    @Test
+    fun `a list of 450 results is read whole, with no load-more button`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "قراءة كاملة").copy(
+                kind = CustomListKind.Smart(SmartListDefinition.ALL),
+            ),
+        )
+        val rows = (0 until 450).map { libraryItem(it.toLong(), position = it) }
+        smartLists.page.value = SmartListPage(rows, totalCount = 450, coverPath = null)
+        // The fake answers with the whole list whatever the window is; the test is about the ask.
+        val model = viewModel()
+        advanceUntilIdle()
+
+        // The first read is the window; the state then asks for all of it (ع5).
+        assertThat(smartLists.pageRequests.first()).isEqualTo(0 to SMART_PAGE_SIZE)
+        assertThat(smartLists.pageRequests.last()).isEqualTo(0 to 450)
+        assertThat(model.uiState.value.canLoadMore).isFalse()
+        assertThat(model.uiState.value.totalCount).isEqualTo(450)
+    }
+
+    @Test
+    fun `a list above the whole-list limit keeps its window and the button`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "ضخمة").copy(
+                kind = CustomListKind.Smart(SmartListDefinition.ALL),
+            ),
+        )
+        val rows = (0 until SMART_PAGE_SIZE).map { libraryItem(it.toLong(), position = it) }
+        smartLists.page.value = SmartListPage(rows, totalCount = 12_000, coverPath = null)
+        val model = viewModel()
+        advanceUntilIdle()
+
+        assertThat(smartLists.pageRequests.toSet()).containsExactly(0 to SMART_PAGE_SIZE)
+        assertThat(model.uiState.value.canLoadMore).isTrue()
+        // «تحميل المزيد» widens the window; the total stays the true one.
+        model.onLoadMore()
+        advanceUntilIdle()
+        assertThat(smartLists.pageRequests.last()).isEqualTo(0 to 2 * SMART_PAGE_SIZE)
+        assertThat(model.uiState.value.totalCount).isEqualTo(12_000)
     }
 
     @Test

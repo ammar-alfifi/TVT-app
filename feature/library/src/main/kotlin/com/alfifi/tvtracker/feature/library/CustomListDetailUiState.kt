@@ -140,6 +140,12 @@ data class CustomListDetailUiState(
 const val SMART_PAGE_SIZE = 200
 
 /**
+ * Up to this many results a smart list is read whole, exactly like a manual list (ع5): the read is
+ * one indexed range, so a 450-work list draws all of it and never shows «تحميل المزيد».
+ */
+const val SMART_LIST_ALL_LIMIT = 10_000
+
+/**
  * Where a smart list's catalog fetch stands.
  *
  * [Idle] also means "a page was fetched and TMDB has more"; [End] means the rules matched everything

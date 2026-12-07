@@ -191,12 +191,17 @@ class CustomListDetailViewModel @Inject constructor(
                 .catch { fail(it) }
                 .collect { page ->
                     _uiState.update {
+                        // A list that fits the whole-list limit is read whole, like a manual list.
+                        // The window is part of the query, so this widens it exactly once.
+                        val whole = page.totalCount <= SMART_LIST_ALL_LIMIT
+                        val window = if (whole) maxOf(it.pageLimit, page.totalCount) else it.pageLimit
                         it.copy(
                             items = page.items,
                             itemsLoaded = true,
                             // The count comes from the same query, so the header can never claim
                             // a number the rows do not add up to.
                             totalCount = page.totalCount,
+                            pageLimit = window,
                             canLoadMore = page.items.size < page.totalCount,
                         )
                     }
