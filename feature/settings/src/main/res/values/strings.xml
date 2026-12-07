@@ -47,7 +47,7 @@
 
     <!-- Notifications -->
     <string name="settings_notifications">الإشعارات</string>
-    <string name="settings_notifications_hint">الأنواع وساعات الهدوء وأوقات الإرسال.</string>
+    <string name="settings_notifications_hint">مفتاح رئيسي ووقت الإرسال.</string>
     <string name="settings_tour_title">عرض الجولة التعريفية</string>
     <string name="settings_tour_hint">أعد عرضها متى شئت.</string>
 

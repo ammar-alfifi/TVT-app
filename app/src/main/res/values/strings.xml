@@ -5,7 +5,6 @@
     <!-- Bottom navigation -->
     <string name="nav_browse">استكشف</string>
     <string name="nav_library">مكتبتي</string>
-    <string name="nav_notifications">الإشعارات</string>
     <string name="nav_profile">الملف الشخصي</string>
 
     <!-- Onboarding tour -->

@@ -11,9 +11,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -46,13 +50,16 @@ import com.alfifi.tvtracker.feature.notifications.NotificationsViewModel
 import com.alfifi.tvtracker.feature.notifications.R
 
 /**
- * The notifications tab, in Trakt's shape: one master switch and one delivery time, and nothing
+ * The notifications screen, in Trakt's shape: one master switch and one delivery time, and nothing
  * else. There is no inbox, no unread count and no per-type switch, because the app it mirrors has
  * none either — a release is announced once, at the moment the user chose.
+ *
+ * It is a page of preferences, so it is reached from Settings and never owned a tab of its own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsRoute(
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: NotificationsViewModel = hiltViewModel(),
 ) {
@@ -96,7 +103,7 @@ fun NotificationsRoute(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.notifications_title)) }) },
+        topBar = { NotificationsTopBar(onBack = onBack) },
     ) { padding ->
         NotificationsSettings(
             state = state,
@@ -111,6 +118,22 @@ fun NotificationsRoute(
             onCheckNow = viewModel::checkNow,
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotificationsTopBar(onBack: () -> Unit) {
+    TopAppBar(
+        title = { Text(stringResource(R.string.notifications_title)) },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.notifications_back),
+                )
+            }
+        },
+    )
 }
 
 @Composable

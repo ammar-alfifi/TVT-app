@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Trakt's wording, verbatim from tv.trakt.trakt 3.31.0 (values-ar). -->
-    <string name="notification_channel_name">الإخطارات</string>
-    <string name="notification_channel_description">إخطارات إصدار الحلقات والأفلام</string>
+    <!-- Trakt's release copy, with this project's approved term «الإشعارات» (docs/TERMS.md §5). -->
+    <string name="notification_channel_name">الإشعارات</string>
+    <string name="notification_channel_description">إشعارات إصدار الحلقات والأفلام</string>
     <string name="notif_body_episode_release">م%1$d • ح%2$d متاح الآن.</string>
     <string name="notif_body_episodes_release">م%1$d • ح%2$d-%3$d متاحة الآن.</string>
     <string name="notif_body_movie_release">الفيلم متوفر الآن.</string>
-    <string name="notif_title_test">إخطار تجريبي</string>
-    <string name="notif_body_test">هذا إخطار تجريبي من الإعدادات.</string>
+    <string name="notif_title_test">إشعار تجريبي</string>
+    <string name="notif_body_test">هذا إشعار تجريبي من الإعدادات.</string>
 </resources>

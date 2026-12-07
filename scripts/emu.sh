@@ -978,12 +978,12 @@ cmd_notify() {
     # The notifications tab *is* the settings screen (Trakt's shape): one switch, one delivery
     # time, and the test button. A fresh install can land on another tab after the tour, so fall
     # back to tapping the bottom tab before giving up on the screen.
-    if ! _wait_any 6 "الإخطارات" "Notifications" >/dev/null; then
-        point="$(_wait_any 10 "الإخطارات" "Notifications")" \
+    if ! _wait_any 6 "الإشعارات" "Notifications" >/dev/null; then
+        point="$(_wait_any 10 "الإشعارات" "Notifications")" \
             || die "notification tab not found (screen did not open?)"
         adb_s shell input tap $(_parse_point "$point") >/dev/null
     fi
-    _wait_any 10 "وقت الإخطار" "Notification Time" >/dev/null \
+    _wait_any 10 "وقت الإشعار" "Notification Time" >/dev/null \
         || die "notification settings screen did not open"
     if ! _wait_any 15 "إرسال" "Send" >/dev/null; then
         adb_s shell input swipe 540 1800 540 600 400 >/dev/null

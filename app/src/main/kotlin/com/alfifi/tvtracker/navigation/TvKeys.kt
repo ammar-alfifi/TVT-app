@@ -47,11 +47,16 @@ data class PinnedList(val kind: String, val category: String? = null) : TvKey
 @Serializable
 data object WatchLog : TvKey
 
-/** Profile is the fourth top-level tab (account header, stats, badges, share). */
+/** Profile is the third and last top-level tab (account header, stats, badges, share). */
 @Serializable
 data object Profile : TvKey
 
-/** Notification centre — the third top-level tab. */
+/**
+ * The notifications settings screen — a master switch and one delivery time.
+ *
+ * It is a screen inside Settings (Profile → Settings → Notifications), not a bottom-bar tab: the
+ * bar carries destinations, and this one is a page of preferences.
+ */
 @Serializable
 data object Notifications : TvKey
 

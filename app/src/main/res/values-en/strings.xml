@@ -4,7 +4,6 @@
 
     <string name="nav_browse">Explore</string>
     <string name="nav_library">My library</string>
-    <string name="nav_notifications">Notifications</string>
     <string name="nav_profile">Profile</string>
 
     <string name="onboarding_skip">Skip</string>

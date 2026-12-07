@@ -68,7 +68,7 @@ import com.alfifi.tvtracker.feature.settings.SettingsRoute
 import com.alfifi.tvtracker.onboarding.OnboardingRoute
 import com.alfifi.tvtracker.onboarding.OnboardingViewModel
 
-@Suppress("LongMethod") // the shell wires four tab stacks, the bar and the overlays in one place.
+@Suppress("LongMethod") // the shell wires three tab stacks, the bar and the overlays in one place.
 @Composable
 fun AppNavigation(
     modifier: Modifier = Modifier,
@@ -88,22 +88,26 @@ fun AppNavigation(
         *startKeys(deepLinkRequest?.uri, onboardingCompleted == true),
     )
     val libraryStack = rememberNavBackStack(Library)
-    val notificationsStack = rememberNavBackStack(Notifications)
     val profileStack = rememberNavBackStack(Profile)
-    val stacks = remember(homeStack, libraryStack, notificationsStack, profileStack) {
-        listOf(homeStack, libraryStack, notificationsStack, profileStack)
+    val stacks = remember(homeStack, libraryStack, profileStack) {
+        listOf(homeStack, libraryStack, profileStack)
     }
     // Each tab owns its entry state and ViewModels: switching tabs disposes the other display but
     // these decorators stay, so scroll positions, dialogs and ViewModels come back unchanged.
     val homeDecorators = rememberTabEntryDecorators()
     val libraryDecorators = rememberTabEntryDecorators()
-    val notificationsDecorators = rememberTabEntryDecorators()
     val profileDecorators = rememberTabEntryDecorators()
-    val tabDecorators = remember(homeDecorators, libraryDecorators, notificationsDecorators, profileDecorators) {
-        listOf(homeDecorators, libraryDecorators, notificationsDecorators, profileDecorators)
+    val tabDecorators = remember(homeDecorators, libraryDecorators, profileDecorators) {
+        listOf(homeDecorators, libraryDecorators, profileDecorators)
     }
     var activeTab by rememberSaveable { mutableIntStateOf(TAB_HOME) }
-    val activeStack = stacks[activeTab]
+    // Saved state outlives the bar: a device that last ran the four-tab build restores an index
+    // that no longer exists, and indexing the stacks with it would crash on the first frame.
+    val activeIndex = safeTabIndex(activeTab, stacks.size)
+    // Normalising through an unconditional write keeps the branch out of this already-complex
+    // composition: setting it to the value it already has is a no-op replay.
+    LaunchedEffect(activeIndex) { activeTab = activeIndex }
+    val activeStack = stacks[activeIndex]
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -131,7 +135,7 @@ fun AppNavigation(
         if (request.token <= handledToken) return@LaunchedEffect
         handledToken = request.token
         val target = deepLinkTarget(request.uri) ?: return@LaunchedEffect
-        val stack = stacks[activeTab]
+        val stack = stacks[activeIndex]
         if (stack.lastOrNull() != target) stack.add(target)
     }
 
@@ -149,10 +153,10 @@ fun AppNavigation(
                 // owns the whole height and, where it is not a root by nature, draws a back arrow.
                 if (activeStack.size <= 1) {
                     TvBottomBar(
-                        current = tabKey(activeTab),
+                        current = tabKey(activeIndex),
                         onSelect = { key ->
                             val index = tabIndexOf(key) ?: return@TvBottomBar
-                            if (index == activeTab) {
+                            if (index == activeIndex) {
                                 // Re-selecting the current tab walks back to its root.
                                 while (activeStack.size > 1) activeStack.removeLastOrNull()
                             } else {
@@ -181,7 +185,7 @@ fun AppNavigation(
                 stack = activeStack,
                 actions = actions,
                 provider = provider,
-                decorators = tabDecorators[activeTab],
+                decorators = tabDecorators[activeIndex],
                 modifier = contentModifier,
             )
         }
@@ -238,24 +242,33 @@ private class TabViewModelStoreOwner : ViewModelStoreOwner {
     override val viewModelStore = ViewModelStore()
 }
 
-/** The four bottom-bar roots, indexed in bar order (right to left in RTL). */
+/** The three bottom-bar roots, indexed in bar order (right to left in RTL). */
 internal const val TAB_HOME = 0
 internal const val TAB_LIBRARY = 1
+internal const val TAB_PROFILE = 2
 
 internal fun tabKey(index: Int): NavKey = when (index) {
     1 -> Library
-    2 -> Notifications
-    3 -> Profile
+    2 -> Profile
     else -> Home
 }
 
 internal fun tabIndexOf(key: NavKey): Int? = when (key) {
     Home -> 0
     Library -> 1
-    Notifications -> 2
-    Profile -> 3
+    Profile -> TAB_PROFILE
     else -> null
 }
+
+/**
+ * The tab a saved index stands for, after the bar has changed size.
+ *
+ * Saved state outlives a build: a device that last ran with a fourth tab restores a number the
+ * stacks no longer have, and indexing them with it would throw on the first frame after the update.
+ * Out-of-range values land on the last tab instead of crashing; in-range values are untouched.
+ */
+internal fun safeTabIndex(saved: Int, tabCount: Int): Int =
+    if (tabCount <= 0) 0 else saved.coerceIn(0, tabCount - 1)
 
 /** Navigation callbacks bundled so the graph builder stays a short, readable call. */
 private class NavActions(
@@ -373,7 +386,7 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
         )
     }
     entry<Notifications> {
-        NotificationsRoute()
+        NotificationsRoute(onBack = actions.onBack)
     }
 }
 

@@ -2,6 +2,7 @@
 <resources>
     <!-- Trakt's wording, verbatim from tv.trakt.trakt 3.31.0 (values). -->
     <string name="notifications_title">Notifications</string>
+    <string name="notifications_back">Back</string>
     <string name="notifications_enable">Enable Notifications</string>
     <string name="notifications_time_title">Notification Time</string>
     <string name="notifications_time_description">Choose when to be notified.</string>

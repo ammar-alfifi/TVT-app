@@ -20,7 +20,7 @@
 | `NotificationPreferences` | `enabled` + `deliveryTime`، محلية للجهاز في DataStore |
 | `DeliveryPolicy` | `enabled` و`dueAt(occurredAt) = occurredAt - minutesBefore` و`status != POSTED` |
 | `EventKey` | الهوية المانعة للتكرار: `episode_<showId>_SxEy` و`movie_<id>_<releasedAtMillis>` |
-| النصوص | من موارد Trakt حرفيًا: `م%1$d • ح%2$d متاح الآن.`، `م%1$d • ح%2$d-%3$d متاحة الآن.`، `الفيلم متوفر الآن.` |
+| النصوص | صياغة Trakt نفسها: `م%1$d • ح%2$d متاح الآن.`، `م%1$d • ح%2$d-%3$d متاحة الآن.`، `الفيلم متوفر الآن.` — والمصطلح في الواجهة «الإشعارات» لا «الإخطارات» كما في Trakt، التزامًا بـ`docs/TERMS.md` §5 |
 | القناة | واحدة: `tvt_episode_updates_v1` (المعرّف مستقر عبر الإصدارات) |
 | الجدولة | `DiscoveryWorker` دوري شبكي، و`DeliveryWorker` محلي بلا شبكة عند `dueAt` |
 

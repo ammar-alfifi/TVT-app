@@ -3,7 +3,6 @@ package com.alfifi.tvtracker.navigation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -17,7 +16,11 @@ import androidx.navigation3.runtime.NavKey
 import com.alfifi.tvtracker.R
 
 /**
- * Bottom navigation for the top-level tabs, with the unread badge on the alerts tab.
+ * Bottom navigation for the three top-level tabs: Explore, Library and the account.
+ *
+ * Notifications used to own the third slot while it was only a settings page — a master switch and
+ * a delivery time. Trakt, Reelgood and Simkl all keep that page inside settings, so it moved there
+ * (Profile → Settings → Notifications) and the slot is gone rather than filled with a duplicate.
  *
  * Above [LARGE_FONT_SCALE] the labels are dropped and the tabs are icons alone, each one carrying its
  * name as a content description. Material's bar fixes a single-line label slot, so a wrapped
@@ -48,14 +51,6 @@ internal fun TvBottomBar(
             onClick = { onSelect(Library) },
         ) { description ->
             Icon(imageVector = Icons.Filled.Bookmarks, contentDescription = description)
-        }
-        TvTab(
-            selected = current is Notifications,
-            label = stringResource(R.string.nav_notifications),
-            showLabel = showLabels,
-            onClick = { onSelect(Notifications) },
-        ) { description ->
-            Icon(imageVector = Icons.Filled.Notifications, contentDescription = description)
         }
         TvTab(
             selected = current is Profile,
