@@ -215,10 +215,17 @@ internal object SmartListCatalogRules {
     const val MIN_RELEVANCE_VOTES = 50
 
     /**
-     * A fetched row is a bare `browse_items` work: it carries no library row, no list row and no
-     * watch date, so every rule that reads one of those facts can never match what is fetched.
-     * Fetching for such a definition would only grow the catalog with rows no rule can accept.
-     * «غير مقيّمة» stays fetchable: a work with no score is exactly the row a fetch stores.
+     * Whether a **fetched** row could join this list at all.
+     *
+     * A fetched row is a bare `browse_items` work: it has no library row, no list row, no episode,
+     * no score of mine, no note and no watch date. A rule that *needs* one of those facts can never
+     * accept such a row — so the list is already showing every result that can exist and a fetch
+     * would only grow the catalog with rows the rules reject.
+     *
+     * «ليست في مكتبتي» is the exception that used to be wrong: a fetched row has **no** library
+     * row, so it satisfies that rule, and blocking the fetch left the list showing a subset of its
+     * own results. It is fetchable now. «في مكتبتي» stays unfetchable for the mirror reason, and
+     * its local answer is complete.
      */
     fun supports(definition: SmartListDefinition): Boolean {
         val conditions = definition.conditions
@@ -229,7 +236,7 @@ internal object SmartListCatalogRules {
             conditions.watchedWithinDays == null &&
             conditions.addedWithinDays == null &&
             conditions.ratedWithinDays == null &&
-            conditions.inLibrary == null &&
+            conditions.inLibrary != true &&
             conditions.memberOfListId == null &&
             conditions.showId == null &&
             conditions.personalStatus in FETCHABLE_STATUSES

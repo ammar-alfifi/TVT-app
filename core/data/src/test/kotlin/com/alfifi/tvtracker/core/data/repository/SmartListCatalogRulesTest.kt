@@ -227,4 +227,46 @@ class SmartListCatalogRulesTest {
         assertThat(SmartListCatalogRules.discoverParams(SmartListConditions(), MediaKind.MOVIE).withGenres)
             .isNull()
     }
+
+    @Test
+    fun `a rule a fetched row can satisfy still fetches`() {
+        // A fetched row has no library row, so «ليست في مكتبتي» accepts it: blocking the fetch
+        // would show a subset of the list's own results (the whole discover catalogue qualifies).
+        assertThat(
+            SmartListCatalogRules.supports(
+                SmartListDefinition(
+                    scope = SmartListScope.MOVIES,
+                    conditions = SmartListConditions(inLibrary = false),
+                ),
+            ),
+        ).isTrue()
+
+        // «في مكتبتي» needs the row a fetch cannot produce: the local answer is the complete one.
+        assertThat(
+            SmartListCatalogRules.supports(
+                SmartListDefinition(
+                    scope = SmartListScope.MOVIES,
+                    conditions = SmartListConditions(inLibrary = true),
+                ),
+            ),
+        ).isFalse()
+
+        // Every other personal rule needs a fact a fetched row never carries.
+        listOf(
+            SmartListConditions(minMyRating = 8.0),
+            SmartListConditions(maxMyRating = 4.0),
+            SmartListConditions(reviewedOnly = true),
+            SmartListConditions(watchedWithinDays = 30),
+            SmartListConditions(addedWithinDays = 30),
+            SmartListConditions(ratedWithinDays = 30),
+            SmartListConditions(memberOfListId = 4),
+            SmartListConditions(personalStatus = SmartListPersonalStatus.WATCHLIST),
+        ).forEach { conditions ->
+            assertThat(
+                SmartListCatalogRules.supports(
+                    SmartListDefinition(scope = SmartListScope.MOVIES, conditions = conditions),
+                ),
+            ).isFalse()
+        }
+    }
 }
