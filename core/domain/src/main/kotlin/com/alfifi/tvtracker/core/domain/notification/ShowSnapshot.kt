@@ -25,12 +25,3 @@ data class ShowSnapshot(
     val lastAired: EpisodeSnapshot?,
     val next: EpisodeSnapshot?,
 )
-
-/** One credit returned for a followed person. */
-data class PersonCredit(
-    val id: Long,
-    val title: String,
-    val mediaType: String,
-    val artPath: String?,
-    val releaseDate: String?,
-)

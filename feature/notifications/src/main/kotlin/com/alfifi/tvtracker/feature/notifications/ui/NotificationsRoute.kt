@@ -1,20 +1,34 @@
 package com.alfifi.tvtracker.feature.notifications.ui
 
-import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.SnackbarDuration
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -23,43 +37,36 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
-import com.alfifi.tvtracker.core.domain.notification.TestNotificationResult
+import com.alfifi.tvtracker.core.domain.notification.DeliveryTime
 import com.alfifi.tvtracker.core.notifications.NotificationPermissions
-import com.alfifi.tvtracker.feature.notifications.NotificationsEvent
+import com.alfifi.tvtracker.core.ui.component.TvSwitch
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
+import com.alfifi.tvtracker.feature.notifications.NotificationsMessage
 import com.alfifi.tvtracker.feature.notifications.NotificationsViewModel
 import com.alfifi.tvtracker.feature.notifications.R
 
 /**
- * Public entry point of the notification centre. The permission is requested from two places:
- * once at first launch (MainActivity.askForNotificationsOnce) and contextually here while the
- * tab is open; returning from system settings refreshes the banner through ON_RESUME.
+ * The notifications tab, in Trakt's shape: one master switch and one delivery time, and nothing
+ * else. There is no inbox, no unread count and no per-type switch, because the app it mirrors has
+ * none either — a release is announced once, at the moment the user chose.
  */
-@Suppress("LongMethod") // the screen's wiring is the contract; splitting it would hide callbacks.
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsRoute(
-    onMediaClick: (String, Long) -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenExplore: () -> Unit,
     modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null,
     viewModel: NotificationsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    // Hoisted out of the feed and saveable so the list keeps its exact scroll position while the
-    // route is off-screen (the settings screen is pushed on top of this tab) and across recreation.
-    val feedListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     var permissionRefreshKey by remember { mutableIntStateOf(0) }
     val permissionGranted = remember(permissionRefreshKey) {
         NotificationPermissions.isGranted(context)
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { permissionRefreshKey++ }
+    LaunchedEffect(permissionGranted) { viewModel.onPermissionResult(permissionGranted) }
 
+    // Returning from system settings must refresh the banner without a recomposition guess.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -69,116 +76,160 @@ fun NotificationsRoute(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val checkedNone = stringResource(R.string.notifications_checked_none)
-    val checkedFailed = stringResource(R.string.notifications_checked_failed)
-    val testPosted = stringResource(R.string.notifications_test_posted)
-    val testDenied = stringResource(R.string.notifications_test_denied)
-    val testFailed = stringResource(R.string.notifications_test_failed)
-    val deleted = stringResource(R.string.notifications_deleted)
-    val historyCleared = stringResource(R.string.notifications_history_cleared)
-    val undo = stringResource(R.string.notifications_undo)
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { permissionRefreshKey++ }
 
+    val messages = mapOf(
+        NotificationsMessage.TestPosted to stringResource(R.string.notifications_test_posted),
+        NotificationsMessage.TestDenied to stringResource(R.string.notifications_test_denied),
+        NotificationsMessage.TestFailed to stringResource(R.string.notifications_test_failed),
+        NotificationsMessage.CheckDone to stringResource(R.string.notifications_check_done),
+        NotificationsMessage.CheckFailed to stringResource(R.string.notifications_check_failed),
+    )
     LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
-            when (event) {
-                is NotificationsEvent.CheckFinished -> snackbarHostState.showSnackbar(
-                    checkMessage(event.result, context, checkedNone, checkedFailed),
-                )
-
-                is NotificationsEvent.TestFinished -> snackbarHostState.showSnackbar(
-                    testMessage(event.result, testPosted, testDenied, testFailed),
-                )
-
-                // The ViewModel holds the row for its undo window; the visible snackbar is shorter
-                // so its "تراجع" is only offered while the delete is still cancellable.
-                is NotificationsEvent.DeletePending -> {
-                    if (snackbarHostState.offerUndo(deleted, undo)) viewModel.onUndoDelete(event.id)
-                }
-
-                NotificationsEvent.ClearPending -> {
-                    if (snackbarHostState.offerUndo(historyCleared, undo)) viewModel.onUndoClear()
-                }
-            }
+        viewModel.messages.collect { message ->
+            snackbarHostState.showSnackbar(messages.getValue(message))
         }
     }
 
-    NotificationsContent(
-        state = state,
-        snackbarHostState = snackbarHostState,
-        feedListState = feedListState,
-        permissionGranted = permissionGranted,
-        onBack = onBack,
-        onOpenSettings = onOpenSettings,
-        onOpenExplore = onOpenExplore,
-        onRequestPermission = {
-            if (NotificationPermissions.requiresRequest()) {
-                permissionLauncher.launch(NotificationPermissions.PERMISSION)
-            } else {
-                NotificationPermissions.openSystemSettings(context)
-            }
-        },
-        onOpenSystemSettings = { NotificationPermissions.openSystemSettings(context) },
-        onFilterSelect = viewModel::onFilterSelect,
-        onSearchQueryChange = viewModel::onSearchQueryChange,
-        onClearSearch = viewModel::onClearSearch,
-        onCheckNow = viewModel::onCheckNow,
-        onRetry = viewModel::onRetry,
-        onMarkAllRead = viewModel::onClearUnread,
-        onClearInbox = viewModel::onClearInbox,
-        onLoadMore = viewModel::onLoadMore,
-        onOpen = { notification ->
-            viewModel.onOpen(notification)
-            val mediaId = notification.mediaId
-            val mediaType = notification.mediaType
-            // Without a type the id cannot be resolved safely (a series would open the movie
-            // endpoint); the tap still marks the row read.
-            if (mediaId != null && mediaType != null) {
-                onMediaClick(mediaType, mediaId)
-            }
-        },
-        onToggleRead = viewModel::onToggleRead,
-        onDelete = { notification -> viewModel.onDelete(notification.id) },
-        onSnooze = viewModel::onSnooze,
-        onAction = viewModel::onAction,
-        modifier = modifier,
-    )
-}
-
-/** Shows the undo snackbar and reports whether the user chose "تراجع". */
-private suspend fun SnackbarHostState.offerUndo(message: String, actionLabel: String): Boolean =
-    showSnackbar(
-        message = message,
-        actionLabel = actionLabel,
-        withDismissAction = true,
-        duration = SnackbarDuration.Short,
-    ) == SnackbarResult.ActionPerformed
-
-private fun checkMessage(
-    result: NotificationCheckResult,
-    context: Context,
-    none: String,
-    failed: String,
-): String = when (result) {
-    is NotificationCheckResult.Success -> if (result.discovered == 0) {
-        none
-    } else {
-        context.resources.getQuantityString(
-            R.plurals.notifications_checked_some,
-            result.discovered,
-            result.discovered,
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.notifications_title)) }) },
+    ) { padding ->
+        NotificationsSettings(
+            state = state,
+            padding = padding,
+            onEnableChange = { enabled ->
+                viewModel.setEnabled(enabled)
+                if (enabled && !state.permissionGranted) launcher.launch(POST_NOTIFICATIONS)
+            },
+            onRequestPermission = { launcher.launch(POST_NOTIFICATIONS) },
+            onSelectTime = viewModel::setDeliveryTime,
+            onSendTest = viewModel::sendTest,
+            onCheckNow = viewModel::checkNow,
         )
     }
-
-    NotificationCheckResult.Failed -> failed
 }
 
-private fun testMessage(
-    result: TestNotificationResult,
-    posted: String,
-    denied: String,
-    failed: String,
-): String = when (result) {
-    TestNotificationResult.Posted -> posted
-    TestNotificationResult.NotAllowed -> denied
-    TestNotificationResult.Failed -> failed
+@Composable
+private fun NotificationsSettings(
+    state: com.alfifi.tvtracker.feature.notifications.NotificationsUiState,
+    padding: androidx.compose.foundation.layout.PaddingValues,
+    onEnableChange: (Boolean) -> Unit,
+    onRequestPermission: () -> Unit,
+    onSelectTime: (DeliveryTime) -> Unit,
+    onSendTest: () -> Unit,
+    onCheckNow: () -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(TvSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+    ) {
+        item {
+            Text(
+                text = stringResource(R.string.notifications_enable),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        item {
+            TvSwitch(
+                checked = state.enabled,
+                onCheckedChange = onEnableChange,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (!state.permissionGranted) {
+            item { PermissionBlock(onRequestPermission) }
+        }
+        item { HorizontalDivider() }
+        item {
+            Text(
+                text = stringResource(R.string.notifications_time_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        item {
+            Text(
+                text = stringResource(R.string.notifications_time_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        items(count = DeliveryTime.entries.size) { index ->
+            DeliveryTimeRow(
+                time = DeliveryTime.entries[index],
+                selected = state.deliveryTime == DeliveryTime.entries[index],
+                enabled = state.enabled,
+                onSelect = onSelectTime,
+            )
+        }
+        item { HorizontalDivider() }
+        item { ActionButtons(state.busy, onSendTest, onCheckNow) }
+    }
 }
+
+@Composable
+private fun PermissionBlock(onRequestPermission: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
+        Text(
+            text = stringResource(R.string.notifications_rationale),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Button(onClick = onRequestPermission) {
+            Text(stringResource(R.string.notifications_get_notified))
+        }
+    }
+}
+
+@Composable
+private fun DeliveryTimeRow(
+    time: DeliveryTime,
+    selected: Boolean,
+    enabled: Boolean,
+    onSelect: (DeliveryTime) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onSelect(time) }
+            .padding(vertical = TvSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = { onSelect(time) },
+            enabled = enabled,
+        )
+        Text(
+            text = stringResource(time.labelRes()),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = TvSpacing.xs),
+        )
+    }
+}
+
+@Composable
+private fun ActionButtons(busy: Boolean, onSendTest: () -> Unit, onCheckNow: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
+        Button(onClick = onSendTest, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.notifications_send_test))
+        }
+        Button(onClick = onCheckNow, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.notifications_check_now))
+        }
+    }
+}
+
+private fun DeliveryTime.labelRes(): Int = when (this) {
+    DeliveryTime.ON_RELEASE -> R.string.notifications_time_on_release
+    DeliveryTime.BEFORE_30 -> R.string.notifications_time_before_30
+    DeliveryTime.BEFORE_60 -> R.string.notifications_time_before_60
+    DeliveryTime.BEFORE_180 -> R.string.notifications_time_before_180
+}
+
+private const val POST_NOTIFICATIONS = android.Manifest.permission.POST_NOTIFICATIONS

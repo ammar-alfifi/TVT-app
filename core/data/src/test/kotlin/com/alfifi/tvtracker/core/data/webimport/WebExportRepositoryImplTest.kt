@@ -781,6 +781,7 @@ private class ExportUserMediaDao(
     override fun observeAllRows(): Flow<List<UserMediaEntity>> = flowOf(rows)
 
     override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> = unused()
+    override suspend fun watchlistMovieReleases(): List<UserMediaEntity> = emptyList()
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatchlistAll(): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>> = unused()
@@ -851,7 +852,6 @@ private class ExportSubscriptionDao(
     ): Flow<NotificationFollowEntity?> = unused()
     override fun observeCount(): Flow<Int> = unused()
     override suspend fun upsert(entity: NotificationFollowEntity) = unused()
-    override suspend fun setFollowEnabled(mediaId: Long, mediaType: String, enabled: Boolean) = unused()
     override suspend fun remove(mediaId: Long, mediaType: String) = unused()
 }
 

@@ -58,7 +58,6 @@ import com.alfifi.tvtracker.feature.library.ui.ListEditorRoute
 import com.alfifi.tvtracker.feature.library.ui.PinnedListDetailRoute
 import com.alfifi.tvtracker.feature.library.ui.SharedListRoute
 import com.alfifi.tvtracker.feature.library.ui.SmartListEditorRoute
-import com.alfifi.tvtracker.feature.notifications.ui.NotificationSettingsRoute
 import com.alfifi.tvtracker.feature.notifications.ui.NotificationsRoute
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ui.BadgesRoute
@@ -121,7 +120,6 @@ fun AppNavigation(
     val onAddToList: (MediaSummary) -> Unit = remember {
         { media: MediaSummary -> addToListTarget = media }
     }
-    val unreadNotifications = rememberUnreadNotificationCount(deepLinkRequest)
     val openLibraryTab: () -> Unit = remember { { activeTab = TAB_LIBRARY } }
     val openExploreTab: () -> Unit = remember { { activeTab = TAB_HOME } }
 
@@ -152,7 +150,6 @@ fun AppNavigation(
                 if (activeStack.size <= 1) {
                     TvBottomBar(
                         current = tabKey(activeTab),
-                        unreadCount = unreadNotifications,
                         onSelect = { key ->
                             val index = tabIndexOf(key) ?: return@TvBottomBar
                             if (index == activeTab) {
@@ -275,7 +272,6 @@ private class NavActions(
     val finishTour: () -> Unit,
     val tourRestore: () -> Unit,
     val openNotifications: () -> Unit,
-    val openNotificationSettings: () -> Unit,
     val openLibrary: (ProfileLibrarySection) -> Unit,
     val openPinnedList: (PinnedListKind) -> Unit,
     val openRatedCategory: (RatedCategory) -> Unit,
@@ -314,7 +310,6 @@ private fun rememberNavActions(
             push(CloudAccount)
         },
         openNotifications = { push(Notifications) },
-        openNotificationSettings = { push(NotificationSettings) },
         openLibrary = { section -> push(section.toPinnedListKey()) },
         openPinnedList = { kind -> push(PinnedList(kind.key)) },
         openRatedCategory = { category ->
@@ -378,17 +373,7 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
         )
     }
     entry<Notifications> {
-        NotificationsRoute(
-            onMediaClick = actions.openDetails,
-            onOpenSettings = actions.openNotificationSettings,
-            onOpenExplore = actions.openExploreTab,
-            // The same screen is both a tab root and a pushed destination (from Settings): it
-            // only owns a back arrow when something is underneath it.
-            onBack = if (actions.canGoBack()) actions.onBack else null,
-        )
-    }
-    entry<NotificationSettings> {
-        NotificationSettingsRoute(onBack = actions.onBack)
+        NotificationsRoute()
     }
 }
 

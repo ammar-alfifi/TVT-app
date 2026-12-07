@@ -15,74 +15,45 @@ value class EventKey(val value: String) {
     }
 }
 
-/** What the event is about. The payload says what happened to it. */
+/** What the event is about. */
 @Serializable
-sealed interface EventTarget {
-    @Serializable
-    data class Media(val mediaId: Long, val mediaType: String) : EventTarget
-
-    @Serializable
-    data class Person(val personId: Long) : EventTarget
-
-    @Serializable
-    data class Badge(val badgeId: String, val tier: String) : EventTarget
-
-    @Serializable
-    data object None : EventTarget
+data class EventTarget(val mediaId: Long, val mediaType: String) {
+    companion object {
+        const val TV = "tv"
+        const val MOVIE = "movie"
+    }
 }
 
 /**
- * Versioned, language-free facts. Copy is generated when a surface renders the event; nothing here
- * is a translation, and a title change in the source updates presentation without a new identity.
+ * Versioned, language-free facts. Copy is generated when the surface renders the event; nothing
+ * here is a translation, and a title change in the source updates presentation without a new
+ * identity.
  */
 @Serializable
 sealed interface EventPayload {
     @Serializable
     data class Episode(
         val episodeId: Long,
-        val title: String?,
         val season: Int,
         val number: Int,
-        val seasonTotal: Int?,
-        val airAt: Long?,
-        val released: Boolean,
-        val showTitle: String,
-        val artPath: String? = null,
-    ) : EventPayload
-
-    @Serializable
-    data class Season(
-        val season: Int,
         val airAt: Long,
         val showTitle: String,
         val artPath: String? = null,
     ) : EventPayload
 
     @Serializable
-    data class PersonWork(
-        val workId: Long,
-        val mediaType: String,
+    data class Movie(
+        val movieId: Long,
         val title: String,
-        val releaseAt: Long?,
-        val personName: String,
+        val releasedAt: Long,
         val artPath: String? = null,
     ) : EventPayload
 
     @Serializable
-    data class BadgeUnlock(val badgeId: String, val tier: String, val unlockedAt: Long) : EventPayload
-
-    @Serializable
-    data class Week(val weekStart: String, val episodes: Int, val movies: Int) : EventPayload
-
-    @Serializable
     data object Test : EventPayload
-
-    /** Migrated rows without enough structure keep their old copy **for display only**. */
-    @Serializable
-    data class Legacy(val title: String, val body: String) : EventPayload
 }
 
-/** The one event the centre, the tray, the counters and the links all read. */
+/** The one event the tray, the text and the link all read. */
 data class NotificationEvent(
     val id: Long = 0,
     val key: EventKey,
@@ -101,8 +72,7 @@ data class NotificationCandidate(
     val target: EventTarget,
     val payload: EventPayload,
     val occurredAt: Long,
-    val priority: NotificationPriority = NotificationPriority.NORMAL,
-    /** A changed airing or a superseded "new episode" replaces this event, not duplicates it. */
+    /** A moved release replaces this event instead of duplicating it. */
     val replaces: EventKey? = null,
 )
 

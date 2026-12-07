@@ -4,14 +4,13 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/** One semantic event. The payload is a versioned, language-free JSON value. */
+/** One semantic release event. The payload is a versioned, language-free JSON value. */
 @Entity(
     tableName = "notification_events",
     indices = [
         Index(value = ["eventKey"], unique = true),
         Index("occurredAt"),
         Index("status"),
-        Index("searchText"),
     ],
 )
 data class NotificationEventEntity(
@@ -19,32 +18,13 @@ data class NotificationEventEntity(
     val id: Long = 0,
     val eventKey: String,
     val kind: String,
-    val targetType: String,
-    val targetId: String?,
-    val mediaType: String?,
+    val mediaId: Long,
+    val mediaType: String,
     val payloadVersion: Int = 1,
     val payload: String,
-    /** Semantic names and codes for SQL search only; never a translated title/body. */
-    val searchText: String = "",
-    /** Migrated rows only: old copy is a display snapshot, never the new event truth. */
-    val legacyTitle: String? = null,
-    val legacyBody: String? = null,
     val occurredAt: Long,
     val detectedAt: Long,
     val status: String = "ACTIVE",
-)
-
-/** Reading, snoozing and logical deletion — kept apart from delivery. */
-@Entity(
-    tableName = "notification_inbox_state",
-    primaryKeys = ["eventId"],
-    indices = [Index("readAt"), Index("snoozedUntil"), Index("deletedAt")],
-)
-data class NotificationInboxStateEntity(
-    val eventId: Long,
-    val readAt: Long? = null,
-    val snoozedUntil: Long? = null,
-    val deletedAt: Long? = null,
 )
 
 /** This device's attempt ledger; [androidId] is allocated once and never reused. */
@@ -95,19 +75,4 @@ data class NotificationCursorEntity(
     val value: String,
     val updatedAt: Long,
     val primed: Boolean = true,
-)
-
-/** Idempotent local events (badge unlocks) that must ride along with their own transaction. */
-@Entity(
-    tableName = "notification_outbox",
-    indices = [Index(value = ["key"], unique = true)],
-)
-data class NotificationOutboxEntity(
-    @PrimaryKey(autoGenerate = true)
-    val id: Long = 0,
-    val key: String,
-    val kind: String,
-    val payload: String,
-    val createdAt: Long,
-    val processedAt: Long? = null,
 )

@@ -53,6 +53,13 @@ interface UserMediaDao {
     @Query("SELECT * FROM user_media")
     fun observeAllRows(): Flow<List<UserMediaEntity>>
 
+    /** Plan-to-watch movies whose release date is known: the movie-release notification source. */
+    @Query(
+        "SELECT * FROM user_media WHERE mediaType = 'movie' AND isInWatchlist = 1 " +
+            "AND releaseDate IS NOT NULL AND releaseDate != '' ORDER BY updatedAt DESC LIMIT 200",
+    )
+    suspend fun watchlistMovieReleases(): List<UserMediaEntity>
+
     @Query("SELECT * FROM user_media WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1")
     suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity?
 

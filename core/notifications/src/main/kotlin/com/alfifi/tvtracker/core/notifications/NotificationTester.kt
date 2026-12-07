@@ -8,8 +8,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The explicit test button posts through the real renderer, channel and link. It bypasses quiet
- * hours and the daily cap because the user asked for it now, and it never counts towards the cap.
+ * The explicit test button posts through the real renderer, channel and link. It bypasses the
+ * master switch because the user asked for it now, and it never touches a real release row.
  */
 @Singleton
 class NotificationTester @Inject constructor(
@@ -21,15 +21,17 @@ class NotificationTester @Inject constructor(
     override suspend fun send(): TestNotificationResult {
         NotificationChannels.ensure(context)
         if (!poster.canPost()) return TestNotificationResult.NotAllowed
+        return postTest()
+    }
+
+    private suspend fun postTest(): TestNotificationResult {
         val event = repository.createTestEvent()
-        val item = repository.get(event.id)
-        val posted = if (item == null) emptyList() else poster.publish(listOf(item))
-        return when {
-            posted.isEmpty() -> TestNotificationResult.Failed
-            else -> {
-                repository.markDelivered(posted, repository.nowMillis())
-                TestNotificationResult.Posted
-            }
+        val pending = repository.pendingForDelivery().firstOrNull { it.event.id == event.id }
+        val posted = pending?.let { poster.publish(listOf(it)) }.orEmpty()
+        val now = repository.nowMillis()
+        posted.forEach { group ->
+            repository.markDelivered(group.eventIds, group.androidId, group.channel, now)
         }
+        return if (posted.isEmpty()) TestNotificationResult.Failed else TestNotificationResult.Posted
     }
 }

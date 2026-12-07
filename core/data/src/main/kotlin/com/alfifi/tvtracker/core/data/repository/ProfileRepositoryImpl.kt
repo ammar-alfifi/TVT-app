@@ -3,7 +3,6 @@ package com.alfifi.tvtracker.core.data.repository
 import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.data.mapper.titleLogoPath
 import com.alfifi.tvtracker.core.data.mapper.toUnlockedBadge
-import com.alfifi.tvtracker.core.data.notification.BadgeUnlockWriter
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
@@ -68,7 +67,6 @@ class ProfileRepositoryImpl @Inject constructor(
     private val profileStore: ProfileHeaderStore,
     private val cloudBackup: CloudBackupRepository,
     private val json: Json,
-    private val badgeWriter: BadgeUnlockWriter = com.alfifi.tvtracker.core.data.notification.NoOpBadgeUnlockWriter,
 ) : ProfileRepository {
 
     override fun observeProfile(): Flow<UserProfile> = profileStore.profile
@@ -352,7 +350,6 @@ class ProfileRepositoryImpl @Inject constructor(
             badgeDao.insertAll(
                 earned.map { badge -> BadgeEntity(badgeId = badge.id, tier = badge.tier.raw, unlockedAt = now) },
             )
-            earned.forEach { badge -> badgeWriter.record(badge.id, badge.tier.raw, now) }
         }
         return earned
     }

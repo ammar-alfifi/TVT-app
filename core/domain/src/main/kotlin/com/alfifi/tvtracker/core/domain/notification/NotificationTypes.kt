@@ -1,76 +1,46 @@
 package com.alfifi.tvtracker.core.domain.notification
 
-/** The vocabulary shared by the centre, the Android channels and the deep links. */
-enum class NotificationCategory(val raw: String) {
-    EPISODES("episodes"),
-    REMINDERS("reminders"),
-    PEOPLE("people"),
-    MILESTONES("milestones"),
-    SYSTEM("system"),
+/**
+ * The notification vocabulary, taken from the Trakt app (`tv.trakt.trakt` 3.31.0): one release
+ * notification per episode or movie, and one global delivery offset. There is no in-app inbox,
+ * no read state, no snooze, no quiet hours and no daily cap — Trakt has none of them.
+ */
+enum class NotificationKind(val raw: String) {
+    EPISODE_RELEASE("episode_release"),
+    MOVIE_RELEASE("movie_release"),
+    TEST("test"),
     ;
 
     companion object {
-        fun fromRaw(raw: String): NotificationCategory =
-            entries.firstOrNull { it.raw == raw } ?: SYSTEM
+        fun fromRaw(raw: String): NotificationKind =
+            entries.firstOrNull { it.raw == raw } ?: EPISODE_RELEASE
     }
 }
 
-/** One event family. [defaultEnabled] is applied only while no stored choice exists. */
-enum class NotificationKind(
-    val raw: String,
-    val category: NotificationCategory,
-    val defaultEnabled: Boolean,
-) {
-    SEASON_PREMIERE("season_premiere", NotificationCategory.EPISODES, true),
-    NEW_EPISODE("new_episode", NotificationCategory.EPISODES, true),
-    UPCOMING_EPISODE("upcoming_episode", NotificationCategory.EPISODES, true),
-    SEASON_ANNOUNCED("season_announced", NotificationCategory.EPISODES, true),
-    BACKLOG("backlog", NotificationCategory.REMINDERS, true),
-    WEEKLY_DIGEST("weekly_digest", NotificationCategory.REMINDERS, false),
-    FAVORITE_WORK("favorite_work", NotificationCategory.PEOPLE, true),
-    ACHIEVEMENT("achievement", NotificationCategory.MILESTONES, true),
-    TEST("test", NotificationCategory.SYSTEM, true),
-    UNKNOWN("unknown", NotificationCategory.SYSTEM, false),
+/** Trakt's "Notification Time": when the release notification reaches the user. */
+enum class DeliveryTime(val raw: String, val minutesBefore: Int) {
+    ON_RELEASE("on_release", 0),
+    BEFORE_30("before_30", 30),
+    BEFORE_60("before_60", 60),
+    BEFORE_180("before_180", 180),
     ;
 
-    /** Only a concrete, already released episode can be marked watched. */
-    val canMarkWatched: Boolean
-        get() = this == SEASON_PREMIERE || this == NEW_EPISODE || this == BACKLOG
+    /** The moment this choice delivers the notification for a release at [occurredAt]. */
+    fun dueAt(occurredAt: Long): Long = occurredAt - minutesBefore * MILLIS_PER_MINUTE
 
     companion object {
-        fun fromRaw(raw: String): NotificationKind = entries.firstOrNull { it.raw == raw } ?: UNKNOWN
+        fun fromRaw(raw: String): DeliveryTime =
+            entries.firstOrNull { it.raw == raw } ?: ON_RELEASE
     }
 }
 
-enum class NotificationPriority(val raw: String, val weight: Int) {
-    LOW("low", 0),
-    NORMAL("normal", 1),
-    HIGH("high", 2),
-    ;
+/** Validity of the semantic event; a cancelled release is pulled from the tray. */
+enum class EventStatus { ACTIVE, CANCELLED }
 
-    companion object {
-        fun fromRaw(raw: String): NotificationPriority =
-            entries.firstOrNull { it.raw == raw } ?: NORMAL
-    }
-}
+/** This device's delivery ledger. */
+enum class DeliveryStatus { PENDING, POSTED, FAILED }
 
-/** One-tap actions a delivered event can offer; the renderer derives them from the payload. */
-enum class NotificationAction { MARK_WATCHED, SNOOZE }
+const val SCAN_INTERVAL_HOURS = 6
+const val EVENT_RETENTION_DAYS = 30L
 
-/** Validity of the semantic event, independent of reading and delivery. */
-enum class EventStatus { ACTIVE, CANCELLED, REPLACED }
-
-/** This device's delivery ledger; the inbox never changes when delivery fails or waits. */
-enum class DeliveryStatus { PENDING, POSTED, DISMISSED, FAILED }
-
-const val DEFAULT_SNOOZE_HOURS = 24L
-const val MIN_SCAN_INTERVAL_HOURS = 1
-const val MAX_SCAN_INTERVAL_HOURS = 24
-const val DEFAULT_SCAN_INTERVAL_HOURS = 6
-const val MIN_DAILY_LIMIT = 1
-const val MAX_DAILY_LIMIT = 20
-const val DEFAULT_DAILY_LIMIT = 8
-const val DEFAULT_QUIET_START_MINUTE = 22 * 60
-const val DEFAULT_QUIET_END_MINUTE = 8 * 60
-const val UNDO_WINDOW_MILLIS = 5_000L
-const val RETENTION_DAYS = 120L
+private const val MILLIS_PER_MINUTE = 60_000L

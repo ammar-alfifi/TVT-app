@@ -531,6 +531,7 @@ private class FakeDetailCacheDao : DetailCacheDao {
 }
 
 private class FakeUserMediaDao : UserMediaDao {
+    override suspend fun watchlistMovieReleases(): List<UserMediaEntity> = emptyList()
 
     private val rows = mutableMapOf<String, UserMediaEntity>()
 

@@ -8,33 +8,39 @@ import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.alfifi.tvtracker.core.domain.AppLinks
-import com.alfifi.tvtracker.core.domain.notification.InboxNotification
-import com.alfifi.tvtracker.core.domain.notification.NotificationAction
-import com.alfifi.tvtracker.core.domain.notification.NotificationCategory
-import com.alfifi.tvtracker.core.domain.notification.NotificationPriority
+import com.alfifi.tvtracker.core.domain.notification.EventPayload
+import com.alfifi.tvtracker.core.domain.notification.NotificationEvent
+import com.alfifi.tvtracker.core.domain.notification.NotificationRenderer
+import com.alfifi.tvtracker.core.domain.notification.PendingNotification
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Android delivery of events from one shared inbox row, with a stable id per event. */
+/** One posted group: its events, the Android id it holds and the channel it went to. */
+data class PostedNotification(
+    val eventIds: List<Long>,
+    val androidId: Int,
+    val channel: String,
+)
+
+/**
+ * Android delivery in Trakt's shape: one notification per release, a single channel, no action
+ * buttons, and the release copy from [NotificationRenderer]. Episodes released together collapse
+ * into the app's "S1 • E2-E4 are now available" form.
+ */
 @Singleton
-@Suppress("TooManyFunctions") // every helper is one Android delivery concern.
 class NotificationPoster @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val renderer: NotificationRenderer,
 ) : NotificationTray {
 
     fun canPost(): Boolean = NotificationPermissions.isGranted(context)
 
     @SuppressLint("MissingPermission") // guarded by canPost().
-    fun publish(items: List<InboxNotification>): List<Long> {
-        if (items.isEmpty() || !canPost()) return emptyList()
+    fun publish(pending: List<PendingNotification>): List<PostedNotification> {
+        if (pending.isEmpty() || !canPost()) return emptyList()
         val manager = NotificationManagerCompat.from(context)
-        val posted = items.filter { item ->
-            val androidId = item.androidId ?: return@filter false
-            runCatching { manager.notify(androidId, buildChild(item, androidId)) }.isSuccess
-        }
-        postSummaries(manager, posted)
-        return posted.map { it.id }
+        return groups(pending).mapNotNull { group -> post(manager, group) }
     }
 
     override fun cancel(androidId: Int?) {
@@ -44,135 +50,79 @@ class NotificationPoster @Inject constructor(
 
     override fun cancelAll() = NotificationManagerCompat.from(context).cancelAll()
 
+    private fun groups(pending: List<PendingNotification>): List<List<PendingNotification>> {
+        val grouped = linkedMapOf<String, MutableList<PendingNotification>>()
+        pending.sortedBy { it.event.occurredAt }.forEach { item ->
+            grouped.getOrPut(groupKey(item.event)) { mutableListOf() } += item
+        }
+        return grouped.values.toList()
+    }
+
+    private fun groupKey(event: NotificationEvent): String {
+        val season = (event.payload as? EventPayload.Episode)?.season
+        return if (season != null) {
+            "${event.target.mediaId}:${event.target.mediaType}:$season"
+        } else {
+            "${event.target.mediaId}:${event.target.mediaType}:${event.key.value}"
+        }
+    }
+
     @SuppressLint("MissingPermission") // publish() checks permission first.
-    private fun postSummaries(manager: NotificationManagerCompat, posted: List<InboxNotification>) {
-        posted.groupBy { it.category }
-            .filterValues { it.size > 1 }
-            .forEach { (category, rows) ->
-                val style = NotificationCompat.InboxStyle()
-                    .setBigContentTitle(context.getString(R.string.notification_summary_title))
-                rows.take(SUMMARY_LINES).forEach { row ->
-                    style.addLine("${row.title} • ${row.body}")
-                }
-                if (rows.size > SUMMARY_LINES) style.setSummaryText("+${rows.size - SUMMARY_LINES}")
-                val summary = NotificationCompat.Builder(context, channelFor(category))
-                    .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle(context.getString(R.string.notification_summary_title))
-                    .setContentText(rows.first().title)
-                    .setStyle(style)
-                    .setGroup(category.raw)
-                    .setGroupSummary(true)
-                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
-                    .setContentIntent(inboxIntent())
-                    .setAutoCancel(true)
-                    .setOnlyAlertOnce(true)
-                    .setPriority(NotificationCompat.PRIORITY_LOW)
-                    .build()
-                manager.notify(summaryId(category), summary)
-            }
+    private fun post(
+        manager: NotificationManagerCompat,
+        group: List<PendingNotification>,
+    ): PostedNotification? {
+        val androidId = group.firstNotNullOfOrNull { it.androidId }
+        val channel = androidId?.let { notifyGroup(manager, group, it) }
+        return if (androidId == null || channel == null) {
+            null
+        } else {
+            PostedNotification(group.map { it.event.id }, androidId, channel)
+        }
     }
 
-    private fun channelFor(category: NotificationCategory): String = when (category) {
-        NotificationCategory.EPISODES -> NotificationChannels.EPISODES
-        NotificationCategory.REMINDERS -> NotificationChannels.REMINDERS
-        else -> NotificationChannels.UPDATES
-    }
-
-    private fun buildChild(item: InboxNotification, androidId: Int): android.app.Notification {
-        val builder = NotificationCompat.Builder(context, channelFor(item.category))
+    @SuppressLint("MissingPermission") // publish() checks permission first.
+    private fun notifyGroup(
+        manager: NotificationManagerCompat,
+        group: List<PendingNotification>,
+        androidId: Int,
+    ): String? {
+        val first = group.first().event
+        val copy = renderer.copy(group.map { it.event })
+        val channel = renderer.channel(first.kind)
+        val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(item.title)
-            .setContentText(item.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(item.body))
-            .setAutoCancel(true)
-            .setGroup(item.category.raw)
-            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
-            .setWhen(item.occurredAt)
+            .setContentTitle(copy.title)
+            .setContentText(copy.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(copy.body))
+            .setWhen(first.occurredAt)
             .setShowWhen(true)
-            .setContentIntent(contentIntent(item))
-            .setDeleteIntent(actionIntent(item, NotificationActionReceiver.ACTION_DISMISSED, androidId, 3))
-
-        when (item.priority) {
-            NotificationPriority.HIGH -> builder.setPriority(NotificationCompat.PRIORITY_HIGH)
-            NotificationPriority.NORMAL -> builder.setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            NotificationPriority.LOW -> builder.setPriority(NotificationCompat.PRIORITY_LOW).setSilent(true)
-        }
-
-        item.actions().forEachIndexed { index, action ->
-            val (label, intentAction) = when (action) {
-                NotificationAction.MARK_WATCHED ->
-                    R.string.notification_action_watched to NotificationActionReceiver.ACTION_MARK_WATCHED
-                NotificationAction.SNOOZE ->
-                    R.string.notification_action_snooze to NotificationActionReceiver.ACTION_SNOOZE
-            }
-            builder.addAction(
-                R.drawable.ic_notification,
-                context.getString(label),
-                actionIntent(item, intentAction, androidId, index + 1),
-            )
-        }
-        return builder.build()
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent(first))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        val posted = runCatching { manager.notify(androidId, notification) }.isSuccess
+        return if (posted) channel else null
     }
 
-    private fun contentIntent(item: InboxNotification): PendingIntent {
-        val uri = item.mediaId?.let { mediaId ->
-            AppLinks.details(item.mediaType ?: MOVIE, mediaId, notificationId = item.id)
-        } ?: AppLinks.notifications(item.id)
+    private fun contentIntent(event: NotificationEvent): PendingIntent {
+        val uri = if (event.target.mediaId > 0) {
+            AppLinks.details(event.target.mediaType, event.target.mediaId)
+        } else {
+            AppLinks.notifications()
+        }
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
             .setPackage(context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        // Request codes come from the stable Android id, not from a truncated Long.
         return PendingIntent.getActivity(
             context,
-            requestCode(requireNotNull(item.androidId), SLOT_OPEN),
+            (event.id % REQUEST_MODULUS).toInt(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
-
-    private fun inboxIntent(): PendingIntent {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(AppLinks.notifications()))
-            .setPackage(context.packageName)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        return PendingIntent.getActivity(
-            context,
-            SUMMARY_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
-    private fun actionIntent(
-        item: InboxNotification,
-        action: String,
-        androidId: Int,
-        slot: Int,
-    ): PendingIntent {
-        val intent = Intent(context, NotificationActionReceiver::class.java)
-            .setAction(action)
-            .setData(Uri.parse("tvt-notif://$androidId/$action"))
-            .putExtra(NotificationActionReceiver.EXTRA_ANDROID_ID, androidId)
-            .putExtra(NotificationActionReceiver.EXTRA_EVENT_ID, item.id)
-        return PendingIntent.getBroadcast(
-            context,
-            requestCode(androidId, slot),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
-    private fun requestCode(androidId: Int, slot: Int): Int =
-        (androidId % REQUEST_MODULUS) * SLOT_COUNT + slot
-
-    private fun summaryId(category: NotificationCategory): Int = SUMMARY_BASE + category.ordinal
 
     private companion object {
-        const val MOVIE = "movie"
-        const val SUMMARY_LINES = 5
-        const val SUMMARY_BASE = 1_500_000
-        const val SUMMARY_REQUEST_CODE = 1_499_999
-        const val REQUEST_MODULUS = 100_000
-        const val SLOT_COUNT = 8
-        const val SLOT_OPEN = 0
+        const val REQUEST_MODULUS = 100_000L
     }
 }

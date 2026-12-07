@@ -130,11 +130,6 @@
                 android:value="true" />
         </service>
 
-        <!-- Notification one-tap actions (mark watched / snooze) without opening the app. -->
-        <receiver
-            android:name="com.alfifi.tvtracker.core.notifications.NotificationActionReceiver"
-            android:exported="false" />
-
         <!-- Rendered share cards: cache-dir images exposed read-only to the share target. -->
         <provider
             android:name="androidx.core.content.FileProvider"

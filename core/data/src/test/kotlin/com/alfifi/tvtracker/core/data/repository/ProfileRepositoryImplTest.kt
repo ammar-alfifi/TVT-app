@@ -392,6 +392,7 @@ private class ProfileHeaderStoreStub : ProfileHeaderStore {
 
 /** Only the counters under test are wired; everything else is unreachable from the repository. */
 private class ProfileUserMediaDao : UserMediaDao {
+    override suspend fun watchlistMovieReleases(): List<UserMediaEntity> = emptyList()
 
     val moviesWatched = MutableStateFlow(0)
     val seriesWatched = MutableStateFlow(0)
@@ -626,7 +627,6 @@ private class ProfileSubscriptionDao : NotificationFollowDao {
         mediaType: String,
     ): Flow<NotificationFollowEntity?> = unused()
     override suspend fun upsert(entity: NotificationFollowEntity) = unused()
-    override suspend fun setFollowEnabled(mediaId: Long, mediaType: String, enabled: Boolean) = unused()
     override suspend fun remove(mediaId: Long, mediaType: String) = unused()
 }
 

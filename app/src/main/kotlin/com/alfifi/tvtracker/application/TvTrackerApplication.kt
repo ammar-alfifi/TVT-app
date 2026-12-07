@@ -13,7 +13,6 @@ import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.data.repository.EpisodeArtworkRepair
 import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
-import com.alfifi.tvtracker.core.domain.notification.NotificationTime
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.notifications.NotificationChannels
@@ -26,7 +25,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -132,17 +130,17 @@ class TvTrackerApplication : Application(), Configuration.Provider {
     /** One reconciliation per process: stale work is cancelled and pending delivery resumes. */
     private suspend fun reconcileNotifications() {
         val repository = notificationRepository.get()
-        repository.processOutbox()
         repository.reconcile()
         val preferences = repository.observePreferences().first()
+        val schedule = notificationScheduler.get()
+        schedule.sync(preferences)
         if (!preferences.enabled) return
-        val pending = repository.pendingForDelivery()
-        if (pending.isEmpty()) return
         val now = repository.nowMillis()
-        val resume = NotificationTime.nextDeliverySlot(preferences, now, repository.zone())
-            ?: NotificationTime.startOfNextLocalDay(now, repository.zone())
-        val snoozeEnd = pending.mapNotNull { it.snoozedUntil }.minOrNull()
-        notificationScheduler.get().scheduleDelivery(listOfNotNull(resume, snoozeEnd).minOrNull() ?: resume)
+        repository.pendingForDelivery()
+            .map { preferences.dueAt(it.event.occurredAt) }
+            .filter { it > now }
+            .minOrNull()
+            ?.let(schedule::scheduleDelivery)
     }
 
     /**
@@ -219,17 +217,14 @@ class TvTrackerApplication : Application(), Configuration.Provider {
      */
     private suspend fun followNotificationSettings() {
         val repository = notificationRepository.get()
-        combine(
-            repository.observePreferences(),
-            repository.observeSubscriptions(),
-        ) { preferences, subscriptions -> preferences to subscriptions }
+        repository.observePreferences()
             .distinctUntilChanged()
             .catch { throwable ->
                 if (throwable is CancellationException) throw throwable
                 Timber.w(throwable, "تعذّر مراقبة إعدادات الإشعارات")
             }
-            .collect { (preferences, subscriptions) ->
-                notificationScheduler.get().sync(preferences, subscriptions)
+            .collect { preferences ->
+                notificationScheduler.get().sync(preferences)
             }
     }
 }

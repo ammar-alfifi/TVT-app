@@ -55,10 +55,6 @@ data object Profile : TvKey
 @Serializable
 data object Notifications : TvKey
 
-/** The notification settings screen, pushed from the centre's gear icon. */
-@Serializable
-data object NotificationSettings : TvKey
-
 /** Person details, reachable from search results, cast rows and the `…/person?id=` deep link. */
 @Serializable
 data class PersonDetails(val personId: Long) : TvKey

@@ -18,11 +18,11 @@ import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
-import com.alfifi.tvtracker.core.domain.notification.InboxNotification
+import com.alfifi.tvtracker.core.domain.notification.NotificationEvent
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 import com.alfifi.tvtracker.core.domain.notification.NotificationScanSummary
-import com.alfifi.tvtracker.core.domain.notification.NotificationUnreadCounts
+import com.alfifi.tvtracker.core.domain.notification.PendingNotification
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
@@ -249,20 +249,9 @@ private class UnusedNotifications : NotificationRepository {
     override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean): Boolean =
         outOfScope()
 
-    override fun observeInbox(now: Long, limit: Int): Flow<List<InboxNotification>> = outOfScope()
-
-    override fun observeUnreadCount(now: Long): Flow<Int> = outOfScope()
-
-    override fun observeUnreadCounts(now: Long): Flow<NotificationUnreadCounts> = outOfScope()
-
-    override fun searchInbox(pattern: String, now: Long, limit: Int): Flow<List<InboxNotification>> = outOfScope()
-
     override fun observePreferences(): Flow<NotificationPreferences> = outOfScope()
 
     override fun observeSubscriptions(): Flow<List<FollowedTitle>> = outOfScope()
-
-    override suspend fun setSubscriptionEnabled(mediaId: Long, mediaType: String, enabled: Boolean) =
-        outOfScope()
 
     override suspend fun unfollow(mediaId: Long, mediaType: String) = outOfScope()
 
@@ -270,31 +259,18 @@ private class UnusedNotifications : NotificationRepository {
 
     override suspend fun scan(force: Boolean): NotificationScanSummary = outOfScope()
 
-    override suspend fun pendingForDelivery(): List<InboxNotification> = outOfScope()
+    override suspend fun pendingForDelivery(): List<PendingNotification> = outOfScope()
 
-    override suspend fun deliveredSince(since: Long): Int = outOfScope()
+    override suspend fun claim(ids: List<Long>, at: Long): List<Long> = outOfScope()
 
-    override suspend fun markDelivered(ids: List<Long>, at: Long) = outOfScope()
+    override suspend fun markDelivered(
+        ids: List<Long>,
+        androidId: Int?,
+        channel: String,
+        at: Long,
+    ) = outOfScope()
 
-    override suspend fun get(id: Long): InboxNotification? = outOfScope()
-
-    override suspend fun markRead(id: Long) = outOfScope()
-
-    override suspend fun markUnread(id: Long) = outOfScope()
-
-    override suspend fun markAllRead() = outOfScope()
-
-    override suspend fun snooze(id: Long, until: Long) = outOfScope()
-
-    override suspend fun softDelete(id: Long) = outOfScope()
-
-    override suspend fun softDeleteAll() = outOfScope()
-
-    override suspend fun createTestEvent(): InboxNotification = outOfScope()
-
-    override suspend fun prune(at: Long) = outOfScope()
-
-    override fun nowMillis(): Long = outOfScope()
+    override suspend fun createTestEvent(): NotificationEvent = outOfScope()
 }
 
 /** This contract never touches the ratings surface, so every member is out of scope. */

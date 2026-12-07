@@ -1,13 +1,11 @@
 package com.alfifi.tvtracker.core.data.di
 
-import com.alfifi.tvtracker.core.data.notification.BadgeUnlockWriter
 import com.alfifi.tvtracker.core.data.notification.DataStoreNotificationSettings
+import com.alfifi.tvtracker.core.data.notification.MovieReleaseSource
 import com.alfifi.tvtracker.core.data.notification.NotificationSettingsStore
-import com.alfifi.tvtracker.core.data.notification.PersonCreditsSource
-import com.alfifi.tvtracker.core.data.notification.RoomBadgeUnlockWriter
+import com.alfifi.tvtracker.core.data.notification.RoomMovieReleaseSource
 import com.alfifi.tvtracker.core.data.notification.RoomWatchedEpisodeSource
 import com.alfifi.tvtracker.core.data.notification.ShowSnapshotSource
-import com.alfifi.tvtracker.core.data.notification.TmdbPersonCreditsSource
 import com.alfifi.tvtracker.core.data.notification.TmdbShowSnapshotSource
 import com.alfifi.tvtracker.core.data.notification.WatchedEpisodeSource
 import com.alfifi.tvtracker.core.data.repository.BrowseRepositoryImpl
@@ -145,15 +143,11 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindBadgeUnlockWriter(impl: RoomBadgeUnlockWriter): BadgeUnlockWriter
-
-    @Binds
-    @Singleton
     abstract fun bindShowSnapshotSource(impl: TmdbShowSnapshotSource): ShowSnapshotSource
 
     @Binds
     @Singleton
-    abstract fun bindPersonCreditsSource(impl: TmdbPersonCreditsSource): PersonCreditsSource
+    abstract fun bindMovieReleaseSource(impl: RoomMovieReleaseSource): MovieReleaseSource
 
     @Binds
     @Singleton

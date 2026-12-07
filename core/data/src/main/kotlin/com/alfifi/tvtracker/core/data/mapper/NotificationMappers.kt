@@ -17,13 +17,7 @@ internal fun NotificationFollowEntity.toDomain(): FollowedTitle = FollowedTitle(
     title = title,
     posterPath = posterPath,
     createdAt = createdAt,
-    notifyEpisodes = notifyEpisodes,
-    notifyPremieres = notifyPremieres,
-    notifyUpcoming = notifyUpcoming,
     primed = primed,
-    lastSeenSeason = lastSeenSeason,
-    lastSeenEpisode = lastSeenEpisode,
-    nextAirAt = nextAirAt,
 )
 
 internal fun FollowedTitle.toEntity(existing: NotificationFollowEntity?): NotificationFollowEntity =
@@ -33,13 +27,15 @@ internal fun FollowedTitle.toEntity(existing: NotificationFollowEntity?): Notifi
         title = title,
         posterPath = posterPath,
         createdAt = existing?.createdAt ?: createdAt,
-        notifyEpisodes = notifyEpisodes,
-        notifyPremieres = notifyPremieres,
-        notifyUpcoming = notifyUpcoming,
-        primed = primed,
-        lastSeenSeason = lastSeenSeason,
-        lastSeenEpisode = lastSeenEpisode,
-        nextAirAt = nextAirAt,
+        // The three per-title mute flags stay on the row: they are the web backup contract, and the
+        // app no longer offers them (Trakt has a single global switch).
+        notifyEpisodes = existing?.notifyEpisodes ?: true,
+        notifyPremieres = existing?.notifyPremieres ?: true,
+        notifyUpcoming = existing?.notifyUpcoming ?: true,
+        primed = existing?.primed ?: primed,
+        lastSeenSeason = existing?.lastSeenSeason,
+        lastSeenEpisode = existing?.lastSeenEpisode,
+        nextAirAt = existing?.nextAirAt,
     )
 
 internal fun MediaSummary.toFollowEntity(now: Long): NotificationFollowEntity =

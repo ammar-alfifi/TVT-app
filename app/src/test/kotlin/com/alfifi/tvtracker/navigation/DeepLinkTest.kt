@@ -118,12 +118,4 @@ class DeepLinkTest {
         assertThat(deepLinkTarget("https://shownow.pages.dev/details?type=tv")).isNull()
         assertThat(deepLinkTarget(null)).isNull()
     }
-
-    @Test
-    fun `reads the notification id from either link form`() {
-        assertThat(deepLinkNotificationId("https://shownow.pages.dev/details?type=movie&id=1&notif_id=7"))
-            .isEqualTo(7)
-        assertThat(deepLinkNotificationId("tvt://details?type=movie&id=1&notif_id=7")).isEqualTo(7)
-        assertThat(deepLinkNotificationId("https://shownow.pages.dev/notifications")).isNull()
-    }
 }

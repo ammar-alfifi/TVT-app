@@ -1,132 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Trakt's wording, verbatim from tv.trakt.trakt 3.31.0 (values). -->
     <string name="notifications_title">Notifications</string>
-    <string name="notifications_back">Back</string>
+    <string name="notifications_enable">Enable Notifications</string>
+    <string name="notifications_time_title">Notification Time</string>
+    <string name="notifications_time_description">Choose when to be notified.</string>
+    <string name="notifications_time_on_release">On release</string>
+    <string name="notifications_time_before_30">30 minutes before</string>
+    <string name="notifications_time_before_60">1 hour before</string>
+    <string name="notifications_time_before_180">3 hours before</string>
+    <string name="notifications_rationale">Enable notifications to stay on top of your media releases and current watching activity.</string>
+    <string name="notifications_get_notified">Get Notified!</string>
+    <string name="notifications_send_test">Send</string>
     <string name="notifications_check_now">Check now</string>
-    <string name="notifications_mark_all_read">Mark all as read</string>
-    <string name="notifications_clear">Clear history</string>
-    <string name="notifications_clear_title">Clear notification history?</string>
-    <string name="notifications_clear_message">The whole history will be deleted. You can undo this in a moment.</string>
-    <string name="notifications_clear_confirm">Clear</string>
-    <string name="notifications_cancel">Cancel</string>
-    <string name="notifications_delete">Delete</string>
-
-    <string name="notifications_filter_all">All</string>
-    <string name="notifications_filter_unread">Unread</string>
-    <string name="notifications_filter_episodes">Episodes</string>
-    <string name="notifications_filter_reminders">Reminders</string>
-    <string name="notifications_filter_people">People</string>
-    <string name="notifications_filter_milestones">Achievements</string>
-
-    <string name="notifications_empty_all">No notifications yet</string>
-    <string name="notifications_empty_desc">New episodes, new seasons and anything about your titles will show up here.</string>
-    <string name="notifications_empty_filter">Nothing here</string>
-    <string name="notifications_empty_filter_desc">Try another search or filter.</string>
-    <string name="notifications_empty_explore">Explore now</string>
-    <string name="notifications_empty_show_all">Show all</string>
-    <string name="notifications_empty_caught_up">You are all caught up</string>
-    <string name="notifications_empty_caught_up_desc">You have no unread notifications.</string>
-
-    <string name="notifications_inbox_failed">Could not load notifications</string>
-    <string name="notifications_inbox_retry">Try again</string>
-
-    <string name="notifications_permission_title">Device notifications are off</string>
-    <string name="notifications_permission_message">Allow notifications to hear about new releases on this device. Your history stays available in the app.</string>
-    <string name="notifications_permission_grant">Allow</string>
-    <string name="notifications_permission_settings">Device settings</string>
-
-    <string name="notifications_settings_screen_title">Notification settings</string>
-    <string name="notifications_settings_master">Enable notifications</string>
-    <string name="notifications_settings_enabled_desc">The main control; turning it off stops every type and the periodic check.</string>
-    <string name="notifications_settings_events">Notification types</string>
-    <string name="notifications_settings_quiet">Quiet hours</string>
-    <string name="notifications_settings_quiet_desc">No notifications arrive during this window; they still appear in your history.</string>
-    <string name="notifications_settings_quiet_window">From %1$s to %2$s</string>
-    <string name="notifications_settings_quiet_start">Start</string>
-    <string name="notifications_settings_quiet_end">End</string>
-    <string name="notifications_settings_time_confirm">Done</string>
-    <string name="notifications_settings_limits">Limits</string>
-    <string name="notifications_settings_decrease">Decrease</string>
-    <string name="notifications_settings_increase">Increase</string>
-    <plurals name="notifications_settings_daily_limit">
-        <item quantity="one">Daily limit: %1$d notification</item>
-        <item quantity="other">Daily limit: %1$d notifications</item>
-    </plurals>
-    <plurals name="notifications_settings_scan_interval">
-        <item quantity="one">Periodic check: every hour</item>
-        <item quantity="other">Periodic check: every %1$d hours</item>
-    </plurals>
-    <string name="notifications_settings_test_title">Test notification</string>
-    <string name="notifications_settings_test_desc">Send one now to make sure it arrives.</string>
-    <string name="notifications_settings_test_action">Send</string>
-    <string name="notifications_settings_followed">Followed titles</string>
-    <string name="notifications_settings_followed_count">Followed titles (%1$d)</string>
-    <string name="notifications_settings_followed_empty">You follow no titles yet</string>
-    <string name="notifications_settings_followed_empty_desc">Follow what matters from the Explore tab to hear about new releases.</string>
-    <string name="notifications_settings_followed_next">Next episode: %1$s</string>
-    <string name="notifications_settings_unfollow">Unfollow</string>
-    <string name="notifications_settings_unfollowed">Removed “%1$s” from your followed titles</string>
-    <string name="notifications_settings_undo">Undo</string>
-    <string name="notifications_settings_doze_title">About battery saving</string>
-    <string name="notifications_settings_doze_body">The periodic check may be delayed to save battery. “Check now” in the notifications tab menu runs it straight away.</string>
-
-    <string name="notifications_checked_none">Checked: nothing new.</string>
-    <plurals name="notifications_checked_some">
-        <item quantity="one">Check finished: %1$d new notification.</item>
-        <item quantity="other">Check finished: %1$d new notifications.</item>
-    </plurals>
-    <string name="notifications_checked_partial">Checked: %1$d new, %2$d sources incomplete.</string>
-    <string name="notifications_checked_failed">The check could not finish. Check your connection.</string>
-    <string name="notifications_test_posted">Test notification sent.</string>
-    <string name="notifications_test_denied">Device notifications are not allowed for this app.</string>
-    <string name="notifications_test_failed">The test notification could not be sent.</string>
-
-    <string name="notifications_time_now">now</string>
-    <plurals name="notifications_time_minutes">
-        <item quantity="one">%1$s minute ago</item>
-        <item quantity="other">%1$s minutes ago</item>
-    </plurals>
-    <plurals name="notifications_time_hours">
-        <item quantity="one">%1$s hour ago</item>
-        <item quantity="other">%1$s hours ago</item>
-    </plurals>
-    <plurals name="notifications_time_days">
-        <item quantity="one">%1$s day ago</item>
-        <item quantity="other">%1$s days ago</item>
-    </plurals>
-    <string name="notifications_group_today">Today</string>
-    <string name="notifications_group_yesterday">Yesterday</string>
-    <string name="notifications_group_week">This week</string>
-    <string name="notifications_group_older">Older</string>
-
-    <string name="notifications_action_watched">Watched</string>
-    <string name="notifications_action_snooze">Snooze 24 hours</string>
-
-    <string name="notification_kind_new_episode">New episode</string>
-    <string name="notification_kind_season_premiere">Season premiere</string>
-    <string name="notification_kind_upcoming">Upcoming episode</string>
-    <string name="notification_kind_announced">Season announced</string>
-    <string name="notification_kind_backlog">Episodes you missed</string>
-    <string name="notification_kind_digest">Weekly recap</string>
-    <string name="notification_kind_favorite_work">New work from someone you follow</string>
-    <string name="notification_kind_achievement">New badge</string>
-    <string name="notification_kind_test">Test</string>
-    <string name="notification_kind_unknown">Other</string>
-    <string name="notifications_more_actions">More actions</string>
-    <string name="notifications_menu_mark_unread">Mark as unread</string>
-    <string name="notifications_menu_mark_read">Mark as read</string>
-    <string name="notifications_swipe_toggle">Toggle read state</string>
-    <string name="notifications_unread">Unread</string>
-    <string name="notifications_unread_badge">%1$s unread</string>
-    <string name="notifications_meta_separator">·</string>
-    <string name="notifications_undo">Undo</string>
-    <string name="notifications_deleted">Notification deleted</string>
-    <string name="notifications_history_cleared">History cleared</string>
-    <string name="notifications_expanding">Loading more</string>
-
-    <string name="notifications_search_open">Search notifications</string>
-    <string name="notifications_search_close">Close search</string>
-    <string name="notifications_search_placeholder">Search title or text</string>
-    <string name="notifications_search_clear">Clear search</string>
-    <string name="notifications_search_results">Search results: %1$s</string>
+    <string name="notifications_test_posted">Test notification sent</string>
+    <string name="notifications_test_denied">Notifications are not allowed for this app</string>
+    <string name="notifications_test_failed">Could not send the test notification</string>
+    <string name="notifications_check_done">Check finished</string>
+    <string name="notifications_check_failed">The check could not finish</string>
 </resources>

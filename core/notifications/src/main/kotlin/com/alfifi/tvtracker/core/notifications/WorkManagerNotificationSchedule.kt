@@ -11,11 +11,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
-import com.alfifi.tvtracker.core.domain.notification.MAX_SCAN_INTERVAL_HOURS
-import com.alfifi.tvtracker.core.domain.notification.MIN_SCAN_INTERVAL_HOURS
 import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
+import com.alfifi.tvtracker.core.domain.notification.SCAN_INTERVAL_HOURS
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -23,24 +21,13 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-internal fun nextAiringAt(follows: List<FollowedTitle>, now: Long): Long? =
-    follows.mapNotNull { it.nextAirAt }.filter { it > now }.minOrNull()
-
-internal const val AIRING_GRACE_MILLIS = 5 * 60 * 1000L
-
-/** No negative initial delay, even for an airing that is a few seconds away. */
-internal fun airingDelay(next: Long, now: Long): Long =
-    (next - now + AIRING_GRACE_MILLIS).coerceAtLeast(0)
-
 /** Two separate paths: discovery needs network, delivery never waits for it. */
 @Singleton
 class WorkManagerNotificationSchedule @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : NotificationSchedule {
 
-    private var scheduledAiring: Long? = null
-
-    override fun sync(preferences: NotificationPreferences, follows: List<FollowedTitle>) {
+    override fun sync(preferences: NotificationPreferences) {
         cancelLegacyWork()
         if (!preferences.enabled) {
             cancel()
@@ -49,43 +36,18 @@ class WorkManagerNotificationSchedule @Inject constructor(
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             DiscoveryWorker.PERIODIC_WORK,
             ExistingPeriodicWorkPolicy.UPDATE,
-            PeriodicWorkRequestBuilder<DiscoveryWorker>(
-                preferences.scanIntervalHours.coerceIn(
-                    MIN_SCAN_INTERVAL_HOURS,
-                    MAX_SCAN_INTERVAL_HOURS,
-                ).toLong(),
-                TimeUnit.HOURS,
-            ).setConstraints(networkConstraints()).build(),
+            PeriodicWorkRequestBuilder<DiscoveryWorker>(SCAN_INTERVAL_HOURS.toLong(), TimeUnit.HOURS)
+                .setConstraints(networkConstraints())
+                .build(),
         )
-        val now = System.currentTimeMillis()
-        val next = nextAiringAt(follows, now)
-        // REPLACE only when the airing actually moved: a sync must not cancel a running scan.
-        if (next != scheduledAiring) {
-            scheduledAiring = next
-            if (next == null) {
-                WorkManager.getInstance(context).cancelUniqueWork(DiscoveryWorker.AIRING_WORK)
-            } else {
-                WorkManager.getInstance(context).enqueueUniqueWork(
-                    DiscoveryWorker.AIRING_WORK,
-                    ExistingWorkPolicy.REPLACE,
-                    OneTimeWorkRequestBuilder<DiscoveryWorker>()
-                        .setInitialDelay(airingDelay(next, now), TimeUnit.MILLISECONDS)
-                        .setInputData(workDataOf(DiscoveryWorker.KEY_FORCE to true))
-                        .setConstraints(networkConstraints())
-                        .build(),
-                )
-            }
-        }
     }
 
     override fun cancel() {
         WorkManager.getInstance(context).apply {
             cancelUniqueWork(DiscoveryWorker.PERIODIC_WORK)
-            cancelUniqueWork(DiscoveryWorker.AIRING_WORK)
             cancelUniqueWork(DiscoveryWorker.CHECK_NOW_WORK)
             cancelUniqueWork(DeliveryWorker.DELIVERY_WORK)
         }
-        scheduledAiring = null
         cancelLegacyWork()
     }
 
@@ -98,11 +60,7 @@ class WorkManagerNotificationSchedule @Inject constructor(
         val manager = WorkManager.getInstance(context)
         // WorkManager serialises one-time work with the same unique name; a manual check cannot
         // overlap the periodic run, and the await below follows *this* request's id.
-        manager.enqueueUniqueWork(
-            DiscoveryWorker.CHECK_NOW_WORK,
-            ExistingWorkPolicy.REPLACE,
-            request,
-        )
+        manager.enqueueUniqueWork(DiscoveryWorker.CHECK_NOW_WORK, ExistingWorkPolicy.REPLACE, request)
         val finished = withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) {
             manager.getWorkInfoByIdFlow(request.id).first { info ->
                 info != null && info.state.isFinished
@@ -110,7 +68,7 @@ class WorkManagerNotificationSchedule @Inject constructor(
         }
         if (finished?.state != WorkInfo.State.SUCCEEDED) return NotificationCheckResult.Failed
         return NotificationCheckResult.Success(
-            posted = 0,
+            posted = finished.outputData.getInt(DeliveryWorker.KEY_POSTED, 0),
             discovered = finished.outputData.getInt(DiscoveryWorker.KEY_DISCOVERED, 0),
             failed = finished.outputData.getInt(DiscoveryWorker.KEY_FAILED, 0),
         )
@@ -147,6 +105,7 @@ class WorkManagerNotificationSchedule @Inject constructor(
             "tvt_notifications_periodic",
             "tvt_notifications_check_now",
             "tvt_notifications_delivery",
+            "tvt_discovery_airing",
         )
     }
 }

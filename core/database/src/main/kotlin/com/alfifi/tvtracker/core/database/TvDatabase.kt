@@ -12,7 +12,6 @@ import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationCursorDao
 import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
-import com.alfifi.tvtracker.core.database.dao.NotificationOutboxDao
 import com.alfifi.tvtracker.core.database.dao.NotificationStoreDao
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
@@ -35,8 +34,6 @@ import com.alfifi.tvtracker.core.database.entity.NotificationCursorEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationDeliveryEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationEventEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationInboxStateEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationOutboxEntity
 import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.database.entity.SearchHistoryEntity
 import com.alfifi.tvtracker.core.database.entity.SmartItemSnapshotEntity
@@ -67,18 +64,16 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         DetailCacheEntity::class,
         FavoritePersonEntity::class,
         NotificationEventEntity::class,
-        NotificationInboxStateEntity::class,
         NotificationDeliveryEntity::class,
         NotificationFollowEntity::class,
         NotificationCursorEntity::class,
-        NotificationOutboxEntity::class,
         BadgeEntity::class,
         SearchHistoryEntity::class,
         ImdbRatingEntity::class,
         ExternalIdEntity::class,
         EpisodeRatingEntity::class,
     ],
-    version = 30,
+    version = 31,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {
@@ -95,7 +90,6 @@ abstract class TvDatabase : RoomDatabase() {
     abstract fun notificationStoreDao(): NotificationStoreDao
     abstract fun notificationFollowDao(): NotificationFollowDao
     abstract fun notificationCursorDao(): NotificationCursorDao
-    abstract fun notificationOutboxDao(): NotificationOutboxDao
     abstract fun badgeDao(): BadgeDao
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun ratingsDao(): RatingsDao

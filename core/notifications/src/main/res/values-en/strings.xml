@@ -1,37 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notification_channel_episodes_name">Episodes and seasons</string>
-    <string name="notification_channel_episodes_description">New episodes, season premieres and upcoming air dates.</string>
-    <string name="notification_channel_reminders_name">Reminders</string>
-    <string name="notification_channel_reminders_description">Episodes you missed and the weekly digest.</string>
-    <string name="notification_channel_updates_name">News from titles you follow</string>
-    <string name="notification_channel_updates_description">Work from actors you follow and new badges. Silent.</string>
-    <string name="notification_summary_title">TVTracker notifications</string>
-    <string name="notification_action_watched">Watched</string>
-    <string name="notification_action_snooze">Remind me later</string>
-
-    <string name="notif_title_new_episode">New episode</string>
-    <string name="notif_title_season_premiere">Season premiere</string>
-    <string name="notif_title_upcoming_episode">Upcoming episode</string>
-    <string name="notif_title_season_announced">Season announced</string>
-    <string name="notif_title_backlog">Episodes you missed</string>
-    <string name="notif_title_favorite_work">New work from someone you follow</string>
-    <string name="notif_title_achievement">New badge</string>
-    <string name="notif_title_weekly_digest">Weekly recap</string>
+    <!-- Trakt's wording, verbatim from tv.trakt.trakt 3.31.0 (values). -->
+    <string name="notification_channel_name">Notifications</string>
+    <string name="notification_channel_description">Episode and movie release notifications</string>
+    <string name="notif_body_episode_release">S%1$d • E%2$d is now available.</string>
+    <string name="notif_body_episodes_release">S%1$d • E%2$d-%3$d are now available.</string>
+    <string name="notif_body_movie_release">The movie is now available.</string>
     <string name="notif_title_test">Test notification</string>
-    <string name="notif_title_unknown">Notification</string>
-
-    <string name="notif_body_episode">Episode %1$d of season %2$d of “%3$s” is available now.</string>
-    <string name="notif_body_season_premiere">Season %1$d of “%2$s” has started. The first episode is available now.</string>
-    <string name="notif_body_season_announced">Season %1$d of “%2$s” was announced and starts on %3$s.</string>
-    <string name="notif_body_upcoming">Episode %1$d of season %2$d of “%3$s” airs on %4$s.</string>
-    <string name="notif_body_backlog">You have missed episodes of “%1$s” up to %2$s.</string>
-    <string name="notif_body_favorite_work">%1$s appears in “%2$s”.</string>
-    <string name="notif_body_achievement">You unlocked the %1$s badge (%2$s).</string>
-    <string name="notif_body_achievement_untiered">You unlocked the %1$s badge.</string>
-    <string name="notif_body_weekly_digest">This week you watched %1$d episodes and %2$d movies.</string>
-    <string name="notif_body_test">This is a test notification from TVTracker. Everything works.</string>
-    <string name="notif_episode_code">Season %1$d · Episode %2$d</string>
-
+    <string name="notif_body_test">This is a test notification from settings.</string>
 </resources>
-

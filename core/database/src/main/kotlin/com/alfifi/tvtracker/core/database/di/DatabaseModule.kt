@@ -13,7 +13,6 @@ import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationCursorDao
 import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
-import com.alfifi.tvtracker.core.database.dao.NotificationOutboxDao
 import com.alfifi.tvtracker.core.database.dao.NotificationStoreDao
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
@@ -40,6 +39,7 @@ import com.alfifi.tvtracker.core.database.migration.MIGRATION_26_27
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_27_28
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_28_29
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_29_30
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_30_31
 import com.alfifi.tvtracker.core.database.migration.SmartListDerivedSchema
 import dagger.Module
 import dagger.Provides
@@ -83,6 +83,7 @@ object DatabaseModule {
         MIGRATION_27_28,
         MIGRATION_28_29,
         MIGRATION_29_30,
+        MIGRATION_30_31,
     ).addCallback(SmartListDerivedSchema.callback).build()
 
     @Provides
@@ -138,10 +139,6 @@ object DatabaseModule {
     @Singleton
     fun notificationCursorDao(db: TvDatabase): NotificationCursorDao =
         db.notificationCursorDao()
-
-    @Provides
-    @Singleton
-    fun notificationOutboxDao(db: TvDatabase): NotificationOutboxDao = db.notificationOutboxDao()
 
     @Provides
     @Singleton

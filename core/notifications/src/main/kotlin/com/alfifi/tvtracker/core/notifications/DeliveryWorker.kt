@@ -7,7 +7,6 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.alfifi.tvtracker.core.domain.notification.DeliveryPolicy
 import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
-import com.alfifi.tvtracker.core.domain.notification.NotificationTime
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -15,9 +14,8 @@ import kotlinx.coroutines.flow.first
 import timber.log.Timber
 
 /**
- * Local delivery: no network constraint. It atomically claims eligible events, posts exactly those,
- * and records failure without consuming the daily quota. Pending work survives quiet hours by
- * scheduling a wake-up at the end of the window, the local day or a snooze.
+ * Local delivery: no network constraint. It atomically claims the events that are due under the
+ * chosen delivery time, posts exactly those, and schedules the next release that will become due.
  */
 @HiltWorker
 class DeliveryWorker @AssistedInject constructor(
@@ -31,25 +29,27 @@ class DeliveryWorker @AssistedInject constructor(
     override suspend fun doWork(): Result = runCatching {
         NotificationChannels.ensure(applicationContext)
         val now = repository.nowMillis()
-        val zone = repository.zone()
         val preferences = repository.observePreferences().first()
-        val deliveredToday = repository.deliveredSince(NotificationTime.startOfLocalDay(now, zone))
-        val pending = repository.pendingForDelivery()
-        val selected = DeliveryPolicy.selectForDelivery(pending, preferences, now, zone, deliveredToday)
-        val claimed = repository.claim(selected.map { it.id }, now)
-        val items = selected.filter { it.id in claimed }.mapNotNull { repository.get(it.id) }
-        val posted = poster.publish(items)
-        repository.markDelivered(posted, repository.nowMillis())
-        val failed = claimed - posted.toSet()
-        if (failed.isNotEmpty()) repository.markFailed(failed, repository.nowMillis(), "publish failed")
-
-        val remaining = repository.pendingForDelivery()
-        if (remaining.isNotEmpty()) {
-            val resume = NotificationTime.nextDeliverySlot(preferences, repository.nowMillis(), zone)
-                ?: NotificationTime.startOfNextLocalDay(repository.nowMillis(), zone)
-            val snoozeEnd = remaining.mapNotNull { it.snoozedUntil }.minOrNull()
-            schedule.scheduleDelivery(listOfNotNull(resume, snoozeEnd).minOrNull() ?: resume)
+        val selected = DeliveryPolicy.selectForDelivery(
+            pending = repository.pendingForDelivery(),
+            preferences = preferences,
+            now = now,
+        )
+        val claimed = repository.claim(selected.map { it.event.id }, now)
+        val due = selected.filter { it.event.id in claimed }
+        val posted = poster.publish(due)
+        val nowPosted = repository.nowMillis()
+        posted.forEach { group ->
+            repository.markDelivered(group.eventIds, group.androidId, group.channel, nowPosted)
         }
+        val failed = claimed - posted.flatMap { it.eventIds }.toSet()
+        if (failed.isNotEmpty()) repository.markFailed(failed, nowPosted, "publish failed")
+
+        repository.pendingForDelivery()
+            .map { preferences.dueAt(it.event.occurredAt) }
+            .filter { it > nowPosted }
+            .minOrNull()
+            ?.let(schedule::scheduleDelivery)
         Result.success(workDataOf(KEY_POSTED to posted.size))
     }.getOrElse { error ->
         if (error is CancellationException) throw error

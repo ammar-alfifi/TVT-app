@@ -5,8 +5,6 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -30,7 +28,6 @@ import com.alfifi.tvtracker.R
 @Composable
 internal fun TvBottomBar(
     current: NavKey?,
-    unreadCount: Int,
     onSelect: (NavKey) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -58,17 +55,7 @@ internal fun TvBottomBar(
             showLabel = showLabels,
             onClick = { onSelect(Notifications) },
         ) { description ->
-            BadgedBox(
-                badge = {
-                    if (unreadCount > 0) {
-                        Badge {
-                            Text(text = if (unreadCount > BADGE_MAX) "$BADGE_MAX+" else unreadCount.toString())
-                        }
-                    }
-                },
-            ) {
-                Icon(imageVector = Icons.Filled.Notifications, contentDescription = description)
-            }
+            Icon(imageVector = Icons.Filled.Notifications, contentDescription = description)
         }
         TvTab(
             selected = current is Profile,
@@ -104,8 +91,6 @@ private fun androidx.compose.foundation.layout.RowScope.TvTab(
         },
     )
 }
-
-private const val BADGE_MAX = 9
 
 /** 1.3 is the largest scale the design system draws labels for; past it the slot cannot hold one. */
 private const val LARGE_FONT_SCALE = 1.3f

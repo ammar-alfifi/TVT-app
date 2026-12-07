@@ -975,16 +975,16 @@ cmd_notify() {
     # A first-run tour (or the permission dialog) can sit on top of the deep link.
     _clear_first_run || true
     local point
-    if ! _wait_any 5 "إعدادات الإشعارات" "Notification settings" >/dev/null; then
-        # A fresh install can land on another tab after the tour; the deep link alone is not
-        # enough. Use the bottom tab before giving up on the screen.
-        point="$(_wait_any 10 "الإشعارات" "Notifications")" \
+    # The notifications tab *is* the settings screen (Trakt's shape): one switch, one delivery
+    # time, and the test button. A fresh install can land on another tab after the tour, so fall
+    # back to tapping the bottom tab before giving up on the screen.
+    if ! _wait_any 6 "الإخطارات" "Notifications" >/dev/null; then
+        point="$(_wait_any 10 "الإخطارات" "Notifications")" \
             || die "notification tab not found (screen did not open?)"
         adb_s shell input tap $(_parse_point "$point") >/dev/null
     fi
-    point="$(_wait_any 20 "إعدادات الإشعارات" "Notification settings")" \
-        || die "notification settings entry not found (screen did not open?)"
-    adb_s shell input tap $(_parse_point "$point") >/dev/null
+    _wait_any 10 "وقت الإخطار" "Notification Time" >/dev/null \
+        || die "notification settings screen did not open"
     if ! _wait_any 15 "إرسال" "Send" >/dev/null; then
         adb_s shell input swipe 540 1800 540 600 400 >/dev/null
         point="$(_wait_any 6 "إرسال" "Send")" \

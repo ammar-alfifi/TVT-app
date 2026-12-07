@@ -1385,6 +1385,7 @@ private class ImportFolderDao : ListFolderDao {
 
 /** The `user_media` store the title import and its enrichment pass share. */
 private class ImportUserMediaDao : UserMediaDao {
+    override suspend fun watchlistMovieReleases(): List<UserMediaEntity> = emptyList()
 
     val rows = MutableStateFlow<List<UserMediaEntity>>(emptyList())
     val upserted = mutableListOf<UserMediaEntity>()
@@ -1544,8 +1545,6 @@ private class ImportSubscriptionDao : NotificationFollowDao {
     ): Flow<NotificationFollowEntity?> = importUnused()
 
     override fun observeCount(): Flow<Int> = importUnused()
-    override suspend fun setFollowEnabled(mediaId: Long, mediaType: String, enabled: Boolean) =
-        importUnused()
     override suspend fun remove(mediaId: Long, mediaType: String) = importUnused()
 }
 

@@ -737,6 +737,8 @@ internal fun episodeRow(
 )
 internal const val SHOW_ID = 9L
 internal class StubUserMediaDao : UserMediaDao {
+    override suspend fun watchlistMovieReleases(): List<UserMediaEntity> = emptyList()
+
     private val rows = MutableStateFlow<List<UserMediaEntity>>(emptyList())
     private fun key(mediaId: Long, mediaType: String) = "$mediaType-$mediaId"
     override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> =

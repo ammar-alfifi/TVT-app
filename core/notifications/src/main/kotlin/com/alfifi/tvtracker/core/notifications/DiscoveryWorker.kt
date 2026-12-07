@@ -12,7 +12,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import timber.log.Timber
 
-/** Network-only discovery. It never posts to the tray; delivery has its own worker. */
+/**
+ * Network-only discovery. It never posts to the tray; it decides when delivery should run next,
+ * which is exactly the release time minus the user's chosen offset.
+ */
 @HiltWorker
 class DiscoveryWorker @AssistedInject constructor(
     @Assisted appContext: Context,
@@ -25,7 +28,13 @@ class DiscoveryWorker @AssistedInject constructor(
         NotificationChannels.ensure(applicationContext)
         val preferences = repository.observePreferences().first()
         val scan = repository.scan(force = inputData.getBoolean(KEY_FORCE, false))
-        schedule.sync(preferences, repository.observeSubscriptions().first())
+        schedule.sync(preferences)
+        val now = repository.nowMillis()
+        repository.pendingForDelivery()
+            .map { preferences.dueAt(it.event.occurredAt) }
+            .filter { it > now }
+            .minOrNull()
+            ?.let(schedule::scheduleDelivery)
         Result.success(
             workDataOf(
                 KEY_DISCOVERED to scan.discovered,
@@ -43,7 +52,6 @@ class DiscoveryWorker @AssistedInject constructor(
         const val KEY_DISCOVERED = "discovered"
         const val KEY_FAILED = "failed"
         const val PERIODIC_WORK = "tvt_discovery_periodic"
-        const val AIRING_WORK = "tvt_discovery_airing"
         const val CHECK_NOW_WORK = "tvt_discovery_check_now"
     }
 }

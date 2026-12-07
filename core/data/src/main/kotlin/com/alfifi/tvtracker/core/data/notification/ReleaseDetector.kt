@@ -10,7 +10,7 @@ import com.alfifi.tvtracker.core.domain.notification.EventTarget
 import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.alfifi.tvtracker.core.domain.notification.NotificationCandidate
 import com.alfifi.tvtracker.core.domain.notification.NotificationKind
-import com.alfifi.tvtracker.core.domain.notification.NotificationPriority
+import com.alfifi.tvtracker.core.domain.notification.ShowSnapshot
 import com.alfifi.tvtracker.core.domain.notification.SourceCursor
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -19,26 +19,42 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * A full release snapshot of every followed series: a successful first check records a baseline,
- * later checks announce *every* newly released episode, and an episode already in the watch log is
- * never announced.
+ * Trakt's release detector. A first successful check records a baseline and announces nothing; later
+ * checks announce every release that is still ahead of the user (the delivery offset decides *when*
+ * the notification appears) plus episodes that aired since the last check. An episode already in the
+ * watch log is never announced, for a show or for a movie in the plan-to-watch list.
  */
 @Singleton
+@Suppress("TooManyFunctions") // one pass per source family (series, movies) with small helpers.
 class ReleaseDetector @Inject constructor(
-    private val source: ShowSnapshotSource,
+    private val shows: ShowSnapshotSource,
     private val watched: WatchedEpisodeSource,
+    private val movies: MovieReleaseSource,
     private val clock: Clock,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    @Suppress("LongMethod", "CyclomaticComplexMethod") // one pass per show, with explicit early exits.
     suspend fun detect(
         follows: List<FollowedTitle>,
         cursors: Map<String, SourceCursor>,
     ): DetectionResult {
-        val shows = follows.filter { it.mediaType == TV }
-        if (shows.isEmpty()) return DetectionResult()
-        val snapshots = shows.mapParallel(PARALLEL_LIMIT) { follow ->
+        val series = detectSeries(follows.filter { it.mediaType == TV }, cursors)
+        val films = detectMovies(cursors)
+        return DetectionResult(
+            candidates = series.candidates + films.candidates,
+            cursors = series.cursors + films.cursors,
+            failed = series.failed || films.failed,
+            nextAirAt = listOfNotNull(series.nextAirAt, films.nextAirAt).minOrNull(),
+        )
+    }
+
+    @Suppress("LongMethod") // one pass per show, with explicit early exits.
+    private suspend fun detectSeries(
+        follows: List<FollowedTitle>,
+        cursors: Map<String, SourceCursor>,
+    ): DetectionResult {
+        if (follows.isEmpty()) return DetectionResult()
+        val snapshots = follows.mapParallel(PARALLEL_LIMIT) { follow ->
             runCatching { fetch(follow) }.getOrNull() to follow
         }
         val candidates = mutableListOf<NotificationCandidate>()
@@ -46,6 +62,7 @@ class ReleaseDetector @Inject constructor(
         val watchedCache = mutableMapOf<Long, Set<String>>()
         var failures = 0
         var nextAirAt: Long? = null
+        val now = clock.millis()
 
         snapshots.forEach { (snapshot, follow) ->
             if (snapshot == null) {
@@ -54,186 +71,153 @@ class ReleaseDetector @Inject constructor(
             }
             val (show, episodes) = snapshot
             val key = cursorKey(follow.mediaId)
-            val now = clock.millis()
-            val old = cursors[key]?.let { runCatching { json.decodeFromString<ReleaseBaseline>(it.value) }.getOrNull() }
-            val watched = watchedCache.getOrPut(follow.mediaId) {
-                watched.codes(follow.mediaId)
+            val baseline = cursors[key]?.takeIf { it.primed }?.value
+                ?.let { runCatching { json.decodeFromString<Baseline>(it) }.getOrNull() }
+            val watched = watchedCache.getOrPut(follow.mediaId) { watched.codes(follow.mediaId) }
+            val aired = episodes.filter { airAt(it)?.let { at -> at <= now } == true }
+            val ahead = episodes.filter { episode ->
+                val at = airAt(episode) ?: return@filter false
+                at > now && at - now <= FUTURE_WINDOW
             }
-            val aired = episodes.filter { released(it, now) }
-            val upcoming = episodes.firstNotNullOfOrNull { episode ->
-                val at = parse(episode.airDate)?.takeIf { it > now && it - now <= UPCOMING_WINDOW }
-                at?.let { episode to it }
-            } ?: show.next?.let { next ->
-                parse(next.airDate)?.takeIf { it > now && it - now <= UPCOMING_WINDOW }
-                    ?.let { next to it }
-            }
-            upcoming?.second?.let { nextAirAt = minOf(nextAirAt ?: it, it) }
-            show.next?.let { next ->
-                parse(next.airDate)?.takeIf { it > now }?.let { nextAirAt = minOf(nextAirAt ?: it, it) }
+            ahead.firstOrNull()?.let { episode ->
+                nextAirAt = minOf(nextAirAt ?: Long.MAX_VALUE, requireNotNull(airAt(episode)))
             }
 
-            if (old == null) {
-                advanced += SourceCursor(
-                    key = key,
-                    value = json.encodeToString(
-                        ReleaseBaseline(
-                            known = aired.map(::code).toSet().toList(),
-                            seasons = aired.map { it.season }.distinct(),
-                            announced = mapOf(
-                                UPCOMING_PREFIX to (upcoming?.second ?: 0L),
-                            ),
-                        ),
-                    ),
-                    updatedAt = now,
-                )
+            if (baseline == null) {
+                advanced += cursor(key, Baseline(known = aired.map(::code).distinct()), now)
                 return@forEach
             }
 
-            val fresh = aired.filter { code(it) !in old.known && code(it) !in watched }
-            fresh.forEach { episode ->
-                val seasonPremiere = episode.number == 1 && episode.season !in old.seasons
-                val episodeKey = episodeKey(follow.mediaId, episode)
-                val body = EventPayload.Episode(
-                    episodeId = episode.id,
-                    title = episode.title,
-                    season = episode.season,
-                    number = episode.number,
-                    seasonTotal = show.seasons.firstOrNull { it.number == episode.season }?.episodeCount,
-                    airAt = parse(episode.airDate),
-                    released = true,
-                    showTitle = show.title.ifBlank { follow.title },
-                    artPath = show.posterPath ?: follow.posterPath,
-                )
-                if (follow.notifyEpisodes || seasonPremiere && follow.notifyPremieres) {
-                    val kind = if (seasonPremiere && follow.notifyPremieres) {
-                        NotificationKind.SEASON_PREMIERE
-                    } else {
-                        NotificationKind.NEW_EPISODE
-                    }
-                    candidates += NotificationCandidate(
-                        key = eventKey(episodeKey),
-                        kind = kind,
-                        target = EventTarget.Media(follow.mediaId, TV),
-                        payload = body,
-                        occurredAt = parse(episode.airDate) ?: now,
-                        priority = if (seasonPremiere) NotificationPriority.HIGH else NotificationPriority.NORMAL,
-                    )
-                }
-            }
+            val fresh = aired.filter { code(it) !in baseline.known && code(it) !in watched }
+            candidates += (fresh + ahead.filter { code(it) !in watched })
+                .mapNotNull { episode -> episodeCandidate(episode, follow, show, now) }
 
-            if (follow.notifyUpcoming && upcoming != null) {
-                val (episode, airAt) = upcoming
-                val previous = old.announced[UPCOMING_PREFIX]
-                val changed = previous != null && previous > 0 && previous != airAt
-                val keyOfUpcoming = "upcoming_${follow.mediaId}_${code(episode)}" +
-                    if (changed) "_$airAt" else ""
-                candidates += NotificationCandidate(
-                    key = eventKey(keyOfUpcoming),
-                    kind = NotificationKind.UPCOMING_EPISODE,
-                    target = EventTarget.Media(follow.mediaId, TV),
-                    payload = EventPayload.Episode(
-                        episodeId = episode.id,
-                        title = episode.title,
-                        season = episode.season,
-                        number = episode.number,
-                        seasonTotal = show.seasons.firstOrNull { it.number == episode.season }?.episodeCount,
-                        airAt = airAt,
-                        released = false,
-                        showTitle = show.title.ifBlank { follow.title },
-                        artPath = show.posterPath ?: follow.posterPath,
-                    ),
-                    occurredAt = airAt,
-                    priority = if (airAt - now <= HIGH_WINDOW) {
-                        NotificationPriority.HIGH
-                    } else {
-                        NotificationPriority.NORMAL
-                    },
-                    replaces = if (changed) {
-                        eventKey("upcoming_${follow.mediaId}_${code(episode)}")
-                    } else {
-                        null
-                    },
-                )
-            }
-
-            if (follow.notifyPremieres) {
-                show.seasons.filter { season ->
-                    val at = parse(season.airDate)
-                    at != null && at > now && season.number > (old.seasons.maxOrNull() ?: 0)
-                }.forEach { season ->
-                    val at = requireNotNull(parse(season.airDate))
-                    candidates += NotificationCandidate(
-                        key = eventKey("season_announced_${follow.mediaId}_${season.number}"),
-                        kind = NotificationKind.SEASON_ANNOUNCED,
-                        target = EventTarget.Media(follow.mediaId, TV),
-                        payload = EventPayload.Season(
-                            season = season.number,
-                            airAt = at,
-                            showTitle = show.title.ifBlank { follow.title },
-                            artPath = show.posterPath ?: follow.posterPath,
-                        ),
-                        occurredAt = now,
-                        priority = NotificationPriority.LOW,
-                    )
-                }
-            }
-
-            advanced += SourceCursor(
-                key = key,
-                value = json.encodeToString(
-                    ReleaseBaseline(
-                        known = (old.known + aired.map(::code)).distinct(),
-                        seasons = (old.seasons + aired.map { it.season }).distinct(),
-                        announced = mapOf(UPCOMING_PREFIX to (upcoming?.second ?: 0L)),
-                    ),
-                ),
-                updatedAt = now,
-            )
+            advanced += cursor(key, Baseline(known = (baseline.known + aired.map(::code)).distinct()), now)
         }
         return DetectionResult(candidates, advanced, failures > 0, nextAirAt)
     }
 
-    private suspend fun fetch(
-        follow: FollowedTitle,
-    ): Pair<com.alfifi.tvtracker.core.domain.notification.ShowSnapshot, List<EpisodeSnapshot>> {
-        val show = source.show(follow.mediaId)
-        val seasons = show.seasons
+    private suspend fun detectMovies(cursors: Map<String, SourceCursor>): DetectionResult {
+        val releases = runCatching { movies.watchlist() }.getOrNull()
+        return when {
+            releases == null -> DetectionResult(failed = true)
+            releases.isEmpty() -> DetectionResult()
+            else -> movieReleases(releases, cursors)
+        }
+    }
+
+    private fun movieReleases(
+        releases: List<MovieRelease>,
+        cursors: Map<String, SourceCursor>,
+    ): DetectionResult {
+        val now = clock.millis()
+        val baseline = cursors[MOVIE_CURSOR]?.takeIf { it.primed }?.value
+            ?.let { runCatching { json.decodeFromString<Baseline>(it) }.getOrNull() }
+        val dated = releases.mapNotNull { release ->
+            AirTimeFormatter.parseAirdate(release.releaseDate, clock.zone)?.let { release to it }
+        }
+        return if (baseline == null) primeMovies(dated, now) else movieCandidates(dated, baseline, now)
+    }
+
+    private fun movieCandidates(
+        dated: List<Pair<MovieRelease, Long>>,
+        baseline: Baseline,
+        now: Long,
+    ): DetectionResult {
+        val candidates = dated.mapNotNull { pair ->
+            val (release, at) = pair
+            val code = movieCode(release.id, at)
+            val fresh = at <= now && at >= now - PAST_WINDOW
+            val ahead = at > now && at - now <= FUTURE_WINDOW
+            if (!fresh && !ahead) return@mapNotNull null
+            if (code in baseline.known) return@mapNotNull null
+            NotificationCandidate(
+                key = EventKey.reading("movie_${release.id}_$at"),
+                kind = NotificationKind.MOVIE_RELEASE,
+                target = EventTarget(release.id, EventTarget.MOVIE),
+                payload = EventPayload.Movie(
+                    movieId = release.id,
+                    title = release.title,
+                    releasedAt = at,
+                    artPath = release.posterPath,
+                ),
+                occurredAt = at,
+            )
+        }
+        val aired = dated.filter { it.second <= now }.map { movieCode(it.first.id, it.second) }
+        val advanced = cursor(MOVIE_CURSOR, Baseline((baseline.known + aired).distinct()), now)
+        return DetectionResult(
+            candidates = candidates,
+            cursors = listOf(advanced),
+            nextAirAt = dated.map { it.second }.filter { it > now }.minOrNull(),
+        )
+    }
+
+    private fun primeMovies(dated: List<Pair<MovieRelease, Long>>, now: Long): DetectionResult {
+        val known = dated.filter { it.second <= now }.map { movieCode(it.first.id, it.second) }
+        return DetectionResult(cursors = listOf(cursor(MOVIE_CURSOR, Baseline(known.distinct()), now)))
+    }
+
+    private suspend fun fetch(follow: FollowedTitle): Pair<ShowSnapshot, List<EpisodeSnapshot>> {
+        val show = shows.show(follow.mediaId)
+        val episodes = show.seasons
             .sortedByDescending { it.number }
             .take(SEASON_LIMIT)
-        val episodes = seasons.flatMap { season ->
-            runCatching { source.episodes(follow.mediaId, season.number) }.getOrDefault(emptyList())
-        }.distinctBy { code(it) }
+            .flatMap { season ->
+                runCatching { shows.episodes(follow.mediaId, season.number) }.getOrDefault(emptyList())
+            }
+            .distinctBy { code(it) }
         return show to episodes
     }
 
-    private fun released(episode: EpisodeSnapshot, now: Long): Boolean =
-        parse(episode.airDate)?.let { it <= now } ?: false
+    private fun episodeCandidate(
+        episode: EpisodeSnapshot,
+        follow: FollowedTitle,
+        show: ShowSnapshot,
+        now: Long,
+    ): NotificationCandidate? {
+        val at = airAt(episode) ?: return null
+        return if (at < now - PAST_WINDOW) {
+            null
+        } else {
+            NotificationCandidate(
+                key = EventKey.reading("episode_${follow.mediaId}_${code(episode)}"),
+                kind = NotificationKind.EPISODE_RELEASE,
+                target = EventTarget(follow.mediaId, TV),
+                payload = EventPayload.Episode(
+                    episodeId = episode.id,
+                    season = episode.season,
+                    number = episode.number,
+                    airAt = at,
+                    showTitle = show.title.ifBlank { follow.title },
+                    artPath = show.posterPath ?: follow.posterPath,
+                ),
+                occurredAt = at,
+            )
+        }
+    }
 
-    private fun parse(date: String?): Long? = date?.let { AirTimeFormatter.parseAirdate(it, clock.zone) }
+    private fun airAt(episode: EpisodeSnapshot): Long? =
+        episode.airDate?.let { AirTimeFormatter.parseAirdate(it, clock.zone) }
 
     private fun code(episode: EpisodeSnapshot): String = "S${episode.season}E${episode.number}"
 
-    private fun episodeKey(mediaId: Long, episode: EpisodeSnapshot): String =
-        "episode_${mediaId}_${code(episode)}"
+    private fun movieCode(mediaId: Long, at: Long): String = "$mediaId@$at"
 
-    // Legacy keys stay valid dedupe aliases across the migration; no old row is re-announced.
-    private fun eventKey(raw: String): EventKey = EventKey.reading(raw)
+    private fun cursor(key: String, baseline: Baseline, now: Long): SourceCursor =
+        SourceCursor(key = key, value = json.encodeToString(baseline), updatedAt = now)
 
     private fun cursorKey(mediaId: Long): String = "release:$mediaId"
 
     @Serializable
-    private data class ReleaseBaseline(
-        val known: List<String> = emptyList(),
-        val seasons: List<Int> = emptyList(),
-        val announced: Map<String, Long> = emptyMap(),
-    )
+    private data class Baseline(val known: List<String> = emptyList())
 
     private companion object {
         const val TV = "tv"
         const val PARALLEL_LIMIT = 2
         const val SEASON_LIMIT = 3
-        const val UPCOMING_PREFIX = "upcoming"
-        const val UPCOMING_WINDOW = 24 * 60 * 60 * 1000L
-        const val HIGH_WINDOW = 6 * 60 * 60 * 1000L
+        const val MOVIE_CURSOR = "release:movies"
+        const val PAST_WINDOW = 30L * 24 * 60 * 60 * 1000
+        const val FUTURE_WINDOW = 7L * 24 * 60 * 60 * 1000
     }
 }

@@ -143,12 +143,3 @@ private const val MEDIA_TYPE_EPISODE = "episode"
 
 /** The web names people by the role they played in the page that linked them. */
 private val PERSON_PARAMS = listOf("personId", "actorId", "directorId", "writerId", PARAM_ID)
-
-/**
- * The notification row a deep link came from, when the tap carried `notif_id` — the Android
- * counterpart of the web's `checkUrlForNotifId()`.
- */
-internal fun deepLinkNotificationId(uri: String?): Long? {
-    val parsed = uri?.let { runCatching { URI(it) }.getOrNull() } ?: return null
-    return parseQuery(parsed.rawQuery)[PARAM_NOTIF_ID]?.toLongOrNull()
-}
