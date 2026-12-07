@@ -110,7 +110,10 @@ internal fun LibraryContent(
             .fillMaxSize()
         when {
             state.loadError -> LibraryErrorState(onRetry = onRetry, modifier = contentModifier)
-            state.loading && state.isEmptyLibrary -> LibraryLoadingState(modifier = contentModifier)
+            // Until the lists have been read once, the board cannot say the library is empty: the
+            // reading itself is what the spinner is for (F7).
+            (!state.listsLoaded) || (state.loading && state.isEmptyLibrary) ->
+                LibraryLoadingState(modifier = contentModifier)
             else -> LibraryBoard(
                 hub = state.hub,
                 onListClick = onListClick,

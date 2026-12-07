@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -278,13 +279,18 @@ class LibraryRepositoryImpl @Inject constructor(
 
     private val sharedLists: Flow<List<CustomList>> = combine(
         customListDao.observeSummaries(),
+        customListDao.observeListCount(),
         smartLists.observeKinds(),
         smartLists.observeStats(),
-    ) { summaries, kinds, stats ->
-        summaries.map { summary ->
-            summary.toCustomList(kinds[summary.id]).withSnapshot(stats[summary.id])
-        }
+    ) { summaries, count, kinds, stats ->
+        // The rows and their count are two queries of one table, so they can disagree for a frame
+        // while a write lands. An empty page over a non-empty table is not an answer, it is a
+        // stale one: the hub painted «لا قوائم ولا مجلدات بعد» over seven lists until relaunch
+        // (F7). The count is the fact that decides whether "nothing" is true.
+        summaries.takeIf { it.isNotEmpty() || count == 0 }
+            ?.map { summary -> summary.toCustomList(kinds[summary.id]).withSnapshot(stats[summary.id]) }
     }
+        .filterNotNull()
         // No `flowOn`: the stats flow already runs its queries on Room's own executor, and keeping
         // this flow on its collector's context is what makes the share observable in a test.
         .shareIn(

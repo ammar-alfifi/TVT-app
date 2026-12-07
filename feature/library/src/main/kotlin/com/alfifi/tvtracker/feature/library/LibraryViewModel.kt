@@ -48,7 +48,9 @@ class LibraryViewModel @Inject constructor(
     fun refresh() {
         jobs.forEach(Job::cancel)
         jobs.clear()
-        _uiState.update { it.copy(loadError = false, loading = true) }
+        // A new subscription is an unknown state again: the lists flag goes back to false with it,
+        // or the hub could paint «لا قوائم ولا مجلدات بعد» over lists that have not arrived yet.
+        _uiState.update { it.copy(loadError = false, loading = true, listsLoaded = false) }
         observe(repository.observeStats(null)) { stats -> copy(stats = stats, loading = false) }
         observe(repository.observeLists()) { copy(lists = it, listsLoaded = true) }
         observe(repository.observeFolders()) { copy(folders = it) }
