@@ -25,8 +25,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -44,14 +46,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
 import com.alfifi.tvtracker.core.ui.component.TvKindSwitch
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.rememberShimmerSweep
 import com.alfifi.tvtracker.core.ui.component.title
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
+import com.alfifi.tvtracker.feature.explore.ExploreMessage
 import com.alfifi.tvtracker.feature.explore.ExploreUiState
 import com.alfifi.tvtracker.feature.explore.R
+import com.alfifi.tvtracker.feature.explore.RecommendationActions
 import com.alfifi.tvtracker.feature.explore.RecommendationUiState
 
 /**
@@ -78,6 +83,7 @@ internal fun ExploreContent(
     onDismissRefreshFailure: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
+    recommendationActions: RecommendationActions,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -93,6 +99,8 @@ internal fun ExploreContent(
         }
     }
 
+    RecommendationMessageEffect(snackbarHostState, state.message, recommendationActions)
+
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -101,43 +109,112 @@ internal fun ExploreContent(
             ExploreTopBar(onSearchClick = onSearchClick)
         },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = state.refreshing,
+        ExploreBody(
+            state = state,
+            listState = listState,
+            padding = padding,
+            onKindSelect = onKindSelect,
+            onToggleSection = onToggleSection,
+            onSeeAllSection = onSeeAllSection,
             onRefresh = onRefresh,
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize(),
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                TvKindSwitch(kind = state.kind, onKindSelect = onKindSelect)
-                when {
-                    state.sections.isNotEmpty() -> ExploreFeed(
-                        state = state,
-                        listState = listState,
-                        onToggleSection = onToggleSection,
-                        onSeeAll = onSeeAllSection,
-                        onRetry = onRefresh,
-                        onRetryRecommendations = onRetryRecommendations,
-                        onMediaClick = onMediaClick,
-                        onMediaLongClick = onMediaLongClick,
-                        modifier = Modifier.weight(1f),
-                    )
+            onRetryRecommendations = onRetryRecommendations,
+            onMediaClick = onMediaClick,
+            onMediaLongClick = onMediaLongClick,
+            recommendationActions = recommendationActions,
+        )
+    }
 
-                    state.loading -> ExploreSkeletonFeed(
-                        recommendations = state.recommendations,
-                        onRetryRecommendations = onRetryRecommendations,
-                        onMediaClick = onMediaClick,
-                        onMediaLongClick = onMediaLongClick,
-                        onSeeAll = onSeeAllSection,
-                        modifier = Modifier.weight(1f),
-                    )
+    state.reasonSheet?.let { pick ->
+        RecommendationReasonSheet(
+            recommendation = pick,
+            onDismiss = recommendationActions.onDismissReason,
+            onHide = { recommendationActions.onHide(pick) },
+        )
+    }
+}
 
-                    else -> ExploreErrorState(
-                        onRetry = onRefresh,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+/** Pull-to-refresh, the kind chips and the three feed states — the part that has nothing to announce. */
+@Composable
+private fun ExploreBody(
+    state: ExploreUiState,
+    listState: LazyListState,
+    padding: PaddingValues,
+    onKindSelect: (MediaKind) -> Unit,
+    onToggleSection: (ExploreSectionType) -> Unit,
+    onSeeAllSection: (ExploreSectionType) -> Unit,
+    onRefresh: () -> Unit,
+    onRetryRecommendations: () -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    onMediaLongClick: (MediaSummary) -> Unit,
+    recommendationActions: RecommendationActions,
+) {
+    PullToRefreshBox(
+        isRefreshing = state.refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier
+            .padding(padding)
+            .fillMaxSize(),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TvKindSwitch(kind = state.kind, onKindSelect = onKindSelect)
+            when {
+                state.sections.isNotEmpty() -> ExploreFeed(
+                    state = state,
+                    listState = listState,
+                    onToggleSection = onToggleSection,
+                    onSeeAll = onSeeAllSection,
+                    onRetry = onRefresh,
+                    onRetryRecommendations = onRetryRecommendations,
+                    onMediaClick = onMediaClick,
+                    onMediaLongClick = onMediaLongClick,
+                    onShowReason = recommendationActions.onShowReason,
+                    modifier = Modifier.weight(1f),
+                )
+
+                state.loading -> ExploreSkeletonFeed(
+                    recommendations = state.recommendations,
+                    onRetryRecommendations = onRetryRecommendations,
+                    onMediaClick = onMediaClick,
+                    onMediaLongClick = onMediaLongClick,
+                    onShowReason = recommendationActions.onShowReason,
+                    onSeeAll = onSeeAllSection,
+                    modifier = Modifier.weight(1f),
+                )
+
+                else -> ExploreErrorState(
+                    onRetry = onRefresh,
+                    modifier = Modifier.weight(1f),
+                )
             }
+        }
+    }
+}
+
+/**
+ * Reports a hidden pick and owns its undo.
+ *
+ * The row no longer carries the title, so this snackbar is the only way back without leaving the
+ * screen; [SnackbarDuration.Long] buys the time to notice that something disappeared.
+ */
+@Composable
+private fun RecommendationMessageEffect(
+    snackbarHostState: SnackbarHostState,
+    message: ExploreMessage?,
+    actions: RecommendationActions,
+) {
+    val hiddenMessage = stringResource(R.string.recommendation_hidden)
+    val undoLabel = stringResource(R.string.recommendation_undo)
+    LaunchedEffect(message) {
+        val hidden = message as? ExploreMessage.RecommendationHidden ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = hiddenMessage,
+            actionLabel = undoLabel,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            actions.onUndoHide(hidden.mediaType, hidden.mediaId)
+        } else {
+            actions.onMessageShown()
         }
     }
 }
@@ -153,6 +230,7 @@ private fun ExploreFeed(
     onRetryRecommendations: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
+    onShowReason: (Recommendation) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -170,6 +248,7 @@ private fun ExploreFeed(
                 onRetry = onRetryRecommendations,
                 onMediaClick = onMediaClick,
                 onMediaLongClick = onMediaLongClick,
+                onShowReason = onShowReason,
             )
         }
         items(items = state.sections, key = { it.type.name }) { section ->
@@ -198,6 +277,7 @@ private fun ExploreSkeletonFeed(
     onRetryRecommendations: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
+    onShowReason: (Recommendation) -> Unit,
     onSeeAll: (ExploreSectionType) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -216,6 +296,7 @@ private fun ExploreSkeletonFeed(
                 onRetry = onRetryRecommendations,
                 onMediaClick = onMediaClick,
                 onMediaLongClick = onMediaLongClick,
+                onShowReason = onShowReason,
             )
         }
         items(items = ExploreSectionType.entries, key = { it.name }) { type ->

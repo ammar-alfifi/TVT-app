@@ -8,6 +8,8 @@ import com.alfifi.tvtracker.core.data.notification.RoomWatchedEpisodeSource
 import com.alfifi.tvtracker.core.data.notification.ShowSnapshotSource
 import com.alfifi.tvtracker.core.data.notification.TmdbShowSnapshotSource
 import com.alfifi.tvtracker.core.data.notification.WatchedEpisodeSource
+import com.alfifi.tvtracker.core.data.recommendation.DataStoreRecommendationFeedback
+import com.alfifi.tvtracker.core.data.recommendation.RecommendationFeedback
 import com.alfifi.tvtracker.core.data.repository.BrowseRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.CharacterCastRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ContentFilterStore
@@ -98,6 +100,12 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindExploreRepository(impl: ExploreRepositoryImpl): ExploreRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindRecommendationFeedback(
+        impl: DataStoreRecommendationFeedback,
+    ): RecommendationFeedback
 
     @Binds
     @Singleton

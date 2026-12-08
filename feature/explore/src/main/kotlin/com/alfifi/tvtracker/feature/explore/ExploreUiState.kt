@@ -32,6 +32,15 @@ data class ExploreUiState(
     val refreshFailed: Boolean = false,
     /** Independent personalized row; its failure never blanks the editorial feed. */
     val recommendations: RecommendationUiState = RecommendationUiState(),
+    /**
+     * The pick whose «لماذا هذا؟» sheet is open, or null when it is closed.
+     *
+     * The sheet is a screen-sized overlay rather than part of the row state: it must survive a
+     * feed reload that rewrites [recommendations], and it must close on its own after a hide.
+     */
+    val reasonSheet: Recommendation? = null,
+    /** One-shot outcome for the snackbar; the screen clears it after showing it. */
+    val message: ExploreMessage? = null,
 ) {
     /** The trending row, used for the header backdrop. */
     val hero: MediaSummary?
@@ -62,3 +71,18 @@ data class ExploreSectionState(
      */
     val airsToday: Boolean = false,
 )
+
+/**
+ * One-shot outcome the screen reports through its snackbar.
+ *
+ * Only the hide is announced: it is the one action that removes something the user did not ask to
+ * remove from view, so it carries its own «تراجع» instead of relying on a settings screen.
+ */
+sealed interface ExploreMessage {
+
+    /** The identity of the removed pick, so «تراجع» can put it back in the next ranking. */
+    data class RecommendationHidden(
+        val mediaType: String,
+        val mediaId: Long,
+    ) : ExploreMessage
+}

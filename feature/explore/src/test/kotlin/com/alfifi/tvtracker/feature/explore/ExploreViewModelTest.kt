@@ -56,6 +56,56 @@ class ExploreViewModelTest {
     }
 
     @Test
+    fun `the reason of a pick is what the sheet shows`() = runTest(testDispatcher) {
+        val pick = recommendation(7)
+        repository.recommendationFeed = RecommendationFeed(true, listOf(pick))
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.onShowReason(viewModel.uiState.value.recommendations.items.single())
+
+        assertThat(viewModel.uiState.value.reasonSheet?.media?.mediaId).isEqualTo(7L)
+
+        viewModel.onDismissReason()
+
+        assertThat(viewModel.uiState.value.reasonSheet).isNull()
+    }
+
+    @Test
+    fun `hiding a pick removes it at once and announces it with its undo`() = runTest(testDispatcher) {
+        repository.recommendationFeed = RecommendationFeed(true, listOf(recommendation(7), recommendation(8)))
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.onShowReason(viewModel.uiState.value.recommendations.items.first())
+        viewModel.onHideRecommendation(viewModel.uiState.value.recommendations.items.first())
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertThat(state.recommendations.items.map { it.media.mediaId }).containsExactly(8L)
+        assertThat(state.reasonSheet).isNull()
+        assertThat(state.message).isEqualTo(ExploreMessage.RecommendationHidden("movie", 7L))
+        assertThat(repository.hidden).containsExactly("movie:7")
+    }
+
+    @Test
+    fun `undo restores the pick and clears the message`() = runTest(testDispatcher) {
+        repository.recommendationFeed = RecommendationFeed(true, listOf(recommendation(7), recommendation(8)))
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.onHideRecommendation(viewModel.uiState.value.recommendations.items.first())
+        runCurrent()
+
+        viewModel.onUndoHide("movie", 7L)
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertThat(state.message).isNull()
+        assertThat(repository.hidden).isEmpty()
+        assertThat(state.recommendations.items.map { it.media.mediaId }).containsExactly(7L, 8L)
+    }
+
+    @Test
     fun `switching back to a loaded kind shows its rows instead of a skeleton`() = runTest(testDispatcher) {
         val viewModel = viewModel()
         val movies = feed()
@@ -301,6 +351,7 @@ private class FakeExploreRepository : ExploreRepository {
     var failure: Throwable? = null
     var recommendationFailure: Throwable? = null
     var recommendationFeed = RecommendationFeed(false, emptyList())
+    val hidden = mutableSetOf<String>()
 
     override fun feed(kind: MediaKind): Flow<List<ExploreSection>> = flow {
         feedRequests += kind
@@ -311,7 +362,17 @@ private class FakeExploreRepository : ExploreRepository {
     override suspend fun recommendations(kind: MediaKind, limit: Int): RecommendationFeed {
         recommendationRequests += kind to limit
         recommendationFailure?.let { throw it }
-        return recommendationFeed.copy(items = recommendationFeed.items.take(limit))
+        val visible = recommendationFeed.items
+            .filterNot { "${it.media.mediaType}:${it.media.mediaId}" in hidden }
+        return recommendationFeed.copy(items = visible.take(limit))
+    }
+
+    override suspend fun hideRecommendation(mediaType: String, mediaId: Long) {
+        hidden += "$mediaType:$mediaId"
+    }
+
+    override suspend fun restoreRecommendation(mediaType: String, mediaId: Long) {
+        hidden -= "$mediaType:$mediaId"
     }
 
     suspend fun publish(kind: MediaKind, sections: List<ExploreSection>) {

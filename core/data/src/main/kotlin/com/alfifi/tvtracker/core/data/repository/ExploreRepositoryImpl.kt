@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.core.data.repository
 import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.data.mapper.detailsCacheKey
 import com.alfifi.tvtracker.core.data.mapper.toSummary
+import com.alfifi.tvtracker.core.data.recommendation.RecommendationFeedback
 import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
@@ -15,6 +16,7 @@ import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RankBy
+import com.alfifi.tvtracker.core.domain.model.libraryKey
 import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
 import com.alfifi.tvtracker.core.domain.recommendation.RecommendationCandidate
 import com.alfifi.tvtracker.core.domain.recommendation.RecommendationFeed
@@ -77,6 +79,7 @@ class ExploreRepositoryImpl @Inject constructor(
     private val detailCacheDao: DetailCacheDao,
     private val episodeDao: EpisodeDao,
     private val json: Json,
+    private val feedback: RecommendationFeedback,
 ) : ExploreRepository {
 
     /** The cached rows of one kind, with the moment they were fetched. */
@@ -107,6 +110,8 @@ class ExploreRepositoryImpl @Inject constructor(
     /** Local taste and cached item-to-item evidence choose candidates; TMDB fills the gaps. */
     override suspend fun recommendations(kind: MediaKind, limit: Int): RecommendationFeed {
         val nowMillis = clock.millis()
+        // One read per load: the dismissed titles are a stable set, not a stream the row races.
+        val hidden = feedback.hidden.first()
         val episodeTaste = episodeDao.tasteSummary().associateBy { "${it.mediaType}:${it.showId}" }
         val signals = userMediaDao.observeAllRows().first().map { entity ->
             entity.toRecommendationSignal(episodeTaste["${entity.mediaType}:${entity.mediaId}"], nowMillis)
@@ -116,8 +121,19 @@ class ExploreRepositoryImpl @Inject constructor(
         } else {
             trendingCandidates(kind)
         }
-        val ranked = RecommendationRanker.rank(signals, withRatings(candidates), limit, nowMillis)
+        val visible = candidates.filterNot {
+            libraryKey(it.media.mediaType, it.media.mediaId) in hidden
+        }
+        val ranked = RecommendationRanker.rank(signals, withRatings(visible), limit, nowMillis)
         return ranked.copy(items = withLocalizedPosters(kind, ranked.items))
+    }
+
+    override suspend fun hideRecommendation(mediaType: String, mediaId: Long) {
+        feedback.hide(mediaType, mediaId)
+    }
+
+    override suspend fun restoreRecommendation(mediaType: String, mediaId: Long) {
+        feedback.restore(mediaType, mediaId)
     }
 
     private suspend fun personalizedCandidates(

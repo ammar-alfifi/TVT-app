@@ -8,25 +8,35 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
 import com.alfifi.tvtracker.core.ui.component.currentCustomPosterUrl
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
+import com.alfifi.tvtracker.feature.explore.R
 
 /**
  * The vertical poster card used by the explore rows.
  *
- * A poster, the title and the release year — nothing else. No score is drawn here on purpose: the
- * explore feed is a shelf of covers, and the owner does not want a rating on it at all (the rating
- * lives on the details screen).
+ * A poster, the title and the release year — nothing else, except the optional «لماذا هذا؟» chip on
+ * the rows that can explain themselves. No score is drawn here on purpose: the explore feed is a
+ * shelf of covers, and the owner does not want a rating on it at all (the rating lives on the
+ * details screen).
  */
 @Composable
 internal fun ExplorePosterCard(
@@ -36,6 +46,12 @@ internal fun ExplorePosterCard(
     onLongClick: (() -> Unit)? = null,
     /** Replaces the premiere year when the row is about something else (e.g. "today"). */
     metaLabel: String? = null,
+    /**
+     * Drawn as a small «لماذا هذا؟» affordance over the poster when the row can explain itself.
+     * Null on the editorial rows: only «مختار لك» carries evidence, and an icon that opens
+     * nothing teaches the wrong thing.
+     */
+    onReasonClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -58,6 +74,12 @@ internal fun ExplorePosterCard(
                     modifier = Modifier.fillMaxSize(),
                     mediaType = media.mediaType,
                     mediaId = media.mediaId,
+                )
+            }
+            if (onReasonClick != null) {
+                ReasonAffordance(
+                    onClick = onReasonClick,
+                    modifier = Modifier.align(Alignment.TopStart),
                 )
             }
         }
@@ -83,7 +105,42 @@ internal fun ExplorePosterCard(
     }
 }
 
+/**
+ * The «لماذا هذا؟» chip.
+ *
+ * The tap target is Material's 48 dp while the visible circle is small, so the poster stays
+ * readable and the target stays reachable — the design system forbids shrinking the target to fit
+ * the drawing.
+ */
+@Composable
+private fun ReasonAffordance(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.size(TvSpacing.xl + TvSpacing.md),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(REASON_CHIP_SIZE)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = SCRIM_ALPHA)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = stringResource(R.string.recommendation_why),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(REASON_ICON_SIZE),
+            )
+        }
+    }
+}
+
 /** Width of one poster in a horizontal row — the same density Trakt uses on its discover rows. */
 private val POSTER_WIDTH = 124.dp
 private val CARD_GAP = TvSpacing.xxs + 2.dp
+
+/** 28 dp inside the 48 dp touch target keeps the affordance small without shrinking the target. */
+private val REASON_CHIP_SIZE = 28.dp
+private val REASON_ICON_SIZE = 18.dp
+private const val SCRIM_ALPHA = 0.72f
 private const val YEAR_LENGTH = 4

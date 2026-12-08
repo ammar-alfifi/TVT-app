@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.data.mapper.detailsCacheKey
+import com.alfifi.tvtracker.core.data.recommendation.RecommendationFeedback
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
@@ -21,6 +22,8 @@ import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -40,6 +43,7 @@ class ExploreRecommendationsTest {
     private var ratings: Map<MediaRef, RatingValue?> = emptyMap()
     private var cachedDetails: List<DetailCacheEntity> = emptyList()
     private var episodeTaste: List<EpisodeTasteProjection> = emptyList()
+    private val feedback = FakeRecommendationFeedback()
     private var recommendationFailure: Throwable? = null
     private var discoverFailure: Throwable? = null
 
@@ -53,6 +57,7 @@ class ExploreRecommendationsTest {
         detailCacheDao = detailCacheDao(),
         episodeDao = episodeDao(),
         json = Json,
+        feedback = feedback,
     )
 
     @Before
@@ -106,6 +111,20 @@ class ExploreRecommendationsTest {
         assertThat(feed.items.first().media.imdbRating).isEqualTo(8.0)
         assertThat(calls.recommendationIds).containsExactly(10L)
         assertThat(calls.discoverGenres).containsExactly("28")
+    }
+
+    @Test
+    fun `a hidden title never returns to the row`() = runTest {
+        rows = listOf(row(10, liked = true, genres = "28"))
+        calls.recommendations[10L] = page(media(101, genres = listOf(28)), media(102, genres = listOf(28)))
+        calls.discover = page(media(103, genres = listOf(28)))
+        calls.trending = page(media(104, genres = listOf(28)))
+        feedback.hide("movie", 101)
+
+        val feed = repository().recommendations(MediaKind.MOVIE, limit = 4)
+
+        assertThat(feed.items.map { it.media.mediaId }).doesNotContain(101L)
+        assertThat(feedback.hiddenKeys).contains("movie:101")
     }
 
     @Test
@@ -352,5 +371,22 @@ class ExploreRecommendationsTest {
 
     private companion object {
         val NOW = Instant.parse("2026-11-25T12:00:00Z").toEpochMilli()
+    }
+}
+
+/** The dismissal set as the repository sees it: a stable flow it reads once per load. */
+private class FakeRecommendationFeedback(initial: Set<String> = emptySet()) : RecommendationFeedback {
+
+    private val keys = MutableStateFlow(initial)
+    val hiddenKeys: Set<String> get() = keys.value
+
+    override val hidden: Flow<Set<String>> = keys
+
+    override suspend fun hide(mediaType: String, mediaId: Long) {
+        keys.value = keys.value + "$mediaType:$mediaId"
+    }
+
+    override suspend fun restore(mediaType: String, mediaId: Long) {
+        keys.value = keys.value - "$mediaType:$mediaId"
     }
 }

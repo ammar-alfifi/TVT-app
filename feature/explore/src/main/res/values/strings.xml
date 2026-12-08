@@ -22,4 +22,20 @@
     <string name="recommendations_title">مختار لك</string>
     <string name="recommendations_empty">لا توجد اقتراحات مناسبة الآن</string>
     <string name="recommendations_failed">تعذّر تحميل الاقتراحات</string>
+
+    <!-- «لماذا هذا؟» — the published rule, shown per pick -->
+    <string name="recommendation_why">لماذا هذا؟</string>
+    <string name="recommendation_reason_title">لماذا اقترحنا هذا؟</string>
+    <string name="recommendation_reason_similar">مشابه لـ «%1$s»</string>
+    <string name="recommendation_reason_similar_liked">مشابه لـ «%1$s» — عمل أعجبك</string>
+    <string name="recommendation_reason_genre">لأنك تحب: %1$s</string>
+    <string name="recommendation_reason_genre_unknown">نوع تحبّه</string>
+    <string name="recommendation_reason_trending">رائج الآن — قيّم ما شاهدته لتصبح الاقتراحات أدقّ</string>
+    <string name="recommendation_reason_discovery">تنويع: خارج الأنواع التي تشاهدها عادةً</string>
+    <string name="recommendation_policy_hint">تُبنى هذه الاقتراحات من تقييماتك وما شاهدته وما في قوائمك، لا من حساب على خادم.</string>
+    <string name="recommendation_hide">أخفِ هذا الاقتراح</string>
+    <string name="recommendation_close">إغلاق</string>
+    <string name="recommendation_hidden">أُخفي الاقتراح من «مختار لك»</string>
+    <string name="recommendation_undo">تراجع</string>
 </resources>
+

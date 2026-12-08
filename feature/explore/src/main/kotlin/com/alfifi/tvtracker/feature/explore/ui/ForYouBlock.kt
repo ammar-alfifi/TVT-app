@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
 import com.alfifi.tvtracker.core.ui.component.rememberShimmerSweep
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.explore.R
@@ -31,6 +32,7 @@ internal fun ForYouBlock(
     onRetry: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
+    onShowReason: (Recommendation) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -67,6 +69,7 @@ internal fun ForYouBlock(
                         media = recommendation.media,
                         onClick = { onMediaClick(recommendation.media) },
                         onLongClick = { onMediaLongClick(recommendation.media) },
+                        onReasonClick = { onShowReason(recommendation) },
                     )
                 }
             }

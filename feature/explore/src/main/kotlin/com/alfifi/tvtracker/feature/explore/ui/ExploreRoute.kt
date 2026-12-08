@@ -11,6 +11,7 @@ import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.feature.explore.ExploreViewModel
+import com.alfifi.tvtracker.feature.explore.RecommendationActions
 
 /**
  * Public entry point of the explore feature.
@@ -34,6 +35,15 @@ fun ExploreRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val recommendationActions = remember(viewModel) {
+        RecommendationActions(
+            onShowReason = viewModel::onShowReason,
+            onHide = viewModel::onHideRecommendation,
+            onDismissReason = viewModel::onDismissReason,
+            onUndoHide = viewModel::onUndoHide,
+            onMessageShown = viewModel::onMessageShown,
+        )
+    }
 
     ExploreContent(
         state = state,
@@ -47,6 +57,7 @@ fun ExploreRoute(
         onDismissRefreshFailure = viewModel::onRefreshFailureDismissed,
         onMediaClick = onMediaClick,
         onMediaLongClick = onAddToList,
+        recommendationActions = recommendationActions,
         modifier = modifier,
     )
 }

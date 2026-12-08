@@ -6,7 +6,9 @@ import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.isRanked
+import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
 import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -30,6 +32,7 @@ import javax.inject.Inject
  * and the sections are independent enough that one slow request must not hold back the others.
  */
 @HiltViewModel
+@Suppress("TooManyFunctions") // one verb per user action: kind, section, refresh, retry, reason, hide, undo.
 class ExploreViewModel @Inject constructor(
     private val repository: ExploreRepository,
     appPreferences: AppPreferencesSource,
@@ -102,6 +105,58 @@ class ExploreViewModel @Inject constructor(
     /** Retries only the personalized row; the editorial feed stays untouched. */
     fun onRetryRecommendations() {
         loadRecommendations(_uiState.value.kind)
+    }
+
+    /** Opens the «لماذا هذا؟» sheet for one pick — the visible half of the published policy. */
+    fun onShowReason(recommendation: Recommendation) {
+        _uiState.update { it.copy(reasonSheet = recommendation) }
+    }
+
+    /** Closes the reason sheet without changing anything. */
+    fun onDismissReason() {
+        _uiState.update { it.copy(reasonSheet = null) }
+    }
+
+    /**
+     * Removes one pick from «مختار لك» for good and announces it with «تراجع».
+     *
+     * The row is edited in place (state and session cache) instead of reloading: hiding is a local
+     * decision, and a network round trip would either blank the row or bring the same title back
+     * for a frame before the store answered.
+     */
+    fun onHideRecommendation(recommendation: Recommendation) {
+        val media = recommendation.media
+        val kind = _uiState.value.kind
+        val message = ExploreMessage.RecommendationHidden(media.mediaType, media.mediaId)
+        recommendationCache[kind]?.let { cached ->
+            recommendationCache[kind] = cached.copy(items = cached.items.without(media))
+        }
+        _uiState.update { state ->
+            state.copy(
+                reasonSheet = null,
+                message = message,
+                recommendations = state.recommendations.copy(items = state.recommendations.items.without(media)),
+            )
+        }
+        viewModelScope.launch {
+            runCatching { repository.hideRecommendation(media.mediaType, media.mediaId) }
+                .onFailure { Timber.w(it, "تعذّر حفظ إخفاء الاقتراح") }
+        }
+    }
+
+    /** Puts a hidden pick back and re-ranks, so the restored title returns where it belongs. */
+    fun onUndoHide(mediaType: String, mediaId: Long) {
+        _uiState.update { it.copy(message = null) }
+        viewModelScope.launch {
+            runCatching { repository.restoreRecommendation(mediaType, mediaId) }
+                .onFailure { Timber.w(it, "تعذّر التراجع عن إخفاء الاقتراح") }
+            loadRecommendations(_uiState.value.kind)
+        }
+    }
+
+    /** The snackbar showed the message; the next one needs a new hide to fire. */
+    fun onMessageShown() {
+        _uiState.update { it.copy(message = null) }
     }
 
     /** The failure snackbar was shown; the next one needs a new failure to fire. */
@@ -240,3 +295,7 @@ class ExploreViewModel @Inject constructor(
         const val RECOMMENDATION_LIMIT = 14
     }
 }
+
+/** Drops one title from a row, by the same identity the app uses everywhere else. */
+private fun List<Recommendation>.without(media: MediaSummary): List<Recommendation> =
+    filterNot { it.media.mediaType == media.mediaType && it.media.mediaId == media.mediaId }

@@ -25,4 +25,16 @@ interface ExploreRepository {
 
     /** Personalized candidates for the «مختار لك» row, ranked from the user's local taste. */
     suspend fun recommendations(kind: MediaKind, limit: Int): RecommendationFeed
+
+    /**
+     * Removes one title from «مختار لك» for good, on this device.
+     *
+     * The dismissal is a feedback signal, not a filter the row re-derives: [recommendations] never
+     * returns a hidden title again, however the taste profile changes. It lives in DataStore beside
+     * the other local decisions, so restoring a library backup can never resurrect a hidden pick.
+     */
+    suspend fun hideRecommendation(mediaType: String, mediaId: Long)
+
+    /** Puts a hidden title back into the row — the snackbar's «تراجع». */
+    suspend fun restoreRecommendation(mediaType: String, mediaId: Long)
 }
