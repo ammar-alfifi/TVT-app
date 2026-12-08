@@ -284,6 +284,11 @@ cmd_install() {
     fi
 }
 
+# Quote one argument for the device shell. Without it `adb shell` joins the words and the
+# device's own shell eats the `&` of a query string: `tvt://details?type=tv&id=1399` would
+# arrive as `tvt://details?type=tv`, silently opening Explore instead of the title.
+_remote_squote() { local s="${1//\'/\'\\\'\'}"; printf "'%s'" "$s"; }
+
 cmd_launch() {
     require_device
     local uri="" output
@@ -295,7 +300,7 @@ cmd_launch() {
         shift
     done
     if [[ -n "$uri" ]]; then
-        output="$(adb_s shell am start -W -a android.intent.action.VIEW -d "$uri" "$PKG" 2>&1)"
+        output="$(adb_s shell "am start -W -a android.intent.action.VIEW -d $(_remote_squote "$uri") $(_remote_squote "$PKG")" 2>&1)"
     else
         output="$(adb_s shell am start -W -n "$PKG/$NAMESPACE.$ACTIVITY" 2>&1)"
     fi
@@ -718,8 +723,6 @@ cmd_key() {
     adb_s shell input keyevent "$key"
     say "key $key"
 }
-
-_remote_squote() { local s="${1//\'/\'\\\'\'}"; printf "'%s'" "$s"; }
 
 cmd_type() {
     require_device
