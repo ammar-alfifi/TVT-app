@@ -3,6 +3,9 @@ package com.alfifi.tvtracker.feature.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
+import com.alfifi.tvtracker.core.domain.model.CustomList
+import com.alfifi.tvtracker.core.domain.model.LibraryStats
+import com.alfifi.tvtracker.core.domain.model.ListFolder
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import com.alfifi.tvtracker.feature.library.data.ContinueWatchingPreferences
@@ -15,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -40,6 +44,29 @@ class LibraryViewModel @Inject constructor(
 
     private val jobs = mutableListOf<Job>()
 
+    /**
+     * The hub as one stream, so a single write reaches the screen as one state.
+     *
+     * Every counter, list, folder and rail used to be its own collector writing [_uiState]; one
+     * episode write invalidated several tables at once and the hub recomposed once per stream. The
+     * five reads are folded into one `combine`, so the frame sees the whole hub as it is after the
+     * write, and `distinctUntilChanged` drops a fold that changed nothing.
+     */
+    private val hubStream: Flow<Hub> = combine(
+        repository.observeStats(null),
+        repository.observeLists(),
+        repository.observeFolders(),
+        combine(
+            repository.observeContinueWatching(),
+            continueWatchingPreferences.dismissed,
+        ) { shows, dismissed -> shows.filterNot { it.isDismissedFromRail(dismissed) } },
+        continueWatchingPreferences.collapsed,
+    ) { stats, lists, folders, continueWatching, collapsed ->
+        Hub(stats, lists, folders, continueWatching, collapsed)
+    }.distinctUntilChanged()
+
+    // Declared after the stream it subscribes to: a property declared below this `init` would still
+    // be null when it runs.
     init {
         refresh()
     }
@@ -51,26 +78,33 @@ class LibraryViewModel @Inject constructor(
         // A new subscription is an unknown state again: the lists flag goes back to false with it,
         // or the hub could paint «لا قوائم ولا مجلدات بعد» over lists that have not arrived yet.
         _uiState.update { it.copy(loadError = false, loading = true, listsLoaded = false) }
-        observe(repository.observeStats(null)) { stats -> copy(stats = stats, loading = false) }
-        observe(repository.observeLists()) { copy(lists = it, listsLoaded = true) }
-        observe(repository.observeFolders()) { copy(folders = it) }
-        observe(
-            combine(
-                repository.observeContinueWatching(),
-                continueWatchingPreferences.dismissed,
-            ) { shows, dismissed -> shows.filterNot { it.isDismissedFromRail(dismissed) } },
-        ) { copy(continueWatching = it) }
-        observe(continueWatchingPreferences.collapsed) { copy(continueWatchingCollapsed = it) }
-    }
-
-    private fun <T> observe(flow: Flow<T>, reduce: LibraryUiState.(T) -> LibraryUiState) {
         jobs += viewModelScope.launch {
-            flow.catch { error ->
+            hubStream.catch { error ->
                 if (error is CancellationException) throw error
                 _uiState.update { it.copy(loadError = true, loading = false) }
-            }.collect { value -> _uiState.update { it.reduce(value) } }
+            }.collect { hub ->
+                _uiState.update {
+                    it.copy(
+                        stats = hub.stats,
+                        lists = hub.lists,
+                        listsLoaded = true,
+                        folders = hub.folders,
+                        continueWatching = hub.continueWatching,
+                        continueWatchingCollapsed = hub.collapsed,
+                        loading = false,
+                    )
+                }
+            }
         }
     }
+
+    private data class Hub(
+        val stats: LibraryStats,
+        val lists: List<CustomList>,
+        val folders: List<ListFolder>,
+        val continueWatching: List<ContinueWatchingShow>,
+        val collapsed: Boolean,
+    )
 
     /** Folds or unfolds the continue-watching rail; the choice survives the next launch. */
     fun onContinueWatchingToggle() {

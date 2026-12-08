@@ -103,16 +103,25 @@ data class SmartListEditorUiState(
             ),
         )
 
-    /** The names a suggested list name needs; the domain only knows ids. */
-    val nameSource: SmartListNameSource
-        get() = SmartListNameSource(
-            genreLabels = genres.associate { it.id to it.name },
+    /**
+     * The names a suggested list name needs; the domain only knows ids.
+     *
+     * Built once per state — three maps, not three maps per read. The editor recomposes on every
+     * keystroke and the suggestion is read on each of those, so a getter rebuilt them all for a
+     * name that had not changed.
+     */
+    val nameSource: SmartListNameSource by lazy(LazyThreadSafetyMode.NONE) {
+        SmartListNameSource(
+            genreLabels = genreLabels,
             listNames = lists.associate { it.id to it.name },
             showTitles = shows.associate { it.id to it.title },
         )
+    }
 
-    /** Kept for the two call sites that only know a genre: the editor's own name source. */
-    val genreLabels: Map<Int, String> get() = nameSource.genreLabels
+    /** The genre chips' labels; the other two maps are not a side effect of asking for a genre. */
+    val genreLabels: Map<Int, String> by lazy(LazyThreadSafetyMode.NONE) {
+        genres.associate { it.id to it.name }
+    }
 
     /**
      * The chosen «من قائمة» list is gone: it still matches nothing, so the rule stays as written and

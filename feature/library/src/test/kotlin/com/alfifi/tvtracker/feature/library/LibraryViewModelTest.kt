@@ -5,7 +5,9 @@ import com.alfifi.tvtracker.core.domain.model.LibraryStats
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +37,23 @@ class LibraryViewModelTest {
         assertThat(state.stats.liked).isEqualTo(4)
         assertThat(state.lists.map { it.id }).containsExactly(1L, 2L).inOrder()
         assertThat(state.loading).isFalse()
+    }
+
+    @Test
+    fun `one library write reaches the hub as one state`() = runTest(testDispatcher) {
+        // عد2: every stream used to write `_uiState` on its own, so one write could repaint the hub
+        // several times. The hub is one stream now: one write, one state.
+        val viewModel = viewModel()
+        val states = mutableListOf<LibraryUiState>()
+        val job = launch(testDispatcher) { viewModel.uiState.collect { states += it } }
+        states.clear()
+
+        repository.stats.value = LibraryStats(rated = 1)
+        advanceUntilIdle()
+
+        assertThat(states).hasSize(1)
+        assertThat(states.single().stats.rated).isEqualTo(1)
+        job.cancel()
     }
 
     @Test
