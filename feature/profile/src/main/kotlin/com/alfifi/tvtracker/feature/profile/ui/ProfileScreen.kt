@@ -62,11 +62,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
@@ -482,7 +485,7 @@ private fun ScreenTimeSection(state: ProfileUiState) {
     val metrics = listOf(
         ScreenMetric(
             icon = Icons.Filled.Schedule,
-            value = String.format(Locale.getDefault().withWesternDigits(), "%.1f", dashboard.watchHours),
+            value = RatingFormat.profileDecimal(dashboard.watchHours),
             // A fixed unit, not a plural of the rounded hour: «١.٥» beside «ساعتان» was the tile
             // contradicting its own number.
             label = stringResource(R.string.profile_screen_time_hours_unit),
@@ -761,52 +764,7 @@ private fun ReviewsRail(
     coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
 ) {
-    // Titles and episodes share the rail: a review is a review wherever it was written, and the
-    // episode half used to be invisible here because it lives in the `episodes` table.
-    val rows = buildList {
-        sections.reviews.forEach { entry ->
-            add(
-                ReviewRow(
-                    key = entry.key,
-                    title = entry.title,
-                    badge = typeLabel(entry.isSeries),
-                    review = entry.review.orEmpty(),
-                    rating = entry.userRating,
-                    date = entry.updatedAt,
-                    backdropPath = entry.backdropPath,
-                    posterPath = entry.posterPath,
-                    mediaType = entry.mediaType,
-                    mediaId = entry.mediaId,
-                    logoPath = coverLogos.logoOf(entry),
-                    media = entry.toSummary(),
-                ),
-            )
-        }
-        sections.reviewEpisodes.forEach { episode ->
-            add(
-                ReviewRow(
-                    key = "episode-review:${episode.key}",
-                    title = episode.showTitle.ifBlank {
-                        stringResource(R.string.profile_episode_fallback)
-                    },
-                    badge = stringResource(
-                        R.string.profile_episode_code,
-                        episode.season,
-                        episode.episode,
-                    ),
-                    review = episode.review.orEmpty(),
-                    rating = episode.rating,
-                    date = episode.date,
-                    backdropPath = episode.stillPath,
-                    posterPath = episode.posterPath,
-                    mediaType = episode.mediaType,
-                    mediaId = episode.showId,
-                    logoPath = coverLogos.logoOf(episode.mediaType, episode.showId),
-                    media = episode.toSummary(),
-                ),
-            )
-        }
-    }.sortedByDescending { it.date ?: 0L }
+    val rows = rememberReviewRows(sections, coverLogos)
 
     if (rows.isEmpty()) {
         EmptySection(
@@ -820,6 +778,82 @@ private fun ReviewsRail(
         key = { it.key },
     ) { row ->
         ReviewCard(row = row, onClick = { onMediaClick(row.media) })
+    }
+}
+
+/** The labels the merged rail needs, read once per configuration. */
+private class ReviewLabels(
+    val series: String,
+    val movie: String,
+    val episodeFallback: String,
+    val episodeCode: (Int, Int) -> String,
+) {
+    fun type(isSeries: Boolean): String = if (isSeries) series else movie
+}
+
+/**
+ * The rail's rows: titles and episodes share it, because a review is a review wherever it was
+ * written and the episode half used to be invisible here (it lives in the `episodes` table).
+ *
+ * Merging and sorting two lists on every recomposition of the rail is work for an answer that only
+ * changes with the payload, so the result is remembered on its sources. The labels come from the
+ * same resources `stringResource` reads, and the current configuration is part of the key, so a
+ * language change still rebuilds them.
+ */
+@Composable
+private fun rememberReviewRows(
+    sections: ProfileSections,
+    coverLogos: Map<String, String>,
+): List<ReviewRow> {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(sections, coverLogos, context, configuration) {
+        val labels = ReviewLabels(
+            series = context.getString(R.string.profile_type_series),
+            movie = context.getString(R.string.profile_type_movie),
+            episodeFallback = context.getString(R.string.profile_episode_fallback),
+            episodeCode = { season, episode ->
+                context.getString(R.string.profile_episode_code, season, episode)
+            },
+        )
+        buildList {
+            sections.reviews.forEach { entry ->
+                add(
+                    ReviewRow(
+                        key = entry.key,
+                        title = entry.title,
+                        badge = labels.type(entry.isSeries),
+                        review = entry.review.orEmpty(),
+                        rating = entry.userRating,
+                        date = entry.updatedAt,
+                        backdropPath = entry.backdropPath,
+                        posterPath = entry.posterPath,
+                        mediaType = entry.mediaType,
+                        mediaId = entry.mediaId,
+                        logoPath = coverLogos.logoOf(entry),
+                        media = entry.toSummary(),
+                    ),
+                )
+            }
+            sections.reviewEpisodes.forEach { episode ->
+                add(
+                    ReviewRow(
+                        key = "episode-review:${episode.key}",
+                        title = episode.showTitle.ifBlank { labels.episodeFallback },
+                        badge = labels.episodeCode(episode.season, episode.episode),
+                        review = episode.review.orEmpty(),
+                        rating = episode.rating,
+                        date = episode.date,
+                        backdropPath = episode.stillPath,
+                        posterPath = episode.posterPath,
+                        mediaType = episode.mediaType,
+                        mediaId = episode.showId,
+                        logoPath = coverLogos.logoOf(episode.mediaType, episode.showId),
+                        media = episode.toSummary(),
+                    ),
+                )
+            }
+        }.sortedByDescending { it.date ?: 0L }
     }
 }
 
@@ -979,7 +1013,7 @@ private fun ReviewRating(rating: Double) {
             modifier = Modifier.size(12.dp),
         )
         Text(
-            text = formatRating(rating),
+            text = RatingFormat.profileDecimal(rating),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
         )

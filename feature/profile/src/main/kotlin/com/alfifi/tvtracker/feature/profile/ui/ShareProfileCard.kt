@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -99,11 +100,15 @@ internal fun ShareProfileCard(state: ProfileUiState, modifier: Modifier = Modifi
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BadgeStrip(state: ProfileUiState, modifier: Modifier = Modifier) {
+    // Filtering and sorting the whole catalogue on every recomposition of the card was pure work
+    // for an answer that only changes when the unlocked set does.
     val unlockedIds = state.unlockedIds
-    val highlights = BadgesCatalog.all
-        .filter { it.id in unlockedIds }
-        .sortedByDescending { it.points }
-        .take(HIGHLIGHT_COUNT)
+    val highlights = remember(unlockedIds) {
+        BadgesCatalog.all
+            .filter { it.id in unlockedIds }
+            .sortedByDescending { it.points }
+            .take(HIGHLIGHT_COUNT)
+    }
 
     // Each badge says its own name: a row of coloured glyphs was a legend the reader had to know
     // already, and this card exists to be read by somebody else.

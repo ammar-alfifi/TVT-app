@@ -13,16 +13,28 @@ data class BadgesUiState(
     val badges: List<UnlockedBadge> = emptyList(),
 ) {
 
-    private val unlockedAt: Map<String, Long> get() = badges.associate { it.badgeId to it.unlockedAt }
+    /**
+     * One lookup table per state, built on first use.
+     *
+     * This was a getter, so the grid built a map of every unlocked badge *once per cell* — the
+     * screen's cost grew with the square of the catalogue.
+     */
+    private val unlockedAt: Map<String, Long> by lazy(LazyThreadSafetyMode.NONE) {
+        badges.associate { it.badgeId to it.unlockedAt }
+    }
 
     /** Unlock timestamp of a badge, or `null` while it is still locked. */
     fun unlockedAt(badgeId: String): Long? = unlockedAt[badgeId]
 
-    val visible: List<BadgeDefinition> get() = BadgesCatalog.byCategory(category)
+    val visible: List<BadgeDefinition> by lazy(LazyThreadSafetyMode.NONE) {
+        BadgesCatalog.byCategory(category)
+    }
 
-    val points: Int get() = BadgesCatalog.pointsOf(badges.map { it.badgeId })
+    val points: Int by lazy(LazyThreadSafetyMode.NONE) {
+        BadgesCatalog.pointsOf(badges.map { it.badgeId })
+    }
 
-    val level: ProfileLevel get() = BadgeLevels.levelFor(points)
+    val level: ProfileLevel by lazy(LazyThreadSafetyMode.NONE) { BadgeLevels.levelFor(points) }
 
     val unlockedCount: Int get() = badges.size
 

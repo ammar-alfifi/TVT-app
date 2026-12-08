@@ -41,19 +41,32 @@ data class ProfileUiState(
     val displayName: String
         get() = cloudUsername?.takeIf { it.isNotBlank() } ?: DEFAULT_PROFILE_NAME
 
-    val points: Int get() = BadgesCatalog.pointsOf(badges.map { it.badgeId })
+    /**
+     * The badge numbers, computed once per state.
+     *
+     * These were getters: every read of `points` rebuilt a map of the unlocked ids, `level` asked
+     * for `points` again, and the achievements screen built another map per badge. A compose pass
+     * over the profile card therefore did the same work several times for an answer that had not
+     * changed since the badges did.
+     */
+    val points: Int by lazy(LazyThreadSafetyMode.NONE) {
+        BadgesCatalog.pointsOf(badges.map { it.badgeId })
+    }
 
-    val level: ProfileLevel get() = BadgeLevels.levelFor(points)
+    val level: ProfileLevel by lazy(LazyThreadSafetyMode.NONE) { BadgeLevels.levelFor(points) }
 
-    val unlockedIds: Set<String> get() = badges.mapTo(LinkedHashSet()) { it.badgeId }
+    val unlockedIds: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
+        badges.mapTo(LinkedHashSet()) { it.badgeId }
+    }
 
     val unlockedCount: Int get() = badges.size
 
     val badgeTotal: Int get() = BadgesCatalog.all.size
 
     /** Newest unlocks first — the achievements card highlights these. */
-    val recentBadges: List<UnlockedBadge>
-        get() = badges.sortedByDescending { it.unlockedAt }.take(RECENT_BADGE_COUNT)
+    val recentBadges: List<UnlockedBadge> by lazy(LazyThreadSafetyMode.NONE) {
+        badges.sortedByDescending { it.unlockedAt }.take(RECENT_BADGE_COUNT)
+    }
 
     val hasTaste: Boolean get() = dashboard.genres.isNotEmpty()
 
