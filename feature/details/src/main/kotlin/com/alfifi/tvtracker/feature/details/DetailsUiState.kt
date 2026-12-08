@@ -58,6 +58,28 @@ data class DetailsUiState(
     val ratingSheetEpisode: EpisodeItem? = null,
     /** The title's own feedback sheet (rating, favorite flag and review), opened from the hero. */
     val titleRatingOpen: Boolean = false,
+    /**
+     * Watched/total episodes across the loaded seasons, for the header stats line.
+     *
+     * Stored, not a getter: it used to scan every watched episode on every read, and the header
+     * reads it on every frame of a scroll.
+     */
+    val watchedEpisodes: Int = 0,
+    /**
+     * The episode to offer next; null for a series nobody started and for a finished one.
+     *
+     * Stored for the same reason, and with one cost the getter did not have: [EpisodeResume.nextUp]
+     * also depends on `now`, so an episode that airs while the screen is open is picked up on the
+     * next state change (a mark, a season load) rather than by the clock alone.
+     */
+    val nextUp: NextUp? = null,
+    /**
+     * A series whose every episode is watched is watched even if its own flag was never written
+     * (an import or a seed can produce that). The header action then agrees with the progress.
+     */
+    val effectivelyWatched: Boolean = false,
+    /** Watched/total/remaining for the **selected** season only — the one on screen. */
+    val selectedSeasonProgress: SeasonProgress? = null,
 ) {
 
     val isSeries: Boolean get() = details?.isSeries == true
@@ -73,30 +95,53 @@ data class DetailsUiState(
     /** Whether the user follows this title for season/episode notifications. */
     val subscribed: Boolean get() = subscriptionSubscribed
 
-    /** Watched/total episodes across the loaded seasons, for the header stats line. */
-    val watchedEpisodes: Int get() = episodeStates.values.sumOf { season -> season.values.count { it.isWatched } }
-
     /**
-     * The episode to offer next. Null for a series nobody started (its first season is already the
-     * obvious place), and for a finished or not-yet-loaded one.
+     * Recomputes the four derived values from the data they actually depend on.
+     *
+     * One place, called from the ViewModel on every state write — never from a composable. The
+     * identity is kept when nothing changed so `StateFlow` still drops the equal emission.
      */
-    val nextUp: NextUp?
-        get() = if (isSeries && watchedEpisodes > 0) {
+    fun withDerived(): DetailsUiState {
+        val watchedCount = episodeStates.values.sumOf { season ->
+            season.values.count { it.isWatched }
+        }
+        val total = details?.numberOfEpisodes ?: 0
+        val resume = if (isSeries && watchedCount > 0) {
             details?.let { EpisodeResume.nextUp(it.seasons, episodeStates, seasons) }
         } else {
             null
         }
-
-    /**
-     * A series whose every episode is watched is watched even if its own flag was never written
-     * (an import or a seed can produce that). The header action then agrees with the progress.
-     */
-    val effectivelyWatched: Boolean
-        get() = watched || (
-            isSeries &&
-                (details?.numberOfEpisodes ?: 0) > 0 &&
-                watchedEpisodes >= (details?.numberOfEpisodes ?: 0)
+        val progress = selectedSeason?.let { number ->
+            val episodes = seasons[number]?.episodes
+            if (episodes.isNullOrEmpty()) {
+                null
+            } else {
+                DetailsInsights.seasonProgress(episodes, episodeStates, number)
+            }
+        }
+        val done = watched || (isSeries && total > 0 && watchedCount >= total)
+        val before = Derived(watchedEpisodes, nextUp, effectivelyWatched, selectedSeasonProgress)
+        val after = Derived(watchedCount, resume, done, progress)
+        // Keeping the identity when nothing changed lets StateFlow drop the equal emission.
+        return if (before == after) {
+            this
+        } else {
+            copy(
+                watchedEpisodes = after.watched,
+                nextUp = after.nextUp,
+                effectivelyWatched = after.done,
+                selectedSeasonProgress = after.progress,
             )
+        }
+    }
+
+    /** The four derived values as one comparable unit. */
+    private data class Derived(
+        val watched: Int,
+        val nextUp: NextUp?,
+        val done: Boolean,
+        val progress: SeasonProgress?,
+    )
 }
 
 /** Detached snapshot of the aggregate, used for the personal-action writes and "add to list". */

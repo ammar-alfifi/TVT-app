@@ -6,7 +6,7 @@ import org.junit.Test
 
 class RatingBucketTest {
 
-    private val buckets = defaultRatingBuckets()
+    private val buckets = defaultRatingBuckets
 
     @Test
     fun `every band is contiguous and covers 0 to 10`() {

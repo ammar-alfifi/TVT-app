@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -846,6 +847,34 @@ class DetailsViewModelTest {
         }
 
     @Test
+    fun `a season already painted from stored rows is not published again when the network agrees`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails().copy(
+                externalIds = ExternalIds(imdbId = "tt0903747"),
+            )
+            val seasonOne = mapOf(1 to RatingValue(value = 8.6, source = RatingSource.IMDB))
+            ratings.cachedBySeason = mapOf(1 to seasonOne)
+            ratings.episodeRatingsBySeason = mapOf(
+                1 to seasonOne,
+                2 to mapOf(1 to RatingValue(value = 9.2, source = RatingSource.IMDB)),
+            )
+
+            val viewModel = viewModel()
+            val emissions = mutableListOf<Map<Int, Map<Int, RatingValue>>>()
+            val collector = launch(testDispatcher) {
+                viewModel.uiState.collect { emissions += it.episodeRatings }
+            }
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+            advanceUntilIdle()
+            collector.cancel()
+
+            // Stored rows painted it, then the identical network answer must not publish it again:
+            // each season holds exactly one published value (plus «not yet published» = null).
+            assertThat(emissions.map { it[1] }.distinct()).hasSize(2)
+            assertThat(emissions.map { it[2] }.distinct()).hasSize(2)
+        }
+
+    @Test
     fun `the selected season is asked for once, not twice`() = runTest(testDispatcher) {
         repository.refreshResult = seriesDetails().copy(
             externalIds = ExternalIds(imdbId = "tt0903747"),
@@ -855,6 +884,62 @@ class DetailsViewModelTest {
         viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
 
         assertThat(ratings.requestedSeasons).containsExactly(1, 2)
+    }
+
+    @Test
+    fun `every season is asked for once per visit and moving between them does not ask again`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails().copy(
+                externalIds = ExternalIds(imdbId = "tt0903747"),
+            )
+
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+            advanceUntilIdle()
+            // The ratings tab and the season tabs both read the same grid: returning to a season
+            // must not send its request a second time.
+            viewModel.onSelectSeason(2)
+            viewModel.onSelectSeason(1)
+            viewModel.onSelectSeason(2)
+            advanceUntilIdle()
+
+            assertThat(ratings.requestedSeasons).containsExactly(1, 2)
+        }
+
+    @Test
+    fun `every ratings request carries the stored episode count of its season`() = runTest(testDispatcher) {
+        // The production guard for «zero network»: the repository can only skip the check when the
+        // screen actually tells it how many episodes the season has.
+        repository.refreshResult = seriesDetails().copy(
+            externalIds = ExternalIds(imdbId = "tt0903747"),
+        )
+
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        assertThat(ratings.requestedSeasons.zip(ratings.expectedCounts))
+            .containsExactly(1 to 3, 2 to 2)
+        assertThat(ratings.expectedCounts).doesNotContain(null)
+    }
+
+    @Test
+    fun `the selected season is asked for first, not by season number`() = runTest(testDispatcher) {
+        // Selecting season 2 while the list is ordered [2, 1]: the matrix used to launch in
+        // ascending order, so the visible season could arrive last.
+        repository.refreshResult = seriesDetails().copy(
+            externalIds = ExternalIds(imdbId = "tt0903747"),
+            seasons = listOf(seasonSummary(2, 2), seasonSummary(1, 3)),
+        )
+        // The selected season's episode list never arrives, so its ratings request is the only
+        // evidence of order.
+        repository.hangSeasonLoads = setOf(2)
+
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        assertThat(viewModel.uiState.value.selectedSeason).isEqualTo(2)
+        assertThat(ratings.requestedSeasons.first()).isEqualTo(2)
+        assertThat(ratings.requestedSeasons).containsExactly(2, 1)
     }
 
     @Test
@@ -1147,6 +1232,9 @@ private class FakeDetailsRepository : DetailsRepository {
     val episodeSeasonTotals = mutableListOf<Int?>()
     val seasonRequests = mutableListOf<Int>()
 
+    /** Seasons whose load never returns, to prove which ratings request went out first. */
+    var hangSeasonLoads: Set<Int> = emptySet()
+
     override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> =
         detailsFlow
 
@@ -1165,6 +1253,7 @@ private class FakeDetailsRepository : DetailsRepository {
         force: Boolean,
     ): SeasonDetails {
         seasonRequests += seasonNumber
+        if (seasonNumber in hangSeasonLoads) awaitCancellation()
         return SeasonDetails(
             seasonNumber = seasonNumber,
             name = null,
@@ -1389,6 +1478,9 @@ private class FakeContentFilterSettings : ContentFilterSettings {
 private class FakeRatingsRepository : RatingsRepository {
 
     val requestedSeasons = mutableListOf<Int>()
+
+    /** The expected episode count handed down with every request (عد6: never null in production). */
+    val expectedCounts = mutableListOf<Int?>()
     var episodeRatingsBySeason: Map<Int, Map<Int, RatingValue>> = emptyMap()
 
     /** What Room already holds, published before the network answer. */
@@ -1423,8 +1515,10 @@ private class FakeRatingsRepository : RatingsRepository {
         showImdbId: String,
         season: Int,
         mediaId: Long?,
+        expectedEpisodeCount: Int?,
     ): Map<Int, RatingValue> {
         requestedSeasons += season
+        expectedCounts += expectedEpisodeCount
         if (season in hangSeasons) awaitCancellation()
         if (season in errorSeasons) throw IOException("network down")
         if (season in failSeasons) return emptyMap()

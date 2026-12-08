@@ -77,11 +77,18 @@ interface RatingsRepository {
      * working, but supplying it enables the TMDB episode-id bridge: the stats store's season index
      * is empty for a large share of the catalogue, and without the bridge no episode id is ever
      * discovered and the season can never be scored.
+     *
+     * [expectedEpisodeCount] is the season's `episode_count` from the stored details payload. When it
+     * is supplied and every episode `1..N` is already stored, the stored rows are the whole answer
+     * and no network call is made at all — the hot path for a title the user has opened before.
+     * Without it (or when the local check fails) the season is confirmed against TMDB exactly as
+     * before, so a season with a non-contiguous numbering is never re-fetched forever.
      */
     suspend fun episodeRatings(
         showImdbId: String,
         season: Int,
         mediaId: Long? = null,
+        expectedEpisodeCount: Int? = null,
     ): Map<Int, RatingValue>
 
     /**

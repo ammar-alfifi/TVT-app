@@ -18,8 +18,11 @@ data class RatingBucket(
 /**
  * Seven bands from «رديء» to «تحفة». The solids and their reading colours are design tokens:
  * [MediaPalette] owns them because the web shipped the same ramp to the same users.
+ *
+ * A value, not a function: the bands never change, and rebuilding them per call made every
+ * composition carry a fresh list identity (no skipping) and seven new objects.
  */
-fun defaultRatingBuckets(): List<RatingBucket> = listOf(
+internal val defaultRatingBuckets: List<RatingBucket> = listOf(
     band("<5", 0.0, 5.0, MediaPalette.bandPoor),
     band("5–6", 5.0, 6.0, MediaPalette.bandWeak),
     band("6–7", 6.0, 7.0, MediaPalette.bandFair),

@@ -306,6 +306,7 @@ private class UnusedRatings : RatingsRepository {
         showImdbId: String,
         season: Int,
         mediaId: Long?,
+        expectedEpisodeCount: Int?,
     ): Map<Int, RatingValue> = outOfScope()
 
     override suspend fun cachedEpisodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> =

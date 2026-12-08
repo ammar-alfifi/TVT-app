@@ -192,6 +192,7 @@ class RatingsRepositoryImpl @Inject constructor(
         showImdbId: String,
         season: Int,
         mediaId: Long?,
+        expectedEpisodeCount: Int?,
     ): Map<Int, RatingValue> {
         val fresh = versionTimestamp() ?: (clock.millis() - RATING_TTL_MILLIS)
         val cached = ratingsDao.episodeRatings(showImdbId, season)
@@ -201,7 +202,7 @@ class RatingsRepositoryImpl @Inject constructor(
         // the season has.
         val cachedFresh = cached.isNotEmpty() &&
             cached.all { it.fetchedAt >= fresh } &&
-            cached.coversEveryEpisode(mediaId, season)
+            cached.coversEveryEpisode(mediaId, season, expectedEpisodeCount)
         val fetched = if (cachedFresh) {
             emptyList()
         } else {
@@ -213,11 +214,21 @@ class RatingsRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Whether the cached rows account for every episode TMDB lists for the season — the difference
-     * between «nothing changed» and «an episode aired while we were not looking».
+     * Whether the cached rows account for every episode the season has.
+     *
+     * The stored details payload already knows the season's `episode_count`, so the hot path asks
+     * the local rows first: TMDB numbers episodes `1..episode_count`, which is exactly the row grid
+     * the matrix draws, so a stored `1..N` is a complete season and no request is needed. Without
+     * that count — or when the stored rows do not cover it, e.g. a season numbered non-contiguously
+     * — TMDB is still asked, exactly as before, so the answer is never assumed.
      */
-    private suspend fun List<EpisodeRatingEntity>.coversEveryEpisode(mediaId: Long?, season: Int): Boolean {
+    private suspend fun List<EpisodeRatingEntity>.coversEveryEpisode(
+        mediaId: Long?,
+        season: Int,
+        expectedEpisodeCount: Int?,
+    ): Boolean {
         val known = map { it.episode }.toSet()
+        if (expectedEpisodeCount != null && (1..expectedEpisodeCount).all { it in known }) return true
         val episodes = if (mediaId == null || known.isEmpty()) {
             null
         } else {
@@ -608,7 +619,12 @@ class RatingsRepositoryImpl @Inject constructor(
         val merged = stored.map { row ->
             if (row.rating == null) row.copy(rating = known[row.episode]?.rating) else row
         }
-        ratingsDao.putEpisodeRatings(merged)
+        // Only rows whose whole record changed are written. `putEpisodeRatings` is an upsert, so
+        // skipping the identical ones is invisible — while rewriting all of them on every open
+        // invalidated the season for nothing. The whole entity is compared on purpose: a row whose
+        // `imdbId` changed is a row that changed, and that id is the key the shard lookup needs.
+        val changed = merged.filter { known[it.episode] != it }
+        if (changed.isNotEmpty()) ratingsDao.putEpisodeRatings(changed)
         val unscored = merged.filter { it.rating == null }
         if (unscored.isEmpty()) return merged
         // The details screen bounds this call, and a nine-episode season of new rows needs more

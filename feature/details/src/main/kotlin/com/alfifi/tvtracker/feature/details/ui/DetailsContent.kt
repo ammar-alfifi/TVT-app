@@ -313,6 +313,7 @@ private fun LazyListScope.detailsSections(
                 nextUp = state.nextUp,
                 onOpenNext = { state.nextUp?.let { onSelectSeason(it.seasonNumber) } },
                 ratings = state.episodeRatings,
+                seasonProgress = state.selectedSeasonProgress,
             )
         }
     }

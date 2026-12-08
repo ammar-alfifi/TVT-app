@@ -526,32 +526,6 @@ class RatingsRepositoryImplTest {
         }
 
     @Test
-    fun `a season cached before its newest episode existed is asked about again`() = runTest {
-        // The trap: the cached row is «fresh» for the whole seven-day window, so the episode that
-        // aired afterwards was never asked about — the state season 2 episode 2 sat in for a week.
-        dbApi.fail = false
-        dbApi.seasons["$SHOW_ID/2"] = dbSeason(
-            season = 2,
-            ttl = 21_600L,
-            episodes = listOf(
-                dbEpisode(episode = 1, id = "tt0000011", rating = 8.9, votes = 12_270),
-                dbEpisode(episode = 2, id = "tt0000012"),
-            ),
-        )
-        imdbRatingApi.ratings["tt0000012"] = ImdbRatingResponse(rating = 8.7)
-        tmdbApi.seasonEpisodes[2] = listOf(1, 2)
-        ratingsDao.putEpisodeRatings(
-            listOf(EpisodeRatingEntity(SHOW_ID, 2, 1, "tt0000011", rating = 8.9, fetchedAt = NOW)),
-        )
-
-        val ratings = repository().episodeRatings(SHOW_ID, 2, mediaId = 259_909L)
-
-        assertThat(ratings[1]?.value).isEqualTo(8.9)
-        assertThat(ratings[2]?.value).isEqualTo(8.7)
-        assertThat(dbApi.seasonCalls).isEqualTo(1)
-    }
-
-    @Test
     fun `an unscored episode the live source cannot answer keeps its id and stays blank`() = runTest {
         dbApi.fail = false
         dbApi.seasons["$SHOW_ID/2"] = dbSeason(
@@ -773,6 +747,22 @@ class RatingsRepositoryImplTest {
         assertThat(tmdbApi.externalIdsCalls).isEqualTo(0)
     }
 
+    /** Runs the block inline while raising a flag the DAO reads at each write. */
+    private class FlagTransactionRunner : TransactionRunner {
+        var inTransaction = false
+        var runs = 0
+
+        override suspend fun run(block: suspend () -> Unit) {
+            runs++
+            inTransaction = true
+            try {
+                block()
+            } finally {
+                inTransaction = false
+            }
+        }
+    }
+
     /** A stats-store season as `/api/db/v1/season/{series}/{season}` returns it. */
     private fun dbSeason(
         season: Int = 1,
@@ -794,22 +784,6 @@ class RatingsRepositoryImplTest {
         ttl = ttl,
     )
 
-    /** Runs the block inline while raising a flag the DAO reads at each write. */
-    private class FlagTransactionRunner : TransactionRunner {
-        var inTransaction = false
-        var runs = 0
-
-        override suspend fun run(block: suspend () -> Unit) {
-            runs++
-            inTransaction = true
-            try {
-                block()
-            } finally {
-                inTransaction = false
-            }
-        }
-    }
-
     private companion object {
         const val IMDB_ID = "tt0111161"
         const val SHOW_ID = "tt0903747"
@@ -822,6 +796,192 @@ class RatingsRepositoryImplTest {
 
         /** Mirrors `RatingsRepositoryImpl.VERSION_RETRY_MILLIS`. */
         const val VERSION_RETRY_MILLIS = 15L * 60 * 1000
+    }
+}
+
+/**
+ * The cached-season contract: stored rows that already cover the season are answered from Room
+ * alone (no TMDB, no store), and only rows that actually changed are written back.
+ */
+class RatingsRepositoryCachedSeasonTest {
+
+    private val tmdbApi = RatingsStubTmdbApi()
+    private val shardApi = StubShardApi()
+    private val cinemetaApi = StubCinemetaApi()
+    private val imdbRatingApi = RatingsStubImdbRatingApi()
+    private val dbApi = StubDbApi()
+    private val ratingsDao = FakeRatingsDao()
+
+    private fun repository() = RatingsRepositoryImpl(
+        tmdbApi = tmdbApi,
+        shardApi = shardApi,
+        cinemetaApi = cinemetaApi,
+        imdbRatingApi = imdbRatingApi,
+        dbApi = dbApi,
+        ratingsDao = ratingsDao,
+        clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC),
+        transactionRunner = TransactionRunner { block -> block() },
+        scope = CoroutineScope(Dispatchers.Unconfined),
+    )
+
+    @Test
+    fun `a stored season that does not cover the expected count is asked about again`() = runTest {
+        // The trap: the cached row is «fresh» for the whole seven-day window, so the episode that
+        // aired afterwards was never asked about — the state season 2 episode 2 sat in for a week.
+        // The expected count from the stored details payload is what notices it, locally.
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/2"] = dbSeason(
+            season = 2,
+            ttl = 21_600L,
+            episodes = listOf(
+                dbEpisode(episode = 1, id = "tt0000011", rating = 8.9, votes = 12_270),
+                dbEpisode(episode = 2, id = "tt0000012"),
+            ),
+        )
+        imdbRatingApi.ratings["tt0000012"] = ImdbRatingResponse(rating = 8.7)
+        tmdbApi.seasonEpisodes[2] = listOf(1, 2)
+        ratingsDao.putEpisodeRatings(
+            listOf(EpisodeRatingEntity(SHOW_ID, 2, 1, "tt0000011", rating = 8.9, fetchedAt = NOW)),
+        )
+
+        val ratings = repository().episodeRatings(
+            SHOW_ID,
+            2,
+            mediaId = 259_909L,
+            expectedEpisodeCount = 2,
+        )
+
+        assertThat(ratings[1]?.value).isEqualTo(8.9)
+        assertThat(ratings[2]?.value).isEqualTo(8.7)
+        assertThat(dbApi.seasonCalls).isEqualTo(1)
+        // The expected count failed its local check, so TMDB confirmed the season as before.
+        assertThat(tmdbApi.seasonCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `a fully stored show asks TMDB about no season at all`() = runTest {
+        // Five seasons, every episode stored and fresh: nothing is missing, so the network has no
+        // question to answer. Asking TMDB «is the cache complete?» made every open N requests.
+        (1..5).forEach { season ->
+            ratingsDao.putEpisodeRatings(
+                (1..3).map { episode ->
+                    EpisodeRatingEntity(
+                        SHOW_ID,
+                        season,
+                        episode,
+                        "tt0000$season$episode",
+                        rating = 8.0,
+                        fetchedAt = NOW,
+                    )
+                },
+            )
+        }
+
+        val repository = repository()
+        (1..5).forEach { season ->
+            repository.episodeRatings(SHOW_ID, season, mediaId = 259_909L, expectedEpisodeCount = 3)
+        }
+
+        assertThat(tmdbApi.seasonCalls).isEqualTo(0)
+        assertThat(dbApi.seasonCalls).isEqualTo(0)
+        // Seeding wrote the rows; opening them changed nothing, so nothing was written again.
+        assertThat(ratingsDao.putEpisodeCalls).isEqualTo(5)
+    }
+
+    @Test
+    fun `a stored row whose only change is its episode id is written again`() = runTest {
+        // The id is the key every source understands; treating it as «unchanged» would leave the
+        // season permanently blank.
+        ratingsDao.putEpisodeRatings(
+            listOf(EpisodeRatingEntity(SHOW_ID, 1, 1, "tt0000011", rating = 8.9, fetchedAt = 0L)),
+        )
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/1"] = dbSeason(
+            episodes = listOf(dbEpisode(episode = 1, id = "tt0000021", rating = null)),
+        )
+
+        val ratings = repository().episodeRatings(SHOW_ID, 1)
+
+        assertThat(ratings[1]?.value).isEqualTo(8.9)
+        val stored = ratingsDao.episodeRatings(SHOW_ID, 1).single()
+        assertThat(stored.imdbId).isEqualTo("tt0000021")
+        assertThat(stored.rating).isEqualTo(8.9)
+    }
+
+    @Test
+    fun `a stored season that covers less than the expected count still asks the store`() = runTest {
+        // The local check is an optimisation, never an assumption: two rows against an expected
+        // three means the newest episode was never asked about, so the store runs as it always did.
+        ratingsDao.putEpisodeRatings(
+            (1..2).map { episode ->
+                EpisodeRatingEntity(SHOW_ID, 1, episode, "tt000001$episode", rating = 8.0, fetchedAt = NOW)
+            },
+        )
+        tmdbApi.seasonEpisodes[1] = listOf(1, 2, 3)
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/1"] = dbSeason(
+            episodes = listOf(
+                dbEpisode(episode = 1, id = "tt0000011", rating = 8.0),
+                dbEpisode(episode = 2, id = "tt0000012", rating = 8.0),
+                dbEpisode(episode = 3, id = "tt0000013", rating = 9.1),
+            ),
+        )
+
+        val ratings = repository().episodeRatings(SHOW_ID, 1, mediaId = 259_909L, expectedEpisodeCount = 3)
+
+        // The local check could not vouch for the season, so TMDB confirmed it — and the store
+        // answered the episode the rows were missing.
+        assertThat(tmdbApi.seasonCalls).isEqualTo(1)
+        assertThat(dbApi.seasonCalls).isEqualTo(1)
+        assertThat(ratings[3]?.value).isEqualTo(9.1)
+    }
+
+    @Test
+    fun `a stored season whose numbering is not contiguous is confirmed by TMDB`() = runTest {
+        // TMDB lists N episodes, the stored rows only 1..N-1: the local check cannot vouch for the
+        // season, so TMDB is asked (as before) instead of the rows being trusted — or re-fetched
+        // blindly.
+        ratingsDao.putEpisodeRatings(
+            (1..2).map { episode ->
+                EpisodeRatingEntity(SHOW_ID, 1, episode, "tt000001$episode", rating = 8.0, fetchedAt = NOW)
+            },
+        )
+        tmdbApi.seasonEpisodes[1] = listOf(1, 2, 3)
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/1"] = dbSeason(
+            episodes = listOf(dbEpisode(episode = 3, id = "tt0000013", rating = 9.1)),
+        )
+
+        val ratings = repository().episodeRatings(SHOW_ID, 1, mediaId = 259_909L, expectedEpisodeCount = 3)
+
+        assertThat(tmdbApi.seasonCalls).isEqualTo(1)
+        assertThat(dbApi.seasonCalls).isEqualTo(1)
+        assertThat(ratings[3]?.value).isEqualTo(9.1)
+    }
+
+    /** A stats-store season as `/api/db/v1/season/{series}/{season}` returns it. */
+    private fun dbSeason(
+        season: Int = 1,
+        ttl: Long? = null,
+        episodes: List<DbEpisodeItem>,
+    ) = DbSeasonResponse(series = SHOW_ID, season = season, ttl = ttl, episodes = episodes)
+
+    /** A season episode; `rating == null` reproduces the store's `stats.imdb == null`. */
+    private fun dbEpisode(
+        episode: Int,
+        id: String? = null,
+        rating: Double? = null,
+        votes: Int? = null,
+        ttl: Long? = null,
+    ) = DbEpisodeItem(
+        episode = episode,
+        id = id,
+        stats = DbStats(imdb = rating?.let { DbImdbStats(rating = it, votes = votes) }),
+        ttl = ttl,
+    )
+
+    private companion object {
+        const val SHOW_ID = "tt0903747"
     }
 }
 
@@ -918,7 +1078,11 @@ private class FakeRatingsDao : RatingsDao {
     override suspend fun episodeRatings(showImdbId: String, season: Int): List<EpisodeRatingEntity> =
         episodeCache.values.filter { it.showImdbId == showImdbId && it.season == season }
 
+    /** Every write of a season's rows, so a «nothing changed» open can be proven write-free. */
+    var putEpisodeCalls = 0
+
     override suspend fun putEpisodeRatings(entities: List<EpisodeRatingEntity>) {
+        putEpisodeCalls++
         entities.forEach { episodeCache[Triple(it.showImdbId, it.season, it.episode)] = it }
     }
 
@@ -1093,17 +1257,25 @@ private class RatingsStubTmdbApi : TmdbApi {
     /** Episodes TMDB lists for a season, by season number. Empty = the bridge has nothing to add. */
     var seasonEpisodes = mutableMapOf<Int, List<Int>>()
 
+    /**
+     * How often a whole season was asked for. The hot path must never reach TMDB: a stored,
+     * complete season is answered from Room alone (عد1).
+     */
+    var seasonCalls = 0
+
     /** The IMDb id TMDB is pretended to answer for an episode, by episode number. */
     var episodeIds = mutableMapOf<Int, String?>()
     var episodeIdCalls = 0
 
-    override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse =
-        TmdbSeasonResponse(
+    override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse {
+        seasonCalls++
+        return TmdbSeasonResponse(
             seasonNumber = season,
             episodes = seasonEpisodes[season].orEmpty().map { number ->
                 TmdbEpisodeDto(id = number.toLong(), episodeNumber = number)
             },
         )
+    }
 
     override suspend fun episodeExternalIds(
         id: Long,

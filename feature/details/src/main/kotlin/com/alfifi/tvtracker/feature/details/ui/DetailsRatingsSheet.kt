@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -67,20 +68,34 @@ fun DetailsRatingsSheet(
     onRetryEpisodeRatings: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val histogram = DetailsInsights.ratingHistogram(state.episodeRatings)
+    // One pass over the ratings and the watched rows per change, not per recomposition: the sheet
+    // stays open while seasons keep arriving, and every arrival used to rebuild all of this.
+    val histogram = remember(state.episodeRatings) {
+        DetailsInsights.ratingHistogram(state.episodeRatings)
+    }
     val ratedEpisodes = histogram.sum()
     // Your own scores live in the same rows as the watched flags, so this needs no new query.
-    val myRated = state.episodeStates.values
-        .flatMap { it.values }
-        .filter { it.userRating != null }
-        .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
-    val seasonPoints = DetailsInsights.seasonRatingAverages(details.seasons, state.episodeRatings)
+    val myRated = remember(state.episodeStates) {
+        state.episodeStates.values
+            .flatMap { it.values }
+            .filter { it.userRating != null }
+            .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+    }
+    val seasonPoints = remember(details.seasons, state.episodeRatings) {
+        DetailsInsights.seasonRatingAverages(details.seasons, state.episodeRatings)
+    }
     // The matrix fills one season per request, so the counts above are a snapshot of whatever has
     // arrived. It is shown immediately and labelled with how much of the show it covers: waiting for
     // every season turned the section into a spinner that never ended whenever one request failed.
-    val expectedSeasons = details.seasons.filter { it.seasonNumber > 0 }
-    val loadedSeasons = expectedSeasons.count { state.episodeRatings[it.seasonNumber] != null }
-    val partialDistribution = loadedSeasons < expectedSeasons.size
+    val distributionCoverage = remember(details.seasons, state.episodeRatings) {
+        val expectedSeasons = details.seasons.filter { it.seasonNumber > 0 }
+        val loadedSeasons = expectedSeasons.count { state.episodeRatings[it.seasonNumber] != null }
+        if (loadedSeasons < expectedSeasons.size) {
+            DistributionCoverage(loadedSeasons = loadedSeasons, expectedSeasons = expectedSeasons.size)
+        } else {
+            null
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -169,12 +184,12 @@ fun DetailsRatingsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         RatingHistogram(histogram = histogram)
-                        if (partialDistribution) {
+                        if (distributionCoverage != null) {
                             Text(
                                 text = stringResource(
                                     R.string.details_episode_distribution_partial,
-                                    loadedSeasons,
-                                    expectedSeasons.size,
+                                    distributionCoverage.loadedSeasons,
+                                    distributionCoverage.expectedSeasons,
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -466,3 +481,6 @@ private fun SectionHeading(text: String, modifier: Modifier = Modifier) {
         modifier = modifier,
     )
 }
+
+/** How much of the show the episode distribution covers, computed once per change. */
+private data class DistributionCoverage(val loadedSeasons: Int, val expectedSeasons: Int)

@@ -63,7 +63,7 @@ internal fun ShareChartCard(
 ) {
     val columns = remember(seasonPoints) { seasonPoints.take(MAX_CHART_SEASONS) }
     if (columns.isEmpty() || rows <= 0) return
-    val buckets = remember { defaultRatingBuckets() }
+    val buckets = defaultRatingBuckets
     val episodeCounts = remember(details.seasons) {
         details.seasons.associate { it.seasonNumber to it.episodeCount }
     }

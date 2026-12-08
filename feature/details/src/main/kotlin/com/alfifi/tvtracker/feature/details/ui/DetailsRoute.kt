@@ -23,6 +23,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -286,9 +287,14 @@ fun DetailsRoute(
             onRetry = viewModel::onRetry,
             onRetryEpisodeRatings = viewModel::onRetryEpisodeRatings,
         )
+        // One boolean read instead of the continuous scroll fraction: the route used to recompose
+        // on every frame of a scroll, twice per crossing of the threshold instead.
+        val collapsed by remember {
+            derivedStateOf { scrollBehavior.state.collapsedFraction > COLLAPSE_THRESHOLD }
+        }
         DetailsTopBar(
             title = state.details?.title ?: stringResource(R.string.details_title),
-            collapsedFraction = scrollBehavior.state.collapsedFraction,
+            collapsed = collapsed,
             onBack = onBack,
             onShare = { shareOpen = true },
             scrollBehavior = scrollBehavior,
@@ -458,13 +464,16 @@ private fun DetailsBody(
 @Composable
 private fun DetailsTopBar(
     title: String,
-    collapsedFraction: Float,
+    collapsed: Boolean,
     onBack: () -> Unit,
     onShare: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
 ) {
-    val contentColor = if (collapsedFraction > COLLAPSE_THRESHOLD) {
+    // The bar's background fades with the continuous fraction, so this read stays here — inside
+    // the bar, which has to repaint anyway. The rest of the route no longer sees it.
+    val collapsedFraction = scrollBehavior.state.collapsedFraction
+    val contentColor = if (collapsed) {
         MaterialTheme.colorScheme.onSurface
     } else {
         Color.White
@@ -474,7 +483,7 @@ private fun DetailsTopBar(
         title = {
             // The title lives in the content header (poster + logo) while expanded; the app bar
             // carries it only once collapsed.
-            if (collapsedFraction > COLLAPSE_THRESHOLD) {
+            if (collapsed) {
                 Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },

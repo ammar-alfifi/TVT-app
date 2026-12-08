@@ -210,7 +210,7 @@ class DetailsViewModel @Inject constructor(
         lastTitleFeedback = null
         pendingAcknowledgment = null
         posterChoicesKey = null
-        _uiState.value = DetailsUiState(mediaType = mediaType, mediaId = mediaId, loading = true)
+        _uiState.value = DetailsUiState(mediaType = mediaType, mediaId = mediaId, loading = true).withDerived()
         loadJob = viewModelScope.launch {
             launch { observeDetails(mediaType, mediaId) }
             launch { observeUserState(mediaId, mediaType) }
@@ -226,7 +226,7 @@ class DetailsViewModel @Inject constructor(
     }
 
     fun onSelectSeason(seasonNumber: Int) {
-        _uiState.update { it.copy(selectedSeason = seasonNumber) }
+        updateState { it.copy(selectedSeason = seasonNumber) }
         val mediaId = _uiState.value.mediaId
         viewModelScope.launch { loadSeason(mediaId, seasonNumber) }
     }
@@ -264,12 +264,12 @@ class DetailsViewModel @Inject constructor(
 
     /** Opens the title's feedback sheet; the sheet edits rating, favorite and review together. */
     fun onOpenTitleRating() {
-        _uiState.update { it.copy(titleRatingOpen = true) }
+        updateState { it.copy(titleRatingOpen = true) }
     }
 
     /** Closes the title sheet without writing; the hero keeps the stored values. */
     fun onDismissTitleRating() {
-        _uiState.update { it.copy(titleRatingOpen = false) }
+        updateState { it.copy(titleRatingOpen = false) }
     }
 
     /** Saves the title sheet's whole record in one launch, then offers «تراجع» on the snackbar. */
@@ -279,7 +279,7 @@ class DetailsViewModel @Inject constructor(
         // Captured before the writes: Room re-emits the row after each column, so reading the
         // state inside the launch would already see the values being replaced.
         val previous = _uiState.value.userState
-        _uiState.update { it.copy(titleRatingOpen = false) }
+        updateState { it.copy(titleRatingOpen = false) }
         viewModelScope.launch {
             // Three columns of one row: a failure is reported instead of taking the screen down.
             runCatching {
@@ -370,7 +370,7 @@ class DetailsViewModel @Inject constructor(
         if (!details.isSeries || _uiState.value.bulkWorking) return
         val seasons = details.seasons.filter { it.seasonNumber > 0 }.sortedBy { it.seasonNumber }
         bulkJob = viewModelScope.launch {
-            _uiState.update {
+            updateState {
                 it.copy(
                     bulkWorking = true,
                     bulkDone = 0,
@@ -390,7 +390,7 @@ class DetailsViewModel @Inject constructor(
                     marks += season.aired()
                         .filter { states[it.episodeNumber]?.isWatched != true }
                         .map { it.toMark(season.episodes.size) }
-                    _uiState.update { it.copy(bulkDone = index + 1) }
+                    updateState { it.copy(bulkDone = index + 1) }
                 }
                 // One transaction for the whole history: a failure leaves no half-finished series.
                 repository.setEpisodesWatched(
@@ -407,7 +407,7 @@ class DetailsViewModel @Inject constructor(
             } catch (_: Exception) {
                 _seriesEvents.emit(SeriesEvent.Failed)
             } finally {
-                _uiState.update { it.copy(bulkWorking = false) }
+                updateState { it.copy(bulkWorking = false) }
             }
         }
     }
@@ -420,7 +420,7 @@ class DetailsViewModel @Inject constructor(
             val watched = repository.observeEpisodeStates(details.mediaId)
                 .first()
                 .filter { it.isWatched }
-            _uiState.update {
+            updateState {
                 it.copy(
                     bulkWorking = true,
                     bulkDone = 0,
@@ -437,7 +437,7 @@ class DetailsViewModel @Inject constructor(
                     },
                     watched = false,
                 )
-                _uiState.update { it.copy(bulkDone = watched.size) }
+                updateState { it.copy(bulkDone = watched.size) }
                 repository.setWatched(details.toSummary(), watched = false)
                 _seriesEvents.emit(SeriesEvent.Uncompleted)
             } catch (error: CancellationException) {
@@ -445,7 +445,7 @@ class DetailsViewModel @Inject constructor(
             } catch (_: Exception) {
                 _seriesEvents.emit(SeriesEvent.Failed)
             } finally {
-                _uiState.update { it.copy(bulkWorking = false) }
+                updateState { it.copy(bulkWorking = false) }
             }
         }
     }
@@ -468,7 +468,7 @@ class DetailsViewModel @Inject constructor(
         viewModelScope.launch {
             val season = runCatching { repository.season(details.mediaId, seasonNumber) }
                 .getOrNull() ?: return@launch
-            _uiState.update { it.copy(seasons = it.seasons + (seasonNumber to season)) }
+            updateState { it.copy(seasons = it.seasons + (seasonNumber to season)) }
             markSeason(details, season, seasonNumber, watchedAt)
         }
     }
@@ -608,11 +608,11 @@ class DetailsViewModel @Inject constructor(
         if (posterChoicesKey == key && !_uiState.value.posterChoicesFailed) return
         posterChoicesKey = key
         posterChoicesJob?.cancel()
-        _uiState.update { it.copy(posterChoicesLoading = true, posterChoicesFailed = false) }
+        updateState { it.copy(posterChoicesLoading = true, posterChoicesFailed = false) }
         posterChoicesJob = viewModelScope.launch {
             runCatching { imageChoices.posters(details.mediaType, details.mediaId) }
                 .onSuccess { choices ->
-                    _uiState.update {
+                    updateState {
                         it.copy(
                             posterChoicesLoading = false,
                             posterChoices = choices,
@@ -621,7 +621,7 @@ class DetailsViewModel @Inject constructor(
                     }
                 }
                 .onFailure {
-                    _uiState.update {
+                    updateState {
                         it.copy(posterChoicesLoading = false, posterChoicesFailed = true)
                     }
                 }
@@ -650,7 +650,7 @@ class DetailsViewModel @Inject constructor(
 
     private suspend fun observeCustomPoster(mediaType: String, mediaId: Long) {
         customPosters.overrides.collect { overrides ->
-            _uiState.update {
+            updateState {
                 it.copy(customPosterUrl = overrides[customPosterKey(mediaType, mediaId)])
             }
         }
@@ -696,13 +696,13 @@ class DetailsViewModel @Inject constructor(
     ): Boolean {
         if (alreadyRated || !ratingPromptSettings.isPromptEnabled()) return false
         pendingAcknowledgment = marks.takeIf { it.isNotEmpty() }
-        _uiState.update { it.copy(ratingSheetEpisode = episode) }
+        updateState { it.copy(ratingSheetEpisode = episode) }
         return true
     }
 
     /** Opens the episode's sheet from the row menu, whether or not the prompt is enabled. */
     fun onEditEpisodeRating(episode: EpisodeItem) {
-        _uiState.update { it.copy(ratingSheetEpisode = episode) }
+        updateState { it.copy(ratingSheetEpisode = episode) }
     }
 
     /**
@@ -713,7 +713,7 @@ class DetailsViewModel @Inject constructor(
     fun onDismissRatingSheet() {
         val pending = pendingAcknowledgment
         pendingAcknowledgment = null
-        _uiState.update { it.copy(ratingSheetEpisode = null) }
+        updateState { it.copy(ratingSheetEpisode = null) }
         if (pending != null) recordWrite(pending, watched = true)
     }
 
@@ -726,7 +726,7 @@ class DetailsViewModel @Inject constructor(
     ) {
         // The saved-toast answers for the watch write the sheet was standing in for.
         pendingAcknowledgment = null
-        _uiState.update { it.copy(ratingSheetEpisode = null) }
+        updateState { it.copy(ratingSheetEpisode = null) }
         writeEpisodeFeedback(episode, rating, isLiked, review)
     }
 
@@ -903,7 +903,7 @@ class DetailsViewModel @Inject constructor(
             val season = _uiState.value.seasons[next.seasonNumber]
                 ?: runCatching { repository.season(details.mediaId, next.seasonNumber) }
                     .onSuccess { loaded ->
-                        _uiState.update { it.copy(seasons = it.seasons + (next.seasonNumber to loaded)) }
+                        updateState { it.copy(seasons = it.seasons + (next.seasonNumber to loaded)) }
                     }
                     .getOrNull()
             val episode = season?.episodes?.firstOrNull { it.episodeNumber == next.episodeNumber }
@@ -1001,7 +1001,7 @@ class DetailsViewModel @Inject constructor(
 
     private suspend fun observeDetails(mediaType: String, mediaId: Long) {
         repository.observeDetails(mediaType, mediaId).collect { details ->
-            _uiState.update { state ->
+            updateState { state ->
                 state.copy(
                     details = details,
                     loading = state.loading && details == null,
@@ -1012,35 +1012,50 @@ class DetailsViewModel @Inject constructor(
 
     private suspend fun observeUserState(mediaId: Long, mediaType: String) {
         repository.observeUserState(mediaId, mediaType).collect { userState ->
-            _uiState.update { it.copy(userState = userState) }
+            updateState { it.copy(userState = userState) }
         }
     }
 
     private suspend fun observeEpisodeStates(showId: Long) {
         repository.observeEpisodeStates(showId).collect { states ->
-            _uiState.update { state ->
-                state.copy(
-                    episodeStates = states.groupBy(
-                        keySelector = { it.seasonNumber },
-                        valueTransform = { it.episodeNumber to it },
-                    ).mapValues { (_, values) -> values.toMap() },
-                )
+            val grouped = states.groupBy(
+                keySelector = { it.seasonNumber },
+                valueTransform = { it.episodeNumber to it },
+            ).mapValues { (_, values) -> values.toMap() }
+            updateState { state ->
+                // A change in season 9 must not change the identity of season 1's map: the ratings
+                // views key their `remember` on those maps, and a fresh copy invalidated all of
+                // them. Identical episodes reuse the previous map.
+                val previous = state.episodeStates
+                val stable = grouped.mapValues { (season, episodes) ->
+                    previous[season]?.takeIf { it == episodes } ?: episodes
+                }
+                if (stable == previous) state else state.copy(episodeStates = stable)
             }
         }
+    }
+
+    /**
+     * Every state write goes through here, so [DetailsUiState.withDerived] runs once per change
+     * instead of on each read inside a composable. The values are keyed on `details`,
+     * `episodeStates`, `seasons` and `userState` by construction.
+     */
+    private inline fun updateState(transform: (DetailsUiState) -> DetailsUiState) {
+        _uiState.update { transform(it).withDerived() }
     }
 
     private suspend fun refresh(force: Boolean) {
         // An explicit refresh is the only gesture that may ask the store again for a season.
         if (force) ratingsRequested.clear()
-        _uiState.update { it.copy(refreshing = true) }
+        updateState { it.copy(refreshing = true) }
         val state = _uiState.value
         val details = repository.refreshDetails(state.mediaType, state.mediaId, force = force)
         // Adult protection: never render an adult-flagged title while the filter is on (§5.3).
         if (details != null && details.isAdult && contentFilter.hideAdult.value) {
-            _uiState.update { it.copy(refreshing = false, loading = false, error = false, blocked = true) }
+            updateState { it.copy(refreshing = false, loading = false, error = false, blocked = true) }
             return
         }
-        _uiState.update {
+        updateState {
             it.copy(
                 refreshing = false,
                 loading = false,
@@ -1055,7 +1070,7 @@ class DetailsViewModel @Inject constructor(
                 val season = _uiState.value.selectedSeason
                     ?: details.seasons.firstOrNull()?.seasonNumber
                 if (season != null) {
-                    _uiState.update { it.copy(selectedSeason = season) }
+                    updateState { it.copy(selectedSeason = season) }
                     viewModelScope.launch { loadSeason(details.mediaId, season, force = force) }
                 }
                 loadMatrixRatings(details)
@@ -1065,9 +1080,9 @@ class DetailsViewModel @Inject constructor(
 
     private suspend fun loadParentsGuide(imdbId: String?) {
         if (imdbId.isNullOrBlank()) return
-        _uiState.update { it.copy(parentsGuideImdbId = imdbId) }
+        updateState { it.copy(parentsGuideImdbId = imdbId) }
         val guide = runCatching { repository.parentsGuide(imdbId) }.getOrNull() ?: return
-        _uiState.update { it.copy(parentsGuide = guide) }
+        updateState { it.copy(parentsGuide = guide) }
     }
 
     /**
@@ -1076,17 +1091,17 @@ class DetailsViewModel @Inject constructor(
      */
     private suspend fun loadSeason(mediaId: Long, seasonNumber: Int, force: Boolean = false) {
         if (!force && _uiState.value.seasons.containsKey(seasonNumber)) return
-        _uiState.update { it.copy(seasonLoading = true) }
+        updateState { it.copy(seasonLoading = true) }
         runCatching { repository.season(mediaId, seasonNumber, force) }
             .onSuccess { season ->
-                _uiState.update {
+                updateState {
                     it.copy(seasons = it.seasons + (seasonNumber to season), seasonLoading = false)
                 }
                 _uiState.value.details?.externalIds?.imdbId?.let { imdbId ->
                     loadEpisodeRatings(imdbId, seasonNumber, mediaId)
                 }
             }
-            .onFailure { _uiState.update { it.copy(seasonLoading = false) } }
+            .onFailure { updateState { it.copy(seasonLoading = false) } }
     }
 
     /**
@@ -1116,10 +1131,13 @@ class DetailsViewModel @Inject constructor(
         val imdbId = details.externalIds?.imdbId ?: return
         if (matrixRatingsJob?.isActive == true) return
         matrixRatingsJob = viewModelScope.launch {
+            // The season on screen is asked for first, then the rest in order: the selected one is
+            // what the user is looking at, so it must paint before the seasons nobody opened.
+            val selected = _uiState.value.selectedSeason
             val seasons = details.seasons
                 .filter { it.seasonNumber > 0 }
                 .map { it.seasonNumber }
-                .sorted()
+                .sortedWith(compareBy({ it != selected }, { it }))
                 .filter { _uiState.value.episodeRatings[it] == null }
             val gate = Semaphore(MATRIX_CONCURRENCY)
             coroutineScope {
@@ -1143,13 +1161,22 @@ class DetailsViewModel @Inject constructor(
      */
     private suspend fun loadEpisodeRatings(imdbId: String, seasonNumber: Int, mediaId: Long) {
         if (!ratingsRequested.add(seasonNumber)) return
+        // The stored details payload already knows how many episodes the season has. Handing it
+        // down is what lets a fully stored season skip the network entirely: TMDB numbering is
+        // `1..episode_count`, so the rows themselves answer «is the cache complete?».
+        val expectedEpisodeCount = _uiState.value.details
+            ?.seasons
+            ?.firstOrNull { it.seasonNumber == seasonNumber }
+            ?.episodeCount
         val cached = runCatching { ratings.cachedEpisodeRatings(imdbId, seasonNumber) }
             .getOrDefault(emptyMap())
         if (cached.isNotEmpty() && _uiState.value.episodeRatings[seasonNumber] == null) {
             publishRatings(mediaId, seasonNumber, cached)
         }
         val fresh = runCatching {
-            withTimeout(RATINGS_TIMEOUT_MS) { ratings.episodeRatings(imdbId, seasonNumber, mediaId) }
+            withTimeout(RATINGS_TIMEOUT_MS) {
+                ratings.episodeRatings(imdbId, seasonNumber, mediaId, expectedEpisodeCount)
+            }
         }.getOrNull()
         if (fresh == null) {
             // The failure is announced, and the guard entry stays: the concurrent matrix asked for
@@ -1186,8 +1213,8 @@ class DetailsViewModel @Inject constructor(
 
     /** Publishes only while the screen still holds the title the answer was asked for. */
     private fun publishRatings(mediaId: Long, seasonNumber: Int, ratingsMap: Map<Int, RatingValue>) {
-        _uiState.update { state ->
-            if (state.mediaId != mediaId) {
+        updateState { state ->
+            if (state.mediaId != mediaId || state.episodeRatings[seasonNumber] == ratingsMap) {
                 state
             } else {
                 state.copy(episodeRatings = state.episodeRatings + (seasonNumber to ratingsMap))
@@ -1200,7 +1227,7 @@ class DetailsViewModel @Inject constructor(
      * retry. Stored ratings already painted for it stay on screen (offline-first).
      */
     private fun publishRatingsFailure(mediaId: Long, seasonNumber: Int) {
-        _uiState.update { state ->
+        updateState { state ->
             if (state.mediaId != mediaId) {
                 state
             } else {
@@ -1213,7 +1240,7 @@ class DetailsViewModel @Inject constructor(
 
     /** Only a successful answer clears the season's failure flag. */
     private fun publishRatingsSuccess(mediaId: Long, seasonNumber: Int) {
-        _uiState.update { state ->
+        updateState { state ->
             if (state.mediaId != mediaId || seasonNumber !in state.episodeRatingsFailedSeasons) {
                 state
             } else {
@@ -1244,7 +1271,7 @@ class DetailsViewModel @Inject constructor(
 
     private suspend fun observeSubscription(mediaId: Long, mediaType: String) {
         notifications.observeSubscription(mediaId, mediaType).collect { subscription ->
-            _uiState.update { it.copy(subscriptionSubscribed = subscription != null) }
+            updateState { it.copy(subscriptionSubscribed = subscription != null) }
         }
     }
 

@@ -2,6 +2,7 @@
 
 package com.alfifi.tvtracker.feature.details.ui
 
+import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,6 +70,7 @@ import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.NextUp
 import com.alfifi.tvtracker.feature.details.R
+import com.alfifi.tvtracker.feature.details.SeasonProgress
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.util.Locale
@@ -97,6 +100,7 @@ fun SeasonSection(
     nextUp: NextUp? = null,
     onOpenNext: () -> Unit = {},
     ratings: Map<Int, Map<Int, RatingValue>> = emptyMap(),
+    seasonProgress: SeasonProgress? = null,
 ) {
     val selectedIndex = seasons.indexOfFirst { it.seasonNumber == selectedSeason }.coerceAtLeast(0)
     var tab by rememberSaveable { mutableStateOf(SeasonTab.Episodes) }
@@ -114,6 +118,26 @@ fun SeasonSection(
     // what marks the cells that are also yours.
     val myRatings = remember(episodeStates) {
         episodeStates.mapValues { (_, states) -> states.mapValues { entry -> entry.value.userRating } }
+    }
+
+    // Every string the grid prints is read from strings.xml once, then both models are built once
+    // per data change. A cell is measured hundreds of times; it must not do any of this.
+    val context = LocalContext.current
+    val labels = remember(context) { ratingsLabels(context) }
+    val matrix = remember(seasons, ratings, myRatings, labels) {
+        SeasonRatingsModel.buildMatrix(seasons, ratings, myRatings, labels)
+    }
+    val strip = remember(selectedSeason, summary, ratings, myRatings, labels) {
+        if (selectedSeason == null || summary == null) {
+            null
+        } else {
+            SeasonRatingsModel.buildStrip(
+                season = summary,
+                ratings = ratings[selectedSeason].orEmpty(),
+                myRatings = myRatings[selectedSeason].orEmpty(),
+                labels = labels,
+            )
+        }
     }
 
     /** A specific-season choice applies everywhere; "All seasons" only narrows the ratings view. */
@@ -155,39 +179,31 @@ fun SeasonSection(
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
         when (tab) {
-            SeasonTab.Ratings -> if (!ratingsAll && selectedSeason != null && summary != null) {
-                SeasonRatingsStrip(
-                    season = summary,
-                    ratings = ratings[selectedSeason].orEmpty(),
-                    onOpenEpisode = { episodeNumber ->
-                        tab = SeasonTab.Episodes
-                        focusEpisode = episodeNumber
-                    },
-                    myRatings = myRatings[selectedSeason].orEmpty(),
-                )
-            } else {
-                RatingsMatrixBlock(
-                    seasons = seasons,
-                    ratings = ratings,
-                    myRatings = myRatings,
-                    onSeasonClick = selectSeason,
-                    onEpisodeClick = { seasonNumber, episodeNumber ->
-                        selectSeason(seasonNumber)
-                        tab = SeasonTab.Episodes
-                        focusEpisode = episodeNumber
-                    },
-                )
-            }
+            SeasonTab.Ratings -> SeasonRatingsView(
+                ratingsAll = ratingsAll,
+                selectedSeason = selectedSeason,
+                summary = summary,
+                matrix = matrix,
+                strip = strip,
+                onOpenEpisode = { episodeNumber ->
+                    tab = SeasonTab.Episodes
+                    focusEpisode = episodeNumber
+                },
+                onSeasonClick = selectSeason,
+                onEpisodeClick = { seasonNumber, episodeNumber ->
+                    selectSeason(seasonNumber)
+                    tab = SeasonTab.Episodes
+                    focusEpisode = episodeNumber
+                },
+            )
 
             SeasonTab.Episodes -> {
-                if (selectedSeason != null && episodes.isNotEmpty()) {
+                // Computed once by the ViewModel for the season on screen; the composable reads it.
+                val progress = seasonProgress
+                if (selectedSeason != null && episodes.isNotEmpty() && progress != null) {
                     SeasonProgressCard(
                         seasonNumber = selectedSeason,
-                        progress = DetailsInsights.seasonProgress(
-                            episodes = episodes,
-                            states = episodeStates,
-                            seasonNumber = selectedSeason,
-                        ),
+                        progress = progress,
                         onMarkToday = { onMarkSeasonToday(selectedSeason) },
                         onPickDate = { date -> onMarkSeason(selectedSeason, date) },
                         onUnmarkSeason = { onUnmarkSeason(selectedSeason) },
@@ -233,12 +249,35 @@ private fun SeasonViewTabs(tab: SeasonTab, onTab: (SeasonTab) -> Unit, modifier:
     )
 }
 
+/** One season's strip, or the whole-series matrix — both already built by [SeasonRatingsModel]. */
+@Composable
+private fun SeasonRatingsView(
+    ratingsAll: Boolean,
+    selectedSeason: Int?,
+    summary: SeasonSummary?,
+    matrix: MatrixModel?,
+    strip: SeasonStripModel?,
+    onOpenEpisode: (Int) -> Unit,
+    onSeasonClick: (Int) -> Unit,
+    onEpisodeClick: (seasonNumber: Int, episodeNumber: Int) -> Unit,
+) {
+    if (!ratingsAll && selectedSeason != null && summary != null) {
+        strip?.let { model -> SeasonRatingsStrip(model = model, onOpenEpisode = onOpenEpisode) }
+    } else {
+        matrix?.let { model ->
+            RatingsMatrixBlock(
+                model = model,
+                onSeasonClick = onSeasonClick,
+                onEpisodeClick = onEpisodeClick,
+            )
+        }
+    }
+}
+
 /** The season's full ratings matrix, colour-coded per episode. */
 @Composable
 private fun RatingsMatrixBlock(
-    seasons: List<SeasonSummary>,
-    ratings: Map<Int, Map<Int, RatingValue>>,
-    myRatings: Map<Int, Map<Int, Double?>>,
+    model: MatrixModel,
     onSeasonClick: (Int) -> Unit,
     onEpisodeClick: (seasonNumber: Int, episodeNumber: Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -250,14 +289,43 @@ private fun RatingsMatrixBlock(
         verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         RatingsMatrix(
-            seasons = seasons,
-            ratings = ratings,
-            myRatings = myRatings,
+            model = model,
             onSeasonClick = onSeasonClick,
             onEpisodeClick = onEpisodeClick,
         )
     }
 }
+
+/**
+ * The grid's strings, resolved once. [android.content.Context] is read here — the model and its
+ * builder never see it, so `strings.xml` stays the only source and the builder stays JVM-testable.
+ */
+private fun ratingsLabels(context: Context) = RatingsLabels(
+    episodeCode = { context.getString(R.string.details_episode_code, it) },
+    seasonCode = { context.getString(R.string.details_season_code, it) },
+    seasonLabel = { number, name ->
+        name?.takeIf { it.isNotBlank() }
+            ?: context.getString(R.string.details_season_label, number.toString())
+    },
+    seasonWithAverage = { label, average ->
+        context.getString(R.string.details_season_with_average, label, average)
+    },
+    unratedShort = context.getString(R.string.details_ratings_unrated_short),
+    mineSuffix = ARABIC_COMMA + context.getString(R.string.details_ratings_cell_yours),
+    cellDescription = { season, episode, score, rated ->
+        context.getString(
+            if (rated) {
+                R.string.details_ratings_matrix_cell
+            } else {
+                R.string.details_ratings_matrix_cell_unrated
+            },
+            season,
+            episode,
+            score,
+        )
+    },
+    noSeasonRatings = context.getString(R.string.details_no_season_ratings),
+)
 
 @Composable
 private fun SeasonTabs(
