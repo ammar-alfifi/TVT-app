@@ -50,8 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.format.formatShortDate
-import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.ui.badge.color
@@ -60,7 +60,6 @@ import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.R
-import java.util.Locale
 
 /**
  * Collapsible account section: a Trakt-style header with an optional "see all" action and a
@@ -255,7 +254,7 @@ private fun BoxScope.CardArtPills(liked: Boolean, rating: Double?, bottomBadge: 
                     modifier = Modifier.size(11.dp),
                 )
                 Text(
-                    text = formatRating(rating),
+                    text = RatingFormat.profileDecimal(rating),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -502,10 +501,6 @@ internal fun BadgeRailTile(
         }
     }
 }
-
-/** Central rating formatter so a rail and its overlay never disagree. */
-internal fun formatRating(rating: Double): String =
-    String.format(Locale.getDefault().withWesternDigits(), "%.1f", rating)
 
 /** Short date for history metadata: one app-wide shape, Western digits, LTR-isolated. */
 internal fun formatWatchDate(epochMillis: Long): String =

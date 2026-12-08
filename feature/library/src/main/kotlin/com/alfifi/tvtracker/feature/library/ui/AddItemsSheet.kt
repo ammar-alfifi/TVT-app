@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -55,7 +56,6 @@ import com.alfifi.tvtracker.feature.library.AddItemsViewModel
 import com.alfifi.tvtracker.feature.library.CharacterPickerStep
 import com.alfifi.tvtracker.feature.library.EpisodePickerStep
 import com.alfifi.tvtracker.feature.library.R
-import java.util.Locale
 
 /** The three things the add sheet can do — a visible switch instead of a hidden menu entry. */
 private enum class AddSheetSection { ITEMS, EPISODES, CHARACTERS }
@@ -516,7 +516,7 @@ private fun optionDescriptor(option: AddItemOption): String {
         },
     )
     val score = option.snapshot.meta?.let { meta ->
-        meta.rating?.takeIf { it > 0 }?.let { String.format(Locale.US, "★ %.1f", it) }
+        meta.rating?.takeIf { it > 0 }?.let { "★ " + RatingFormat.oneDecimal(it) }
     }
     return listOfNotNull(option.snapshot.subtitle?.takeIf { it.isNotBlank() }, kind, score)
         .joinToString(SEPARATOR)

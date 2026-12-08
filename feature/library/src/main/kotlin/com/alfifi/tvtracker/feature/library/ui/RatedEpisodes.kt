@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.ui.component.ArtBackdrop
@@ -118,7 +119,7 @@ private fun RatedEpisodeRow(
         episode.episode,
     )
     val ratingDescription = episode.rating?.let { rating ->
-        stringResource(R.string.library_rated_episode_rating_desc, oneDecimal(rating))
+        stringResource(R.string.library_rated_episode_rating_desc, RatingFormat.oneDecimal(rating))
     }
 
     Surface(
@@ -256,7 +257,7 @@ private fun EpisodeScore(
                         },
                     )
                     Text(
-                        text = oneDecimal(rating),
+                        text = RatingFormat.oneDecimal(rating),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -347,7 +348,7 @@ private fun EpisodeMenu(
                 text = {
                     Text(
                         text = rating?.let {
-                            stringResource(R.string.library_item_rate_edit, oneDecimal(it))
+                            stringResource(R.string.library_item_rate_edit, RatingFormat.oneDecimal(it))
                         } ?: stringResource(R.string.library_item_rate),
                     )
                 },

@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.RatingValue
@@ -73,7 +74,6 @@ import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonProgress
 import kotlinx.coroutines.delay
 import java.time.LocalDate
-import java.util.Locale
 
 /** The three season views; mirrors Trakt's Episodes / Info / Ratings split. */
 private enum class SeasonTab { Episodes, Ratings, Info }
@@ -775,7 +775,7 @@ private fun EpisodeRatingLine(
             text = if (rating != null) {
                 stringResource(
                     R.string.details_episode_rating_value,
-                    String.format(Locale.US, "%.1f", rating),
+                    RatingFormat.oneDecimal(rating),
                 )
             } else {
                 stringResource(R.string.details_episode_rate)
@@ -791,7 +791,7 @@ private fun EpisodeRatingLine(
 private fun EpisodeItem.metaLine(community: RatingValue?, formattedDate: String?): String = buildList {
     formattedDate?.let { add(it) }
     runtime?.takeIf { it > 0 }?.let { add(formatDuration(it)) }
-    community?.let { add("IMDb " + String.format(Locale.US, "%.1f", it.value)) }
+    community?.let { add("IMDb " + RatingFormat.oneDecimal(it.value)) }
 }.joinToString(" · ")
 
 private const val SEPARATOR = " · "

@@ -29,11 +29,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.ui.R
 import com.alfifi.tvtracker.core.ui.theme.BaseTheme
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
-import java.util.Locale
 
 /**
  * Poster card used by every library grid. Unlike [TvMediaPosterCard] it surfaces the *user's* own
@@ -94,10 +94,8 @@ fun TvLibraryCard(
 
 @Composable
 private fun RatingBadge(rating: Double, modifier: Modifier = Modifier) {
-    val description = stringResource(
-        R.string.card_rating_desc,
-        String.format(Locale.US, "%.1f", rating),
-    )
+    val score = RatingFormat.oneDecimal(rating)
+    val description = stringResource(R.string.card_rating_desc, score)
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -115,7 +113,7 @@ private fun RatingBadge(rating: Double, modifier: Modifier = Modifier) {
                 modifier = Modifier.size(12.dp),
             )
             Text(
-                text = String.format(Locale.US, "%.1f", rating),
+                text = score,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
             )

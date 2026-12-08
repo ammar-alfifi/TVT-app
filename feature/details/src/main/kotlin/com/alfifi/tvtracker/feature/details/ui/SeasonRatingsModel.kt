@@ -1,10 +1,10 @@
 package com.alfifi.tvtracker.feature.details.ui
 
 import androidx.compose.runtime.Immutable
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.feature.details.DetailsInsights
-import java.util.Locale
 
 /**
  * One cell of the ratings grid, with everything it prints already computed.
@@ -129,7 +129,7 @@ internal object SeasonRatingsModel {
         val title = if (summary == null) {
             seasonLabel
         } else {
-            labels.seasonWithAverage(seasonLabel, formatScore(summary.average))
+            labels.seasonWithAverage(seasonLabel, RatingFormat.oneDecimal(summary.average))
         }
         return SeasonStripModel(
             title = title,
@@ -172,12 +172,12 @@ internal object SeasonRatingsModel {
         val description = labels.cellDescription(
             seasonNumber.toString(),
             episodeNumber.toString(),
-            formatScore(shown ?: 0.0),
+            RatingFormat.oneDecimal(shown ?: 0.0),
             value != null,
         ) + if (mine) labels.mineSuffix else ""
         return RatingCellModel(
             episodeNumber = episodeNumber,
-            scoreText = shown?.let(::formatScore) ?: labels.unratedShort,
+            scoreText = shown?.let(RatingFormat::oneDecimal) ?: labels.unratedShort,
             episodeLabel = if (showEpisodeLabel) labels.episodeCode(episodeNumber) else null,
             description = description,
             band = bucketFor(value, buckets),
@@ -194,4 +194,3 @@ internal object SeasonRatingsModel {
 internal const val ARABIC_COMMA = "، "
 
 /** Western digits everywhere (MODIFICATIONS §4.5) — e.g. `8.25`, `9.0`. */
-internal fun formatScore(value: Double): String = String.format(Locale.US, "%.1f", value)

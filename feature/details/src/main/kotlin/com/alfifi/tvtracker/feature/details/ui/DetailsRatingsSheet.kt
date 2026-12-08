@@ -43,13 +43,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
-import java.util.Locale
 
 /**
  * Trakt-style ratings sheet: the headline score, the user's own rating, the IMDb episode score
@@ -158,7 +158,7 @@ fun DetailsRatingsSheet(
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            text = formatScore(episode.userRating ?: 0.0),
+                            text = RatingFormat.oneDecimal(episode.userRating ?: 0.0),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -235,7 +235,7 @@ private fun HeadlineRatingCard(details: MediaDetails, userRating: Double?, modif
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = String.format(Locale.US, "%.1f", rating.rating),
+                                text = RatingFormat.oneDecimal(rating.rating),
                                 style = MaterialTheme.typography.displaySmall,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -275,7 +275,7 @@ private fun HeadlineRatingCard(details: MediaDetails, userRating: Double?, modif
                 )
                 if (userRating != null) {
                     Text(
-                        text = String.format(Locale.US, "%.1f", userRating),
+                        text = RatingFormat.oneDecimal(userRating),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,

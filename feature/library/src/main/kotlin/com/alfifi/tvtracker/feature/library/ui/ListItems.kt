@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
@@ -57,7 +58,6 @@ import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
-import java.util.Locale
 import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /**
@@ -385,7 +385,7 @@ private fun MenuRateItem(rating: Double?, onRate: () -> Unit, onDismiss: () -> U
         text = {
             Text(
                 text = rating?.let {
-                    stringResource(R.string.library_item_rate_edit, oneDecimal(it))
+                    stringResource(R.string.library_item_rate_edit, RatingFormat.oneDecimal(it))
                 } ?: stringResource(R.string.library_item_rate),
             )
         },
@@ -455,7 +455,7 @@ internal fun PersonalRatingLine(
     if (public == null && rating == null && !item.isLiked && review == null) return
 
     val description = rating?.let {
-        stringResource(R.string.library_rating_value_desc, oneDecimal(it), SCALE_MAX.toString())
+        stringResource(R.string.library_rating_value_desc, RatingFormat.oneDecimal(it), SCALE_MAX.toString())
     }
 
     Column(
@@ -503,7 +503,7 @@ internal fun PersonalRatingLine(
  */
 @Composable
 private fun PublicScore(rating: Double) {
-    val text = oneDecimal(rating)
+    val text = RatingFormat.oneDecimal(rating)
     val description = stringResource(R.string.library_row_rating_desc, text)
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -537,8 +537,6 @@ private fun PersonalStars(rating: Double) {
 }
 
 private const val IMDB_LOGO_RATIO = 575f / 289.83f
-
-internal fun oneDecimal(value: Double): String = String.format(Locale.US, "%.1f", value)
 
 /**
  * One image loader for both views: a stored TMDB path goes through the poster helper, while an

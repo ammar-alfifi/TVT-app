@@ -21,6 +21,10 @@ import coil.request.ImageRequest
  * asset). A [ShimmerBox] shows while Coil loads and the image paints over it once it arrives; a
  * null or blank [url] falls back to a neutral surface.
  *
+ * The request is remembered on the url: building a new [ImageRequest] on every recomposition threw
+ * away Coil's own request identity, so a scrolling grid re-asked for artwork it already held. The
+ * visual contract is untouched — `crossfade` and the shimmer are still there.
+ *
  * [showLoading] off keeps an accessory (a cover's wordmark) silent: nothing is drawn until the
  * image arrives, so it never flashes a placeholder over the art underneath.
  */
@@ -40,15 +44,18 @@ fun TvRemoteImage(
     // Keyed on the url: a recycled LazyList slot already says "settled" for the previous poster, so
     // the new image drew nothing instead of its shimmer until Coil answered.
     var settled by remember(url) { mutableStateOf(false) }
+    val request = remember(context, url) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .crossfade(true)
+            .build()
+    }
     Box(modifier = modifier) {
         if (!settled && showLoading) {
             ShimmerBox(modifier = Modifier.fillMaxSize())
         }
         AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(url)
-                .crossfade(true)
-                .build(),
+            model = request,
             contentDescription = contentDescription,
             contentScale = contentScale,
             onState = { state ->

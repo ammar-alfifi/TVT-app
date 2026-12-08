@@ -37,13 +37,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
-import java.util.Locale
 
 /**
  * The share image of the episode ratings, drawn with the same language as the in-app matrix:
@@ -76,7 +76,7 @@ internal fun ShareChartCard(
     val meta = listOfNotNull(
         years.takeIf { it.isNotEmpty() },
         imdb?.let {
-            stringResource(R.string.details_share_imdb_score, String.format(Locale.US, "%.1f", it.rating))
+            stringResource(R.string.details_share_imdb_score, RatingFormat.oneDecimal(it.rating))
         },
         imdb?.votes?.let {
             stringResource(R.string.details_share_chart_rated, compactCount(it))
@@ -330,7 +330,7 @@ private fun ChartMatrix(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = value?.let { String.format(Locale.US, "%.1f", it) }
+                                    text = value?.let { RatingFormat.oneDecimal(it) }
                                         ?: stringResource(R.string.details_ratings_unrated_short),
                                     fontSize = CHART_CELL_TEXT_SIZE.sp,
                                     fontWeight = FontWeight.Bold,

@@ -64,6 +64,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
 import com.alfifi.tvtracker.core.ui.share.ShareImageWriter
@@ -76,7 +77,6 @@ import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
 import kotlinx.coroutines.launch
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -324,7 +324,7 @@ private fun ShareMediaCard(
         year,
         genres,
         imdbScore?.takeIf { userScore != null }?.let {
-            stringResource(R.string.details_share_imdb_score, String.format(Locale.US, "%.1f", it))
+            stringResource(R.string.details_share_imdb_score, RatingFormat.oneDecimal(it))
         },
         stringResource(R.string.details_share_watched_badge).takeIf { state.watched },
     ).joinToString(BYLINE_SEPARATOR)
@@ -400,7 +400,7 @@ private fun ShareMediaCard(
                             horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
                         ) {
                             Text(
-                                text = String.format(Locale.US, "%.1f", value),
+                                text = RatingFormat.oneDecimal(value),
                                 fontSize = (POSTER_CARD_TITLE_SIZE * SCORE_FACTOR).sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White,

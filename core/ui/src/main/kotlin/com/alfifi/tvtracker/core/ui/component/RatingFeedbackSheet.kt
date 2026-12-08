@@ -42,9 +42,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.ui.R
-import java.util.Locale
 
 /**
  * The app's one personal-feedback sheet: a like toggle, one 10-point scale drawn as five stars,
@@ -221,11 +221,7 @@ private fun ratingValueText(rating: Float): String = if (rating <= 0f) {
 } else {
     stringResource(
         R.string.rating_sheet_value,
-        String.format(
-            Locale.US,
-            "%.1f",
-            RatingScale.display(rating.toDouble(), RatingScale.WEB_SCALE),
-        ),
+        RatingFormat.oneDecimal(RatingScale.display(rating.toDouble(), RatingScale.WEB_SCALE)),
     )
 }
 

@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.AgeRating
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.ui.component.PosterWithFallback
@@ -76,7 +77,6 @@ import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
-import java.util.Locale
 
 /**
  * Trakt-style hero: softened backdrop, large centred poster, title art, creator line, one metadata
@@ -528,7 +528,7 @@ private fun RatingsStrip(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = String.format(Locale.US, "%.1f", imdb.rating),
+                    text = RatingFormat.oneDecimal(imdb.rating),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -583,7 +583,7 @@ private fun RatingButton(rating: Double?, onClick: () -> Unit, modifier: Modifie
             } else {
                 stringResource(
                     R.string.details_rating_button,
-                    String.format(Locale.US, "%.1f", rating),
+                    RatingFormat.oneDecimal(rating),
                 )
             },
         )
