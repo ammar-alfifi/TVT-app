@@ -6,9 +6,12 @@ import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
+import com.alfifi.tvtracker.core.database.dao.LibraryShowRow
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
+import com.alfifi.tvtracker.core.database.dao.PersonalTitleRow
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
+import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
 import com.alfifi.tvtracker.core.database.dao.SmartListPreviewRow
@@ -779,6 +782,27 @@ private class ExportUserMediaDao(
 ) : UserMediaDao {
 
     override fun observeAllRows(): Flow<List<UserMediaEntity>> = flowOf(rows)
+
+    override fun observeShowShelf(): Flow<List<LibraryShowRow>> = unused()
+    override suspend fun recommendationSignals(): List<RecommendationSignalRow> = unused()
+    override suspend fun personalTitles(): List<PersonalTitleRow> = rows
+        .filter { row ->
+            // Mirrors the SQL predicate: any decision, including a review with no score.
+            row.userRating != null || row.isLiked || row.isWatched || row.isInWatchlist ||
+                !row.review.isNullOrBlank()
+        }
+        .map {
+            PersonalTitleRow(
+                mediaId = it.mediaId,
+                mediaType = it.mediaType,
+                userRating = it.userRating,
+                isLiked = it.isLiked,
+                review = it.review,
+                isWatched = it.isWatched,
+                watchedAt = it.watchedAt,
+                isInWatchlist = it.isInWatchlist,
+            )
+        }
 
     override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> = unused()
     override suspend fun watchlistMovieReleases(): List<UserMediaEntity> = emptyList()

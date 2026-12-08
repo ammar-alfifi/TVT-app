@@ -9,6 +9,56 @@ import androidx.room.Upsert
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * The columns every library shelf built on top of `user_media` actually reads.
+ *
+ * The three shelves that join episodes with their show — continue watching, the watch log and the
+ * rated-episode list — used to read the whole table (`SELECT *`) three times per write. None of
+ * them draws genres, runtime, IMDb votes or the language stamp, so the projection keeps the four
+ * streams on one narrow read instead of three wide ones.
+ */
+data class LibraryShowRow(
+    val mediaId: Long,
+    val mediaType: String,
+    val title: String,
+    val posterPath: String?,
+    val backdropPath: String?,
+    val isWatched: Boolean,
+    val watchedAt: Long?,
+)
+
+/**
+ * The columns the local recommendation ranker reads from `user_media`.
+ *
+ * `recommendations` used to read the whole table on every load of the home rail; the ranker only
+ * ever looks at these ten columns, so the projection is the whole query.
+ */
+data class RecommendationSignalRow(
+    val mediaId: Long,
+    val mediaType: String,
+    val title: String,
+    val genres: String?,
+    val releaseDate: String?,
+    val runtimeMinutes: Int?,
+    val isLiked: Boolean,
+    val userRating: Double?,
+    val isWatched: Boolean,
+    val isInWatchlist: Boolean,
+    val updatedAt: Long,
+)
+
+/** The columns the web backup writes for one tracked title. */
+data class PersonalTitleRow(
+    val mediaId: Long,
+    val mediaType: String,
+    val userRating: Double?,
+    val isLiked: Boolean,
+    val review: String?,
+    val isWatched: Boolean,
+    val watchedAt: Long?,
+    val isInWatchlist: Boolean,
+)
+
 /** One row of the profile card's counters, so they are always read from the same instant. */
 data class ProfileCounts(
     val movies: Int,
@@ -52,6 +102,47 @@ interface UserMediaDao {
     /** Every tracking row, used by the profile dashboard aggregation (MODIFICATIONS §6). */
     @Query("SELECT * FROM user_media")
     fun observeAllRows(): Flow<List<UserMediaEntity>>
+
+    /**
+     * The narrow shelf the three derived library streams share.
+     *
+     * One query, one emission per write, and every shelf that needs a show's name and art derives
+     * from it — instead of each one re-reading `user_media` in full.
+     */
+    @Query(
+        """
+        SELECT mediaId, mediaType, title, posterPath, backdropPath, isWatched, watchedAt
+        FROM user_media
+        """
+    )
+    fun observeShowShelf(): Flow<List<LibraryShowRow>>
+
+    /** The local ranker's input, read once per recommendations load. */
+    @Query(
+        """
+        SELECT mediaId, mediaType, title, genres, releaseDate, runtimeMinutes, isLiked, userRating,
+               isWatched, isInWatchlist, updatedAt
+        FROM user_media
+        """
+    )
+    suspend fun recommendationSignals(): List<RecommendationSignalRow>
+
+    /**
+     * The titles a web backup carries: only rows the user decided something about.
+     *
+     * Metadata-only rows (a show whose episodes were logged) have no decision and must not turn an
+     * otherwise empty backup into a non-empty one — the filter is the same predicate the writer
+     * used in Kotlin, moved to the query so the export stops pulling the whole table.
+     */
+    @Query(
+        """
+        SELECT mediaId, mediaType, userRating, isLiked, review, isWatched, watchedAt, isInWatchlist
+        FROM user_media
+        WHERE isWatched = 1 OR isInWatchlist = 1 OR isLiked = 1
+           OR userRating IS NOT NULL OR TRIM(COALESCE(review, '')) <> ''
+        """
+    )
+    suspend fun personalTitles(): List<PersonalTitleRow>
 
     /** Plan-to-watch movies whose release date is known: the movie-release notification source. */
     @Query(

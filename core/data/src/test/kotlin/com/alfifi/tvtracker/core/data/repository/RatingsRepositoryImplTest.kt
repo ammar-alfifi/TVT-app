@@ -1070,6 +1070,14 @@ private class FakeRatingsDao : RatingsDao {
     override suspend fun externalIdOf(mediaId: Long, mediaType: String): ExternalIdEntity? =
         externalIds["$mediaType-$mediaId"]
 
+    /** عد4: the count of bridge reads, so the person page's N+1 stays out. */
+    var externalIdReads = 0
+
+    override suspend fun externalIdsOf(mediaIds: List<Long>): List<ExternalIdEntity> {
+        externalIdReads++
+        return externalIds.values.filter { it.mediaId in mediaIds }
+    }
+
     override suspend fun putExternalId(entity: ExternalIdEntity) {
         writeStates += "putExternalId" to inTransaction()
         externalIds["${entity.mediaType}-${entity.mediaId}"] = entity

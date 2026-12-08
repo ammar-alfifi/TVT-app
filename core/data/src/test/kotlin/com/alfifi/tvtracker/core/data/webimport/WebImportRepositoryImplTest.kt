@@ -8,9 +8,12 @@ import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
+import com.alfifi.tvtracker.core.database.dao.LibraryShowRow
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
+import com.alfifi.tvtracker.core.database.dao.PersonalTitleRow
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
+import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
@@ -345,11 +348,14 @@ class WebImportRepositoryImplTest {
         assertThat(report.itemsImported).isEqualTo(2)
         // `person:1` is local-only: the payload never mentions it, so it is neither imported nor skipped.
         assertThat(report.itemsSkipped).isEqualTo(0)
-        assertThat(listDao.positionCalls).containsExactly(
-            ImportListDao.PositionCall(7, "movie:603", 0),
-            ImportListDao.PositionCall(7, "tv:1396", 1),
-            ImportListDao.PositionCall(7, "person:1", 2),
-        ).inOrder()
+        // The order is written as one batch (ج3), so it is read back from the rows themselves.
+        assertThat(listDao.items.value.sortedBy { it.position }.map { it.itemKey to it.position })
+            .containsExactly(
+                "movie:603" to 0,
+                "tv:1396" to 1,
+                "person:1" to 2,
+            ).inOrder()
+        assertThat(listDao.positionCalls).isEmpty()
     }
 
     @Test
@@ -870,7 +876,17 @@ class WebImportRepositoryImplTest {
         ) ?: error("the real backup was rejected")
         assertThat(report.itemsImported).isGreaterThan(0)
 
-        val shows = userMediaDao.rows.value.associateBy { it.mediaId to it.mediaType }
+        val shows = userMediaDao.rows.value.associate { user ->
+            (user.mediaId to user.mediaType) to LibraryShowRow(
+                mediaId = user.mediaId,
+                mediaType = user.mediaType,
+                title = user.title,
+                posterPath = user.posterPath,
+                backdropPath = user.backdropPath,
+                isWatched = user.isWatched,
+                watchedAt = user.watchedAt,
+            )
+        }
         val rated = episodeDao.rows.value.filter { it.userRating != null }
         assertThat(rated).hasSize(78)
 
@@ -1312,7 +1328,12 @@ private class ImportListDao : CustomListDao {
 
     override suspend fun allIdsInFolder(folderId: Long): List<Long> = importUnused()
     override suspend fun updateSortOrder(id: Long, sortOrder: Int) = importUnused()
-    override suspend fun insertItems(items: List<CustomListItemEntity>) = importUnused()
+
+    /** The position batch: one write that replaces the rows it names, keyed by `(listId, itemKey)`. */
+    override suspend fun insertItems(items: List<CustomListItemEntity>) {
+        val incoming = items.map { it.listId to it.itemKey }.toSet()
+        this.items.value = this.items.value.filterNot { (it.listId to it.itemKey) in incoming } + items
+    }
     override suspend fun upsertItem(entity: CustomListItemEntity) = importUnused()
     override suspend fun updateItemRating(listId: Long, itemKey: String, rating: Double?) =
         importUnused()
@@ -1407,6 +1428,10 @@ private class ImportUserMediaDao : UserMediaDao {
     }
 
     override fun observeAllRows(): Flow<List<UserMediaEntity>> = rows
+
+    override fun observeShowShelf(): Flow<List<LibraryShowRow>> = importUnused()
+    override suspend fun recommendationSignals(): List<RecommendationSignalRow> = importUnused()
+    override suspend fun personalTitles(): List<PersonalTitleRow> = importUnused()
 
     override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> = importUnused()
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> = importUnused()

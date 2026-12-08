@@ -4,8 +4,11 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
+import com.alfifi.tvtracker.core.database.dao.LibraryShowRow
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
+import com.alfifi.tvtracker.core.database.dao.PersonalTitleRow
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
+import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
 import com.alfifi.tvtracker.core.database.dao.SmartListPreviewRow
@@ -52,6 +55,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -334,6 +338,64 @@ class LibraryRepositoryImplTest {
         val items = repository.observeListItems(id).first()
         assertThat(items.map { it.itemKey }).containsExactly("movie:3", "movie:1", "movie:2").inOrder()
         assertThat(items.map { it.position }).containsExactly(0, 1, 2).inOrder()
+    }
+
+    @Test
+    fun `one write reads the shelf once for every subscriber`() = runTest {
+        // عد1: three shelves read `user_media`; one shared projection answers all three, so a write
+        // costs one read and one emission instead of one read per subscriber.
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val shared = LibraryRepositoryImpl(
+            userMediaDao = userMediaDao,
+            episodeDao = episodeDao,
+            customListDao = customListDao,
+            listFolderDao = listFolderDao,
+            smartListDao = smartListDao,
+            smartLists = smartLists,
+            transactionRunner = TransactionRunner { block -> block() },
+            ratingsRepository = FakeRatingsRepository(),
+            contentFilter = contentFilter,
+            appScope = CoroutineScope(dispatcher),
+        )
+        userMediaDao.upsert(userRow(mediaId = 1, watched = true))
+        episodeDao.upsertAll(
+            listOf(episodeRow(episodeId = 1, season = 1, episode = 1, watched = true, seasonTotal = 10)),
+        )
+        val jobs = listOf(
+            launch(dispatcher) { shared.observeContinueWatching().collect {} },
+            launch(dispatcher) { shared.observeWatchLog().collect {} },
+            launch(dispatcher) { shared.observeRatedEpisodes().collect {} },
+        )
+        advanceUntilIdle()
+
+        assertThat(userMediaDao.shelfCollections).isEqualTo(1)
+        assertThat(userMediaDao.allRowReads).isEqualTo(0)
+        val beforeWrite = userMediaDao.shelfEmissions
+
+        userMediaDao.upsert(userRow(mediaId = 2, watched = true))
+        advanceUntilIdle()
+
+        // One write, one emission — and still a single read of the table for all three readers.
+        assertThat(userMediaDao.shelfEmissions - beforeWrite).isEqualTo(1)
+        assertThat(userMediaDao.shelfCollections).isEqualTo(1)
+        assertThat(userMediaDao.allRowReads).isEqualTo(0)
+        jobs.forEach { it.cancel() }
+    }
+
+    @Test
+    fun `reordering a twenty item list writes once`() = runTest {
+        // عد3: a drag used to issue one `updatePosition` per row; the batch is one write.
+        val id = repository.createList("A", null, null)
+        (1L..20L).forEach { repository.addToList(id, summary(it)) }
+        val keys = repository.observeListItems(id).first().map { it.key }
+
+        repository.reorderList(id, keys.reversed())
+
+        assertThat(customListDao.updatePositionCalls).isEqualTo(0)
+        assertThat(customListDao.insertItemsCalls).isEqualTo(1)
+        val items = repository.observeListItems(id).first()
+        assertThat(items.map { it.itemKey }).isEqualTo(keys.reversed())
+        assertThat(items.map { it.position }).isEqualTo((0 until 20).toList())
     }
 
     @Test
@@ -736,6 +798,18 @@ internal fun episodeRow(
     stillPath = stillPath,
 )
 internal const val SHOW_ID = 9L
+
+/** The projection `observeShowShelf` answers with, built from a full row. */
+internal fun UserMediaEntity.toShowShelfRow(): LibraryShowRow = LibraryShowRow(
+    mediaId = mediaId,
+    mediaType = mediaType,
+    title = title,
+    posterPath = posterPath,
+    backdropPath = backdropPath,
+    isWatched = isWatched,
+    watchedAt = watchedAt,
+)
+
 internal class StubUserMediaDao : UserMediaDao {
     override suspend fun watchlistMovieReleases(): List<UserMediaEntity> = emptyList()
 
@@ -743,7 +817,54 @@ internal class StubUserMediaDao : UserMediaDao {
     private fun key(mediaId: Long, mediaType: String) = "$mediaType-$mediaId"
     override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> =
         rows.map { all -> all.filter { it.mediaType == mediaType } }
-    override fun observeAllRows(): Flow<List<UserMediaEntity>> = rows
+
+    /** عد1: a full-table read of `user_media` — the three derived shelves must not make one. */
+    var allRowReads = 0
+        private set
+
+    override fun observeAllRows(): Flow<List<UserMediaEntity>> = rows.onStart { allRowReads++ }
+
+    /** عد1: how many times the shared shelf is collected, and how many values it emits. */
+    var shelfCollections = 0
+        private set
+    var shelfEmissions = 0
+        private set
+
+    override fun observeShowShelf(): Flow<List<LibraryShowRow>> =
+        rows.map { all -> all.map { it.toShowShelfRow() } }
+            .onEach { shelfEmissions++ }
+            .onStart { shelfCollections++ }
+
+    override suspend fun recommendationSignals(): List<RecommendationSignalRow> =
+        rows.value.map {
+            RecommendationSignalRow(
+                mediaId = it.mediaId,
+                mediaType = it.mediaType,
+                title = it.title,
+                genres = it.genres,
+                releaseDate = it.releaseDate,
+                runtimeMinutes = it.runtimeMinutes,
+                isLiked = it.isLiked,
+                userRating = it.userRating,
+                isWatched = it.isWatched,
+                isInWatchlist = it.isInWatchlist,
+                updatedAt = it.updatedAt,
+            )
+        }
+    override suspend fun personalTitles(): List<PersonalTitleRow> = rows.value
+        .filter { it.isWatched || it.isInWatchlist || it.isLiked || it.userRating != null }
+        .map {
+            PersonalTitleRow(
+                mediaId = it.mediaId,
+                mediaType = it.mediaType,
+                userRating = it.userRating,
+                isLiked = it.isLiked,
+                review = it.review,
+                isWatched = it.isWatched,
+                watchedAt = it.watchedAt,
+                isInWatchlist = it.isInWatchlist,
+            )
+        }
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> =
         rows.map { all -> all.filter { it.mediaType == mediaType && it.isInWatchlist } }
     override fun observeWatchlistAll(): Flow<List<UserMediaEntity>> =
@@ -944,7 +1065,17 @@ internal class StubCustomListDao : CustomListDao {
             if (it.id == id) it.copy(description = description, updatedAt = updatedAt) else it
         }
     }
+
+    /** عد3: how many single-row position writes the reorder issued (the defect was one per row). */
+    var updatePositionCalls = 0
+        private set
+
+    /** عد3: how many batch writes the reorder issued instead. */
+    var insertItemsCalls = 0
+        private set
+
     override suspend fun insertItems(items: List<CustomListItemEntity>) {
+        insertItemsCalls++
         val incoming = items.map { it.listId to it.itemKey }.toSet()
         itemRows.value = itemRows.value.filterNot { (it.listId to it.itemKey) in incoming } + items
     }
@@ -954,6 +1085,7 @@ internal class StubCustomListDao : CustomListDao {
         } + entity
     }
     override suspend fun updatePosition(listId: Long, itemKey: String, position: Int) {
+        updatePositionCalls++
         itemRows.value = itemRows.value.map {
             if (it.listId == listId && it.itemKey == itemKey) it.copy(position = position) else it
         }

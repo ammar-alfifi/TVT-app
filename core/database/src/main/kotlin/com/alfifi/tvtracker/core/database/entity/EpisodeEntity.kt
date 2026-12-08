@@ -13,7 +13,14 @@ import androidx.room.Index
 @Entity(
     tableName = "episodes",
     primaryKeys = ["showId", "mediaType", "season", "episode"],
-    indices = [Index("watchedAt"), Index("showId")],
+    indices = [
+        Index("watchedAt"),
+        Index("showId"),
+        // 31 → 32: the ratings hub and the artwork-repair pass filter on these.
+        Index("isWatched"),
+        Index("isLiked"),
+        Index("userRating"),
+    ],
 )
 data class EpisodeEntity(
     val episodeId: Long,

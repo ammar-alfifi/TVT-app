@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.data.recommendation.RecommendationFeedback
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
+import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
@@ -255,12 +256,52 @@ class ExploreRecommendationsTest {
         }
     } as TmdbApi
 
+    private var signalReads = 0
+    private var fullTableReads = 0
+
     private fun userMediaDao(): UserMediaDao = Proxy.newProxyInstance(
         UserMediaDao::class.java.classLoader,
         arrayOf(UserMediaDao::class.java),
     ) { _, method, _ ->
-        if (method.name == "observeAllRows") flowOf(rows) else error("Unexpected DAO call: ${method.name}")
+        when (method.name) {
+            "recommendationSignals" -> {
+                signalReads++
+                rows.map { it.toSignalRow() }
+            }
+            // عد5: the hot path reads the ranker's columns, never the whole table.
+            "observeAllRows" -> {
+                fullTableReads++
+                flowOf(rows)
+            }
+            else -> error("Unexpected DAO call: ${method.name}")
+        }
     } as UserMediaDao
+
+    /** The projection the ranker asks for, built from the same seeded rows. */
+    private fun UserMediaEntity.toSignalRow() = RecommendationSignalRow(
+        mediaId = mediaId,
+        mediaType = mediaType,
+        title = title,
+        genres = genres,
+        releaseDate = releaseDate,
+        runtimeMinutes = runtimeMinutes,
+        isLiked = isLiked,
+        userRating = userRating,
+        isWatched = isWatched,
+        isInWatchlist = isInWatchlist,
+        updatedAt = updatedAt,
+    )
+
+    @Test
+    fun `recommendations read only the ranker's columns`() = runTest {
+        rows = listOf(row(10, liked = true, genres = "28"))
+
+        repository().recommendations(MediaKind.MOVIE, limit = 4)
+
+        // عد5: one projected read per load, zero full-table reads.
+        assertThat(signalReads).isEqualTo(1)
+        assertThat(fullTableReads).isEqualTo(0)
+    }
 
     private fun detailCacheDao(): DetailCacheDao = Proxy.newProxyInstance(
         DetailCacheDao::class.java.classLoader,

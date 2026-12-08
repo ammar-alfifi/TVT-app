@@ -5,7 +5,10 @@ import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
+import com.alfifi.tvtracker.core.database.dao.LibraryShowRow
+import com.alfifi.tvtracker.core.database.dao.PersonalTitleRow
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
+import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.ApiCacheEntity
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
@@ -541,6 +544,11 @@ private class FakeUserMediaDao : UserMediaDao {
         flowOf(rows.values.filter { it.mediaType == mediaType })
 
     override fun observeAllRows(): Flow<List<UserMediaEntity>> = flowOf(rows.values.toList())
+
+    override fun observeShowShelf(): Flow<List<LibraryShowRow>> =
+        flowOf(rows.values.map { it.toShowShelfRow() })
+    override suspend fun recommendationSignals(): List<RecommendationSignalRow> = error("not read here")
+    override suspend fun personalTitles(): List<PersonalTitleRow> = error("not read here")
 
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> =
         flowOf(rows.values.filter { it.mediaType == mediaType && it.isInWatchlist })

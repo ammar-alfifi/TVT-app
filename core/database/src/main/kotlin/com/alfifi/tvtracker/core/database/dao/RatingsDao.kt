@@ -25,6 +25,15 @@ interface RatingsDao {
     @Query("SELECT * FROM external_ids_cache WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1")
     suspend fun externalIdOf(mediaId: Long, mediaType: String): ExternalIdEntity?
 
+    /**
+     * The TMDB→IMDb bridge for a page of titles, in one statement.
+     *
+     * The person page ranks its credits by IMDb votes; asking per credit was 2×N statements for one
+     * page. `mediaId` alone can be shared by a movie and a show, so the caller narrows by type.
+     */
+    @Query("SELECT * FROM external_ids_cache WHERE mediaId IN (:mediaIds)")
+    suspend fun externalIdsOf(mediaIds: List<Long>): List<ExternalIdEntity>
+
     @Upsert
     suspend fun putExternalId(entity: ExternalIdEntity)
 

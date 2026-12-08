@@ -651,3 +651,28 @@ val MIGRATION_27_28 = object : Migration(27, 28) {
         )
     }
 }
+
+/**
+ * 31 → 32 turns the three `SCAN`s the query-plan guard found into index reads.
+ *
+ * `EXPLAIN QUERY PLAN` on the hot reads of the library and the profile said `SCAN user_media` for
+ * the profile counters (`WHERE isWatched = 1 AND mediaType = ?`) and `SCAN episodes` for the
+ * artwork-repair pass (`WHERE … AND isWatched = 1`) — both filter on a flag that had no index, so
+ * every open of the profile walked the user's whole library. The `liked` and `rated` shelves read
+ * the same two tables through the same two columns.
+ *
+ * Five indices, no column and no row touched: creating an index copies nothing, and the rows stay
+ * byte-for-byte as they were.
+ */
+val MIGRATION_31_32 = object : Migration(31, 32) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        listOf("isWatched", "isLiked", "userRating").forEach { column ->
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_user_media_$column` ON `user_media` (`$column`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_episodes_$column` ON `episodes` (`$column`)",
+            )
+        }
+    }
+}

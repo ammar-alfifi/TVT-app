@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.core.data.webimport
 import com.alfifi.tvtracker.core.data.mapper.ListFieldsCodec
 import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
+import com.alfifi.tvtracker.core.data.repository.writePositions
 import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
@@ -516,7 +517,9 @@ class WebImportRepositoryImpl @Inject constructor(
     ) {
         val plannedKeys = plannedItems.map { it.itemKey }.distinct()
         val finalKeys = plannedKeys + currentItems.map { it.itemKey }.filterNot { it in plannedKeys }
-        finalKeys.forEachIndexed { index, key -> customListDao.updatePosition(listId, key, index) }
+        // Read back inside: the payload's fresh rows were inserted a line above and are not in
+        // [currentItems], yet they need the position the web gave them.
+        customListDao.writePositions(listId, finalKeys)
     }
 
     private suspend fun applyPersonal(listId: Long, item: PlannedItem, counters: Counters) {

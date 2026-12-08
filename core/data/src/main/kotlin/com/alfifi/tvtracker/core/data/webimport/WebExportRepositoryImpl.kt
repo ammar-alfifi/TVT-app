@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
+import com.alfifi.tvtracker.core.database.dao.PersonalTitleRow
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
@@ -15,7 +16,6 @@ import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
-import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import kotlinx.coroutines.flow.first
@@ -52,7 +52,9 @@ class WebExportRepositoryImpl @Inject constructor(
         val summaries = customListDao.observeSummaries().first()
         // Metadata-only rows exist for shows whose episodes were logged; they carry no decision
         // and must not turn an otherwise empty backup into a non-empty one.
-        val titles = userMediaDao.observeAllRows().first().filter { it.hasPersonalData() }
+        // A projected read that drops the metadata-only rows in SQL: the backup never carried them,
+        // and pulling the whole table to filter it in Kotlin was the widest read in the app.
+        val titles = userMediaDao.personalTitles()
         val episodes = episodeDao.allWithUserData()
         val people = favoritePersonDao.all()
         val subscriptions = notificationFollowDao.all()
@@ -214,7 +216,7 @@ class WebExportRepositoryImpl @Inject constructor(
         secondaryImageSource = secondaryImageSource,
     )
 
-    private fun UserMediaEntity.toRow() = WebTitleRow(
+    private fun PersonalTitleRow.toRow() = WebTitleRow(
         mediaId = mediaId,
         mediaType = mediaType,
         userRating = userRating,
@@ -260,7 +262,3 @@ class WebExportRepositoryImpl @Inject constructor(
         createdAt = createdAt,
     )
 }
-
-/** True when the row carries a user decision that the web backup understands. */
-private fun UserMediaEntity.hasPersonalData(): Boolean =
-    isWatched || isInWatchlist || isLiked || userRating != null || !review.isNullOrBlank()

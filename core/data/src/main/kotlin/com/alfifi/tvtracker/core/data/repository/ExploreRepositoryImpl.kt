@@ -8,8 +8,8 @@ import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
+import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
-import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
@@ -113,8 +113,8 @@ class ExploreRepositoryImpl @Inject constructor(
         // One read per load: the dismissed titles are a stable set, not a stream the row races.
         val hidden = feedback.hidden.first()
         val episodeTaste = episodeDao.tasteSummary().associateBy { "${it.mediaType}:${it.showId}" }
-        val signals = userMediaDao.observeAllRows().first().map { entity ->
-            entity.toRecommendationSignal(episodeTaste["${entity.mediaType}:${entity.mediaId}"], nowMillis)
+        val signals = userMediaDao.recommendationSignals().map { row ->
+            row.toRecommendationSignal(episodeTaste["${row.mediaType}:${row.mediaId}"], nowMillis)
         }
         val candidates = if (RecommendationRanker.hasTaste(signals, nowMillis)) {
             personalizedCandidates(kind, signals, nowMillis)
@@ -444,7 +444,7 @@ class ExploreRepositoryImpl @Inject constructor(
  */
 private fun exploreCacheKey(kind: MediaKind): String = "${kind.raw}|${TmdbLanguage.title}"
 
-private fun UserMediaEntity.toRecommendationSignal(
+private fun RecommendationSignalRow.toRecommendationSignal(
     episode: EpisodeTasteProjection?,
     nowMillis: Long,
 ): RecommendationSignal {

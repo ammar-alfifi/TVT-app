@@ -8,7 +8,15 @@ import kotlinx.serialization.Serializable
 @Entity(
     tableName = "user_media",
     primaryKeys = ["mediaId", "mediaType"],
-    indices = [Index("updatedAt"), Index("isInWatchlist")],
+    indices = [
+        Index("updatedAt"),
+        Index("isInWatchlist"),
+        // 31 → 32: the profile's counters and the library's "rated"/"liked" shelves filter on these
+        // three; without them each read walked every row the user owns (`SCAN user_media`).
+        Index("isWatched"),
+        Index("isLiked"),
+        Index("userRating"),
+    ],
 )
 @Serializable
 data class UserMediaEntity(

@@ -7,8 +7,11 @@ import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
+import com.alfifi.tvtracker.core.database.dao.LibraryShowRow
 import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
+import com.alfifi.tvtracker.core.database.dao.PersonalTitleRow
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
+import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
@@ -439,6 +442,10 @@ private class ProfileUserMediaDao : UserMediaDao {
     override fun observeRated(): Flow<List<UserMediaEntity>> = unused()
     override fun observeLiked(): Flow<List<UserMediaEntity>> = unused()
     override fun observeAllRows(): Flow<List<UserMediaEntity>> = allRows
+
+    override fun observeShowShelf(): Flow<List<LibraryShowRow>> = unused()
+    override suspend fun recommendationSignals(): List<RecommendationSignalRow> = unused()
+    override suspend fun personalTitles(): List<PersonalTitleRow> = unused()
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = unused()
     override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? = unused()
     override fun observe(mediaId: Long, mediaType: String): Flow<UserMediaEntity?> = unused()

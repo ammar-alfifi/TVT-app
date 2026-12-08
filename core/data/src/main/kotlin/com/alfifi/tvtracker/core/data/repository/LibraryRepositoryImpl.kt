@@ -12,6 +12,7 @@ import com.alfifi.tvtracker.core.data.mapper.toWatchedEpisode
 import com.alfifi.tvtracker.core.data.mapper.webTitleOrEmpty
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
+import com.alfifi.tvtracker.core.database.dao.LibraryShowRow
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
@@ -111,7 +112,7 @@ class LibraryRepositoryImpl @Inject constructor(
         episodeDao.observeWatched().map { rows -> rows.map { it.toWatchedEpisode() } }
 
     override fun observeRatedEpisodes(): Flow<List<RatedEpisode>> =
-        combine(episodeDao.observeRated(), userMediaDao.observeAllRows()) { episodes, rows ->
+        combine(episodeDao.observeRated(), sharedShowShelf) { episodes, rows ->
             val shows = rows.associateBy { it.mediaId to it.mediaType }
             episodes.map { episode ->
                 episode.toRatedEpisode(shows[episode.showId to episode.mediaType])
@@ -119,7 +120,7 @@ class LibraryRepositoryImpl @Inject constructor(
         }
 
     override fun observeContinueWatching(): Flow<List<ContinueWatchingShow>> =
-        combine(userMediaDao.observeAllRows(), episodeDao.observeWatched()) { rows, episodes ->
+        combine(sharedShowShelf, episodeDao.observeWatched()) { rows, episodes ->
             val showsById = rows.associateBy { it.mediaId to it.mediaType }
             episodes
                 .filter { it.watchedAt != null }
@@ -152,7 +153,7 @@ class LibraryRepositoryImpl @Inject constructor(
         }
 
     override fun observeWatchLog(): Flow<List<WatchLogEntry>> =
-        combine(userMediaDao.observeAllRows(), episodeDao.observeWatched()) { rows, episodes ->
+        combine(sharedShowShelf, episodeDao.observeWatched()) { rows, episodes ->
             val showsById = rows.associateBy { it.mediaId to it.mediaType }
             // A completed series is one log entry, not one entry per episode: bulk completion and
             // backfill write the same date to every episode, and listing them all would bury the
@@ -359,6 +360,22 @@ class LibraryRepositoryImpl @Inject constructor(
             stats.copy(likedEpisodes = likedEpisodes)
         }
 
+    /**
+     * The three derived shelves' one read of `user_media`.
+     *
+     * Continue watching, the watch log and the rated-episode list all join episodes with their
+     * show, and every one of them used to collect its own `SELECT * FROM user_media`: one write to
+     * `episodes` re-read and re-grouped the whole table three times. One shared, narrow projection
+     * answers all three, and it stops five seconds after the last shelf closes — the same shape the
+     * hub's list flow already uses.
+     */
+    private val sharedShowShelf: Flow<List<LibraryShowRow>> = userMediaDao.observeShowShelf()
+        .shareIn(
+            scope = appScope,
+            started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
+            replay = 1,
+        )
+
     override suspend fun createList(name: String, description: String?, coverUrl: String?): Long {
         val stamp = now()
         return customListDao.upsertList(
@@ -495,7 +512,7 @@ class LibraryRepositoryImpl @Inject constructor(
                 )
             }
             current.addAll(insertAt, fresh.map { it.first.itemKey })
-            current.forEachIndexed { index, key -> customListDao.updatePosition(listId, key, index) }
+            customListDao.writePositions(listId, current)
         }
     }
 
@@ -522,25 +539,17 @@ class LibraryRepositoryImpl @Inject constructor(
             items.forEach { item -> customListDao.upsertItem(item.toListItemEntity(listId)) }
             // The removal renumbered the rows that stayed, so the order comes from the keys the
             // caller kept — not from the positions the rows carry.
-            orderedKeys.forEachIndexed { index, key ->
-                customListDao.updatePosition(listId, key, index)
-            }
+            customListDao.writePositions(listId, orderedKeys)
         }
     }
 
     /** Rewrites the positions of a list so they are dense and follow the current order. */
     private suspend fun renumber(listId: Long) {
-        customListDao.itemsOf(listId).forEachIndexed { index, row ->
-            if (row.position != index) customListDao.updatePosition(listId, row.itemKey, index)
-        }
+        customListDao.writePositions(listId, customListDao.itemsOf(listId).map { it.itemKey })
     }
 
     override suspend fun reorderList(listId: Long, orderedKeys: List<String>) {
-        transactionRunner.run {
-            orderedKeys.forEachIndexed { index, key ->
-                customListDao.updatePosition(listId, key, index)
-            }
-        }
+        transactionRunner.run { customListDao.writePositions(listId, orderedKeys) }
     }
 
     override suspend fun setItemRating(listId: Long, itemKey: String, rating: Double?) =

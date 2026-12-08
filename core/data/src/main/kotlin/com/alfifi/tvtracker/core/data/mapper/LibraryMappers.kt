@@ -2,6 +2,7 @@
 
 package com.alfifi.tvtracker.core.data.mapper
 
+import com.alfifi.tvtracker.core.database.dao.LibraryShowRow
 import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
@@ -396,7 +397,7 @@ internal fun EpisodeEntity.toWatchedEpisode(): WatchedEpisode = WatchedEpisode(
  * added to the library); the row keeps the episode's own title and still, and the screen falls back
  * to a neutral «مسلسل» label instead of hiding a rating the user made.
  */
-internal fun EpisodeEntity.toRatedEpisode(show: UserMediaEntity?): RatedEpisode = RatedEpisode(
+internal fun EpisodeEntity.toRatedEpisode(show: LibraryShowRow?): RatedEpisode = RatedEpisode(
     episodeId = episodeId,
     showId = showId,
     mediaType = mediaType,

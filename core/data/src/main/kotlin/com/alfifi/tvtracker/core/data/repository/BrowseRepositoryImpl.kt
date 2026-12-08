@@ -15,6 +15,7 @@ import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PersonDetail
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
@@ -168,10 +169,10 @@ class BrowseRepositoryImpl @Inject constructor(
             .distinctBy { it.mediaType.orEmpty() + it.id }
             .map { it.toSummary(fallbackMediaType = null) }
         // Most-watched works first (IMDb vote count when the local cache knows it), then newest.
-        val votes = summaries.associateWith { cachedImdbVotes(it.mediaType, it.mediaId) }
+        val votes = cachedImdbVotesFor(summaries)
         val credits = summaries
             .sortedWith(
-                compareByDescending<MediaSummary> { votes[it] ?: -1 }
+                compareByDescending<MediaSummary> { votes[it.libraryRef()] ?: -1 }
                     .thenByDescending { it.releaseDate ?: "" },
             )
             .take(MAX_CREDITS)
@@ -193,15 +194,40 @@ class BrowseRepositoryImpl @Inject constructor(
         apiCache.put(key = key, payload = payload, ttlMillis = META_TTL_MILLIS)
     }
 
-    /** IMDb vote count already cached for a title, or null when we have not learned it yet. */
-    private suspend fun cachedImdbVotes(mediaType: String, mediaId: Long): Int? {
-        val imdbId = ratingsDao.externalIdOf(mediaId, mediaType)?.imdbId ?: return null
-        return ratingsDao.ratingOf(imdbId)?.votes
+    /**
+     * The vote count of every credit on the page, in two statements instead of two per credit.
+     *
+     * The page used to ask the cache for each work separately — `externalIdOf` then `ratingOf`, so
+     * 2×N statements for one person. The pair of `IN` reads answers the whole page at once and the
+     * ranking below keeps the exact same order: a work the cache has never seen still ranks below
+     * any work it has.
+     */
+    private suspend fun cachedImdbVotesFor(summaries: List<MediaSummary>): Map<MediaRef, Int?> {
+        if (summaries.isEmpty()) return emptyMap()
+        val mediaIds = summaries.map { it.mediaId }.distinct()
+        val imdbIds = mediaIds.chunked(MAX_LOOKUP_IDS).flatMap { chunk ->
+            ratingsDao.externalIdsOf(chunk)
+        }.filter { it.imdbId != null }
+        val ratings = imdbIds.mapNotNull { it.imdbId }
+            .distinct()
+            .chunked(MAX_LOOKUP_IDS)
+            .flatMap { chunk -> ratingsDao.ratingsOf(chunk) }
+            .associateBy { it.imdbId }
+        return imdbIds.associate { external ->
+            MediaRef(external.mediaType, external.mediaId) to
+                external.imdbId?.let { ratings[it]?.votes }
+        }
     }
 
     private companion object {
         const val MAX_CREDITS = 40
         const val PERSON_MEDIA_TYPE = "person"
         const val META_TTL_MILLIS = 24L * 60 * 60 * 1000
+
+        /** Keeps every `IN (:ids)` list well under SQLite's 999-variable ceiling. */
+        const val MAX_LOOKUP_IDS = 500
     }
 }
+
+/** The pair that identifies one title: a movie and a show may share a numeric id. */
+private fun MediaSummary.libraryRef(): MediaRef = MediaRef(mediaType, mediaId)
