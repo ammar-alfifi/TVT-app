@@ -84,7 +84,23 @@ class ReleaseDetector @Inject constructor(
             }
 
             if (baseline == null) {
-                advanced += cursor(key, Baseline(known = aired.map(::code).distinct()), now)
+                advanced += cursor(
+                    key,
+                    Baseline(known = aired.map(::code).distinct(), numbering = NUMBERING),
+                    now,
+                )
+                return@forEach
+            }
+
+            // A different numbering means every remembered code describes another episode (or
+            // none): re-prime silently instead of announcing a season's worth of false releases.
+            // The identity of the notification (`EventKey` with `S{n}E{m}`) is unchanged.
+            if (baseline.numbering != NUMBERING) {
+                advanced += cursor(
+                    key,
+                    Baseline(known = aired.map(::code).distinct(), numbering = NUMBERING),
+                    now,
+                )
                 return@forEach
             }
 
@@ -92,7 +108,11 @@ class ReleaseDetector @Inject constructor(
             candidates += (fresh + ahead.filter { code(it) !in watched })
                 .mapNotNull { episode -> episodeCandidate(episode, follow, show, now) }
 
-            advanced += cursor(key, Baseline(known = (baseline.known + aired.map(::code)).distinct()), now)
+            advanced += cursor(
+                key,
+                Baseline(known = (baseline.known + aired.map(::code)).distinct(), numbering = NUMBERING),
+                now,
+            )
         }
         return DetectionResult(candidates, advanced, failures > 0, nextAirAt)
     }
@@ -210,10 +230,21 @@ class ReleaseDetector @Inject constructor(
     private fun cursorKey(mediaId: Long): String = "release:$mediaId"
 
     @Serializable
-    private data class Baseline(val known: List<String> = emptyList())
+    private data class Baseline(
+        val known: List<String> = emptyList(),
+        /**
+         * Which numbering produced [known]. A stored baseline from before the field existed decodes
+         * as the empty string and is re-primed once, silently; a change of numbering can never turn
+         * an old code into a «new release» notification.
+         */
+        val numbering: String = "",
+    )
 
     private companion object {
         const val TV = "tv"
+
+        /** Bump whenever the episode numbering source changes; old baselines are re-primed once. */
+        const val NUMBERING = "spine-v1"
         const val PARALLEL_LIMIT = 2
         const val SEASON_LIMIT = 3
         const val MOVIE_CURSOR = "release:movies"

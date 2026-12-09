@@ -12,6 +12,7 @@ import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.PersonalTitleRow
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
+import com.alfifi.tvtracker.core.database.dao.SpineCompletionRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
@@ -490,7 +491,7 @@ private class ProfileEpisodeDao : EpisodeDao {
     override fun observeWatched(): Flow<List<EpisodeEntity>> = watchedRows
     override fun observeRated(): Flow<List<EpisodeEntity>> = unused()
     override fun observeRatedCount(mediaType: String?): Flow<Int> = ratedEpisodes
-    override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = unused()
+    override fun observeSealedSpine(mediaType: String?): Flow<List<SpineCompletionRow>> = unused()
     override suspend fun get(showId: Long, mediaType: String, season: Int, episode: Int): EpisodeEntity? = unused()
     override suspend fun allWithUserData(): List<EpisodeEntity> = unused()
     override suspend fun upsertAll(shown: List<EpisodeEntity>) = unused()

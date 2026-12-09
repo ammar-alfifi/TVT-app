@@ -404,14 +404,28 @@ private fun MetadataLine(
             details.numberOfEpisodes?.takeIf { it > 0 && watchedEpisodes <= 0 }?.let {
                 add(stringResource(R.string.details_episode_count_short, it.toString()))
             }
-            if (watchedEpisodes > 0) {
-                add(
-                    stringResource(
-                        R.string.details_watched_progress,
-                        watchedEpisodes.toString(),
-                        (details.numberOfEpisodes ?: watchedEpisodes).toString(),
-                    ),
-                )
+            watchedProgress(watchedEpisodes, details.numberOfEpisodes)?.let { progress ->
+                val total = progress.total
+                if (total == null) {
+                    // More watched rows than the list holds (orphans, a shortened season): a
+                    // fraction with a smaller denominator reads as a bug, so show no denominator
+                    // and name the surplus instead.
+                    add(stringResource(R.string.details_watched_episodes_only, progress.watched.toString()))
+                    add(
+                        stringResource(
+                            R.string.details_episodes_outside_list,
+                            (progress.outside ?: 0).toString(),
+                        ),
+                    )
+                } else {
+                    add(
+                        stringResource(
+                            R.string.details_watched_progress,
+                            progress.watched.toString(),
+                            total.toString(),
+                        ),
+                    )
+                }
             }
         }
         details.genres.takeIf { it.isNotEmpty() }?.let { genres ->

@@ -342,14 +342,14 @@ class LibraryRepositoryImpl @Inject constructor(
         userMediaDao.observeLikedCount(mediaType),
     ) { rated, watched, watchlist, liked -> Counts(rated, watched, watchlist, liked) }
         .combine(episodeDao.observeWatchedCount(mediaType)) { counts, episodes -> counts to episodes }
-        .combine(episodeDao.observeCompletedSeasonsCount(mediaType)) { (counts, episodes), seasons ->
+        .combine(episodeDao.observeSealedSpine(mediaType)) { (counts, episodes), spine ->
             LibraryStats(
                 rated = counts.rated,
                 watched = counts.watched,
                 watchlist = counts.watchlist,
                 liked = counts.liked,
                 watchedEpisodes = episodes,
-                completedSeasons = seasons,
+                completedSeasons = spine.completedSeasonsCount(System.currentTimeMillis()),
             )
         }
         .combine(episodeDao.observeRatedCount(mediaType)) { stats, ratedEpisodes ->

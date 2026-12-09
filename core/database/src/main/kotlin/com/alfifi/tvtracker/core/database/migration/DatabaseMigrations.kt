@@ -742,3 +742,18 @@ val MIGRATION_32_33 = object : Migration(32, 33) {
         )
     }
 }
+
+/**
+ * Room 33 → 34: the spine learns each episode's air date.
+ *
+ * Completion means «every **aired** spine episode is watched». Without the date the only possible
+ * rule was «every spine episode is watched», which an episode ticked before it airs would satisfy
+ * for the wrong reason. The column is nullable and seeded NULL for existing spines: an unknown date
+ * is treated as aired (TMDB leaves the date empty for announced episodes), so no season becomes
+ * incomplete on upgrade day. Only `episode_numbers` changes; no user row is touched.
+ */
+val MIGRATION_33_34 = object : Migration(33, 34) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `episode_numbers` ADD COLUMN `airDate` TEXT")
+    }
+}

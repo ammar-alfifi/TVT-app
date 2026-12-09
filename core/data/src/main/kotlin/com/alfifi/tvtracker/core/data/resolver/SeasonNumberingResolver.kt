@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.data.resolver
 
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
+import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity
 import com.alfifi.tvtracker.core.database.entity.SeasonNumberingEntity
@@ -72,6 +73,7 @@ class SeasonNumberingResolver @Inject constructor(
     private val tmdbApi: TmdbApi,
     private val ratingsRepository: RatingsRepository,
     private val numberingDao: SeasonNumberingDao,
+    private val ratingsDao: RatingsDao,
     private val transactionRunner: TransactionRunner,
 ) {
 
@@ -111,20 +113,20 @@ class SeasonNumberingResolver @Inject constructor(
         val seal = numberingDao.seal(mediaId, mediaType, season)
         if (seal != null && seal.isValid(now)) {
             val numbers = numberingDao.numbers(mediaId, mediaType, season).map { it.episode }
-            if (numbers.isNotEmpty()) {
-                val alignment = seal.alignment.toAlignment()
-                val metadata = if (alignment == SpineAlignment.ANCHORED) {
-                    attachMetadata(numbers, listing ?: fetchListing(mediaId, season))
-                } else {
-                    numbers.associateWith<Int, EpisodeItem?> { null }
-                }
-                return SeasonSpine(
-                    numbers = numbers,
-                    metadata = metadata,
-                    source = seal.source.toSource(),
-                    alignment = alignment,
-                )
+            // A sealed answer is the answer even when it is empty: an empty seal is a failed
+            // resolve with a short recheck window, and asking again on every open would defeat it.
+            val alignment = seal.alignment.toAlignment()
+            val metadata = if (alignment == SpineAlignment.ANCHORED && numbers.isNotEmpty()) {
+                attachMetadata(numbers, listing ?: fetchListing(mediaId, season))
+            } else {
+                numbers.associateWith<Int, EpisodeItem?> { null }
             }
+            return SeasonSpine(
+                numbers = numbers,
+                metadata = metadata,
+                source = seal.source.toSource(),
+                alignment = alignment,
+            )
         }
         val store = if (imdbId.isNullOrBlank()) null else storeSeason(imdbId, season)
         val storeNumbers = store?.validNumbers(season)
@@ -147,6 +149,7 @@ class SeasonNumberingResolver @Inject constructor(
                 season = season,
                 imdbId = imdbId,
                 numbers = storeNumbers,
+                metadata = metadata,
                 source = SpineSource.STORE,
                 alignment = alignment,
                 digest = digest,
@@ -157,7 +160,9 @@ class SeasonNumberingResolver @Inject constructor(
         // No usable store answer. The catalog is an explicit fallback, never an eternal claim:
         // it keeps TMDB's own numbers (they may skip one) and is sealed for a day only.
         val episodes = listing ?: fetchListing(mediaId, season)
-        val ordered = episodes.sortedBy { it.episodeNumber }
+        // Episode 0 (a «special» TMDB files inside a regular season) is outside the spine: it
+        // stays in Room as an orphan, it never completes a season and never enters a count.
+        val ordered = episodes.filter { it.episodeNumber >= 1 }.sortedBy { it.episodeNumber }
         val catalogNumbers = ordered.map { it.episodeNumber }.distinct().sorted()
         val metadata = ordered.associateBy { it.episodeNumber }
         seal(
@@ -166,10 +171,13 @@ class SeasonNumberingResolver @Inject constructor(
             season = season,
             imdbId = imdbId,
             numbers = catalogNumbers,
+            metadata = metadata,
             source = SpineSource.CATALOG,
             alignment = if (ordered.isEmpty()) SpineAlignment.UNVERIFIED else SpineAlignment.ANCHORED,
             digest = digest(catalogNumbers) { number -> metadata[number]?.episodeId },
-            ttlMillis = CATALOG_TTL_MILLIS,
+            // An empty answer is a failure, not a fact: seal it briefly so the next visit asks
+            // again, instead of caching «this season has nothing» for a day.
+            ttlMillis = if (ordered.isEmpty()) EMPTY_TTL_MILLIS else CATALOG_TTL_MILLIS,
         )
         return SeasonSpine(
             numbers = catalogNumbers,
@@ -270,6 +278,7 @@ class SeasonNumberingResolver @Inject constructor(
         season: Int,
         imdbId: String?,
         numbers: List<Int>,
+        metadata: Map<Int, EpisodeItem?>,
         source: SpineSource,
         alignment: SpineAlignment,
         digest: String,
@@ -277,11 +286,21 @@ class SeasonNumberingResolver @Inject constructor(
     ) {
         val now = System.currentTimeMillis()
         val ttl = ttlMillis.coerceIn(MIN_TTL_MILLIS, MAX_STORE_TTL_SECONDS * 1000)
+        // Read before the write so «same seal» and «new seal» are told apart inside the transaction.
+        val oldSeal = numberingDao.seal(mediaId, mediaType, season)
         transactionRunner.run {
             numberingDao.deleteNumbers(mediaId, mediaType, season)
             if (numbers.isNotEmpty()) {
                 numberingDao.upsertNumbers(
-                    numbers.map { EpisodeNumberEntity(mediaId, mediaType, season, it) },
+                    numbers.map {
+                        EpisodeNumberEntity(
+                            showId = mediaId,
+                            mediaType = mediaType,
+                            season = season,
+                            episode = it,
+                            airDate = metadata[it]?.airDate?.takeIf(String::isNotBlank),
+                        )
+                    },
                 )
             }
             numberingDao.upsertSeal(
@@ -299,6 +318,12 @@ class SeasonNumberingResolver @Inject constructor(
                     recheckAt = now + ttl,
                 ),
             )
+            // The season's score rows are keyed by number: when the numbering changed they now
+            // describe other episodes. Dropping them here (same transaction as the new seal) makes
+            // the next read refill from the one source; an unchanged seal writes nothing at all.
+            if (oldSeal != null && (oldSeal.digest != digest || oldSeal.count != numbers.size)) {
+                (oldSeal.showImdbId ?: imdbId)?.let { ratingsDao.deleteEpisodeRatings(it, season) }
+            }
         }
     }
 
@@ -342,6 +367,7 @@ class SeasonNumberingResolver @Inject constructor(
 
         const val SEALED = "sealed"
         const val CATALOG_TTL_MILLIS = 24L * 60 * 60 * 1000
+        const val EMPTY_TTL_MILLIS = 30L * 60 * 1000
         const val MIN_TTL_MILLIS = 60L * 1000
         const val MAX_STORE_TTL_SECONDS = 7L * 24 * 60 * 60
     }

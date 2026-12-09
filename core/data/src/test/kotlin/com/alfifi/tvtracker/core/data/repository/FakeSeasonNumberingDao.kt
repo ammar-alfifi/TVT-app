@@ -14,12 +14,17 @@ class FakeSeasonNumberingDao : SeasonNumberingDao {
     val seals = mutableMapOf<Triple<Long, String, Int>, SeasonNumberingEntity>()
     val spines = mutableMapOf<Triple<Long, String, Int>, List<EpisodeNumberEntity>>()
 
+    /** Every DAO write (seal, numbers, delete) so an unchanged open can be proven write-free. */
+    var writes = 0
+        private set
+
     private fun key(showId: Long, mediaType: String, season: Int) = Triple(showId, mediaType, season)
 
     override suspend fun seal(showId: Long, mediaType: String, season: Int): SeasonNumberingEntity? =
         seals[key(showId, mediaType, season)]
 
     override suspend fun upsertSeal(entity: SeasonNumberingEntity) {
+        writes++
         seals[key(entity.showId, entity.mediaType, entity.season)] = entity
     }
 
@@ -31,10 +36,12 @@ class FakeSeasonNumberingDao : SeasonNumberingDao {
         spines[key(showId, mediaType, season)].orEmpty().sortedBy { it.episode }
 
     override suspend fun deleteNumbers(showId: Long, mediaType: String, season: Int) {
+        writes++
         spines.remove(key(showId, mediaType, season))
     }
 
     override suspend fun upsertNumbers(rows: List<EpisodeNumberEntity>) {
+        writes++
         rows.groupBy { key(it.showId, it.mediaType, it.season) }.forEach { (key, group) ->
             spines[key] = (spines[key].orEmpty() + group).distinctBy { it.episode }.sortedBy { it.episode }
         }

@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.PersonalTitleRow
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
+import com.alfifi.tvtracker.core.database.dao.SpineCompletionRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
@@ -1515,7 +1516,7 @@ private class ImportEpisodeDao : EpisodeDao {
     override fun observeRated(): Flow<List<EpisodeEntity>> = importUnused()
     override fun observeRatedCount(mediaType: String?): Flow<Int> = importUnused()
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = importUnused()
-    override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = importUnused()
+    override fun observeSealedSpine(mediaType: String?): Flow<List<SpineCompletionRow>> = importUnused()
     override suspend fun countWatched(showId: Long): Int = importUnused()
     override suspend fun countWatchedSince(since: Long): Int = importUnused()
 

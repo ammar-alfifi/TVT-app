@@ -15,6 +15,7 @@ import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
 import com.alfifi.tvtracker.core.database.dao.SmartListPreviewRow
+import com.alfifi.tvtracker.core.database.dao.SpineCompletionRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
@@ -1001,7 +1002,7 @@ private class ExportEpisodeDao(private val rows: List<EpisodeEntity>) : EpisodeD
 
     override fun observeLikedCount(mediaType: String?): Flow<Int> = unused()
 
-    override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = unused()
+    override fun observeSealedSpine(mediaType: String?): Flow<List<SpineCompletionRow>> = unused()
 
     override suspend fun countWatchedSince(since: Long): Int = unused()
 }

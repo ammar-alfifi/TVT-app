@@ -40,6 +40,13 @@ interface RatingsDao {
     @Query("SELECT * FROM episode_ratings WHERE showImdbId = :showImdbId AND season = :season")
     suspend fun episodeRatings(showImdbId: String, season: Int): List<EpisodeRatingEntity>
 
+    /**
+     * Drops a season's score rows after its numbering changed: they are keyed by number, so the
+     * old rows would describe other episodes. Called inside the seal's write transaction.
+     */
+    @Query("DELETE FROM episode_ratings WHERE showImdbId = :showImdbId AND season = :season")
+    suspend fun deleteEpisodeRatings(showImdbId: String, season: Int)
+
     @Upsert
     suspend fun putEpisodeRatings(entities: List<EpisodeRatingEntity>)
 

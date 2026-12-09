@@ -10,11 +10,14 @@ import com.alfifi.tvtracker.core.database.dao.LibraryShowRow
 import com.alfifi.tvtracker.core.database.dao.PersonalTitleRow
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
+import com.alfifi.tvtracker.core.database.dao.SpineCompletionRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.ApiCacheEntity
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
+import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
+import com.alfifi.tvtracker.core.database.entity.SeasonNumberingEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.MediaRef
@@ -43,10 +46,13 @@ import com.alfifi.tvtracker.core.network.model.TmdbProviderDto
 import com.alfifi.tvtracker.core.network.model.TmdbRegionProvidersDto
 import com.alfifi.tvtracker.core.network.model.TmdbReviewsDto
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
+import com.alfifi.tvtracker.core.network.model.TmdbSeasonSummaryDto
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -66,7 +72,9 @@ class DetailsRepositoryImplTest {
     private val favoritePersonDao = FakeFavoritePersonDao()
     private val apiCache = ApiCacheStore(FakeApiCacheDao())
     private val seasonNumberingDao = FakeSeasonNumberingDao()
+    private val ratingsDao = FakeRatingsDao()
     private val numberingDbApi = NumberingDbApi()
+    private val appScope = CoroutineScope(Dispatchers.Unconfined)
     private val numberingResolver = SeasonNumberingResolver(
         dbApi = numberingDbApi,
         tmdbApi = tmdbApi,
@@ -74,7 +82,15 @@ class DetailsRepositoryImplTest {
             imdbIds = mapOf(MediaRef("tv", MEDIA_ID) to "tt0903747"),
         ),
         numberingDao = seasonNumberingDao,
-        transactionRunner = TransactionRunner { block -> block() },
+        ratingsDao = ratingsDao,
+        transactionRunner = TransactionRunner { block ->
+            ratingsDao.inTransaction = { true }
+            try {
+                block()
+            } finally {
+                ratingsDao.inTransaction = { false }
+            }
+        },
     )
 
     private val repository = DetailsRepositoryImpl(
@@ -92,6 +108,7 @@ class DetailsRepositoryImplTest {
         transactionRunner = TransactionRunner { block -> block() },
         seasonNumberingResolver = numberingResolver,
         seasonNumberingDao = seasonNumberingDao,
+        scope = appScope,
     )
 
     @Test
@@ -179,6 +196,7 @@ class DetailsRepositoryImplTest {
             transactionRunner = TransactionRunner { block -> block() },
             seasonNumberingResolver = numberingResolver,
             seasonNumberingDao = seasonNumberingDao,
+            scope = appScope,
         )
 
         val result = repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
@@ -233,6 +251,89 @@ class DetailsRepositoryImplTest {
         assertThat(tmdbApi.seasonCalls).isEqualTo(1)
         assertThat(numberingDbApi.seasonCalls).isEqualTo(1)
         assertThat(seasonNumberingDao.seals.values.single().recheckAt).isNotNull()
+    }
+
+    @Test
+    fun `the series episode total sums the sealed seasons and leaves specials out`() = runTest {
+        tmdbApi.details = TmdbDetailsResponse(
+            id = MEDIA_ID,
+            name = "Show",
+            numberOfEpisodes = 100,
+            seasons = listOf(
+                TmdbSeasonSummaryDto(id = 1, seasonNumber = 0, episodeCount = 5),
+                TmdbSeasonSummaryDto(id = 2, seasonNumber = 1, episodeCount = 10),
+                TmdbSeasonSummaryDto(id = 3, seasonNumber = 2, episodeCount = 10),
+            ),
+        )
+        seasonNumberingDao.seals[Triple(MEDIA_ID, "tv", 1)] = SeasonNumberingEntity(
+            showId = MEDIA_ID,
+            mediaType = "tv",
+            season = 1,
+            showImdbId = "tt0903747",
+            source = "db",
+            count = 8,
+            state = "sealed",
+            digest = "d",
+            alignment = 1,
+            sealedAt = 1L,
+            recheckAt = Long.MAX_VALUE,
+        )
+
+        val result = repository.refreshDetails("tv", MEDIA_ID)
+
+        // Season 0 is never part of the total; season 1 is the seal's 8, season 2 TMDB's 10.
+        assertThat(result?.numberOfEpisodes).isEqualTo(18)
+    }
+
+    @Test
+    fun `opening a season with an unchanged seal writes no row and deletes nothing`() = runTest {
+        tmdbApi.seasonResponse = TmdbSeasonResponse(
+            seasonNumber = 1,
+            episodes = (1..3).map { tmdbEpisode(it) },
+        )
+        repository.season(MEDIA_ID, seasonNumber = 1)
+        val writesAfterSeal = seasonNumberingDao.writes
+        val deletesAfterSeal = ratingsDao.deleteEpisodeCalls.size
+
+        repository.season(MEDIA_ID, seasonNumber = 1)
+
+        // The seal is valid: the answer comes from Room and nothing is written again.
+        assertThat(seasonNumberingDao.writes).isEqualTo(writesAfterSeal)
+        assertThat(ratingsDao.deleteEpisodeCalls).hasSize(deletesAfterSeal)
+    }
+
+    @Test
+    fun `a changed seal drops the season's score rows inside the same transaction`() = runTest {
+        seasonNumberingDao.seals[Triple(MEDIA_ID, "tv", 1)] = SeasonNumberingEntity(
+            showId = MEDIA_ID,
+            mediaType = "tv",
+            season = 1,
+            showImdbId = "tt0903747",
+            source = "db",
+            count = 2,
+            state = "sealed",
+            digest = "an-old-numbering",
+            alignment = 1,
+            sealedAt = 1L,
+            // Expired: the next open must resolve again.
+            recheckAt = 1L,
+        )
+        ratingsDao.putEpisodeRatings(
+            listOf(
+                EpisodeRatingEntity("tt0903747", 1, 1, "tt0000001", 8.0, 0L),
+            ),
+        )
+        tmdbApi.seasonResponse = TmdbSeasonResponse(
+            seasonNumber = 1,
+            episodes = (1..3).map { tmdbEpisode(it) },
+        )
+
+        repository.season(MEDIA_ID, seasonNumber = 1)
+
+        // The numbers changed (2 → 3), so the old score rows describe other episodes and go,
+        // in the seal's own write transaction, exactly once.
+        assertThat(ratingsDao.deleteEpisodeCalls)
+            .containsExactly(("tt0903747" to 1) to true)
     }
 
     @Test
@@ -912,11 +1013,17 @@ private class FakeEpisodeDao : EpisodeDao {
     override fun observeLikedCount(mediaType: String?): Flow<Int> =
         flowOf(rows.values.count { it.isLiked })
 
-    override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = flowOf(
+    override fun observeSealedSpine(mediaType: String?): Flow<List<SpineCompletionRow>> = flowOf(
         rows.values
-            .filter { it.isWatched && it.seasonTotal != null && it.matches(mediaType) }
-            .groupBy { it.showId to it.season }
-            .count { (_, episodes) -> episodes.size >= episodes.maxOf { it.seasonTotal ?: 0 } },
+            .filter { it.seasonTotal != null && it.matches(mediaType) }
+            .groupBy { Triple(it.showId, it.mediaType, it.season) }
+            .flatMap { (key, episodes) ->
+                val total = episodes.maxOf { it.seasonTotal ?: 0 }
+                val watched = episodes.filter { it.isWatched }.map { it.episode }.toSet()
+                (1..total).map { number ->
+                    SpineCompletionRow(key.first, key.second, key.third, number, null, number in watched)
+                }
+            },
     )
 }
 

@@ -26,6 +26,16 @@ data class EpisodeTasteProjection(
     val lastActivityAt: Long,
 )
 
+/** One episode of a sealed spine, with its air date and whether the user watched it. */
+data class SpineCompletionRow(
+    val showId: Long,
+    val mediaType: String,
+    val season: Int,
+    val episode: Int,
+    val airDate: String?,
+    val isWatched: Boolean,
+)
+
 /** Episodes watched/rated by the user (mirrors watched_tv_* of the web). */
 @Suppress("TooManyFunctions") // one accessor per counter keeps the shared DAO idiom.
 @Dao
@@ -169,21 +179,32 @@ interface EpisodeDao {
     )
     fun observeLikedCount(mediaType: String? = null): Flow<Int>
 
-    /** Seasons whose every known episode is watched (needs `seasonTotal` from the details screen). */
+    /**
+     * The sealed spine, one row per episode, with the user's mark and the episode's air date.
+     *
+     * Completion is judged from this in Kotlin ([com.alfifi.tvtracker.core.data.repository]'
+     * `completedSeasonsCount`), not by a `HAVING watched = COUNT(*)`: an episode that has not
+     * aired yet must not make a season look unfinished, and a row outside the spine must never be
+     * hidden from the watched counters (which do not read this query at all). A season is only
+     * listed once it is sealed, so an unresolved season contributes nothing.
+     */
     @Query(
         """
-        SELECT COUNT(*) FROM (
-            SELECT showId, season,
-                   MAX(seasonTotal) AS total,
-                   COUNT(CASE WHEN isWatched = 1 THEN 1 END) AS watched
-            FROM episodes
-            WHERE seasonTotal IS NOT NULL
-            AND (:mediaType IS NULL OR mediaType = :mediaType)
-            GROUP BY showId, season
-        ) WHERE total IS NOT NULL AND watched >= total
-        """
+        SELECT n.showId AS showId, n.mediaType AS mediaType, n.season AS season,
+               n.episode AS episode, n.airDate AS airDate,
+               CASE WHEN e.isWatched = 1 THEN 1 ELSE 0 END AS isWatched
+        FROM episode_numbers AS n
+        INNER JOIN season_numbering AS s
+            ON s.showId = n.showId AND s.mediaType = n.mediaType AND s.season = n.season
+           AND s.sealedAt IS NOT NULL
+        LEFT JOIN episodes AS e
+            ON e.showId = n.showId AND e.mediaType = n.mediaType
+           AND e.season = n.season AND e.episode = n.episode
+        WHERE n.season >= 1 AND n.episode >= 1
+          AND (:mediaType IS NULL OR n.mediaType = :mediaType)
+        """,
     )
-    fun observeCompletedSeasonsCount(mediaType: String? = null): Flow<Int>
+    fun observeSealedSpine(mediaType: String? = null): Flow<List<SpineCompletionRow>>
 
     /** Weekly digest: episodes logged watched since a cutoff. */
     @Query("SELECT COUNT(*) FROM episodes WHERE isWatched = 1 AND watchedAt >= :since")

@@ -12,6 +12,8 @@
     <string name="details_rating_votes">%1$s votes</string>
     <string name="details_seasons_count">%1$s seasons</string>
     <string name="details_watched_progress">%1$s/%2$s watched</string>
+    <string name="details_watched_episodes_only">Episodes watched: %1$s</string>
+    <string name="details_episodes_outside_list">Episodes outside the list: %1$s</string>
     <string name="details_status">Status</string>
     <!-- Actions -->
     <string name="details_watchlist_add">Watchlist</string>

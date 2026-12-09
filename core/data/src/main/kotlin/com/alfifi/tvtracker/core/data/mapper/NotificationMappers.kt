@@ -6,7 +6,6 @@ import com.alfifi.tvtracker.core.domain.notification.EpisodeSnapshot
 import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.alfifi.tvtracker.core.domain.notification.SeasonSnapshot
 import com.alfifi.tvtracker.core.domain.notification.ShowSnapshot
-import com.alfifi.tvtracker.core.network.model.TmdbEpisodeDto
 import com.alfifi.tvtracker.core.network.model.TmdbEpisodeToAirDto
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 
@@ -63,14 +62,6 @@ internal fun TmdbShowResponse.toSnapshot(): ShowSnapshot = ShowSnapshot(
 )
 
 internal fun TmdbEpisodeToAirDto.toSnapshot(): EpisodeSnapshot = EpisodeSnapshot(
-    id = id,
-    title = name,
-    season = seasonNumber,
-    number = episodeNumber,
-    airDate = airDate,
-)
-
-internal fun TmdbEpisodeDto.toSnapshot(): EpisodeSnapshot = EpisodeSnapshot(
     id = id,
     title = name,
     season = seasonNumber,

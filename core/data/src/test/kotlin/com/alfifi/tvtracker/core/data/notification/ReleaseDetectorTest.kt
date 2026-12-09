@@ -114,6 +114,25 @@ class ReleaseDetectorTest {
     }
 
     @Test
+    fun `a baseline from another numbering is re-primed silently`() = runBlocking {
+        // An old cursor: the JSON has no `numbering`, so it decodes as the empty string.
+        val old = SourceCursor(key = "release:7", value = """{"known":["S1E1"]}""", updatedAt = 0)
+
+        val result = detector().detect(listOf(follow), mapOf(old.key to old))
+
+        // Nothing is announced on the rebase, and the stored baseline now carries the version.
+        assertTrue(result.candidates.isEmpty())
+        val rebased = result.cursors.single().value
+        assertTrue(rebased.contains("spine-v1"))
+        // The next scan reads the new baseline normally: the upcoming episode is announced once.
+        val next = detector().detect(
+            listOf(follow),
+            result.cursors.associateBy { it.key },
+        )
+        assertEquals(listOf(2), next.candidates.map { (it.payload as EventPayload.Episode).number })
+    }
+
+    @Test
     fun `the next air time is reported for scheduling`() = runBlocking {
         val primed = detector().detect(listOf(follow), emptyMap()).cursors.associateBy { it.key }
         val result = detector().detect(listOf(follow), primed)

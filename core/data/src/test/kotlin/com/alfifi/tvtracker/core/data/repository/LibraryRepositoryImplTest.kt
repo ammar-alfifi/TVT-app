@@ -12,6 +12,7 @@ import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
 import com.alfifi.tvtracker.core.database.dao.SmartListPreviewRow
+import com.alfifi.tvtracker.core.database.dao.SpineCompletionRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
@@ -992,10 +993,16 @@ internal class StubEpisodeDao : EpisodeDao {
         rows.map { all -> all.filter { it.isWatched }.map { it.showId }.distinct().size }
     override fun observeLikedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.isLiked } }
-    override fun observeCompletedSeasonsCount(mediaType: String?): Flow<Int> = rows.map { all ->
-        all.filter { it.isWatched && it.seasonTotal != null && it.matches(mediaType) }
-            .groupBy { it.showId to it.season }
-            .count { (_, episodes) -> episodes.size >= episodes.maxOf { it.seasonTotal ?: 0 } }
+    override fun observeSealedSpine(mediaType: String?): Flow<List<SpineCompletionRow>> = rows.map { all ->
+        all.filter { it.seasonTotal != null && it.matches(mediaType) }
+            .groupBy { Triple(it.showId, it.mediaType, it.season) }
+            .flatMap { (key, episodes) ->
+                val total = episodes.maxOf { it.seasonTotal ?: 0 }
+                val watched = episodes.filter { it.isWatched }.map { it.episode }.toSet()
+                (1..total).map { number ->
+                    SpineCompletionRow(key.first, key.second, key.third, number, null, number in watched)
+                }
+            }
     }
 }
 internal class StubCustomListDao : CustomListDao {

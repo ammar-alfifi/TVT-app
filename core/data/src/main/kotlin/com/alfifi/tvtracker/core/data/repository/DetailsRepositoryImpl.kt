@@ -1,11 +1,13 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.data.di.ApplicationScope
 import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.data.mapper.detailsCacheKey
 import com.alfifi.tvtracker.core.data.mapper.seasonCacheKey
 import com.alfifi.tvtracker.core.data.mapper.toDomain
 import com.alfifi.tvtracker.core.data.resolver.SeasonNumberingResolver
 import com.alfifi.tvtracker.core.data.resolver.SpineSource
+import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
@@ -35,12 +37,14 @@ import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.ImdbParentsGuideResponse
 import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -65,7 +69,11 @@ class DetailsRepositoryImpl @Inject constructor(
     private val transactionRunner: TransactionRunner,
     private val seasonNumberingResolver: SeasonNumberingResolver,
     private val seasonNumberingDao: SeasonNumberingDao,
+    @ApplicationScope private val scope: CoroutineScope,
 ) : DetailsRepository {
+
+    /** Seasons with a background resolve in flight, so repeated emissions do not duplicate it. */
+    private val backfillInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> =
         detailCacheDao.observe(detailsCacheKey(mediaType, mediaId))
@@ -202,22 +210,52 @@ class DetailsRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Overlays the sealed counts on the TMDB season rows: the seal is the canonical count, and
-     * before it exists the TMDB count is all there is (no claim beyond it).
+     * Overlays the sealed counts on the TMDB season rows, and recomputes the series total from
+     * them: the seal is the canonical count, and before it exists the TMDB season count is all
+     * there is (no claim beyond it). Specials (season 0) stay out of both.
+     *
+     * Seasons without a seal are resolved in the background, a few at a time, so the screen draws
+     * the TMDB numbers immediately and corrects itself when the spine arrives. Nothing is awaited
+     * here; a failed resolve still writes a short-lived seal, so the next open does not ask again.
      */
     private suspend fun MediaDetails.withSealedCounts(): MediaDetails {
         if (!isSeries) return this
+        val unsealed = mutableListOf<Int>()
         val numbered = seasons.map { summary ->
             if (summary.seasonNumber < 1) return@map summary
             val seal = seasonNumberingDao.seal(mediaId, mediaType, summary.seasonNumber)
-                ?.takeIf { it.sealedAt != null } ?: return@map summary
+                ?.takeIf { it.sealedAt != null }
+            if (seal == null) {
+                unsealed += summary.seasonNumber
+                return@map summary
+            }
             summary.copy(
                 episodeCount = seal.count,
                 numbers = seasonNumberingDao.numbers(mediaId, mediaType, summary.seasonNumber)
                     .map { it.episode },
             )
         }
-        return copy(seasons = numbered)
+        val regular = numbered.filter { it.seasonNumber >= 1 }
+        backfillNumbering(mediaId, mediaType, unsealed)
+        return copy(
+            seasons = numbered,
+            numberOfEpisodes = if (regular.isEmpty()) numberOfEpisodes else regular.sumOf { it.episodeCount },
+        )
+    }
+
+    private fun backfillNumbering(mediaId: Long, mediaType: String, seasons: List<Int>) {
+        if (seasons.isEmpty()) return
+        scope.launch {
+            seasons.mapParallel(BACKFILL_LIMIT) { season ->
+                val key = "$mediaId|$mediaType|$season"
+                if (!backfillInFlight.add(key)) return@mapParallel
+                try {
+                    seasonNumberingResolver.season(mediaId, mediaType, season)
+                } finally {
+                    backfillInFlight.remove(key)
+                }
+            }
+        }
     }
 
     override fun observeUserState(mediaId: Long, mediaType: String): Flow<UserMediaState?> =
@@ -620,5 +658,8 @@ class DetailsRepositoryImpl @Inject constructor(
         const val TV = "tv"
         const val DETAILS_TTL_MILLIS = 24L * 60 * 60 * 1000
         const val PARENTS_GUIDE_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
+
+        /** Small on purpose: a details screen must not turn into a season crawler. */
+        const val BACKFILL_LIMIT = 4
     }
 }

@@ -5,10 +5,10 @@ import androidx.room.Entity
 /**
  * One episode number of a season's **spine** — the numbering the app counts and completes against.
  *
- * The table is deliberately nothing but the identity: the composite primary key is what a later
- * membership test (`EXISTS`) reads, and every extra column would be a second source of truth for
- * a value the season's seal already owns. A row here says «this (show, season) has an episode
- * numbered N»; it never says anything about the user's own marks, which stay in `episodes`.
+ * The composite primary key is the identity; [airDate] is the only other fact, and it belongs to
+ * the numbered episode itself (TMDB's ISO date, null when unknown). Completion reads it so an
+ * episode that has not aired yet cannot complete a season by having been ticked early. A row here
+ * never says anything about the user's own marks, which stay in `episodes`.
  */
 @Entity(
     tableName = "episode_numbers",
@@ -19,6 +19,8 @@ data class EpisodeNumberEntity(
     val mediaType: String,
     val season: Int,
     val episode: Int,
+    /** ISO air date (`yyyy-MM-dd`), null when the numbering source had no metadata for it. */
+    val airDate: String? = null,
 )
 
 /**

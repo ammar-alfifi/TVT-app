@@ -12,6 +12,8 @@
     <string name="details_rating_votes">الأصوات: %1$s</string>
     <string name="details_seasons_count">المواسم: %1$s</string>
     <string name="details_watched_progress">المشاهدات %1$s من %2$s</string>
+    <string name="details_watched_episodes_only">عدد الحلقات المشاهدة: %1$s</string>
+    <string name="details_episodes_outside_list">حلقات خارج القائمة: %1$s</string>
     <string name="details_status">الحالة</string>
     <!-- Actions -->
     <string name="details_watchlist_add">قائمة الانتظار</string>
