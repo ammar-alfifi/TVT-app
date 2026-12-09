@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -13,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,15 +25,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -45,6 +51,7 @@ import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
+import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /** Entry point: binds the state holder to the screen. */
 @Composable
@@ -139,6 +146,7 @@ internal fun CloudAccountScreen(
 }
 
 @Composable
+@Suppress("LongMethod") // one card, one form: the whole surface in one pass
 private fun SignedInCard(
     session: CloudSession?,
     lastBackupAt: Long?,
@@ -147,6 +155,7 @@ private fun SignedInCard(
     onRestore: () -> Unit,
     onLogout: () -> Unit,
 ) {
+    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
     TvCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(TvSpacing.md),
@@ -175,12 +184,33 @@ private fun SignedInCard(
             ) {
                 Text(stringResource(R.string.cloud_action_backup))
             }
+            var confirmRestore by remember { mutableStateOf(false) }
             OutlinedButton(
-                onClick = onRestore,
+                onClick = { confirmRestore = true },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.cloud_action_restore))
+            }
+            if (confirmRestore) {
+                AlertDialog(
+                    onDismissRequest = { confirmRestore = false },
+                    title = { Text(stringResource(R.string.cloud_restore_confirm_title)) },
+                    text = { Text(stringResource(R.string.cloud_restore_confirm_body)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmRestore = false
+                            onRestore()
+                        }) {
+                            Text(stringResource(R.string.cloud_action_restore))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmRestore = false }) {
+                            Text(stringResource(R.string.cloud_action_cancel))
+                        }
+                    },
+                )
             }
             OutlinedButton(
                 onClick = onLogout,
@@ -190,13 +220,18 @@ private fun SignedInCard(
                 Text(stringResource(R.string.cloud_action_logout))
             }
             if (busy) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                CircularProgressIndicator(
+                    modifier = Modifier.align(
+                        Alignment.CenterHorizontally
+                    ).semantics { contentDescription = loadingDescription }
+                )
             }
         }
     }
 }
 
 @Composable
+@Suppress("LongMethod") // one card, one form: the whole surface in one pass
 private fun SignInForm(
     state: CloudAccountUiState,
     onModeChange: (CloudFormMode) -> Unit,
@@ -205,6 +240,7 @@ private fun SignInForm(
     onSyncCodeChange: (String) -> Unit,
     onSubmit: () -> Unit,
 ) {
+    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
     TvCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(TvSpacing.md),
@@ -214,8 +250,10 @@ private fun SignInForm(
             CredentialsFields(
                 username = state.username,
                 password = state.password,
+                validation = state.validation,
                 onUsernameChange = onUsernameChange,
                 onPasswordChange = onPasswordChange,
+                onSubmit = onSubmit,
             )
             if (state.mode == CloudFormMode.SIGN_IN) {
                 SyncCodeField(value = state.syncCode, onValueChange = onSyncCodeChange)
@@ -236,7 +274,11 @@ private fun SignInForm(
                 )
             }
             if (state.busy) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                CircularProgressIndicator(
+                    modifier = Modifier.align(
+                        Alignment.CenterHorizontally
+                    ).semantics { contentDescription = loadingDescription }
+                )
             }
         }
     }
@@ -264,28 +306,46 @@ private fun ModeSelector(
     )
 }
 
+@Suppress("LongMethod") // both fields with their error states in one pass
 @Composable
 private fun CredentialsFields(
     username: String,
     password: String,
+    validation: CloudValidation?,
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
+    onSubmit: () -> Unit,
 ) {
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
+        val usernameError = validation == CloudValidation.USERNAME_REQUIRED
         OutlinedTextField(
             value = username,
             onValueChange = onUsernameChange,
             label = { Text(stringResource(R.string.cloud_username)) },
+            isError = usernameError,
+            supportingText = if (usernameError) {
+                { Text(stringResource(R.string.cloud_error_username)) }
+            } else {
+                null
+            },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
         )
+        val passwordErrorText = when (validation) {
+            CloudValidation.PASSWORD_TOO_SHORT -> stringResource(R.string.cloud_error_password)
+            CloudValidation.PASSWORD_NEEDS_DIGIT -> stringResource(R.string.cloud_error_digit)
+            else -> null
+        }
         OutlinedTextField(
             value = password,
             onValueChange = onPasswordChange,
             label = { Text(stringResource(R.string.cloud_password)) },
-            supportingText = { Text(stringResource(R.string.cloud_password_hint)) },
+            isError = passwordErrorText != null,
+            supportingText = {
+                Text(passwordErrorText ?: stringResource(R.string.cloud_password_hint))
+            },
             singleLine = true,
             visualTransformation = if (passwordVisible) {
                 VisualTransformation.None
@@ -314,6 +374,7 @@ private fun CredentialsFields(
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,
             ),
+            keyboardActions = KeyboardActions(onDone = { onSubmit() }),
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -342,10 +403,15 @@ private fun SyncCodeField(
 @Composable
 private fun Feedback(state: CloudAccountUiState) {
     feedbackText(state)?.let { message ->
+        val isNotice = state.error == null && state.validation == null
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
+            color = if (isNotice) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.error
+            },
         )
     }
 }

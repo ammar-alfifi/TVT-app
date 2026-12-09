@@ -88,7 +88,9 @@ internal object SeasonRatingsModel {
         // row: the spine is what the app counts, and a stray score must not invent an episode.
         val rows = columns.maxOf { it.effectiveNumbers.size }.coerceAtMost(MAX_MATRIX_ROWS)
         return MatrixModel(
-            rowLabels = (1..rows).map { labels.episodeCode(it) },
+            rowLabels = (1..rows).map { row ->
+                labels.episodeCode(columns.first().effectiveNumbers.getOrNull(row - 1) ?: row)
+            },
             columns = columns.map { season ->
                 val seasonRatings = ratings[season.seasonNumber].orEmpty()
                 val mine = myRatings[season.seasonNumber].orEmpty()
@@ -185,8 +187,5 @@ internal object SeasonRatingsModel {
 
     private const val MAX_MATRIX_ROWS = 60
 }
-
-/** Separates a cell's announcement from the "yours" addendum. */
-internal const val ARABIC_COMMA = "، "
 
 /** Western digits everywhere (MODIFICATIONS §4.5) — e.g. `8.25`, `9.0`. */

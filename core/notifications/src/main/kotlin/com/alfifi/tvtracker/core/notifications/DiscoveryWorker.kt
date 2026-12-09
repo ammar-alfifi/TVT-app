@@ -30,9 +30,10 @@ class DiscoveryWorker @AssistedInject constructor(
         val scan = repository.scan(force = inputData.getBoolean(KEY_FORCE, false))
         schedule.sync(preferences)
         val now = repository.nowMillis()
+        // No future-only filter: an overdue PENDING/FAILED event is due now (its delay
+        // clamps to zero in the scheduler), and this scan is the bounded retry point.
         repository.pendingForDelivery()
             .map { preferences.dueAt(it.event.occurredAt) }
-            .filter { it > now }
             .minOrNull()
             ?.let(schedule::scheduleDelivery)
         Result.success(

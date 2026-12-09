@@ -321,12 +321,13 @@ private fun WriteFailedFeedbackSnackbar(
  * A removal's snackbar and a save's snackbar must not replace each other.
  */
 @Composable
+@Suppress("LambdaParameterInRestartableEffect") // the flow itself is the restart key
 private fun PersonalWriteSnackbar(
     events: SharedFlow<CustomListWriteEvent>,
     snackbarHostState: SnackbarHostState,
     onUndoLike: () -> Unit,
     onUndoPersonal: () -> Unit,
-    onUndoHide: () -> Unit,
+    onUndoHide: (List<com.alfifi.tvtracker.core.domain.model.SmartListTarget>) -> Unit,
 ) {
     val undoLabel = stringResource(R.string.library_undo)
     val savedMessage = stringResource(R.string.library_personal_saved)
@@ -335,7 +336,7 @@ private fun PersonalWriteSnackbar(
             val undo = when (event) {
                 is CustomListWriteEvent.LikeSaved -> onUndoLike
                 is CustomListWriteEvent.PersonalSaved -> onUndoPersonal
-                is CustomListWriteEvent.Hidden -> onUndoHide
+                is CustomListWriteEvent.Hidden -> ({ onUndoHide(event.targets) })
                 is CustomListWriteEvent.RatingSaved -> null
             }
             val result = snackbarHostState.showSnackbar(

@@ -203,7 +203,7 @@ private fun ChartHeader(buckets: List<RatingBucket>, modifier: Modifier = Modifi
             Text(
                 text = CHART_LOGO_TEXT,
                 fontSize = CHART_LOGO_TEXT_SIZE.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.SemiBold,
                 color = Color.White,
             )
         }

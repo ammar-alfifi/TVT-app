@@ -46,6 +46,6 @@ class ApiCacheStore @Inject constructor(
 
         /** Deterministic, stable cache key for arbitrary endpoint parameters. */
         fun keyFor(vararg parts: Any): String =
-            parts.joinToString("|") { part -> part.toString().trim().lowercase() }
+            parts.joinToString("|") { part -> part.toString().trim().lowercase(java.util.Locale.ROOT) }
     }
 }

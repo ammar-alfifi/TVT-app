@@ -45,19 +45,26 @@ class ImportWebListViewModel @Inject constructor(
     val uiState: StateFlow<ImportWebListUiState> = _uiState.asStateFlow()
 
     private var payload: String? = null
+    private var inspectJob: kotlinx.coroutines.Job? = null
+    private var importJob: kotlinx.coroutines.Job? = null
 
     /** Accepts the raw file body or a pasted share link. */
     fun onPayloadLoaded(text: String, source: WebImportSource) {
         payload = text
+        inspectJob?.cancel()
         _uiState.update { it.copy(busy = true, invalid = false, source = source, report = null) }
-        viewModelScope.launch {
-            val preview = runCatching { importer.inspect(text) }.getOrNull()
-            _uiState.update {
-                it.copy(
-                    busy = false,
-                    preview = preview,
-                    invalid = preview == null,
-                )
+        inspectJob = viewModelScope.launch {
+            val preview = runCatchingCancellable { importer.inspect(text) }.getOrNull()
+            // Only the current payload's preview may land: a slow inspect for the previous
+            // text must never describe the payload the user is about to confirm.
+            if (payload == text) {
+                _uiState.update {
+                    it.copy(
+                        busy = false,
+                        preview = preview,
+                        invalid = preview == null,
+                    )
+                }
             }
         }
     }
@@ -65,12 +72,14 @@ class ImportWebListViewModel @Inject constructor(
     fun onModeChange(mode: WebImportMode) = _uiState.update { it.copy(mode = mode) }
 
     fun onConfirm() {
+        if (_uiState.value.busy || importJob?.isActive == true) return
         val text = payload ?: return
         val source = _uiState.value.source
         val mode = _uiState.value.mode
         _uiState.update { it.copy(busy = true) }
-        viewModelScope.launch {
-            val report = runCatching { importer.import(text, source, mode) }.getOrNull()
+        importJob = viewModelScope.launch {
+            val report = runCatchingCancellable { importer.import(text, source, mode) }.getOrNull()
+            if (payload != text) return@launch
             // A failed write is not an unreadable file: the preview was already built, so blaming
             // the backup sent the user to re-download something that was fine.
             _uiState.update {
@@ -80,6 +89,8 @@ class ImportWebListViewModel @Inject constructor(
     }
 
     fun onReset() {
+        inspectJob?.cancel()
+        importJob?.cancel()
         payload = null
         _uiState.value = ImportWebListUiState()
     }

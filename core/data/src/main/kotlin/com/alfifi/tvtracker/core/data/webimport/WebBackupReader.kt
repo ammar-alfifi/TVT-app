@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.data.webimport
 
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.domain.model.SharePayloadLimits
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import kotlinx.serialization.json.Json
@@ -359,10 +360,10 @@ internal object WebBackupReader {
      * list, so importing a second, different file merged it into the first (items appended, the
      * first file's name kept). The name is what the user sees and what the export carries; the
      * same file imported twice still merges into one list, which is the idempotency the importer
-     * promises. `lowercase()` is locale-invariant, so a Latin name does not depend on the device.
+     * promises. `lowercase(Locale.ROOT)` is locale-invariant, so a Latin name does not depend on the device.
      */
     private fun exportedListSourceId(name: String): String =
-        EXPORTED_LIST_SOURCE_ID_PREFIX + name.trim().lowercase()
+        EXPORTED_LIST_SOURCE_ID_PREFIX + name.trim().lowercase(java.util.Locale.ROOT)
 
     private fun parseTabs(
         raw: String?,
@@ -483,8 +484,8 @@ internal object WebBackupReader {
     /** One episode of the block; null when it lacks the season/episode pair that identifies it. */
     private fun parseEpisode(showId: Long, mediaType: String, entry: JsonElement): WebEpisodeRecord? =
         (entry as? JsonObject)?.let { obj ->
-            val season = obj["s"].intValue()
-            val episode = obj["e"].intValue()
+            val season = obj["s"].intValue()?.takeIf { it >= 0 }
+            val episode = obj["e"].intValue()?.takeIf { it >= 0 }
             if (season == null || episode == null) {
                 null
             } else {
@@ -494,9 +495,11 @@ internal object WebBackupReader {
                     season = season,
                     episode = episode,
                     isWatched = obj["w"].booleanValue() ?: false,
-                    watchedAt = obj["at"].longValue(),
-                    userRating = obj["r"].doubleValue(),
-                    ratedAt = obj["ra"].longValue(),
+                    watchedAt = obj["at"].longValue()?.takeIf { it > 0 },
+                    userRating = obj["r"].doubleValue()
+                        ?.takeIf { it > 0.0 && it.isFinite() }
+                        ?.let { RatingScale.normalize(it) },
+                    ratedAt = obj["ra"].longValue()?.takeIf { it > 0 },
                     isLiked = obj["l"].booleanValue() ?: false,
                     review = obj["rv"]?.stringValue()?.takeIf { it.isNotBlank() },
                     seasonTotal = obj["st"].intValue(),

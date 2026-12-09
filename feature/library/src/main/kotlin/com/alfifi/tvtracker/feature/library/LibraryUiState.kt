@@ -14,6 +14,13 @@ import com.alfifi.tvtracker.core.domain.model.buildListsHub
  * the live counters) and the user's own lists. A pinned list's rows are read by its own screen
  * from the same repository, so this state never duplicates them.
  */
+enum class LibraryAnnouncement {
+    FolderCreated,
+    FolderDeleted,
+    ListDeleted,
+    WriteFailed,
+}
+
 data class LibraryUiState(
     val stats: LibraryStats = LibraryStats(),
     /** In-progress series shown above the pinned lists; empty when nothing is being followed. */
@@ -43,6 +50,8 @@ data class LibraryUiState(
     val loading: Boolean = true,
     /** A Room stream failed; the screen must offer a retry instead of pretending to be empty. */
     val loadError: Boolean = false,
+    /** One-shot outcome of a hub write, announced by the screen only after Room accepted it. */
+    val announcement: LibraryAnnouncement? = null,
 ) {
 
     /** The count a pinned list shows, straight from the same counters the header reads. */

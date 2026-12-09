@@ -184,7 +184,7 @@ internal class BrowseRemoteMediator(
                     rating = rating,
                 )
             }
-        val endOfPagination = response.totalPages?.let { page >= it } ?: items.isEmpty()
+        val endOfPagination = response.totalPages?.let { page >= it } ?: response.results.isEmpty()
 
         transactionRunner.run {
             if (loadType == LoadType.REFRESH) {

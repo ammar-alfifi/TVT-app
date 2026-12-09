@@ -9,6 +9,15 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.pow
 
+// A four-digit ISO year prefix («2026-…» or «2026»); truncated/garbled dates claim no decade.
+@Suppress("ReturnCount") // one early exit per malformed shape
+private fun isoYear(date: String?): Int? {
+    if (date == null || date.length < 4) return null
+    if (date.length > 4 && date[4] != '-') return null
+    val year = date.take(4)
+    return if (year.all { it.isDigit() }) year.toIntOrNull() else null
+}
+
 /**
  * Local hybrid ranker: explicit taste first, provider similarity second, quality as a tie-breaker.
  *
@@ -16,6 +25,7 @@ import kotlin.math.pow
  * TMDB supplies candidates, and a small greedy pass keeps the row from becoming fourteen copies
  * of the same genre. Everything here is pure so the ranking can be tested without Android.
  */
+
 @Suppress("TooManyFunctions") // one small step per ranking concern.
 object RecommendationRanker {
 
@@ -245,7 +255,9 @@ object RecommendationRanker {
         }
     }
 
+    @Suppress("ReturnCount") // finite/undated/decayed are the three honest answers
     private fun decayedAffinity(signal: RecommendationSignal, nowMillis: Long): Double {
+        if (!signal.affinity.isFinite()) return 0.0
         if (signal.updatedAt <= 0L) return signal.affinity
         val ageDays = ((nowMillis - signal.updatedAt).coerceAtLeast(0L) / DAY_MILLIS).toDouble()
         val decay = 0.5.pow(ageDays / RecommendationPolicy.DECAY_HALF_LIFE_DAYS)
@@ -272,7 +284,7 @@ object RecommendationRanker {
     private val MediaSummary.key: String get() = "$mediaType:$mediaId"
 
     private fun MediaSummary.decade(): Int? =
-        releaseDate?.take(YEAR_LENGTH)?.toIntOrNull()?.let { it / 10 * 10 }
+        isoYear(releaseDate)?.let { it / 10 * 10 }
 
     private fun MediaSummary.primaryGenre(profile: TasteProfile): Int? =
         genreIds.firstOrNull { it in profile.genreScores } ?: genreIds.firstOrNull()
@@ -307,7 +319,7 @@ object RecommendationRanker {
                 )
                 val rawDecades = mutableMapOf<Int, Double>()
                 signals.forEach { signal ->
-                    val decade = signal.releaseDate?.take(YEAR_LENGTH)?.toIntOrNull()?.let { it / 10 * 10 }
+                    val decade = isoYear(signal.releaseDate)?.let { it / 10 * 10 }
                     if (decade != null) {
                         rawDecades[decade] = (rawDecades[decade] ?: 0.0) + decayedAffinity(signal, nowMillis)
                     }

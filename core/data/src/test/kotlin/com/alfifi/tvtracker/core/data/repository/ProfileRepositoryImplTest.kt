@@ -451,6 +451,37 @@ private class ProfileUserMediaDao : UserMediaDao {
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = unused()
     override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? = unused()
     override fun observe(mediaId: Long, mediaType: String): Flow<UserMediaEntity?> = unused()
+
+    override suspend fun insertNamed(entity: UserMediaEntity): Long {
+        upsert(entity)
+        return 1L
+    }
+
+    override suspend fun updateShowNaming(
+        mediaId: Long,
+        mediaType: String,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        releaseDate: String?,
+        runtimeMinutes: Int?,
+        lang: String?,
+        updatedAt: Long,
+    ) {
+        val current = get(mediaId, mediaType) ?: return
+        upsert(
+            current.copy(
+                title = title,
+                posterPath = posterPath ?: current.posterPath,
+                backdropPath = backdropPath ?: current.backdropPath,
+                releaseDate = releaseDate ?: current.releaseDate,
+                runtimeMinutes = runtimeMinutes ?: current.runtimeMinutes,
+                lang = lang,
+                updatedAt = updatedAt
+            )
+        )
+    }
+
     override suspend fun upsert(entity: UserMediaEntity) = unused()
     override suspend fun delete(mediaId: Long, mediaType: String) = unused()
     override suspend fun insertReplace(entity: UserMediaEntity) = unused()
@@ -487,7 +518,7 @@ private class ProfileEpisodeDao : EpisodeDao {
     override fun observeLikedCount(mediaType: String?): Flow<Int> =
         watchedRows.map { rows -> rows.count { it.isLiked } }
 
-    override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = unused()
+    override fun observeForShow(showId: Long, mediaType: String): Flow<List<EpisodeEntity>> = unused()
     override fun observeWatched(): Flow<List<EpisodeEntity>> = watchedRows
     override fun observeRated(): Flow<List<EpisodeEntity>> = unused()
     override fun observeRatedCount(mediaType: String?): Flow<Int> = ratedEpisodes
@@ -500,7 +531,7 @@ private class ProfileEpisodeDao : EpisodeDao {
     override suspend fun countWatchedSince(since: Long): Int = 0
 
     override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> = unused()
-    override suspend fun watchedFor(showId: Long): List<EpisodeEntity> = unused()
+    override suspend fun watchedFor(showId: Long, mediaType: String): List<EpisodeEntity> = unused()
 }
 
 private class ProfileCustomListDao : CustomListDao {
@@ -573,6 +604,23 @@ private class ProfileCustomListDao : CustomListDao {
         watchedDate: Long?,
         reviewed: Boolean,
     ) = unused()
+
+    override suspend fun updateItemPrimaryImage(
+        listId: Long,
+        itemKey: String,
+        path: String?,
+        source: String?,
+    ) = error(
+        "unused"
+    )
+    override suspend fun updateItemSecondaryImage(
+        listId: Long,
+        itemKey: String,
+        path: String?,
+        source: String?
+    ) = error(
+        "unused"
+    )
 
     override suspend fun updateItemImages(
         listId: Long,

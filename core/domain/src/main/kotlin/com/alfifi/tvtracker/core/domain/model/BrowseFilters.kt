@@ -69,7 +69,7 @@ data class BrowseFilters(
      * Minimum number of IMDb votes a browse row must carry to be shown. Applied to already-enriched
      * rows only: a row whose `imdbVotes` is still unknown stays visible until enrichment answers.
      */
-    val minImdbVotes: Int = 50,
+    val minImdbVotes: Int = DEFAULT_MIN_IMDB_VOTES,
     val providerIds: Set<Int> = emptySet(),
     val region: String = "SA",
     val language: String = "ar",
@@ -100,11 +100,14 @@ data class BrowseFilters(
             excludedGenres != setOf(ANIMATION_GENRE_ID) ||
             year != null ||
             sort != SortOption.POPULARITY ||
-            minImdbVotes != 50 ||
+            minImdbVotes != DEFAULT_MIN_IMDB_VOTES ||
             providerIds.isNotEmpty()
 
     companion object {
         /** TMDB animation genre — excluded by default, exactly like the web app (P2-2). */
         const val ANIMATION_GENRE_ID = 16
+
+        /** The one vote floor every surface compares against. */
+        const val DEFAULT_MIN_IMDB_VOTES = 50
     }
 }

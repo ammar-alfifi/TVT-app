@@ -7,5 +7,5 @@
     <string name="notif_body_episodes_release">م%1$d • ح%2$d-%3$d متاحة الآن.</string>
     <string name="notif_body_movie_release">الفيلم متوفر الآن.</string>
     <string name="notif_title_test">إشعار تجريبي</string>
-    <string name="notif_body_test">هذا إشعار تجريبي من الإعدادات.</string>
+    <string name="notif_body_test">أُرسل للاختبار من الإعدادات.</string>
 </resources>

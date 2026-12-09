@@ -443,7 +443,8 @@ private fun ratingsLabels(context: Context) = RatingsLabels(
         context.getString(R.string.details_season_with_average, label, average)
     },
     unratedShort = context.getString(R.string.details_ratings_unrated_short),
-    mineSuffix = ARABIC_COMMA + context.getString(R.string.details_ratings_cell_yours),
+    mineSuffix = context.getString(R.string.details_ratings_cell_separator) +
+        context.getString(R.string.details_ratings_cell_yours),
     cellDescription = { season, episode, score, rated ->
         context.getString(
             if (rated) {

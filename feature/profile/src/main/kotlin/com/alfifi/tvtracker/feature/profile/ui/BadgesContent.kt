@@ -75,6 +75,13 @@ internal fun BadgesContent(
                 .fillMaxSize(),
         ) {
             BadgesHero(state = state)
+            if (state.failed) {
+                Text(
+                    text = stringResource(R.string.badges_failed),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = TvSpacing.md),
+                )
+            }
             BadgesCategoryRow(current = state.category, onCategorySelect = onCategorySelect)
             BadgesGrid(state = state)
         }

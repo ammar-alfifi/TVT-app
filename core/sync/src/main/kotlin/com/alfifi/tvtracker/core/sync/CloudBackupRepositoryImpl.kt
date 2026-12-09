@@ -62,8 +62,6 @@ class CloudBackupRepositoryImpl @Inject constructor(
     override val lastBackupAt: Flow<Long?> = sessions.lastBackupAt
 
     override suspend fun backupNow(): CloudResult<BackupReceipt> {
-        val session = sessions.current()
-            ?: return CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
         if (restoring) {
             return CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
         }
@@ -71,6 +69,10 @@ class CloudBackupRepositoryImpl @Inject constructor(
             if (restoring) {
                 return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
             }
+            // Re-read inside the lock: an account switch while this call waited must not let
+            // the captured session upload (or stamp its sync code) under the new account.
+            val session = sessions.current()
+                ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
             val hasProfile = session.profileImageSet
             val base = exportRepository.exportBackup() ?: if (hasProfile) {
                 WebPayloadSupport.emptyBackup()
@@ -94,9 +96,9 @@ class CloudBackupRepositoryImpl @Inject constructor(
     }
 
     override suspend fun restore(): CloudResult<RestoreReceipt> {
-        val session = sessions.current()
-            ?: return CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
         return mutex.withLock {
+            val session = sessions.current()
+                ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
             restoring = true
             try {
                 // A failed fetch is not a missing backup: NETWORK/429 must offer a retry, and only
@@ -104,6 +106,11 @@ class CloudBackupRepositoryImpl @Inject constructor(
                 val fetched = documents.fetch(session.syncCode)
                 val payload = (fetched as? CloudResult.Success)?.value
                     ?: return@withLock fetched.asFailure()
+                // Ownership: the settings retry path must never apply another account's
+                // document (a stale/cross-account sync code) over the local library.
+                if (!ownsPayload(payload, session.username)) {
+                    return@withLock CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS)
+                }
                 val report = importRepository.import(
                     payload = payload,
                     source = WebImportSource.BACKUP_FILE,
@@ -129,10 +136,11 @@ class CloudBackupRepositoryImpl @Inject constructor(
      * the payload is uploaded first: a share tap must show the ratings, likes and lists as they are
      * now, not as they were at the last scheduled backup.
      */
+    @Suppress("CyclomaticComplexMethod") // one publish pass: fetch, tokens, upload
     override suspend fun publishProfileShare(): CloudResult<String> {
-        val session = sessions.current()
-            ?: return CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
         return mutex.withLock {
+            val session = sessions.current()
+                ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
             if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
             val base = exportRepository.exportBackup()
                 ?: return@withLock CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD)
@@ -141,8 +149,9 @@ class CloudBackupRepositoryImpl @Inject constructor(
             }
             // The tokens live in the document, not in this app: read them back so publishing a
             // link never invalidates the ones already shared.
-            val document = (documents.fetch(session.syncCode) as? CloudResult.Success)?.value
-                ?: return@withLock CloudResult.Failure(CloudFailure.NOT_FOUND)
+            val fetched = documents.fetch(session.syncCode)
+            val document = (fetched as? CloudResult.Success)?.value
+                ?: return@withLock fetched.asFailure()
             val shares = shareTokensOf(document)
                 ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
             val token = profileTokenOf(shares) ?: UUID.randomUUID().toString()
@@ -160,7 +169,10 @@ class CloudBackupRepositoryImpl @Inject constructor(
                 ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
             when (val uploaded = upload(session, payload)) {
                 is CloudResult.Success -> {
-                    sessions.savePendingPayload(payload)
+                    runCatching { sessions.savePendingPayload(payload) }
+                        .onFailure { error ->
+                            if (error is kotlinx.coroutines.CancellationException) throw error
+                        }
                     CloudResult.Success(AppLinks.cloudProfile(session.username, token))
                 }
                 is CloudResult.Failure -> uploaded
@@ -204,7 +216,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
         val stamp = System.currentTimeMillis()
         val bytes = payload.toByteArray(Charsets.UTF_8)
         val upload = gateway.upload(
-            fileName = "backup_${session.username}_$stamp.json",
+            fileName = "backup_${session.username.replace(Regex("[^A-Za-z0-9_-]"), "_")}_$stamp.json",
             bytes = bytes,
             caption = caption(session.username, stamp),
         )
@@ -213,15 +225,24 @@ class CloudBackupRepositoryImpl @Inject constructor(
         val indexRead = index.read()
         val snapshot = (indexRead as? CloudResult.Success)?.value
         if (snapshot == null) {
-            gateway.delete(message.messageId)
+            gateway.deleteLogged(message.messageId)
             return indexRead.asFailure()
         }
         val (rotated, dropped) = WebIndexCodec.rotate(snapshot.entries, session.username, message.messageId)
         return when (val written = index.write(rotated, snapshot.messageId)) {
             is CloudResult.Success -> {
-                sessions.updateSyncCode(message.messageId)
-                sessions.markBackedUp(stamp)
-                dropped?.let { old -> gateway.delete(old) }
+                sessions.updateSyncCodeFor(session.username, message.messageId)
+                if (sessions.current()?.username == session.username) {
+                    sessions.markBackedUp(stamp)
+                }
+                dropped?.let { old ->
+                    // A concurrent rotation may have re-pointed the index at this document:
+                    // deleting it then would strand that account. Re-read before deleting.
+                    val current = (index.read() as? CloudResult.Success)?.value
+                    if (current?.entries?.get(session.username)?.contains(old) != true) {
+                        gateway.deleteLogged(old)
+                    }
+                }
                 CloudResult.Success(
                     BackupReceipt(messageId = message.messageId, byteSize = bytes.size, syncedAt = stamp),
                 )
@@ -229,7 +250,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
 
             is CloudResult.Failure -> {
                 // The index still points at the previous document; the new one must not linger.
-                gateway.delete(message.messageId)
+                gateway.deleteLogged(message.messageId)
                 written
             }
         }
@@ -289,7 +310,18 @@ class CloudBackupRepositoryImpl @Inject constructor(
 
     private fun caption(username: String, stamp: Long): String {
         val date = Instant.ofEpochMilli(stamp).toString()
-        return "حساب: $username\nالتاريخ: $date"
+        return "حساب: ${username.replace('\n', ' ')}\nالتاريخ: $date"
+    }
+
+    /** The payload's `_profile.username` (or legacy `cloud_username`) matches [username]. */
+    private fun ownsPayload(payload: String, username: String): Boolean {
+        val root = runCatching { json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
+            ?: return false
+        val profile = root[PROFILE_KEY] as? JsonObject
+        val owner = (profile?.get("username") as? JsonPrimitive)?.content
+            ?: (root["cloud_username"] as? JsonPrimitive)?.content
+            ?: return false
+        return owner == username
     }
 
     private companion object {

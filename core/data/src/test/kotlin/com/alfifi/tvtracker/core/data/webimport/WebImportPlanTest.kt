@@ -171,21 +171,24 @@ class WebImportPlanTest {
 
     @Test
     fun `a shared list link keeps its items, ratings and posters`() {
-        val payload = """
-            {
-              "id":"$LIST_ID",
-              "name":"قائمة صديق",
-              "type":"series",
-              "viewType":"cards",
-              "details":{"title":true,"summary":true},
-              "items":["tv:1396","tv:1396:s1:e1"],
-              "extraData":{
-                "personalRating_${LIST_ID}_tv:1396": ${quoted("""{"rating":8,"liked":false,"review":"","reviewed":false,"watchedDate":null}""")},
-                "listPoster_shared_tv:1396": "https://image.tmdb.org/t/p/w500/x.jpg"
-              },
-              "sharedAt":"2026-01-01T00:00:00.000Z"
-            }
-        """.trimIndent()
+        val payload =
+            """
+                {
+                  "id":"$LIST_ID",
+                  "name":"قائمة صديق",
+                  "type":"series",
+                  "viewType":"cards",
+                  "details":{"title":true,"summary":true},
+                  "items":["tv:1396","tv:1396:s1:e1"],
+                  "extraData":{
+                    "personalRating_${LIST_ID}_tv:1396": ${quoted(
+                """{"rating":8,"liked":false,"review":"","reviewed":false,"watchedDate":null}"""
+            )},
+                    "listPoster_shared_tv:1396": "https://image.tmdb.org/t/p/w500/x.jpg"
+                  },
+                  "sharedAt":"2026-01-01T00:00:00.000Z"
+                }
+            """.trimIndent()
         val link = "https://tvt.example/list.html?data=" + Base64.encode(payload.toByteArray(Charsets.UTF_8))
 
         val plan = planOf(link)
@@ -213,7 +216,9 @@ class WebImportPlanTest {
         val backup = WebBackupReader.read(
             """
             {
-              "customTabs": ${quoted("""[{"id":"$LIST_ID","type":"list","tabName":"يتيم","parentId":"ghost","viewType":"cards","createdAt":1,"details":{"title":true}}]""")},
+              "customTabs": ${quoted(
+                """[{"id":"$LIST_ID","type":"list","tabName":"يتيم","parentId":"ghost","viewType":"cards","createdAt":1,"details":{"title":true}}]"""
+            )},
               "customTabItems_$LIST_ID": ${quoted("""["movie:1"]""")}
             }
             """.trimIndent(),
@@ -228,23 +233,29 @@ class WebImportPlanTest {
     private fun planOf(payload: String): WebImportPlan =
         WebImportPlanner.plan(WebBackupReader.read(payload) ?: error("payload was rejected"))
 
-    private fun backup(): String = """
-        {
-          "theme": "dark",
-          "personalRatingScale": "5",
-          "customTabs": ${quoted(tabsJson())},
-          "customTabItems_$LIST_ID": ${quoted(itemsJson)},
-          "customTabItems_$OTHER_LIST_ID": ${quoted("[]")},
-          "personalRating_${LIST_ID}_movie:603": ${quoted("""{"rating":4.5,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}""")},
-          "personalRating_tv:1396": ${quoted("""{"rating":2,"reviewed":false,"liked":false,"review":"","watchedDate":null}""")},
-          "listPoster_${LIST_ID}_movie:603": "data:image/jpeg;base64,AAAA",
-          "seriesPoster_1396_s2": "https://image.tmdb.org/t/p/w500/s2.jpg",
-          "customSecondaryPoster_tv:1396": "https://image.tmdb.org/t/p/w500/sec.jpg",
-          "_profile": {"username": "ammar", "passwordHash": "x", "profileImage": "", "updatedAt": "2026-01-01T00:00:00.000Z"}
-        }
-    """.trimIndent()
+    private fun backup(): String =
+        """
+            {
+              "theme": "dark",
+              "personalRatingScale": "5",
+              "customTabs": ${quoted(tabsJson())},
+              "customTabItems_$LIST_ID": ${quoted(itemsJson)},
+              "customTabItems_$OTHER_LIST_ID": ${quoted("[]")},
+              "personalRating_${LIST_ID}_movie:603": ${quoted(
+            """{"rating":4.5,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}"""
+        )},
+              "personalRating_tv:1396": ${quoted(
+            """{"rating":2,"reviewed":false,"liked":false,"review":"","watchedDate":null}"""
+        )},
+              "listPoster_${LIST_ID}_movie:603": "data:image/jpeg;base64,AAAA",
+              "seriesPoster_1396_s2": "https://image.tmdb.org/t/p/w500/s2.jpg",
+              "customSecondaryPoster_tv:1396": "https://image.tmdb.org/t/p/w500/sec.jpg",
+              "_profile": {"username": "ammar", "passwordHash": "x", "profileImage": "", "updatedAt": "2026-01-01T00:00:00.000Z"}
+            }
+        """.trimIndent()
 
-    private fun tabsJson(): String = """
+    private fun tabsJson(): String =
+        """
         [
           {"id":"$FOLDER_ID","type":"folder","tabName":"أفلامي","parentId":null,"createdAt":1700000000000},
           {"id":"$LIST_ID","type":"list","tabName":"المفضلة","parentId":"$FOLDER_ID","viewType":"list",
@@ -253,7 +264,7 @@ class WebImportPlanTest {
           {"id":"$OTHER_LIST_ID","type":"list","tabName":"لاحقاً","parentId":null,"viewType":"cards",
            "contentType":"movies","createdAt":1700000002000,"details":{"title":true}}
         ]
-    """.trimIndent()
+        """.trimIndent()
 
     private val itemsJson =
         """["movie:603","tv:1396","tv:1396:s2","tv:1396:s2:e5","person:123","not-a-key"]"""

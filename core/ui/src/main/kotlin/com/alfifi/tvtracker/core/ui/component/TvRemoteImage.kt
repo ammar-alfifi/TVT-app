@@ -35,6 +35,7 @@ fun TvRemoteImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     showLoading: Boolean = true,
+    onError: (() -> Unit)? = null,
 ) {
     if (url.isNullOrBlank()) {
         Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant))
@@ -61,6 +62,7 @@ fun TvRemoteImage(
             onState = { state ->
                 settled = state is AsyncImagePainter.State.Success ||
                     state is AsyncImagePainter.State.Error
+                if (state is AsyncImagePainter.State.Error) onError?.invoke()
             },
             modifier = Modifier.fillMaxSize(),
         )

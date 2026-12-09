@@ -59,6 +59,8 @@ internal class SmartListCatalogFetcher(
     /** «تحميل المزيد»: the next page, only while TMDB is known to have one. */
     fun loadMore(definition: SmartListDefinition, sort: SmartListSort) {
         if (readState() != CatalogState.IDLE) return
+        // Set synchronously: a second tap in the same frame must already see LOADING.
+        writeState(CatalogState.LOADING)
         fetch(definition, sort)
     }
 

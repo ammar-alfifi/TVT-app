@@ -60,6 +60,7 @@ internal fun ShareProfileDialog(
         text = { SharePreview(state = state, link = link, graphicsLayer = graphicsLayer) },
         confirmButton = {
             ShareActions(
+                linkReady = link != null,
                 onShareImage = {
                     scope.launch {
                         val bitmap = runCatching {
@@ -93,6 +94,7 @@ internal fun ShareProfileDialog(
  */
 @Composable
 private fun ShareActions(
+    linkReady: Boolean,
     onShareImage: () -> Unit,
     onShareLink: () -> Unit,
     onCopyLink: () -> Unit,
@@ -104,10 +106,10 @@ private fun ShareActions(
         TextButton(onClick = onShareImage, modifier = Modifier.fillMaxWidth()) {
             ShareActionLabel(icon = Icons.Filled.Image, text = stringResource(R.string.share_image))
         }
-        TextButton(onClick = onShareLink, modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = onShareLink, enabled = linkReady, modifier = Modifier.fillMaxWidth()) {
             ShareActionLabel(icon = Icons.Filled.Share, text = stringResource(R.string.share_link))
         }
-        TextButton(onClick = onCopyLink, modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = onCopyLink, enabled = linkReady, modifier = Modifier.fillMaxWidth()) {
             ShareActionLabel(icon = Icons.Filled.ContentCopy, text = stringResource(R.string.share_copy_link))
         }
     }

@@ -68,18 +68,23 @@ private fun targetForPath(path: String?, params: Map<String, String>): NavKey? =
  * person to the app, which is also what the site's browse page shows.
  */
 private fun personTarget(params: Map<String, String>): NavKey? = PERSON_PARAMS
-    .firstNotNullOfOrNull { params[it]?.toLongOrNull() }
+    .firstNotNullOfOrNull { params[it]?.toLongOrNull()?.takeIf { id -> id > 0 } }
     ?.let(::PersonDetails)
 
 /**
  * `?id=` (the app's links) or the web's `?seriesId=`, where `type=season|episode` still identifies
  * the series the app opens.
  */
+@Suppress("ReturnCount") // one early exit per unusable link shape
 private fun detailsTarget(params: Map<String, String>): NavKey? {
-    val mediaId = (params[PARAM_ID] ?: params[PARAM_SERIES_ID])?.toLongOrNull() ?: return null
+    val mediaId = (params[PARAM_ID] ?: params[PARAM_SERIES_ID])?.toLongOrNull()?.takeIf { it > 0 }
+        ?: return null
     val mediaType = when (params[PARAM_TYPE]) {
         MEDIA_TYPE_TV, MEDIA_TYPE_SEASON, MEDIA_TYPE_EPISODE -> MEDIA_TYPE_TV
-        else -> MEDIA_TYPE_MOVIE
+        null, "", MEDIA_TYPE_MOVIE -> MEDIA_TYPE_MOVIE
+        // An unknown type is a broken link, not a movie: opening the wrong kind's page
+        // for a series id would show a film that happens to share the number.
+        else -> return null
     }
     return Details(mediaType = mediaType, mediaId = mediaId)
 }
@@ -101,6 +106,7 @@ private fun parseQuery(rawQuery: String?): Map<String, String> = rawQuery
         val separator = part.indexOf('=')
         if (separator <= 0) null else part.substring(0, separator) to part.substring(separator + 1)
     }
+    ?.distinctBy { it.first }
     ?.toMap()
     .orEmpty()
 

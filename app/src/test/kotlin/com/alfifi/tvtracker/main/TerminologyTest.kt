@@ -29,6 +29,9 @@ class TerminologyTest {
             addAll(tag("R4", checkNumberBeforeSingular(modules)))
             addAll(tag("R6", checkTanween(modules)))
             addAll(tag("R2", checkToggleLabels(modules)))
+            addAll(tag("R13", checkTamCalque(modules)))
+            addAll(tag("R14", checkQumBi(modules)))
+            addAll(tag("R15", checkArabicPunctuation(modules)))
         }
 
         val summary = violations.groupingBy { it.substringBefore(" ") }.eachCount()
@@ -169,6 +172,41 @@ class TerminologyTest {
         }
     }
 
+    /**
+     * «تم» + مصدر is the English passive dressed in Arabic (ux-araby, docs/TERMS.md R13): a light
+     * passive, a direct verb, or a nominal sentence says it natively. The one exemption is the
+     * approved concept name «تمت المشاهدة» itself (TERMS §3), never a sentence
+     * («تم الحفظ», «تم الاستيراد») — those keys are listed in [TAM_TERM_KEYS].
+     */
+    private fun checkTamCalque(modules: List<Module>): List<String> =
+        modules.flatMap { module ->
+            module.resources
+                .filter { it.isDefault && it.name !in TAM_TERM_KEYS }
+                .filter { TAM_CALQUE.containsMatchIn(it.value) }
+                .map { "${module.file(it)}: «تم» calque in «${it.value}»" }
+        }
+
+    /** «قم بـ» + مصدر is filler around a verb Arabic says directly (R14). */
+    private fun checkQumBi(modules: List<Module>): List<String> =
+        modules.flatMap { module ->
+            module.resources
+                .filter { it.isDefault }
+                .filter { QUM_BI.containsMatchIn(it.value) }
+                .map { "${module.file(it)}: «قم بـ» calque in «${it.value}»" }
+        }
+
+    /**
+     * Arabic defaults carry no em dash and no ellipsis (R15); a comma, a period, or a colon does
+     * the job. The lone exemption is the dash shown in a rating cell with no rating.
+     */
+    private fun checkArabicPunctuation(modules: List<Module>): List<String> =
+        modules.flatMap { module ->
+            module.resources
+                .filter { it.isDefault && it.name !in EM_DASH_PLACEHOLDER_KEYS }
+                .filter { it.value.contains('—') || it.value.contains('…') || it.value.contains("...") }
+                .map { "${module.file(it)}: em dash or ellipsis in «${it.value}»" }
+        }
+
     // ---- reading -----------------------------------------------------------------------------
 
     private fun modules(): List<Module> = repoRoot().walkTopDown()
@@ -298,6 +336,26 @@ class TerminologyTest {
                 "(حلقة|فيلم|مسلسل|موسم|صوت|قائمة|مجلد|عنصر|شارة|ساعة|دقيقة|يوم|صورة|تقييم|" +
                 "عنوان|إشعار|مشاهدة|شخصية|منصة|تصنيف|سنة)(?![\\u0621-\\u064A])",
         )
+
+        /** Keys whose value is (or quotes) the approved concept name «تمت المشاهدة» (TERMS §3). */
+        val TAM_TERM_KEYS = setOf(
+            "library_tab_watched",
+            "details_share_watched_badge",
+            "library_empty_watched_title",
+            "library_row_dated_watched",
+            "profile_log_remove_title_desc",
+        )
+
+        /** «تم»/«تمت» (+ optional shadda) followed by a masdar — the passive calque (R13). */
+        val TAM_CALQUE = Regex(
+            "(?<![\\u0621-\\u064A])(تم|تمت|سيتم|يتم|تتم)(ّ|ّت)?(?![\\u0621-\\u064A])\\s+",
+        )
+
+        /** «قم بـ» / «القيام بـ» / «لقد قمت» around a direct Arabic verb (R14). */
+        val QUM_BI = Regex("(قم|قام|تقوم|يقوم)\\s+ب|القيام\\s+ب|لقد قمت")
+
+        /** A rating cell with no rating shows a bare dash; it is data, not punctuation. */
+        val EM_DASH_PLACEHOLDER_KEYS = setOf("details_ratings_unrated_short")
 
         /**
          * Controls whose label is the concept's noun in both states; the icon and its tint carry

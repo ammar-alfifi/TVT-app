@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
  * that no longer exists (`UncaughtExceptionsBeforeTest` in `SettingsViewModelTest`).
  */
 internal val Context.appSettingsDataStore: DataStore<Preferences>
-    get() = STORES.getOrPut(filesDir.absolutePath) {
+    get() = STORES.computeIfAbsent(filesDir.absolutePath) {
         PreferenceDataStoreFactory.create(
             scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
             produceFile = { File(filesDir, "datastore/settings.preferences_pb") },
@@ -34,7 +34,7 @@ private val STORES = ConcurrentHashMap<String, DataStore<Preferences>>()
  * out of the settings file means a settings reset can never silently drop them.
  */
 internal val Context.spoilerDataStore: DataStore<Preferences>
-    get() = STORES.getOrPut(spoilerStoreKey(filesDir.absolutePath)) {
+    get() = STORES.computeIfAbsent(spoilerStoreKey(filesDir.absolutePath)) {
         PreferenceDataStoreFactory.create(
             scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
             produceFile = { File(filesDir, "datastore/spoiler_prefs.preferences_pb") },

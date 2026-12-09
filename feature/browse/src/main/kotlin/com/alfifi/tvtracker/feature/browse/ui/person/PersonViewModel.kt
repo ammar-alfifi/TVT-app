@@ -33,18 +33,31 @@ class PersonViewModel @Inject constructor(
 
     private var loadedPersonId: Long? = null
     private var favoriteJob: Job? = null
+    private var detailJob: Job? = null
+    private var favoriteWriteJob: Job? = null
 
+    @Suppress("TooGenericExceptionCaught") // a failed load is the error state
     fun load(personId: Long, force: Boolean = false) {
         if (!force && loadedPersonId == personId) return
         loadedPersonId = personId
         mutableState.value = PersonUiState(loading = true)
-        viewModelScope.launch {
-            mutableState.value = runCatching { repository.personDetail(personId) }.fold(
-                onSuccess = { detail ->
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
+            val detail = try {
+                repository.personDetail(personId)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                null
+            }
+            // A superseded load never writes: its answer belongs to another person now.
+            if (loadedPersonId == personId) {
+                mutableState.value = if (detail != null) {
                     mutableState.value.copy(loading = false, detail = detail)
-                },
-                onFailure = { mutableState.value.copy(loading = false, error = true) },
-            )
+                } else {
+                    mutableState.value.copy(loading = false, error = true)
+                }
+            }
         }
         favoriteJob?.cancel()
         favoriteJob = viewModelScope.launch {
@@ -54,10 +67,19 @@ class PersonViewModel @Inject constructor(
         }
     }
 
+    @Suppress("TooGenericExceptionCaught") // a failed write changes nothing; the flow stays truth
     fun onToggleFavorite() {
+        if (favoriteWriteJob?.isActive == true) return
         val person = mutableState.value.detail?.person ?: return
-        viewModelScope.launch {
-            detailsRepository.setFavoritePerson(person, !mutableState.value.isFavorite)
+        val target = !mutableState.value.isFavorite
+        favoriteWriteJob = viewModelScope.launch {
+            try {
+                detailsRepository.setFavoritePerson(person, target)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // The favorite flow stays the source of truth; a failed write changes nothing.
+            }
         }
     }
 }

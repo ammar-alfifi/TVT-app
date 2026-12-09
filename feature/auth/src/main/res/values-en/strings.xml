@@ -13,6 +13,9 @@
     <string name="cloud_action_register">Create account</string>
     <string name="cloud_action_backup">Back up now</string>
     <string name="cloud_action_restore">Restore</string>
+    <string name="cloud_restore_confirm_title">Confirm restore</string>
+    <string name="cloud_restore_confirm_body">The data on this device will be replaced with the current cloud copy. Changes that have not been backed up yet will be lost.</string>
+    <string name="cloud_action_cancel">Cancel</string>
     <string name="cloud_action_logout">Sign out</string>
     <string name="cloud_signed_in_as">Signed in as %1$s</string>
     <string name="cloud_last_backup">Last backup: %1$s</string>
@@ -30,12 +33,12 @@
     <string name="cloud_error_username">Enter a username.</string>
     <string name="cloud_error_not_authenticated">You are not signed in.</string>
     <string name="cloud_error_invalid_credentials">Wrong password.</string>
-    <string name="cloud_error_username_taken">That name is taken — pick another or sign in.</string>
+    <string name="cloud_error_username_taken">That name is taken. Pick another or sign in.</string>
     <string name="cloud_error_not_found">No backup exists for this account.</string>
     <string name="cloud_error_rate_limited">Too many requests in a short time. Wait a moment, then try again.</string>
     <string name="cloud_error_network">No network connection. Try again.</string>
     <string name="cloud_error_server">The service is not responding. Try again.</string>
     <string name="cloud_error_empty">There is not enough data to back up.</string>
     <string name="cloud_error_corrupt">This backup cannot be read.</string>
-    <string name="cloud_error_busy">A restore is in progress — wait for it to finish.</string>
+    <string name="cloud_error_busy">A restore is in progress. Wait for it to finish.</string>
 </resources>

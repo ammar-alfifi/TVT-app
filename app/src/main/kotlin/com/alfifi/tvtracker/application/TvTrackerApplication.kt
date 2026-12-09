@@ -115,10 +115,14 @@ class TvTrackerApplication : Application(), Configuration.Provider {
         // Everything below is deferred off the main thread: the first frame must not wait for
         // notification channels, the DI graph or the WorkManager bookkeeping.
         applicationScope.launch {
-            warmUpDependencyGraph()
-            NotificationChannels.ensure(this@TvTrackerApplication)
-            reconcileNotifications()
-            cloudBackupScheduler.get().start()
+            // Isolated steps: one failing startup task must never skip the rest (the cloud
+            // scheduler used to die silently behind a failed notification reconcile).
+            guardedStartup("dependency warm-up") { warmUpDependencyGraph() }
+            guardedStartup("notification channels") {
+                NotificationChannels.ensure(this@TvTrackerApplication)
+            }
+            guardedStartup("notification reconcile") { reconcileNotifications() }
+            guardedStartup("cloud backup scheduler") { cloudBackupScheduler.get().start() }
         }
         // Each follower is its own job: both end in a terminal `collect`, so starting the second one
         // after the first would leave it unreachable for the life of the process (the notification
@@ -135,12 +139,24 @@ class TvTrackerApplication : Application(), Configuration.Provider {
         val schedule = notificationScheduler.get()
         schedule.sync(preferences)
         if (!preferences.enabled) return
-        val now = repository.nowMillis()
+        // No future-only filter: overdue events (permission re-granted, delivery time moved
+        // earlier) are due now — the scheduler clamps the delay to zero. One run per launch.
         repository.pendingForDelivery()
             .map { preferences.dueAt(it.event.occurredAt) }
-            .filter { it > now }
             .minOrNull()
             ?.let(schedule::scheduleDelivery)
+    }
+
+    /** Runs one startup step; a failure is logged and the remaining steps still run. */
+    @Suppress("TooGenericExceptionCaught") // startup isolation: log and continue with the rest
+    private suspend fun guardedStartup(step: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Timber.w(error, "startup step failed: %s", step)
+        }
     }
 
     /**
@@ -184,30 +200,48 @@ class TvTrackerApplication : Application(), Configuration.Provider {
      * rewrite the stale rows. A change refreshes the whole library; the first run only a slice,
      * so the launch does not turn into hundreds of requests.
      */
+    @Suppress("TooGenericExceptionCaught", "ThrowsCount") // restart loop: log and resubscribe
     private suspend fun followLanguageSettings() {
         var lastLanguage: String? = null
         var ranOnce = false
-        appPreferences.preferences
-            .catch { throwable ->
-                if (throwable is CancellationException) throw throwable
-                Timber.w(throwable, "تعذّر مراقبة تفضيلات اللغة")
+        // Restart-on-error: a `.catch` that completes the flow used to kill this follower
+        // for the life of the process after one transient DataStore failure.
+        while (true) {
+            try {
+                appPreferences.preferences
+                    .catch { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                        Timber.w(throwable, "تعذّر مراقبة تفضيلات اللغة")
+                    }
+                    .collect { preferences ->
+                        TmdbLanguage.update(preferences.titleLanguage, preferences.posterLanguage)
+                        val changed = lastLanguage != null && lastLanguage != preferences.titleLanguage
+                        lastLanguage = preferences.titleLanguage
+                        if (ranOnce && !changed) return@collect
+                        val limit = if (changed) {
+                            TitleLocalizationRepository.DEFAULT_BATCH
+                        } else {
+                            TitleLocalizationRepository.STARTUP_BATCH
+                        }
+                        ranOnce = true
+                        try {
+                            titleLocalization.get().refreshLibrary(limit)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            Timber.w(error, "library localization refresh failed")
+                        }
+                        // A restore that ended early leaves episode rows without their name or still; the
+                        // ratings and watch-log cards draw a placeholder until this pass fills them.
+                        runCatching { episodeArtwork.get().repair() }
+                    }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Timber.w(error, "language follower restarting")
             }
-            .collect { preferences ->
-                TmdbLanguage.update(preferences.titleLanguage, preferences.posterLanguage)
-                val changed = lastLanguage != null && lastLanguage != preferences.titleLanguage
-                lastLanguage = preferences.titleLanguage
-                if (ranOnce && !changed) return@collect
-                val limit = if (changed) {
-                    TitleLocalizationRepository.DEFAULT_BATCH
-                } else {
-                    TitleLocalizationRepository.STARTUP_BATCH
-                }
-                ranOnce = true
-                titleLocalization.get().refreshLibrary(limit)
-                // A restore that ended early leaves episode rows without their name or still; the
-                // ratings and watch-log cards draw a placeholder until this pass fills them.
-                runCatching { episodeArtwork.get().repair() }
-            }
+            kotlinx.coroutines.delay(FOLLOWER_RESTART_DELAY_MILLIS)
+        }
     }
 
     /**
@@ -215,17 +249,36 @@ class TvTrackerApplication : Application(), Configuration.Provider {
      * switch) and subscriptions (the earliest `nextAirAt`). The worker runs the same reconciliation
      * after every scan, so a process that dies mid-flight still converges on the next launch.
      */
+    @Suppress("TooGenericExceptionCaught") // restart loop: log and resubscribe
     private suspend fun followNotificationSettings() {
         val repository = notificationRepository.get()
-        repository.observePreferences()
-            .distinctUntilChanged()
-            .catch { throwable ->
-                if (throwable is CancellationException) throw throwable
-                Timber.w(throwable, "تعذّر مراقبة إعدادات الإشعارات")
+        while (true) {
+            try {
+                repository.observePreferences()
+                    .distinctUntilChanged()
+                    .catch { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                        Timber.w(throwable, "تعذّر مراقبة إعدادات الإشعارات")
+                    }
+                    .collect { preferences ->
+                        val schedule = notificationScheduler.get()
+                        schedule.sync(preferences)
+                        if (preferences.enabled) {
+                            // Re-enabling (or moving the delivery time earlier) must also
+                            // re-arm an already-overdue delivery, not just the periodic scan.
+                            val next = repository.pendingForDelivery()
+                                .map { preferences.dueAt(it.event.occurredAt) }
+                                .minOrNull()
+                            next?.let(schedule::scheduleDelivery)
+                        }
+                    }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Timber.w(error, "notification follower restarting")
             }
-            .collect { preferences ->
-                notificationScheduler.get().sync(preferences)
-            }
+            kotlinx.coroutines.delay(FOLLOWER_RESTART_DELAY_MILLIS)
+        }
     }
 }
 
@@ -235,6 +288,8 @@ class TvTrackerApplication : Application(), Configuration.Provider {
  * A top-level function rather than an inline `if` so the release behaviour (no tree at all) is
  * pinned by a unit test; a build-variant constant on its own is not observable from a JVM test.
  */
+private const val FOLLOWER_RESTART_DELAY_MILLIS = 5_000L
+
 internal fun plantLogging(debug: Boolean) {
     if (debug) Timber.plant(Timber.DebugTree())
 }

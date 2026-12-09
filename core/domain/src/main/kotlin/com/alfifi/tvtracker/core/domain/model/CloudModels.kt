@@ -14,6 +14,10 @@ data class CloudSession(
     val profileImageSet: Boolean = profileImage != null,
 ) {
     val isProfileImageMissing: Boolean get() = profileImage.isNullOrBlank()
+
+    /** Never let a log line stringify the credential verifier or the bearer sync code. */
+    override fun toString(): String =
+        "CloudSession(username=$username, passwordHash=***, syncCode=***, profileImageSet=$profileImageSet)"
 }
 
 /** Why a cloud operation failed, in terms the UI can translate without reading a stack trace. */

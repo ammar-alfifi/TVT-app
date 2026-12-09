@@ -22,10 +22,10 @@ class CloudDocuments @Inject constructor(private val gateway: TelegramGateway) {
         val message = (forwarded as? CloudResult.Success)?.value ?: return forwarded.asFailure()
         val document = message.document
         if (document == null) {
-            gateway.delete(message.messageId)
+            gateway.deleteLogged(message.messageId)
             return CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD, "الرسالة لا تحتوي على ملف")
         }
-        gateway.delete(message.messageId)
+        gateway.deleteLogged(message.messageId)
         // A network or rate-limit answer is not a corrupt document: pass the real failure on so
         // the UI can ask for a retry instead of telling the user their backup is broken.
         val file = gateway.file(document.fileId)

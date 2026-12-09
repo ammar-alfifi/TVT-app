@@ -57,7 +57,9 @@ class CloudAccountViewModel @Inject constructor(
     }
 
     fun onSyncCodeChange(value: String) {
-        form.update { it.copy(syncCode = value.filter { character -> character.isDigit() }) }
+        form.update {
+            it.copy(syncCode = value.filter { c -> c.isDigit() }.take(MAX_SYNC_CODE_DIGITS))
+        }
     }
 
     fun submit() {
@@ -108,10 +110,20 @@ class CloudAccountViewModel @Inject constructor(
         }
     }
 
+    @Suppress("TooGenericExceptionCaught") // a throwing repository answers SERVER, never strands busy
     private fun start(block: suspend () -> Unit) {
         if (form.value.busy) return
         form.update { it.copy(busy = true, error = null, validation = null, notice = null) }
-        viewModelScope.launch { block() }
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // A throwing repository must never strand busy=true (every button dead).
+                fail(CloudResult.Failure(CloudFailure.SERVER))
+            }
+        }
     }
 
     private fun finish(notice: CloudNotice, clearPassword: Boolean) {
@@ -153,6 +165,7 @@ class CloudAccountViewModel @Inject constructor(
 
     private companion object {
         const val MIN_PASSWORD_LENGTH = 6
+        const val MAX_SYNC_CODE_DIGITS = 19
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

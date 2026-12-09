@@ -295,41 +295,52 @@ data class ListsHubNode(
     val isEmpty: Boolean get() = childFolders.isEmpty() && lists.isEmpty()
 }
 
+// Beyond this nesting a corrupt import is promoted back to the root instead of recursing on.
+private const val MAX_HUB_DEPTH = 32
+
 /**
  * Builds the hub hierarchy from flat rows. Parents are matched by id; a row whose parent is missing
  * (or forms a cycle with its ancestors) is promoted to the root rather than dropped, so a corrupt
  * web export can never hide a user's list.
  */
+
 fun buildListsHub(folders: List<ListFolder>, lists: List<CustomList>): ListsHubNode {
     val byParent = folders.groupBy { it.parentId }
     val listsByFolder = lists.groupBy { it.folderId }
     val known = folders.mapTo(HashSet()) { it.id }
     val visited = HashSet<Long>()
 
-    fun node(folder: ListFolder): ListsHubNode {
+    fun node(folder: ListFolder, depth: Int = 0): ListsHubNode {
         visited += folder.id
-        val children = byParent[folder.id].orEmpty()
-            .sortedBy { it.sortOrder }
-            .filter { it.id !in visited }
-            .map { node(it) }
+        val children = if (depth >= MAX_HUB_DEPTH) {
+            emptyList()
+        } else {
+            byParent[folder.id].orEmpty()
+                .sortedWith(compareBy<ListFolder> { it.sortOrder }.thenBy { it.id })
+                .filter { it.id !in visited }
+                .map { node(it, depth + 1) }
+        }
         return ListsHubNode(
             folder = folder,
             childFolders = children,
-            lists = listsByFolder[folder.id].orEmpty().sortedBy { it.sortOrder },
+            lists = listsByFolder[folder.id].orEmpty()
+                .sortedWith(compareBy<CustomList> { it.sortOrder }.thenBy { it.id }),
         )
     }
 
-    val rootNodes = byParent[null].orEmpty().sortedBy { it.sortOrder }.map { node(it) }
+    val rootNodes = byParent[null].orEmpty()
+        .sortedWith(compareBy<ListFolder> { it.sortOrder }.thenBy { it.id }).map { node(it) }
     // A folder whose parent vanished, or that sits in a parent cycle, is promoted to the root:
     // a corrupt web export must never make a list unreachable.
-    val orphanNodes = folders.sortedBy { it.sortOrder }
+    val orphanNodes = folders.sortedWith(compareBy<ListFolder> { it.sortOrder }.thenBy { it.id })
         .filter { it.id !in visited }
         .map { node(it) }
 
     return ListsHubNode(
         folder = null,
         childFolders = rootNodes + orphanNodes,
-        lists = lists.filter { it.folderId == null || it.folderId !in known }.sortedBy { it.sortOrder },
+        lists = lists.filter { it.folderId == null || it.folderId !in known }
+            .sortedWith(compareBy<CustomList> { it.sortOrder }.thenBy { it.id }),
     )
 }
 

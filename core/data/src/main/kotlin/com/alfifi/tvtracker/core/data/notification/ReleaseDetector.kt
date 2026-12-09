@@ -48,14 +48,20 @@ class ReleaseDetector @Inject constructor(
         )
     }
 
-    @Suppress("LongMethod") // one pass per show, with explicit early exits.
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "TooGenericExceptionCaught")
     private suspend fun detectSeries(
         follows: List<FollowedTitle>,
         cursors: Map<String, SourceCursor>,
     ): DetectionResult {
         if (follows.isEmpty()) return DetectionResult()
         val snapshots = follows.mapParallel(PARALLEL_LIMIT) { follow ->
-            runCatching { fetch(follow) }.getOrNull() to follow
+            try {
+                fetch(follow) to follow
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                null to follow
+            }
         }
         val candidates = mutableListOf<NotificationCandidate>()
         val advanced = mutableListOf<SourceCursor>()
@@ -69,7 +75,8 @@ class ReleaseDetector @Inject constructor(
                 failures++
                 return@forEach
             }
-            val (show, episodes) = snapshot
+            val (show, episodes, seasonFailed) = snapshot
+            if (seasonFailed) failures++
             val key = cursorKey(follow.mediaId)
             val baseline = cursors[key]?.takeIf { it.primed }?.value
                 ?.let { runCatching { json.decodeFromString<Baseline>(it) }.getOrNull() }
@@ -84,11 +91,20 @@ class ReleaseDetector @Inject constructor(
             }
 
             if (baseline == null) {
-                advanced += cursor(
-                    key,
-                    Baseline(known = aired.map(::code).distinct(), numbering = NUMBERING),
-                    now,
-                )
+                // An incomplete first sight must not become the baseline: the missing
+                // season's aired episodes would read as fresh releases next scan.
+                if (!seasonFailed) {
+                    advanced += cursor(
+                        key,
+                        Baseline(known = aired.map(::code).distinct(), numbering = NUMBERING),
+                        now,
+                    )
+                }
+                return@forEach
+            }
+            if (seasonFailed) {
+                // Keep the old baseline untouched: advancing from a partial episode list
+                // would announce the missing season's old episodes as new next scan.
                 return@forEach
             }
 
@@ -178,16 +194,25 @@ class ReleaseDetector @Inject constructor(
         return DetectionResult(cursors = listOf(cursor(MOVIE_CURSOR, Baseline(known.distinct()), now)))
     }
 
-    private suspend fun fetch(follow: FollowedTitle): Pair<ShowSnapshot, List<EpisodeSnapshot>> {
+    @Suppress("TooGenericExceptionCaught") // a failed season fetch is reported, not thrown
+    private suspend fun fetch(follow: FollowedTitle): Triple<ShowSnapshot, List<EpisodeSnapshot>, Boolean> {
         val show = shows.show(follow.mediaId)
+        var seasonFailed = false
         val episodes = show.seasons
             .sortedByDescending { it.number }
             .take(SEASON_LIMIT)
             .flatMap { season ->
-                runCatching { shows.episodes(follow.mediaId, season.number) }.getOrDefault(emptyList())
+                try {
+                    shows.episodes(follow.mediaId, season.number)
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    seasonFailed = true
+                    emptyList()
+                }
             }
             .distinctBy { code(it) }
-        return show to episodes
+        return Triple(show, episodes, seasonFailed)
     }
 
     private fun episodeCandidate(

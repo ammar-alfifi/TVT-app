@@ -33,6 +33,7 @@ class CloudBackupScheduler @Inject constructor(
     private val changes: LibraryChangeTracker,
     private val sessions: SessionStorage,
     private val customPosters: CustomPosterRepository,
+    private val settings: SyncSettingsSource,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -51,6 +52,13 @@ class CloudBackupScheduler @Inject constructor(
         // only signal that a title's artwork changed and the cloud document needs a new upload.
         scope.launch {
             customPosters.overrides
+                .drop(1)
+                .debounce(BackupTriggerPolicy.DEBOUNCE_MILLIS)
+                .collect { if (BackupTriggerPolicy.shouldEnqueue(sessions.current() != null)) enqueue() }
+        }
+        // Settings-only changes (theme, title/poster language) travel in the document too.
+        scope.launch {
+            settings.changes
                 .drop(1)
                 .debounce(BackupTriggerPolicy.DEBOUNCE_MILLIS)
                 .collect { if (BackupTriggerPolicy.shouldEnqueue(sessions.current() != null)) enqueue() }

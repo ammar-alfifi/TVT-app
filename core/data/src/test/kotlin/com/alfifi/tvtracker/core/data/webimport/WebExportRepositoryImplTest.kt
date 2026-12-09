@@ -721,6 +721,23 @@ private class ExportListDao(
         reviewed: Boolean,
     ) = unused()
     override suspend fun updateItemImage(listId: Long, itemKey: String, path: String?) = unused()
+    override suspend fun updateItemPrimaryImage(
+        listId: Long,
+        itemKey: String,
+        path: String?,
+        source: String?,
+    ) = error(
+        "unused"
+    )
+    override suspend fun updateItemSecondaryImage(
+        listId: Long,
+        itemKey: String,
+        path: String?,
+        source: String?
+    ) = error(
+        "unused"
+    )
+
     override suspend fun updateItemImages(
         listId: Long,
         itemKey: String,
@@ -817,6 +834,37 @@ private class ExportUserMediaDao(
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = unused()
     override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? = unused()
     override fun observe(mediaId: Long, mediaType: String): Flow<UserMediaEntity?> = unused()
+
+    override suspend fun insertNamed(entity: UserMediaEntity): Long {
+        upsert(entity)
+        return 1L
+    }
+
+    override suspend fun updateShowNaming(
+        mediaId: Long,
+        mediaType: String,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        releaseDate: String?,
+        runtimeMinutes: Int?,
+        lang: String?,
+        updatedAt: Long,
+    ) {
+        val current = get(mediaId, mediaType) ?: return
+        upsert(
+            current.copy(
+                title = title,
+                posterPath = posterPath ?: current.posterPath,
+                backdropPath = backdropPath ?: current.backdropPath,
+                releaseDate = releaseDate ?: current.releaseDate,
+                runtimeMinutes = runtimeMinutes ?: current.runtimeMinutes,
+                lang = lang,
+                updatedAt = updatedAt
+            )
+        )
+    }
+
     override suspend fun upsert(entity: UserMediaEntity) = unused()
     override suspend fun delete(mediaId: Long, mediaType: String) = unused()
     override suspend fun insertReplace(entity: UserMediaEntity) = unused()
@@ -978,11 +1026,11 @@ private class ExportEpisodeDao(private val rows: List<EpisodeEntity>) : EpisodeD
 
     override suspend fun allWithUserData(): List<EpisodeEntity> = rows
 
-    override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = unused()
+    override fun observeForShow(showId: Long, mediaType: String): Flow<List<EpisodeEntity>> = unused()
 
     override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> = unused()
 
-    override suspend fun watchedFor(showId: Long): List<EpisodeEntity> = unused()
+    override suspend fun watchedFor(showId: Long, mediaType: String): List<EpisodeEntity> = unused()
 
     override fun observeWatched(): Flow<List<EpisodeEntity>> = unused()
 

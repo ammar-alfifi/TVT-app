@@ -90,6 +90,16 @@ internal class FakeSmartListRepository : SmartListRepository {
         updated += listId to definition
     }
 
+    override suspend fun updateListAndDefinition(
+        listId: Long,
+        name: String,
+        description: String?,
+        coverUrl: String?,
+        definition: SmartListDefinition,
+    ) {
+        updated += listId to definition
+    }
+
     override suspend fun restoreDefinition(
         listId: Long,
         payload: String,

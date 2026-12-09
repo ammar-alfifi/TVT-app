@@ -31,7 +31,9 @@ class RankRepositoryImpl @Inject constructor(
 ) : RankRepository {
 
     /** Parsed `imdb-top-seed.json` per kind, once per process. */
-    private var topCharts: Map<String, List<GlobalRankEntry>>? = null
+    private val topCharts: Map<String, List<GlobalRankEntry>> by lazy {
+        seedSource.readTop()?.let { raw -> RankTopParser.parse(raw, json) }.orEmpty()
+    }
 
     /** The bundled vote seed never changes at runtime: parse it once instead of on every APPEND. */
     private val parsedSeed: List<GlobalRankEntry>? by lazy {
@@ -108,16 +110,8 @@ class RankRepositoryImpl @Inject constructor(
     }
 
     /** The IMDb chart of one kind, parsed once per process (the asset never changes at runtime). */
-    private fun topChart(kind: MediaKind): List<GlobalRankEntry>? {
-        val charts = topCharts ?: run {
-            val parsed = seedSource.readTop()
-                ?.let { raw -> RankTopParser.parse(raw, json) }
-                .orEmpty()
-            topCharts = parsed
-            parsed
-        }
-        return charts[kind.raw]?.takeIf { it.isNotEmpty() }
-    }
+    private fun topChart(kind: MediaKind): List<GlobalRankEntry>? =
+        topCharts[kind.raw]?.takeIf { it.isNotEmpty() }
 
     private fun cacheKey(by: RankBy, minImdbVotes: Int): String =
         ApiCacheStore.keyFor("rank:top", by.apiValue, "min=$minImdbVotes")

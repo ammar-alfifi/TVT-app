@@ -8,6 +8,7 @@ import com.alfifi.tvtracker.core.data.mapper.toDomain
 import com.alfifi.tvtracker.core.data.resolver.SeasonNumberingResolver
 import com.alfifi.tvtracker.core.data.resolver.SpineSource
 import com.alfifi.tvtracker.core.data.util.mapParallel
+import com.alfifi.tvtracker.core.data.util.runSuspendingCatching
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
@@ -92,7 +93,7 @@ class DetailsRepositoryImpl @Inject constructor(
         if (!force && cached != null && isFresh(cached.fetchedAt)) {
             return cached.toDomain(mediaType).withSealedCounts()
         }
-        return runCatching { fetchDetails(mediaType, mediaId) }
+        return runSuspendingCatching { fetchDetails(mediaType, mediaId) }
             .map { payload ->
                 detailCacheDao.put(
                     DetailCacheEntity(
@@ -130,7 +131,7 @@ class DetailsRepositoryImpl @Inject constructor(
         val response = if (!force && cached != null && isFresh(cached.fetchedAt)) {
             cached.response
         } else {
-            runCatching {
+            runSuspendingCatching {
                 val fresh = tmdbApi.season(
                     id = mediaId,
                     season = seasonNumber,
@@ -300,10 +301,30 @@ class DetailsRepositoryImpl @Inject constructor(
     override suspend fun setReview(media: MediaSummary, review: String?) =
         updateUserMedia(media) { it.copy(review = review?.takeIf { text -> text.isNotBlank() }) }
 
+    override suspend fun setPersonal(
+        media: MediaSummary,
+        rating: Double?,
+        isLiked: Boolean,
+        review: String?,
+    ) = updateUserMedia(media) { existing ->
+        val snapped = RatingScale.normalize(rating)
+        val ratedAt = when {
+            snapped == null -> null
+            existing.userRating == snapped -> existing.ratedAt ?: now()
+            else -> now()
+        }
+        existing.copy(
+            userRating = snapped,
+            ratedAt = ratedAt,
+            isLiked = isLiked,
+            review = review?.takeIf { text -> text.isNotBlank() },
+        )
+    }
+
     override suspend fun rememberTitle(media: MediaSummary) = updateUserMedia(media) { it }
 
     override fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>> =
-        episodeDao.observeForShow(showId).map { episodes ->
+        episodeDao.observeForShow(showId, "tv").map { episodes ->
             episodes.map {
                 EpisodeWatchState(
                     seasonNumber = it.season,
@@ -469,7 +490,7 @@ class DetailsRepositoryImpl @Inject constructor(
     override suspend fun parentsGuide(imdbId: String): ParentsGuide? {
         val key = ApiCacheStore.keyFor("parents-guide", imdbId)
         val cached = apiCache.getFresh(key)?.let { entity ->
-            runCatching { json.decodeFromString(ImdbParentsGuideResponse.serializer(), entity.payload) }
+            runSuspendingCatching { json.decodeFromString(ImdbParentsGuideResponse.serializer(), entity.payload) }
                 .getOrNull()
                 ?.toDomain()
         }
@@ -477,7 +498,7 @@ class DetailsRepositoryImpl @Inject constructor(
     }
 
     private suspend fun fetchParentsGuide(key: String, imdbId: String): ParentsGuide? {
-        val response = runCatching { parentsGuideApi.guide(imdbId) }.getOrNull() ?: return null
+        val response = runSuspendingCatching { parentsGuideApi.guide(imdbId) }.getOrNull() ?: return null
         val guide = response.toDomain()
         if (guide != null) {
             apiCache.put(
@@ -503,16 +524,16 @@ class DetailsRepositoryImpl @Inject constructor(
             imdbId?.let { resolveRating(it, mediaType) }
         }
         val providersDeferred = async {
-            runCatching { tmdbApi.titleWatchProviders(mediaType, mediaId) }.getOrNull()
+            runSuspendingCatching { tmdbApi.titleWatchProviders(mediaType, mediaId) }.getOrNull()
         }
         // Reviews are fetched in English: the detail language filter would hide them (TMDB
         // filters reviews by language, not just the title metadata).
         val reviewsDeferred = async {
-            runCatching { tmdbApi.reviews(mediaType, mediaId) }.getOrNull()
+            runSuspendingCatching { tmdbApi.reviews(mediaType, mediaId) }.getOrNull()
         }
         val rating = ratingDeferred.await()
         // Persist the IMDb id/rating so browse/library snapshots can be enriched without re-asking.
-        runCatching {
+        runSuspendingCatching {
             ratingsRepository.rememberTitle(
                 mediaType = mediaType,
                 mediaId = mediaId,
@@ -539,7 +560,7 @@ class DetailsRepositoryImpl @Inject constructor(
      * answers, so only then does the UI use the distinguished TMDB score.
      */
     private suspend fun resolveRating(imdbId: String, mediaType: String): ImdbRatingResponse? {
-        val fromRepository = runCatching { ratingsRepository.ratingFor(imdbId, mediaType) }.getOrNull()
+        val fromRepository = runSuspendingCatching { ratingsRepository.ratingFor(imdbId, mediaType) }.getOrNull()
         if (fromRepository != null) {
             return ImdbRatingResponse(
                 rating = fromRepository.value,
@@ -547,7 +568,7 @@ class DetailsRepositoryImpl @Inject constructor(
                 source = fromRepository.source.raw,
             )
         }
-        return runCatching { imdbRatingApi.rating(imdbId) }.getOrNull()
+        return runSuspendingCatching { imdbRatingApi.rating(imdbId) }.getOrNull()
     }
 
     /**
@@ -642,7 +663,7 @@ class DetailsRepositoryImpl @Inject constructor(
             .getOrNull()
             ?.let { CachedSeason(it, fetchedAt) }
 
-    private fun isFresh(fetchedAt: Long): Boolean = now() - fetchedAt < DETAILS_TTL_MILLIS
+    private fun isFresh(fetchedAt: Long): Boolean = now() - fetchedAt in 0 until DETAILS_TTL_MILLIS
 
     private fun now(): Long = System.currentTimeMillis()
 

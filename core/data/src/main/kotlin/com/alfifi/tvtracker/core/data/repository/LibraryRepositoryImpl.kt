@@ -260,7 +260,7 @@ class LibraryRepositoryImpl @Inject constructor(
         transactionRunner.run {
             val row = userMediaDao.get(entry.mediaId, entry.mediaType) ?: return@run
             val watched = if (entry.mediaType == "tv") {
-                episodeDao.observeForShow(entry.mediaId).first().filter { it.isWatched }
+                episodeDao.observeForShow(entry.mediaId, entry.mediaType).first().filter { it.isWatched }
             } else {
                 emptyList()
             }
@@ -395,6 +395,20 @@ class LibraryRepositoryImpl @Inject constructor(
                 sourceId = UUID.randomUUID().toString(),
             ),
         )
+    }
+
+    override suspend fun createListWithFields(
+        name: String,
+        description: String?,
+        coverUrl: String?,
+        fields: Set<com.alfifi.tvtracker.core.domain.model.ListField>,
+    ): Long {
+        var id = 0L
+        transactionRunner.run {
+            id = createList(name, description, coverUrl)
+            updateListFields(id, fields)
+        }
+        return id
     }
 
     override suspend fun createListWithItem(

@@ -19,5 +19,5 @@ object BadgeLevels {
     }
 
     private fun level(id: String, next: Int?, progress: Float): ProfileLevel =
-        ProfileLevel(id = id, next = next, progress = progress)
+        ProfileLevel(id = id, next = next, progress = progress.coerceIn(0f, 100f))
 }

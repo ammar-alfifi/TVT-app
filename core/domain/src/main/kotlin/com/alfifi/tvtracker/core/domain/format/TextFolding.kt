@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.domain.format
 
 import java.text.Normalizer
+import java.util.Locale
 
 /**
  * The one text fold of the app: case, diacritics and the hamza the Arabic keyboard adds.
@@ -11,7 +12,7 @@ import java.text.Normalizer
 fun String.foldForSearch(): String =
     Normalizer.normalize(this, Normalizer.Form.NFD)
         .replace(DIACRITICS, "")
-        .lowercase()
+        .lowercase(Locale.ROOT)
 
 /** True when this text contains [query] once both are folded. */
 fun String.matchesSearch(query: String): Boolean {

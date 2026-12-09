@@ -31,7 +31,7 @@
     <string name="profile_stats_all_time">كل الوقت</string>
     <string name="profile_stats_since_start">منذ البداية</string>
     <string name="profile_stats_month_year">%1$s %2$s</string>
-    <string name="profile_stats_loading">جارٍ حساب الشهر…</string>
+    <string name="profile_stats_loading">جارٍ حساب الشهر</string>
     <string name="profile_stats_summary">الأعمال المشاهدة: %1$d · تقييمات الأعمال: %2$d</string>
     <string name="profile_stats_episode_ratings">تقييمات الحلقات: %1$d</string>
     <string name="profile_unit_episodes">حلقات</string>
@@ -40,7 +40,7 @@
 
     <!-- Favorites -->
     <string name="profile_favorites_title">أعجبني</string>
-    <string name="profile_empty_favorites">لا شيء في أعجبني بعد — العمل الذي تضيفه سيظهر هنا.</string>
+    <string name="profile_empty_favorites">لا شيء في أعجبني بعد. العمل الذي تضيفه سيظهر هنا.</string>
 
     <!-- Screen time -->
     <string name="profile_screen_time_title">وقت المشاهدة</string>
@@ -98,7 +98,7 @@
     <!-- Achievements -->
     <string name="profile_achievements_title">شاراتي</string>
     <string name="profile_achievements_open">عرض الكل</string>
-    <string name="profile_no_badges">لم تفتح أي شارة بعد — شاهد أو قيّم لتبدأ.</string>
+    <string name="profile_no_badges">لم تفتح أي شارة بعد. شاهد أو قيّم لتبدأ.</string>
 
     <!-- Editor -->
     <string name="profile_edit_title">تعديل الملف الشخصي</string>
@@ -108,18 +108,19 @@
     <string name="profile_edit_cancel">إلغاء</string>
     <string name="profile_edit_pick_image">اختيار صورة من الجهاز</string>
     <string name="profile_edit_remove_image">إزالة الصورة</string>
-    <string name="profile_edit_local_hint">اختر صورة من جهازك؛ ستظهر بشكل دائري.</string>
-    <string name="profile_edit_copying">جارٍ تجهيز الصورة…</string>
-    <string name="profile_edit_saving">جارٍ الحفظ…</string>
+    <string name="profile_edit_local_hint">اختر صورة من جهازك؛ ستظهر دائرية.</string>
+    <string name="profile_edit_copying">جارٍ تجهيز الصورة</string>
+    <string name="profile_edit_saving">جارٍ الحفظ</string>
     <string name="profile_edit_image_failed">تعذّرت قراءة الصورة. اختر صورة أخرى.</string>
     <string name="profile_edit_image_too_large">الصورة أكبر من الحد المسموح. اختر صورة أصغر.</string>
     <string name="profile_edit_save_failed">تعذّر حفظ الصورة. حاول مرة أخرى.</string>
     <string name="profile_edit_cloud_linked">ستُحفظ على جهازك وتُرفع تلقائياً إلى الحساب السحابي.</string>
     <string name="profile_edit_cloud_local">ستُحفظ الصورة على هذا الجهاز.</string>
-    <string name="profile_save_success">تم حفظ صورة الملف الشخصي.</string>
-    <string name="profile_save_cloud_failed">تم حفظ الصورة محلياً، وتعذّر رفعها إلى السحابة. حاول حفظها لاحقاً.</string>
+    <string name="profile_save_success">حُفظت صورة الملف الشخصي.</string>
+    <string name="profile_save_cloud_failed">حُفظت الصورة على جهازك، وتعذّر رفعها إلى السحابة. حاول حفظها لاحقاً.</string>
 
     <!-- Badges -->
+    <string name="badges_failed">تعذّر تحميل الشارات.</string>
     <string name="badges_title">الشارات</string>
     <string name="badges_back">رجوع</string>
     <plurals name="badges_points_label">
@@ -136,7 +137,7 @@
     <string name="badges_category_liking">أعجبني</string>
     <string name="badges_category_lists">القوائم</string>
     <string name="badges_category_special">خاص</string>
-    <string name="badges_unlocked_message">تم فتح شارة جديدة: %1$s</string>
+    <string name="badges_unlocked_message">فُتحت شارة جديدة: %1$s</string>
 
     <!-- Share -->
     <string name="share_title">مشاركة الملف الشخصي</string>
@@ -156,7 +157,7 @@
     <string name="shared_no_badges">لا شارات بعد.</string>
     <string name="profile_cloud_title">النسخة الاحتياطية</string>
     <string name="profile_cloud_linked">مرتبطة باسم %1$s</string>
-    <string name="profile_cloud_unlinked">غير مرتبطة — احفظ نسخة على تيليغرام</string>
+    <string name="profile_cloud_unlinked">غير مرتبطة. احفظ نسخة على تيليغرام</string>
     <string name="profile_settings">الإعدادات</string>
     <string name="profile_level_legend">أسطوري</string>
     <string name="profile_level_pro">محترف</string>
@@ -195,7 +196,8 @@
     <string name="profile_log_cancel">إلغاء</string>
     <string name="profile_log_error">تعذّر تحميل سجل المشاهدة.</string>
     <string name="profile_log_retry">إعادة المحاولة</string>
-    <string name="profile_log_date_changed">تم تغيير تاريخ المشاهدة</string>
+    <string name="profile_log_write_failed">تعذّر حفظ التغيير في السجل.</string>
+    <string name="profile_log_date_changed">غُيّر تاريخ المشاهدة</string>
     <string name="profile_log_undo">تراجع</string>
     <string name="profile_log_item_removed">أُزيل العنصر من سجل المشاهدة</string>
 </resources>

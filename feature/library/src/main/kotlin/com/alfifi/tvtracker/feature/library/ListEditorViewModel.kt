@@ -23,8 +23,9 @@ class ListEditorViewModel @Inject constructor(
 
     private var loadJob: Job? = null
 
+    @Suppress("ReturnCount") // no-list and same-list are explicit early exits
     fun load(listId: Long?) {
-        if (loadJob != null && _uiState.value.listId == listId) return
+        if (loadJob?.isActive == true && _uiState.value.listId == listId) return
         loadJob?.cancel()
         if (listId == null) {
             _uiState.value = ListEditorUiState(loaded = true)
@@ -32,16 +33,22 @@ class ListEditorViewModel @Inject constructor(
         }
         _uiState.value = ListEditorUiState(listId = listId)
         loadJob = viewModelScope.launch {
-            // The row, not the shared hub flow: the editor must open on what it just saved.
-            val list = repository.currentList(listId)
-            _uiState.update {
-                it.copy(
-                    name = list?.name.orEmpty(),
-                    description = list?.description.orEmpty(),
-                    coverUrl = list?.coverUrl.orEmpty(),
-                    fields = list?.fields ?: EDITOR_DEFAULT_FIELDS,
-                    loaded = true,
-                )
+            try {
+                // The row, not the shared hub flow: the editor must open on what it just saved.
+                val list = repository.currentList(listId)
+                _uiState.update {
+                    it.copy(
+                        name = list?.name.orEmpty(),
+                        description = list?.description.orEmpty(),
+                        coverUrl = list?.coverUrl.orEmpty(),
+                        fields = list?.fields ?: EDITOR_DEFAULT_FIELDS,
+                        loaded = true,
+                    )
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.update { it.copy(loaded = true, loadError = true) }
             }
         }
     }
@@ -56,23 +63,31 @@ class ListEditorViewModel @Inject constructor(
         it.copy(coverUrl = value, coverError = !isValidCover(value), dirty = true)
     }
 
+    @Suppress("ReturnCount") // one early exit per unusable draft
     fun onSave() {
         val state = _uiState.value
+        if (state.saving || state.saved) return
         if (state.name.isBlank()) {
             _uiState.update { it.copy(nameError = true) }
             return
         }
         if (state.coverError) return
+        _uiState.update { it.copy(saving = true, saveFailed = false) }
         viewModelScope.launch {
-            val listId = state.listId
-            if (listId == null) {
-                val created = repository.createList(state.name, state.description, state.coverUrl)
-                repository.updateListFields(created, state.fields)
-            } else {
-                repository.updateList(listId, state.name, state.description, state.coverUrl)
-                repository.updateListFields(listId, state.fields)
+            try {
+                val listId = state.listId
+                if (listId == null) {
+                    repository.createListWithFields(state.name, state.description, state.coverUrl, state.fields)
+                } else {
+                    repository.updateList(listId, state.name, state.description, state.coverUrl)
+                    repository.updateListFields(listId, state.fields)
+                }
+                _uiState.update { it.copy(saved = true, dirty = false, saving = false) }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.update { it.copy(saving = false, saveFailed = true) }
             }
-            _uiState.update { it.copy(saved = true, dirty = false) }
         }
     }
 

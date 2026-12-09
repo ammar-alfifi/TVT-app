@@ -107,6 +107,18 @@ interface LibraryRepository {
 
     suspend fun createList(name: String, description: String?, coverUrl: String?): Long
 
+    /** Creates a list and its field config in one transaction (no half-created rows). */
+    suspend fun createListWithFields(
+        name: String,
+        description: String?,
+        coverUrl: String?,
+        fields: Set<com.alfifi.tvtracker.core.domain.model.ListField>,
+    ): Long {
+        val id = createList(name, description, coverUrl)
+        updateListFields(id, fields)
+        return id
+    }
+
     /**
      * Creates a list and adds one item to it in a single transaction: a failure in either write
      * rolls both back, so a failed add can never leave behind an empty list nobody asked for.

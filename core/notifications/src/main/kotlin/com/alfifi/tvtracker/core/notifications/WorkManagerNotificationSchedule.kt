@@ -58,8 +58,9 @@ class WorkManagerNotificationSchedule @Inject constructor(
             .setConstraints(networkConstraints())
             .build()
         val manager = WorkManager.getInstance(context)
-        // WorkManager serialises one-time work with the same unique name; a manual check cannot
-        // overlap the periodic run, and the await below follows *this* request's id.
+        // The await below follows *this* request's id. (The unique name only serialises
+        // manual checks against each other; the periodic run uses its own name and can
+        // overlap — scans are idempotent, so the overlap wastes work but never corrupts.)
         manager.enqueueUniqueWork(DiscoveryWorker.CHECK_NOW_WORK, ExistingWorkPolicy.REPLACE, request)
         val finished = withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) {
             manager.getWorkInfoByIdFlow(request.id).first { info ->
@@ -68,7 +69,9 @@ class WorkManagerNotificationSchedule @Inject constructor(
         }
         if (finished?.state != WorkInfo.State.SUCCEEDED) return NotificationCheckResult.Failed
         return NotificationCheckResult.Success(
-            posted = finished.outputData.getInt(DeliveryWorker.KEY_POSTED, 0),
+            // Discovery never posts: delivery is its own worker, scheduled by the scan.
+            // There is no honest "posted" count for this await to report.
+            posted = 0,
             discovered = finished.outputData.getInt(DiscoveryWorker.KEY_DISCOVERED, 0),
             failed = finished.outputData.getInt(DiscoveryWorker.KEY_FAILED, 0),
         )
@@ -76,8 +79,15 @@ class WorkManagerNotificationSchedule @Inject constructor(
 
     override fun scheduleDelivery(at: Long) {
         val delay = (at - System.currentTimeMillis()).coerceAtLeast(0)
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            DeliveryWorker.DELIVERY_WORK,
+        val manager = WorkManager.getInstance(context)
+        // REPLACE cancels even a *running* delivery (mid-publish, between claim and
+        // markDelivered). While one is running, enqueue under a side name instead; the
+        // atomic claim keeps the two runs from posting the same event twice.
+        val running = manager.getWorkInfosForUniqueWork(DeliveryWorker.DELIVERY_WORK).get()
+            .any { it.state == WorkInfo.State.RUNNING }
+        val name = if (running) DeliveryWorker.DELIVERY_WORK + "_" + at else DeliveryWorker.DELIVERY_WORK
+        manager.enqueueUniqueWork(
+            name,
             ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<DeliveryWorker>()
                 .setInitialDelay(delay, TimeUnit.MILLISECONDS)

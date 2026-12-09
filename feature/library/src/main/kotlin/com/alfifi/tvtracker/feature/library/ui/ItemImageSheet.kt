@@ -196,9 +196,8 @@ internal fun ItemImageSheet(
             status = status,
             onDismiss = discard,
             onSave = {
-                listOfNotNull(item.customImagePath, item.secondaryImagePath)
-                    .filter { path -> path != primaryPath && path != secondaryPath }
-                    .forEach { path -> deleteStoredImage(context, path) }
+                // Replaced files are deleted by the ViewModel only after the database
+                // write lands; deleting here first would strand rows pointing at gone files.
                 createdFiles.clear()
                 onSave(
                     primaryPath,

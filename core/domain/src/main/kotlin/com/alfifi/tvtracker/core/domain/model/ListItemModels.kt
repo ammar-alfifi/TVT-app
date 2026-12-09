@@ -215,18 +215,22 @@ fun parseListItemKey(key: String): ListItemRef? {
     return when (parts.firstOrNull()) {
         "movie" -> parts.toMovieRef()
         "tv" -> parts.toTvRef()
-        "person" -> parts.getOrNull(1)?.toLongOrNull()?.let(ListItemRef::Person)
+        "person" -> if (parts.size == 2) {
+            parts.getOrNull(1)?.toPositiveLongOrNull()?.let(ListItemRef::Person)
+        } else {
+            null
+        }
         "character" -> parts.toCharacterRef()
         else -> null
     }
 }
 
 private fun List<String>.toMovieRef(): ListItemRef? =
-    getOrNull(1)?.toLongOrNull()?.let(ListItemRef::Movie)
+    if (size == 2) getOrNull(1)?.toPositiveLongOrNull()?.let(ListItemRef::Movie) else null
 
 /** `tv:<showId>`, `tv:<showId>:s<n>` and `tv:<showId>:s<n>:e<m>`. */
 private fun List<String>.toTvRef(): ListItemRef? {
-    val showId = getOrNull(1)?.toLongOrNull()
+    val showId = getOrNull(1)?.toPositiveLongOrNull()
     return when (size) {
         2 -> showId?.let(ListItemRef::Series)
         3 -> showId?.let { id -> seasonNumber(this[2])?.let { ListItemRef.Season(id, it) } }
@@ -240,18 +244,25 @@ private fun List<String>.toTvRef(): ListItemRef? {
 }
 
 private fun List<String>.toCharacterRef(): ListItemRef? {
-    val personId = getOrNull(1)?.toLongOrNull()
-    val workId = getOrNull(2)?.toLongOrNull()
-    return if (personId != null && workId != null) {
-        ListItemRef.Character(personId, workId, isMovie = getOrNull(3) == "movie")
+    if (size !in 3..4) return null
+    val personId = getOrNull(1)?.toPositiveLongOrNull()
+    val workId = getOrNull(2)?.toPositiveLongOrNull()
+    val kind = getOrNull(3)
+    val kindKnown = kind == null || kind == "movie" || kind == "tv"
+    return if (personId != null && workId != null && kindKnown) {
+        ListItemRef.Character(personId, workId, isMovie = kind == "movie")
     } else {
         null
     }
 }
 
-private fun seasonNumber(part: String): Int? = part.removePrefix("s").toIntOrNull()
+private fun String.toPositiveLongOrNull(): Long? = toLongOrNull()?.takeIf { it > 0 }
 
-private fun episodeNumber(part: String): Int? = part.removePrefix("e").toIntOrNull()
+private fun seasonNumber(part: String): Int? =
+    if (part.startsWith("s")) part.removePrefix("s").toIntOrNull()?.takeIf { it >= 0 } else null
+
+private fun episodeNumber(part: String): Int? =
+    if (part.startsWith("e")) part.removePrefix("e").toIntOrNull()?.takeIf { it > 0 } else null
 
 /**
  * The one personal-rating scale of the app:
@@ -275,7 +286,7 @@ object RatingScale {
     const val LEGACY_WEB_SCALE = 5
 
     /** Snaps a value onto the 0–10 tenth-point grid; null stays null. */
-    fun normalize(value: Double?): Double? = value?.let {
+    fun normalize(value: Double?): Double? = value?.takeIf { it.isFinite() }?.let {
         val steps = kotlin.math.round(it.coerceIn(0.0, MAX) / STEP)
         // Divide by ten rather than multiplying by 0.1: 83 * 0.1 is 8.300000000000001 while
         // 83 / 10.0 is the same double the literal 8.3 denotes, so a snapped rating reads back
@@ -285,7 +296,7 @@ object RatingScale {
 
     /** A web personal rating on the unified scale (5-point lists are doubled). */
     fun fromWeb(value: Double?, webScale: Int): Double? {
-        if (value == null || value <= 0.0) return null
+        if (value == null || !value.isFinite() || value <= 0.0) return null
         return normalize(if (webScale == LEGACY_WEB_SCALE) value * 2 else value)
     }
 
@@ -309,9 +320,14 @@ object RatingScale {
     private const val STEP_INVERSE = 10.0
 
     /** The stored value as it reads on [scale]: 8.0 stored shows 4.0 on a five-point scale. */
-    fun display(value: Double, scale: Int): Double = value / MAX * scale
+    fun display(value: Double, scale: Int): Double =
+        if (!value.isFinite() || scale <= 0) 0.0 else value.coerceIn(0.0, MAX) / MAX * scale
 
     /** A value entered on [scale], back on the stored grid. */
     fun fromDisplay(displayed: Double, scale: Int): Double =
-        normalizeTo(displayed / scale * MAX, scale) ?: 0.0
+        if (scale <= 0) {
+            normalize(displayed) ?: 0.0
+        } else {
+            normalizeTo(displayed / scale * MAX, scale) ?: 0.0
+        }
 }

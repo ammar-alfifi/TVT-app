@@ -8,7 +8,7 @@ import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
-/** Contextual runtime-permission helpers; the one launch-time prompt lives in `MainActivity`. */
+/** Contextual runtime-permission helpers; the prompt itself lives in feature/notifications. */
 object NotificationPermissions {
 
     /**
@@ -36,7 +36,14 @@ object NotificationPermissions {
         val intent = Intent(ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(EXTRA_APP_PACKAGE, context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(intent) }
+        val opened = runCatching { context.startActivity(intent) }.isSuccess
+        if (!opened) {
+            // API 24-25 has no notification-settings screen; app details is the fallback.
+            val fallback = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(android.net.Uri.parse("package:" + context.packageName))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(fallback) }
+        }
     }
 
     // `Settings.ACTION_APP_NOTIFICATION_SETTINGS` / `Settings.EXTRA_APP_PACKAGE`, spelled out for the

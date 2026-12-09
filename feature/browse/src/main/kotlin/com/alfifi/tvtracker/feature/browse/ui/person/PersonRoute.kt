@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +59,7 @@ import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.browse.R
+import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /** Person screen: identity header, biography, favorites toggle and a "known for" credits grid. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,6 +71,7 @@ fun PersonRoute(
     modifier: Modifier = Modifier,
     viewModel: PersonViewModel = hiltViewModel(),
 ) {
+    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
     LaunchedEffect(personId) { viewModel.load(personId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
@@ -104,7 +108,7 @@ fun PersonRoute(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = loadingDescription })
                 }
 
                 state.error || detail == null -> TvErrorSection(
@@ -208,7 +212,15 @@ private fun PersonContent(
 @Suppress("LongMethod") // one identity header: avatar, name, dates, biography and its toggle.
 @Composable
 private fun PersonHeader(detail: PersonDetail, modifier: Modifier = Modifier) {
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = LocalConfiguration.current.locales.let {
+        if (it.size() > 0) {
+            it.get(
+                0
+            )
+        } else {
+            java.util.Locale.getDefault()
+        }
+    }
     var biographyExpanded by rememberSaveable { mutableStateOf(false) }
     val biography = remember(detail.biography) { detail.biography?.let(::cleanBiography) }
 

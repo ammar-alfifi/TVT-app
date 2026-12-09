@@ -49,7 +49,7 @@ internal fun ShareProfileCard(state: ProfileUiState, modifier: Modifier = Modifi
         modifier = modifier.width(CARD_WIDTH),
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(TvSpacing.md),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {

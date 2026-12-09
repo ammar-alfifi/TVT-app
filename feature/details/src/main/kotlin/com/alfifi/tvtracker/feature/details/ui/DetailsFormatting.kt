@@ -26,7 +26,15 @@ internal fun formatIsoDate(raw: String?, locale: Locale): String? {
 
 @Composable
 internal fun rememberIsoDate(raw: String?): String? {
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = LocalConfiguration.current.locales.let {
+        if (it.size() > 0) {
+            it.get(
+                0
+            )
+        } else {
+            java.util.Locale.getDefault()
+        }
+    }
     return remember(raw, locale) { formatIsoDate(raw, locale) }
 }
 

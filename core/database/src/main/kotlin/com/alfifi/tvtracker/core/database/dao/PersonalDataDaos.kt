@@ -44,16 +44,16 @@ interface EpisodeDao {
     @Query(
         """
         SELECT * FROM episodes
-        WHERE showId = :showId ORDER BY season, episode
+        WHERE showId = :showId AND mediaType = :mediaType ORDER BY season, episode
         """
     )
-    fun observeForShow(showId: Long): Flow<List<EpisodeEntity>>
+    fun observeForShow(showId: Long, mediaType: String): Flow<List<EpisodeEntity>>
 
     @Query("SELECT * FROM episodes WHERE showId = :showId AND mediaType = :mediaType")
     suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity>
 
-    @Query("SELECT * FROM episodes WHERE showId = :showId AND isWatched = 1")
-    suspend fun watchedFor(showId: Long): List<EpisodeEntity>
+    @Query("SELECT * FROM episodes WHERE showId = :showId AND mediaType = :mediaType AND isWatched = 1")
+    suspend fun watchedFor(showId: Long, mediaType: String = "tv"): List<EpisodeEntity>
 
     /**
      * Every episode carrying anything of the user's — a viewing, a score, the heart, a review.
@@ -416,6 +416,25 @@ interface CustomListDao {
         secondaryPath: String?,
         secondarySource: String?,
     )
+
+    /** One slot only: a failed download of the other slot must never null this one. */
+    @Query(
+        """
+        UPDATE custom_list_items
+        SET customImagePath = :path, customImageSource = :source
+        WHERE listId = :listId AND itemKey = :itemKey
+        """
+    )
+    suspend fun updateItemPrimaryImage(listId: Long, itemKey: String, path: String?, source: String?)
+
+    @Query(
+        """
+        UPDATE custom_list_items
+        SET secondaryImagePath = :path, secondaryImageSource = :source
+        WHERE listId = :listId AND itemKey = :itemKey
+        """
+    )
+    suspend fun updateItemSecondaryImage(listId: Long, itemKey: String, path: String?, source: String?)
 
     /** Enrichment: fills the captured snapshot of a key that was imported without details. */
     @Query(

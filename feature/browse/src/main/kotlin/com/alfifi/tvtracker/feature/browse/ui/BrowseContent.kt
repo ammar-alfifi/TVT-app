@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -63,6 +65,7 @@ import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.browse.BrowseTab
 import com.alfifi.tvtracker.feature.browse.BrowseUiState
 import com.alfifi.tvtracker.feature.browse.R
+import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -239,7 +242,7 @@ private fun BrowseFilters.summary(): String {
         if (providerIds.isNotEmpty()) {
             add(stringResource(R.string.browse_summary_providers, providerIds.size))
         }
-        if (minImdbVotes != DEFAULT_MIN_VOTES) {
+        if (minImdbVotes != BrowseFilters.DEFAULT_MIN_IMDB_VOTES) {
             add(
                 pluralStringResource(
                     R.plurals.browse_summary_votes,
@@ -329,6 +332,7 @@ private fun BrowsePosterGrid(
     onMediaLongClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
     BoxWithAdaptiveColumns(modifier = modifier) { columns ->
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
@@ -360,7 +364,9 @@ private fun BrowsePosterGrid(
                             .padding(TvSpacing.md),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator()
+                        CircularProgressIndicator(
+                            modifier = Modifier.semantics { contentDescription = loadingDescription }
+                        )
                     }
                 }
             }
@@ -450,6 +456,5 @@ private val EXPANDED_WIDTH = 840.dp
 private const val COLUMNS_COMPACT = 3
 private const val COLUMNS_MEDIUM = 5
 private const val COLUMNS_EXPANDED = 7
-private const val DEFAULT_MIN_VOTES = 50
 private const val POSTER_ASPECT_RATIO = 2f / 3f
 private const val SKELETON_CARD_COUNT = 12

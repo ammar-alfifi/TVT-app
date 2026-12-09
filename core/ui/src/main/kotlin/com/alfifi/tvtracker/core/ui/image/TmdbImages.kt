@@ -31,6 +31,12 @@ object TmdbImages {
      * [CARD_ART_SIZE] explicitly so a 6dp–196dp box never downloads a full-resolution wordmark. */
     fun titleLogo(path: String?, size: String = TITLE_LOGO_SIZE): String? = url(path, size)
 
-    private fun url(path: String?, size: String): String? =
-        path?.takeIf { it.isNotBlank() }?.let { "$BASE/$size$it" }
+    private fun url(path: String?, size: String): String? {
+        val value = path?.takeIf { it.isNotBlank() } ?: return null
+        // Stored/imported values can already be absolute: pass them through untouched
+        // instead of nesting them under the TMDB CDN prefix.
+        val absolute = listOf("http://", "https://", "content://", "file://").any(value::startsWith)
+        val normalized = if (value.startsWith("/")) value else "/$value"
+        return if (absolute) value else "$BASE/$size$normalized"
+    }
 }

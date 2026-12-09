@@ -68,7 +68,7 @@ import com.alfifi.tvtracker.feature.settings.SettingsRoute
 import com.alfifi.tvtracker.onboarding.OnboardingRoute
 import com.alfifi.tvtracker.onboarding.OnboardingViewModel
 
-@Suppress("LongMethod") // the shell wires three tab stacks, the bar and the overlays in one place.
+@Suppress("LongMethod", "CyclomaticComplexMethod") // the shell in one place
 @Composable
 fun AppNavigation(
     modifier: Modifier = Modifier,
@@ -116,8 +116,20 @@ fun AppNavigation(
     val openUrl: (String) -> Unit = remember(context) {
         { url ->
             if (url.isNotBlank()) {
-                // External links open in a Custom Tab, never in the app's own task.
-                runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url)) }
+                // External links open in a Custom Tab, never in the app's own task; a device
+                // without Custom Tabs support falls back to the default browser.
+                val parsed = Uri.parse(url)
+                val opened = runCatching {
+                    CustomTabsIntent.Builder().build().launchUrl(context, parsed)
+                }.isSuccess
+                if (!opened) {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(android.content.Intent.ACTION_VIEW, parsed)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                }
             }
         }
     }
@@ -461,8 +473,17 @@ private fun EntryProviderScope<NavKey>.pinnedEntries(actions: NavActions) {
     entry<PinnedList> { key ->
         val kind = PinnedListKind.fromKey(key.kind)
         if (kind == null) {
-            // A restored or legacy key must never render a different list silently.
+            // A restored or legacy key must never render a different list silently. At the
+            // stack root onBack is a no-op, so render the library instead of a blank screen.
             LaunchedEffect(key) { actions.onBack() }
+            PinnedListDetailRoute(
+                kind = PinnedListKind.WATCHLIST,
+                onBack = actions.onBack,
+                onMediaClick = actions.openMedia,
+                onOpenRatedCategory = actions.openRatedCategory,
+                onExplore = actions.openExploreTab,
+                category = key.category?.let(RatedCategory::fromKey),
+            )
         } else {
             PinnedListDetailRoute(
                 kind = kind,
@@ -549,4 +570,4 @@ internal fun startKeys(deepLinkUri: String?, onboardingCompleted: Boolean): Arra
 }
 
 /** The default page cross-fade; removed by the “reduce motion” preference. */
-private const val PAGE_FADE_MILLIS = 180
+private const val PAGE_FADE_MILLIS = 150

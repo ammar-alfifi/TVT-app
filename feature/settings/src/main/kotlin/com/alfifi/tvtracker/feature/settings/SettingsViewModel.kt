@@ -193,7 +193,7 @@ class SettingsViewModel @Inject constructor(
 
     fun cancelWipe() = local.update { it.copy(confirmingWipe = false) }
 
-    fun confirmWipe() = launch {
+    fun confirmWipe() = perform {
         maintenance.clearAll()
         accounts.logout()
         themeController.setMode(ThemeMode.SYSTEM)

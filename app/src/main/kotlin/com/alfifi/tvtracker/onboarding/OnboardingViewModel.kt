@@ -27,15 +27,25 @@ class OnboardingViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            _onboardingCompleted.value = settings.isOnboardingCompleted()
+            // A failed read must still publish: the nav graph shows a blank box while this
+            // stays null. Treat the tour as not completed (it can be skipped/watched again).
+            _onboardingCompleted.value = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(READ_TIMEOUT_MILLIS) {
+                    settings.isOnboardingCompleted()
+                }
+            }.getOrNull() ?: false
         }
+    }
+
+    private companion object {
+        const val READ_TIMEOUT_MILLIS = 2_000L
     }
 
     /** Persists the completion flag and publishes it so the nav graph can react immediately. */
     fun markCompleted() {
+        _onboardingCompleted.value = true
         viewModelScope.launch {
-            settings.setOnboardingCompleted(true)
-            _onboardingCompleted.value = true
+            runCatching { settings.setOnboardingCompleted(true) }
         }
     }
 }

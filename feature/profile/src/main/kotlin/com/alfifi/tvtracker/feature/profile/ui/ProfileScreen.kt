@@ -63,7 +63,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -363,7 +362,7 @@ private fun ProfileStatsCard(
         contentColor = contentColor,
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(TvSpacing.md),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
@@ -805,15 +804,21 @@ private fun rememberReviewRows(
     sections: ProfileSections,
     coverLogos: Map<String, String>,
 ): List<ReviewRow> {
-    val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    return remember(sections, coverLogos, context, configuration) {
+    val seriesLabel = stringResource(R.string.profile_type_series)
+    val movieLabel = stringResource(R.string.profile_type_movie)
+    val episodeFallbackLabel = stringResource(R.string.profile_episode_fallback)
+    val episodeCodeFormat = stringResource(R.string.profile_episode_code)
+    val locale = configuration.locales.let { list ->
+        if (list.size() > 0) list.get(0) else java.util.Locale.getDefault()
+    }
+    return remember(sections, coverLogos, seriesLabel, movieLabel, episodeFallbackLabel, episodeCodeFormat, locale) {
         val labels = ReviewLabels(
-            series = context.getString(R.string.profile_type_series),
-            movie = context.getString(R.string.profile_type_movie),
-            episodeFallback = context.getString(R.string.profile_episode_fallback),
+            series = seriesLabel,
+            movie = movieLabel,
+            episodeFallback = episodeFallbackLabel,
             episodeCode = { season, episode ->
-                context.getString(R.string.profile_episode_code, season, episode)
+                episodeCodeFormat.replace("%1\$d", season.toString()).replace("%2\$d", episode.toString())
             },
         )
         buildList {

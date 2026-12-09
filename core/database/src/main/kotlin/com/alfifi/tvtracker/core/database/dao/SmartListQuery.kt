@@ -574,9 +574,9 @@ object SmartListQuery {
     /** A total order with an identity tie-break: no row moves or repeats between pages. */
     private fun order(params: Params, episodes: Boolean, listId: Long?): String {
         val id = if (episodes) {
-            "e.showId, e.season, e.episode"
+            "e.mediaType, e.showId, e.season, e.episode"
         } else {
-            "m.mediaId"
+            "m.mediaType, m.mediaId"
         }
         val year = if (episodes) "s.releaseDate" else "m.releaseDate"
         val first = when (params.sort) {

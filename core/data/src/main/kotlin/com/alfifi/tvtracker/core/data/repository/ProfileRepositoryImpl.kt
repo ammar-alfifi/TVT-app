@@ -226,6 +226,7 @@ class ProfileRepositoryImpl @Inject constructor(
      * used on the cover, and each watched episode's length. Titles the user does not track are
      * skipped before paying the JSON cost.
      */
+    @Suppress("CyclomaticComplexMethod") // one aggregation pass over the cached payloads
     private suspend fun cachedTitleData(
         tracked: Set<String>,
         watchedShows: Set<String>,
@@ -235,26 +236,31 @@ class ProfileRepositoryImpl @Inject constructor(
         val actors = mutableMapOf<Long, PersonTaste>()
         val logos = mutableMapOf<String, String>()
         val showRuntime = mutableMapOf<String, Int>()
-        detailCacheDao.allDetails().forEach { entity ->
-            // The cache key is `details|<type>|<id>|<lang>`.
-            val parts = entity.cacheKey.split(SEPARATOR)
-            val type = parts.getOrNull(1) ?: return@forEach
-            val mediaId = parts.getOrNull(2)?.toLongOrNull() ?: return@forEach
-            val key = libraryKey(type, mediaId)
-            if (key !in tracked) return@forEach
-            val payload = detailsPayload(entity) ?: return@forEach
-            payload.details.credits?.crew.orEmpty()
-                .filter { it.department == DIRECTING || it.job == DIRECTOR }
-                .forEach { crew -> directors.bump(crew.id, crew.name) }
-            payload.details.credits?.cast.orEmpty()
-                .sortedBy { it.order ?: Int.MAX_VALUE }
-                .take(TOP_BILLED)
-                .forEach { cast -> actors.bump(cast.id, cast.name) }
-            payload.details.images?.titleLogoPath()?.let { logos[key] = it }
-            // For a series TMDB's `runtime` is the episode length (the mapper falls back to
-            // `episode_run_time`), which is exactly the estimate a watched episode needs.
-            if (type == TV) payload.details.runtime?.takeIf { it > 0 }?.let { showRuntime[key] = it }
-        }
+        // One payload per title: the cache holds every language the title was opened in, and
+        // counting each would double-count people for titles seen in two languages.
+        val counted = mutableSetOf<String>()
+        detailCacheDao.allDetails()
+            .sortedByDescending { it.fetchedAt }
+            .forEach { entity ->
+                // The cache key is `details|<type>|<id>|<lang>|<posterLang>`.
+                val parts = entity.cacheKey.split(SEPARATOR)
+                val type = parts.getOrNull(1) ?: return@forEach
+                val mediaId = parts.getOrNull(2)?.toLongOrNull() ?: return@forEach
+                val key = libraryKey(type, mediaId)
+                if (key !in tracked || !counted.add(key)) return@forEach
+                val payload = detailsPayload(entity) ?: return@forEach
+                payload.details.credits?.crew.orEmpty()
+                    .filter { it.department == DIRECTING || it.job == DIRECTOR }
+                    .forEach { crew -> directors.bump(crew.id, crew.name) }
+                payload.details.credits?.cast.orEmpty()
+                    .sortedBy { it.order ?: Int.MAX_VALUE }
+                    .take(TOP_BILLED)
+                    .forEach { cast -> actors.bump(cast.id, cast.name) }
+                payload.details.images?.titleLogoPath()?.let { logos[key] = it }
+                // For a series TMDB's `runtime` is the episode length (the mapper falls back to
+                // `episode_run_time`), which is exactly the estimate a watched episode needs.
+                if (type == TV) payload.details.runtime?.takeIf { it > 0 }?.let { showRuntime[key] = it }
+            }
         return CachedTitleData(
             directors = directors.ranked(),
             actors = actors.ranked(),

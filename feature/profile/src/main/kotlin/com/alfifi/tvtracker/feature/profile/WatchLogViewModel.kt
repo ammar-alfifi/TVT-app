@@ -34,15 +34,20 @@ class WatchLogViewModel @Inject constructor(
     val uiState: StateFlow<WatchLogUiState> = _uiState.asStateFlow()
 
     /** One-shot acknowledgement of a date move, carrying what an undo must restore. */
-    data class DateChangeEvent(val entry: WatchLogEntry, val previousWatchedAt: Long)
+    data class DateChangeEvent(
+        val entry: WatchLogEntry,
+        val previousWatchedAt: Long,
+        /** The date this move set; an undo fires only while the entry still carries it. */
+        val newWatchedAt: Long = entry.watchedAt,
+    )
 
-    private val _events = MutableSharedFlow<DateChangeEvent>(extraBufferCapacity = 1)
+    private val _events = MutableSharedFlow<DateChangeEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<DateChangeEvent> = _events.asSharedFlow()
 
     /** One-shot acknowledgement of a removal, carrying what an undo must restore. */
     data class RemovalEvent(val entry: WatchLogEntry, val previousWatchedAt: Long)
 
-    private val _removalEvents = MutableSharedFlow<RemovalEvent>(extraBufferCapacity = 1)
+    private val _removalEvents = MutableSharedFlow<RemovalEvent>(extraBufferCapacity = 8)
     val removalEvents: SharedFlow<RemovalEvent> = _removalEvents.asSharedFlow()
 
     init {
@@ -72,22 +77,46 @@ class WatchLogViewModel @Inject constructor(
 
     fun onFilterSelect(filter: WatchLogFilter) = _uiState.update { it.copy(filter = filter) }
 
-    /** Moves one viewing to a user-picked date; the watched flag stays set. */
-    fun onDateChange(entry: WatchLogEntry, watchedAt: Long) {
+    /** Runs one corrective write; a refusal is announced, never a crash. */
+    private fun launchWrite(block: suspend () -> Unit) {
         viewModelScope.launch {
-            library.setWatchLogDate(entry, watchedAt)
-            _events.emit(DateChangeEvent(entry, entry.watchedAt))
+            try {
+                block()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.update { it.copy(writeFailed = true) }
+            }
         }
     }
 
-    /** Restores the date a viewing had before its last move. */
-    fun onUndoDateChange(entry: WatchLogEntry, previousWatchedAt: Long) {
-        viewModelScope.launch { library.setWatchLogDate(entry, previousWatchedAt) }
+    /** The failure snackbar has shown; the next refusal needs a fresh one. */
+    fun onWriteFailureShown() = _uiState.update { it.copy(writeFailed = false) }
+
+    private fun WatchLogEntry.sameViewing(other: WatchLogEntry): Boolean =
+        mediaId == other.mediaId && mediaType == other.mediaType &&
+            season == other.season && episode == other.episode
+
+    /** Moves one viewing to a user-picked date; the watched flag stays set. */
+    fun onDateChange(entry: WatchLogEntry, watchedAt: Long) {
+        launchWrite {
+            library.setWatchLogDate(entry, watchedAt)
+            _events.emit(DateChangeEvent(entry, entry.watchedAt, newWatchedAt = watchedAt))
+        }
+    }
+
+    /** Restores the date a viewing had before its last move — only if it still carries that move. */
+    fun onUndoDateChange(entry: WatchLogEntry, previousWatchedAt: Long, newWatchedAt: Long? = null) {
+        if (newWatchedAt != null) {
+            val current = _uiState.value.entries.firstOrNull { it.sameViewing(entry) } ?: return
+            if (current.watchedAt != newWatchedAt) return
+        }
+        launchWrite { library.setWatchLogDate(entry, previousWatchedAt) }
     }
 
     /** Removes one viewing from the log by clearing its watched flag. */
     fun onRemove(entry: WatchLogEntry) {
-        viewModelScope.launch {
+        launchWrite {
             library.removeWatchLogEntry(entry)
             // A series removal also clears its watched episodes; the one existing restore call
             // cannot bring those back, so offering an undo here would promise a partial result.
@@ -97,6 +126,8 @@ class WatchLogViewModel @Inject constructor(
 
     /** Puts a removed viewing back with its watched flag and original date, in one existing write. */
     fun onUndoRemove(entry: WatchLogEntry, previousWatchedAt: Long) {
-        viewModelScope.launch { library.setWatchLogDate(entry, previousWatchedAt) }
+        // Already back on the log (re-watched since): restoring would rewrite its new date.
+        if (_uiState.value.entries.any { it.sameViewing(entry) }) return
+        launchWrite { library.setWatchLogDate(entry, previousWatchedAt) }
     }
 }

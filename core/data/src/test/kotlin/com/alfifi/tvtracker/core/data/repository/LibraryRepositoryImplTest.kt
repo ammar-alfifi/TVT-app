@@ -914,6 +914,37 @@ internal class StubUserMediaDao : UserMediaDao {
         rows.value.firstOrNull { key(it.mediaId, it.mediaType) == key(mediaId, mediaType) }
     override fun observe(mediaId: Long, mediaType: String): Flow<UserMediaEntity?> =
         rows.map { all -> all.firstOrNull { key(it.mediaId, it.mediaType) == key(mediaId, mediaType) } }
+
+    override suspend fun insertNamed(entity: UserMediaEntity): Long {
+        upsert(entity)
+        return 1L
+    }
+
+    override suspend fun updateShowNaming(
+        mediaId: Long,
+        mediaType: String,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        releaseDate: String?,
+        runtimeMinutes: Int?,
+        lang: String?,
+        updatedAt: Long,
+    ) {
+        val current = get(mediaId, mediaType) ?: return
+        upsert(
+            current.copy(
+                title = title,
+                posterPath = posterPath ?: current.posterPath,
+                backdropPath = backdropPath ?: current.backdropPath,
+                releaseDate = releaseDate ?: current.releaseDate,
+                runtimeMinutes = runtimeMinutes ?: current.runtimeMinutes,
+                lang = lang,
+                updatedAt = updatedAt
+            )
+        )
+    }
+
     override suspend fun upsert(entity: UserMediaEntity) {
         val id = key(entity.mediaId, entity.mediaType)
         rows.value = rows.value.filterNot { key(it.mediaId, it.mediaType) == id } + entity
@@ -979,7 +1010,7 @@ internal class StubEpisodeDao : EpisodeDao {
     override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
     override suspend fun missingArtwork(limit: Int, retryBefore: Long): List<EpisodeEntity> = emptyList()
     private val rows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
-    override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> =
+    override fun observeForShow(showId: Long, mediaType: String): Flow<List<EpisodeEntity>> =
         rows.map { all -> all.filter { it.showId == showId }.sortedWith(compareBy({ it.season }, { it.episode })) }
     override fun observeWatched(): Flow<List<EpisodeEntity>> =
         rows.map { all -> all.filter { it.isWatched } }
@@ -1005,7 +1036,7 @@ internal class StubEpisodeDao : EpisodeDao {
     override suspend fun countWatchedSince(since: Long): Int = 0
     override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> =
         rows.value.filter { it.showId == showId && it.mediaType == mediaType }
-    override suspend fun watchedFor(showId: Long): List<EpisodeEntity> =
+    override suspend fun watchedFor(showId: Long, mediaType: String): List<EpisodeEntity> =
         rows.value.filter { it.showId == showId && it.isWatched }
     override fun observeWatchedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.isWatched && it.matches(mediaType) } }
@@ -1235,6 +1266,42 @@ internal class StubCustomListDao : CustomListDao {
             }
         }
     }
+    override suspend fun updateItemPrimaryImage(
+        listId: Long,
+        itemKey: String,
+        path: String?,
+        source: String?,
+    ) {
+        itemRows.value = itemRows.value.map {
+            if (it.listId == listId && it.itemKey == itemKey) {
+                it.copy(
+                    customImagePath = path,
+                    customImageSource = source
+                )
+            } else {
+                it
+            }
+        }
+    }
+
+    override suspend fun updateItemSecondaryImage(
+        listId: Long,
+        itemKey: String,
+        path: String?,
+        source: String?,
+    ) {
+        itemRows.value = itemRows.value.map {
+            if (it.listId == listId && it.itemKey == itemKey) {
+                it.copy(
+                    secondaryImagePath = path,
+                    secondaryImageSource = source
+                )
+            } else {
+                it
+            }
+        }
+    }
+
     override suspend fun updateItemImages(
         listId: Long,
         itemKey: String,
@@ -1435,6 +1502,14 @@ internal class StubSmartListRepository : SmartListRepository {
         description: String?,
         definition: SmartListDefinition,
     ): Long = 42L
+    override suspend fun updateListAndDefinition(
+        listId: Long,
+        name: String,
+        description: String?,
+        coverUrl: String?,
+        definition: SmartListDefinition,
+    ) = updateDefinition(listId, definition)
+
     override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) = Unit
     override suspend fun restoreDefinition(
         listId: Long,

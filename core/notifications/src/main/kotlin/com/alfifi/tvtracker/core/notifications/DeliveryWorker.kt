@@ -45,9 +45,12 @@ class DeliveryWorker @AssistedInject constructor(
         val failed = claimed - posted.flatMap { it.eventIds }.toSet()
         if (failed.isNotEmpty()) repository.markFailed(failed, nowPosted, "publish failed")
 
+        // Only PENDING reschedules from here: re-arming FAILED immediately would spin
+        // (publish keeps failing -> FAILED -> immediate run -> …). Discovery and the
+        // launch-time reconcile retry FAILED instead, at most once per scan/start.
         repository.pendingForDelivery()
+            .filter { it.status == com.alfifi.tvtracker.core.domain.notification.DeliveryStatus.PENDING }
             .map { preferences.dueAt(it.event.occurredAt) }
-            .filter { it > nowPosted }
             .minOrNull()
             ?.let(schedule::scheduleDelivery)
         Result.success(workDataOf(KEY_POSTED to posted.size))

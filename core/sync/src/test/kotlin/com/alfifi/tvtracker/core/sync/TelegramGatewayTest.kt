@@ -75,7 +75,7 @@ class TelegramGatewayTest {
 
         assertThat(result).isEqualTo(CloudResult.Failure(CloudFailure.SERVER, "Internal Server Error"))
         assertThat(api.calls.count { it.startsWith("pinChatMessage") }).isEqualTo(TelegramErrors.MAX_ATTEMPTS)
-        assertThat(testScheduler.currentTime).isEqualTo(6_000L)
+        assertThat(testScheduler.currentTime).isEqualTo(3_000L)
     }
 
     @Test
@@ -139,7 +139,7 @@ class TelegramGatewayTest {
 
         assertThat(result).isEqualTo(CloudResult.Failure(CloudFailure.NETWORK, "offline"))
         assertThat(api.calls.count { it == "getChat" }).isEqualTo(TelegramErrors.MAX_ATTEMPTS)
-        assertThat(testScheduler.currentTime).isEqualTo(6_000L)
+        assertThat(testScheduler.currentTime).isEqualTo(3_000L)
     }
 
     @Test

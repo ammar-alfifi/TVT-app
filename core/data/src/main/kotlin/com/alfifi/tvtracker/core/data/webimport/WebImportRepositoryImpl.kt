@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
 import com.alfifi.tvtracker.core.data.repository.writePositions
 import com.alfifi.tvtracker.core.data.util.mapParallel
+import com.alfifi.tvtracker.core.data.util.runSuspendingCatching
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
@@ -538,13 +539,13 @@ class WebImportRepositoryImpl @Inject constructor(
             .entries
             .mapParallel(MAX_TITLE_CONCURRENCY) { entry ->
                 val (showId, season) = entry.key
-                val details = runCatching { detailsRepository.season(showId, season) }
+                val details = runSuspendingCatching { detailsRepository.season(showId, season) }
                     .getOrNull() ?: return@mapParallel
                 val names = details.episodes.associate { it.episodeNumber to it.name }
                 val stills = details.episodes
                     .mapNotNull { item -> item.stillPath?.takeIf { it.isNotBlank() }?.let { item.episodeNumber to it } }
                     .toMap()
-                val total = details.episodes.size
+                val total = details.numbers.size
                 entry.value.forEach { planned ->
                     val existing = episodeDao.get(showId, DEFAULT_MEDIA_TYPE, season, planned.episode)
                         ?: return@forEach
@@ -604,15 +605,12 @@ class WebImportRepositoryImpl @Inject constructor(
         val stored = jobs.mapParallel(MAX_IMAGE_CONCURRENCY) { job ->
             val primary = job.primarySource?.let { imageStore.store(it) }
             val secondary = job.secondarySource?.let { imageStore.store(it) }
-            if (primary != null || secondary != null) {
-                customListDao.updateItemImages(
-                    listId = job.listId,
-                    itemKey = job.itemKey,
-                    primaryPath = primary?.localUri,
-                    primarySource = primary?.source,
-                    secondaryPath = secondary?.localUri,
-                    secondarySource = secondary?.source,
-                )
+            // Per slot: a failed download (null) must never overwrite the held image.
+            if (primary != null) {
+                customListDao.updateItemPrimaryImage(job.listId, job.itemKey, primary.localUri, primary.source)
+            }
+            if (secondary != null) {
+                customListDao.updateItemSecondaryImage(job.listId, job.itemKey, secondary.localUri, secondary.source)
             }
             StoredImages(
                 primary = primary != null,

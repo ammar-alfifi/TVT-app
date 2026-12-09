@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 /** Entry point: binds the state holder to the screen. */
+@Suppress("LongMethod") // the screen's pickers and wiring in one place
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
@@ -72,8 +73,14 @@ fun SettingsRoute(
         } else {
             viewModel.exportJson { payload ->
                 scope.launch {
-                    val saved = withContext(Dispatchers.IO) { writeBackup(context, uri, payload) }
-                    viewModel.completeExport(saved)
+                    var saved = false
+                    try {
+                        saved = withContext(Dispatchers.IO) { writeBackup(context, uri, payload) }
+                    } catch (_: kotlinx.coroutines.CancellationException) {
+                        // Scope died mid-write: still complete below so busy never wedges.
+                    } finally {
+                        viewModel.completeExport(saved)
+                    }
                 }
             }
         }
@@ -192,7 +199,7 @@ internal fun SettingsScreen(
                 }
             }
             item(key = "cloud") { CloudSection(state = state, actions = actions) }
-            item(key = "data") { DataSection(actions = actions) }
+            item(key = "data") { DataSection(actions = actions, busy = state.busy) }
             item(key = "about") { AboutSection(version = state.appVersion) }
         }
     }

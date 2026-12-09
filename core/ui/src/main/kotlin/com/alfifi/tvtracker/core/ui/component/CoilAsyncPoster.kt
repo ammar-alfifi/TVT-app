@@ -17,6 +17,7 @@ fun CoilAsyncPoster(
     mediaType: String? = null,
     mediaId: Long? = null,
     size: String = TmdbImages.POSTER_SIZE,
+    onError: (() -> Unit)? = null,
 ) {
     TvRemoteImage(
         url = rememberPosterUrl(
@@ -27,5 +28,6 @@ fun CoilAsyncPoster(
         ),
         contentDescription = contentDescription,
         modifier = modifier,
+        onError = onError,
     )
 }

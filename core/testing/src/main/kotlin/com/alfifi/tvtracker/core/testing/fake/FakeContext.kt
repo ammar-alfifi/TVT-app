@@ -35,8 +35,8 @@ import java.nio.file.Files
  * `filesDir`. Everything else on the abstract surface throws, so an unexpected Android call in the
  * code under test fails loudly instead of returning a plausible default.
  *
- * The `preferencesDataStore` delegates memoize their file on first access, so the directory of the
- * first fake context a JVM sees is the one that wins — every instance still gets a real one.
+ * The `preferencesDataStore` delegates memoize their store by files directory, so each instance
+ * (each with its own real temp directory) gets its own store — every instance still gets a real one.
  */
 class FakeContext(
     private val root: File = Files.createTempDirectory("tvtracker-sync-tests").toFile(),

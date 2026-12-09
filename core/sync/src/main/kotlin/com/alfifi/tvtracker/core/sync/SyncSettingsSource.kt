@@ -3,6 +3,9 @@ package com.alfifi.tvtracker.core.sync
 import androidx.appcompat.app.AppCompatDelegate
 import com.alfifi.tvtracker.core.common.datastore.DataStoreManager
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,6 +21,10 @@ data class SyncSettings(
 interface SyncSettingsSource {
 
     suspend fun snapshot(): SyncSettings
+
+    /** Every settings change that travels in the backup document (theme/title/poster language). */
+    val changes: Flow<SyncSettings>
+        get() = throw NotImplementedError("changes not provided")
 }
 
 /**
@@ -33,16 +40,18 @@ class AppSyncSettingsSource @Inject constructor(
     private val appearance: DataStoreManager,
 ) : SyncSettingsSource {
 
-    override suspend fun snapshot(): SyncSettings {
-        val current = preferences.preferences.first()
-        return SyncSettings(
-            theme = when (appearance.themeMode.first()) {
-                AppCompatDelegate.MODE_NIGHT_YES -> "dark"
-                AppCompatDelegate.MODE_NIGHT_NO -> "light"
-                else -> "system"
-            },
-            titleLanguage = current.titleLanguage,
-            posterLanguage = current.posterLanguage,
-        )
-    }
+    override suspend fun snapshot(): SyncSettings = changes.first()
+
+    override val changes: Flow<SyncSettings> =
+        combine(preferences.preferences, appearance.themeMode) { current, mode ->
+            SyncSettings(
+                theme = when (mode) {
+                    AppCompatDelegate.MODE_NIGHT_YES -> "dark"
+                    AppCompatDelegate.MODE_NIGHT_NO -> "light"
+                    else -> "system"
+                },
+                titleLanguage = current.titleLanguage,
+                posterLanguage = current.posterLanguage,
+            )
+        }.distinctUntilChanged()
 }

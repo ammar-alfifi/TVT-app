@@ -47,10 +47,17 @@ class CloudIndex @Inject constructor(private val gateway: TelegramGateway) {
         val message = (upload as? CloudResult.Success)?.value ?: return upload.asFailure()
         val pinned = gateway.pin(message.messageId)
         if (pinned is CloudResult.Failure) {
-            gateway.delete(message.messageId)
+            gateway.deleteLogged(message.messageId)
             return pinned
         }
-        previousMessageId?.let { old -> gateway.delete(old) }
+        previousMessageId?.let { old ->
+            // Only delete the previous index while ours is still the pinned one: a
+            // concurrent rotation may have pinned a newer index that still needs it.
+            val current = (read() as? CloudResult.Success)?.value
+            if (current?.messageId == message.messageId) {
+                gateway.deleteLogged(old)
+            }
+        }
         return CloudResult.Success(message.messageId)
     }
 

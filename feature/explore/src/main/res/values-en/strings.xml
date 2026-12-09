@@ -27,12 +27,12 @@
     <string name="recommendation_why">Why this?</string>
     <string name="recommendation_reason_title">Why did we pick this?</string>
     <string name="recommendation_reason_similar">Similar to “%1$s”</string>
-    <string name="recommendation_reason_similar_liked">Similar to “%1$s” — a title you liked</string>
+    <string name="recommendation_reason_similar_liked">Similar to “%1$s”, a title you liked</string>
     <string name="recommendation_reason_genre">Because you like: %1$s</string>
     <string name="recommendation_reason_genre_unknown">a genre you enjoy</string>
-    <string name="recommendation_reason_trending">Trending now — rate what you watched to sharpen these picks</string>
+    <string name="recommendation_reason_trending">Trending now. Rate what you watched to sharpen these picks</string>
     <string name="recommendation_reason_discovery">Variety: outside the genres you usually watch</string>
-    <string name="recommendation_policy_hint">These picks come from your ratings, what you watched and your lists — not from an account on a server.</string>
+    <string name="recommendation_policy_hint">These picks come from your ratings, what you watched and your lists, not from an account on a server.</string>
     <string name="recommendation_hide">Hide this pick</string>
     <string name="recommendation_close">Close</string>
     <string name="recommendation_hidden">Pick hidden from “For you”</string>

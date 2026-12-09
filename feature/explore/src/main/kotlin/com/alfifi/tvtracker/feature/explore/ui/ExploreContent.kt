@@ -212,7 +212,7 @@ private fun RecommendationMessageEffect(
             duration = SnackbarDuration.Long,
         )
         if (result == SnackbarResult.ActionPerformed) {
-            actions.onUndoHide(hidden.mediaType, hidden.mediaId)
+            actions.onUndoHide(hidden.mediaType, hidden.mediaId, hidden.kind)
         } else {
             actions.onMessageShown()
         }
@@ -361,7 +361,10 @@ private fun ExploreHero(
         modifier = modifier
             .fillMaxWidth()
             .height(exploreHeroHeight())
-            .clickable(enabled = hero != null) { hero?.let { onMediaClick(it) } },
+            .clickable(
+                enabled = hero != null,
+                onClickLabel = hero?.title.orEmpty(),
+            ) { hero?.let { onMediaClick(it) } },
     ) {
         val backdrop = hero?.backdropPath
         if (!backdrop.isNullOrBlank()) {

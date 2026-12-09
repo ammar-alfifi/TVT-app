@@ -61,7 +61,7 @@ class AddEpisodesViewModel @Inject constructor(
         loadJob?.cancel()
         _uiState.value = AddEpisodesUiState(listId = listId)
         viewModelScope.launch {
-            existingKeys = runCatching { library.existingItemKeys(listId) }.getOrDefault(emptySet())
+            existingKeys = runCatchingCancellable { library.existingItemKeys(listId) }.getOrDefault(emptySet())
         }
         if (boundListId == listId && listJob?.isActive == true) return
         boundListId = listId
@@ -103,7 +103,7 @@ class AddEpisodesViewModel @Inject constructor(
 
     private suspend fun submitSearch(trimmed: String) {
         _uiState.update { it.copy(searching = true, searchFailed = false) }
-        val outcome = runCatching { browse.search(trimmed) }
+        val outcome = runCatchingCancellable { browse.search(trimmed) }
         val shows = outcome.getOrDefault(emptyList())
             .filterIsInstance<SearchResult.Media>()
             .filter { it.summary.mediaType == "tv" }
@@ -167,7 +167,7 @@ class AddEpisodesViewModel @Inject constructor(
                 imagePath = season.posterPath,
                 imageKind = ListImageKind.POSTER,
             )
-            val added = runCatching { library.addToList(state.listId, ref, snapshot) }.isSuccess
+            val added = runCatchingCancellable { library.addToList(state.listId, ref, snapshot) }.isSuccess
             if (added) {
                 existingKeys = existingKeys + ref.itemKey
                 _uiState.update { current ->
@@ -223,7 +223,7 @@ class AddEpisodesViewModel @Inject constructor(
                     imageKind = ListImageKind.STILL,
                 )
             }
-            val added = runCatching { library.addItems(state.listId, items) }.isSuccess
+            val added = runCatchingCancellable { library.addItems(state.listId, items) }.isSuccess
             if (added) {
                 existingKeys = existingKeys + items.map { it.first.itemKey }
                 _uiState.update { current ->
@@ -294,7 +294,7 @@ class AddEpisodesViewModel @Inject constructor(
     fun onMessageShown() = _uiState.update { it.copy(message = null) }
 
     private suspend fun loadSeasons(show: EpisodeShowOption) {
-        val aggregate = runCatching { details.refreshDetails("tv", show.mediaId) }.getOrNull()
+        val aggregate = runCatchingCancellable { details.refreshDetails("tv", show.mediaId) }.getOrNull()
         if (aggregate == null) {
             _uiState.update { it.copy(loading = false, error = true) }
             return
@@ -315,7 +315,7 @@ class AddEpisodesViewModel @Inject constructor(
     }
 
     private suspend fun loadEpisodes(show: EpisodeShowOption, season: EpisodeSeasonOption) {
-        val detailsSeason = runCatching { details.season(show.mediaId, season.number) }.getOrNull()
+        val detailsSeason = runCatchingCancellable { details.season(show.mediaId, season.number) }.getOrNull()
         if (detailsSeason == null) {
             _uiState.update { it.copy(loading = false, error = true) }
             return

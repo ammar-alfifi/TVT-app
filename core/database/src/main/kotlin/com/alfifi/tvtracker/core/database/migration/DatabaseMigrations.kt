@@ -607,13 +607,22 @@ val MIGRATION_24_25 = object : Migration(24, 25) {
             "INSERT OR REPLACE INTO `episodes_new` (`episodeId`, `showId`, `mediaType`, `season`, " +
                 "`episode`, `title`, `isWatched`, `watchedAt`, `userRating`, `ratedAt`, `isLiked`, " +
                 "`review`, `seasonTotal`, `stillPath`) " +
-                // One row per identity; `MAX` over a column takes the non-null value whichever
-                // duplicate carried it. `INSERT OR REPLACE` then has nothing left to collide with.
-                "SELECT MAX(`episodeId`), `showId`, `mediaType`, `season`, `episode`, " +
-                "MAX(`title`), MAX(`isWatched`), MAX(`watchedAt`), MAX(`userRating`), " +
-                "MAX(`ratedAt`), MAX(`isLiked`), MAX(`review`), MAX(`seasonTotal`), MAX(`stillPath`) " +
+                // One winning row per identity: the latest rating (then latest watch) carries its own
+                // rating/date/review/title together. Watched state is the union over duplicates.
+                "SELECT `episodeId`, `showId`, `mediaType`, `season`, `episode`, " +
+                "`title`, " +
+                "(SELECT MAX(`isWatched`) FROM `episodes` x WHERE x.`showId` = episodes.`showId` " +
+                "AND x.`mediaType` = episodes.`mediaType` AND x.`season` = episodes.`season` " +
+                "AND x.`episode` = episodes.`episode`), " +
+                "(SELECT MAX(`watchedAt`) FROM `episodes` x WHERE x.`showId` = episodes.`showId` " +
+                "AND x.`mediaType` = episodes.`mediaType` AND x.`season` = episodes.`season` " +
+                "AND x.`episode` = episodes.`episode`), " +
+                "`userRating`, `ratedAt`, `isLiked`, `review`, `seasonTotal`, `stillPath` " +
                 "FROM `episodes` " +
-                "GROUP BY `showId`, `mediaType`, `season`, `episode`",
+                "WHERE `rowid` = (SELECT y.`rowid` FROM `episodes` y " +
+                "WHERE y.`showId` = episodes.`showId` AND y.`mediaType` = episodes.`mediaType` " +
+                "AND y.`season` = episodes.`season` AND y.`episode` = episodes.`episode` " +
+                "ORDER BY y.`ratedAt` DESC, y.`watchedAt` DESC, y.`rowid` DESC LIMIT 1)",
         )
         db.execSQL("DROP TABLE `episodes`")
         db.execSQL("ALTER TABLE `episodes_new` RENAME TO `episodes`")

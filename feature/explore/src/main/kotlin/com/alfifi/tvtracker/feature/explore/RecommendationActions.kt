@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.explore
 
 import androidx.compose.runtime.Immutable
+import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
 
 /**
@@ -19,7 +20,7 @@ data class RecommendationActions(
     /** Closes the sheet without a decision. */
     val onDismissReason: () -> Unit,
     /** The snackbar's «تراجع». */
-    val onUndoHide: (mediaType: String, mediaId: Long) -> Unit,
+    val onUndoHide: (mediaType: String, mediaId: Long, kind: MediaKind) -> Unit,
     /** The snackbar showed the message; clear it so the next hide can announce itself. */
     val onMessageShown: () -> Unit,
 )

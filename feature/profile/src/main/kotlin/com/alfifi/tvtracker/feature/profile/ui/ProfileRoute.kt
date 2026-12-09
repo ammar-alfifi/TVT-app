@@ -49,9 +49,12 @@ fun ProfileRoute(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val currentState by androidx.compose.runtime.rememberUpdatedState(state)
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.onRetry()
+            // Only a failed load retries on resume: resubscribing every stream (and clearing
+            // the failure flag) on every background/foreground cycle churned reads for nothing.
+            if (event == Lifecycle.Event.ON_RESUME && currentState.failed) viewModel.onRetry()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }

@@ -71,7 +71,7 @@ private fun ListItem.toJsonObject(): String = buildString {
     append("\"type\": ").append(quote(itemType.raw)).append(", ")
     append("\"title\": ").append(quote(title)).append(", ")
     append("\"imagePath\": ").append(effectiveImagePath?.let(::quote) ?: "null").append(", ")
-    append("\"rating\": ").append(personalRating?.toString() ?: "null").append(", ")
+    append("\"rating\": ").append(personalRating?.takeIf { it.isFinite() }?.toString() ?: "null").append(", ")
     append("\"liked\": ").append(isLiked).append(", ")
     append("\"review\": ").append(review?.takeIf(String::isNotBlank)?.let(::quote) ?: "null")
     append(", ")

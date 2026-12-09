@@ -95,30 +95,41 @@ fun WatchLogRoute(
     val undoLabel = stringResource(R.string.profile_log_undo)
     val itemRemovedMessage = stringResource(R.string.profile_log_item_removed)
 
-    LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
-            val result = snackbarHostState.showSnackbar(
-                message = dateChangedMessage,
-                actionLabel = undoLabel,
-                duration = SnackbarDuration.Short,
-            )
-            if (result == SnackbarResult.ActionPerformed) {
-                viewModel.onUndoDateChange(event.entry, event.previousWatchedAt)
-            }
+    val writeFailedMessage = stringResource(R.string.profile_log_write_failed)
+    LaunchedEffect(state.writeFailed) {
+        if (state.writeFailed) {
+            snackbarHostState.showSnackbar(writeFailedMessage)
+            viewModel.onWriteFailureShown()
         }
     }
 
+    // One collector for both undo flows: two collectors racing one SnackbarHostState made
+    // the second snackbar queue behind (or replace) the first unpredictably.
     LaunchedEffect(viewModel) {
-        viewModel.removalEvents.collect { event ->
-            val result = snackbarHostState.showSnackbar(
-                message = itemRemovedMessage,
-                actionLabel = undoLabel,
-                duration = SnackbarDuration.Short,
-            )
-            if (result == SnackbarResult.ActionPerformed) {
-                viewModel.onUndoRemove(event.entry, event.previousWatchedAt)
+        kotlinx.coroutines.flow.merge(viewModel.events, viewModel.removalEvents)
+            .collect { event ->
+                val (message, undo) = when (event) {
+                    is WatchLogViewModel.DateChangeEvent -> dateChangedMessage to {
+                        viewModel.onUndoDateChange(
+                            event.entry,
+                            event.previousWatchedAt,
+                            event.newWatchedAt,
+                        )
+                    }
+                    else -> itemRemovedMessage to {
+                        viewModel.onUndoRemove(
+                            (event as WatchLogViewModel.RemovalEvent).entry,
+                            event.previousWatchedAt,
+                        )
+                    }
+                }
+                val result = snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = undoLabel,
+                    duration = SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed) undo()
             }
-        }
     }
 
     WatchLogScreen(
@@ -145,6 +156,7 @@ fun WatchLogRoute(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Suppress("LongMethod") // one screen: filters, days, dialogs
 internal fun WatchLogScreen(
     state: WatchLogUiState,
     snackbarHostState: SnackbarHostState,
@@ -156,8 +168,11 @@ internal fun WatchLogScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var editing by remember { mutableStateOf<WatchLogEntry?>(null) }
-    var removing by remember { mutableStateOf<WatchLogEntry?>(null) }
+    // Keyed by viewing identity + saveable: rotation must not dismiss the dialog mid-edit.
+    var editingKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var removingKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val editing = editingKey?.let { key -> state.entries.firstOrNull { it.viewingKey() == key } }
+    val removing = removingKey?.let { key -> state.entries.firstOrNull { it.viewingKey() == key } }
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -191,25 +206,25 @@ internal fun WatchLogScreen(
                     filter = state.filter,
                     onFilterSelect = onFilterSelect,
                     onMediaClick = onMediaClick,
-                    onChangeDate = { editing = it },
-                    onRemove = { removing = it },
+                    onChangeDate = { editingKey = it.viewingKey() },
+                    onRemove = { removingKey = it.viewingKey() },
                 )
             }
 
             editing?.let { entry ->
                 WatchDateDialog(
                     entry = entry,
-                    onDismiss = { editing = null },
+                    onDismiss = { editingKey = null },
                     onConfirm = { picked -> onDateChange(entry, picked) },
                 )
             }
             removing?.let { entry ->
                 RemoveWatchDialog(
                     entry = entry,
-                    onDismiss = { removing = null },
+                    onDismiss = { removingKey = null },
                     onConfirm = {
                         onRemove(entry)
-                        removing = null
+                        removingKey = null
                     },
                 )
             }
@@ -519,16 +534,21 @@ private fun WatchLogEntry.primaryTitle(): String = when {
     else -> stringResource(if (isMovie) R.string.profile_log_movie else R.string.profile_log_series)
 }
 
+private fun WatchLogEntry.viewingKey(): String = "$mediaType|$mediaId|$season|$episode"
+
 @Composable
 private fun WatchLogEntry.secondaryLine(primary: String): String {
     if (isEpisode) {
-        val position = stringResource(
-            R.string.profile_log_episode_position,
-            season ?: 0,
-            episode ?: 0,
-        )
+        val seasonNumber = season
+        val episodeNumber = episode
+        val position = if (seasonNumber != null && episodeNumber != null) {
+            stringResource(R.string.profile_log_episode_position, seasonNumber, episodeNumber)
+        } else {
+            null
+        }
         val name = episodeTitle?.takeIf { it.isNotBlank() && it != primary }
-        return if (name == null) position else "$position · $name"
+        return listOfNotNull(position, name).joinToString(" · ")
+            .ifEmpty { stringResource(R.string.profile_log_episode) }
     }
     return stringResource(if (isMovie) R.string.profile_log_movie else R.string.profile_log_series)
 }

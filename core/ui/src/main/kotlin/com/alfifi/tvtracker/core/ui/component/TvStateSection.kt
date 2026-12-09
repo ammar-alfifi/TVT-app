@@ -94,9 +94,9 @@ fun TvErrorSection(
 private fun TvStateSectionPreview() {
     BaseTheme(darkTheme = false) {
         TvStateSection(
-            title = "لا توجد نتائج",
-            description = "جرّب تغيير الفلاتر أو التحقق من الاتصال.",
-            actionLabel = "إعادة المحاولة",
+            title = stringResource(R.string.state_error_title),
+            description = stringResource(R.string.state_error_fallback),
+            actionLabel = stringResource(R.string.state_retry),
             onAction = {},
         )
     }

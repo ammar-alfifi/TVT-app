@@ -32,6 +32,12 @@ class NotificationTester @Inject constructor(
         posted.forEach { group ->
             repository.markDelivered(group.eventIds, group.androidId, group.channel, now)
         }
-        return if (posted.isEmpty()) TestNotificationResult.Failed else TestNotificationResult.Posted
+        if (posted.isEmpty()) {
+            // Never leave the TEST row deliverable: the next delivery run would post a
+            // ghost "test" notification long after the tap that asked for it.
+            runCatching { repository.cancelEvent(event.id) }
+            return TestNotificationResult.Failed
+        }
+        return TestNotificationResult.Posted
     }
 }

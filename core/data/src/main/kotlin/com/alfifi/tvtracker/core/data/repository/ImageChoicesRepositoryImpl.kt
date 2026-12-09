@@ -50,7 +50,7 @@ class ImageChoicesRepositoryImpl @Inject constructor(
             tmdbApi.movieImages(mediaId)
         }
         return images.posters
-            .map { it.posterChoice() }
+            .mapNotNull { it.posterChoice() }
             .distinctBy { it.url }
             .take(MAX_CHOICES)
     }
@@ -66,17 +66,17 @@ class ImageChoicesRepositoryImpl @Inject constructor(
             ImageChoice(url = "$IMDB_PHOTO/$it", thumbUrl = "$IMDB_PHOTO/$it")
         }
         return listOfNotNull(imdbChoice) +
-            images.posters.map { it.posterChoice() } +
-            images.backdrops.map { it.backdropChoice() } +
-            images.stills.map { it.stillChoice() }
+            images.posters.mapNotNull { it.posterChoice() } +
+            images.backdrops.mapNotNull { it.backdropChoice() } +
+            images.stills.mapNotNull { it.stillChoice() }
     }
 
     private suspend fun seasonChoices(ref: ListItemRef.Season): List<ImageChoice> {
         val season = runCatching { tmdbApi.seasonImages(ref.showId, ref.seasonNumber) }.getOrNull()
         val show = runCatching { tmdbApi.tvImages(ref.showId) }.getOrNull()
-        return season?.posters.orEmpty().map { it.posterChoice() } +
-            show?.posters.orEmpty().map { it.posterChoice() } +
-            show?.backdrops.orEmpty().take(MAX_SHOW_BACKDROPS).map { it.backdropChoice() }
+        return season?.posters.orEmpty().mapNotNull { it.posterChoice() } +
+            show?.posters.orEmpty().mapNotNull { it.posterChoice() } +
+            show?.backdrops.orEmpty().take(MAX_SHOW_BACKDROPS).mapNotNull { it.backdropChoice() }
     }
 
     private suspend fun episodeChoices(ref: ListItemRef.Episode): List<ImageChoice> {
@@ -84,14 +84,14 @@ class ImageChoicesRepositoryImpl @Inject constructor(
             tmdbApi.episodeImages(ref.showId, ref.seasonNumber, ref.episodeNumber)
         }.getOrNull()
         val show = runCatching { tmdbApi.tvImages(ref.showId) }.getOrNull()
-        return episode?.stills.orEmpty().map { it.stillChoice() } +
-            show?.posters.orEmpty().map { it.posterChoice() } +
-            show?.backdrops.orEmpty().take(MAX_SHOW_BACKDROPS).map { it.backdropChoice() }
+        return episode?.stills.orEmpty().mapNotNull { it.stillChoice() } +
+            show?.posters.orEmpty().mapNotNull { it.posterChoice() } +
+            show?.backdrops.orEmpty().take(MAX_SHOW_BACKDROPS).mapNotNull { it.backdropChoice() }
     }
 
     private suspend fun personChoices(personId: Long): List<ImageChoice> {
         val images = runCatching { tmdbApi.personImages(personId) }.getOrNull() ?: return emptyList()
-        return images.profiles.map { it.profileChoice() }
+        return images.profiles.mapNotNull { it.profileChoice() }
     }
 
     /**
@@ -145,29 +145,45 @@ class ImageChoicesRepositoryImpl @Inject constructor(
         return full?.let { ImageChoice(url = it, thumbUrl = medium ?: it, isCharacter = true) }
     }
 
-    private fun TmdbImageDto.posterChoice(): ImageChoice =
-        ImageChoice(
-            url = tmdbUrl(filePath, "w500"),
-            thumbUrl = tmdbUrl(filePath, "w185"),
-        )
+    private fun TmdbImageDto.posterChoice(): ImageChoice? =
+        if (filePath.isBlank()) {
+            null
+        } else {
+            ImageChoice(
+                url = tmdbUrl(filePath, "w500"),
+                thumbUrl = tmdbUrl(filePath, "w185"),
+            )
+        }
 
-    private fun TmdbImageDto.backdropChoice(): ImageChoice =
-        ImageChoice(
-            url = tmdbUrl(filePath, "w780"),
-            thumbUrl = tmdbUrl(filePath, "w300"),
-        )
+    private fun TmdbImageDto.backdropChoice(): ImageChoice? =
+        if (filePath.isBlank()) {
+            null
+        } else {
+            ImageChoice(
+                url = tmdbUrl(filePath, "w780"),
+                thumbUrl = tmdbUrl(filePath, "w300"),
+            )
+        }
 
-    private fun TmdbImageDto.stillChoice(): ImageChoice =
-        ImageChoice(
-            url = tmdbUrl(filePath, "w300"),
-            thumbUrl = tmdbUrl(filePath, "w185"),
-        )
+    private fun TmdbImageDto.stillChoice(): ImageChoice? =
+        if (filePath.isBlank()) {
+            null
+        } else {
+            ImageChoice(
+                url = tmdbUrl(filePath, "w300"),
+                thumbUrl = tmdbUrl(filePath, "w185"),
+            )
+        }
 
-    private fun TmdbImageDto.profileChoice(): ImageChoice =
-        ImageChoice(
-            url = tmdbUrl(filePath, "w342"),
-            thumbUrl = tmdbUrl(filePath, "w185"),
-        )
+    private fun TmdbImageDto.profileChoice(): ImageChoice? =
+        if (filePath.isBlank()) {
+            null
+        } else {
+            ImageChoice(
+                url = tmdbUrl(filePath, "w342"),
+                thumbUrl = tmdbUrl(filePath, "w185"),
+            )
+        }
 
     private fun tmdbUrl(path: String, size: String): String = "$TMDB_BASE/$size$path"
 

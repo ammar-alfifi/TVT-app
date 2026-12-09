@@ -45,7 +45,7 @@
     <string name="settings_episode_prompt">Prompt me to rate episodes</string>
     <string name="settings_episode_prompt_hint">The rating question appears after you mark an episode watched, across every series.</string>
     <string name="settings_spoiler_protection">Spoiler protection</string>
-    <string name="settings_spoiler_protection_hint">On series you have started: stills, overviews and IMDb scores of unwatched episodes are hidden, while titles, dates and numbers stay visible. You can override it per series from "More actions" on its details screen.</string>
+    <string name="settings_spoiler_protection_hint">For unwatched episodes of series you have started, stills, overviews and IMDb scores are hidden; titles, dates and numbers stay visible. You can override this per series from "More actions".</string>
 
     <!-- Notifications -->
     <string name="settings_notifications">Notifications</string>
@@ -76,7 +76,7 @@
     <string name="settings_import_unreadable">The file could not be read.</string>
     <string name="settings_clear_cache">Clear temporary data</string>
     <string name="settings_wipe">Clear all data</string>
-    <string name="settings_wipe_hint">Lists, ratings and the session — cannot be undone.</string>
+    <string name="settings_wipe_hint">Lists, ratings and the session cannot be undone.</string>
     <string name="settings_wipe_confirm_title">Confirm deletion</string>
     <string name="settings_wipe_confirm_body">Lists, ratings, history and your linked account will be removed from this device permanently. Your copy in Telegram stays as it is.</string>
     <string name="settings_wipe_confirm_action">Delete permanently</string>
@@ -93,5 +93,5 @@
     <string name="settings_restored">Restored %1$d lists and %2$d items.</string>
     <string name="settings_cache_cleared">Temporary data cleared.</string>
     <string name="settings_wiped">All data was cleared.</string>
-    <string name="settings_failed">The operation failed. Try again.</string>
+    <string name="settings_failed">That did not finish. Try again.</string>
 </resources>

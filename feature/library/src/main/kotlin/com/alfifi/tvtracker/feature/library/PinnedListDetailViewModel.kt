@@ -237,9 +237,7 @@ class PinnedListDetailViewModel @Inject constructor(
             // A failure keeps the sheet open and says so, so the user retries instead of reading
             // a «saved» that never reached Room.
             val saved = writeOrFail {
-                details.setRating(media, rating)
-                details.setLiked(media, isLiked)
-                details.setReview(media, review)
+                details.setPersonal(media, rating, isLiked, review)
             }
             if (!saved) return@launch
             lastPersonal = previous
@@ -261,9 +259,7 @@ class PinnedListDetailViewModel @Inject constructor(
         viewModelScope.launch {
             writeOrFail {
                 val media = previous.entry.toSummary()
-                details.setRating(media, previous.rating)
-                details.setLiked(media, previous.liked)
-                details.setReview(media, previous.review)
+                details.setPersonal(media, previous.rating, previous.liked, previous.review)
             }
         }
     }

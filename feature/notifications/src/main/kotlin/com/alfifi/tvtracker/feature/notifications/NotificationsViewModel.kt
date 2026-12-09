@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 /**
@@ -60,19 +61,45 @@ class NotificationsViewModel @Inject constructor(
         _uiState.update { it.copy(permissionGranted = granted) }
     }
 
+    /**
+     * The latest intended pair, updated synchronously by both controls: a tap that lands
+     * while a write is still in flight builds on it instead of on the stale stored pair
+     * (which used to resurrect `enabled=false` over the user's enable tap).
+     */
+    private val desired = MutableStateFlow<NotificationPreferences?>(null)
+    private val writeMutex = kotlinx.coroutines.sync.Mutex()
+
     fun setEnabled(enabled: Boolean) {
-        update(NotificationPreferences(enabled = enabled, deliveryTime = _uiState.value.deliveryTime))
+        val base = desired.value ?: NotificationPreferences(
+            enabled = _uiState.value.enabled,
+            deliveryTime = _uiState.value.deliveryTime,
+        )
+        desired.value = base.copy(enabled = enabled)
+        _uiState.update { it.copy(enabled = enabled) }
+        launchWrite()
     }
 
     fun setDeliveryTime(time: DeliveryTime) {
-        update(NotificationPreferences(enabled = _uiState.value.enabled, deliveryTime = time))
+        val base = desired.value ?: NotificationPreferences(
+            enabled = _uiState.value.enabled,
+            deliveryTime = _uiState.value.deliveryTime,
+        )
+        desired.value = base.copy(deliveryTime = time)
+        _uiState.update { it.copy(deliveryTime = time) }
+        launchWrite()
     }
 
     fun sendTest() {
         if (_uiState.value.busy) return
         _uiState.update { it.copy(busy = true) }
         viewModelScope.launch {
-            val result = runCatching { tester.send() }.getOrNull()
+            val result = try {
+                tester.send()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
             _messages.tryEmit(
                 when (result) {
                     TestNotificationResult.Posted -> NotificationsMessage.TestPosted
@@ -88,7 +115,13 @@ class NotificationsViewModel @Inject constructor(
         if (_uiState.value.busy) return
         _uiState.update { it.copy(busy = true) }
         viewModelScope.launch {
-            val result = runCatching { schedule.runCheckNow() }.getOrNull()
+            val result = try {
+                schedule.runCheckNow()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
             _messages.tryEmit(
                 if (result is com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult.Success) {
                     NotificationsMessage.CheckDone
@@ -100,11 +133,21 @@ class NotificationsViewModel @Inject constructor(
         }
     }
 
-    private fun update(preferences: NotificationPreferences) {
+    private fun launchWrite() {
         viewModelScope.launch {
-            runCatching {
-                repository.updatePreferences(preferences)
-                schedule.sync(preferences)
+            writeMutex.withLock {
+                val target = desired.value ?: return@withLock
+                try {
+                    repository.updatePreferences(target)
+                    schedule.sync(target)
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // Announce and drop the optimistic pair: the stored flow re-emits and
+                    // the controls snap back to what is actually saved.
+                    desired.value = null
+                    _messages.tryEmit(NotificationsMessage.PrefsFailed)
+                }
             }
         }
     }

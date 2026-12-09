@@ -197,7 +197,7 @@ private fun YearSection(
                         expanded = false
                     },
                 )
-                for (value in currentYear downTo MIN_YEAR) {
+                for (value in maxOf(currentYear, year ?: currentYear) downTo MIN_YEAR) {
                     DropdownMenuItem(
                         text = { Text(text = value.toString()) },
                         onClick = {
@@ -340,6 +340,12 @@ private fun BrowseFilters.toggleGenre(id: Int): BrowseFilters = copy(
     } else {
         includedGenres + id
     },
+    // Animation cannot be included and excluded at once: including it lifts the exclusion.
+    excludedGenres = if (id == BrowseFilters.ANIMATION_GENRE_ID && !includedGenres.contains(id)) {
+        excludedGenres - id
+    } else {
+        excludedGenres
+    },
 )
 
 private fun BrowseFilters.toggleAnimation(exclude: Boolean): BrowseFilters = copy(
@@ -347,6 +353,12 @@ private fun BrowseFilters.toggleAnimation(exclude: Boolean): BrowseFilters = cop
         excludedGenres + BrowseFilters.ANIMATION_GENRE_ID
     } else {
         excludedGenres - BrowseFilters.ANIMATION_GENRE_ID
+    },
+    // Excluding animation removes it from the inclusions, never the other way round.
+    includedGenres = if (exclude) {
+        includedGenres - BrowseFilters.ANIMATION_GENRE_ID
+    } else {
+        includedGenres
     },
 )
 

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.alfifi.tvtracker.core.common.preference.Settings
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -36,12 +37,13 @@ class DataStoreManager @Inject constructor(
             preferences[Settings.NIGHT_MODE] ?: AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
         }
         .catch { e ->
+            if (e is CancellationException) throw e
             if (e is ClassCastException) {
-                appContext.appSettingsDataStore.edit { it.remove(Settings.NIGHT_MODE) }
-                emit(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-            } else {
-                throw e
+                runCatching {
+                    appContext.appSettingsDataStore.edit { it.remove(Settings.NIGHT_MODE) }
+                }
             }
+            emit(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
         }
 
     val storedThemeSelection: Flow<StoredThemeSelection> = appContext.appSettingsDataStore.data
@@ -50,6 +52,10 @@ class DataStoreManager @Inject constructor(
                 mode = preferences[KMPALETTE_MODE]?.takeIf(String::isNotEmpty),
                 explicitThemeId = preferences[KMPALETTE_THEME_ID]?.takeIf(String::isNotEmpty),
             )
+        }
+        .catch { e ->
+            if (e is CancellationException) throw e
+            emit(StoredThemeSelection())
         }
         .distinctUntilChanged()
 

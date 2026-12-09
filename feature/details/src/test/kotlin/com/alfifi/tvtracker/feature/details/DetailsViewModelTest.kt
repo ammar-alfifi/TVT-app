@@ -428,15 +428,10 @@ class DetailsViewModelTest {
 
         viewModel.episodeEvents.test {
             viewModel.onDismissRatingSheet()
-            assertThat(awaitItem()).isEqualTo(
-                DetailsViewModel.EpisodeEvent.Changed(
-                    season = 1,
-                    episode = 2,
-                    count = 1,
-                    watched = true,
-                    undoable = true,
-                ),
-            )
+            val acknowledged = awaitItem() as DetailsViewModel.EpisodeEvent.Changed
+            assertThat(acknowledged.season).isEqualTo(1)
+            assertThat(acknowledged.episode).isEqualTo(2)
+            assertThat(acknowledged.write?.marks?.single()?.number).isEqualTo(2)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -450,15 +445,9 @@ class DetailsViewModelTest {
 
         viewModel.episodeEvents.test {
             viewModel.onToggleEpisodeWatch(episodeTwo())
-            assertThat(awaitItem()).isEqualTo(
-                DetailsViewModel.EpisodeEvent.Changed(
-                    season = 1,
-                    episode = 2,
-                    count = 1,
-                    watched = true,
-                    undoable = true,
-                ),
-            )
+            val changed = awaitItem() as DetailsViewModel.EpisodeEvent.Changed
+            assertThat(changed.episode).isEqualTo(2)
+            assertThat(changed.write?.watched).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
 

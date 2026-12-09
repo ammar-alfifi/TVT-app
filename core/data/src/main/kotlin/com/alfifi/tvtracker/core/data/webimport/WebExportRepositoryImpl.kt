@@ -63,7 +63,7 @@ class WebExportRepositoryImpl @Inject constructor(
         val titlePosters = customPosters.cloudSources()
         val smartLists = smartListRows(summaries)
         val hasLibrary = listOf(summaries, titles, people, subscriptions, episodes)
-            .any { it.isNotEmpty() }
+            .any { it.isNotEmpty() } || listFolderDao.all().isNotEmpty()
         if (!hasLibrary && titlePosters.isEmpty()) return null
         return write(
             folders = listFolderDao.all(),

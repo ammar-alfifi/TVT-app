@@ -15,7 +15,8 @@ import java.util.Locale
 object RatingFormat {
 
     /** `8.25` → `8.3`, `9.0` → `9.0`. The shape every score in the app uses. */
-    fun oneDecimal(value: Double): String = String.format(Locale.US, "%.1f", value)
+    fun oneDecimal(value: Double): String =
+        String.format(Locale.US, "%.1f", if (value.isFinite()) value else 0.0)
 
     /**
      * The profile's variant: the device language's digits are replaced by Western ones.
@@ -25,5 +26,5 @@ object RatingFormat {
      * would change what the profile draws on a non-Arabic device.
      */
     fun profileDecimal(value: Double): String =
-        String.format(Locale.getDefault().withWesternDigits(), "%.1f", value)
+        String.format(Locale.getDefault().withWesternDigits(), "%.1f", if (value.isFinite()) value else 0.0)
 }

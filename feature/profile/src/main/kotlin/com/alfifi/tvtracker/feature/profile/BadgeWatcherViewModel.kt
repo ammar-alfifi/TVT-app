@@ -23,6 +23,7 @@ import javax.inject.Inject
  * badges are persisted by the repository and re-emitted on [unlocked] for the host to announce.
  */
 @HiltViewModel
+@Suppress("TooGenericExceptionCaught") // the watcher logs and restarts; it never takes the screen down
 class BadgeWatcherViewModel @Inject constructor(
     private val profiles: ProfileRepository,
 ) : ViewModel() {
@@ -32,17 +33,40 @@ class BadgeWatcherViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            profiles.observeBadgeStats()
-                .distinctUntilChanged()
-                .catch { throwable ->
-                    if (throwable is CancellationException) throw throwable
-                    Timber.w(throwable, "تعذّر مراقبة إحصاءات الشارات")
+            // Bounded restarts: one transient error must not kill badge watching for the
+            // process, and an unbounded retry loop must not spin on a permanent failure.
+            var restarts = 0
+            while (restarts < MAX_RESTARTS) {
+                restarts++
+                try {
+                    profiles.observeBadgeStats()
+                        .distinctUntilChanged()
+                        .catch { throwable ->
+                            if (throwable is CancellationException) throw throwable
+                            Timber.w(throwable, "could not watch badge stats")
+                        }
+                        .collect { stats ->
+                            try {
+                                profiles.checkBadges().forEach { badge -> _unlocked.emit(badge) }
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                Timber.w(error, "badge check failed")
+                            }
+                        }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Timber.w(error, "badge watcher restarting")
                 }
-                .collect { profiles.checkBadges().forEach { badge -> _unlocked.emit(badge) } }
+                kotlinx.coroutines.delay(RESTART_DELAY_MILLIS)
+            }
         }
     }
 
     private companion object {
         const val BADGE_BUFFER = 16
+        const val MAX_RESTARTS = 10
+        const val RESTART_DELAY_MILLIS = 5_000L
     }
 }

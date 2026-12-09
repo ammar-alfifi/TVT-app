@@ -347,8 +347,8 @@ private fun ViewerTopBar(
 
 @Composable
 private fun ZoomableImage(item: ImageItem, modifier: Modifier = Modifier) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    var scale by remember(item.filePath) { mutableFloatStateOf(1f) }
+    var offset by remember(item.filePath) { mutableStateOf(Offset.Zero) }
     val url = TmdbImages.backdrop(item.filePath, "original")
 
     Box(
@@ -495,6 +495,7 @@ private suspend fun downloadToGallery(context: Context, url: String, fileName: S
     ).show()
 }
 
+@Suppress("ReturnCount") // insert/copy/publish are the three honest exits
 private fun saveToMediaStore(context: Context, url: String, fileName: String): Boolean {
     val resolver = context.contentResolver
     val values = ContentValues().apply {
@@ -513,15 +514,23 @@ private fun saveToMediaStore(context: Context, url: String, fileName: String): B
             put(MediaStore.Images.Media.DATA, File(dir, fileName).absolutePath)
         }
     }
-    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-    val copied = uri != null &&
+    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+    val copied = try {
         resolver.openOutputStream(uri)?.use { output ->
             URL(url).openStream().use { input -> input.copyTo(output) }
         } != null
-    if (copied && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    } catch (_: Exception) {
+        false
+    }
+    if (!copied) {
+        // No orphaned IS_PENDING row: an invisible broken entry per failed save.
+        runCatching { resolver.delete(uri, null, null) }
+        return false
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
     }
-    return copied
+    return true
 }
 
 private fun openYouTube(context: Context, key: String) {

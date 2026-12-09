@@ -96,6 +96,15 @@ interface SmartListRepository {
     /** Replaces a valid definition; a definition that fails validation is rejected. */
     suspend fun updateDefinition(listId: Long, definition: SmartListDefinition)
 
+    /** Renames the list row and replaces its definition in one transaction. */
+    suspend fun updateListAndDefinition(
+        listId: Long,
+        name: String,
+        description: String?,
+        coverUrl: String?,
+        definition: SmartListDefinition,
+    )
+
     /**
      * Restores a definition (and its exceptions) coming back from a payload.
      *

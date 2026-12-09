@@ -65,7 +65,7 @@ class SmartListEditorViewModel @Inject constructor(
                         flow {
                             delay(PREVIEW_DEBOUNCE_MS)
                             val definition = request.first
-                            val count = runCatching { smartLists.preview(definition, request.second) }
+                            val count = runCatchingCancellable { smartLists.preview(definition, request.second) }
                                 .getOrNull()?.itemCount
                             emit(
                                 count?.let {
@@ -117,7 +117,7 @@ class SmartListEditorViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             // A failed read must not take the screen down: the editor says it could not load and
             // offers a retry, and nothing it holds can be saved over the definition it never read.
-            val loaded = runCatching {
+            val loaded = runCatchingCancellable {
                 // The row, not the shared hub flow: a just-saved name must not come back replayed.
                 val list = library.currentList(listId)
                 val kind = smartLists.observeKind(listId).first()
@@ -154,7 +154,7 @@ class SmartListEditorViewModel @Inject constructor(
             SmartListScope.SERIES -> MediaKind.SERIES
             SmartListScope.WORKS, SmartListScope.EPISODES -> return emptyList()
         }
-        return runCatching { browse.genres(kind) }.getOrNull()
+        return runCatchingCancellable { browse.genres(kind) }.getOrNull()
             .orEmpty()
             .map { genre -> SmartListGenre(genre.id, genre.name) }
     }
@@ -214,8 +214,8 @@ class SmartListEditorViewModel @Inject constructor(
      * rule the screen promises and the plan cannot honour.
      */
     private suspend fun memberListOptions(selfId: Long?): List<SmartListOption> {
-        val kinds = runCatching { smartLists.observeKinds().first() }.getOrDefault(emptyMap())
-        return runCatching { library.observeLists().first() }
+        val kinds = runCatchingCancellable { smartLists.observeKinds().first() }.getOrDefault(emptyMap())
+        return runCatchingCancellable { library.observeLists().first() }
             .getOrDefault(emptyList())
             .filter { list -> list.id != selfId && kinds[list.id] !is CustomListKind.Smart }
             .map { list -> SmartListOption(list.id, list.name) }
@@ -229,10 +229,10 @@ class SmartListEditorViewModel @Inject constructor(
      */
     private suspend fun showsFor(scope: SmartListScope): List<SmartListShow> {
         if (!scope.isEpisodes) return emptyList()
-        val watching = runCatching { library.observeContinueWatching().first() }
+        val watching = runCatchingCancellable { library.observeContinueWatching().first() }
             .getOrDefault(emptyList())
             .map { show -> SmartListShow(show.mediaId, show.title) }
-        val inLibrary = runCatching { library.observeAllEntries().first() }
+        val inLibrary = runCatchingCancellable { library.observeAllEntries().first() }
             .getOrDefault(emptyList())
             .filter { entry -> entry.mediaType == "tv" }
             .map { entry -> SmartListShow(entry.mediaId, entry.title) }
@@ -403,21 +403,21 @@ class SmartListEditorViewModel @Inject constructor(
         if (!state.canSave) return
         val name = state.name.trim()
         val definition = state.definition
+        _uiState.update { it.copy(saving = true, saveFailed = false) }
         viewModelScope.launch {
-            val outcome = runCatching {
+            val outcome = runCatchingCancellable {
                 val id = state.listId
                 if (id == null) {
                     smartLists.create(name, state.description, definition)
                 } else {
-                    library.updateList(id, name, state.description, state.coverUrl)
-                    smartLists.updateDefinition(id, definition)
+                    smartLists.updateListAndDefinition(id, name, state.description, state.coverUrl, definition)
                 }
             }
             _uiState.update {
                 if (outcome.isSuccess) {
-                    it.copy(saved = true, dirty = false, saveFailed = false, needsRepair = false)
+                    it.copy(saved = true, dirty = false, saveFailed = false, needsRepair = false, saving = false)
                 } else {
-                    it.copy(saveFailed = true)
+                    it.copy(saveFailed = true, saving = false)
                 }
             }
         }

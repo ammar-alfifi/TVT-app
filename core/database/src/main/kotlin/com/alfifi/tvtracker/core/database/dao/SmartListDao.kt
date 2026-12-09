@@ -142,7 +142,7 @@ abstract class SmartListDao {
      */
     @Query(
         "SELECT * FROM smart_list_results WHERE listId = :listId " +
-            "AND searchText LIKE '%' || :needle || '%' " +
+            "AND searchText LIKE '%' || :needle || '%' ESCAPE '\' " +
             "ORDER BY sortRank ASC LIMIT :limit OFFSET :offset",
     )
     abstract fun observeResultsMatching(

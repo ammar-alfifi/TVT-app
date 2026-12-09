@@ -169,7 +169,7 @@ data class SmartListConditions(
         if (memberOfListId != null && memberOfListId <= 0) add(SmartListField.MEMBER_OF_LIST)
         // One show's episodes are an episode-scope rule; on a works scope it would promise a
         // filter the plan does not apply.
-        if (showId != null && !scope.isEpisodes) add(SmartListField.SHOW)
+        if (showId != null && (showId <= 0 || !scope.isEpisodes)) add(SmartListField.SHOW)
         // «أتابعها الآن» says a series is being watched, so a film scope can never hold one.
         if (personalStatus == SmartListPersonalStatus.IN_PROGRESS && !scope.inProgressSupported) {
             add(SmartListField.PERSONAL_STATUS)
@@ -380,18 +380,22 @@ sealed interface SmartListTarget {
         fun fromKey(key: String): SmartListTarget? {
             val episode = Regex("^([a-z]+):(\\d+):s(\\d+):e(\\d+)$").matchEntire(key)
             if (episode != null) {
+                val showId = episode.groupValues[2].toLongOrNull() ?: return null
+                val season = episode.groupValues[3].toIntOrNull() ?: return null
+                val episodeNumber = episode.groupValues[4].toIntOrNull() ?: return null
                 return Episode(
                     showMediaType = episode.groupValues[1],
-                    showId = episode.groupValues[2].toLong(),
-                    season = episode.groupValues[3].toInt(),
-                    episode = episode.groupValues[4].toInt(),
+                    showId = showId,
+                    season = season,
+                    episode = episodeNumber,
                 )
             }
             val work = Regex("^([a-z]+):(\\d+)$").matchEntire(key)
             if (work != null) {
                 val type = work.groupValues[1]
                 if (type == "movie" || type == "tv") {
-                    return Work(type, work.groupValues[2].toLong())
+                    val mediaId = work.groupValues[2].toLongOrNull() ?: return null
+                    return Work(type, mediaId)
                 }
             }
             return null

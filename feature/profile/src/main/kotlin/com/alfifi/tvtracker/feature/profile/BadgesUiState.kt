@@ -11,6 +11,8 @@ import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 data class BadgesUiState(
     val category: BadgeCategory? = null,
     val badges: List<UnlockedBadge> = emptyList(),
+    /** The unlock ledger stream failed; the screen says so instead of showing stale data. */
+    val failed: Boolean = false,
 ) {
 
     /**

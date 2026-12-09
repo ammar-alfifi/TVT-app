@@ -49,7 +49,7 @@ class AddItemsViewModel @Inject constructor(
     fun bind(listId: Long) {
         _uiState.value = AddItemsUiState(listId = listId)
         viewModelScope.launch {
-            existingKeys = runCatching { library.existingItemKeys(listId) }.getOrDefault(emptySet())
+            existingKeys = runCatchingCancellable { library.existingItemKeys(listId) }.getOrDefault(emptySet())
         }
     }
 
@@ -87,19 +87,27 @@ class AddItemsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(loading = true) }
-            // The key alone is not a title: resolve it through the same resolver the importer uses,
-            // so a pasted «tv:1396:s2» shows «الموسم 2» instead of the raw key.
-            val snapshot = runCatching { enrichment.resolve(ref) }.getOrNull()
-            library.addToList(
-                listId = _uiState.value.listId,
-                ref = ref,
-                snapshot = snapshot ?: ListItemSnapshot(
-                    title = ref.itemKey,
-                    imageKind = ListImageKind.POSTER,
-                ),
-            )
-            existingKeys = existingKeys + ref.itemKey
-            _uiState.update { it.copy(paste = "", error = false, loading = false) }
+            try {
+                // The key alone is not a title: resolve it through the same resolver the importer uses,
+                // so a pasted «tv:1396:s2» shows «الموسم 2» instead of the raw key.
+                val snapshot = runCatchingCancellable { enrichment.resolve(ref) }.getOrNull()
+                library.addToList(
+                    listId = _uiState.value.listId,
+                    ref = ref,
+                    snapshot = snapshot ?: ListItemSnapshot(
+                        title = ref.itemKey,
+                        imageKind = ListImageKind.POSTER,
+                    ),
+                )
+                existingKeys = existingKeys + ref.itemKey
+                _uiState.update { it.copy(paste = "", error = false, loading = false) }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = true) }
+            } finally {
+                _uiState.update { it.copy(loading = false) }
+            }
         }
     }
 
@@ -118,10 +126,17 @@ class AddItemsViewModel @Inject constructor(
         val chosen = state.options.filter { it.ref.itemKey in state.selected }
         if (chosen.isEmpty()) return
         viewModelScope.launch {
-            library.addItems(
-                listId = state.listId,
-                items = chosen.map { it.ref to it.snapshot },
-            )
+            try {
+                library.addItems(
+                    listId = state.listId,
+                    items = chosen.map { it.ref to it.snapshot },
+                )
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = true, loading = false) }
+                return@launch
+            }
             existingKeys = existingKeys + chosen.map { it.ref.itemKey }
             _uiState.value = AddItemsUiState(listId = state.listId)
         }
@@ -129,7 +144,7 @@ class AddItemsViewModel @Inject constructor(
 
     private suspend fun search(query: String) {
         _uiState.update { it.copy(loading = true) }
-        val outcome = runCatching { browse.search(query) }
+        val outcome = runCatchingCancellable { browse.search(query) }
         val results = outcome.getOrDefault(emptyList())
         val options = results.mapNotNull { result ->
             when (result) {

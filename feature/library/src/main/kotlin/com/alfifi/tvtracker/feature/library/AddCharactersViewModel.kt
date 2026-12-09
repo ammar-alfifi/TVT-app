@@ -56,7 +56,7 @@ class AddCharactersViewModel @Inject constructor(
         loadJob?.cancel()
         _uiState.value = AddCharactersUiState(listId = listId)
         viewModelScope.launch {
-            existingKeys = runCatching { library.existingItemKeys(listId) }.getOrDefault(emptySet())
+            existingKeys = runCatchingCancellable { library.existingItemKeys(listId) }.getOrDefault(emptySet())
         }
         if (boundListId == listId && listJob?.isActive == true) return
         boundListId = listId
@@ -102,7 +102,7 @@ class AddCharactersViewModel @Inject constructor(
 
     private suspend fun submitSearch(trimmed: String) {
         _uiState.update { it.copy(searching = true, searchFailed = false) }
-        val outcome = runCatching { browse.search(trimmed) }
+        val outcome = runCatchingCancellable { browse.search(trimmed) }
         val works = outcome.getOrDefault(emptyList())
             .filterIsInstance<SearchResult.Media>()
             .filter { it.summary.mediaType == "movie" || it.summary.mediaType == "tv" }
@@ -167,7 +167,7 @@ class AddCharactersViewModel @Inject constructor(
                     imageKind = ListImageKind.PROFILE,
                 )
             }
-            val added = runCatching { library.addItems(state.listId, items) }.isSuccess
+            val added = runCatchingCancellable { library.addItems(state.listId, items) }.isSuccess
             if (added) {
                 existingKeys = existingKeys + items.map { it.first.itemKey }
                 _uiState.update { current ->
@@ -210,6 +210,8 @@ class AddCharactersViewModel @Inject constructor(
     private suspend fun loadCharacters(work: CharacterWorkOption) {
         val members = try {
             characterCast.cast(work.mediaId, work.isMovie)
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
         } catch (_: Exception) {
             null
         }

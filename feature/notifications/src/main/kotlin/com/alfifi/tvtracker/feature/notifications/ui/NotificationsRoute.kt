@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -93,6 +95,7 @@ fun NotificationsRoute(
         NotificationsMessage.TestFailed to stringResource(R.string.notifications_test_failed),
         NotificationsMessage.CheckDone to stringResource(R.string.notifications_check_done),
         NotificationsMessage.CheckFailed to stringResource(R.string.notifications_check_failed),
+        NotificationsMessage.PrefsFailed to stringResource(R.string.notifications_prefs_failed),
     )
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
@@ -146,6 +149,7 @@ private fun NotificationsSettings(
     onSendTest: () -> Unit,
     onCheckNow: () -> Unit,
 ) {
+    val enableLabel = stringResource(R.string.notifications_enable)
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -163,7 +167,11 @@ private fun NotificationsSettings(
             TvSwitch(
                 checked = state.enabled,
                 onCheckedChange = onEnableChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        contentDescription = enableLabel
+                    },
             )
         }
         if (!state.permissionGranted) {

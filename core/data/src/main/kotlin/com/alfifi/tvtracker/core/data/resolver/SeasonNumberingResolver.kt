@@ -10,11 +10,16 @@ import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.DbSeasonResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -81,6 +86,9 @@ class SeasonNumberingResolver @Inject constructor(
     private val flightsMutex = Mutex()
     private val flights = mutableMapOf<String, Deferred<DbSeasonResponse?>>()
 
+    /** Flights live here, not in a caller: one caller leaving must not kill the shared answer. */
+    private val flightScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /**
      * Resolves [season] of [mediaId].
      *
@@ -134,7 +142,7 @@ class SeasonNumberingResolver @Inject constructor(
             // The listing is needed to know which numbers TMDB can even answer for: anchoring on
             // a number only the store has would fail every time it counts one episode more.
             val catalog = listing ?: fetchListing(mediaId, season)
-            val alignment = anchorAlignment(mediaId, season, storeNumbers, store, catalog)
+            val (alignment, probeFailed) = anchorAlignment(mediaId, season, storeNumbers, store, catalog)
             val metadata = if (alignment == SpineAlignment.ANCHORED) {
                 attachMetadata(storeNumbers, catalog)
             } else {
@@ -153,7 +161,9 @@ class SeasonNumberingResolver @Inject constructor(
                 source = SpineSource.STORE,
                 alignment = alignment,
                 digest = digest,
-                ttlMillis = store.ttl.secondsOr(MAX_STORE_TTL_SECONDS),
+                // A probe that could not be asked is not a disagreement: seal briefly so the
+                // next visit re-asks instead of hiding metadata for the store's whole TTL.
+                ttlMillis = if (probeFailed) EMPTY_TTL_MILLIS else store.ttl.secondsOr(MAX_STORE_TTL_SECONDS),
             )
             return SeasonSpine(storeNumbers, metadata, SpineSource.STORE, alignment)
         }
@@ -197,16 +207,25 @@ class SeasonNumberingResolver @Inject constructor(
 
     // ── Internals ─────────────────────────────────────────────────────────────
 
-    private suspend fun storeSeason(imdbId: String, season: Int): DbSeasonResponse? = coroutineScope {
+    @Suppress("TooGenericExceptionCaught") // a failed store fetch answers null, by design
+    private suspend fun storeSeason(imdbId: String, season: Int): DbSeasonResponse? {
         val key = "$imdbId|$season"
         val flight = flightsMutex.withLock {
-            flights[key] ?: async {
-                val answer = runCatching { dbApi.season(imdbId, season) }.getOrNull()
-                flightsMutex.withLock { flights.remove(key) }
-                answer
+            flights[key] ?: flightScope.async {
+                try {
+                    try {
+                        dbApi.season(imdbId, season)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        null
+                    }
+                } finally {
+                    withContext(NonCancellable) { flightsMutex.withLock { flights.remove(key) } }
+                }
             }.also { flights[key] = it }
         }
-        flight.await()
+        return flight.await()
     }
 
     private suspend fun fetchListing(mediaId: Long, season: Int): List<EpisodeItem> =
@@ -225,21 +244,21 @@ class SeasonNumberingResolver @Inject constructor(
                 )
             }
 
-    @Suppress("ReturnCount") // one early exit per unusable input, then the verdict.
+    @Suppress("ReturnCount", "TooGenericExceptionCaught") // early exits; a failed probe is reported via probeFailed
     private suspend fun anchorAlignment(
         mediaId: Long,
         season: Int,
         numbers: List<Int>,
         store: DbSeasonResponse,
         catalog: List<EpisodeItem>,
-    ): SpineAlignment {
-        if (numbers.isEmpty()) return SpineAlignment.UNVERIFIED
+    ): Pair<SpineAlignment, Boolean> {
+        if (numbers.isEmpty()) return SpineAlignment.UNVERIFIED to false
         val ids = store.episodes.associate { it.episode to it.id }
         // Anchors are chosen among numbers the listing also has: a number only the store counts
         // has no TMDB episode to compare against, and asking for it would fail every time.
         val catalogNumbers = catalog.mapTo(HashSet()) { it.episodeNumber }
         val common = numbers.filter { it in catalogNumbers }
-        if (common.isEmpty()) return SpineAlignment.UNVERIFIED
+        if (common.isEmpty()) return SpineAlignment.UNVERIFIED to false
         val anchors = LinkedHashSet<Int>().apply {
             add(common.first())
             add(common.last())
@@ -249,13 +268,21 @@ class SeasonNumberingResolver @Inject constructor(
                 add(common[(common.size * 3) / 4])
             }
         }
+        var probeFailed = false
         val agreed = anchors.all { number ->
             val expected = ids[number] ?: return@all false
-            val actual = runCatching { tmdbApi.episodeExternalIds(mediaId, season, number).imdbId }
-                .getOrNull()
+            val actual = try {
+                tmdbApi.episodeExternalIds(mediaId, season, number).imdbId
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                probeFailed = true
+                null
+            }
             actual != null && actual == expected
         }
-        return if (agreed) SpineAlignment.ANCHORED else SpineAlignment.UNVERIFIED
+        val alignment = if (agreed) SpineAlignment.ANCHORED else SpineAlignment.UNVERIFIED
+        return alignment to probeFailed
     }
 
     /**

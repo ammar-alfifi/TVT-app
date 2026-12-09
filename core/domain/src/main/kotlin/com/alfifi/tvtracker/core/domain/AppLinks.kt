@@ -17,13 +17,13 @@ object AppLinks {
 
     /** `…/details?type=movie|tv&id=NN`; `notificationId` marks a link that came from a notification. */
     fun details(mediaType: String, mediaId: Long, notificationId: Long? = null): String =
-        BASE_URL + "/details?type=" + mediaType + "&id=" + mediaId + notificationSuffix(notificationId)
+        BASE_URL + "/details?type=" + encode(mediaType) + "&id=" + mediaId + notificationSuffix(notificationId)
 
     /** `…/person?id=NN` — the person's works, redirected to the web's `browse.html?personId=NN`. */
     fun person(personId: Long): String = BASE_URL + "/person?id=" + personId
 
     /** `…/profile?data=<url-safe base64 payload>`. */
-    fun profile(payload: String): String = BASE_URL + "/profile?data=" + payload
+    fun profile(payload: String): String = BASE_URL + "/profile?data=" + percentEncodePayload(payload)
 
     /**
      * `…/?cloudProfile=<name>&token=<uuid>` — the web's shared-profile link: the site renders the

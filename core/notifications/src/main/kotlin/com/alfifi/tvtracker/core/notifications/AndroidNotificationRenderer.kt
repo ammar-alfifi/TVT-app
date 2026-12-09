@@ -20,7 +20,7 @@ class AndroidNotificationRenderer @Inject constructor(
 ) : NotificationRenderer {
 
     override fun copy(events: List<NotificationEvent>): NotificationCopy {
-        val first = events.first()
+        val first = events.firstOrNull() ?: return NotificationCopy(title = "", body = "")
         return when (val payload = first.payload) {
             is EventPayload.Episode -> NotificationCopy(
                 title = payload.showTitle,

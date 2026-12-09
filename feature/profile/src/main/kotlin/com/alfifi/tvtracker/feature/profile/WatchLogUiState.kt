@@ -21,6 +21,8 @@ data class WatchLogUiState(
     val filter: WatchLogFilter = WatchLogFilter.ALL,
     val loading: Boolean = true,
     val loadError: Boolean = false,
+    /** A corrective write was refused; the screen announces it once. */
+    val writeFailed: Boolean = false,
 ) {
 
     /** The log narrowed to one kind of viewing. */

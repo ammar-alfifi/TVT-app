@@ -75,6 +75,8 @@ data class SmartListEditorUiState(
     val dirty: Boolean = false,
     val saved: Boolean = false,
     val saveFailed: Boolean = false,
+    /** A save is in flight; a second tap must not create a second list. */
+    val saving: Boolean = false,
     /** Null until the preview for the current definition arrives; never a stale count. */
     val matchCount: Int? = null,
     /** True when opening this list will also fetch its candidates from the catalog. */
@@ -224,6 +226,6 @@ data class SmartListEditorUiState(
 
     /** Saving is blocked by a blank name, by any invalid box and by two rules that contradict. */
     val canSave: Boolean
-        get() = loaded && !loadError && name.isNotBlank() && invalidFields.isEmpty() &&
-            contradictionFields.isEmpty()
+        get() = loaded && !loadError && !saving && !saved && name.isNotBlank() &&
+            invalidFields.isEmpty() && contradictionFields.isEmpty()
 }

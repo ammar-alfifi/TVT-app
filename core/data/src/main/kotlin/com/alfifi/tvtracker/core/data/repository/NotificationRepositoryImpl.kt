@@ -81,6 +81,8 @@ class NotificationRepositoryImpl @Inject constructor(
 
     override suspend fun createTestEvent(): NotificationEvent = store.createTestEvent(nowMillis())
 
+    override suspend fun cancelEvent(id: Long) = store.cancelEvent(id)
+
     override suspend fun cancelInvalidEvents() {
         store.cancelInvalid()
         store.prune(nowMillis())

@@ -164,6 +164,39 @@ interface UserMediaDao {
     @Upsert
     suspend fun upsert(entity: UserMediaEntity)
 
+    /** Insert without ever overwriting a row a concurrent writer created meanwhile. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNamed(entity: UserMediaEntity): Long
+
+    /**
+     * Naming fields only: enrichment must never write the user's own columns back from a
+     * snapshot read before its network fetch.
+     */
+    @Query(
+        """
+        UPDATE user_media
+        SET title = :title,
+            posterPath = COALESCE(:posterPath, posterPath),
+            backdropPath = COALESCE(:backdropPath, backdropPath),
+            releaseDate = COALESCE(:releaseDate, releaseDate),
+            runtimeMinutes = COALESCE(:runtimeMinutes, runtimeMinutes),
+            lang = :lang,
+            updatedAt = :updatedAt
+        WHERE mediaId = :mediaId AND mediaType = :mediaType
+        """
+    )
+    suspend fun updateShowNaming(
+        mediaId: Long,
+        mediaType: String,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        releaseDate: String?,
+        runtimeMinutes: Int?,
+        lang: String?,
+        updatedAt: Long,
+    )
+
     /**
      * Library rows whose stored title/artwork is not in [language] yet — `NULL` marks a row written
      * before the language was recorded, so first run refreshes those too.

@@ -4,7 +4,7 @@
     <string name="details_back">رجوع</string>
     <string name="details_title">تفاصيل العمل</string>
     <string name="details_error">تعذّر تحميل التفاصيل. تحقّق من اتصالك.</string>
-    <string name="details_no_overview">لا يوجد وصف متاح.</string>
+    <string name="details_no_overview">لا وصف متاح.</string>
     <string name="details_show_more">عرض المزيد</string>
     <string name="details_show_less">عرض أقل</string>
 
@@ -23,7 +23,7 @@
     <string name="details_series_finish">المشاهدة</string>
     <string name="details_series_done">المشاهدة</string>
     <string name="details_series_complete_title">إنهاء المسلسل</string>
-    <string name="details_series_complete_desc">سيُعلَّم المسلسل كمنتهٍ بتاريخ الإكمال المختار. علّم الخانة أدناه إن أردت تسجيل كل حلقاته أيضاً، أو اختر تاريخاً سابقاً لتسجيل مسلسل شاهدته من قبل.</string>
+    <string name="details_series_complete_desc">سيُعلَّم المسلسل منتهياً في التاريخ المختار. علّم الخانة أدناه لتسجيل كل حلقاته أيضاً، أو اختر تاريخاً أقدم لمسلسل شاهدته من قبل.</string>
     <string name="details_series_complete_confirm">إنهاء المسلسل</string>
     <string name="details_series_complete_also_episodes">تعليم كل حلقاته كمشاهدة أيضاً</string>
     <string name="details_series_uncomplete_title">إلغاء إكمال المسلسل؟</string>
@@ -32,22 +32,22 @@
     <string name="details_spoiler_reveal_episode">إظهار لقطة هذه الحلقة وملخصها ودرجتها</string>
     <string name="details_spoiler_reveal_episode_visual">إظهار لقطة هذه الحلقة وملخصها</string>
     <string name="details_spoiler_reveal_season">إظهار حلقات هذا الموسم مؤقتاً</string>
-    <string name="details_spoiler_season_overview_neutral">لا يوجد وصف متاح لما شاهدتَه من هذا الموسم بعد.</string>
+    <string name="details_spoiler_season_overview_neutral">لا وصف متاح لما شاهدتَه من هذا الموسم بعد.</string>
     <string name="details_spoiler_this_series">الحماية من الحرق في هذا المسلسل</string>
     <string name="details_spoiler_override_hint">يُلغي هذا الاختيار الإعدادَ العام لهذا المسلسل فقط.</string>
-    <string name="details_spoiler_use_default">العودة إلى الافتراضي العام</string>
+    <string name="details_spoiler_use_default">العودة إلى الإعداد العام</string>
     <string name="details_series_uncomplete_confirm">إلغاء إكمال المسلسل</string>
     <string name="details_series_cancel">إلغاء</string>
-    <string name="details_series_completed_message">تم تعليم المسلسل كاملاً.</string>
+    <string name="details_series_completed_message">علّمت المسلسل كاملاً.</string>
     <string name="details_series_uncompleted_message">أُلغي تعليم المسلسل.</string>
     <string name="details_series_bulk_failed">تعذّر إكمال المسلسل. تحقق من الاتصال وحاول مجدداً.</string>
-    <string name="details_series_bulk_progress">جارٍ تعليم المسلسل… المواسم %1$d من %2$d</string>
-    <string name="details_series_bulk_starting">جارٍ تحميل المواسم…</string>
-    <string name="details_series_bulk_uncomplete_progress">جارٍ إلغاء المشاهدة… الحلقات %1$d من %2$d</string>
+    <string name="details_series_bulk_progress">جارٍ تعليم المسلسل: المواسم %1$d من %2$d</string>
+    <string name="details_series_bulk_starting">جارٍ تحميل المواسم</string>
+    <string name="details_series_bulk_uncomplete_progress">جارٍ إلغاء المشاهدة: الحلقات %1$d من %2$d</string>
     <string name="details_season_mark_all">تعليم الموسم كاملاً</string>
     <string name="details_season_unmark_all">إلغاء مشاهدة الموسم</string>
     <string name="details_season_date_title">تاريخ مشاهدة الموسم</string>
-    <string name="details_season_date_desc">اختر تاريخ مشاهدة هذا الموسم — مفيد أيضاً لتسجيل مواسم شاهدتها من قبل.</string>
+    <string name="details_season_date_desc">اختر تاريخ مشاهدة هذا الموسم. مفيد أيضاً لتسجيل مواسم شاهدتها من قبل.</string>
     <string name="details_season_date_confirm">تعليم الموسم</string>
     <string name="details_add_to_list">أضف إلى قائمة</string>
     <string name="details_change_poster">تغيير صورة العمل</string>
@@ -55,13 +55,13 @@
     <string name="details_poster_from_tmdb">صور العمل من TMDB</string>
     <string name="details_poster_choices_failed">تعذّر تحميل صور العمل من TMDB.</string>
     <string name="details_poster_choices_retry">إعادة المحاولة</string>
-    <string name="details_poster_choices_empty">لا توجد صور بديلة على TMDB.</string>
+    <string name="details_poster_choices_empty">لا صور بديلة على TMDB.</string>
     <string name="details_change_poster_pick">اختيار صورة من الجهاز</string>
-    <string name="details_change_poster_reset">استعادة الصورة الافتراضية</string>
+    <string name="details_change_poster_reset">استعادة الصورة الأصلية</string>
     <string name="details_change_poster_cancel">إلغاء</string>
-    <string name="details_poster_saved">تم تغيير صورة العمل.</string>
+    <string name="details_poster_saved">غُيّرت صورة العمل.</string>
     <string name="details_poster_failed">تعذّر حفظ الصورة.</string>
-    <string name="details_poster_reset">تمت استعادة الصورة الافتراضية.</string>
+    <string name="details_poster_reset">أُعيدت الصورة الأصلية.</string>
     <string name="details_notify_add">الإشعارات</string>
     <string name="details_notify_remove">الإشعارات</string>
     <string name="details_rate_add">أضف تقييماً</string>
@@ -95,7 +95,7 @@
     <string name="details_media_counter">%1$s من %2$s</string>
     <string name="details_viewer_close">إغلاق</string>
     <string name="details_download">تنزيل الصورة</string>
-    <string name="details_download_done">تم حفظ الصورة في المعرض</string>
+    <string name="details_download_done">حُفظت الصورة في المعرض</string>
     <string name="details_download_failed">تعذّر تنزيل الصورة</string>
     <string name="details_download_denied">يحتاج التنزيل إلى إذن التخزين</string>
     <string name="details_open_youtube">فتح في يوتيوب</string>
@@ -103,9 +103,9 @@
 
     <!-- Age rating & parental guidance -->
     <string name="details_parental_guide">دليل الآباء</string>
-    <string name="details_parental_expand">عرض/إخفاء تفاصيل دليل الآباء</string>
+    <string name="details_parental_expand">عرض تفاصيل دليل الآباء أو إخفاؤها</string>
     <string name="details_parental_guide_imdb">عرض دليل الآباء على IMDb</string>
-    <string name="details_parental_severity_none">لا يوجد</string>
+    <string name="details_parental_severity_none">لا شيء</string>
     <string name="details_parental_severity_mild">خفيف</string>
     <string name="details_parental_severity_moderate">معتدل</string>
     <string name="details_parental_severity_severe">شديد</string>
@@ -128,12 +128,12 @@
     <string name="details_my_rating">تقييمك</string>
     <string name="details_fmt_compact_votes">الأصوات %1$s</string>
     <string name="details_episode_distribution">توزيع تقييمات الحلقات (IMDb)</string>
-    <string name="details_episode_distribution_partial">التوزيع يغطي %1$d من %2$d مواسم حتى الآن، والباقي يُجمع</string>
+    <string name="details_episode_distribution_partial">التوزيع يغطي %1$d من المواسم (%2$d) حتى الآن، والباقي يُجمع</string>
     <string name="details_episode_ratings_failed">تعذّر تحميل تقييمات الحلقات.</string>
     <string name="details_episodes_rated">حلقات بتقييم IMDb: %1$s</string>
     <string name="details_all_seasons">كل المواسم</string>
     <string name="details_season_with_average">%1$s (متوسط %2$s)</string>
-    <string name="details_no_season_ratings">لا توجد تقييمات لحلقات هذا الموسم بعد.</string>
+    <string name="details_no_season_ratings">لا تقييمات لحلقات هذا الموسم بعد.</string>
     <string name="details_season_ratings_unavailable">تقييمات الحلقات غير متاحة لهذا الموسم.</string>
     <string name="details_quality_over_time">الجودة عبر المواسم</string>
     <string name="details_quality_peak">الأعلى: %1$s (%2$s)</string>
@@ -176,7 +176,7 @@
     <string name="details_cast_main">البطولة</string>
     <string name="details_cast_supporting">مساند</string>
     <string name="details_crew">طاقم العمل</string>
-    <string name="details_search_people">ابحث بالاسم أو الشخصية أو الوظيفة…</string>
+    <string name="details_search_people">ابحث بالاسم أو الشخصية أو الوظيفة</string>
     <string name="details_people_empty">لا نتائج مطابقة.</string>
 
     <!-- Season work -->
@@ -214,10 +214,11 @@
     <string name="details_watch_until_here">علّم ما حتى هنا</string>
     <string name="details_undo">تراجع</string>
     <string name="details_episode_upcoming">لم تُعرض بعد</string>
-    <string name="details_feedback_saved">تم حفظ تقييمك</string>
+    <string name="details_feedback_saved">حُفظ تقييمك</string>
     <string name="details_season_my_average">متوسط تقييمك: %1$s</string>
     <string name="details_my_episode_ratings">تقييماتك للحلقات: %1$s</string>
     <string name="details_ratings_cell_yours">قيّمتها</string>
+    <string name="details_ratings_cell_separator">، </string>
     <string name="details_episode_marked">علّمت الموسم %1$d · الحلقة %2$d</string>
     <string name="details_episode_unmarked">ألغيت مشاهدة الموسم %1$d · الحلقة %2$d</string>
     <string name="details_write_failed">تعذّر حفظ التغيير، حاول مجدداً.</string>
@@ -254,7 +255,7 @@
     <string name="details_share_link">رابط</string>
     <string name="details_share_image">صورة</string>
     <string name="details_share_copy">نسخ الرابط</string>
-    <string name="details_share_copied">تم نسخ الرابط</string>
+    <string name="details_share_copied">نُسخ الرابط.</string>
     <string name="details_share_failed">تعذّرت المشاركة</string>
     <string name="details_share_note">شارك مخطط تقييمات الحلقات.</string>
     <string name="details_share_note_plain">شارك بطاقة الغلاف مع تقييمك ومراجعتك.</string>
@@ -283,5 +284,5 @@
     <string name="details_watched_removed_message">ألغيت مشاهدة هذا العمل</string>
     <string name="details_notify_added_message">فعّلت إشعارات هذا العمل</string>
     <string name="details_notify_removed_message">أوقفت إشعارات هذا العمل</string>
-    <string name="details_watch_date_updated">تم تحديث تاريخ المشاهدة</string>
+    <string name="details_watch_date_updated">حُدّث تاريخ المشاهدة</string>
 </resources>

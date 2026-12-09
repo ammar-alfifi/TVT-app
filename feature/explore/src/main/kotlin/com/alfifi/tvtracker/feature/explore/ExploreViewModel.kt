@@ -32,7 +32,7 @@ import javax.inject.Inject
  * and the sections are independent enough that one slow request must not hold back the others.
  */
 @HiltViewModel
-@Suppress("TooManyFunctions") // one verb per user action: kind, section, refresh, retry, reason, hide, undo.
+@Suppress("TooManyFunctions", "TooGenericExceptionCaught") // failures are flags/logs here, by design
 class ExploreViewModel @Inject constructor(
     private val repository: ExploreRepository,
     appPreferences: AppPreferencesSource,
@@ -56,15 +56,28 @@ class ExploreViewModel @Inject constructor(
         // Both languages shape the rows: the titles and, when they differ, the posters. A change
         // has to drop what is on screen instead of waiting for the cache TTL to expire.
         viewModelScope.launch {
-            appPreferences.preferences
-                .map { it.titleLanguage to it.posterLanguage }
-                .distinctUntilChanged()
-                .drop(1)
-                .catch { throwable ->
-                    if (throwable is CancellationException) throw throwable
-                    Timber.w(throwable, "تعذّر مراقبة تفضيلات اللغة")
+            // Restart after a terminal error: a `.catch` that completes the flow used to
+            // kill language following for the ViewModel's whole life.
+            var restarts = 0
+            while (restarts < MAX_LANGUAGE_RESTARTS) {
+                restarts++
+                try {
+                    appPreferences.preferences
+                        .map { it.titleLanguage to it.posterLanguage }
+                        .distinctUntilChanged()
+                        .drop(1)
+                        .catch { throwable ->
+                            if (throwable is CancellationException) throw throwable
+                            Timber.w(throwable, "تعذّر مراقبة تفضيلات اللغة")
+                        }
+                        .collect { load(_uiState.value.kind) }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Timber.w(error, "explore language follower restarting")
                 }
-                .collect { load(_uiState.value.kind) }
+                kotlinx.coroutines.delay(5_000L)
+            }
         }
     }
 
@@ -124,10 +137,13 @@ class ExploreViewModel @Inject constructor(
      * decision, and a network round trip would either blank the row or bring the same title back
      * for a frame before the store answered.
      */
+    @Suppress("TooGenericExceptionCaught") // a failed save rolls the optimistic removal back
     fun onHideRecommendation(recommendation: Recommendation) {
         val media = recommendation.media
         val kind = _uiState.value.kind
-        val message = ExploreMessage.RecommendationHidden(media.mediaType, media.mediaId)
+        val message = ExploreMessage.RecommendationHidden(media.mediaType, media.mediaId, kind)
+        val originalIndex = _uiState.value.recommendations.items
+            .indexOfFirst { it.media.mediaType == media.mediaType && it.media.mediaId == media.mediaId }
         recommendationCache[kind]?.let { cached ->
             recommendationCache[kind] = cached.copy(items = cached.items.without(media))
         }
@@ -139,18 +155,55 @@ class ExploreViewModel @Inject constructor(
             )
         }
         viewModelScope.launch {
-            runCatching { repository.hideRecommendation(media.mediaType, media.mediaId) }
-                .onFailure { Timber.w(it, "تعذّر حفظ إخفاء الاقتراح") }
+            try {
+                repository.hideRecommendation(media.mediaType, media.mediaId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Timber.w(error, "تعذّر حفظ إخفاء الاقتراح")
+                // Roll the optimistic removal back: a failed save must not diverge the
+                // screen from the store until some later reload contradicts it.
+                val restore = { items: List<Recommendation> ->
+                    if (items.any { it.media.mediaType == media.mediaType && it.media.mediaId == media.mediaId }) {
+                        items
+                    } else {
+                        val at = originalIndex.coerceIn(0, items.size)
+                        items.toMutableList().apply { add(at, recommendation) }
+                    }
+                }
+                recommendationCache[kind]?.let { cached ->
+                    recommendationCache[kind] = cached.copy(items = restore(cached.items))
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        message = null,
+                        recommendations = state.recommendations.copy(
+                            items = restore(state.recommendations.items),
+                        ),
+                    )
+                }
+            }
         }
     }
 
     /** Puts a hidden pick back and re-ranks, so the restored title returns where it belongs. */
-    fun onUndoHide(mediaType: String, mediaId: Long) {
+    @Suppress("TooGenericExceptionCaught") // a failed restore surfaces the refresh failure
+    fun onUndoHide(
+        mediaType: String,
+        mediaId: Long,
+        kind: MediaKind = _uiState.value.kind,
+    ) {
         _uiState.update { it.copy(message = null) }
         viewModelScope.launch {
-            runCatching { repository.restoreRecommendation(mediaType, mediaId) }
-                .onFailure { Timber.w(it, "تعذّر التراجع عن إخفاء الاقتراح") }
-            loadRecommendations(_uiState.value.kind)
+            try {
+                repository.restoreRecommendation(mediaType, mediaId)
+                loadRecommendations(kind)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Timber.w(error, "تعذّر التراجع عن إخفاء الاقتراح")
+                _uiState.update { it.copy(refreshFailed = true) }
+            }
         }
     }
 
@@ -293,6 +346,7 @@ class ExploreViewModel @Inject constructor(
 
     private companion object {
         const val RECOMMENDATION_LIMIT = 14
+        const val MAX_LANGUAGE_RESTARTS = 10
     }
 }
 

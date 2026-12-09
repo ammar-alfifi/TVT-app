@@ -941,6 +941,36 @@ private class FakeUserMediaDao : UserMediaDao {
     override fun observe(mediaId: Long, mediaType: String): Flow<UserMediaEntity?> =
         flowOf(rows[key(mediaId, mediaType)])
 
+    override suspend fun insertNamed(entity: UserMediaEntity): Long {
+        upsert(entity)
+        return 1L
+    }
+
+    override suspend fun updateShowNaming(
+        mediaId: Long,
+        mediaType: String,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        releaseDate: String?,
+        runtimeMinutes: Int?,
+        lang: String?,
+        updatedAt: Long,
+    ) {
+        val current = get(mediaId, mediaType) ?: return
+        upsert(
+            current.copy(
+                title = title,
+                posterPath = posterPath ?: current.posterPath,
+                backdropPath = backdropPath ?: current.backdropPath,
+                releaseDate = releaseDate ?: current.releaseDate,
+                runtimeMinutes = runtimeMinutes ?: current.runtimeMinutes,
+                lang = lang,
+                updatedAt = updatedAt
+            )
+        )
+    }
+
     override suspend fun upsert(entity: UserMediaEntity) {
         rows[key(entity.mediaId, entity.mediaType)] = entity
     }
@@ -1021,7 +1051,7 @@ private class FakeEpisodeDao : EpisodeDao {
     private fun key(showId: Long, mediaType: String, season: Int, episode: Int) =
         "$showId-$mediaType-$season-$episode"
 
-    override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = flowOf(
+    override fun observeForShow(showId: Long, mediaType: String): Flow<List<EpisodeEntity>> = flowOf(
         rows.values.filter { it.showId == showId }
             .sortedWith(compareBy({ it.season }, { it.episode })),
     )
@@ -1052,7 +1082,7 @@ private class FakeEpisodeDao : EpisodeDao {
     override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> =
         rows.values.filter { it.showId == showId && it.mediaType == mediaType }
 
-    override suspend fun watchedFor(showId: Long): List<EpisodeEntity> =
+    override suspend fun watchedFor(showId: Long, mediaType: String): List<EpisodeEntity> =
         rows.values.filter { it.showId == showId && it.isWatched }
 
     override fun observeWatchedCount(mediaType: String?): Flow<Int> =

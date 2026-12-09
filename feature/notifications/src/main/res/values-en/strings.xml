@@ -10,13 +10,14 @@
     <string name="notifications_time_before_30">30 minutes before</string>
     <string name="notifications_time_before_60">1 hour before</string>
     <string name="notifications_time_before_180">3 hours before</string>
-    <string name="notifications_rationale">Enable notifications to stay on top of your media releases and current watching activity.</string>
-    <string name="notifications_get_notified">Get Notified!</string>
-    <string name="notifications_send_test">Send</string>
+    <string name="notifications_rationale">Enable notifications so new episode and movie releases reach you.</string>
+    <string name="notifications_get_notified">Get notified</string>
+    <string name="notifications_send_test">Send test notification</string>
     <string name="notifications_check_now">Check now</string>
     <string name="notifications_test_posted">Test notification sent</string>
     <string name="notifications_test_denied">Notifications are not allowed for this app</string>
     <string name="notifications_test_failed">Could not send the test notification</string>
     <string name="notifications_check_done">Check finished</string>
     <string name="notifications_check_failed">The check could not finish</string>
+    <string name="notifications_prefs_failed">The settings could not be saved.</string>
 </resources>

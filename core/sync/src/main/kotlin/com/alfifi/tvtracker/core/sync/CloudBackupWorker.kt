@@ -25,23 +25,33 @@ class CloudBackupWorker @AssistedInject constructor(
     private val backups: CloudBackupRepository,
 ) : CoroutineWorker(context, parameters) {
 
-    override suspend fun doWork(): Result = when (val result = backups.backupNow()) {
-        is CloudResult.Success -> Result.success()
-        is CloudResult.Failure -> when (result.reason) {
-            CloudFailure.NOT_AUTHENTICATED,
-            CloudFailure.EMPTY_PAYLOAD,
-            -> Result.success()
+    @Suppress("TooGenericExceptionCaught") // an escaping throw retries instead of dying unclassified
+    override suspend fun doWork(): Result = try {
+        when (val result = backups.backupNow()) {
+            is CloudResult.Success -> Result.success()
+            is CloudResult.Failure -> when (result.reason) {
+                CloudFailure.NOT_AUTHENTICATED,
+                CloudFailure.EMPTY_PAYLOAD,
+                -> Result.success()
 
-            CloudFailure.RATE_LIMITED,
-            CloudFailure.NETWORK,
-            CloudFailure.SERVER,
-            CloudFailure.RESTORE_IN_PROGRESS,
-            -> Result.retry()
+                CloudFailure.RATE_LIMITED,
+                CloudFailure.NETWORK,
+                CloudFailure.SERVER,
+                CloudFailure.RESTORE_IN_PROGRESS,
+                -> Result.retry()
 
-            else -> {
-                Timber.w("cloud backup failed: %s %s", result.reason, result.message)
-                Result.failure()
+                else -> {
+                    Timber.w("cloud backup failed: %s %s", result.reason, result.message)
+                    Result.failure()
+                }
             }
         }
+    } catch (error: kotlinx.coroutines.CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        // The repository contract is typed failures; an escaping throw (corrupt DataStore)
+        // is retried by WorkManager instead of dying as an unclassified failure.
+        Timber.w(error, "cloud backup threw")
+        Result.retry()
     }
 }

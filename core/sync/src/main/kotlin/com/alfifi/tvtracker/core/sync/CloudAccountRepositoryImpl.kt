@@ -87,17 +87,17 @@ class CloudAccountRepositoryImpl @Inject constructor(
         val read = index.read()
         val snapshot = (read as? CloudResult.Success)?.value
         if (snapshot == null) {
-            gateway.delete(message.messageId)
+            gateway.deleteLogged(message.messageId)
             return read.asFailure()
         }
         val (rotated, dropped) = WebIndexCodec.rotate(snapshot.entries, normalized, message.messageId)
         when (val written = index.write(rotated, snapshot.messageId)) {
             is CloudResult.Failure -> {
-                gateway.delete(message.messageId)
+                gateway.deleteLogged(message.messageId)
                 return written
             }
 
-            is CloudResult.Success -> dropped?.let { old -> gateway.delete(old) }
+            is CloudResult.Success -> dropped?.let { old -> gateway.deleteLogged(old) }
         }
 
         val created = CloudSession(
@@ -251,7 +251,9 @@ class CloudAccountRepositoryImpl @Inject constructor(
     }
 
     override suspend fun logout() {
-        sessions.clear()
+        // Serialized with login/register: a sign-out tapped mid-login must land after the
+        // login's save, not before it (which resurrected the session being cleared).
+        accountMutex.withLock { sessions.clear() }
     }
 
     override suspend fun updateProfileImage(imageUrl: String?) {

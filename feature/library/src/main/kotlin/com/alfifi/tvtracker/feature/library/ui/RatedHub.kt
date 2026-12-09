@@ -96,6 +96,7 @@ private fun RatedCategoryRow(
     modifier: Modifier = Modifier,
 ) {
     val title = stringResource(category.labelRes)
+    val hubDescription = stringResource(R.string.library_rated_hub_description, title, countLabel)
     Surface(
         onClick = onClick,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -103,7 +104,7 @@ private fun RatedCategoryRow(
         shape = MaterialTheme.shapes.large,
         modifier = modifier
             .fillMaxWidth()
-            .semantics { contentDescription = "$title، $countLabel" },
+            .semantics { contentDescription = hubDescription },
     ) {
         Row(
             modifier = Modifier.padding(

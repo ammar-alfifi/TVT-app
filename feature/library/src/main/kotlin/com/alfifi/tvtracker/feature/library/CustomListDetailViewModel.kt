@@ -1,4 +1,5 @@
 package com.alfifi.tvtracker.feature.library
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.extension.moved
@@ -23,6 +24,7 @@ import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -80,6 +82,7 @@ class CustomListDetailViewModel @Inject constructor(
     private val enrichment: ListEnrichmentRepository,
     private val webExport: WebExportRepository,
     private val details: DetailsRepository,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CustomListDetailUiState())
@@ -118,7 +121,7 @@ class CustomListDetailViewModel @Inject constructor(
 
     /** Idempotent: re-entering the same list keeps the existing collectors. */
     fun load(listId: Long) {
-        if (loadJob != null && _uiState.value.listId == listId) return
+        if (loadJob?.isActive == true && _uiState.value.listId == listId) return
         loadJob?.cancel()
         // Nothing of the previous list may survive: its undo payload would otherwise be restored
         // into this one, and its selection and reorder picks would point at rows that are not here.
@@ -127,6 +130,7 @@ class CustomListDetailViewModel @Inject constructor(
         lastPersonal = null
         lastLike = null
         catalog.reset()
+        seasonBackdrops.clear()
         enrichJob?.cancel()
         enrichJob = null
         _uiState.value = CustomListDetailUiState(listId = listId, loading = true)
@@ -351,7 +355,7 @@ class CustomListDetailViewModel @Inject constructor(
     }
 
     private suspend fun seasonBackdrop(showId: Long): String? {
-        if (seasonBackdrops.containsKey(showId)) return seasonBackdrops[showId]
+        seasonBackdrops[showId]?.let { return it }
         val backdrop = try {
             details.observeDetails("tv", showId).first()?.backdropPath
         } catch (error: CancellationException) {
@@ -359,7 +363,8 @@ class CustomListDetailViewModel @Inject constructor(
         } catch (_: Throwable) {
             null
         }
-        seasonBackdrops[showId] = backdrop
+        // Only a found backdrop is cached: caching "none yet" would hide it forever.
+        if (backdrop != null) seasonBackdrops[showId] = backdrop
         return backdrop
     }
 
@@ -438,20 +443,32 @@ class CustomListDetailViewModel @Inject constructor(
     private fun hide(targets: List<SmartListTarget>, clearSelection: Boolean = false) {
         viewModelScope.launch {
             val listId = currentListId()
-            if (!writeOrFail { targets.forEach { target -> smartLists.hide(listId, target) } }) {
-                return@launch
+            val hidden = mutableListOf<SmartListTarget>()
+            var failed = false
+            for (target in targets) {
+                try {
+                    smartLists.hide(listId, target)
+                    hidden += target
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    failed = true
+                }
             }
+            if (failed) {
+                _uiState.update { it.copy(feedback = CustomListFeedback.WriteFailed) }
+            }
+            if (hidden.isEmpty()) return@launch
             if (clearSelection) {
                 _uiState.update { it.copy(selectedKeys = emptySet(), selectionMode = false) }
             }
-            hiddenTargets = targets
-            _writeEvents.emit(CustomListWriteEvent.Hidden(targets))
+            hiddenTargets = hidden
+            _writeEvents.emit(CustomListWriteEvent.Hidden(hidden))
         }
     }
 
-    /** The snackbar's undo: every work the last hide pushed out comes back. */
-    fun onUndoHide() {
-        val targets = hiddenTargets
+    /** The snackbar's undo: the works that snackbar's hide pushed out come back. */
+    fun onUndoHide(targets: List<SmartListTarget> = hiddenTargets) {
         hiddenTargets = emptyList()
         if (targets.isEmpty()) return
         viewModelScope.launch {
@@ -590,22 +607,24 @@ class CustomListDetailViewModel @Inject constructor(
     fun onToggleLike(item: ListItem) {
         viewModelScope.launch {
             if (hasSmartDefinition && !materialize(item)) return@launch
+            // Read the row fresh: the passed-in copy can be older than a rating/review save.
+            val current = _uiState.value.items.firstOrNull { it.itemKey == item.itemKey } ?: item
             if (!writeOrFail {
                     repository.setItemPersonal(
                         listId = _uiState.value.listId,
-                        itemKey = item.itemKey,
-                        rating = item.personalRating,
-                        isLiked = !item.isLiked,
-                        review = item.review,
-                        watchedDate = item.watchedDate,
-                        reviewed = item.reviewed,
+                        itemKey = current.itemKey,
+                        rating = current.personalRating,
+                        isLiked = !current.isLiked,
+                        review = current.review,
+                        watchedDate = current.watchedDate,
+                        reviewed = current.reviewed,
                     )
                 }
             ) {
                 return@launch
             }
-            lastLike = PreviousLike(item, item.isLiked)
-            _writeEvents.emit(CustomListWriteEvent.LikeSaved(previousLiked = item.isLiked))
+            lastLike = PreviousLike(current, current.isLiked)
+            _writeEvents.emit(CustomListWriteEvent.LikeSaved(previousLiked = current.isLiked))
         }
     }
 
@@ -614,15 +633,19 @@ class CustomListDetailViewModel @Inject constructor(
         val previous = lastLike ?: return
         lastLike = null
         viewModelScope.launch {
+            // Only the like is restored: rating/review/date come from the row as it is now,
+            // so undoing a like can never revert an intervening personal edit.
+            val current = _uiState.value.items.firstOrNull { it.itemKey == previous.item.itemKey }
+                ?: previous.item
             writeOrFail {
                 repository.setItemPersonal(
                     listId = _uiState.value.listId,
-                    itemKey = previous.item.itemKey,
-                    rating = previous.item.personalRating,
+                    itemKey = current.itemKey,
+                    rating = current.personalRating,
                     isLiked = previous.liked,
-                    review = previous.item.review,
-                    watchedDate = previous.item.watchedDate,
-                    reviewed = previous.item.reviewed,
+                    review = current.review,
+                    watchedDate = current.watchedDate,
+                    reviewed = current.reviewed,
                 )
             }
         }
@@ -713,9 +736,11 @@ class CustomListDetailViewModel @Inject constructor(
     }
 
     private fun stageUndo(removed: List<ListItem>) {
-        removedItems = removed
+        // Successive removals inside one undo window merge into that window's undo:
+        // replacing the slot would make the first removal unrecoverable.
+        removedItems = removedItems + removed
         undoCounter += 1
-        _uiState.update { it.copy(pendingUndo = PendingUndo(undoCounter, removed.size)) }
+        _uiState.update { it.copy(pendingUndo = PendingUndo(undoCounter, removedItems.size)) }
     }
 
     /**
@@ -782,7 +807,15 @@ class CustomListDetailViewModel @Inject constructor(
             val saved = writeOrFail {
                 repository.reorderList(_uiState.value.listId, reordered.map { item -> item.key })
             }
-            if (!saved) _uiState.update { it.copy(items = previous) }
+            if (!saved) {
+                _uiState.update { state ->
+                    if (state.items.map { it.key } == reordered.map { it.key }) {
+                        state.copy(items = previous)
+                    } else {
+                        state
+                    }
+                }
+            }
         }
     }
 
@@ -815,14 +848,24 @@ class CustomListDetailViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             if (hasSmartDefinition && !materialize(item)) return@launch
-            repository.setItemImages(
-                listId = _uiState.value.listId,
-                itemKey = item.itemKey,
-                primaryPath = primaryPath,
-                primarySource = primarySource,
-                secondaryPath = secondaryPath,
-                secondarySource = secondarySource,
-            )
+            val replaced = listOfNotNull(item.customImagePath, item.secondaryImagePath)
+                .filter { path -> path != primaryPath && path != secondaryPath }
+            val saved = writeOrFail {
+                repository.setItemImages(
+                    listId = _uiState.value.listId,
+                    itemKey = item.itemKey,
+                    primaryPath = primaryPath,
+                    primarySource = primarySource,
+                    secondaryPath = secondaryPath,
+                    secondarySource = secondarySource,
+                )
+            }
+            // Only now that the row points at the new images may the old files go.
+            if (saved) {
+                replaced.forEach { path ->
+                    com.alfifi.tvtracker.feature.library.ui.deleteStoredImage(context, path)
+                }
+            }
         }
     }
 
@@ -840,20 +883,29 @@ class CustomListDetailViewModel @Inject constructor(
             // The cover is a field of the list, but the item it points at needs its row to survive
             // a later rule change: the hub draws the cover from that row.
             if (hasSmartDefinition && !materialize(item)) return@launch
-            repository.updatePresentation(
-                id = list.id,
-                viewMode = list.viewMode,
-                contentType = list.contentType,
-                coverMode = if (isCover) ListCoverMode.AUTO else ListCoverMode.ITEM,
-                coverItemKey = if (isCover) null else item.itemKey,
-            )
+            writeOrFail {
+                repository.updatePresentation(
+                    id = list.id,
+                    viewMode = list.viewMode,
+                    contentType = list.contentType,
+                    coverMode = if (isCover) ListCoverMode.AUTO else ListCoverMode.ITEM,
+                    coverItemKey = if (isCover) null else item.itemKey,
+                )
+            }
         }
     }
 
     fun onExport() {
         viewModelScope.launch {
             val listId = _uiState.value.listId
-            val export = repository.exportList(listId)
+            val export = try {
+                repository.exportList(listId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.update { it.copy(feedback = CustomListFeedback.WriteFailed) }
+                null
+            }
             val web = runCatching { webExport.exportList(listId) }.getOrNull()
             val link = runCatching { webExport.shareLinkPayload(listId) }.getOrNull()
             _uiState.update { it.copy(export = export, webPayload = web, shareLinkPayload = link) }

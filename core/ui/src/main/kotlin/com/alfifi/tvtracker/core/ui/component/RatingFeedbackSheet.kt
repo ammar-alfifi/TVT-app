@@ -42,7 +42,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -83,7 +85,7 @@ fun RatingFeedbackSheet(
     var rating by remember(stateKey) { mutableFloatStateOf(initialRating?.toFloat() ?: 0f) }
     var liked by remember(stateKey) { mutableStateOf(initialLiked) }
     var review by remember(stateKey) { mutableStateOf(initialReview.orEmpty()) }
-    var confirmClear by remember { mutableStateOf(false) }
+    var confirmClear by remember(stateKey) { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -235,12 +237,19 @@ private fun RatingSlider(rating: Float, onRatingChange: (Float) -> Unit) {
 private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
     val description = stringResource(R.string.rating_sheet_like_toggle)
     Row(
-        modifier = Modifier
-            .heightIn(min = MIN_TOUCH_TARGET)
-            .semantics { contentDescription = description },
+        modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onToggle, modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET)) {
+        TextButton(
+            onClick = onToggle,
+            modifier = Modifier
+                .heightIn(min = MIN_TOUCH_TARGET)
+                .semantics {
+                    contentDescription = description
+                    stateDescription = if (liked) "true" else "false"
+                    selected = liked
+                },
+        ) {
             Icon(
                 imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                 contentDescription = null,
@@ -362,7 +371,7 @@ private fun RatingStepper(rating: Float, onRatingChange: (Float) -> Unit) {
 private fun ReviewField(review: String, onValueChange: (String) -> Unit) {
     OutlinedTextField(
         value = review,
-        onValueChange = { if (it.length <= MAX_REVIEW) onValueChange(it) },
+        onValueChange = { onValueChange(it.take(MAX_REVIEW)) },
         modifier = Modifier.fillMaxWidth(),
         minLines = 2,
         maxLines = 4,

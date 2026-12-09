@@ -12,11 +12,12 @@
     <string name="library_action_export_all">Export all lists</string>
     <string name="library_action_export_all_web">Export all lists as a shareable copy</string>
     <string name="library_export_all_empty">There are no lists to export.</string>
+    <string name="library_write_failed">The change could not be saved.</string>
     <string name="library_export_all_failed">Could not prepare the lists backup.</string>
 
     <string name="library_loading">Loading your library…</string>
     <string name="library_load_failed_title">Could not load the library</string>
-    <string name="library_load_failed_desc">Something went wrong while reading your data. Try again.</string>
+    <string name="library_load_failed_desc">Your library could not be read. Check your connection, then try again.</string>
     <string name="library_retry">Try again</string>
     <string name="library_saved_offline_hint">Everything is stored on your device.</string>
 
@@ -39,6 +40,7 @@
     <string name="library_empty_watched_desc">Mark the titles you have watched to see them here.</string>
     <string name="library_empty_rated_title">No ratings yet</string>
     <string name="library_empty_rated_desc">Rate titles with stars to see them here.</string>
+    <string name="library_rated_hub_description">%1$s, %2$s</string>
     <string name="library_rated_films">Movies</string>
     <string name="library_rated_series">Series</string>
     <string name="library_rated_episodes">Episodes</string>
@@ -165,8 +167,8 @@
     <string name="library_import_step_of">Step %1$d of %2$d</string>
     <string name="library_import_summary">%1$d lists · %2$d folders · %3$d items</string>
     <string name="library_import_ratings">%1$d ratings · %2$d items with posters</string>
-    <string name="library_import_titles">Your library — Titles: %1$d · Followed people: %2$d · Followed titles: %3$d</string>
-    <string name="library_import_already">%1$d lists were imported before — their contents will be updated, not duplicated</string>
+    <string name="library_import_titles">Your library. Titles: %1$d · Followed people: %2$d · Followed titles: %3$d</string>
+    <string name="library_import_already">%1$d lists were imported before. Their contents will be updated, not duplicated</string>
     <string name="library_import_names">Lists: %1$s</string>
     <string name="library_import_mode_skip">Skip existing</string>
     <string name="library_import_mode_replace">Replace existing</string>
@@ -175,7 +177,7 @@
     <string name="library_import_replace_confirm_text">The contents of %1$d previously imported lists will be replaced.</string>
     <string name="library_import_report">%1$d new lists · %2$d merged · %3$d items · %4$d ratings · %5$d posters</string>
     <string name="library_import_report_titles">Personal library: %1$d titles (%2$d fully loaded)</string>
-    <string name="library_import_report_unresolved">%1$d titles have no metadata yet — they fill in when their page is opened</string>
+    <string name="library_import_report_unresolved">%1$d titles have no metadata yet. They fill in when their page is opened</string>
     <string name="library_import_report_extras">Followed people: %1$d · Followed titles: %2$d</string>
     <string name="library_import_pending">%1$d items are still loading their details</string>
     <string name="library_import_images_failed">%1$d posters could not be downloaded and stay as links</string>
@@ -219,7 +221,7 @@
     <string name="library_add_items_paste_toggle">Add by link or key</string>
     <string name="library_add_items_paste_hide">Hide the link field</string>
     <string name="library_add_items_search_failed">Search did not answer</string>
-    <string name="library_add_items_search_failed_desc">Check the connection and type the name again — the results never arrived; they are not empty.</string>
+    <string name="library_add_items_search_failed_desc">Check the connection and type the name again. The results never arrived; they are not empty.</string>
     <string name="library_add_items_paste_add">Add</string>
     <string name="library_add_items_select_all">Select all</string>
     <string name="library_add_items_clear_selection">Clear selection</string>
@@ -256,14 +258,14 @@
     <string name="library_export_copied_short">Copied</string>
     <string name="library_export_empty">This list is empty.</string>
     <string name="library_export_web_failed">Could not build a shareable copy of this list.</string>
-    <string name="library_export_preview_truncated">Preview shortened — copy and share include the whole list.</string>
+    <string name="library_export_preview_truncated">Preview shortened. Copy and share include the whole list.</string>
 
     <string name="library_editor_new_title">New list</string>
     <string name="library_editor_edit_title">Edit list</string>
     <string name="library_editor_name">Name</string>
     <string name="library_editor_name_hint">e.g. Best movies of 2026</string>
     <string name="library_editor_description">Description</string>
-    <string name="library_editor_description_hint">Short description (optional)</string>
+    <string name="library_editor_description_hint">(optional)</string>
     <string name="library_editor_cover">Cover URL</string>
     <string name="library_editor_cover_hint">(optional)</string>
     <string name="library_editor_cover_clear">Remove cover</string>
@@ -286,7 +288,7 @@
     <string name="library_add_to_list_added_named">Added to “%1$s”</string>
     <string name="library_add_to_list_removed_named">Removed from “%1$s”</string>
     <string name="library_add_to_list_loading">Loading your lists…</string>
-    <string name="library_add_to_list_empty">No lists yet — create one below.</string>
+    <string name="library_add_to_list_empty">No lists yet. Create a list.</string>
     <string name="library_add_to_list_member">Added</string>
     <string name="library_add_to_list_close">Close</string>
 
@@ -361,7 +363,7 @@
     <string name="library_hub_sort_newest">Newest</string>
     <string name="library_hub_sort_name">Name</string>
     <string name="library_hub_empty_title">No lists or folders yet</string>
-    <string name="library_hub_empty_desc">Create a list or a folder above and it will show up here.</string>
+    <string name="library_hub_empty_desc">Create a list or a folder to see it here.</string>
     <string name="library_hub_search_empty_title">No results</string>
     <string name="library_hub_search_empty_desc">No list or folder carries that name.</string>
 
@@ -424,7 +426,7 @@
     <string name="library_item_image_secondary">Secondary image</string>
     <string name="library_item_image_pick">Choose image</string>
     <string name="library_item_image_clear">Remove image</string>
-    <string name="library_item_image_too_large">That image is larger than 12 MB — pick a smaller one.</string>
+    <string name="library_item_image_too_large">That image is larger than 12 MB. Pick a smaller one.</string>
     <string name="library_item_image_saved">Image saved.</string>
     <string name="library_item_image_failed">Couldn’t save the image.</string>
     <string name="library_item_images_note">The secondary image shows under the main one on an episode card.</string>
@@ -495,7 +497,7 @@
     <string name="library_smart_episode_note">Shows the episodes of the series you follow. There is no per-episode IMDb score in your data and no watchlist for episodes; the year is the series’ year.</string>
     <string name="library_smart_preview_count">Matches now: %1$s from your device</string>
     <string name="library_smart_catalog_note">Catalog works are fetched when you open the list.</string>
-    <string name="library_smart_catalog_failed">Could not fetch catalog works — showing the works on your device.</string>
+    <string name="library_smart_catalog_failed">Could not fetch catalog works. Showing the works on your device.</string>
     <string name="library_smart_delete_text">The smart list “%1$s” will be removed. No works are deleted.</string>
     <string name="library_smart_tile_subtitle">Smart list · %1$s</string>
     <string name="library_smart_rules_line">Rules · %1$s</string>
@@ -524,7 +526,7 @@
     <string name="library_pinned_remove_liked">The title stays in your library but leaves Liked.</string>
     <string name="library_pinned_removed">Removed “%1$s”</string>
     <string name="library_pinned_write_failed">Couldn’t save the change. Try again.</string>
-    <string name="library_shared_list_count">Shared list — works: %1$d</string>
+    <string name="library_shared_list_count">Shared list, %1$d works</string>
 
     <string name="smart_list_name_everything">Everything</string>
 

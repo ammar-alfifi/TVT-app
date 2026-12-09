@@ -15,6 +15,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
+import timber.log.Timber
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -62,21 +63,21 @@ class TelegramGateway @Inject constructor(
                     return failure
                 }
                 lastFailure = failure
-                delay(TelegramErrors.waitMillis(failure, attempt))
+                waitOnFailure(attempt, attempts, failure)
             } catch (error: HttpException) {
                 val parsed = TelegramErrors.parse(error, json)
                 val code = parsed.code ?: error.code()
                 val failure = TelegramErrors.failureOf(code, parsed.description, parsed.retryAfter)
                 if (code !in TelegramErrors.RETRYABLE_CODES) return failure
                 lastFailure = failure
-                delay(TelegramErrors.waitMillis(failure, attempt))
+                waitOnFailure(attempt, attempts, failure)
             } catch (error: IOException) {
                 lastFailure = CloudResult.Failure(CloudFailure.NETWORK, error.message)
                 // A multipart POST is not idempotent: a read timeout may have arrived after Telegram
                 // accepted the file, so retrying here left a second, unreferenced document behind.
                 // A definite HTTP answer (429, 5xx) is still retried above.
                 if (!retryNetwork) return lastFailure
-                delay(TelegramErrors.waitMillis(lastFailure, attempt))
+                waitOnFailure(attempt, attempts, lastFailure)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -88,6 +89,11 @@ class TelegramGateway @Inject constructor(
             }
         }
         return lastFailure
+    }
+
+    /** Sleeps between attempts only: waiting after the final failure buys nothing. */
+    private suspend fun waitOnFailure(attempt: Int, attempts: Int, failure: CloudResult.Failure) {
+        if (attempt < attempts - 1) delay(TelegramErrors.waitMillis(failure, attempt))
     }
 
     suspend fun upload(fileName: String, bytes: ByteArray, caption: String): CloudResult<TelegramMessage> {
@@ -126,5 +132,13 @@ class TelegramGateway @Inject constructor(
     private companion object {
         val JSON_MEDIA_TYPE = "application/json".toMediaType()
         val TEXT_MEDIA_TYPE = "text/plain".toMediaType()
+    }
+}
+
+/** A cleanup delete whose failure is logged, never silently dropped (orphaned documents). */
+internal suspend fun TelegramGateway.deleteLogged(messageId: Long) {
+    val result = delete(messageId)
+    if (result is CloudResult.Failure) {
+        Timber.w("telegram delete of %d failed: %s", messageId, result.reason)
     }
 }

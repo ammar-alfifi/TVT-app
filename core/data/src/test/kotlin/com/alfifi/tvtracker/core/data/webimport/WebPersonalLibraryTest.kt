@@ -98,8 +98,12 @@ class WebPersonalLibraryTest {
         val plan = planOf(
             """
             {
-              "favorite_people": ${quoted("""[{"id":19498,"name":"Jon Bernthal","profile_path":"/p.jpg","known_for_department":"Acting","last_checked_work_ids":[1852,753336]}]""")},
-              "notification_subscriptions": ${quoted("""{"tv_76479":{"id":"76479","name":"الرفاق","type":"tv","poster_path":"/x.jpg","last_known_season":5,"last_known_episode":"S5E8","subscribed_at":"2026-04-10T20:12:26.031Z","notify_new_season":true,"notify_new_episodes":false}}""")}
+              "favorite_people": ${quoted(
+                """[{"id":19498,"name":"Jon Bernthal","profile_path":"/p.jpg","known_for_department":"Acting","last_checked_work_ids":[1852,753336]}]"""
+            )},
+              "notification_subscriptions": ${quoted(
+                """{"tv_76479":{"id":"76479","name":"الرفاق","type":"tv","poster_path":"/x.jpg","last_known_season":5,"last_known_episode":"S5E8","subscribed_at":"2026-04-10T20:12:26.031Z","notify_new_season":true,"notify_new_episodes":false}}"""
+            )}
             }
             """.trimIndent(),
         )

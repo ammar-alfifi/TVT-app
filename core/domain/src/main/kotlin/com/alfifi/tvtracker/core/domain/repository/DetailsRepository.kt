@@ -66,6 +66,17 @@ interface DetailsRepository {
     suspend fun setReview(media: MediaSummary, review: String?)
 
     /**
+     * The sheet's whole personal record (rating + like + review) in one write: a failure in
+     * the middle must never leave a half-saved record. The default splits it for fakes; the
+     * production implementation is a single transaction.
+     */
+    suspend fun setPersonal(media: MediaSummary, rating: Double?, isLiked: Boolean, review: String?) {
+        setRating(media, rating)
+        setLiked(media, isLiked)
+        setReview(media, review)
+    }
+
+    /**
      * Stores the title's metadata without changing any personal flag.
      *
      * Used when an episode is logged watched: the episode row has no show title or poster, and the

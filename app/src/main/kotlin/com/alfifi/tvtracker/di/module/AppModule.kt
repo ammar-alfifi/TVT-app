@@ -88,8 +88,9 @@ class AppModule {
 
     /** Older Android releases have no wallpaper palette; keep the option with the app default. */
     private fun fallbackSystemThemeFamily(): ThemeFamily {
-        val ocean = DefaultMaterial3Themes.getFamilies()
-            .first { it.id.value == OceanBluePalette.FAMILY_ID }
+        val families = DefaultMaterial3Themes.getFamilies()
+        val ocean = families.firstOrNull { it.id.value == OceanBluePalette.FAMILY_ID }
+            ?: families.first()
         return ocean.copy(
             id = ThemeId(SYSTEM_THEME_ID),
             displayName = "System",

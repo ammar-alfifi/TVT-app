@@ -18,7 +18,7 @@
     <string name="theme_mode_light">فاتح</string>
     <string name="theme_mode_dark">داكن</string>
     <string name="theme_palettes_label">لون التطبيق</string>
-    <string name="theme_default_badge">الافتراضي</string>
+    <string name="theme_default_badge">التلقائي</string>
     <string name="theme_name_system">ألوان النظام</string>
     <string name="theme_name_system_legacy">ألوان النظام</string>
     <string name="theme_name_ocean_blue">أزرق المحيط</string>
@@ -45,7 +45,7 @@
     <string name="settings_episode_prompt">تذكيرني بتقييم الحلقة</string>
     <string name="settings_episode_prompt_hint">سؤال التقييم يظهر بعد تعليم أي حلقة كمشاهدة، في جميع المسلسلات.</string>
     <string name="settings_spoiler_protection">الحماية من الحرق</string>
-    <string name="settings_spoiler_protection_hint">في المسلسلات التي بدأتَها: تُخفى لقطات الحلقات التي لم تشاهدها وملخصاتها ودرجات IMDb لها، ويبقى العنوان والتاريخ والعدد ظاهرين. يمكنك تجاوزها لكل مسلسل من «إجراءات أخرى» في تفاصيله.</string>
+    <string name="settings_spoiler_protection_hint">للحلقات غير المشاهدة في المسلسلات التي بدأتَها: تُخفى اللقطات والملخصات ودرجات IMDb، ويبقى العنوان والتاريخ والعدد ظاهرين. يمكنك تجاوز ذلك لكل مسلسل من «إجراءات أخرى».</string>
 
     <!-- Notifications -->
     <string name="settings_notifications">الإشعارات</string>
@@ -71,12 +71,12 @@
     <string name="settings_export_hint">تُحفظ نسخة كاملة من بياناتك في الموقع الذي تختاره.</string>
     <string name="settings_import">استيراد نسخة</string>
     <string name="settings_import_hint">يقرأ ملف نسخة ويضيف ما فيه دون حذف شيء. ترتيب عناصر القائمة يأتي من الملف.</string>
-    <string name="settings_imported">تم الاستيراد: القوائم %1$d، العناصر %2$d، التقييمات %3$d.</string>
+    <string name="settings_imported">اكتمل الاستيراد: القوائم %1$d، العناصر %2$d، التقييمات %3$d.</string>
     <string name="settings_import_invalid">الملف ليس نسخة صالحة.</string>
     <string name="settings_import_unreadable">تعذّرت قراءة الملف.</string>
     <string name="settings_clear_cache">مسح البيانات المؤقتة</string>
     <string name="settings_wipe">مسح كل البيانات</string>
-    <string name="settings_wipe_hint">القوائم والتقييمات والجلسة — لا يمكن التراجع.</string>
+    <string name="settings_wipe_hint">القوائم والتقييمات والجلسة. لا يمكن التراجع.</string>
     <string name="settings_wipe_confirm_title">تأكيد المسح</string>
     <string name="settings_wipe_confirm_body">ستُحذف القوائم والتقييمات والسجل والحساب المرتبط من هذا الجهاز نهائياً. تبقى نسختك في تيليغرام كما هي.</string>
     <string name="settings_wipe_confirm_action">امسح نهائياً</string>
@@ -87,11 +87,11 @@
     <string name="settings_version">الإصدار %1$s</string>
 
     <!-- Feedback -->
-    <string name="settings_exported">تم حفظ النسخة الاحتياطية على الجهاز.</string>
-    <string name="settings_export_empty">لا توجد بيانات لتصديرها.</string>
+    <string name="settings_exported">حُفظت النسخة الاحتياطية على الجهاز.</string>
+    <string name="settings_export_empty">لا بيانات لتصديرها.</string>
     <string name="settings_backed_up">حُفظت النسخة الاحتياطية.</string>
-    <string name="settings_restored">تمت الاستعادة: القوائم %1$d، العناصر %2$d.</string>
+    <string name="settings_restored">اكتملت الاستعادة: القوائم %1$d، العناصر %2$d.</string>
     <string name="settings_cache_cleared">مُسحت البيانات المؤقتة.</string>
     <string name="settings_wiped">مُسحت كل البيانات.</string>
-    <string name="settings_failed">تعذّر تنفيذ العملية. أعد المحاولة.</string>
+    <string name="settings_failed">تعذّر إتمام الإجراء. أعد المحاولة.</string>
 </resources>

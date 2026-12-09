@@ -89,7 +89,9 @@ class SmartListRepositoryImpl @Inject constructor(
     ): Flow<SmartListPage> {
         require(offset >= 0 && limit > 0) { "A page window must be positive" }
         // Folded once here: the column stores the folded text, so both sides are compared folded.
+        // LIKE metacharacters in the user's text are literal text, not wildcards.
         val needle = query.trim().foldForSearch()
+            .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         return contentFilter.hideAdult.flatMapLatest { hideAdult ->
             smartListDao.observeRevision().flatMapLatest {
                 flow {
@@ -312,6 +314,26 @@ class SmartListRepositoryImpl @Inject constructor(
     override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) {
         require(definition.isValid) { "An invalid definition cannot be saved" }
         smartListDao.upsertDefinition(definition.toEntity(listId, System.currentTimeMillis()))
+    }
+
+    override suspend fun updateListAndDefinition(
+        listId: Long,
+        name: String,
+        description: String?,
+        coverUrl: String?,
+        definition: SmartListDefinition,
+    ) {
+        require(definition.isValid) { "An invalid definition cannot be saved" }
+        transactionRunner.run {
+            customListDao.updateListFields(
+                listId,
+                name.trim(),
+                description?.trim()?.takeIf { it.isNotEmpty() },
+                coverUrl?.trim()?.takeIf { it.isNotEmpty() },
+                System.currentTimeMillis(),
+            )
+            smartListDao.upsertDefinition(definition.toEntity(listId, System.currentTimeMillis()))
+        }
     }
 
     override suspend fun restoreDefinition(

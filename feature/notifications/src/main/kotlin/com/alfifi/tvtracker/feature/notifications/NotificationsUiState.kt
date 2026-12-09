@@ -23,4 +23,7 @@ sealed interface NotificationsMessage {
     data object CheckDone : NotificationsMessage
 
     data object CheckFailed : NotificationsMessage
+
+    /** A preference write was refused; the controls snap back to the stored values. */
+    data object PrefsFailed : NotificationsMessage
 }

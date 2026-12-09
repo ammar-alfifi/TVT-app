@@ -1,6 +1,8 @@
 package com.alfifi.tvtracker.core.domain.model
 
 /** External identifiers used to talk to non-TMDB services (IMDb rating, Watchmode). */
+private const val MAX_SANE_EPISODE_COUNT = 10_000
+
 data class ExternalIds(
     val imdbId: String? = null,
     val tvdbId: Long? = null,
@@ -79,7 +81,8 @@ data class SeasonSummary(
      * TMDB's dense count, which is exactly what the app drew before the spine existed — so this is
      * a display fallback, never written anywhere and never counted as a spine.
      */
-    val effectiveNumbers: List<Int> get() = numbers.ifEmpty { (1..episodeCount).toList() }
+    val effectiveNumbers: List<Int> get() =
+        numbers.ifEmpty { (1..episodeCount.coerceIn(0, MAX_SANE_EPISODE_COUNT)).toList() }
 }
 
 /** A single episode with its TMDB metadata. */

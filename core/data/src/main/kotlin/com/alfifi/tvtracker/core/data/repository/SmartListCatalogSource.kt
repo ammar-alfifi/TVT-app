@@ -293,6 +293,10 @@ internal object SmartListCatalogRules {
     ): String {
         val shape = buildString {
             append(definition.scope.raw)
+            // The fetched titles/posters are in the chosen languages: a switch starts a fresh
+            // page sequence instead of appending English page 2 under Arabic page 1.
+            append("|lang=").append(TmdbLanguage.title)
+            append("|poster=").append(TmdbLanguage.poster)
             kindsOf(definition.scope).forEach { kind ->
                 val params = discoverParams(definition.conditions, kind)
                 val order = order(kind, sort)

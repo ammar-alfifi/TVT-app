@@ -95,7 +95,7 @@ class NotificationPoster @Inject constructor(
             .setContentTitle(copy.title)
             .setContentText(copy.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(copy.body))
-            .setWhen(first.occurredAt)
+            .setWhen(minOf(first.occurredAt, System.currentTimeMillis()))
             .setShowWhen(true)
             .setAutoCancel(true)
             .setContentIntent(contentIntent(first))

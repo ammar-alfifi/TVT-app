@@ -68,7 +68,7 @@ class BadgeWatcherViewModelTest {
             BadgeWatcherViewModel(profiles)
             runCurrent()
 
-            assertThat(warnings.messages.any { it.contains("الشارات") }).isTrue()
+            assertThat(warnings.messages.any { it.contains("badge stats") }).isTrue()
         } finally {
             Timber.uproot(warnings)
         }

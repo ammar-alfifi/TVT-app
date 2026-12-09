@@ -63,7 +63,7 @@ fun TvLibraryCard(
             contentAlignment = Alignment.Center,
         ) {
             val poster = entry.posterPath
-            if (poster != null || currentCustomPosterUrl(entry.mediaType, entry.mediaId) != null) {
+            if (!poster.isNullOrBlank() || currentCustomPosterUrl(entry.mediaType, entry.mediaId) != null) {
                 CoilAsyncPoster(
                     path = poster,
                     contentDescription = entry.title,

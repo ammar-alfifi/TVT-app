@@ -147,7 +147,9 @@ fun DetailsRoute(
                         actionLabel = if (event.undoable) undoLabel else null,
                         duration = SnackbarDuration.Short,
                     )
-                    if (result == SnackbarResult.ActionPerformed) viewModel.onUndoEpisodeWrite()
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.onUndoEpisodeWrite(event.write)
+                    }
                 }
 
                 is DetailsViewModel.EpisodeEvent.FeedbackSaved -> {

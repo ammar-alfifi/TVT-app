@@ -23,6 +23,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
+import com.alfifi.tvtracker.core.testing.fake.FakeContext
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -60,6 +61,7 @@ class CustomListDetailViewModelTest {
             enrichment,
             FakeWebExportRepository(),
             details,
+            FakeContext(),
         )
         viewModel.load(LIST_ID)
         return viewModel

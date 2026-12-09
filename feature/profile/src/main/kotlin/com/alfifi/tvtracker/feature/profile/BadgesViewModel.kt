@@ -23,7 +23,15 @@ class BadgesViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            profiles.observeBadges().collect { value -> _uiState.update { it.copy(badges = value) } }
+            try {
+                profiles.observeBadges().collect { value ->
+                    _uiState.update { it.copy(badges = value, failed = false) }
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.update { it.copy(failed = true) }
+            }
         }
     }
 

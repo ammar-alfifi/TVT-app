@@ -126,47 +126,71 @@ class LibraryViewModel @Inject constructor(
         val spoilerProtectedIds: Set<Long> = emptySet(),
     )
 
+    /**
+     * Runs one hub write and announces its outcome: the success snackbar follows Room's
+     * answer, never the tap. A refusal surfaces as [LibraryAnnouncement.WriteFailed].
+     */
+    private fun launchWrite(success: LibraryAnnouncement?, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+                if (success != null) {
+                    _uiState.update { it.copy(announcement = success) }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.update { it.copy(announcement = LibraryAnnouncement.WriteFailed) }
+            }
+        }
+    }
+
+    /** The snackbar has shown the announcement; the next write needs a fresh one. */
+    fun onAnnouncementShown() = _uiState.update { it.copy(announcement = null) }
+
     /** Folds or unfolds the continue-watching rail; the choice survives the next launch. */
     fun onContinueWatchingToggle() {
         val collapsed = !uiState.value.continueWatchingCollapsed
         _uiState.update { it.copy(continueWatchingCollapsed = collapsed) }
-        viewModelScope.launch { continueWatchingPreferences.setCollapsed(collapsed) }
+        launchWrite(null) { continueWatchingPreferences.setCollapsed(collapsed) }
     }
 
     /** Hides one show until another episode of it is watched. */
     fun onContinueWatchingDismiss(show: ContinueWatchingShow) {
-        viewModelScope.launch {
+        launchWrite(null) {
             continueWatchingPreferences.dismiss(show.mediaId, show.watchedEpisodes)
         }
     }
 
     /** Puts a dismissed show back on the rail (the snackbar's «تراجع»). */
     fun onContinueWatchingUndo(mediaId: Long) {
-        viewModelScope.launch { continueWatchingPreferences.restore(mediaId) }
+        launchWrite(null) { continueWatchingPreferences.restore(mediaId) }
     }
 
     fun onDeleteList(id: Long) {
-        viewModelScope.launch { repository.deleteList(id) }
+        launchWrite(LibraryAnnouncement.ListDeleted) { repository.deleteList(id) }
     }
 
     /** Creates a folder inside [parentId] (null = top level) — the web's «إضافة مجلد». */
     fun onCreateFolder(name: String, parentId: Long?) {
         if (name.isBlank()) return
-        viewModelScope.launch { repository.createFolder(name.trim(), parentId) }
+        launchWrite(LibraryAnnouncement.FolderCreated) {
+            repository.createFolder(name.trim(), parentId)
+        }
     }
 
     fun onRenameFolder(id: Long, name: String) {
         if (name.isBlank()) return
-        viewModelScope.launch { repository.renameFolder(id, name.trim()) }
+        launchWrite(null) { repository.renameFolder(id, name.trim()) }
     }
 
     /** Removes the folder only: its lists and sub-folders move up one level. */
     fun onDeleteFolder(id: Long) {
-        viewModelScope.launch { repository.deleteFolder(id) }
+        launchWrite(LibraryAnnouncement.FolderDeleted) { repository.deleteFolder(id) }
     }
 
     fun onMoveListToFolder(listId: Long, folderId: Long?) {
-        viewModelScope.launch { repository.moveListToFolder(listId, folderId) }
+        launchWrite(null) { repository.moveListToFolder(listId, folderId) }
     }
 
     /** Every list, in the web's backup shape, ready to be shared back into the cloud. */

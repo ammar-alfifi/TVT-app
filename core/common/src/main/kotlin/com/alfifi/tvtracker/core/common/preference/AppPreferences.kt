@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.alfifi.tvtracker.core.common.datastore.appSettingsDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -87,6 +89,10 @@ class AppPreferencesStore @Inject constructor(
                 onboardingCompleted = values[ONBOARDING_COMPLETED] ?: false,
             )
         }
+        .catch { error ->
+            if (error is CancellationException) throw error
+            emit(AppPreferences())
+        }
         .distinctUntilChanged()
 
     suspend fun setLanguageTag(tag: String) = write(LANGUAGE_TAG, tag)
@@ -108,7 +114,8 @@ class AppPreferencesStore @Inject constructor(
         write(ONBOARDING_COMPLETED, completed)
 
     /**
-     * Returns every preference to its shipped default — used by “clear all data”.
+     * Returns every app preference to its shipped default — used by “clear all data”. The
+     * KMPalette theme keys in this same file are reset by the wipe's theme step, not here.
      *
      * The tour flag is deliberately excluded: the tour is once per install; the Settings row
      * «عرض الجولة التعريفية» is the only re-entry.
@@ -120,6 +127,7 @@ class AppPreferencesStore @Inject constructor(
             values.remove(POSTER_LANGUAGE)
             values.remove(EPISODE_RATING_PROMPT)
             values.remove(SPOILER_PROTECTION)
+            values.remove(Settings.NIGHT_MODE)
         }
     }
 

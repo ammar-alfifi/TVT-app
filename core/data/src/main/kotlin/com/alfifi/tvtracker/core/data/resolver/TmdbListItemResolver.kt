@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import androidx.core.os.ConfigurationCompat
 import com.alfifi.tvtracker.core.data.R
+import com.alfifi.tvtracker.core.data.util.runSuspendingCatching
 import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
@@ -55,7 +56,7 @@ class TmdbListItemResolver @Inject constructor(
     private val westernContext: Context = westernContext(context)
 
     override suspend fun resolve(ref: ListItemRef): ListItemSnapshot? = withContext(Dispatchers.IO) {
-        runCatching { resolveOrNull(ref) }
+        runSuspendingCatching { resolveOrNull(ref) }
             .onFailure { Timber.w(it, "تعذّر إثراء العنصر %s", ref.itemKey) }
             .getOrNull()
     }
@@ -95,9 +96,22 @@ class TmdbListItemResolver @Inject constructor(
         )
     }
 
+    @Suppress("ReturnCount") // show-only fallback is an explicit early exit
     private suspend fun episode(ref: ListItemRef.Episode): ListItemSnapshot? {
         val show = detailsRepository.refreshDetails("tv", ref.showId)
-        val season = detailsRepository.season(ref.showId, ref.seasonNumber)
+        val season = runSuspendingCatching { detailsRepository.season(ref.showId, ref.seasonNumber) }
+            .getOrNull()
+            ?: return show?.let {
+                // The season could not be read, but the series is known: keep its context
+                // instead of discarding the whole snapshot.
+                ListItemSnapshot(
+                    title = westernContext.getString(R.string.web_fallback_episode, ref.episodeNumber),
+                    workTitle = it.title,
+                    imagePath = it.posterPath,
+                    imageKind = ListImageKind.STILL,
+                    meta = it.toListMeta(),
+                )
+            }
         // The details screen's own IMDb chain: one cached lookup per show season, keyed by the
         // episode number. Never the series rating again — an episode's score is its own.
         // No score when the season's numbering fell back to TMDB and disagrees with it: the
@@ -106,7 +120,7 @@ class TmdbListItemResolver @Inject constructor(
             null
         } else {
             show?.externalIds?.imdbId?.let { imdbId ->
-                runCatching { ratingsRepository.episodeRatings(imdbId, ref.seasonNumber) }.getOrNull()
+                runSuspendingCatching { ratingsRepository.episodeRatings(imdbId, ref.seasonNumber) }.getOrNull()
             }?.get(ref.episodeNumber)
         }
         val episode = season.episodes.firstOrNull { it.episodeNumber == ref.episodeNumber }
@@ -150,7 +164,7 @@ class TmdbListItemResolver @Inject constructor(
         // repository matches the actor's credit to the show's cast (and memoizes the lookup).
         val castMember = characterCastRepository.cast(ref.workId, ref.isMovie)
             ?.firstOrNull { it.personId == ref.personId }
-        val actor = runCatching { browseRepository.personDetail(ref.personId) }.getOrNull()
+        val actor = runSuspendingCatching { browseRepository.personDetail(ref.personId) }.getOrNull()
         val characterName = castMember?.characterName
             ?: work?.cast?.firstOrNull { it.personId == ref.personId }?.character
         val actorName = castMember?.actorName ?: actor?.person?.name

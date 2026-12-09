@@ -60,6 +60,9 @@ interface NotificationDeliveryCommands {
     )
 
     suspend fun markFailed(ids: List<Long>, at: Long, error: String) = Unit
+
+    /** Withdraws one event for good (a failed test send must never deliver later). */
+    suspend fun cancelEvent(id: Long) = Unit
 }
 
 /**

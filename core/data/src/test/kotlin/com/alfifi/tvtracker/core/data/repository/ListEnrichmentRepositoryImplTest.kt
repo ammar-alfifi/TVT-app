@@ -365,6 +365,23 @@ class ListEnrichmentRepositoryImplTest {
         ) = unsupported()
 
         override suspend fun updateItemImage(listId: Long, itemKey: String, path: String?) = unsupported()
+        override suspend fun updateItemPrimaryImage(
+            listId: Long,
+            itemKey: String,
+            path: String?,
+            source: String?
+        ) = error(
+            "unused"
+        )
+        override suspend fun updateItemSecondaryImage(
+            listId: Long,
+            itemKey: String,
+            path: String?,
+            source: String?
+        ) = error(
+            "unused"
+        )
+
         override suspend fun updateItemImages(
             listId: Long,
             itemKey: String,

@@ -157,27 +157,31 @@ internal fun CloudSection(state: SettingsUiState, actions: SettingsActions) {
 }
 
 @Composable
-internal fun DataSection(actions: SettingsActions) {
+internal fun DataSection(actions: SettingsActions, busy: Boolean) {
     SettingsCard(title = stringResource(R.string.settings_data)) {
         NavigationRow(
             title = stringResource(R.string.settings_export),
             subtitle = stringResource(R.string.settings_export_hint),
             onClick = actions.onExport,
+            enabled = !busy,
         )
         NavigationRow(
             title = stringResource(R.string.settings_import),
             subtitle = stringResource(R.string.settings_import_hint),
             onClick = actions.onImport,
+            enabled = !busy,
         )
         NavigationRow(
             title = stringResource(R.string.settings_clear_cache),
             subtitle = null,
             onClick = actions.onClearCache,
+            enabled = !busy,
         )
         NavigationRow(
             title = stringResource(R.string.settings_wipe),
             subtitle = stringResource(R.string.settings_wipe_hint),
             onClick = actions.onRequestWipe,
+            enabled = !busy,
         )
     }
 }
@@ -242,11 +246,16 @@ private fun SwitchRow(
 }
 
 @Composable
-internal fun NavigationRow(title: String, subtitle: String?, onClick: () -> Unit) {
+internal fun NavigationRow(
+    title: String,
+    subtitle: String?,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = TvSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {

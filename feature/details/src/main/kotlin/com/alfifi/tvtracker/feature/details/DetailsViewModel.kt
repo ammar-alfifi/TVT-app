@@ -81,6 +81,8 @@ class DetailsViewModel @Inject constructor(
             val count: Int,
             val watched: Boolean,
             val undoable: Boolean,
+            /** The exact write this snackbar acknowledges; undo reverses this one. */
+            val write: EpisodeWrite? = null,
         ) : EpisodeEvent
 
         data object Failed : EpisodeEvent
@@ -159,8 +161,8 @@ class DetailsViewModel @Inject constructor(
         val previousReview: String?,
     )
 
-    /** The last reversible write, kept for the snackbar's undo action. */
-    private class EpisodeWrite(val marks: List<EpisodeMark>, val watched: Boolean)
+    /** One reversible write, carried by its own event so undo can never aim at a later write. */
+    data class EpisodeWrite(val marks: List<EpisodeMark>, val watched: Boolean)
 
     private val _uiState = MutableStateFlow(DetailsUiState())
     val uiState: StateFlow<DetailsUiState> = _uiState.asStateFlow()
@@ -171,7 +173,7 @@ class DetailsViewModel @Inject constructor(
     private val _seriesEvents = MutableSharedFlow<SeriesEvent>(extraBufferCapacity = 1)
     val seriesEvents: SharedFlow<SeriesEvent> = _seriesEvents.asSharedFlow()
 
-    private val _episodeEvents = MutableSharedFlow<EpisodeEvent>(extraBufferCapacity = 1)
+    private val _episodeEvents = MutableSharedFlow<EpisodeEvent>(extraBufferCapacity = 16)
     val episodeEvents: SharedFlow<EpisodeEvent> = _episodeEvents.asSharedFlow()
 
     private val _titleEvents = MutableSharedFlow<TitleEvent>(extraBufferCapacity = 1)
@@ -188,7 +190,9 @@ class DetailsViewModel @Inject constructor(
      * A watch write whose toast was suppressed because the rating sheet became its acknowledgement.
      * Dismissing that sheet without saving must not leave the mark unacknowledged.
      */
-    private var pendingAcknowledgment: List<EpisodeMark>? = null
+    private val pendingAcknowledgment = mutableMapOf<String, List<EpisodeMark>>()
+
+    private fun ackKey(season: Int, episode: Int): String = "$season:$episode"
 
     private var loadJob: Job? = null
     private var bulkJob: Job? = null
@@ -215,7 +219,7 @@ class DetailsViewModel @Inject constructor(
     /** Idempotent: re-entering the same title keeps the existing collectors. */
     fun load(mediaType: String, mediaId: Long) {
         val current = _uiState.value
-        if (loadJob != null && current.mediaType == mediaType && current.mediaId == mediaId) return
+        if (loadJob?.isActive == true && current.mediaType == mediaType && current.mediaId == mediaId) return
         loadJob?.cancel()
         bulkJob?.cancel()
         posterChoicesJob?.cancel()
@@ -228,7 +232,7 @@ class DetailsViewModel @Inject constructor(
         lastWrite = null
         lastFeedback = null
         lastTitleFeedback = null
-        pendingAcknowledgment = null
+        pendingAcknowledgment.clear()
         posterChoicesKey = null
         episodeStatesArrived = false
         spoilerGlobalArrived = false
@@ -248,6 +252,12 @@ class DetailsViewModel @Inject constructor(
     }
 
     fun onRetry() {
+        val current = _uiState.value
+        if (loadJob?.isActive != true && current.mediaId != 0L) {
+            // The collectors died with the job: refresh alone would never restart them.
+            load(current.mediaType, current.mediaId)
+            return
+        }
         viewModelScope.launch { refresh(force = true) }
     }
 
@@ -259,12 +269,17 @@ class DetailsViewModel @Inject constructor(
         viewModelScope.launch { loadSeason(mediaId, seasonNumber) }
     }
 
+    private var watchlistJob: Job? = null
+    private var subscriptionJob: Job? = null
+    private val episodeWriteKeys = mutableSetOf<String>()
+
     fun onToggleWatchlist() {
+        if (watchlistJob?.isActive == true) return
         val details = _uiState.value.details ?: return
         // Captured before the write: Room re-emits the row after it, so reading the state
         // inside the launch would already see the value being replaced.
         val previous = _uiState.value.watchlist
-        viewModelScope.launch {
+        watchlistJob = viewModelScope.launch {
             try {
                 repository.setInWatchlist(details.toSummary(), !previous)
                 _titleEvents.emit(TitleEvent.WatchlistChanged(previous = previous))
@@ -309,11 +324,9 @@ class DetailsViewModel @Inject constructor(
         val previous = _uiState.value.userState
         updateState { it.copy(titleRatingOpen = false) }
         viewModelScope.launch {
-            // Three columns of one row: a failure is reported instead of taking the screen down.
+            // One transactional write for the sheet's three columns: no half-saved record.
             runCatching {
-                repository.setRating(media, rating)
-                repository.setLiked(media, isLiked)
-                repository.setReview(media, review)
+                repository.setPersonal(media, rating, isLiked, review)
             }.onSuccess {
                 val snapshot = TitleFeedback(
                     rating = previous?.userRating,
@@ -339,11 +352,11 @@ class DetailsViewModel @Inject constructor(
         lastTitleFeedback = null
         viewModelScope.launch {
             runCatching {
-                val media = details.toSummary()
-                repository.setRating(media, previous.rating)
-                repository.setLiked(media, previous.isLiked)
-                repository.setReview(media, previous.review)
-            }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
+                repository.setPersonal(details.toSummary(), previous.rating, previous.isLiked, previous.review)
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                _episodeEvents.emit(EpisodeEvent.Failed)
+            }
         }
     }
 
@@ -397,15 +410,17 @@ class DetailsViewModel @Inject constructor(
         val details = _uiState.value.details ?: return
         if (!details.isSeries || _uiState.value.bulkWorking) return
         val seasons = details.seasons.filter { it.seasonNumber > 0 }.sortedBy { it.seasonNumber }
+        bulkJob?.cancel()
+        // Set synchronously: a second tap in the same frame must already see the guard.
+        updateState {
+            it.copy(
+                bulkWorking = true,
+                bulkDone = 0,
+                bulkTotal = seasons.size,
+                bulkUncompleting = false,
+            )
+        }
         bulkJob = viewModelScope.launch {
-            updateState {
-                it.copy(
-                    bulkWorking = true,
-                    bulkDone = 0,
-                    bulkTotal = seasons.size,
-                    bulkUncompleting = false,
-                )
-            }
             try {
                 repository.rememberTitle(details.toSummary())
                 val marks = mutableListOf<EpisodeMark>()
@@ -485,19 +500,16 @@ class DetailsViewModel @Inject constructor(
     fun onUncompleteSeries() {
         val details = _uiState.value.details ?: return
         if (!details.isSeries || _uiState.value.bulkWorking) return
+        bulkJob?.cancel()
+        updateState {
+            it.copy(bulkWorking = true, bulkDone = 0, bulkTotal = 0, bulkUncompleting = true)
+        }
         bulkJob = viewModelScope.launch {
-            val watched = repository.observeEpisodeStates(details.mediaId)
-                .first()
-                .filter { it.isWatched }
-            updateState {
-                it.copy(
-                    bulkWorking = true,
-                    bulkDone = 0,
-                    bulkTotal = watched.size,
-                    bulkUncompleting = true,
-                )
-            }
             try {
+                val watched = repository.observeEpisodeStates(details.mediaId)
+                    .first()
+                    .filter { it.isWatched }
+                updateState { it.copy(bulkTotal = watched.size) }
                 repository.setEpisodesWatched(
                     showId = details.mediaId,
                     mediaType = details.mediaType,
@@ -535,8 +547,14 @@ class DetailsViewModel @Inject constructor(
         // The action can arrive for a season this screen never opened; load it instead of
         // silently doing nothing.
         viewModelScope.launch {
-            val season = runCatching { repository.season(details.mediaId, seasonNumber) }
-                .getOrNull() ?: return@launch
+            val season = try {
+                repository.season(details.mediaId, seasonNumber)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _episodeEvents.emit(EpisodeEvent.Offline)
+                return@launch
+            }
             updateState { it.copy(seasons = it.seasons + (seasonNumber to season)) }
             markSeason(details, season, seasonNumber, watchedAt)
         }
@@ -601,13 +619,15 @@ class DetailsViewModel @Inject constructor(
     }
 
     /** Subscribes/unsubscribes this title for season and episode notifications. */
+    @Suppress("ReturnCount") // one early exit per unusable shape
     fun onToggleSubscription() {
+        if (subscriptionJob?.isActive == true) return
         val details = _uiState.value.details ?: return
         // The scanner understands series seasons/episodes; a movie bell would be a silent no-op.
         if (!details.isSeries) return
         // Read from the state, not from the toggle's return: the undo must re-set this value.
         val previous = _uiState.value.subscribed
-        viewModelScope.launch {
+        subscriptionJob = viewModelScope.launch {
             try {
                 notifications.toggleSubscription(media = details.toSummary())
                 _titleEvents.emit(TitleEvent.SubscriptionChanged(previous = previous))
@@ -818,31 +838,40 @@ class DetailsViewModel @Inject constructor(
     }
 
     fun onToggleEpisodeWatch(episode: EpisodeItem) {
-        val details = _uiState.value.details ?: return
+        val key = ackKey(episode.seasonNumber, episode.episodeNumber)
+        if (!episodeWriteKeys.add(key)) return
+        val details = _uiState.value.details ?: run {
+            episodeWriteKeys.remove(key)
+            return
+        }
         val previous = _uiState.value.episodeStates[episode.seasonNumber]
             ?.get(episode.episodeNumber)
         val watched = previous?.isWatched ?: false
         val seasonTotal = _uiState.value.seasons[episode.seasonNumber]
             ?.let { loaded -> loaded.numbers.size.takeIf { it > 0 } ?: loaded.episodes.size }
         viewModelScope.launch {
-            val marks = listOf(episode.toMark(seasonTotal))
-            if (!writeEpisodes(details, marks, watched = !watched, rememberTitle = !watched)) {
-                return@launch
+            try {
+                val marks = listOf(episode.toMark(seasonTotal))
+                if (!writeEpisodes(details, marks, watched = !watched, rememberTitle = !watched)) {
+                    return@launch
+                }
+                if (watched) {
+                    // Reversing an unmark would have to invent a date; offer the message, no undo.
+                    recordWrite(marks, watched = false, undoable = false)
+                    return@launch
+                }
+                completeIfAllWatched(details)
+                val prompting = promptForEpisodeRating(
+                    episode,
+                    alreadyRated = previous?.userRating != null,
+                    marks = marks,
+                )
+                // The sheet is the acknowledgement when it opens; otherwise the row needs a reply
+                // (and a way back) or the tap feels like it did nothing.
+                if (!prompting) recordWrite(marks, watched = true)
+            } finally {
+                episodeWriteKeys.remove(key)
             }
-            if (watched) {
-                // Reversing an unmark would have to invent a date; offer the message, no undo.
-                recordWrite(marks, watched = false, undoable = false)
-                return@launch
-            }
-            completeIfAllWatched(details)
-            val prompting = promptForEpisodeRating(
-                episode,
-                alreadyRated = previous?.userRating != null,
-                marks = marks,
-            )
-            // The sheet is the acknowledgement when it opens; otherwise the row needs a reply
-            // (and a way back) or the tap feels like it did nothing.
-            if (!prompting) recordWrite(marks, watched = true)
         }
     }
 
@@ -857,7 +886,9 @@ class DetailsViewModel @Inject constructor(
         marks: List<EpisodeMark> = emptyList(),
     ): Boolean {
         if (alreadyRated || !ratingPromptSettings.isPromptEnabled()) return false
-        pendingAcknowledgment = marks.takeIf { it.isNotEmpty() }
+        if (marks.isNotEmpty()) {
+            pendingAcknowledgment[ackKey(episode.seasonNumber, episode.episodeNumber)] = marks
+        }
         updateState { it.copy(ratingSheetEpisode = episode) }
         return true
     }
@@ -873,8 +904,10 @@ class DetailsViewModel @Inject constructor(
      * not erase the only sign that the tap did something.
      */
     fun onDismissRatingSheet() {
-        val pending = pendingAcknowledgment
-        pendingAcknowledgment = null
+        val sheet = _uiState.value.ratingSheetEpisode
+        val pending = sheet?.let {
+            pendingAcknowledgment.remove(ackKey(it.seasonNumber, it.episodeNumber))
+        }
         updateState { it.copy(ratingSheetEpisode = null) }
         if (pending != null) recordWrite(pending, watched = true)
     }
@@ -887,7 +920,7 @@ class DetailsViewModel @Inject constructor(
         review: String?,
     ) {
         // The saved-toast answers for the watch write the sheet was standing in for.
-        pendingAcknowledgment = null
+        pendingAcknowledgment.remove(ackKey(episode.seasonNumber, episode.episodeNumber))
         updateState { it.copy(ratingSheetEpisode = null) }
         writeEpisodeFeedback(episode, rating, isLiked, review)
     }
@@ -978,8 +1011,14 @@ class DetailsViewModel @Inject constructor(
                 // refuse: the action leaves quietly instead of taking the screen down with it —
                 // the same guard onMarkSeasonWatched uses for its own fetch.
                 val season = state.seasons[summary.seasonNumber]
-                    ?: runCatching { repository.season(details.mediaId, summary.seasonNumber) }
-                        .getOrNull() ?: return@launch
+                    ?: try {
+                        repository.season(details.mediaId, summary.seasonNumber)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        _episodeEvents.emit(EpisodeEvent.Offline)
+                        return@launch
+                    }
                 val watchedStates = _uiState.value.episodeStates[summary.seasonNumber].orEmpty()
                 season.episodes
                     .filter {
@@ -1087,9 +1126,9 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    /** Reverses the last reversible episode write; the snackbar's undo action calls this. */
-    fun onUndoEpisodeWrite() {
-        val write = lastWrite ?: return
+    /** Reverses the episode write its own snackbar acknowledged. */
+    fun onUndoEpisodeWrite(write: EpisodeWrite? = lastWrite) {
+        val write = write ?: return
         val details = _uiState.value.details ?: return
         lastWrite = null
         viewModelScope.launch {
@@ -1142,7 +1181,8 @@ class DetailsViewModel @Inject constructor(
 
     private fun recordWrite(marks: List<EpisodeMark>, watched: Boolean, undoable: Boolean = true) {
         val first = marks.firstOrNull() ?: return
-        lastWrite = if (undoable) EpisodeWrite(marks, watched) else null
+        val write = if (undoable) EpisodeWrite(marks, watched) else null
+        lastWrite = write
         _episodeEvents.tryEmit(
             EpisodeEvent.Changed(
                 season = first.season,
@@ -1150,6 +1190,7 @@ class DetailsViewModel @Inject constructor(
                 count = marks.size,
                 watched = watched,
                 undoable = undoable,
+                write = write,
             ),
         )
     }
@@ -1284,13 +1325,23 @@ class DetailsViewModel @Inject constructor(
         runCatching { repository.season(mediaId, seasonNumber, force) }
             .onSuccess { season ->
                 updateState {
-                    it.copy(seasons = it.seasons + (seasonNumber to season), seasonLoading = false)
+                    it.copy(
+                        seasons = it.seasons + (seasonNumber to season),
+                        seasonLoading = if (it.selectedSeason == seasonNumber) false else it.seasonLoading,
+                    )
                 }
                 _uiState.value.details?.externalIds?.imdbId?.let { imdbId ->
                     loadEpisodeRatings(imdbId, seasonNumber, mediaId)
                 }
             }
-            .onFailure { updateState { it.copy(seasonLoading = false) } }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                updateState {
+                    it.copy(
+                        seasonLoading = if (it.selectedSeason == seasonNumber) false else it.seasonLoading,
+                    )
+                }
+            }
     }
 
     /**

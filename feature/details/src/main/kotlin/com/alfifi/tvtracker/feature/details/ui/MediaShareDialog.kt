@@ -358,7 +358,7 @@ private fun ShareMediaCard(
                 fontSize = POSTER_CARD_TITLE_SIZE.sp,
                 lineHeight = (POSTER_CARD_TITLE_SIZE * TITLE_LINE_FACTOR).sp,
                 letterSpacing = (-POSTER_CARD_TITLE_SIZE * TITLE_TRACKING).sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.SemiBold,
                 color = Color.White,
                 maxLines = TITLE_MAX_LINES,
                 overflow = TextOverflow.Ellipsis,
@@ -402,7 +402,7 @@ private fun ShareMediaCard(
                             Text(
                                 text = RatingFormat.oneDecimal(value),
                                 fontSize = (POSTER_CARD_TITLE_SIZE * SCORE_FACTOR).sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

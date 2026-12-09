@@ -20,7 +20,6 @@ import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.feature.library.LibraryViewModel
 import com.alfifi.tvtracker.feature.library.PinnedListKind
 import com.alfifi.tvtracker.feature.library.R
-import kotlinx.coroutines.launch
 
 /**
  * Public entry point of the library feature: the continue-watching rail, the three pinned lists and
@@ -51,6 +50,7 @@ fun LibraryRoute(
     val folderCreatedMessage = stringResource(R.string.library_folder_created)
     val emptyExportMessage = stringResource(R.string.library_export_all_empty)
     val failedExportMessage = stringResource(R.string.library_export_all_failed)
+    val writeFailedMessage = stringResource(R.string.library_write_failed)
 
     LibraryContent(
         state = state,
@@ -66,15 +66,9 @@ fun LibraryRoute(
         onEditList = onEditList,
         onEditSmartList = onEditSmartList,
         onDeleteList = { listId -> listToDelete = listId },
-        onCreateFolder = { name, parentId ->
-            viewModel.onCreateFolder(name, parentId)
-            scope.launch { snackbarHostState.showSnackbar(folderCreatedMessage) }
-        },
+        onCreateFolder = viewModel::onCreateFolder,
         onRenameFolder = viewModel::onRenameFolder,
-        onDeleteFolder = { folderId ->
-            viewModel.onDeleteFolder(folderId)
-            scope.launch { snackbarHostState.showSnackbar(folderDeletedMessage) }
-        },
+        onDeleteFolder = viewModel::onDeleteFolder,
         onMoveList = viewModel::onMoveListToFolder,
         onImportClick = { importOpen = true },
         onExportWebBackup = viewModel::onExportWebBackup,
@@ -83,6 +77,17 @@ fun LibraryRoute(
     )
 
     val context = LocalContext.current
+    LaunchedEffect(state.announcement) {
+        val announcement = state.announcement ?: return@LaunchedEffect
+        val text = when (announcement) {
+            com.alfifi.tvtracker.feature.library.LibraryAnnouncement.FolderCreated -> folderCreatedMessage
+            com.alfifi.tvtracker.feature.library.LibraryAnnouncement.FolderDeleted -> folderDeletedMessage
+            com.alfifi.tvtracker.feature.library.LibraryAnnouncement.ListDeleted -> deletedMessage
+            com.alfifi.tvtracker.feature.library.LibraryAnnouncement.WriteFailed -> writeFailedMessage
+        }
+        snackbarHostState.showSnackbar(text)
+        viewModel.onAnnouncementShown()
+    }
     LaunchedEffect(state.webBackup) {
         val payload = state.webBackup ?: return@LaunchedEffect
         shareBackup(context, payload)
@@ -116,7 +121,6 @@ fun LibraryRoute(
             onConfirm = {
                 listToDelete = null
                 viewModel.onDeleteList(pendingDelete)
-                scope.launch { snackbarHostState.showSnackbar(deletedMessage) }
             },
         )
     }

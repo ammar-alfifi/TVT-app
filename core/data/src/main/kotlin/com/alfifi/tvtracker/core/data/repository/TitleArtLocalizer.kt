@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.data.mapper.displayTitle
 import com.alfifi.tvtracker.core.data.mapper.preferredPosterPath
+import com.alfifi.tvtracker.core.data.util.runSuspendingCatching
 import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.GlobalRankEntry
@@ -95,7 +96,7 @@ class TitleArtLocalizer @Inject constructor(
     private suspend fun artworkOf(kind: MediaKind, tmdbId: Long): Artwork? {
         val key = "${kind.raw}|$tmdbId|${TmdbLanguage.title}|${TmdbLanguage.poster}"
         cache[key]?.let { return it }
-        val lock = locks.getOrPut(key) { Mutex() }
+        val lock = locks.computeIfAbsent(key) { Mutex() }
         return lock.withLock {
             cache[key] ?: semaphore.withPermit {
                 cache[key] ?: fetch(kind, tmdbId)?.also { cache[key] = it }
@@ -103,7 +104,7 @@ class TitleArtLocalizer @Inject constructor(
         }
     }
 
-    private suspend fun fetch(kind: MediaKind, tmdbId: Long): Artwork? = runCatching {
+    private suspend fun fetch(kind: MediaKind, tmdbId: Long): Artwork? = runSuspendingCatching {
         val response = tmdbApi.titleArt(
             kind = kind.raw,
             id = tmdbId,

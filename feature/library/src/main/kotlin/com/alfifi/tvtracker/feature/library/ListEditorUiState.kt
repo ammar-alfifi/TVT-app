@@ -26,4 +26,10 @@ data class ListEditorUiState(
     /** True once the user changed anything since the last load/save — gates the discard prompt. */
     val dirty: Boolean = false,
     val saved: Boolean = false,
+    /** The load failed; the editor opens empty instead of crashing. */
+    val loadError: Boolean = false,
+    /** A save is in flight; a second tap must not create a second list. */
+    val saving: Boolean = false,
+    /** The last save was refused; the draft stays on screen. */
+    val saveFailed: Boolean = false,
 )

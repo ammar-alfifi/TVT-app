@@ -27,7 +27,7 @@ class BaseHttpClient @Inject constructor(
 
     private val chuckerInterceptor = ChuckerInterceptor.Builder(appContext)
         .collector(chuckerCollector)
-        .maxContentLength(250000L)
+        .maxContentLength(0L) // bodies can carry backup documents (password hashes); headers/status only
         .redactHeaders(emptySet())
         .build()
 
@@ -44,6 +44,7 @@ class BaseHttpClient @Inject constructor(
         .addInterceptor(chuckerInterceptor)
         .addInterceptor(TmdbLanguageInterceptor())
         .cache(Cache(File(appContext.cacheDir, HTTP_CACHE_DIR), HTTP_CACHE_SIZE_BYTES))
+        .callTimeout(180L, TimeUnit.SECONDS)
         .connectTimeout(TIMEOUT, TimeUnit.SECONDS)
         .readTimeout(TIMEOUT, TimeUnit.SECONDS)
         .writeTimeout(TIMEOUT, TimeUnit.SECONDS)

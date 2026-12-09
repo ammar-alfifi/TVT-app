@@ -93,11 +93,17 @@ class NotificationStore @Inject constructor(
             occurredAt = now,
         )
         val id = dao.insertEvent(candidate.toEntity(now))
+        if (id <= 0) {
+            // Same-millisecond double tap: the identity already exists (IGNORE), reuse it.
+            return requireNotNull(dao.eventByKey(candidate.key.value)).toDomain()
+        }
         dao.insertDelivery(NotificationDeliveryEntity(eventId = id))
         return requireNotNull(dao.event(id)).toDomain()
     }
 
     suspend fun cancelInvalid(): Int = dao.cancelUnfollowed()
+
+    suspend fun cancelEvent(id: Long) = dao.cancelEvent(id)
 
     /** Retention: delivered events older than the window, plus cancelled events after one day. */
     suspend fun prune(now: Long) {

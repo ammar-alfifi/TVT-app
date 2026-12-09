@@ -354,7 +354,7 @@ class ExploreRepositoryImpl @Inject constructor(
                         withoutGenres = ANIMATION_GENRE_ID.toString(),
                         releaseDateGte = today.toString(),
                     ).results.toSummaries(kind)
-                    future.filter { it.releasesOnOrAfter(today) }.ifEmpty { future }
+                    future.filter { it.releasesOnOrAfter(today) }
                 }
             }
 
@@ -366,7 +366,7 @@ class ExploreRepositoryImpl @Inject constructor(
                     withoutGenres = ANIMATION_GENRE_ID.toString(),
                     firstAirDateGte = today.toString(),
                 ).results.toSummaries(kind)
-                rows.filter { it.releasesOnOrAfter(today) }.ifEmpty { rows }
+                rows.filter { it.releasesOnOrAfter(today) }
             }
         }
     }
@@ -397,7 +397,7 @@ class ExploreRepositoryImpl @Inject constructor(
     private fun MediaSummary.releasesOnOrAfter(day: LocalDate): Boolean {
         val date = releaseDate?.take(ISO_DATE_LENGTH)?.let { raw ->
             runCatching { LocalDate.parse(raw) }.getOrNull()
-        } ?: return true
+        } ?: return false
         return !date.isBefore(day)
     }
 

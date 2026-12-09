@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
+import com.alfifi.tvtracker.core.testing.fake.FakeContext
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +38,7 @@ class CustomListWriteFailureTest {
             FakeListEnrichmentRepository(),
             FakeWebExportRepository(),
             FakeMediaDetailsRepository(),
+            FakeContext(),
         )
         viewModel.load(LIST_ID)
         return viewModel

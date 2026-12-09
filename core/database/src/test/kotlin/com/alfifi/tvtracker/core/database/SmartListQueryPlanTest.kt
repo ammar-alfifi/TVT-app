@@ -45,7 +45,7 @@ class SmartListQueryPlanTest {
         assertThat(preview.argCount).isEqualTo(2 * (rows.argCount - 2))
         assertThat(preview.sql).contains("COUNT(*)")
         assertThat(preview.sql).contains("posterPath")
-        assertThat(rows.sql).contains("ORDER BY title COLLATE NOCASE ASC, m.mediaId ASC")
+        assertThat(rows.sql).contains("ORDER BY title COLLATE NOCASE ASC, m.mediaType, m.mediaId ASC")
     }
 
     @Test

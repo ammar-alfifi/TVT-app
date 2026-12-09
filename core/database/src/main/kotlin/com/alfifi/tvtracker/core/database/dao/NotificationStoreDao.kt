@@ -114,11 +114,14 @@ interface NotificationStoreDao {
           SELECT e.id FROM notification_events e
           INNER JOIN notification_deliveries d ON d.eventId = e.id
           WHERE d.status IN ('PENDING', 'FAILED')
-            AND (e.mediaType = 'tv' AND e.mediaId NOT IN (SELECT mediaId FROM notification_follows))
+            AND (e.mediaType = 'tv' AND NOT EXISTS (SELECT 1 FROM notification_follows f WHERE f.mediaId = e.mediaId AND f.mediaType = e.mediaType))
         )
         """,
     )
     suspend fun cancelUnfollowed(): Int
+
+    @Query("UPDATE notification_events SET status = 'CANCELLED' WHERE id = :id AND status = 'ACTIVE'")
+    suspend fun cancelEvent(id: Long)
 
     @Query("SELECT id FROM notification_events WHERE status != 'ACTIVE' AND detectedAt < :cutoff")
     suspend fun cancelledBefore(cutoff: Long): List<Long>

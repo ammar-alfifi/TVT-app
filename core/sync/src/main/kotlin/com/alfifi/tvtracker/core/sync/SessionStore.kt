@@ -73,6 +73,9 @@ class SessionStore @Inject constructor(
             // settings screen, which reads as "this account was backed up" when it never was.
             if (preferences[USERNAME] != session.username) {
                 preferences.remove(LAST_BACKUP_AT)
+                // The pending document is the previous account's whole backup: carrying it
+                // into the next account's uploads would merge a stranger's fields into it.
+                preferences.remove(PENDING_RAW)
             }
             preferences[USERNAME] = session.username
             preferences[PASSWORD_HASH] = session.passwordHash
@@ -102,6 +105,14 @@ class SessionStore @Inject constructor(
     override suspend fun updateSyncCode(syncCode: Long) {
         context.cloudSessionStore.edit { preferences ->
             preferences[SYNC_CODE] = syncCode.toString()
+        }
+    }
+
+    override suspend fun updateSyncCodeFor(username: String, syncCode: Long) {
+        context.cloudSessionStore.edit { preferences ->
+            if (preferences[USERNAME] == username) {
+                preferences[SYNC_CODE] = syncCode.toString()
+            }
         }
     }
 

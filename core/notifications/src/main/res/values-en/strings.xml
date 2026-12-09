@@ -7,5 +7,5 @@
     <string name="notif_body_episodes_release">S%1$d • E%2$d-%3$d are now available.</string>
     <string name="notif_body_movie_release">The movie is now available.</string>
     <string name="notif_title_test">Test notification</string>
-    <string name="notif_body_test">This is a test notification from settings.</string>
+    <string name="notif_body_test">Sent as a test from settings.</string>
 </resources>

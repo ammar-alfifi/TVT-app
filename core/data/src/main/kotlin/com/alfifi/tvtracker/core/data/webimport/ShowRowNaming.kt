@@ -4,6 +4,7 @@ import com.alfifi.tvtracker.core.data.mapper.WEB_KEY
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.network.TmdbLanguage
 
 /**
  * Gives a series a row of its own, holding only what the details API knows.
@@ -14,7 +15,9 @@ import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
  * restored library names its shows the same way whichever path got there first.
  *
  * No decision is written: the row carries no watch, watchlist, heart or score, so the series never
- * surfaces in the library as something the user chose.
+ * surfaces in the library as something the user chose. An existing row is updated through the
+ * naming-only columns, so a write the user made while the fetch was in flight is never overwritten
+ * by the snapshot read before it.
  */
 internal suspend fun UserMediaDao.ensureShowNamed(
     detailsRepository: DetailsRepository,
@@ -27,41 +30,59 @@ internal suspend fun UserMediaDao.ensureShowNamed(
     } else {
         null
     }
-    val named = details != null && details.title.isNotBlank()
-    if (named) {
-        upsert(
+    val named = details != null && details.title.isNotBlank() && details.title != NO_TITLE_PLACEHOLDER
+    if (!named) return false
+    val now = System.currentTimeMillis()
+    if (existing != null) {
+        updateShowNaming(
+            mediaId = showId,
+            mediaType = mediaType,
+            title = details.title,
+            posterPath = details.posterPath,
+            backdropPath = details.backdropPath,
+            releaseDate = details.releaseDate,
+            runtimeMinutes = details.runtime,
+            lang = TmdbLanguage.title,
+            updatedAt = now,
+        )
+    } else {
+        insertNamed(
             UserMediaEntity(
                 mediaId = showId,
                 mediaType = mediaType,
                 title = details.title,
-                posterPath = details.posterPath ?: existing?.posterPath,
-                backdropPath = details.backdropPath ?: existing?.backdropPath,
-                userRating = existing?.userRating,
-                review = existing?.review,
-                isLiked = existing?.isLiked ?: false,
-                isInWatchlist = existing?.isInWatchlist ?: false,
-                isWatched = existing?.isWatched ?: false,
-                watchedAt = existing?.watchedAt,
-                releaseDate = details.releaseDate ?: existing?.releaseDate,
-                imdbRating = existing?.imdbRating,
-                ratingSource = existing?.ratingSource,
-                ratedAt = existing?.ratedAt,
-                isAdult = existing?.isAdult ?: false,
-                genres = existing?.genres,
-                runtimeMinutes = details.runtime ?: existing?.runtimeMinutes,
-                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis(),
+                posterPath = details.posterPath,
+                backdropPath = details.backdropPath,
+                userRating = null,
+                review = null,
+                isLiked = false,
+                isInWatchlist = false,
+                isWatched = false,
+                watchedAt = null,
+                releaseDate = details.releaseDate,
+                imdbRating = null,
+                ratingSource = null,
+                ratedAt = null,
+                isAdult = false,
+                genres = null,
+                runtimeMinutes = details.runtime,
+                createdAt = now,
+                updatedAt = now,
+                lang = TmdbLanguage.title,
             ),
         )
     }
-    return named
+    return true
 }
 
+/** The mapper's no-title fallback — a placeholder, never a show's name. */
+private const val NO_TITLE_PLACEHOLDER = "—"
+
 /**
- * True when the row cannot name its title yet: absent, blank, or still holding the raw web key
- * («tv:1396») that an import writes before enrichment runs.
+ * True when the row cannot name its title yet: absent, blank, the no-title placeholder, or still
+ * holding the raw web key («tv:1396») that an import writes before enrichment runs.
  */
 internal fun UserMediaEntity?.needsName(): Boolean {
-    if (this == null || title.isBlank()) return true
+    if (this == null || title.isBlank() || title == NO_TITLE_PLACEHOLDER) return true
     return WEB_KEY.matches(title)
 }

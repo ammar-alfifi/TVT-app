@@ -354,7 +354,9 @@ private fun TmdbDetailsResponse.ageRating(): AgeRating? {
     return AgeRating(
         certification = certification,
         display = ageRatingDisplay(certification),
-        isMature = certification in MATURE_CERTIFICATIONS,
+        isMature = certification in MATURE_CERTIFICATIONS ||
+            ageRatingDisplay(certification) == "+18" ||
+            certification.contains("18"),
     )
 }
 
@@ -367,20 +369,29 @@ private fun TmdbDetailsResponse.usCertification(): String? =
             ?.releaseDates
             ?.firstNotNullOfOrNull { it.certification?.takeIf { cert -> cert.isNotBlank() } }
 
-private fun TmdbDetailsResponse.anyCertification(): String? =
-    contentRatings?.results?.firstNotNullOfOrNull { it.rating?.takeIf { value -> value.isNotBlank() } }
-        ?: releaseDates?.results?.firstNotNullOfOrNull { result ->
-            result.releaseDates.firstNotNullOfOrNull { it.certification?.takeIf { cert -> cert.isNotBlank() } }
+private fun TmdbDetailsResponse.anyCertification(): String? {
+    val all = buildList {
+        contentRatings?.results.orEmpty().forEach { entry ->
+            entry.rating?.takeIf(String::isNotBlank)?.let { add(it) }
         }
+        releaseDates?.results.orEmpty().forEach { result ->
+            result.releaseDates.forEach { release ->
+                release.certification?.takeIf(String::isNotBlank)?.let { add(it) }
+            }
+        }
+    }
+    // Prefer a certification the age scale can map; an arbitrary country's raw code is last.
+    return all.firstOrNull { ageRatingDisplay(it) != it } ?: all.firstOrNull()
+}
 
-/** Age scale (MODIFICATIONS §5.1); blank means "no certification", rendered by the UI. */
+/** Age scale (MODIFICATIONS §5.1); an unmapped scheme (FSK/BBFC/…) shows its own code. */
 private fun ageRatingDisplay(certification: String): String = when (certification) {
     "TV-Y" -> "+5"
     "TV-Y7", "TV-G", "G" -> "+7"
     "TV-PG", "PG" -> "+12"
     "TV-14", "PG-13" -> "+16"
     "TV-MA", "R", "NC-17" -> "+18"
-    else -> ""
+    else -> certification
 }
 
 /** Normalizes the proxy's parents-guide payload into five stable category keys (the UI owns the wording). */

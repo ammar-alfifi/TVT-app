@@ -24,6 +24,11 @@ interface SessionStorage {
 
     suspend fun updateSyncCode(syncCode: Long)
 
+    /** Guarded variant: writes only while [username] is still the signed-in account. */
+    suspend fun updateSyncCodeFor(username: String, syncCode: Long) {
+        updateSyncCode(syncCode)
+    }
+
     suspend fun markBackedUp(at: Long)
 
     /** The complete document the last restore applied; `null` after logout or before the first restore. */

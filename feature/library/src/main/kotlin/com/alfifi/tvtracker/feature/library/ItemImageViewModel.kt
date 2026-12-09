@@ -46,7 +46,7 @@ class ItemImageViewModel @Inject constructor(
         job?.cancel()
         _uiState.value = UiState(loading = true)
         job = viewModelScope.launch {
-            val result = runCatching { repository.choices(item) }
+            val result = runCatchingCancellable { repository.choices(item) }
             _uiState.value = UiState(
                 loading = false,
                 choices = result.getOrDefault(emptyList()),

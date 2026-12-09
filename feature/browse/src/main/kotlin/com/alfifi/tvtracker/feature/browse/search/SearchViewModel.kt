@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -44,12 +45,16 @@ class SearchViewModel @Inject constructor(
 
     private val queryFlow = MutableStateFlow("")
 
+    /** Bumped by [retry]: re-runs the current debounced query inside the same collectLatest. */
+    private val retryToken = MutableStateFlow(0)
+
     init {
         viewModelScope.launch { mutableHistory.value = preferences.searchHistory.first() }
         viewModelScope.launch {
             queryFlow
                 .debounce(DEBOUNCE_MILLIS)
                 .distinctUntilChanged()
+                .combine(retryToken) { query, _ -> query }
                 // A newer query cancels the answer still in flight, so a slow reply for «bre» can
                 // never land under «breaking».
                 .collectLatest { query -> execute(query) }
@@ -71,7 +76,7 @@ class SearchViewModel @Inject constructor(
     /** IME action: keeps the current results and records the term in history. */
     fun onSubmit() {
         val term = mutableState.value.query.trim()
-        if (term.length < MIN_QUERY_LENGTH || mutableState.value.results.isEmpty()) return
+        if (term.length < MIN_QUERY_LENGTH) return
         viewModelScope.launch { mutableHistory.value = preferences.addSearchTerm(term) }
     }
 
@@ -116,7 +121,8 @@ class SearchViewModel @Inject constructor(
     fun retry() {
         val query = mutableState.value.query.trim()
         if (query.length < MIN_QUERY_LENGTH) return
-        viewModelScope.launch { execute(query) }
+        // Through collectLatest, not a side launch: a retry can never land over a newer query.
+        retryToken.value += 1
     }
 
     private companion object {

@@ -36,7 +36,7 @@
 
     <!-- Favorites -->
     <string name="profile_favorites_title">Liked</string>
-    <string name="profile_empty_favorites">Nothing liked yet — titles you like will appear here.</string>
+    <string name="profile_empty_favorites">Nothing liked yet. Titles you like will appear here.</string>
 
     <!-- Screen time -->
     <string name="profile_screen_time_title">Screen time</string>
@@ -90,7 +90,7 @@
     <!-- Achievements -->
     <string name="profile_achievements_title">My badges</string>
     <string name="profile_achievements_open">Show all</string>
-    <string name="profile_no_badges">No badges yet — watch or rate something to begin.</string>
+    <string name="profile_no_badges">No badges yet. Watch or rate something to begin.</string>
 
     <!-- Editor -->
     <string name="profile_edit_title">Edit profile</string>
@@ -112,6 +112,7 @@
     <string name="profile_save_cloud_failed">The picture was saved locally, but the cloud upload failed. Try saving it again later.</string>
 
     <!-- Badges -->
+    <string name="badges_failed">Could not load badges.</string>
     <string name="badges_title">Badges</string>
     <string name="badges_back">Back</string>
     <plurals name="badges_points_label">
@@ -145,7 +146,7 @@
     <string name="shared_no_badges">No badges yet.</string>
     <string name="profile_cloud_title">Backup</string>
     <string name="profile_cloud_linked">Linked as %1$s</string>
-    <string name="profile_cloud_unlinked">Not linked — back up to Telegram</string>
+    <string name="profile_cloud_unlinked">Not linked. Back up to Telegram</string>
     <string name="profile_settings">Settings</string>
     <string name="profile_level_legend">Legend</string>
     <string name="profile_level_pro">Pro</string>
@@ -184,6 +185,7 @@
     <string name="profile_log_cancel">Cancel</string>
     <string name="profile_log_error">Couldn’t load the watch history.</string>
     <string name="profile_log_retry">Try again</string>
+    <string name="profile_log_write_failed">The log change could not be saved.</string>
     <string name="profile_log_date_changed">Watch date changed</string>
     <string name="profile_log_undo">Undo</string>
     <string name="profile_log_item_removed">Removed from watch history</string>

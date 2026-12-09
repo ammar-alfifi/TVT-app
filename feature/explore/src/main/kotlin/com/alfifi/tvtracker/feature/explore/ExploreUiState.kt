@@ -84,5 +84,8 @@ sealed interface ExploreMessage {
     data class RecommendationHidden(
         val mediaType: String,
         val mediaId: Long,
+        /** The kind whose ranking lost the pick, so undo reloads that kind, not the current one. */
+        val kind: com.alfifi.tvtracker.core.domain.model.MediaKind =
+            com.alfifi.tvtracker.core.domain.model.MediaKind.MOVIE,
     ) : ExploreMessage
 }

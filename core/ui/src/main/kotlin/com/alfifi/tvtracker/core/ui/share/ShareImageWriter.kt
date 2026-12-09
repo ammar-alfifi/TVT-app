@@ -31,10 +31,14 @@ object ShareImageWriter {
     ): Uri? = withContext(Dispatchers.IO) {
         runCatching {
             val directory = File(context.cacheDir, SHARE_DIRECTORY).apply { mkdirs() }
-            val file = File(directory, fileName)
-            FileOutputStream(file).use { output ->
+            // A caller-supplied name never escapes the share dir, and each write gets its
+            // own file so two rapid shares cannot overwrite each other's image mid-send.
+            val safeName = File(fileName).name.takeIf { it.isNotBlank() } ?: DEFAULT_FILE_NAME
+            val file = File(directory, "${System.nanoTime()}-$safeName")
+            val encoded = FileOutputStream(file).use { output ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output)
             }
+            check(encoded) { "PNG encode failed" }
             FileProvider.getUriForFile(context, "${context.packageName}$AUTHORITY_SUFFIX", file)
         }.getOrNull()
     }

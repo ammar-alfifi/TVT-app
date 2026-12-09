@@ -146,13 +146,16 @@ class WebImportRepositoryImplTest {
     @Test
     fun `inspect reports the lists whose source id already exists`() = runTest {
         listDao.seedList(listRow(id = 7, name = "قديمة", sourceId = LIST_A))
-        val payload = """
-            {
-              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"أ","parentId":null,"viewType":"cards","createdAt":1},{"id":"$LIST_B","type":"list","tabName":"ب","parentId":null,"viewType":"cards","createdAt":2}]""")},
-              "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")},
-              "customTabItems_$LIST_B": ${quoted("""["movie:550"]""")}
-            }
-        """.trimIndent()
+        val payload =
+            """
+                {
+                  "customTabs": ${quoted(
+                """[{"id":"$LIST_A","type":"list","tabName":"أ","parentId":null,"viewType":"cards","createdAt":1},{"id":"$LIST_B","type":"list","tabName":"ب","parentId":null,"viewType":"cards","createdAt":2}]"""
+            )},
+                  "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")},
+                  "customTabItems_$LIST_B": ${quoted("""["movie:550"]""")}
+                }
+            """.trimIndent()
 
         val preview = repository.inspect(payload) ?: error("payload was rejected")
 
@@ -161,12 +164,15 @@ class WebImportRepositoryImplTest {
 
     @Test
     fun `inspect classifies a lone list as a share link`() = runTest {
-        val payload = """
-            {
-              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
-              "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")}
-            }
-        """.trimIndent()
+        val payload =
+            """
+                {
+                  "customTabs": ${quoted(
+                """[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]"""
+            )},
+                  "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")}
+                }
+            """.trimIndent()
 
         val preview = repository.inspect(payload) ?: error("payload was rejected")
 
@@ -175,12 +181,15 @@ class WebImportRepositoryImplTest {
 
     @Test
     fun `inspect classifies a payload with a folder as a backup file`() = runTest {
-        val payload = """
-            {
-              "customTabs": ${quoted("""[{"id":"$FOLDER_ID","type":"folder","tabName":"مجلد","parentId":null,"createdAt":1},{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":"$FOLDER_ID","viewType":"cards","createdAt":2}]""")},
-              "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")}
-            }
-        """.trimIndent()
+        val payload =
+            """
+                {
+                  "customTabs": ${quoted(
+                """[{"id":"$FOLDER_ID","type":"folder","tabName":"مجلد","parentId":null,"createdAt":1},{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":"$FOLDER_ID","viewType":"cards","createdAt":2}]"""
+            )},
+                  "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")}
+                }
+            """.trimIndent()
 
         val preview = repository.inspect(payload) ?: error("payload was rejected")
 
@@ -203,14 +212,19 @@ class WebImportRepositoryImplTest {
 
     @Test
     fun `importing the same payload twice merges the list and skips its items`() = runTest {
-        val payload = """
-            {
-              "personalRatingScale": "10",
-              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
-              "customTabItems_$LIST_A": ${quoted("""["movie:603","tv:1396"]""")},
-              "personalRating_${LIST_A}_movie:603": ${quoted("""{"rating":8,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}""")}
-            }
-        """.trimIndent()
+        val payload =
+            """
+                {
+                  "personalRatingScale": "10",
+                  "customTabs": ${quoted(
+                """[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]"""
+            )},
+                  "customTabItems_$LIST_A": ${quoted("""["movie:603","tv:1396"]""")},
+                  "personalRating_${LIST_A}_movie:603": ${quoted(
+                """{"rating":8,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}"""
+            )}
+                }
+            """.trimIndent()
 
         val first = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
             ?: error("payload was rejected")
@@ -266,14 +280,19 @@ class WebImportRepositoryImplTest {
         runTest {
             listDao.seedList(listRow(id = 7, name = "قائمة", sourceId = LIST_A))
             listDao.seedItem(itemRow(listId = 7, itemKey = "movie:603", position = 0))
-            val payload = """
-                {
-                  "personalRatingScale": "10",
-                  "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
-                  "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")},
-                  "personalRating_${LIST_A}_movie:603": ${quoted("""{"rating":4,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}""")}
-                }
-            """.trimIndent()
+            val payload =
+                """
+                    {
+                      "personalRatingScale": "10",
+                      "customTabs": ${quoted(
+                    """[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]"""
+                )},
+                      "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")},
+                      "personalRating_${LIST_A}_movie:603": ${quoted(
+                    """{"rating":4,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}"""
+                )}
+                    }
+                """.trimIndent()
 
             val skipped = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
                 ?: error("payload was rejected")
@@ -312,11 +331,14 @@ class WebImportRepositoryImplTest {
                 updatedAt = 1L,
             ),
         )
-        val payload = """
-            {
-              "customTabs": ${quoted("""[{"id":"$FOLDER_ID","type":"folder","tabName":"جذر","parentId":null,"createdAt":1700000000000},{"id":"$FOLDER_CHILD","type":"folder","tabName":"طفل","parentId":"$FOLDER_ID","createdAt":1700000001000},{"id":"$FOLDER_GRANDCHILD","type":"folder","tabName":"حفيد","parentId":"$FOLDER_CHILD","createdAt":1700000002000}]""")}
-            }
-        """.trimIndent()
+        val payload =
+            """
+                {
+                  "customTabs": ${quoted(
+                """[{"id":"$FOLDER_ID","type":"folder","tabName":"جذر","parentId":null,"createdAt":1700000000000},{"id":"$FOLDER_CHILD","type":"folder","tabName":"طفل","parentId":"$FOLDER_ID","createdAt":1700000001000},{"id":"$FOLDER_GRANDCHILD","type":"folder","tabName":"حفيد","parentId":"$FOLDER_CHILD","createdAt":1700000002000}]"""
+            )}
+                }
+            """.trimIndent()
 
         val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
             ?: error("payload was rejected")
@@ -336,12 +358,15 @@ class WebImportRepositoryImplTest {
     fun `the web item order wins and local-only items stay after it`() = runTest {
         listDao.seedList(listRow(id = 7, name = "قائمة", sourceId = LIST_A))
         listDao.seedItem(itemRow(listId = 7, itemKey = "person:1", position = 0, itemType = "person"))
-        val payload = """
-            {
-              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
-              "customTabItems_$LIST_A": ${quoted("""["movie:603","tv:1396"]""")}
-            }
-        """.trimIndent()
+        val payload =
+            """
+                {
+                  "customTabs": ${quoted(
+                """[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]"""
+            )},
+                  "customTabItems_$LIST_A": ${quoted("""["movie:603","tv:1396"]""")}
+                }
+            """.trimIndent()
 
         val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
             ?: error("payload was rejected")
@@ -385,7 +410,8 @@ class WebImportRepositoryImplTest {
                 updatedAt = 5L,
             ),
         )
-        val payload = """
+        val payload =
+            """
             {
               "personalRatingScale": "10",
               "rating_603": "8",
@@ -394,7 +420,7 @@ class WebImportRepositoryImplTest {
               "watch_date_603": "2025-08-13",
               "like_550": "true"
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
             ?: error("payload was rejected")
@@ -430,12 +456,13 @@ class WebImportRepositoryImplTest {
     @Test
     fun `a failed details fetch leaves the imported title row intact`() = runTest {
         detailsRepo.onRefresh = { _, _ -> throw IllegalStateException("network down") }
-        val payload = """
+        val payload =
+            """
             {
               "personalRatingScale": "10",
               "rating_603": "8"
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
             ?: error("payload was rejected")
@@ -462,12 +489,13 @@ class WebImportRepositoryImplTest {
                 imdbRating = ImdbRating(rating = 9.5, votes = 2_692_312, source = "imdb"),
             )
         }
-        val payload = """
+        val payload =
+            """
             {
               "personalRatingScale": "10",
               "rating_tv_1396": "8"
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
             ?: error("payload was rejected")
@@ -651,13 +679,18 @@ class WebImportRepositoryImplTest {
 
     @Test
     fun `subscriptions keep the web timestamp and start from a neutral baseline`() = runTest {
-        val payload = """
-            {
-              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
-              "customTabItems_$LIST_A": ${quoted("""[]""")},
-              "notification_subscriptions": ${quoted("""{"tv_76479":{"id":"76479","name":"الرفاق","type":"tv","poster_path":"/x.jpg","last_known_season":5,"last_known_episode":"S5E8","subscribed_at":"2025-08-13T10:30:00Z","notify_new_season":false,"notify_new_episodes":true}}""")}
-            }
-        """.trimIndent()
+        val payload =
+            """
+                {
+                  "customTabs": ${quoted(
+                """[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]"""
+            )},
+                  "customTabItems_$LIST_A": ${quoted("""[]""")},
+                  "notification_subscriptions": ${quoted(
+                """{"tv_76479":{"id":"76479","name":"الرفاق","type":"tv","poster_path":"/x.jpg","last_known_season":5,"last_known_episode":"S5E8","subscribed_at":"2025-08-13T10:30:00Z","notify_new_season":false,"notify_new_episodes":true}}"""
+            )}
+                }
+            """.trimIndent()
 
         val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
             ?: error("payload was rejected")
@@ -678,13 +711,16 @@ class WebImportRepositoryImplTest {
 
     @Test
     fun `a list image that cannot be stored counts as a failure without touching the item`() = runTest {
-        val payload = """
-            {
-              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
-              "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")},
-              "listPoster_${LIST_A}_movie:603": "data:image/png;base64,AA"
-            }
-        """.trimIndent()
+        val payload =
+            """
+                {
+                  "customTabs": ${quoted(
+                """[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]"""
+            )},
+                  "customTabItems_$LIST_A": ${quoted("""["movie:603"]""")},
+                  "listPoster_${LIST_A}_movie:603": "data:image/png;base64,AA"
+                }
+            """.trimIndent()
 
         val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
             ?: error("payload was rejected")
@@ -699,16 +735,19 @@ class WebImportRepositoryImplTest {
     @Test
     fun `title poster keys are applied, cleared or ignored`() = runTest {
         val posterUrl = "https://image.tmdb.org/t/p/w500/x.jpg"
-        val payload = """
-            {
-              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
-              "moviePoster_603": "",
-              "seriesPoster_1396": "$posterUrl",
-              "moviePoster_abc": "data:image/png;base64,AA",
-              "moviePoster_603x": "data:image/png;base64,AA",
-              "seriesPoster_": "data:image/png;base64,AA"
-            }
-        """.trimIndent()
+        val payload =
+            """
+                {
+                  "customTabs": ${quoted(
+                """[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]"""
+            )},
+                  "moviePoster_603": "",
+                  "seriesPoster_1396": "$posterUrl",
+                  "moviePoster_abc": "data:image/png;base64,AA",
+                  "moviePoster_603x": "data:image/png;base64,AA",
+                  "seriesPoster_": "data:image/png;base64,AA"
+                }
+            """.trimIndent()
 
         repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
             ?: error("payload was rejected")
@@ -722,13 +761,16 @@ class WebImportRepositoryImplTest {
 
     @Test
     fun `the cloud profile image is mirrored to the header store`() = runTest {
-        val payload = """
-            {
-              "customTabs": ${quoted("""[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]""")},
-              "customTabItems_$LIST_A": ${quoted("""[]""")},
-              "_profile": {"username":"u","profileImage":"data:image/png;base64,AA","updatedAt":"2025-08-13T10:30:00Z"}
-            }
-        """.trimIndent()
+        val payload =
+            """
+                {
+                  "customTabs": ${quoted(
+                """[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]"""
+            )},
+                  "customTabItems_$LIST_A": ${quoted("""[]""")},
+                  "_profile": {"username":"u","profileImage":"data:image/png;base64,AA","updatedAt":"2025-08-13T10:30:00Z"}
+                }
+            """.trimIndent()
 
         repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
             ?: error("payload was rejected")
@@ -775,13 +817,14 @@ class WebImportRepositoryImplTest {
 
     @Test
     fun `an unreadable customTabs value becomes a report warning`() = runTest {
-        val payload = """
+        val payload =
+            """
             {
               "personalRatingScale": "10",
               "customTabs": ${quoted("not-json")},
               "rating_tv_1396": "8"
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val report = repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
             ?: error("payload was rejected")
@@ -1069,19 +1112,28 @@ class WebImportRepositoryImplTest {
         assertThat(smartLists.restored).isEmpty()
     }
 
-    private fun multiListPayload(): String = """
-        {
-          "personalRatingScale": "10",
-          "customTabs": ${quoted("""[{"id":"$FOLDER_ID","type":"folder","tabName":"مجلد","parentId":null,"createdAt":1700000000000},{"id":"$LIST_A","type":"list","tabName":"المفضلة","parentId":"$FOLDER_ID","viewType":"cards","contentType":"movies","createdAt":1700000001000},{"id":"$LIST_B","type":"list","tabName":"لاحقاً","parentId":null,"viewType":"list","createdAt":1700000002000}]""")},
-          "customTabItems_$LIST_A": ${quoted("""["movie:603","tv:1396","tv:1396:s1:e2"]""")},
-          "customTabItems_$LIST_B": ${quoted("""["movie:550"]""")},
-          "personalRating_${LIST_A}_movie:603": ${quoted("""{"rating":8,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}""")},
-          "listPoster_${LIST_A}_movie:603": "data:image/jpeg;base64,AAAA",
-          "like_tv_2288": "true",
-          "favorite_people": ${quoted("""[{"id":19498,"name":"Jon Bernthal","profile_path":"/p.jpg","last_checked_work_ids":[1852]}]""")},
-          "notification_subscriptions": ${quoted("""{"tv_76479":{"id":"76479","name":"الرفاق","type":"tv","poster_path":"/x.jpg","subscribed_at":"2025-08-13T10:30:00Z","notify_new_season":true,"notify_new_episodes":false}}""")}
-        }
-    """.trimIndent()
+    private fun multiListPayload(): String =
+        """
+            {
+              "personalRatingScale": "10",
+              "customTabs": ${quoted(
+            """[{"id":"$FOLDER_ID","type":"folder","tabName":"مجلد","parentId":null,"createdAt":1700000000000},{"id":"$LIST_A","type":"list","tabName":"المفضلة","parentId":"$FOLDER_ID","viewType":"cards","contentType":"movies","createdAt":1700000001000},{"id":"$LIST_B","type":"list","tabName":"لاحقاً","parentId":null,"viewType":"list","createdAt":1700000002000}]"""
+        )},
+              "customTabItems_$LIST_A": ${quoted("""["movie:603","tv:1396","tv:1396:s1:e2"]""")},
+              "customTabItems_$LIST_B": ${quoted("""["movie:550"]""")},
+              "personalRating_${LIST_A}_movie:603": ${quoted(
+            """{"rating":8,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}"""
+        )},
+              "listPoster_${LIST_A}_movie:603": "data:image/jpeg;base64,AAAA",
+              "like_tv_2288": "true",
+              "favorite_people": ${quoted(
+            """[{"id":19498,"name":"Jon Bernthal","profile_path":"/p.jpg","last_checked_work_ids":[1852]}]"""
+        )},
+              "notification_subscriptions": ${quoted(
+            """{"tv_76479":{"id":"76479","name":"الرفاق","type":"tv","poster_path":"/x.jpg","subscribed_at":"2025-08-13T10:30:00Z","notify_new_season":true,"notify_new_episodes":false}}"""
+        )}
+            }
+        """.trimIndent()
 
     private companion object {
         /** Wider than the real backup's longest season (24), so every planned episode has a name. */
@@ -1263,6 +1315,42 @@ private class ImportListDao : CustomListDao {
         }
     }
 
+    override suspend fun updateItemPrimaryImage(
+        listId: Long,
+        itemKey: String,
+        path: String?,
+        source: String?,
+    ) {
+        items.value = items.value.map {
+            if (it.listId == listId && it.itemKey == itemKey) {
+                it.copy(
+                    imagePath = path,
+                    customImageSource = source
+                )
+            } else {
+                it
+            }
+        }
+    }
+
+    override suspend fun updateItemSecondaryImage(
+        listId: Long,
+        itemKey: String,
+        path: String?,
+        source: String?,
+    ) {
+        items.value = items.value.map {
+            if (it.listId == listId && it.itemKey == itemKey) {
+                it.copy(
+                    secondaryImagePath = path,
+                    secondaryImageSource = source
+                )
+            } else {
+                it
+            }
+        }
+    }
+
     override suspend fun updateItemImages(
         listId: Long,
         itemKey: String,
@@ -1421,6 +1509,36 @@ private class ImportUserMediaDao : UserMediaDao {
     override suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity? =
         rows.value.firstOrNull { it.mediaId == mediaId && it.mediaType == mediaType }
 
+    override suspend fun insertNamed(entity: UserMediaEntity): Long {
+        upsert(entity)
+        return 1L
+    }
+
+    override suspend fun updateShowNaming(
+        mediaId: Long,
+        mediaType: String,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        releaseDate: String?,
+        runtimeMinutes: Int?,
+        lang: String?,
+        updatedAt: Long,
+    ) {
+        val current = get(mediaId, mediaType) ?: return
+        upsert(
+            current.copy(
+                title = title,
+                posterPath = posterPath ?: current.posterPath,
+                backdropPath = backdropPath ?: current.backdropPath,
+                releaseDate = releaseDate ?: current.releaseDate,
+                runtimeMinutes = runtimeMinutes ?: current.runtimeMinutes,
+                lang = lang,
+                updatedAt = updatedAt
+            )
+        )
+    }
+
     override suspend fun upsert(entity: UserMediaEntity) {
         rows.value = rows.value.filterNot {
             it.mediaId == entity.mediaId && it.mediaType == entity.mediaType
@@ -1511,7 +1629,7 @@ private class ImportEpisodeDao : EpisodeDao {
         }
     }
 
-    override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> = importUnused()
+    override fun observeForShow(showId: Long, mediaType: String): Flow<List<EpisodeEntity>> = importUnused()
     override fun observeWatched(): Flow<List<EpisodeEntity>> = importUnused()
     override fun observeRated(): Flow<List<EpisodeEntity>> = importUnused()
     override fun observeRatedCount(mediaType: String?): Flow<Int> = importUnused()
@@ -1523,7 +1641,7 @@ private class ImportEpisodeDao : EpisodeDao {
     override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> =
         rows.value.filter { it.showId == showId && it.mediaType == mediaType }
 
-    override suspend fun watchedFor(showId: Long): List<EpisodeEntity> =
+    override suspend fun watchedFor(showId: Long, mediaType: String): List<EpisodeEntity> =
         rows.value.filter { it.showId == showId && it.isWatched }
     override fun observeWatchedShowsCount(): Flow<Int> = importUnused()
 
@@ -1742,6 +1860,14 @@ private class ImportSmartLists : SmartListRepository {
         description: String?,
         definition: SmartListDefinition,
     ): Long = 0L
+
+    override suspend fun updateListAndDefinition(
+        listId: Long,
+        name: String,
+        description: String?,
+        coverUrl: String?,
+        definition: SmartListDefinition,
+    ) = updateDefinition(listId, definition)
 
     override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) = Unit
 

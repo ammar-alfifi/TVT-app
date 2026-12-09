@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -80,26 +84,34 @@ fun PosterWithFallback(
     mediaId: Long? = null,
 ) {
     val customPoster = currentCustomPosterUrl(mediaType, mediaId)
+    // A failed load advances the chain (poster -> backdrop -> placeholder) instead of
+    // settling on a blank box: a 404/expired path must not hide usable fallback art.
+    var customFailed by remember(customPoster) { mutableStateOf(false) }
+    var posterFailed by remember(posterPath) { mutableStateOf(false) }
+    var backdropFailed by remember(backdropPath) { mutableStateOf(false) }
     when {
-        customPoster != null -> TvRemoteImage(
+        customPoster != null && !customFailed -> TvRemoteImage(
             url = customPoster,
             contentDescription = title,
             modifier = modifier,
+            onError = { customFailed = true },
         )
 
-        !posterPath.isNullOrBlank() -> CoilAsyncPoster(
+        !posterPath.isNullOrBlank() && !posterFailed -> CoilAsyncPoster(
             path = posterPath,
             contentDescription = title,
             modifier = modifier,
             mediaType = mediaType,
             mediaId = mediaId,
+            onError = { posterFailed = true },
         )
 
-        !backdropPath.isNullOrBlank() -> Box(modifier = modifier) {
+        !backdropPath.isNullOrBlank() && !backdropFailed -> Box(modifier = modifier) {
             CoilAsyncPoster(
                 path = backdropPath,
                 contentDescription = title,
                 modifier = Modifier.fillMaxSize(),
+                onError = { backdropFailed = true },
             )
             Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
             Text(
@@ -140,11 +152,22 @@ fun WideImageWithFallback(
     mediaId: Long? = null,
 ) {
     val customPoster = currentCustomPosterUrl(mediaType, mediaId)
-    when (wideArtLayer(stillPath, backdropPath, posterPath, customPoster)) {
+    var stillFailed by remember(stillPath) { mutableStateOf(false) }
+    var backdropFailed by remember(backdropPath) { mutableStateOf(false) }
+    var posterFailed by remember(posterPath, customPoster) { mutableStateOf(false) }
+    when (
+        wideArtLayer(
+            stillPath.takeUnless { stillFailed },
+            backdropPath.takeUnless { backdropFailed },
+            posterPath.takeUnless { posterFailed },
+            customPoster.takeUnless { posterFailed },
+        )
+    ) {
         WideArtLayer.STILL -> TvRemoteImage(
             url = TmdbImages.still(stillPath, TmdbImages.CARD_ART_SIZE),
             contentDescription = title,
             modifier = modifier,
+            onError = { stillFailed = true },
         )
 
         WideArtLayer.COVER -> Box(modifier = modifier) {
@@ -152,6 +175,7 @@ fun WideImageWithFallback(
                 url = TmdbImages.backdrop(backdropPath),
                 contentDescription = title,
                 modifier = Modifier.matchParentSize(),
+                onError = { backdropFailed = true },
             )
             val logoUrl = TmdbImages.titleLogo(logoPath, TmdbImages.CARD_ART_SIZE)
             if (logoUrl != null) {
@@ -181,6 +205,7 @@ fun WideImageWithFallback(
             modifier = modifier,
             mediaType = mediaType,
             mediaId = mediaId,
+            onError = { posterFailed = true },
         )
 
         WideArtLayer.PLACEHOLDER -> PosterPlaceholder(title = title, modifier = modifier)

@@ -44,6 +44,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +64,7 @@ import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.browse.R
 import com.alfifi.tvtracker.feature.browse.search.SearchUiState
 import com.alfifi.tvtracker.feature.browse.search.SearchViewModel
+import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /** Full-screen multi-search: query field, recent searches and mixed media/person results. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,13 +135,14 @@ private fun SearchBody(
     onMediaClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
     Box(modifier = modifier.fillMaxSize()) {
         when {
             state.loading && state.results.isEmpty() -> Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = loadingDescription })
             }
 
             state.failed -> TvErrorSection(

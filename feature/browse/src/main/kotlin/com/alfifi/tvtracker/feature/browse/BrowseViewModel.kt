@@ -22,12 +22,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -106,6 +108,10 @@ class BrowseViewModel @Inject constructor(
     /** The stored title language; it is part of the paging cache label, so a change re-fetches. */
     private val titleLanguage = appPreferences.preferences
         .map { it.titleLanguage }
+        .catch { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            emit("ar")
+        }
         .distinctUntilChanged()
 
     val pagingData: Flow<PagingData<MediaSummary>> = filters
@@ -128,6 +134,7 @@ class BrowseViewModel @Inject constructor(
     }
 
     fun onTabSelected(selected: BrowseTab) {
+        if (!restored) return
         tab.value = selected
         val updated = when (selected) {
             BrowseTab.MOVIES -> filters.value.copy(kind = MediaKind.MOVIE, mode = BrowseMode.DISCOVER)
@@ -161,18 +168,32 @@ class BrowseViewModel @Inject constructor(
 
     /** Kind switch inside the trending tab. */
     fun onTrendingKindSelected(kind: MediaKind) {
+        if (!restored) return
         applyFilters(filters.value.copy(kind = kind))
     }
 
     fun onFiltersApplied(updated: BrowseFilters) {
+        if (!restored) return
         applyFilters(updated)
     }
 
+    private var refreshJob: kotlinx.coroutines.Job? = null
+
+    @Suppress("TooGenericExceptionCaught") // a failed refresh still rebuilds from cache
     fun onRefresh() {
-        viewModelScope.launch {
-            repository.refresh(filters.value)
-            refreshRanking(filters.value)
-            refreshToken.value += 1
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            try {
+                repository.refresh(filters.value)
+                refreshRanking(filters.value)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // A failed refresh still bumps the token below: the pager rebuilds from
+                // whatever the cache holds instead of wedging on the cleared rows.
+            } finally {
+                refreshToken.value += 1
+            }
         }
     }
 
@@ -192,6 +213,7 @@ class BrowseViewModel @Inject constructor(
      * Best-effort `/top` refresh for the ranking-sorted feeds; fire-and-forget so the paging stream
      * never waits on the statistics store (the cached/seeded ranking already orders the feed).
      */
+    @Suppress("TooGenericExceptionCaught") // fire-and-forget ranking refresh
     private fun refreshRanking(current: BrowseFilters) {
         val rankBy = current.sort.rankBy ?: return
         viewModelScope.launch {
@@ -199,17 +221,36 @@ class BrowseViewModel @Inject constructor(
         }
     }
 
+    private var metadataJob: kotlinx.coroutines.Job? = null
+
+    @Suppress("TooGenericExceptionCaught") // metadata failure is a flag, not a crash
     private fun loadMetadata(kind: MediaKind) {
-        viewModelScope.launch {
+        metadataJob?.cancel()
+        val job = viewModelScope.launch {
             metadataLoading.value = true
-            val genresResult = runCatching { repository.genres(kind) }
+            val genresResult = try {
+                Result.success(repository.genres(kind))
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            if (!isActive) return@launch
             genresFailed.value = genresResult.isFailure
             genres.value = genresResult.getOrDefault(emptyList())
-            val providersResult = runCatching { repository.watchProviders(kind) }
+            val providersResult = try {
+                Result.success(repository.watchProviders(kind))
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            if (!isActive) return@launch
             providersFailed.value = providersResult.isFailure
             providers.value = providersResult.getOrDefault(emptyList())
             metadataLoading.value = false
         }
+        metadataJob = job
     }
 
     /** Re-asks the repository for the filter metadata of the currently displayed content kind. */

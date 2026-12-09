@@ -52,7 +52,7 @@ class CharacterCastRepositoryImpl @Inject constructor(
         val mazeCast = if (isMovie) emptyList() else tvmazeCast(work)
         val members = work.cast
             .map { credit -> credit.toMember(mazeCast) }
-            .distinctBy { it.personId }
+            .distinctBy { it.personId to it.characterName }
         mutex.withLock {
             if (cache.size >= MAX_CACHED_WORKS) cache.remove(cache.keys.first())
             cache[key] = CachedCast(members = members, fetchedAt = now())

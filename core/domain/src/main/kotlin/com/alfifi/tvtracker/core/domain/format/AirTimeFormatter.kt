@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -39,7 +40,7 @@ object AirTimeFormatter {
      * `air_date` null for announced episodes, so "no date" must not hide a real episode).
      */
     fun hasAired(airDate: String?, now: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean =
-        parseAirdate(airDate, zone)?.let { it <= now } ?: true
+        parseAirdate(airDate, zone)?.let { it <= now } ?: airDate.isNullOrBlank()
 
     /** `yyyy-MM-dd` → date, or `null` for anything else (including full timestamps). */
     fun parseLocalDate(airDate: String?): LocalDate? =
@@ -59,6 +60,7 @@ object AirTimeFormatter {
 
     private fun parseDateTime(value: String, zone: ZoneId): Long? =
         runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
+            ?: runCatching { OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrNull()
             ?: runCatching {
                 LocalDateTime.parse(value).atZone(zone).toInstant().toEpochMilli()
             }.getOrNull()
