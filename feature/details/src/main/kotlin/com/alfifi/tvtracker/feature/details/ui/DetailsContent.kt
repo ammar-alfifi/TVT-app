@@ -93,7 +93,6 @@ fun DetailsContent(
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
     onOpenRating: () -> Unit,
-    onToggleSubscription: () -> Unit,
     onAddToList: () -> Unit,
     onSelectSeason: (Int) -> Unit,
     onToggleEpisodeWatch: (EpisodeItem) -> Unit,
@@ -163,7 +162,6 @@ fun DetailsContent(
                 onToggleWatchlist = onToggleWatchlist,
                 onToggleWatchStatus = onWatchAction,
                 onOpenRating = onOpenRating,
-                onToggleSubscription = onToggleSubscription,
                 onSelectSeason = onSelectSeason,
                 onToggleEpisodeWatch = onToggleEpisodeWatch,
                 onWatchUntil = onWatchUntil,
@@ -311,7 +309,6 @@ private fun LazyListScope.detailsSections(
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
     onOpenRating: () -> Unit,
-    onToggleSubscription: () -> Unit,
     onSelectSeason: (Int) -> Unit,
     onToggleEpisodeWatch: (EpisodeItem) -> Unit,
     onWatchUntil: (EpisodeItem) -> Unit,
@@ -361,7 +358,6 @@ private fun LazyListScope.detailsSections(
             onToggleWatchlist = onToggleWatchlist,
             onToggleWatchStatus = onToggleWatchStatus,
             onOpenRating = onOpenRating,
-            onToggleSubscription = onToggleSubscription,
             onPersonClick = onPersonClick,
         )
     }

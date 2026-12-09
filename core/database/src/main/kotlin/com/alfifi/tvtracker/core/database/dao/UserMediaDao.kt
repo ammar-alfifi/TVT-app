@@ -144,12 +144,17 @@ interface UserMediaDao {
     )
     suspend fun personalTitles(): List<PersonalTitleRow>
 
-    /** Plan-to-watch movies whose release date is known: the movie-release notification source. */
+    /**
+     * Plan-to-watch or watched movies whose release date is known: the movie-release
+     * notification source. A watched movie is followed by derivation like every watched
+     * title, so its (already past) release primes silently and only a date that moves into
+     * the announcement window can ever speak.
+     */
     @Query(
-        "SELECT * FROM user_media WHERE mediaType = 'movie' AND isInWatchlist = 1 " +
+        "SELECT * FROM user_media WHERE mediaType = 'movie' AND (isInWatchlist = 1 OR isWatched = 1) " +
             "AND releaseDate IS NOT NULL AND releaseDate != '' ORDER BY updatedAt DESC LIMIT 200",
     )
-    suspend fun watchlistMovieReleases(): List<UserMediaEntity>
+    suspend fun watchedOrWatchlistMovieReleases(): List<UserMediaEntity>
 
     @Query("SELECT * FROM user_media WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1")
     suspend fun get(mediaId: Long, mediaType: String): UserMediaEntity?

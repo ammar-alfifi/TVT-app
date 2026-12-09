@@ -1,12 +1,10 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.data.mapper.toDomain
-import com.alfifi.tvtracker.core.data.mapper.toFollowEntity
 import com.alfifi.tvtracker.core.data.notification.NotificationCoordinator
 import com.alfifi.tvtracker.core.data.notification.NotificationSettingsStore
 import com.alfifi.tvtracker.core.data.notification.NotificationStore
 import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
-import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.alfifi.tvtracker.core.domain.notification.NotificationEvent
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
@@ -21,7 +19,14 @@ import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** The one seam used by the notifications tab, the workers, the details screen and app startup. */
+/**
+ * The one seam used by the notifications tab, the workers and app startup.
+ *
+ * What the scan follows is derived from the watch log ([NotificationFollowDao.watchedFollows]):
+ * every watched title and every series with a watched episode. There is no manual subscription
+ * left to write — the stored follow rows are the web backup's ledger, read by the exporter and
+ * written by the importer, and the scan no longer takes its list from them.
+ */
 @Singleton
 @Suppress("TooManyFunctions") // two cohesive faces (follows and delivery) in one seam.
 class NotificationRepositoryImpl @Inject constructor(
@@ -35,26 +40,7 @@ class NotificationRepositoryImpl @Inject constructor(
     override fun observePreferences(): Flow<NotificationPreferences> = settings.preferences
 
     override fun observeSubscriptions(): Flow<List<FollowedTitle>> =
-        follows.observeAll().map { rows -> rows.map { it.toDomain() } }
-
-    override fun observeSubscription(mediaId: Long, mediaType: String): Flow<FollowedTitle?> =
-        follows.observeForMedia(mediaId, mediaType).map { it?.toDomain() }
-
-    override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean): Boolean {
-        if (!subscribed) {
-            follows.remove(media.mediaId, media.mediaType)
-            return false
-        }
-        val existing = follows.get(media.mediaId, media.mediaType)
-        follows.upsert(media.toFollowEntity(nowMillis()).copy(createdAt = existing?.createdAt ?: nowMillis()))
-        return true
-    }
-
-    override suspend fun toggleSubscription(media: MediaSummary): Boolean =
-        setSubscribed(media, follows.get(media.mediaId, media.mediaType) == null)
-
-    override suspend fun unfollow(mediaId: Long, mediaType: String) =
-        follows.remove(mediaId, mediaType)
+        follows.observeWatchedFollows().map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun updatePreferences(preferences: NotificationPreferences) =
         settings.update(preferences)
@@ -75,7 +61,7 @@ class NotificationRepositoryImpl @Inject constructor(
         store.markFailed(ids, at, error)
 
     override suspend fun scan(force: Boolean): NotificationScanSummary {
-        val subscriptions = follows.all().map { it.toDomain() }
+        val subscriptions = follows.watchedFollows().map { it.toDomain() }
         return coordinator.scan(subscriptions)
     }
 

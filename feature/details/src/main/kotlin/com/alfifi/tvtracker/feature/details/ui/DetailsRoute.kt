@@ -94,8 +94,6 @@ fun DetailsRoute(
     val watchlistRemovedMessage = stringResource(R.string.details_watchlist_removed_message)
     val watchedAddedMessage = stringResource(R.string.details_watched_added_message)
     val watchedRemovedMessage = stringResource(R.string.details_watched_removed_message)
-    val notifyAddedMessage = stringResource(R.string.details_notify_added_message)
-    val notifyRemovedMessage = stringResource(R.string.details_notify_removed_message)
     val watchDateUpdatedMessage = stringResource(R.string.details_watch_date_updated)
 
     LaunchedEffect(viewModel) {
@@ -222,17 +220,6 @@ fun DetailsRoute(
                     }
                 }
 
-                is DetailsViewModel.TitleEvent.SubscriptionChanged -> {
-                    val result = snackbarHostState.showSnackbar(
-                        message = if (event.previous) notifyRemovedMessage else notifyAddedMessage,
-                        actionLabel = undoLabel,
-                        duration = SnackbarDuration.Short,
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        viewModel.onUndoSubscription(event.previous)
-                    }
-                }
-
                 is DetailsViewModel.TitleEvent.EpisodeWatchDateChanged -> {
                     val result = snackbarHostState.showSnackbar(
                         message = watchDateUpdatedMessage,
@@ -265,7 +252,6 @@ fun DetailsRoute(
             onToggleWatchlist = viewModel::onToggleWatchlist,
             onToggleWatchStatus = viewModel::onToggleWatchStatus,
             onOpenRating = viewModel::onOpenTitleRating,
-            onToggleSubscription = viewModel::onToggleSubscription,
             onAddToList = { state.details?.let { onAddToList(it.toSummary()) } },
             onSelectSeason = viewModel::onSelectSeason,
             onToggleEpisodeWatch = viewModel::onToggleEpisodeWatch,
@@ -395,7 +381,6 @@ private fun DetailsBody(
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
     onOpenRating: () -> Unit,
-    onToggleSubscription: () -> Unit,
     onAddToList: () -> Unit,
     onSelectSeason: (Int) -> Unit,
     onToggleEpisodeWatch: (EpisodeItem) -> Unit,
@@ -442,7 +427,6 @@ private fun DetailsBody(
                     onToggleWatchlist = onToggleWatchlist,
                     onToggleWatchStatus = onToggleWatchStatus,
                     onOpenRating = onOpenRating,
-                    onToggleSubscription = onToggleSubscription,
                     onAddToList = onAddToList,
                     onSelectSeason = onSelectSeason,
                     onToggleEpisodeWatch = onToggleEpisodeWatch,

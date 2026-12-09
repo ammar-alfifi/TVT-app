@@ -62,8 +62,6 @@
     <string name="details_poster_saved">غُيّرت صورة العمل.</string>
     <string name="details_poster_failed">تعذّر حفظ الصورة.</string>
     <string name="details_poster_reset">أُعيدت الصورة الأصلية.</string>
-    <string name="details_notify_add">الإشعارات</string>
-    <string name="details_notify_remove">الإشعارات</string>
     <string name="details_rate_add">أضف تقييماً</string>
     <string name="details_rating_button">تقييمك: %1$s من 10</string>
 
@@ -282,7 +280,5 @@
     <string name="details_watchlist_removed_message">أُزيلت من قائمة الانتظار</string>
     <string name="details_watched_added_message">علّمت هذا العمل كمشاهدة</string>
     <string name="details_watched_removed_message">ألغيت مشاهدة هذا العمل</string>
-    <string name="details_notify_added_message">فعّلت إشعارات هذا العمل</string>
-    <string name="details_notify_removed_message">أوقفت إشعارات هذا العمل</string>
     <string name="details_watch_date_updated">حُدّث تاريخ المشاهدة</string>
 </resources>

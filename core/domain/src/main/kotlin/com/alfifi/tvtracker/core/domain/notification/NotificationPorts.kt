@@ -1,6 +1,5 @@
 package com.alfifi.tvtracker.core.domain.notification
 
-import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import kotlinx.coroutines.flow.Flow
 
 /** Copy from one event and the resources that are current *at render time*. */
@@ -13,7 +12,11 @@ interface NotificationRenderer {
     fun channel(kind: NotificationKind): String
 }
 
-/** A title the user follows. Device cursors deliberately live outside this value. */
+/**
+ * A title the scan follows. There is no manual follow to store: the repository derives these
+ * from the watch log — every watched title, and every series with a watched episode. Device
+ * cursors deliberately live outside this value.
+ */
 data class FollowedTitle(
     val mediaId: Long,
     val mediaType: String,
@@ -34,15 +37,11 @@ data class PendingNotification(
 interface NotificationFollowQueries {
     fun observePreferences(): Flow<NotificationPreferences>
 
+    /**
+     * The watched titles the scan checks, oldest change first by the watch stamp each row
+     * carries. Derived, never written: marking or unmarking is the only subscription edit.
+     */
     fun observeSubscriptions(): Flow<List<FollowedTitle>>
-
-    fun observeSubscription(mediaId: Long, mediaType: String): Flow<FollowedTitle?>
-
-    suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean): Boolean
-
-    suspend fun toggleSubscription(media: MediaSummary): Boolean
-
-    suspend fun unfollow(mediaId: Long, mediaType: String)
 
     suspend fun updatePreferences(preferences: NotificationPreferences)
 }

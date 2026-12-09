@@ -10,6 +10,7 @@ import com.alfifi.tvtracker.core.database.dao.PersonalTitleRow
 import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
+import com.alfifi.tvtracker.core.database.dao.WatchedFollowRow
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
@@ -59,7 +60,17 @@ class WebExportRepositoryImpl @Inject constructor(
         val titles = userMediaDao.personalTitles()
         val episodes = episodeDao.allWithUserData()
         val people = favoritePersonDao.all()
-        val subscriptions = notificationFollowDao.all()
+        // The stored rows are the web ledger (last-known pointers, per-title flags); the titles
+        // the scan now follows by derivation join them, so a watched library exports its
+        // subscriptions even though no row was ever toggled into being. A derived row with no
+        // name yet (a series known only through its episodes) has nothing the web can title,
+        // so it stays out — its watched episodes already carry it into the backup.
+        val storedSubscriptions = notificationFollowDao.all()
+        val storedKeys = storedSubscriptions.mapTo(mutableSetOf()) { it.mediaId to it.mediaType }
+        val subscriptions = storedSubscriptions.map { it.toRow() } +
+            notificationFollowDao.watchedFollows()
+                .filter { (it.mediaId to it.mediaType) !in storedKeys && it.title.isNotBlank() }
+                .map { it.toRow() }
         val titlePosters = customPosters.cloudSources()
         val smartLists = smartListRows(summaries)
         val hasLibrary = listOf(summaries, titles, people, subscriptions, episodes)
@@ -72,7 +83,7 @@ class WebExportRepositoryImpl @Inject constructor(
             titles = titles.map { it.toRow() },
             episodes = episodes.withSealedTotals().map { it.toRow() },
             favoritePeople = people.map { it.toRow() },
-            subscriptions = subscriptions.map { it.toRow() },
+            subscriptions = subscriptions,
             titlePosters = titlePosters,
             smartLists = smartLists,
             includeWatchlist = true,
@@ -274,6 +285,20 @@ class WebExportRepositoryImpl @Inject constructor(
         lastAnnouncedSeason = lastSeenSeason,
         notifyNewSeason = notifyPremieres,
         notifyNewEpisodes = notifyEpisodes,
+        createdAt = createdAt,
+    )
+
+    /** A derived follow carries no last-known pointer and no per-title mute: both default on. */
+    private fun WatchedFollowRow.toRow() = WebSubscriptionRow(
+        mediaId = mediaId,
+        mediaType = mediaType,
+        title = title,
+        posterPath = posterPath,
+        lastKnownSeason = null,
+        lastKnownEpisode = null,
+        lastAnnouncedSeason = null,
+        notifyNewSeason = true,
+        notifyNewEpisodes = true,
         createdAt = createdAt,
     )
 }

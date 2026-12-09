@@ -844,7 +844,7 @@ internal fun UserMediaEntity.toShowShelfRow(): LibraryShowRow = LibraryShowRow(
 )
 
 internal class StubUserMediaDao : UserMediaDao {
-    override suspend fun watchlistMovieReleases(): List<UserMediaEntity> = emptyList()
+    override suspend fun watchedOrWatchlistMovieReleases(): List<UserMediaEntity> = emptyList()
 
     private val rows = MutableStateFlow<List<UserMediaEntity>>(emptyList())
     private fun key(mediaId: Long, mediaType: String) = "$mediaType-$mediaId"

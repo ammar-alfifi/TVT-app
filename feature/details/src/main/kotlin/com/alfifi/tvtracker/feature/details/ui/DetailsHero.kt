@@ -29,8 +29,6 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Info
@@ -96,7 +94,6 @@ fun DetailsHero(
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
     onOpenRating: () -> Unit,
-    onToggleSubscription: () -> Unit,
     onPersonClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
     spoilerPosterPath: String? = null,
@@ -167,7 +164,6 @@ fun DetailsHero(
                 state = state,
                 onToggleWatchlist = onToggleWatchlist,
                 onToggleWatchStatus = onToggleWatchStatus,
-                onToggleSubscription = onToggleSubscription,
                 onOpenActions = onOpenActions,
                 modifier = Modifier.padding(top = if (compact) COMPACT_ITEM_SPACING else TvSpacing.md),
             )
@@ -636,7 +632,6 @@ private fun ActionsRow(
     state: DetailsUiState,
     onToggleWatchlist: () -> Unit,
     onToggleWatchStatus: () -> Unit,
-    onToggleSubscription: () -> Unit,
     onOpenActions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -672,20 +667,6 @@ private fun ActionsRow(
             active = state.watchlist,
             onClick = onToggleWatchlist,
         )
-        if (state.isSeries) {
-            HeroAction(
-                icon = if (state.subscribed) {
-                    Icons.Filled.Notifications
-                } else {
-                    Icons.Filled.NotificationsNone
-                },
-                label = stringResource(
-                    if (state.subscribed) R.string.details_notify_remove else R.string.details_notify_add,
-                ),
-                active = state.subscribed,
-                onClick = onToggleSubscription,
-            )
-        }
         HeroAction(
             icon = Icons.Filled.MoreHoriz,
             label = stringResource(R.string.details_more_actions),

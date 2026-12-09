@@ -1,6 +1,5 @@
 package com.alfifi.tvtracker.feature.notifications
 
-import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.notification.DeliveryStatus
 import com.alfifi.tvtracker.core.domain.notification.DeliveryTime
 import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
@@ -101,15 +100,6 @@ private class FakeNotifications : NotificationRepository, NotificationTestSender
     override fun observePreferences(): Flow<NotificationPreferences> = preferences
 
     override fun observeSubscriptions(): Flow<List<FollowedTitle>> = follows
-
-    override fun observeSubscription(mediaId: Long, mediaType: String): Flow<FollowedTitle?> =
-        MutableStateFlow(null)
-
-    override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean): Boolean = subscribed
-
-    override suspend fun toggleSubscription(media: MediaSummary): Boolean = true
-
-    override suspend fun unfollow(mediaId: Long, mediaType: String) = Unit
 
     override suspend fun updatePreferences(preferences: NotificationPreferences) {
         this.preferences.value = preferences

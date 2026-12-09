@@ -62,8 +62,6 @@
     <string name="details_poster_saved">Title image changed.</string>
     <string name="details_poster_failed">Could not save the image.</string>
     <string name="details_poster_reset">Original image restored.</string>
-    <string name="details_notify_add">Notifications</string>
-    <string name="details_notify_remove">Notifications</string>
     <string name="details_rate_add">Add a rating</string>
     <string name="details_rating_button">Your rating: %1$s of 10</string>
 
@@ -274,7 +272,5 @@
     <string name="details_watchlist_removed_message">Removed from your watchlist</string>
     <string name="details_watched_added_message">Marked this title as watched</string>
     <string name="details_watched_removed_message">Cleared this title as watched</string>
-    <string name="details_notify_added_message">Notifications on for this title</string>
-    <string name="details_notify_removed_message">Notifications off for this title</string>
     <string name="details_watch_date_updated">Watch date updated</string>
 </resources>

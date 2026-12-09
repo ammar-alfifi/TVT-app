@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.SpineCompletionRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
+import com.alfifi.tvtracker.core.database.dao.WatchedFollowRow
 import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
@@ -397,7 +398,7 @@ private class ProfileHeaderStoreStub : ProfileHeaderStore {
 
 /** Only the counters under test are wired; everything else is unreachable from the repository. */
 private class ProfileUserMediaDao : UserMediaDao {
-    override suspend fun watchlistMovieReleases(): List<UserMediaEntity> = emptyList()
+    override suspend fun watchedOrWatchlistMovieReleases(): List<UserMediaEntity> = emptyList()
 
     val moviesWatched = MutableStateFlow(0)
     val seriesWatched = MutableStateFlow(0)
@@ -685,6 +686,8 @@ private class ProfileSubscriptionDao : NotificationFollowDao {
     ): Flow<NotificationFollowEntity?> = unused()
     override suspend fun upsert(entity: NotificationFollowEntity) = unused()
     override suspend fun remove(mediaId: Long, mediaType: String) = unused()
+    override fun observeWatchedFollows(): Flow<List<WatchedFollowRow>> = unused()
+    override suspend fun watchedFollows(): List<WatchedFollowRow> = unused()
 }
 
 private class ProfileBadgeDao : BadgeDao {

@@ -37,8 +37,6 @@ data class DetailsUiState(
     val parentsGuideImdbId: String? = null,
     /** True when an adult-flagged title is opened while the adult filter is on (MODIFICATIONS §5.3). */
     val blocked: Boolean = false,
-    /** Raw subscription flag, surfaced through [subscribed]. */
-    val subscriptionSubscribed: Boolean = false,
     /** Custom artwork for this title, or null while it uses its TMDB poster. */
     val customPosterUrl: String? = null,
     /** TMDB posters offered by the artwork picker. */
@@ -104,9 +102,6 @@ data class DetailsUiState(
     val liked: Boolean get() = userState?.isLiked == true
 
     val userRating: Double? get() = userState?.userRating
-
-    /** Whether the user follows this title for season/episode notifications. */
-    val subscribed: Boolean get() = subscriptionSubscribed
 
     /**
      * Recomputes the four derived values from the data they actually depend on.

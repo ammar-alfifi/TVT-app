@@ -367,8 +367,6 @@ class TerminologyTest {
             "details_watchlist_remove" to "قائمة الانتظار",
             "details_watched_add" to "المشاهدة",
             "details_watched_remove" to "المشاهدة",
-            "details_notify_add" to "الإشعارات",
-            "details_notify_remove" to "الإشعارات",
             "person_follow_add" to "متابعة",
             "person_follow_remove" to "متابعة",
         )

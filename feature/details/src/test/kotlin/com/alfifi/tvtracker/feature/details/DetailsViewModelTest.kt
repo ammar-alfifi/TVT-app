@@ -24,9 +24,6 @@ import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.model.customPosterKey
-import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
-import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
-import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
@@ -61,7 +58,6 @@ class DetailsViewModelTest {
     val dispatcherRule = TestDispatcherRule(testDispatcher)
 
     private val repository = FakeDetailsRepository()
-    private val notifications = FakeNotificationRepository()
     private val ratings = FakeRatingsRepository()
     private val contentFilter = FakeContentFilterSettings()
     private val customPosters = FakeCustomPosterRepository()
@@ -73,7 +69,6 @@ class DetailsViewModelTest {
 
     private fun viewModel() = DetailsViewModel(
         repository,
-        notifications,
         ratings,
         contentFilter,
         customPosters,
@@ -1085,55 +1080,6 @@ class DetailsViewModelTest {
         }
     }
 
-    @Test
-    fun `toggles the notification subscription`() = runTest(testDispatcher) {
-        repository.refreshResult = seriesDetails()
-        val viewModel = viewModel()
-        viewModel.load(MEDIA_TYPE, MEDIA_ID)
-
-        viewModel.onToggleSubscription()
-
-        assertThat(notifications.toggles).containsExactly(MEDIA_ID)
-    }
-
-    @Test
-    fun `a subscription toggle is confirmed and its undo restores the flag`() =
-        runTest(testDispatcher) {
-            repository.refreshResult = seriesDetails()
-            val viewModel = viewModel()
-            viewModel.load(MEDIA_TYPE, MEDIA_ID)
-
-            viewModel.titleEvents.test {
-                viewModel.onToggleSubscription()
-                assertThat(awaitItem()).isEqualTo(
-                    DetailsViewModel.TitleEvent.SubscriptionChanged(previous = false),
-                )
-                cancelAndIgnoreRemainingEvents()
-            }
-
-            viewModel.onUndoSubscription(previous = false)
-
-            // The undo re-sets the flag the toggle replaced instead of flipping it again.
-            assertThat(notifications.subscribedCalls).containsExactly(MEDIA_ID to false)
-        }
-
-    @Test
-    fun `reflects the subscription stream in the ui state`() = runTest(testDispatcher) {
-        val viewModel = viewModel()
-        viewModel.load(MEDIA_TYPE, MEDIA_ID)
-        assertThat(viewModel.uiState.value.subscribed).isFalse()
-
-        notifications.subscription.value = FollowedTitle(
-            mediaId = MEDIA_ID,
-            mediaType = MEDIA_TYPE,
-            title = "Title",
-            posterPath = null,
-            createdAt = 0L,
-        )
-
-        assertThat(viewModel.uiState.value.subscribed).isTrue()
-    }
-
     private fun movieDetails() = MediaDetails(
         mediaId = MEDIA_ID,
         mediaType = MEDIA_TYPE,
@@ -1641,46 +1587,6 @@ private class FakeDetailsRepository : DetailsRepository {
 
     override suspend fun parentsGuide(imdbId: String): ParentsGuide? = null
 }
-
-/** Minimal [NotificationRepository]: only the subscription surface the details screen reads. */
-private class FakeNotificationRepository : NotificationRepository {
-
-    val subscription = MutableStateFlow<FollowedTitle?>(null)
-    val toggles = mutableListOf<Long>()
-    val subscribedCalls = mutableListOf<Pair<Long, Boolean>>()
-
-    override fun observeSubscription(mediaId: Long, mediaType: String): Flow<FollowedTitle?> =
-        subscription
-
-    override suspend fun toggleSubscription(media: MediaSummary): Boolean {
-        toggles += media.mediaId
-        return true
-    }
-
-    override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean): Boolean {
-        subscribedCalls += media.mediaId to subscribed
-        return subscribed
-    }
-
-    override fun observePreferences() = unusedNotifications()
-    override fun observeSubscriptions() = unusedNotifications()
-    override suspend fun unfollow(mediaId: Long, mediaType: String) = unusedNotifications()
-    override suspend fun updatePreferences(preferences: NotificationPreferences) =
-        unusedNotifications()
-    override suspend fun scan(force: Boolean) = unusedNotifications()
-    override suspend fun pendingForDelivery() = unusedNotifications()
-    override suspend fun claim(ids: List<Long>, at: Long) = unusedNotifications()
-    override suspend fun markDelivered(
-        ids: List<Long>,
-        androidId: Int?,
-        channel: String,
-        at: Long,
-    ) = unusedNotifications()
-    override suspend fun createTestEvent() = unusedNotifications()
-    override fun nowMillis(): Long = unusedNotifications()
-}
-
-private fun unusedNotifications(): Nothing = error("not used by DetailsViewModelTest")
 
 private class FakeContentFilterSettings : ContentFilterSettings {
     private val state = MutableStateFlow(true)

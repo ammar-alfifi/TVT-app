@@ -13,7 +13,6 @@ import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.customPosterKey
-import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
@@ -48,7 +47,6 @@ import javax.inject.Inject
 @Suppress("TooManyFunctions", "LargeClass") // one screen's state holder.
 class DetailsViewModel @Inject constructor(
     private val repository: DetailsRepository,
-    private val notifications: NotificationRepository,
     private val ratings: RatingsRepository,
     private val contentFilter: ContentFilterSettings,
     private val customPosters: CustomPosterRepository,
@@ -123,12 +121,6 @@ class DetailsViewModel @Inject constructor(
             val previousWatched: Boolean,
             val previousWatchedAt: Long?,
         ) : TitleEvent
-
-        /**
-         * The notification subscription was written; [previous] is what the undo puts back
-         * explicitly (`setSubscribed`, not another toggle, so it cannot flip twice).
-         */
-        data class SubscriptionChanged(val previous: Boolean) : TitleEvent
 
         /**
          * One episode's watch date moved. [previousWatchedAt] is null only for an imported row
@@ -244,7 +236,6 @@ class DetailsViewModel @Inject constructor(
             launch { observeDetails(mediaType, mediaId) }
             launch { observeUserState(mediaId, mediaType) }
             launch { observeEpisodeStates(mediaId) }
-            launch { observeSubscription(mediaId, mediaType) }
             launch { observeCustomPoster(mediaType, mediaId) }
             launch { observeSpoilerProtection() }
             refresh(force = false)
@@ -270,7 +261,6 @@ class DetailsViewModel @Inject constructor(
     }
 
     private var watchlistJob: Job? = null
-    private var subscriptionJob: Job? = null
     private val episodeWriteKeys = mutableSetOf<String>()
 
     fun onToggleWatchlist() {
@@ -616,41 +606,6 @@ class DetailsViewModel @Inject constructor(
     private suspend fun completeIfAllWatched(details: MediaDetails) {
         if (_uiState.value.watched) return
         repository.completeIfAllEpisodesWatched(details.toSummary(), details.numberOfEpisodes)
-    }
-
-    /** Subscribes/unsubscribes this title for season and episode notifications. */
-    @Suppress("ReturnCount") // one early exit per unusable shape
-    fun onToggleSubscription() {
-        if (subscriptionJob?.isActive == true) return
-        val details = _uiState.value.details ?: return
-        // The scanner understands series seasons/episodes; a movie bell would be a silent no-op.
-        if (!details.isSeries) return
-        // Read from the state, not from the toggle's return: the undo must re-set this value.
-        val previous = _uiState.value.subscribed
-        subscriptionJob = viewModelScope.launch {
-            try {
-                notifications.toggleSubscription(media = details.toSummary())
-                _titleEvents.emit(TitleEvent.SubscriptionChanged(previous = previous))
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                _titleEvents.emit(TitleEvent.Failed)
-            }
-        }
-    }
-
-    /** Restores the subscription flag the toggle replaced — the snackbar's undo action. */
-    fun onUndoSubscription(previous: Boolean) {
-        val details = _uiState.value.details ?: return
-        viewModelScope.launch {
-            try {
-                notifications.setSubscribed(media = details.toSummary(), subscribed = previous)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                _titleEvents.emit(TitleEvent.Failed)
-            }
-        }
     }
 
     /** Copies the picked image locally, then makes it this title's poster everywhere. */
@@ -1509,12 +1464,6 @@ class DetailsViewModel @Inject constructor(
         seasonTotal = seasonTotal,
         stillPath = stillPath,
     )
-
-    private suspend fun observeSubscription(mediaId: Long, mediaType: String) {
-        notifications.observeSubscription(mediaId, mediaType).collect { subscription ->
-            updateState { it.copy(subscriptionSubscribed = subscription != null) }
-        }
-    }
 
     private companion object {
         /** Season requests in flight at once: the whole matrix lands in one round-trip each. */

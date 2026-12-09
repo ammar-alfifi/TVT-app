@@ -21,12 +21,6 @@ import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
-import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
-import com.alfifi.tvtracker.core.domain.notification.NotificationEvent
-import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
-import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
-import com.alfifi.tvtracker.core.domain.notification.NotificationScanSummary
-import com.alfifi.tvtracker.core.domain.notification.PendingNotification
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
@@ -64,7 +58,6 @@ class WatchUntilOfflineTest {
 
     private fun viewModel() = DetailsViewModel(
         repository,
-        UnusedNotifications(),
         UnusedRatings(),
         UnusedContentFilter(),
         UnusedCustomPosters(),
@@ -263,43 +256,6 @@ private class SeasonStoreFake : DetailsRepository {
     override suspend fun setFavoritePerson(person: PersonSummary, favorite: Boolean) = outOfScope()
 
     override suspend fun parentsGuide(imdbId: String): ParentsGuide? = null
-}
-
-/** Only the subscription surface the details screen reads; the rest of the centre is out of scope. */
-private class UnusedNotifications : NotificationRepository {
-
-    override fun observeSubscription(
-        mediaId: Long,
-        mediaType: String,
-    ): Flow<FollowedTitle?> = MutableStateFlow(null)
-
-    override suspend fun toggleSubscription(media: MediaSummary): Boolean = outOfScope()
-
-    override suspend fun setSubscribed(media: MediaSummary, subscribed: Boolean): Boolean =
-        outOfScope()
-
-    override fun observePreferences(): Flow<NotificationPreferences> = outOfScope()
-
-    override fun observeSubscriptions(): Flow<List<FollowedTitle>> = outOfScope()
-
-    override suspend fun unfollow(mediaId: Long, mediaType: String) = outOfScope()
-
-    override suspend fun updatePreferences(preferences: NotificationPreferences) = outOfScope()
-
-    override suspend fun scan(force: Boolean): NotificationScanSummary = outOfScope()
-
-    override suspend fun pendingForDelivery(): List<PendingNotification> = outOfScope()
-
-    override suspend fun claim(ids: List<Long>, at: Long): List<Long> = outOfScope()
-
-    override suspend fun markDelivered(
-        ids: List<Long>,
-        androidId: Int?,
-        channel: String,
-        at: Long,
-    ) = outOfScope()
-
-    override suspend fun createTestEvent(): NotificationEvent = outOfScope()
 }
 
 /** This contract never touches the ratings surface, so every member is out of scope. */

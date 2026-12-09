@@ -5,7 +5,7 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** A movie in the plan-to-watch list whose release date is known. */
+/** A watched or plan-to-watch movie whose release date is known. */
 data class MovieRelease(
     val id: Long,
     val title: String,
@@ -24,7 +24,7 @@ class RoomMovieReleaseSource @Inject constructor(
 ) : MovieReleaseSource {
 
     override suspend fun watchlist(): List<MovieRelease> =
-        userMedia.watchlistMovieReleases().mapNotNull { row ->
+        userMedia.watchedOrWatchlistMovieReleases().mapNotNull { row ->
             row.toRelease()
         }
 

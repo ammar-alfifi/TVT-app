@@ -16,6 +16,7 @@ import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.SpineCompletionRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
+import com.alfifi.tvtracker.core.database.dao.WatchedFollowRow
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
@@ -1495,7 +1496,7 @@ private class ImportFolderDao : ListFolderDao {
 
 /** The `user_media` store the title import and its enrichment pass share. */
 private class ImportUserMediaDao : UserMediaDao {
-    override suspend fun watchlistMovieReleases(): List<UserMediaEntity> = emptyList()
+    override suspend fun watchedOrWatchlistMovieReleases(): List<UserMediaEntity> = emptyList()
 
     val rows = MutableStateFlow<List<UserMediaEntity>>(emptyList())
     val upserted = mutableListOf<UserMediaEntity>()
@@ -1690,6 +1691,8 @@ private class ImportSubscriptionDao : NotificationFollowDao {
 
     override fun observeCount(): Flow<Int> = importUnused()
     override suspend fun remove(mediaId: Long, mediaType: String) = importUnused()
+    override fun observeWatchedFollows(): Flow<List<WatchedFollowRow>> = importUnused()
+    override suspend fun watchedFollows(): List<WatchedFollowRow> = importUnused()
 }
 
 /** The enrichment backend: records what was fetched and returns what each test queued. */

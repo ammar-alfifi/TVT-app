@@ -142,6 +142,19 @@ interface NotificationStoreDao {
     suspend fun deleteDeliveries(ids: List<Long>)
 }
 
+/**
+ * One title the notification scan follows because the user watched it: a movie or a series
+ * carrying the watched flag, a series with any watched episode. [createdAt] is the watch stamp
+ * the row already has, kept only so the value sorts and reads like a follow always did.
+ */
+data class WatchedFollowRow(
+    val mediaId: Long,
+    val mediaType: String,
+    val title: String,
+    val posterPath: String?,
+    val createdAt: Long,
+)
+
 /** Follows are user intent and copyable; cursors and delivery choices are not. */
 @Dao
 interface NotificationFollowDao {
@@ -170,6 +183,33 @@ interface NotificationFollowDao {
 
     @Query("DELETE FROM notification_follows WHERE mediaId = :mediaId AND mediaType = :mediaType")
     suspend fun remove(mediaId: Long, mediaType: String)
+
+    /**
+     * The titles the scan follows, derived from the watch log in one statement: every title
+     * carrying the watched flag, plus every series with at least one watched episode — the
+     * same «watched series» union `UserMediaDao.WATCHED_SERIES_IDS` counts with, widened to the
+     * naming columns the detector falls back on. A series known only through its episodes has
+     * no `user_media` row yet, so the join is a LEFT one and its title stays empty until the
+     * snapshot source answers; the detector reads the name from TMDB either way.
+     */
+    @Query(WATCHED_FOLLOWS_SQL)
+    fun observeWatchedFollows(): Flow<List<WatchedFollowRow>>
+
+    @Query(WATCHED_FOLLOWS_SQL)
+    suspend fun watchedFollows(): List<WatchedFollowRow>
+
+    companion object {
+        const val WATCHED_FOLLOWS_SQL: String =
+            "SELECT mediaId, mediaType, title, posterPath, " +
+                "COALESCE(watchedAt, updatedAt, 0) AS createdAt " +
+                "FROM user_media WHERE isWatched = 1 " +
+                "UNION " +
+                "SELECT e.showId AS mediaId, 'tv' AS mediaType, COALESCE(um.title, '') AS title, " +
+                "um.posterPath, COALESCE(um.watchedAt, um.updatedAt, 0) AS createdAt " +
+                "FROM episodes e " +
+                "LEFT JOIN user_media um ON um.mediaId = e.showId AND um.mediaType = 'tv' " +
+                "WHERE e.isWatched = 1"
+    }
 }
 
 @Dao

@@ -17,6 +17,7 @@ import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
 import com.alfifi.tvtracker.core.database.dao.SmartListPreviewRow
 import com.alfifi.tvtracker.core.database.dao.SpineCompletionRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
+import com.alfifi.tvtracker.core.database.dao.WatchedFollowRow
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
@@ -248,6 +249,41 @@ class WebExportRepositoryImplTest {
     }
 
     @Test
+    fun `derived watched follows join the stored subscriptions and a stored row wins`() = runTest {
+        // No toggle writes these rows any more: the watched library derives them. A title with
+        // both a stored ledger row and a derived one keeps the stored row's pointers and flags;
+        // a nameless derived row (a series known only through its episodes) cannot be titled
+        // on the web and stays out.
+        val createdAt = Instant.parse("2025-01-02T03:04:05Z").toEpochMilli()
+        val repository = fixture(
+            subscriptions = listOf(
+                subscription(76479L, "tv", "The Boys", "/boys.jpg", createdAt, 5, 8),
+            ),
+            watchedFollows = listOf(
+                WatchedFollowRow(76479L, "tv", "Derived Boys", null, createdAt),
+                WatchedFollowRow(1396L, "tv", "Breaking Bad", "/bb.jpg", createdAt),
+                WatchedFollowRow(999L, "tv", "", null, createdAt),
+            ),
+        ).repository
+
+        val subscriptions = Json.parseToJsonElement(
+            payloadMap(repository.exportBackup()!!).getValue("notification_subscriptions"),
+        ).jsonObject
+
+        assertThat(subscriptions.keys).containsExactly("tv_76479", "tv_1396").inOrder()
+        val stored = subscriptions.getValue("tv_76479").jsonObject
+        assertThat(stored.getValue("name").jsonPrimitive.content).isEqualTo("The Boys")
+        assertThat(stored.getValue("last_known_episode").jsonPrimitive.content).isEqualTo("S5E8")
+        val derived = subscriptions.getValue("tv_1396").jsonObject
+        assertThat(derived.getValue("name").jsonPrimitive.content).isEqualTo("Breaking Bad")
+        assertThat(derived.getValue("poster_path").jsonPrimitive.content).isEqualTo("/bb.jpg")
+        assertThat(derived.containsKey("last_known_episode")).isFalse()
+        assertThat(derived.getValue("notify_new_episodes").jsonPrimitive.boolean).isTrue()
+        assertThat(derived.getValue("subscribed_at").jsonPrimitive.content)
+            .isEqualTo("2025-01-02T03:04:05Z")
+    }
+
+    @Test
     fun `exporting an unknown list returns nothing`() = runTest {
         val repository = fixture(
             summaries = listOf(summary(id = 1L, name = "قائمتي", sortOrder = 0, createdAt = 1L)),
@@ -416,6 +452,7 @@ private fun fixture(
     episodes: List<EpisodeEntity> = emptyList(),
     people: List<FavoritePersonEntity> = emptyList(),
     subscriptions: List<NotificationFollowEntity> = emptyList(),
+    watchedFollows: List<WatchedFollowRow> = emptyList(),
     posters: Map<String, String> = emptyMap(),
     smartDefinitions: List<SmartListDefinitionEntity> = emptyList(),
     smartTargets: Map<Long, List<String>> = emptyMap(),
@@ -429,7 +466,7 @@ private fun fixture(
             userMediaDao = ExportUserMediaDao(titles),
             episodeDao = ExportEpisodeDao(episodes),
             favoritePersonDao = ExportPersonDao(people),
-            notificationFollowDao = ExportSubscriptionDao(subscriptions),
+            notificationFollowDao = ExportSubscriptionDao(subscriptions, watchedFollows),
             smartListDao = ExportSmartListDao(smartDefinitions, smartTargets),
             seasonNumberingDao = com.alfifi.tvtracker.core.data.repository.FakeSeasonNumberingDao(),
             customPosters = ExportPosters(posters),
@@ -824,7 +861,7 @@ private class ExportUserMediaDao(
         }
 
     override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> = unused()
-    override suspend fun watchlistMovieReleases(): List<UserMediaEntity> = emptyList()
+    override suspend fun watchedOrWatchlistMovieReleases(): List<UserMediaEntity> = emptyList()
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatchlistAll(): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>> = unused()
@@ -911,6 +948,7 @@ private class ExportPersonDao(
 
 private class ExportSubscriptionDao(
     private val rows: List<NotificationFollowEntity> = emptyList(),
+    private val watched: List<WatchedFollowRow> = emptyList(),
 ) : NotificationFollowDao {
 
     override suspend fun all(): List<NotificationFollowEntity> = rows
@@ -927,6 +965,8 @@ private class ExportSubscriptionDao(
     override fun observeCount(): Flow<Int> = unused()
     override suspend fun upsert(entity: NotificationFollowEntity) = unused()
     override suspend fun remove(mediaId: Long, mediaType: String) = unused()
+    override fun observeWatchedFollows(): Flow<List<WatchedFollowRow>> = flowOf(watched)
+    override suspend fun watchedFollows(): List<WatchedFollowRow> = watched
 }
 
 private class ExportPosters(
