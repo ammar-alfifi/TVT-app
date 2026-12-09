@@ -15,6 +15,7 @@ import org.junit.Test
  * 10 and read a completed season backwards.
  */
 class WatchLogOrderingTest {
+    private val seasonNumberingDao = FakeSeasonNumberingDao()
 
     private val userMediaDao = StubUserMediaDao()
     private val episodeDao = StubEpisodeDao()
@@ -27,6 +28,7 @@ class WatchLogOrderingTest {
         smartLists = StubSmartListRepository(),
         transactionRunner = TransactionRunner { block -> block() },
         ratingsRepository = FakeRatingsRepository(),
+        seasonNumberingDao = seasonNumberingDao,
         contentFilter = FakeContentFilterSettings(),
         appScope = CoroutineScope(UnconfinedTestDispatcher()),
     )

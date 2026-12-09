@@ -306,7 +306,7 @@ class AddEpisodesViewModel @Inject constructor(
                     number = season.seasonNumber,
                     title = season.name?.takeIf { it.isNotBlank() }
                         ?: context.getString(R.string.library_season_default, season.seasonNumber),
-                    episodeCount = season.episodeCount,
+                    episodeCount = season.numbers.size,
                     posterPath = season.posterPath ?: show.posterPath,
                     added = seasonKey(show.mediaId, season.seasonNumber) in existingKeys,
                 )
@@ -320,18 +320,21 @@ class AddEpisodesViewModel @Inject constructor(
             _uiState.update { it.copy(loading = false, error = true) }
             return
         }
-        val episodes = detailsSeason.episodes
-            .sortedBy { it.episodeNumber }
-            .map { episode ->
-                EpisodeOption(
-                    number = episode.episodeNumber,
-                    title = episode.name?.takeIf { it.isNotBlank() }
-                        ?: context.getString(R.string.library_episode_default, episode.episodeNumber),
-                    airDate = episode.airDate,
-                    stillPath = episode.stillPath,
-                    added = episodeKey(show.mediaId, season.number, episode.episodeNumber) in existingKeys,
-                )
-            }
+        // The spine decides which numbers exist; the listing only fills their metadata. An
+        // orphan row (a mark outside the spine) is not offered for adding: it is not an episode
+        // the app counts, and a list key for it would be a second numbering.
+        val byNumber = detailsSeason.episodes.associateBy { it.episodeNumber }
+        val episodes = detailsSeason.numbers.map { number ->
+            val episode = byNumber[number]
+            EpisodeOption(
+                number = number,
+                title = episode?.name?.takeIf { it.isNotBlank() }
+                    ?: context.getString(R.string.library_episode_default, number),
+                airDate = episode?.airDate,
+                stillPath = episode?.stillPath,
+                added = episodeKey(show.mediaId, season.number, number) in existingKeys,
+            )
+        }
         _uiState.update { it.copy(loading = false, error = false, episodes = episodes) }
     }
 

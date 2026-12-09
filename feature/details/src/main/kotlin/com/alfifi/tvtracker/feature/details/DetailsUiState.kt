@@ -111,7 +111,12 @@ data class DetailsUiState(
             null
         }
         val progress = selectedSeason?.let { number ->
-            val episodes = seasons[number]?.episodes
+            val loaded = seasons[number]
+            // Orphans (rows outside the spine) are shown by their number but never counted as
+            // episodes of the season: the spine is what progress and completion mean.
+            val episodes = loaded?.episodes?.filter {
+                loaded.numbers.isEmpty() || it.episodeNumber in loaded.numbers
+            }
             if (episodes.isNullOrEmpty()) {
                 null
             } else {

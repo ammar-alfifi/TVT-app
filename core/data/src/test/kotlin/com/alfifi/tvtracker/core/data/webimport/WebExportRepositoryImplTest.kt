@@ -430,6 +430,7 @@ private fun fixture(
             favoritePersonDao = ExportPersonDao(people),
             notificationFollowDao = ExportSubscriptionDao(subscriptions),
             smartListDao = ExportSmartListDao(smartDefinitions, smartTargets),
+            seasonNumberingDao = com.alfifi.tvtracker.core.data.repository.FakeSeasonNumberingDao(),
             customPosters = ExportPosters(posters),
         ),
         listDao = listDao,
@@ -972,7 +973,7 @@ internal class ExportSmartListDao(
 private class ExportEpisodeDao(private val rows: List<EpisodeEntity>) : EpisodeDao {
     override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
 
-    override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
+    override suspend fun missingArtwork(limit: Int, retryBefore: Long): List<EpisodeEntity> = emptyList()
 
     override suspend fun allWithUserData(): List<EpisodeEntity> = rows
 

@@ -159,5 +159,6 @@ class SeasonRatingsModelTest {
         posterPath = null,
         airDate = null,
         episodeCount = episodeCount,
+        numbers = (1..episodeCount).toList(),
     )
 }

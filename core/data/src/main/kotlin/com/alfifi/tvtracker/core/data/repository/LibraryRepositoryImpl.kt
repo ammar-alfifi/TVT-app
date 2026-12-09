@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.LibraryShowRow
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
+import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
@@ -80,6 +81,7 @@ class LibraryRepositoryImpl @Inject constructor(
     private val listFolderDao: ListFolderDao,
     private val transactionRunner: TransactionRunner,
     private val ratingsRepository: RatingsRepository,
+    private val seasonNumberingDao: SeasonNumberingDao,
     private val contentFilter: ContentFilterSettings,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : LibraryRepository {
@@ -131,7 +133,7 @@ class LibraryRepositoryImpl @Inject constructor(
                     val last = watched.maxWithOrNull(
                         compareBy({ it.watchedAt ?: 0L }, { it.season }, { it.episode }),
                     ) ?: return@mapNotNull null
-                    val next = resumePoint(watched, last.season)
+                    val next = resumePoint(key.first, key.second, watched, last.season)
                     ContinueWatchingShow(
                         mediaId = key.first,
                         // A row without a title cannot be drawn: the rail shows name and artwork,
@@ -693,12 +695,21 @@ class LibraryRepositoryImpl @Inject constructor(
      * below their latest viewing, else the episode right after it, rolling into the next season
      * once the known season size is reached.
      */
-    private fun resumePoint(watched: List<EpisodeEntity>, lastSeason: Int): Pair<Int, Int> {
+    private suspend fun resumePoint(
+        showId: Long,
+        mediaType: String,
+        watched: List<EpisodeEntity>,
+        lastSeason: Int,
+    ): Pair<Int, Int> {
         val inSeason = watched.filter { it.season == lastSeason }
         val seen = inSeason.mapTo(HashSet()) { it.episode }
         val highest = seen.maxOrNull() ?: return lastSeason to 1
-        val total = inSeason.mapNotNull { it.seasonTotal }.maxOrNull()
-        val hole = (1..highest).firstOrNull { it !in seen }
+        // The canonical count of the season, never the largest `seasonTotal` some row happened
+        // to carry: rows written before a season grew would otherwise roll over too early.
+        val numbers = seasonNumberingDao.numbers(showId, mediaType, lastSeason).map { it.episode }
+        val total = numbers.lastOrNull()
+        val hole = numbers.firstOrNull { it !in seen }
+            ?: (1..highest).firstOrNull { it !in seen }
         return when {
             hole != null -> lastSeason to hole
             total != null && highest >= total -> lastSeason + 1 to 1

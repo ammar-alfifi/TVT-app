@@ -185,6 +185,7 @@ fun SeasonSection(
                 summary = summary,
                 matrix = matrix,
                 strip = strip,
+                ratingsUnavailable = season?.ratingsUnavailable == true,
                 onOpenEpisode = { episodeNumber ->
                     tab = SeasonTab.Episodes
                     focusEpisode = episodeNumber
@@ -257,10 +258,22 @@ private fun SeasonRatingsView(
     summary: SeasonSummary?,
     matrix: MatrixModel?,
     strip: SeasonStripModel?,
+    ratingsUnavailable: Boolean,
     onOpenEpisode: (Int) -> Unit,
     onSeasonClick: (Int) -> Unit,
     onEpisodeClick: (seasonNumber: Int, episodeNumber: Int) -> Unit,
 ) {
+    if (ratingsUnavailable && !ratingsAll) {
+        // The store's numbering and TMDB's disagree here: a score drawn on a row would describe
+        // another episode. Say so instead of showing a plausible but wrong number.
+        Text(
+            text = stringResource(R.string.details_season_ratings_unavailable),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.sm),
+        )
+        return
+    }
     if (!ratingsAll && selectedSeason != null && summary != null) {
         strip?.let { model -> SeasonRatingsStrip(model = model, onOpenEpisode = onOpenEpisode) }
     } else {
@@ -426,7 +439,7 @@ private fun SeasonInfo(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        summary?.episodeCount?.takeIf { it > 0 }?.let { count ->
+        summary?.effectiveNumbers?.size?.takeIf { it > 0 }?.let { count ->
             Text(
                 text = stringResource(R.string.details_season_episodes_count, count.toString()),
                 style = MaterialTheme.typography.labelMedium,

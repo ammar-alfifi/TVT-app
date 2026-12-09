@@ -63,6 +63,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
+@Suppress("LargeClass") // one repository contract; its fakes are private to this file.
 class LibraryRepositoryImplTest {
     private val userMediaDao = StubUserMediaDao()
     private val episodeDao = StubEpisodeDao()
@@ -71,6 +72,7 @@ class LibraryRepositoryImplTest {
     private val smartListDao = StubSmartListDao()
     private val smartLists = StubSmartListRepository()
     private val contentFilter = FakeContentFilterSettings()
+    private val seasonNumberingDao = FakeSeasonNumberingDao()
     private val repository = LibraryRepositoryImpl(
         userMediaDao = userMediaDao,
         episodeDao = episodeDao,
@@ -80,6 +82,7 @@ class LibraryRepositoryImplTest {
         smartLists = smartLists,
         transactionRunner = TransactionRunner { block -> block() },
         ratingsRepository = FakeRatingsRepository(),
+        seasonNumberingDao = seasonNumberingDao,
         contentFilter = contentFilter,
         // A scope that outlives the test body: the shared hub flow is asserted on directly here.
         appScope = CoroutineScope(UnconfinedTestDispatcher()),
@@ -110,6 +113,7 @@ class LibraryRepositoryImplTest {
             smartLists = smartLists,
             transactionRunner = TransactionRunner { block -> block() },
             ratingsRepository = FakeRatingsRepository(),
+            seasonNumberingDao = seasonNumberingDao,
             contentFilter = contentFilter,
             // The sharing scope runs the upstream on the test scheduler, so a write's re-run is
             // observable without a wall-clock wait.
@@ -166,6 +170,7 @@ class LibraryRepositoryImplTest {
             smartLists = StubSmartListRepository(),
             transactionRunner = TransactionRunner { block -> block() },
             ratingsRepository = ratings,
+            seasonNumberingDao = seasonNumberingDao,
             contentFilter = contentFilter,
             appScope = backgroundScope,
         )
@@ -354,6 +359,7 @@ class LibraryRepositoryImplTest {
             smartLists = smartLists,
             transactionRunner = TransactionRunner { block -> block() },
             ratingsRepository = FakeRatingsRepository(),
+            seasonNumberingDao = seasonNumberingDao,
             contentFilter = contentFilter,
             appScope = CoroutineScope(dispatcher),
         )
@@ -651,6 +657,12 @@ class LibraryRepositoryImplTest {
 
     @Test
     fun `continue watching rolls into the next season once the current one is done`() = runTest {
+        seasonNumberingDao.upsertNumbers(
+            listOf(
+                com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity(SHOW_ID, "tv", 1, 1),
+                com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity(SHOW_ID, "tv", 1, 2),
+            ),
+        )
         userMediaDao.upsert(userRow(mediaId = SHOW_ID, mediaType = "tv", watchlist = true))
         episodeDao.upsertAll(
             listOf(
@@ -944,7 +956,7 @@ internal class StubUserMediaDao : UserMediaDao {
 }
 internal class StubEpisodeDao : EpisodeDao {
     override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
-    override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
+    override suspend fun missingArtwork(limit: Int, retryBefore: Long): List<EpisodeEntity> = emptyList()
     private val rows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
     override fun observeForShow(showId: Long): Flow<List<EpisodeEntity>> =
         rows.map { all -> all.filter { it.showId == showId }.sortedWith(compareBy({ it.season }, { it.episode })) }

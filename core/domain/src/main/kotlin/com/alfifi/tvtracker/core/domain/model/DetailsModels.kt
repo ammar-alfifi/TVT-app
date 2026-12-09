@@ -67,8 +67,20 @@ data class SeasonSummary(
     val overview: String?,
     val posterPath: String?,
     val airDate: String?,
+    /** The canonical count: the seal's when one exists, TMDB's episode count before that. */
     val episodeCount: Int,
-)
+    /** The season's spine, when it has been resolved; empty before the first seal. */
+    val numbers: List<Int> = emptyList(),
+) {
+    /**
+     * The numbers a screen can draw right now.
+     *
+     * A sealed season answers from its spine. Before the first seal the only claim available is
+     * TMDB's dense count, which is exactly what the app drew before the spine existed — so this is
+     * a display fallback, never written anywhere and never counted as a spine.
+     */
+    val effectiveNumbers: List<Int> get() = numbers.ifEmpty { (1..episodeCount).toList() }
+}
 
 /** A single episode with its TMDB metadata. */
 data class EpisodeItem(
@@ -90,6 +102,13 @@ data class SeasonDetails(
     val overview: String?,
     val posterPath: String?,
     val episodes: List<EpisodeItem>,
+    /** The season's spine, ascending: every episode number the app counts. */
+    val numbers: List<Int> = emptyList(),
+    /**
+     * True when the numbering fell back to TMDB and disagrees with it, so IMDb episode scores are
+     * numbered differently from the rows and must not be drawn on them.
+     */
+    val ratingsUnavailable: Boolean = false,
 )
 
 /**

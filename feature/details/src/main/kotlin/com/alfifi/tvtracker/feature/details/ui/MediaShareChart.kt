@@ -65,7 +65,7 @@ internal fun ShareChartCard(
     if (columns.isEmpty() || rows <= 0) return
     val buckets = defaultRatingBuckets
     val episodeCounts = remember(details.seasons) {
-        details.seasons.associate { it.seasonNumber to it.episodeCount }
+        details.seasons.associate { it.seasonNumber to it.numbers.size }
     }
     val startYear = details.releaseDate?.take(YEAR_LENGTH)
     val endYear = details.lastAirDate?.take(YEAR_LENGTH)
@@ -159,19 +159,15 @@ internal fun ShareChartCard(
 /** The longest season decides how many episode rows the card needs. */
 internal fun shareChartRows(
     details: MediaDetails,
-    ratings: Map<Int, Map<Int, RatingValue>>,
     seasonPoints: List<SeasonRatingPoint>,
 ): Int {
     if (seasonPoints.isEmpty()) return 0
-    val counts = details.seasons.associate { it.seasonNumber to it.episodeCount }
+    // The spine's size per season is the row count: a stray rating must not add a row the season
+    // does not have, and a short season must not be stretched to the longest one's ratings.
+    val counts = details.seasons.associate { it.seasonNumber to it.numbers.size }
     return seasonPoints
         .take(MAX_CHART_SEASONS)
-        .maxOf { point ->
-            maxOf(
-                counts[point.seasonNumber] ?: 0,
-                ratings[point.seasonNumber]?.keys?.maxOrNull() ?: 0,
-            )
-        }
+        .maxOf { point -> counts[point.seasonNumber] ?: 0 }
         .coerceAtMost(MAX_CHART_ROWS)
 }
 

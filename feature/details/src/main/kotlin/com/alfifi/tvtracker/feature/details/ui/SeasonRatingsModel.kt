@@ -84,25 +84,25 @@ internal object SeasonRatingsModel {
     ): MatrixModel? {
         val columns = seasons.filter { it.seasonNumber > 0 }.sortedBy { it.seasonNumber }
         if (columns.isEmpty()) return null
-        val rows = columns.maxOf { season ->
-            maxOf(season.episodeCount, ratings[season.seasonNumber]?.keys?.maxOrNull() ?: 0)
-        }.coerceAtMost(MAX_MATRIX_ROWS)
+        // Rows come from the spine alone. A rating for a number the spine does not hold is not a
+        // row: the spine is what the app counts, and a stray score must not invent an episode.
+        val rows = columns.maxOf { it.effectiveNumbers.size }.coerceAtMost(MAX_MATRIX_ROWS)
         return MatrixModel(
             rowLabels = (1..rows).map { labels.episodeCode(it) },
             columns = columns.map { season ->
                 val seasonRatings = ratings[season.seasonNumber].orEmpty()
                 val mine = myRatings[season.seasonNumber].orEmpty()
-                val filled = maxOf(season.episodeCount, seasonRatings.keys.maxOrNull() ?: 0)
                 MatrixColumnModel(
                     seasonNumber = season.seasonNumber,
                     label = labels.seasonCode(season.seasonNumber),
-                    cells = (1..rows).map { episode ->
+                    cells = (1..rows).map { row ->
+                        val number = season.effectiveNumbers.getOrNull(row - 1)
                         cell(
                             seasonNumber = season.seasonNumber,
-                            episodeNumber = episode,
-                            rating = seasonRatings[episode],
-                            myRating = mine[episode],
-                            present = episode <= filled,
+                            episodeNumber = number ?: row,
+                            rating = number?.let { seasonRatings[it] },
+                            myRating = number?.let { mine[it] },
+                            present = number != null,
                             labels = labels,
                             buckets = buckets,
                         )
@@ -124,7 +124,7 @@ internal object SeasonRatingsModel {
         buckets: List<RatingBucket> = defaultRatingBuckets,
     ): SeasonStripModel {
         val summary = DetailsInsights.seasonRatingSummary(ratings)
-        val episodeCount = maxOf(season.episodeCount, ratings.keys.maxOrNull() ?: 0)
+        val numbers = season.effectiveNumbers
         val seasonLabel = labels.seasonLabel(season.seasonNumber, season.name)
         val title = if (summary == null) {
             seasonLabel
@@ -133,22 +133,18 @@ internal object SeasonRatingsModel {
         }
         return SeasonStripModel(
             title = title,
-            emptyLabel = if (episodeCount == 0) labels.noSeasonRatings else null,
-            cells = if (episodeCount == 0) {
-                emptyList()
-            } else {
-                (1..episodeCount).map { episode ->
-                    cell(
-                        seasonNumber = season.seasonNumber,
-                        episodeNumber = episode,
-                        rating = ratings[episode],
-                        myRating = myRatings[episode],
-                        present = true,
-                        labels = labels,
-                        showEpisodeLabel = true,
-                        buckets = buckets,
-                    )
-                }
+            emptyLabel = if (numbers.isEmpty()) labels.noSeasonRatings else null,
+            cells = numbers.map { number ->
+                cell(
+                    seasonNumber = season.seasonNumber,
+                    episodeNumber = number,
+                    rating = ratings[number],
+                    myRating = myRatings[number],
+                    present = true,
+                    labels = labels,
+                    showEpisodeLabel = true,
+                    buckets = buckets,
+                )
             },
         )
     }

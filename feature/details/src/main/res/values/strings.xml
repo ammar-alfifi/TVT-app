@@ -123,6 +123,7 @@
     <string name="details_all_seasons">كل المواسم</string>
     <string name="details_season_with_average">%1$s (متوسط %2$s)</string>
     <string name="details_no_season_ratings">لا توجد تقييمات لحلقات هذا الموسم بعد.</string>
+    <string name="details_season_ratings_unavailable">تقييمات الحلقات غير متاحة لهذا الموسم.</string>
     <string name="details_quality_over_time">الجودة عبر المواسم</string>
     <string name="details_quality_peak">الأعلى: %1$s (%2$s)</string>
     <string name="details_quality_low">الأدنى: %1$s (%2$s)</string>

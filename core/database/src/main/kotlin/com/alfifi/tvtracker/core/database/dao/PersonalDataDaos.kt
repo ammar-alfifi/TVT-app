@@ -88,13 +88,14 @@ interface EpisodeDao {
         """
         SELECT * FROM episodes
         WHERE (title IS NULL OR TRIM(title) = '' OR stillPath IS NULL)
+          AND (noMetadataAt IS NULL OR noMetadataAt < :retryBefore)
           AND (isWatched = 1 OR userRating IS NOT NULL OR isLiked = 1
                OR TRIM(COALESCE(review, '')) <> '')
         ORDER BY COALESCE(ratedAt, watchedAt, 0) DESC
         LIMIT :limit
         """,
     )
-    suspend fun missingArtwork(limit: Int): List<EpisodeEntity>
+    suspend fun missingArtwork(limit: Int, retryBefore: Long): List<EpisodeEntity>
 
     /**
      * Every episode carrying any of the user's own marks — a score, the heart, or a written

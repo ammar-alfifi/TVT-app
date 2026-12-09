@@ -138,6 +138,7 @@ class EpisodeResumeTest {
         posterPath = null,
         airDate = null,
         episodeCount = episodes,
+        numbers = (1..episodes).toList(),
     )
 
     private fun episode(number: Int, airDate: String?) = EpisodeItem(

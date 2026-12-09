@@ -1479,7 +1479,7 @@ private class ImportEpisodeDao : EpisodeDao {
 
     val rows = MutableStateFlow<List<EpisodeEntity>>(emptyList())
 
-    override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = rows.value
+    override suspend fun missingArtwork(limit: Int, retryBefore: Long): List<EpisodeEntity> = rows.value
         .filter { row ->
             val bare = row.title.isNullOrBlank() || row.stillPath == null
             val marked = row.isWatched || row.userRating != null || row.isLiked ||

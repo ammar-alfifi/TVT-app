@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.data.resolver.SeasonNumberingResolver
 import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
@@ -16,16 +17,24 @@ import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
+import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.network.TmdbLanguage
+import com.alfifi.tvtracker.core.network.api.DbApi
 import com.alfifi.tvtracker.core.network.api.ImdbParentsGuideApi
 import com.alfifi.tvtracker.core.network.api.ImdbRatingApi
 import com.alfifi.tvtracker.core.network.api.TmdbApi
+import com.alfifi.tvtracker.core.network.model.DbEpisodeItem
+import com.alfifi.tvtracker.core.network.model.DbSeasonResponse
+import com.alfifi.tvtracker.core.network.model.DbTitleItem
+import com.alfifi.tvtracker.core.network.model.DbTitlesResponse
+import com.alfifi.tvtracker.core.network.model.DbTopResponse
 import com.alfifi.tvtracker.core.network.model.ImdbParentsGuideResponse
 import com.alfifi.tvtracker.core.network.model.ImdbRatingResponse
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
+import com.alfifi.tvtracker.core.network.model.TmdbEpisodeDto
 import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
@@ -56,6 +65,17 @@ class DetailsRepositoryImplTest {
     private val episodeDao = FakeEpisodeDao()
     private val favoritePersonDao = FakeFavoritePersonDao()
     private val apiCache = ApiCacheStore(FakeApiCacheDao())
+    private val seasonNumberingDao = FakeSeasonNumberingDao()
+    private val numberingDbApi = NumberingDbApi()
+    private val numberingResolver = SeasonNumberingResolver(
+        dbApi = numberingDbApi,
+        tmdbApi = tmdbApi,
+        ratingsRepository = FakeRatingsRepository(
+            imdbIds = mapOf(MediaRef("tv", MEDIA_ID) to "tt0903747"),
+        ),
+        numberingDao = seasonNumberingDao,
+        transactionRunner = TransactionRunner { block -> block() },
+    )
 
     private val repository = DetailsRepositoryImpl(
         tmdbApi = tmdbApi,
@@ -70,6 +90,8 @@ class DetailsRepositoryImplTest {
         json = Json { ignoreUnknownKeys = true },
         // No database here: the batch is exercised through the DAO stub, atomically by nature.
         transactionRunner = TransactionRunner { block -> block() },
+        seasonNumberingResolver = numberingResolver,
+        seasonNumberingDao = seasonNumberingDao,
     )
 
     @Test
@@ -155,6 +177,8 @@ class DetailsRepositoryImplTest {
             apiCache = apiCache,
             json = Json { ignoreUnknownKeys = true },
             transactionRunner = TransactionRunner { block -> block() },
+            seasonNumberingResolver = numberingResolver,
+            seasonNumberingDao = seasonNumberingDao,
         )
 
         val result = repository.refreshDetails(MEDIA_TYPE, MEDIA_ID)
@@ -192,6 +216,111 @@ class DetailsRepositoryImplTest {
 
         assertThat(tmdbApi.seasonCalls).isEqualTo(1)
         assertThat(detailCacheDao.rows).containsKey("season|278|1|ar")
+    }
+
+    @Test
+    fun `a sealed season is served without a second network call`() = runTest {
+        tmdbApi.seasonResponse = TmdbSeasonResponse(
+            seasonNumber = 1,
+            episodes = (1..3).map { tmdbEpisode(it) },
+        )
+
+        repository.season(MEDIA_ID, seasonNumber = 1)
+        repository.season(MEDIA_ID, seasonNumber = 1)
+
+        // One listing fetch, no store call and no anchor calls on the second read: the seal is
+        // the answer until its recheck time.
+        assertThat(tmdbApi.seasonCalls).isEqualTo(1)
+        assertThat(numberingDbApi.seasonCalls).isEqualTo(1)
+        assertThat(seasonNumberingDao.seals.values.single().recheckAt).isNotNull()
+    }
+
+    @Test
+    fun `metadata follows the spine, not the episode id stored on the row`() = runTest {
+        tmdbApi.seasonResponse = TmdbSeasonResponse(
+            seasonNumber = 1,
+            episodes = (1..3).map { tmdbEpisode(it) },
+        )
+        // A row written by an older mapping: number 2 carries another episode's TMDB id.
+        episodeDao.upsertAll(
+            listOf(
+                episodeRow(season = 1, episode = 2, episodeId = 999_999L, title = "stale"),
+            ),
+        )
+
+        val season = repository.season(MEDIA_ID, seasonNumber = 1)
+
+        val two = season.episodes.first { it.episodeNumber == 2 }
+        assertThat(two.name).isEqualTo("TMDB 2")
+        assertThat(two.episodeId).isEqualTo(1002L)
+        assertThat(season.numbers).containsExactly(1, 2, 3).inOrder()
+    }
+
+    @Test
+    fun `an orphan row is shown last and never enters the spine`() = runTest {
+        tmdbApi.seasonResponse = TmdbSeasonResponse(
+            seasonNumber = 1,
+            episodes = (1..3).map { tmdbEpisode(it) },
+        )
+        episodeDao.upsertAll(
+            listOf(episodeRow(season = 1, episode = 9, episodeId = 9009L, title = "Orphan")),
+        )
+
+        val season = repository.season(MEDIA_ID, seasonNumber = 1)
+
+        assertThat(season.numbers).containsExactly(1, 2, 3).inOrder()
+        assertThat(season.episodes.map { it.episodeNumber }).containsExactly(1, 2, 3, 9).inOrder()
+        val orphan = season.episodes.last()
+        assertThat(orphan.name).isEqualTo("Orphan")
+        assertThat(orphan.episodeId).isEqualTo(9009L)
+    }
+
+    @Test
+    fun `a store spine with a mismatched anchor keeps its numbers and drops the metadata`() = runTest {
+        numberingDbApi.seasonResponse = DbSeasonResponse(
+            season = 1,
+            episodes = listOf(
+                DbEpisodeItem(episode = 1, id = "tt0000001"),
+                DbEpisodeItem(episode = 2, id = "tt0000002"),
+                DbEpisodeItem(episode = 3, id = "tt0000003"),
+            ),
+        )
+        tmdbApi.seasonResponse = TmdbSeasonResponse(
+            seasonNumber = 1,
+            episodes = (1..3).map { tmdbEpisode(it) },
+        )
+        // The first anchor agrees, the last does not: a count equality would have hidden this.
+        tmdbApi.episodeImdbIds[1] = "tt0000001"
+        tmdbApi.episodeImdbIds[3] = "tt9999999"
+
+        val season = repository.season(MEDIA_ID, seasonNumber = 1)
+
+        assertThat(season.numbers).containsExactly(1, 2, 3).inOrder()
+        assertThat(season.episodes.all { it.name == null }).isTrue()
+        assertThat(seasonNumberingDao.seals.values.single().alignment).isEqualTo(0)
+    }
+
+    @Test
+    fun `matching anchors attach the listing metadata`() = runTest {
+        numberingDbApi.seasonResponse = DbSeasonResponse(
+            season = 1,
+            episodes = listOf(
+                DbEpisodeItem(episode = 1, id = "tt0000001"),
+                DbEpisodeItem(episode = 2, id = "tt0000002"),
+                DbEpisodeItem(episode = 3, id = "tt0000003"),
+            ),
+        )
+        tmdbApi.seasonResponse = TmdbSeasonResponse(
+            seasonNumber = 1,
+            episodes = (1..3).map { tmdbEpisode(it) },
+        )
+        tmdbApi.episodeImdbIds[1] = "tt0000001"
+        tmdbApi.episodeImdbIds[3] = "tt0000003"
+
+        val season = repository.season(MEDIA_ID, seasonNumber = 1)
+
+        assertThat(season.episodes.map { it.name }).containsExactly("TMDB 1", "TMDB 2", "TMDB 3")
+        assertThat(seasonNumberingDao.seals.values.single().alignment).isEqualTo(1)
     }
 
     @Test
@@ -366,6 +495,30 @@ class DetailsRepositoryImplTest {
         releaseDate = "1994-09-23",
     )
 
+    private fun tmdbEpisode(number: Int) = TmdbEpisodeDto(
+        id = 1000L + number,
+        name = "TMDB $number",
+        episodeNumber = number,
+        seasonNumber = 1,
+    )
+
+    private fun episodeRow(
+        season: Int,
+        episode: Int,
+        episodeId: Long?,
+        title: String?,
+    ) = EpisodeEntity(
+        episodeId = episodeId,
+        showId = MEDIA_ID,
+        mediaType = "tv",
+        season = season,
+        episode = episode,
+        title = title,
+        isWatched = false,
+        watchedAt = null,
+        userRating = null,
+    )
+
     private companion object {
         const val MEDIA_ID = 278L
         const val MEDIA_TYPE = "movie"
@@ -493,11 +646,14 @@ private class StubTmdbApi : TmdbApi {
     override suspend fun externalIds(kind: String, id: Long): TmdbExternalIdsDto =
         TmdbExternalIdsDto(imdbId = null)
 
+    /** The `tt…` id TMDB publishes for an episode number; absent means «no id». */
+    var episodeImdbIds = mutableMapOf<Int, String?>()
+
     override suspend fun episodeExternalIds(
         id: Long,
         season: Int,
         episode: Int,
-    ): TmdbExternalIdsDto = TmdbExternalIdsDto(imdbId = null)
+    ): TmdbExternalIdsDto = TmdbExternalIdsDto(imdbId = episodeImdbIds[episode])
     override suspend fun movieImages(
         id: Long,
         languages: String
@@ -706,7 +862,7 @@ private class FakeUserMediaDao : UserMediaDao {
 
 private class FakeEpisodeDao : EpisodeDao {
     override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
-    override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
+    override suspend fun missingArtwork(limit: Int, retryBefore: Long): List<EpisodeEntity> = emptyList()
 
     private val rows = mutableMapOf<String, EpisodeEntity>()
 
@@ -787,4 +943,21 @@ private class FakeFavoritePersonDao : FavoritePersonDao {
     override suspend fun remove(personId: Long) {
         rows.remove(personId)
     }
+}
+
+/** The numbering store as a test configures it; an unstubbed season answers empty. */
+private class NumberingDbApi : DbApi {
+    var seasonResponse: DbSeasonResponse? = null
+    var seasonCalls = 0
+
+    override suspend fun titles(ids: String): DbTitlesResponse = error("db store not used")
+    override suspend fun title(id: String, kind: String?, aired: String?): DbTitleItem =
+        error("db store not used")
+
+    override suspend fun season(series: String, season: Int): DbSeasonResponse {
+        seasonCalls++
+        return seasonResponse ?: DbSeasonResponse(series = series, season = season)
+    }
+
+    override suspend fun top(by: String, limit: Int, min: Int): DbTopResponse = error("db store not used")
 }

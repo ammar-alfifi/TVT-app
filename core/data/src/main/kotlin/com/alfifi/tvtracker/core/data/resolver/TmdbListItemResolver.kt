@@ -100,9 +100,15 @@ class TmdbListItemResolver @Inject constructor(
         val season = detailsRepository.season(ref.showId, ref.seasonNumber)
         // The details screen's own IMDb chain: one cached lookup per show season, keyed by the
         // episode number. Never the series rating again — an episode's score is its own.
-        val episodeRating = show?.externalIds?.imdbId?.let { imdbId ->
-            runCatching { ratingsRepository.episodeRatings(imdbId, ref.seasonNumber) }.getOrNull()
-        }?.get(ref.episodeNumber)
+        // No score when the season's numbering fell back to TMDB and disagrees with it: the
+        // rating rows are numbered by the store, so drawing them here would score another episode.
+        val episodeRating = if (season.ratingsUnavailable) {
+            null
+        } else {
+            show?.externalIds?.imdbId?.let { imdbId ->
+                runCatching { ratingsRepository.episodeRatings(imdbId, ref.seasonNumber) }.getOrNull()
+            }?.get(ref.episodeNumber)
+        }
         val episode = season.episodes.firstOrNull { it.episodeNumber == ref.episodeNumber }
             ?: return show?.let {
                 // The episode is unknown to TMDB but the series is not: keep the series context.

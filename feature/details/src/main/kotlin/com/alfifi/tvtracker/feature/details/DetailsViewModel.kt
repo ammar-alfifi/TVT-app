@@ -657,7 +657,8 @@ class DetailsViewModel @Inject constructor(
         val previous = _uiState.value.episodeStates[episode.seasonNumber]
             ?.get(episode.episodeNumber)
         val watched = previous?.isWatched ?: false
-        val seasonTotal = _uiState.value.seasons[episode.seasonNumber]?.episodes?.size
+        val seasonTotal = _uiState.value.seasons[episode.seasonNumber]
+            ?.let { loaded -> loaded.numbers.size.takeIf { it > 0 } ?: loaded.episodes.size }
         viewModelScope.launch {
             val marks = listOf(episode.toMark(seasonTotal))
             if (!writeEpisodes(details, marks, watched = !watched, rememberTitle = !watched)) {
@@ -1148,15 +1149,22 @@ class DetailsViewModel @Inject constructor(
      * asks for every season, so the guard is what keeps that from going out twice. An explicit
      * refresh clears it, which is the one gesture that means «ask again».
      */
+    @Suppress("ReturnCount") // a guard, a failure exit and the success path.
     private suspend fun loadEpisodeRatings(imdbId: String, seasonNumber: Int, mediaId: Long) {
+        // The season fell back to TMDB's numbering while the scores are numbered by the store:
+        // drawing them would attach a score to another episode. Nothing is painted and nothing
+        // is requested, so a later re-seal can still fill the season.
+        if (_uiState.value.seasons[seasonNumber]?.ratingsUnavailable == true) return
         if (!ratingsRequested.add(seasonNumber)) return
         // The stored details payload already knows how many episodes the season has. Handing it
-        // down is what lets a fully stored season skip the network entirely: TMDB numbering is
-        // `1..episode_count`, so the rows themselves answer «is the cache complete?».
+        // down is what lets a fully stored season skip the network entirely: the spine is the
+        // canonical list, so its size answers «is the cache complete?».
         val expectedEpisodeCount = _uiState.value.details
             ?.seasons
             ?.firstOrNull { it.seasonNumber == seasonNumber }
-            ?.episodeCount
+            ?.numbers
+            ?.size
+            ?.takeIf { it > 0 }
         val cached = runCatching { ratings.cachedEpisodeRatings(imdbId, seasonNumber) }
             .getOrDefault(emptyMap())
         if (cached.isNotEmpty() && _uiState.value.episodeRatings[seasonNumber] == null) {

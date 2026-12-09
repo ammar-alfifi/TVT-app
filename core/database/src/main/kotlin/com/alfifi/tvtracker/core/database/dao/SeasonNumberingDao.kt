@@ -50,4 +50,20 @@ interface SeasonNumberingDao {
         """
     )
     suspend fun numbers(showId: Long, mediaType: String, season: Int): List<EpisodeNumberEntity>
+
+    /**
+     * Replaces a season's spine wholesale: a re-resolve must never leave a stale number behind,
+     * because every counter reads membership here rather than a range.
+     */
+    @Query(
+        """
+        DELETE FROM episode_numbers
+        WHERE showId = :showId AND mediaType = :mediaType AND season = :season
+        """
+    )
+    suspend fun deleteNumbers(showId: Long, mediaType: String, season: Int)
+
+    /** Writes the season's spine in one batch; the composite key makes a repeat a no-op. */
+    @Upsert
+    suspend fun upsertNumbers(rows: List<EpisodeNumberEntity>)
 }

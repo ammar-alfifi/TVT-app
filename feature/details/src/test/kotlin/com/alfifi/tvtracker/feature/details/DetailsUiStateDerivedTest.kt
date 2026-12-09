@@ -151,6 +151,7 @@ class DetailsUiStateDerivedTest {
         posterPath = null,
         airDate = null,
         episodeCount = episodes,
+        numbers = (1..episodes).toList(),
     )
 
     private fun loadedSeason(number: Int, episodes: Int) = SeasonDetails(

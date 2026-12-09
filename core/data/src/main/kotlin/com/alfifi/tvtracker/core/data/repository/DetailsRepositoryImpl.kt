@@ -4,14 +4,18 @@ import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.data.mapper.detailsCacheKey
 import com.alfifi.tvtracker.core.data.mapper.seasonCacheKey
 import com.alfifi.tvtracker.core.data.mapper.toDomain
+import com.alfifi.tvtracker.core.data.resolver.SeasonNumberingResolver
+import com.alfifi.tvtracker.core.data.resolver.SpineSource
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
+import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
@@ -59,11 +63,13 @@ class DetailsRepositoryImpl @Inject constructor(
     private val apiCache: ApiCacheStore,
     private val json: Json,
     private val transactionRunner: TransactionRunner,
+    private val seasonNumberingResolver: SeasonNumberingResolver,
+    private val seasonNumberingDao: SeasonNumberingDao,
 ) : DetailsRepository {
 
     override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> =
         detailCacheDao.observe(detailsCacheKey(mediaType, mediaId))
-            .map { entity -> entity?.decodeDetails(mediaType) }
+            .map { entity -> entity?.decodeDetails(mediaType)?.withSealedCounts() }
             // Decoding the cached aggregate is CPU work; never run it on the collector (Main).
             .flowOn(Dispatchers.Default)
 
@@ -75,7 +81,7 @@ class DetailsRepositoryImpl @Inject constructor(
         val key = detailsCacheKey(mediaType, mediaId)
         val cached = detailCacheDao.get(key)?.decodePayload()
         if (!force && cached != null && isFresh(cached.fetchedAt)) {
-            return cached.toDomain(mediaType)
+            return cached.toDomain(mediaType).withSealedCounts()
         }
         return runCatching { fetchDetails(mediaType, mediaId) }
             .map { payload ->
@@ -102,6 +108,7 @@ class DetailsRepositoryImpl @Inject constructor(
                 details
             }
             .getOrElse { cached?.toDomain(mediaType) }
+            ?.withSealedCounts()
     }
 
     override suspend fun season(
@@ -111,26 +118,106 @@ class DetailsRepositoryImpl @Inject constructor(
     ): SeasonDetails {
         val key = seasonCacheKey(mediaId, seasonNumber)
         val cached = detailCacheDao.get(key)?.decodeSeason()
-        if (!force && cached != null && isFresh(cached.fetchedAt)) {
-            return cached.response.toDomain()
+        val response = if (!force && cached != null && isFresh(cached.fetchedAt)) {
+            cached.response
+        } else {
+            runCatching {
+                val fresh = tmdbApi.season(
+                    id = mediaId,
+                    season = seasonNumber,
+                    language = TmdbLanguage.title,
+                )
+                detailCacheDao.put(
+                    DetailCacheEntity(
+                        cacheKey = key,
+                        payload = json.encodeToString(TmdbSeasonResponse.serializer(), fresh),
+                        fetchedAt = now(),
+                    ),
+                )
+                fresh
+            }.getOrElse { error ->
+                cached?.response ?: throw error
+            }
         }
-        return runCatching {
-            val response = tmdbApi.season(
-                id = mediaId,
-                season = seasonNumber,
-                language = TmdbLanguage.title,
+        val listing = response.toDomain().episodes
+        val spine = seasonNumberingResolver.season(
+            mediaId = mediaId,
+            mediaType = TV,
+            season = seasonNumber,
+            listing = listing,
+        )
+        return SeasonDetails(
+            seasonNumber = response.seasonNumber,
+            name = response.name,
+            overview = response.overview?.takeIf { it.isNotBlank() },
+            posterPath = response.posterPath,
+            episodes = spineEpisodes(mediaId, seasonNumber, spine.numbers, spine.metadata),
+            numbers = spine.numbers,
+            // A catalog fallback whose numbers are not TMDB's own: the IMDb scores are numbered
+            // differently from the rows, so drawing them would attach a score to the wrong episode.
+            ratingsUnavailable = spine.source == SpineSource.CATALOG &&
+                spine.numbers != listing.map { it.episodeNumber }.filter { it >= 1 }.distinct().sorted(),
+        )
+    }
+
+    /**
+     * The season's rows: one per spine number (metadata when the alignment proves it), then the
+     * orphans the user already has in Room. An orphan is never dropped and never counted: it is
+     * shown last so its mark can be seen and cancelled.
+     */
+    private suspend fun spineEpisodes(
+        mediaId: Long,
+        seasonNumber: Int,
+        numbers: List<Int>,
+        metadata: Map<Int, EpisodeItem?>,
+    ): List<EpisodeItem> {
+        val spine = numbers.map { number ->
+            metadata[number] ?: EpisodeItem(
+                episodeId = null,
+                seasonNumber = seasonNumber,
+                episodeNumber = number,
+                name = null,
+                overview = null,
+                stillPath = null,
+                airDate = null,
+                runtime = null,
             )
-            detailCacheDao.put(
-                DetailCacheEntity(
-                    cacheKey = key,
-                    payload = json.encodeToString(TmdbSeasonResponse.serializer(), response),
-                    fetchedAt = now(),
-                ),
-            )
-            response.toDomain()
-        }.getOrElse { error ->
-            cached?.response?.toDomain() ?: throw error
         }
+        val orphans = episodeDao.allForShow(mediaId, TV)
+            .filter { it.season == seasonNumber && it.episode !in numbers }
+            .sortedBy { it.episode }
+            .map {
+                EpisodeItem(
+                    episodeId = it.episodeId,
+                    seasonNumber = it.season,
+                    episodeNumber = it.episode,
+                    name = it.title,
+                    overview = null,
+                    stillPath = it.stillPath,
+                    airDate = null,
+                    runtime = null,
+                )
+            }
+        return spine + orphans
+    }
+
+    /**
+     * Overlays the sealed counts on the TMDB season rows: the seal is the canonical count, and
+     * before it exists the TMDB count is all there is (no claim beyond it).
+     */
+    private suspend fun MediaDetails.withSealedCounts(): MediaDetails {
+        if (!isSeries) return this
+        val numbered = seasons.map { summary ->
+            if (summary.seasonNumber < 1) return@map summary
+            val seal = seasonNumberingDao.seal(mediaId, mediaType, summary.seasonNumber)
+                ?.takeIf { it.sealedAt != null } ?: return@map summary
+            summary.copy(
+                episodeCount = seal.count,
+                numbers = seasonNumberingDao.numbers(mediaId, mediaType, summary.seasonNumber)
+                    .map { it.episode },
+            )
+        }
+        return copy(seasons = numbered)
     }
 
     override fun observeUserState(mediaId: Long, mediaType: String): Flow<UserMediaState?> =
@@ -530,6 +617,7 @@ class DetailsRepositoryImpl @Inject constructor(
     )
 
     private companion object {
+        const val TV = "tv"
         const val DETAILS_TTL_MILLIS = 24L * 60 * 60 * 1000
         const val PARENTS_GUIDE_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
     }

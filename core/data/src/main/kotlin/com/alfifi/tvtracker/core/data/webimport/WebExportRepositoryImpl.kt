@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.ListFolderDao
 import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.PersonalTitleRow
+import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
@@ -45,6 +46,7 @@ class WebExportRepositoryImpl @Inject constructor(
     private val favoritePersonDao: FavoritePersonDao,
     private val notificationFollowDao: NotificationFollowDao,
     private val smartListDao: SmartListDao,
+    private val seasonNumberingDao: SeasonNumberingDao,
     private val customPosters: CustomPosterRepository,
 ) : WebExportRepository {
 
@@ -68,7 +70,7 @@ class WebExportRepositoryImpl @Inject constructor(
             lists = summaries,
             items = summaries.flatMap { summary -> itemsOf(summary.id) },
             titles = titles.map { it.toRow() },
-            episodes = episodes.map { it.toRow() },
+            episodes = episodes.withSealedTotals().map { it.toRow() },
             favoritePeople = people.map { it.toRow() },
             subscriptions = subscriptions.map { it.toRow() },
             titlePosters = titlePosters,
@@ -227,19 +229,32 @@ class WebExportRepositoryImpl @Inject constructor(
         isInWatchlist = isInWatchlist,
     )
 
-    private fun EpisodeEntity.toRow() = WebEpisodeRecord(
-        showId = showId,
-        mediaType = mediaType,
-        season = season,
-        episode = episode,
-        isWatched = isWatched,
-        watchedAt = watchedAt,
-        userRating = userRating,
-        ratedAt = ratedAt,
-        isLiked = isLiked,
-        review = review,
-        seasonTotal = seasonTotal,
-    )
+    /**
+     * Each row with its season's canonical count: the wire's `st` is the seal's number, not the
+     * stale `seasonTotal` a row may carry from before the season grew.
+     */
+    private suspend fun List<EpisodeEntity>.withSealedTotals(): List<Pair<EpisodeEntity, Int?>> =
+        map { row ->
+            val seal = seasonNumberingDao.seal(row.showId, row.mediaType, row.season)
+            row to (seal?.takeIf { it.sealedAt != null }?.count ?: row.seasonTotal)
+        }
+
+    private fun Pair<EpisodeEntity, Int?>.toRow(): WebEpisodeRecord {
+        val (episode, seasonTotal) = this
+        return WebEpisodeRecord(
+            showId = episode.showId,
+            mediaType = episode.mediaType,
+            season = episode.season,
+            episode = episode.episode,
+            isWatched = episode.isWatched,
+            watchedAt = episode.watchedAt,
+            userRating = episode.userRating,
+            ratedAt = episode.ratedAt,
+            isLiked = episode.isLiked,
+            review = episode.review,
+            seasonTotal = seasonTotal,
+        )
+    }
 
     private fun FavoritePersonEntity.toRow() = WebFavoritePersonRow(
         personId = personId,

@@ -33,13 +33,15 @@ object EpisodeResume {
     ): NextUp? {
         seasons
             .asSequence()
-            .filter { it.seasonNumber > 0 && it.episodeCount > 0 }
+            .filter { it.seasonNumber > 0 && it.effectiveNumbers.isNotEmpty() }
             .sortedBy { it.seasonNumber }
             .forEach { summary ->
                 val seasonStates = states[summary.seasonNumber].orEmpty()
                 val loaded = loadedEpisodes[summary.seasonNumber]
                 // The first hole is the answer; a season with none is done, whatever its size.
-                val next = (1..summary.episodeCount).firstOrNull { number ->
+                // The numbers are the spine: a hole is a number the season actually has, never
+                // an invented `1..N` range.
+                val next = summary.effectiveNumbers.firstOrNull { number ->
                     seasonStates[number]?.isWatched != true
                 } ?: return@forEach
                 return NextUp(

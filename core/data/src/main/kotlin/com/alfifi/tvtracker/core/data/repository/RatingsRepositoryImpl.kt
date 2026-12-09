@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.core.data.repository
 import com.alfifi.tvtracker.core.data.di.ApplicationScope
 import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
+import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
 import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
 import com.alfifi.tvtracker.core.database.entity.ImdbRatingEntity
@@ -57,6 +58,7 @@ class RatingsRepositoryImpl @Inject constructor(
     private val imdbRatingApi: ImdbRatingApi,
     private val dbApi: DbApi,
     private val ratingsDao: RatingsDao,
+    private val seasonNumberingDao: SeasonNumberingDao,
     private val clock: Clock,
     private val transactionRunner: TransactionRunner,
     @ApplicationScope private val scope: kotlinx.coroutines.CoroutineScope,
@@ -214,13 +216,15 @@ class RatingsRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Whether the cached rows account for every episode the season has.
+     * Whether the cached rows account for every episode the season's spine holds.
      *
-     * The stored details payload already knows the season's `episode_count`, so the hot path asks
-     * the local rows first: TMDB numbers episodes `1..episode_count`, which is exactly the row grid
-     * the matrix draws, so a stored `1..N` is a complete season and no request is needed. Without
-     * that count — or when the stored rows do not cover it, e.g. a season numbered non-contiguously
-     * — TMDB is still asked, exactly as before, so the answer is never assumed.
+     * The spine is the only list of episode numbers the app counts, so the stored rows are
+     * complete exactly when every number in it has a row. There is no `1..N` range and no TMDB
+     * fallback: a range assumes a numbering the spine may not have, and TMDB numbers episodes
+     * independently of the store the scores come from.
+     *
+     * Before the first seal the caller's canonical count is the only claim available; when even
+     * that is absent the cache is trusted rather than refetched on every open.
      */
     private suspend fun List<EpisodeRatingEntity>.coversEveryEpisode(
         mediaId: Long?,
@@ -228,14 +232,16 @@ class RatingsRepositoryImpl @Inject constructor(
         expectedEpisodeCount: Int?,
     ): Boolean {
         val known = map { it.episode }.toSet()
-        if (expectedEpisodeCount != null && (1..expectedEpisodeCount).all { it in known }) return true
-        val episodes = if (mediaId == null || known.isEmpty()) {
-            null
+        val numbers = if (mediaId == null) {
+            emptyList()
         } else {
-            runCatching { tmdbApi.season(mediaId, season).episodes }.getOrNull()
+            seasonNumberingDao.numbers(mediaId, TV, season).map { it.episode }
         }
-        // No index to compare against: trust the cache rather than refetch on every open.
-        return episodes == null || episodes.all { it.episodeNumber <= 0 || it.episodeNumber in known }
+        return when {
+            mediaId == null || known.isEmpty() -> true
+            numbers.isEmpty() -> expectedEpisodeCount == null || known.size >= expectedEpisodeCount
+            else -> numbers.all { it in known }
+        }
     }
 
     override suspend fun cachedEpisodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> =
@@ -673,9 +679,12 @@ class RatingsRepositoryImpl @Inject constructor(
         val episodes = runCatching { tmdbApi.season(mediaId, season).episodes }
             .getOrNull()
             .orEmpty()
+        // Only the spine's numbers: TMDB may list episodes the store does not count (specials,
+        // split episodes), and an id learned for one of those would cache a row no counter has.
+        val spine = seasonNumberingDao.numbers(mediaId, TV, season).mapTo(HashSet()) { it.episode }
         val missing = episodes
             .map { it.episodeNumber }
-            .filter { it > 0 && existing[it]?.imdbId.isNullOrBlank() }
+            .filter { it > 0 && (spine.isEmpty() || it in spine) && existing[it]?.imdbId.isNullOrBlank() }
             .distinct()
         if (missing.isEmpty()) return
         val discovered = missing
@@ -795,6 +804,7 @@ class RatingsRepositoryImpl @Inject constructor(
         RatingValue(rating, votes, RatingSource.IMDB)
 
     private companion object {
+        const val TV = "tv"
         const val MAX_ID_CONCURRENCY = 3
         const val MAX_SHARD_CONCURRENCY = 2
 

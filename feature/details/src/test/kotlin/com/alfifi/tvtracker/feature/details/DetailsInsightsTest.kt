@@ -317,6 +317,7 @@ class DetailsInsightsTest {
         posterPath = null,
         airDate = null,
         episodeCount = 2,
+        numbers = listOf(1, 2),
     )
 
     private fun episode(number: Int, runtime: Int?) = EpisodeItem(

@@ -1184,6 +1184,7 @@ class DetailsViewModelTest {
         posterPath = null,
         airDate = null,
         episodeCount = episodes,
+        numbers = (1..episodes).toList(),
     )
 
     @Test
@@ -1333,6 +1334,7 @@ private class FakeDetailsRepository : DetailsRepository {
                     runtime = null,
                 )
             },
+            numbers = (1..SEASON_EPISODE_COUNT).toList(),
         )
     }
 

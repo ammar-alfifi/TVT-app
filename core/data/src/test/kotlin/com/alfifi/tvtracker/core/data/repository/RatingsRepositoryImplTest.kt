@@ -64,6 +64,7 @@ class RatingsRepositoryImplTest {
     private val imdbRatingApi = RatingsStubImdbRatingApi()
     private val dbApi = StubDbApi()
     private val ratingsDao = FakeRatingsDao()
+    private val seasonNumberingDao = FakeSeasonNumberingDao()
 
     private fun repository(
         clock: Clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC),
@@ -75,6 +76,7 @@ class RatingsRepositoryImplTest {
         imdbRatingApi = imdbRatingApi,
         dbApi = dbApi,
         ratingsDao = ratingsDao,
+        seasonNumberingDao = seasonNumberingDao,
         clock = clock,
         transactionRunner = transactionRunner,
         scope = CoroutineScope(Dispatchers.Unconfined),
@@ -811,6 +813,7 @@ class RatingsRepositoryCachedSeasonTest {
     private val imdbRatingApi = RatingsStubImdbRatingApi()
     private val dbApi = StubDbApi()
     private val ratingsDao = FakeRatingsDao()
+    private val seasonNumberingDao = FakeSeasonNumberingDao()
 
     private fun repository() = RatingsRepositoryImpl(
         tmdbApi = tmdbApi,
@@ -819,16 +822,22 @@ class RatingsRepositoryCachedSeasonTest {
         imdbRatingApi = imdbRatingApi,
         dbApi = dbApi,
         ratingsDao = ratingsDao,
+        seasonNumberingDao = seasonNumberingDao,
         clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC),
         transactionRunner = TransactionRunner { block -> block() },
         scope = CoroutineScope(Dispatchers.Unconfined),
     )
 
     @Test
-    fun `a stored season that does not cover the expected count is asked about again`() = runTest {
+    fun `a stored season that does not cover the spine is asked about again`() = runTest {
         // The trap: the cached row is «fresh» for the whole seven-day window, so the episode that
-        // aired afterwards was never asked about — the state season 2 episode 2 sat in for a week.
-        // The expected count from the stored details payload is what notices it, locally.
+        // aired afterwards was never asked about. The spine is what notices it, locally.
+        seasonNumberingDao.upsertNumbers(
+            listOf(
+                com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity(259_909L, "tv", 2, 1),
+                com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity(259_909L, "tv", 2, 2),
+            ),
+        )
         dbApi.fail = false
         dbApi.seasons["$SHOW_ID/2"] = dbSeason(
             season = 2,
@@ -854,8 +863,8 @@ class RatingsRepositoryCachedSeasonTest {
         assertThat(ratings[1]?.value).isEqualTo(8.9)
         assertThat(ratings[2]?.value).isEqualTo(8.7)
         assertThat(dbApi.seasonCalls).isEqualTo(1)
-        // The expected count failed its local check, so TMDB confirmed the season as before.
-        assertThat(tmdbApi.seasonCalls).isEqualTo(1)
+        // The spine check failed locally, and the store is the only authority: TMDB is not asked.
+        assertThat(tmdbApi.seasonCalls).isEqualTo(0)
     }
 
     @Test
@@ -909,9 +918,14 @@ class RatingsRepositoryCachedSeasonTest {
     }
 
     @Test
-    fun `a stored season that covers less than the expected count still asks the store`() = runTest {
-        // The local check is an optimisation, never an assumption: two rows against an expected
-        // three means the newest episode was never asked about, so the store runs as it always did.
+    fun `a stored season that covers less than the spine still asks the store`() = runTest {
+        // The local check is an optimisation, never an assumption: two rows against a spine of
+        // three means the newest episode was never asked about, so the store runs.
+        seasonNumberingDao.upsertNumbers(
+            (1..3).map {
+                com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity(259_909L, "tv", 1, it)
+            },
+        )
         ratingsDao.putEpisodeRatings(
             (1..2).map { episode ->
                 EpisodeRatingEntity(SHOW_ID, 1, episode, "tt000001$episode", rating = 8.0, fetchedAt = NOW)
@@ -929,18 +943,22 @@ class RatingsRepositoryCachedSeasonTest {
 
         val ratings = repository().episodeRatings(SHOW_ID, 1, mediaId = 259_909L, expectedEpisodeCount = 3)
 
-        // The local check could not vouch for the season, so TMDB confirmed it — and the store
-        // answered the episode the rows were missing.
-        assertThat(tmdbApi.seasonCalls).isEqualTo(1)
+        // The spine check could not vouch for the season, and the store answered the episode the
+        // rows were missing. TMDB is never asked to confirm a numbering it does not own.
+        assertThat(tmdbApi.seasonCalls).isEqualTo(0)
         assertThat(dbApi.seasonCalls).isEqualTo(1)
         assertThat(ratings[3]?.value).isEqualTo(9.1)
     }
 
     @Test
-    fun `a stored season whose numbering is not contiguous is confirmed by TMDB`() = runTest {
-        // TMDB lists N episodes, the stored rows only 1..N-1: the local check cannot vouch for the
-        // season, so TMDB is asked (as before) instead of the rows being trusted — or re-fetched
-        // blindly.
+    fun `a stored season whose numbering is not contiguous asks the store`() = runTest {
+        // The spine holds three numbers, the stored rows only two: the local check cannot vouch
+        // for the season, so the store is asked instead of the rows being trusted.
+        seasonNumberingDao.upsertNumbers(
+            (1..3).map {
+                com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity(259_909L, "tv", 1, it)
+            },
+        )
         ratingsDao.putEpisodeRatings(
             (1..2).map { episode ->
                 EpisodeRatingEntity(SHOW_ID, 1, episode, "tt000001$episode", rating = 8.0, fetchedAt = NOW)
@@ -954,7 +972,7 @@ class RatingsRepositoryCachedSeasonTest {
 
         val ratings = repository().episodeRatings(SHOW_ID, 1, mediaId = 259_909L, expectedEpisodeCount = 3)
 
-        assertThat(tmdbApi.seasonCalls).isEqualTo(1)
+        assertThat(tmdbApi.seasonCalls).isEqualTo(0)
         assertThat(dbApi.seasonCalls).isEqualTo(1)
         assertThat(ratings[3]?.value).isEqualTo(9.1)
     }

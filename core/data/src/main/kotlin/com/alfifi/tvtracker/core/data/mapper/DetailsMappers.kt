@@ -113,6 +113,7 @@ fun TmdbSeasonResponse.toDomain(): SeasonDetails = SeasonDetails(
     overview = overview?.takeIf { it.isNotBlank() },
     posterPath = posterPath,
     episodes = episodes.sortedBy { it.episodeNumber }.map { it.toDomain() },
+    numbers = episodes.map { it.episodeNumber }.filter { it >= 1 }.distinct().sorted(),
 )
 
 private fun TmdbEpisodeDto.toDomain(): EpisodeItem = EpisodeItem(

@@ -103,7 +103,7 @@ fun MediaShareDialog(
     val posterPainter = rememberRemotePainter(posterUrl)
     val seasonPoints = DetailsInsights.seasonRatingAverages(details.seasons, state.episodeRatings)
     val chart = details.isSeries && seasonPoints.isNotEmpty()
-    val chartRows = if (chart) shareChartRows(details, state.episodeRatings, seasonPoints) else 0
+    val chartRows = if (chart) shareChartRows(details, seasonPoints) else 0
     // Both card variants carry the poster, so wait for Coil to land it before enabling the share.
     val imagesReady = posterPainter.settled(posterUrl)
 

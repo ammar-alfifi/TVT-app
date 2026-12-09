@@ -127,6 +127,7 @@
     <string name="details_all_seasons">All seasons</string>
     <string name="details_season_with_average">%1$s (avg %2$s)</string>
     <string name="details_no_season_ratings">No episode ratings for this season yet.</string>
+    <string name="details_season_ratings_unavailable">Episode ratings are unavailable for this season.</string>
     <string name="details_quality_over_time">Quality over time</string>
     <string name="details_quality_peak">Peak %1$s (%2$s)</string>
     <string name="details_quality_low">Low %1$s (%2$s)</string>

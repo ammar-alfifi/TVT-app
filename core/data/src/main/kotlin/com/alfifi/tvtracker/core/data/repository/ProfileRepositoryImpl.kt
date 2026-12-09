@@ -173,7 +173,9 @@ class ProfileRepositoryImpl @Inject constructor(
             // `episode_run_time`. Without the last one a show whose row predates any runtime —
             // a search result added and watched without opening its details — contributed 0 to
             // the total, so a month of episodes read as «٠ ساعة».
-            val minutes = cached.episodeRuntime["$showKey|${episode.season}|${episode.episode}"]
+            // Keyed by the TMDB episode id the row already stores, so the lookup follows the
+            // spine's identity instead of re-deriving a number from a raw key.
+            val minutes = episode.episodeId?.let { cached.episodeRuntime[it] }
                 ?: rowsByKey[showKey]?.runtimeMinutes
                 ?: cached.showRuntime[showKey]
             minutes?.toLong() ?: 0L
@@ -262,23 +264,25 @@ class ProfileRepositoryImpl @Inject constructor(
         )
     }
 
-    /** Season payloads are keyed `season|<showId>|<n>|<lang>`; their episodes carry the runtime. */
-    private suspend fun cachedEpisodeRuntime(watchedShows: Set<String>): Map<String, Int> {
+    /**
+     * Episode lengths from the stored season payloads, keyed by TMDB episode id.
+     *
+     * The watched row already carries that id (the spine's metadata wrote it), so the lookup is a
+     * plain map read: no request, and no `show|season|episode` string that could describe a
+     * different episode after a renumbering.
+     */
+    private suspend fun cachedEpisodeRuntime(watchedShows: Set<String>): Map<Long, Int> {
         if (watchedShows.isEmpty()) return emptyMap()
-        val episodeRuntime = mutableMapOf<String, Int>()
-        val showKeyById = watchedShows.associateBy { it.substringAfter(':').toLongOrNull() ?: -1L }
+        val episodeRuntime = mutableMapOf<Long, Int>()
+        val showIds = watchedShows.mapNotNullTo(HashSet()) { it.substringAfter(':').toLongOrNull() }
         detailCacheDao.allSeasons().forEach { entity ->
             val parts = entity.cacheKey.split(SEPARATOR)
-            val showKey = showKeyById[parts.getOrNull(1)?.toLongOrNull() ?: return@forEach]
-                ?: return@forEach
+            if (parts.getOrNull(1)?.toLongOrNull() !in showIds) return@forEach
             val season = runCatching {
                 json.decodeFromString(TmdbSeasonResponse.serializer(), entity.payload)
             }.getOrNull() ?: return@forEach
             season.episodes.forEach { episode ->
-                episode.runtime?.let { minutes ->
-                    episodeRuntime["$showKey|${episode.seasonNumber}|${episode.episodeNumber}"] =
-                        minutes
-                }
+                episode.runtime?.let { minutes -> episodeRuntime[episode.id] = minutes }
             }
         }
         return episodeRuntime
@@ -294,7 +298,7 @@ class ProfileRepositoryImpl @Inject constructor(
         val logos: Map<String, String> = emptyMap(),
         /** Episode length per show, from the cached details payload. */
         val showRuntime: Map<String, Int> = emptyMap(),
-        val episodeRuntime: Map<String, Int> = emptyMap(),
+        val episodeRuntime: Map<Long, Int> = emptyMap(),
     )
 
     /** Consecutive watched days ending today/yesterday, plus the longest run ever. */

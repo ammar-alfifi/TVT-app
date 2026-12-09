@@ -33,7 +33,12 @@ class EpisodeArtworkRepair @Inject constructor(
         var progress = true
         while (progress && pages < MAX_PAGES) {
             pages++
-            val missing = episodeDao.missingArtwork(limit.coerceAtLeast(1))
+            val missing = episodeDao.missingArtwork(
+                limit = limit.coerceAtLeast(1),
+                // «No listing behind this row» is a fact with an expiry: a season can be re-sealed
+                // (the store gains an episode, TMDB splits one), so the stamp is retried, not final.
+                retryBefore = System.currentTimeMillis() - RETRY_AFTER_MILLIS,
+            )
             // The card joins the episode to its series; a series with no row shows as «مسلسل».
             missing.map { row -> row.showId to row.mediaType }
                 .distinct()
@@ -63,7 +68,13 @@ class EpisodeArtworkRepair @Inject constructor(
         val byNumber = details.episodes.associateBy { it.episodeNumber }
         var written = 0
         rows.forEach { row ->
-            val match = byNumber[row.episode] ?: return@forEach
+            val match = byNumber[row.episode]
+            if (match == null) {
+                // The spine knows the number but no listing backs it: stamp the attempt so the
+                // next launch does not ask for this row again. A later re-seal can clear it.
+                episodeDao.upsertAll(listOf(row.copy(noMetadataAt = System.currentTimeMillis())))
+                return@forEach
+            }
             val title = match.name?.takeIf { it.isNotBlank() } ?: row.title
             val still = match.stillPath?.takeIf { it.isNotBlank() } ?: row.stillPath
             if (title == row.title && still == row.stillPath) return@forEach
@@ -72,7 +83,10 @@ class EpisodeArtworkRepair @Inject constructor(
                     row.copy(
                         title = title,
                         stillPath = still,
-                        seasonTotal = row.seasonTotal ?: details.episodes.size.takeIf { it > 0 },
+                        seasonTotal = row.seasonTotal ?: details.numbers.size.takeIf { it > 0 },
+                        // The listing answered after all: drop the «nothing to show» stamp so a
+                        // later gap (a missing still) is still repairable.
+                        noMetadataAt = null,
                     ),
                 ),
             )
@@ -82,6 +96,9 @@ class EpisodeArtworkRepair @Inject constructor(
     }
 
     private companion object {
+        /** How long a «no listing behind this row» stamp is trusted before asking again. */
+        const val RETRY_AFTER_MILLIS = 7L * 24 * 60 * 60 * 1000
+
         /** One launch repairs a large history; the pass stops on its own. */
         const val DEFAULT_LIMIT = 200
 

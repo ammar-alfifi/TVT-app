@@ -285,7 +285,8 @@ class ProfileRepositoryImplTest {
         userMediaDao.allRows.value = listOf(trackedRow(mediaId = 9L, mediaType = "tv"))
         episodeDao.watchedRows.value = listOf(
             EpisodeEntity(
-                episodeId = 21,
+                // The TMDB id the stored season payload carries: the runtime is joined on it.
+                episodeId = 901,
                 showId = 9L,
                 mediaType = "tv",
                 season = 1,
@@ -470,7 +471,7 @@ private class ProfileUserMediaDao : UserMediaDao {
 
 private class ProfileEpisodeDao : EpisodeDao {
     override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
-    override suspend fun missingArtwork(limit: Int): List<EpisodeEntity> = emptyList()
+    override suspend fun missingArtwork(limit: Int, retryBefore: Long): List<EpisodeEntity> = emptyList()
 
     val watchedEpisodes = MutableStateFlow(0)
     val ratedEpisodes = MutableStateFlow(0)
