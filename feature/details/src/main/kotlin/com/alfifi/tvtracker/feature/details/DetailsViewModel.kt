@@ -3,7 +3,10 @@ package com.alfifi.tvtracker.feature.details
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
+import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSettings
+import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSource
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
@@ -18,6 +21,7 @@ import com.alfifi.tvtracker.core.domain.repository.ImageChoicesRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -51,6 +55,9 @@ class DetailsViewModel @Inject constructor(
     private val posterFiles: PosterFileStore,
     private val imageChoices: ImageChoicesRepository,
     private val ratingPromptSettings: EpisodeRatingPromptSettings,
+    private val preferencesSource: AppPreferencesSource,
+    private val spoilerSource: SpoilerProtectionSource,
+    private val spoilerSettings: SpoilerProtectionSettings,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -188,6 +195,23 @@ class DetailsViewModel @Inject constructor(
     private var posterChoicesKey: String? = null
     private var posterChoicesJob: Job? = null
 
+    /** Latest global spoiler preference and per-series choices, folded into every state write. */
+    private var spoilerGlobal: Boolean = false
+    private var spoilerOverrides: Map<Long, Boolean> = emptyMap()
+
+    /**
+     * Whether the first episode-states emission and the initial season choice have happened.
+     * The initial season must wait for the states: the next-up hole is derived from them, and
+     * choosing blind (the first season) is exactly the hunt spoiler protection exists to remove.
+     */
+    private var episodeStatesArrived: Boolean = false
+    private var spoilerGlobalArrived: Boolean = false
+    private var spoilerOverridesArrived: Boolean = false
+    private var initialSeasonResolved: Boolean = false
+
+    /** Completed when the opening season is settled, so the ratings matrix can order itself by it. */
+    private var initialSeasonSignal = CompletableDeferred<Unit>()
+
     /** Idempotent: re-entering the same title keeps the existing collectors. */
     fun load(mediaType: String, mediaId: Long) {
         val current = _uiState.value
@@ -206,6 +230,11 @@ class DetailsViewModel @Inject constructor(
         lastTitleFeedback = null
         pendingAcknowledgment = null
         posterChoicesKey = null
+        episodeStatesArrived = false
+        spoilerGlobalArrived = false
+        spoilerOverridesArrived = false
+        initialSeasonResolved = false
+        initialSeasonSignal = CompletableDeferred()
         _uiState.value = DetailsUiState(mediaType = mediaType, mediaId = mediaId, loading = true).withDerived()
         loadJob = viewModelScope.launch {
             launch { observeDetails(mediaType, mediaId) }
@@ -213,6 +242,7 @@ class DetailsViewModel @Inject constructor(
             launch { observeEpisodeStates(mediaId) }
             launch { observeSubscription(mediaId, mediaType) }
             launch { observeCustomPoster(mediaType, mediaId) }
+            launch { observeSpoilerProtection() }
             refresh(force = false)
         }
     }
@@ -222,6 +252,8 @@ class DetailsViewModel @Inject constructor(
     }
 
     fun onSelectSeason(seasonNumber: Int) {
+        // The user's own pick outranks the initial-season rule: never yank the screen away later.
+        markInitialSeasonResolved()
         updateState { it.copy(selectedSeason = seasonNumber) }
         val mediaId = _uiState.value.mediaId
         viewModelScope.launch { loadSeason(mediaId, seasonNumber) }
@@ -408,6 +440,47 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Finishes the series at the title level only: the flag and its date, no episode rows.
+     *
+     * The default finish path — «أنهيتُه» must never fabricate a viewing history for episodes
+     * nobody recorded. Marking every episode too stays an explicit choice in the completion
+     * dialog, which routes to [onCompleteSeries] instead.
+     */
+    fun onFinishSeriesTitle(watchedAt: Long) {
+        val details = _uiState.value.details ?: return
+        if (!details.isSeries || _uiState.value.bulkWorking) return
+        viewModelScope.launch {
+            try {
+                repository.setWatched(details.toSummary(), watched = true, watchedAt = watchedAt)
+                _seriesEvents.emit(SeriesEvent.Completed)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _seriesEvents.emit(SeriesEvent.Failed)
+            }
+        }
+    }
+
+    /**
+     * Undoes a title-level finish: clears the flag only. Watched episodes, their dates and
+     * ratings stay exactly as they are — the mirror image of [onFinishSeriesTitle].
+     */
+    fun onUncompleteSeriesTitleOnly() {
+        val details = _uiState.value.details ?: return
+        if (!details.isSeries || _uiState.value.bulkWorking) return
+        viewModelScope.launch {
+            try {
+                repository.setWatched(details.toSummary(), watched = false)
+                _seriesEvents.emit(SeriesEvent.Uncompleted)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _seriesEvents.emit(SeriesEvent.Failed)
+            }
+        }
+    }
+
     /** Clears the title and every watched episode, preserving episode ratings. */
     fun onUncompleteSeries() {
         val details = _uiState.value.details ?: return
@@ -523,11 +596,8 @@ class DetailsViewModel @Inject constructor(
      * top of it completes a series one episode early.
      */
     private suspend fun completeIfAllWatched(details: MediaDetails) {
-        val total = details.numberOfEpisodes?.takeIf { it > 0 } ?: return
         if (_uiState.value.watched) return
-        if (repository.watchedEpisodeCount(details.mediaId) >= total) {
-            repository.setWatched(details.toSummary(), watched = true)
-        }
+        repository.completeIfAllEpisodesWatched(details.toSummary(), details.numberOfEpisodes)
     }
 
     /** Subscribes/unsubscribes this title for season and episode notifications. */
@@ -649,6 +719,101 @@ class DetailsViewModel @Inject constructor(
             updateState {
                 it.copy(customPosterUrl = overrides[customPosterKey(mediaType, mediaId)])
             }
+        }
+    }
+
+    /**
+     * Folds the global spoiler preference and the per-series choices into the state. Each stream
+     * re-runs [updateState] so the resolved protection flips live — including while this screen
+     * is already open — without refetching anything.
+     */
+    private suspend fun observeSpoilerProtection() {
+        coroutineScope {
+            launch {
+                preferencesSource.preferences.collect { prefs ->
+                    spoilerGlobal = prefs.spoilerProtection
+                    spoilerGlobalArrived = true
+                    updateState { it }
+                    resolveInitialSeasonIfNeeded()
+                }
+            }
+            launch {
+                spoilerSource.overrides.collect { overrides ->
+                    spoilerOverrides = overrides
+                    spoilerOverridesArrived = true
+                    updateState { it }
+                    resolveInitialSeasonIfNeeded()
+                }
+            }
+        }
+    }
+
+    /**
+     * Picks the opening season once the facts exist: the next-up season while spoiler protection
+     * is effective (so recording never starts with a season switch), the first season otherwise
+     * — the behaviour the screen always had. Runs from every stream that can complete the
+     * picture (details, episode states, spoiler choice) and only until it has answered.
+     */
+    private fun resolveInitialSeasonIfNeeded() {
+        val target = initialSeasonTarget() ?: return
+        val state = _uiState.value
+        val details = state.details ?: return
+        markInitialSeasonResolved()
+        if (target != state.selectedSeason) {
+            updateState { it.copy(selectedSeason = target) }
+        }
+        viewModelScope.launch { loadSeason(details.mediaId, target) }
+    }
+
+    /**
+     * The season to open on, or null while any input stream has not spoken yet: resolving before
+     * the spoiler streams arrive would pick the first season under a protection that is about to
+     * turn on. A non-series settles the question without a target.
+     */
+    private fun initialSeasonTarget(): Int? {
+        val inputsReady = listOf(
+            episodeStatesArrived,
+            spoilerGlobalArrived,
+            spoilerOverridesArrived,
+        ).all { it }
+        val state = _uiState.value
+        val details = state.details
+        val resumed = if (state.spoilerProtection) state.nextUp?.seasonNumber else null
+        val blocked = initialSeasonResolved || !inputsReady
+        return when {
+            blocked || details == null -> null
+            !details.isSeries -> {
+                markInitialSeasonResolved()
+                null
+            }
+
+            else -> resumed ?: details.seasons.firstOrNull()?.seasonNumber
+        }
+    }
+
+    /** Settles the opening-season question once, and releases anyone waiting on it. */
+    private fun markInitialSeasonResolved() {
+        initialSeasonResolved = true
+        initialSeasonSignal.complete(Unit)
+    }
+
+    /** Writes this series' own spoiler choice; it outranks the global preference from the next emission. */
+    fun onSetSpoilerOverride(protect: Boolean) {
+        val mediaId = _uiState.value.mediaId
+        if (mediaId == 0L) return
+        viewModelScope.launch {
+            runCatching { spoilerSettings.setOverride(mediaId, protect) }
+                .onFailure { _titleEvents.emit(TitleEvent.Failed) }
+        }
+    }
+
+    /** Drops this series' own choice so the global preference decides again. */
+    fun onClearSpoilerOverride() {
+        val mediaId = _uiState.value.mediaId
+        if (mediaId == 0L) return
+        viewModelScope.launch {
+            runCatching { spoilerSettings.clearOverride(mediaId) }
+                .onFailure { _titleEvents.emit(TitleEvent.Failed) }
         }
     }
 
@@ -997,6 +1162,7 @@ class DetailsViewModel @Inject constructor(
                     loading = state.loading && details == null,
                 )
             }
+            resolveInitialSeasonIfNeeded()
         }
     }
 
@@ -1008,6 +1174,7 @@ class DetailsViewModel @Inject constructor(
 
     private suspend fun observeEpisodeStates(showId: Long) {
         repository.observeEpisodeStates(showId).collect { states ->
+            episodeStatesArrived = true
             val grouped = states.groupBy(
                 keySelector = { it.seasonNumber },
                 valueTransform = { it.episodeNumber to it },
@@ -1022,6 +1189,7 @@ class DetailsViewModel @Inject constructor(
                 }
                 if (stable == previous) state else state.copy(episodeStates = stable)
             }
+            resolveInitialSeasonIfNeeded()
         }
     }
 
@@ -1031,7 +1199,29 @@ class DetailsViewModel @Inject constructor(
      * `episodeStates`, `seasons` and `userState` by construction.
      */
     private inline fun updateState(transform: (DetailsUiState) -> DetailsUiState) {
-        _uiState.update { transform(it).withDerived() }
+        _uiState.update { state ->
+            val derived = transform(state).withDerived()
+            // The one protection decision (override over global, behind the started gate) is
+            // resolved here and nowhere else, so every spoiler branch reads the same answer.
+            // While the next unwatched episode has not aired yet, that answer narrows to stills
+            // and overviews only: the full scope (scores, hero, summaries) stands down until
+            // the episode the user is waiting for actually exists to watch.
+            val chosen = SpoilerInsights.effectiveSpoilerProtection(
+                global = spoilerGlobal,
+                override = spoilerOverrides[derived.mediaId],
+                watchedEpisodes = derived.watchedEpisodes,
+            )
+            val nextUnaired = SpoilerInsights.nextEpisodeUnaired(
+                nextUp = derived.nextUp,
+                loadedSeasons = derived.seasons,
+                now = clock.millis(),
+            )
+            derived.copy(
+                spoilerProtection = chosen && !nextUnaired,
+                spoilerVisualProtection = chosen,
+                spoilerOverride = spoilerOverrides[derived.mediaId],
+            )
+        }
     }
 
     private suspend fun refresh(force: Boolean) {
@@ -1057,13 +1247,22 @@ class DetailsViewModel @Inject constructor(
         if (details != null) {
             viewModelScope.launch { loadParentsGuide(details.externalIds?.imdbId) }
             if (details.isSeries) {
-                val season = _uiState.value.selectedSeason
-                    ?: details.seasons.firstOrNull()?.seasonNumber
-                if (season != null) {
-                    updateState { it.copy(selectedSeason = season) }
+                // The opening season is resolved from the collected streams (states, spoiler
+                // choice), never blind here: refresh may win the race against the states flow.
+                // The matrix orders its requests by that season, so it waits for the settlement
+                // instead of launching in plain season order behind it.
+                resolveInitialSeasonIfNeeded()
+                _uiState.value.selectedSeason?.let { season ->
                     viewModelScope.launch { loadSeason(details.mediaId, season, force = force) }
                 }
-                loadMatrixRatings(details)
+                if (initialSeasonResolved) {
+                    loadMatrixRatings(details)
+                } else {
+                    viewModelScope.launch {
+                        initialSeasonSignal.await()
+                        if (_uiState.value.mediaId == details.mediaId) loadMatrixRatings(details)
+                    }
+                }
             }
         }
     }

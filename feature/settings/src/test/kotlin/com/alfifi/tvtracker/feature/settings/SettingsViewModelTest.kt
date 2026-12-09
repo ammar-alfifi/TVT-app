@@ -315,6 +315,10 @@ class SettingsViewModelTest {
             viewModel.setEpisodeRatingPrompt(false)
             assertThat(preferences.preferences.first { !it.episodeRatingPrompt }.episodeRatingPrompt)
                 .isFalse()
+
+            viewModel.setSpoilerProtection(true)
+            assertThat(preferences.preferences.first { it.spoilerProtection }.spoilerProtection)
+                .isTrue()
         }
 
     @Test

@@ -102,6 +102,8 @@
     <string name="library_continue_dismiss">إخفاء «%1$s» من متابعة المشاهدة</string>
     <string name="library_continue_dismissed">أُخفي المسلسل من متابعة المشاهدة</string>
     <string name="library_continue_undo">تراجع</string>
+    <string name="library_continue_mark_next">شاهدتها</string>
+    <string name="library_continue_marked_next">عُلّمت الحلقة التالية كمشاهدة</string>
     <string name="library_continue_untitled">مسلسل</string>
     <string name="library_continue_last">الموسم %1$d · الحلقة %2$d</string>
     <string name="library_continue_next">التالي: الموسم %1$d · الحلقة %2$d</string>

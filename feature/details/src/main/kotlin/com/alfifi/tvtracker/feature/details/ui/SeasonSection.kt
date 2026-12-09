@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.DropdownMenu
@@ -38,6 +39,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +74,7 @@ import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.NextUp
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonProgress
+import com.alfifi.tvtracker.feature.details.SpoilerInsights
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 
@@ -101,6 +104,12 @@ fun SeasonSection(
     onOpenNext: () -> Unit = {},
     ratings: Map<Int, Map<Int, RatingValue>> = emptyMap(),
     seasonProgress: SeasonProgress? = null,
+    spoilerProtection: Boolean = false,
+    spoilerVisualProtection: Boolean = false,
+    revealedEpisodes: Set<Pair<Int, Int>> = emptySet(),
+    onRevealEpisode: (Int, Int) -> Unit = { _, _ -> },
+    onRevealSeason: (Int) -> Unit = {},
+    initialFocusEpisode: Int? = null,
 ) {
     val selectedIndex = seasons.indexOfFirst { it.seasonNumber == selectedSeason }.coerceAtLeast(0)
     var tab by rememberSaveable { mutableStateOf(SeasonTab.Episodes) }
@@ -110,6 +119,19 @@ fun SeasonSection(
 
     /** Episode the matrix dived into — the list scrolls to it and flashes it once composed. */
     var focusEpisode by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    /**
+     * The spoiler-safe dive lands once, on first composition: the next-up row is focused instead
+     * of hunted for. The flag is plain `remember` (never saveable) so returning from the ratings
+     * tab or a rotation does not steal the scroll a second time.
+     */
+    var initialFocusApplied by remember { mutableStateOf(false) }
+    LaunchedEffect(initialFocusEpisode) {
+        if (initialFocusEpisode != null && !initialFocusApplied) {
+            initialFocusApplied = true
+            focusEpisode = initialFocusEpisode
+        }
+    }
 
     val episodes = season?.episodes.orEmpty()
     val summary = seasons.firstOrNull { it.seasonNumber == selectedSeason }
@@ -124,16 +146,24 @@ fun SeasonSection(
     // per data change. A cell is measured hundreds of times; it must not do any of this.
     val context = LocalContext.current
     val labels = remember(context) { ratingsLabels(context) }
-    val matrix = remember(seasons, ratings, myRatings, labels) {
-        SeasonRatingsModel.buildMatrix(seasons, ratings, myRatings, labels)
+    // While protection is on, community scores of unwatched episodes never reach the models:
+    // the cells draw unrated, my own marks (built from states above) stay exactly as they were.
+    val visibleRatings = rememberVisibleRatings(
+        ratings = ratings,
+        episodeStates = episodeStates,
+        revealedEpisodes = revealedEpisodes,
+        spoilerProtection = spoilerProtection,
+    )
+    val matrix = remember(seasons, visibleRatings, myRatings, labels) {
+        SeasonRatingsModel.buildMatrix(seasons, visibleRatings, myRatings, labels)
     }
-    val strip = remember(selectedSeason, summary, ratings, myRatings, labels) {
+    val strip = remember(selectedSeason, summary, visibleRatings, myRatings, labels) {
         if (selectedSeason == null || summary == null) {
             null
         } else {
             SeasonRatingsModel.buildStrip(
                 season = summary,
-                ratings = ratings[selectedSeason].orEmpty(),
+                ratings = visibleRatings[selectedSeason].orEmpty(),
                 myRatings = myRatings[selectedSeason].orEmpty(),
                 labels = labels,
             )
@@ -198,39 +228,128 @@ fun SeasonSection(
                 },
             )
 
-            SeasonTab.Episodes -> {
-                // Computed once by the ViewModel for the season on screen; the composable reads it.
-                val progress = seasonProgress
-                if (selectedSeason != null && episodes.isNotEmpty() && progress != null) {
-                    SeasonProgressCard(
-                        seasonNumber = selectedSeason,
-                        progress = progress,
-                        onMarkToday = { onMarkSeasonToday(selectedSeason) },
-                        onPickDate = { date -> onMarkSeason(selectedSeason, date) },
-                        onUnmarkSeason = { onUnmarkSeason(selectedSeason) },
-                    )
-                }
-                SeasonEpisodeList(
-                    episodes = episodes,
-                    ratings = selectedSeason?.let { ratings[it] }.orEmpty(),
-                    episodeStates = episodeStates,
-                    focusEpisode = focusEpisode,
-                    onClearFocus = { focusEpisode = null },
-                    onToggleWatch = onToggleWatch,
-                    onWatchUntil = onWatchUntil,
-                    onEpisodeWatchDate = onEpisodeWatchDate,
-                    onEditRating = onEditRating,
-                )
-            }
+            SeasonTab.Episodes -> SeasonEpisodesTab(
+                selectedSeason = selectedSeason,
+                episodes = episodes,
+                seasonProgress = seasonProgress,
+                visibleRatings = visibleRatings,
+                episodeStates = episodeStates,
+                focusEpisode = focusEpisode,
+                onClearFocus = { focusEpisode = null },
+                onMarkSeasonToday = onMarkSeasonToday,
+                onMarkSeason = onMarkSeason,
+                onUnmarkSeason = onUnmarkSeason,
+                onToggleWatch = onToggleWatch,
+                onWatchUntil = onWatchUntil,
+                onEpisodeWatchDate = onEpisodeWatchDate,
+                onEditRating = onEditRating,
+                spoilerProtection = spoilerProtection,
+                spoilerVisualProtection = spoilerVisualProtection,
+                revealedEpisodes = revealedEpisodes,
+                onRevealEpisode = onRevealEpisode,
+                onRevealSeason = onRevealSeason,
+            )
 
             SeasonTab.Info -> SeasonInfo(
                 summary = summary,
                 season = season,
-                ratings = selectedSeason?.let { ratings[it] }.orEmpty(),
+                ratings = selectedSeason?.let { visibleRatings[it] }.orEmpty(),
                 myRatings = selectedSeason?.let { myRatings[it] }.orEmpty(),
+                spoilerProtection = spoilerProtection,
+                episodeStates = episodeStates,
+                episodes = episodes,
             )
         }
     }
+}
+
+/** The spoiler-safe ratings map: unwatched community scores removed while protection is on. */
+@Composable
+private fun rememberVisibleRatings(
+    ratings: Map<Int, Map<Int, RatingValue>>,
+    episodeStates: Map<Int, Map<Int, EpisodeWatchState>>,
+    revealedEpisodes: Set<Pair<Int, Int>>,
+    spoilerProtection: Boolean,
+): Map<Int, Map<Int, RatingValue>> = remember(
+    ratings,
+    episodeStates,
+    revealedEpisodes,
+    spoilerProtection,
+) {
+    if (spoilerProtection) {
+        SpoilerInsights.spoilerSafeRatings(ratings, episodeStates, revealedEpisodes)
+    } else {
+        ratings
+    }
+}
+
+/** One deliberate reveal for reviewing a whole season, instead of a tap per row. */
+@Composable
+private fun SpoilerRevealSeasonButton(onReveal: () -> Unit) {
+    TextButton(
+        onClick = onReveal,
+        modifier = Modifier.padding(horizontal = TvSpacing.md),
+    ) {
+        Icon(imageVector = Icons.Filled.Visibility, contentDescription = null)
+        Text(
+            text = stringResource(R.string.details_spoiler_reveal_season),
+            modifier = Modifier.padding(start = TvSpacing.xxs),
+        )
+    }
+}
+
+/** The episodes tab: the season progress card (when loaded), the reveal affordance, the list. */
+@Composable
+private fun SeasonEpisodesTab(
+    selectedSeason: Int?,
+    episodes: List<EpisodeItem>,
+    seasonProgress: SeasonProgress?,
+    visibleRatings: Map<Int, Map<Int, RatingValue>>,
+    episodeStates: Map<Int, Map<Int, EpisodeWatchState>>,
+    focusEpisode: Int?,
+    onClearFocus: () -> Unit,
+    onMarkSeasonToday: (Int) -> Unit,
+    onMarkSeason: (Int, Long) -> Unit,
+    onUnmarkSeason: (Int) -> Unit,
+    onToggleWatch: (EpisodeItem) -> Unit,
+    onWatchUntil: (EpisodeItem) -> Unit,
+    onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
+    onEditRating: (EpisodeItem) -> Unit,
+    spoilerProtection: Boolean,
+    spoilerVisualProtection: Boolean,
+    revealedEpisodes: Set<Pair<Int, Int>>,
+    onRevealEpisode: (Int, Int) -> Unit,
+    onRevealSeason: (Int) -> Unit,
+) {
+    // Computed once by the ViewModel for the season on screen; the composable reads it.
+    val progress = seasonProgress
+    if (selectedSeason != null && episodes.isNotEmpty() && progress != null) {
+        SeasonProgressCard(
+            seasonNumber = selectedSeason,
+            progress = progress,
+            onMarkToday = { onMarkSeasonToday(selectedSeason) },
+            onPickDate = { date -> onMarkSeason(selectedSeason, date) },
+            onUnmarkSeason = { onUnmarkSeason(selectedSeason) },
+        )
+    }
+    if (spoilerVisualProtection) {
+        SpoilerRevealSeasonButton(onReveal = { selectedSeason?.let(onRevealSeason) })
+    }
+    SeasonEpisodeList(
+        episodes = episodes,
+        ratings = selectedSeason?.let { visibleRatings[it] }.orEmpty(),
+        episodeStates = episodeStates,
+        focusEpisode = focusEpisode,
+        onClearFocus = onClearFocus,
+        onToggleWatch = onToggleWatch,
+        onWatchUntil = onWatchUntil,
+        onEpisodeWatchDate = onEpisodeWatchDate,
+        onEditRating = onEditRating,
+        spoilerProtection = spoilerProtection,
+        spoilerVisualProtection = spoilerVisualProtection,
+        revealedEpisodes = revealedEpisodes,
+        onRevealEpisode = onRevealEpisode,
+    )
 }
 
 @Composable
@@ -411,9 +530,25 @@ private fun SeasonInfo(
     ratings: Map<Int, RatingValue?>,
     modifier: Modifier = Modifier,
     myRatings: Map<Int, Double?> = emptyMap(),
+    spoilerProtection: Boolean = false,
+    episodeStates: Map<Int, Map<Int, EpisodeWatchState>> = emptyMap(),
+    episodes: List<EpisodeItem> = emptyList(),
 ) {
-    val overview = season?.overview ?: summary?.overview
-    val average = ratings.values.mapNotNull { it?.value }.takeIf { it.isNotEmpty() }?.average()
+    // The season's own summary and community average are spoilers until the season is finished;
+    // before that the overview slot shows the last episode actually watched in this season (or a
+    // neutral line), and the average stays hidden. My own average is personal data and remains.
+    val seasonComplete = summary != null &&
+        SpoilerInsights.isSeasonComplete(summary, episodeStates)
+    val protectedOverview = spoilerProtection && !seasonComplete
+    val overview = seasonOverviewText(
+        summary = summary,
+        season = season,
+        protectedOverview = protectedOverview,
+        episodeStates = episodeStates,
+        episodes = episodes,
+        neutralOverview = stringResource(R.string.details_spoiler_season_overview_neutral),
+    )
+    val average = seasonCommunityAverage(ratings, hidden = protectedOverview)
     val myAverage = myRatings.values.filterNotNull().takeIf { it.isNotEmpty() }?.average()
     Column(
         modifier = modifier
@@ -432,6 +567,22 @@ private fun SeasonInfo(
             collapsedLines = SEASON_OVERVIEW_LINES,
             modifier = Modifier.fillMaxWidth(),
         )
+        SeasonInfoFacts(
+            summary = summary,
+            average = average,
+            myAverage = myAverage,
+        )
+    }
+}
+
+/** The season facts under the overview: air date and count always, averages as resolved above. */
+@Composable
+private fun SeasonInfoFacts(
+    summary: SeasonSummary?,
+    average: Double?,
+    myAverage: Double?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
         summary?.airDate?.takeIf { it.isNotBlank() }?.let { date ->
             Text(
                 text = stringResource(R.string.details_season_air_date, rememberIsoDate(date) ?: date),
@@ -470,6 +621,37 @@ private fun SeasonInfo(
     }
 }
 
+/**
+ * The overview the Info tab may show: the season's own while unprotected or finished, else the
+ * last episode watched in this season, else the neutral line resolved by the caller.
+ */
+private fun seasonOverviewText(
+    summary: SeasonSummary?,
+    season: SeasonDetails?,
+    protectedOverview: Boolean,
+    episodeStates: Map<Int, Map<Int, EpisodeWatchState>>,
+    episodes: List<EpisodeItem>,
+    neutralOverview: String,
+): String? {
+    if (!protectedOverview) return season?.overview ?: summary?.overview
+    val seasonStates = episodeStates[summary?.seasonNumber].orEmpty()
+    return episodes
+        .filter { seasonStates[it.episodeNumber]?.isWatched == true }
+        .maxByOrNull { it.episodeNumber }
+        ?.overview
+        ?.takeIf { it.isNotBlank() }
+        ?: neutralOverview
+}
+
+/** The community season average, or null while spoiler protection hides it. */
+private fun seasonCommunityAverage(
+    ratings: Map<Int, RatingValue?>,
+    hidden: Boolean,
+): Double? {
+    if (hidden) return null
+    return ratings.values.mapNotNull { it?.value }.takeIf { it.isNotEmpty() }?.average()
+}
+
 @Composable
 private fun SeasonEpisodeList(
     episodes: List<EpisodeItem>,
@@ -481,23 +663,32 @@ private fun SeasonEpisodeList(
     onWatchUntil: (EpisodeItem) -> Unit,
     onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
+    spoilerProtection: Boolean,
+    spoilerVisualProtection: Boolean,
+    revealedEpisodes: Set<Pair<Int, Int>>,
+    onRevealEpisode: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val requesters = remember(episodes) {
         episodes.associate { episode -> episode.episodeNumber to BringIntoViewRequester() }
     }
-    val currentOnClearFocus by rememberUpdatedState(onClearFocus)
     val density = LocalDensity.current
-    LaunchedEffect(focusEpisode, episodes) {
-        val target = focusEpisode ?: return@LaunchedEffect
-        val requester = requesters[target] ?: return@LaunchedEffect
-        // Ask for room below the row too, so the dived-into episode lands around the middle of
-        // the screen instead of hugging its bottom edge.
-        val below = with(density) { DIVE_BELOW_PADDING.toPx() }
-        requester.bringIntoView(rect = Rect(0f, 0f, 1f, below))
-        delay(FOCUS_HIGHLIGHT_MS)
-        currentOnClearFocus()
-    }
+    // The eye's promise differs by scope: the full scope also hides the score, the visual-only
+    // scope leaves it visible, so its label must not promise a hidden score.
+    val revealLabel = stringResource(
+        if (spoilerProtection) {
+            R.string.details_spoiler_reveal_episode
+        } else {
+            R.string.details_spoiler_reveal_episode_visual
+        },
+    )
+    EpisodeFocusEffect(
+        focusEpisode = focusEpisode,
+        episodes = episodes,
+        requesters = requesters,
+        density = density,
+        onClearFocus = onClearFocus,
+    )
     Column(modifier = modifier.fillMaxWidth()) {
         episodes.forEachIndexed { index, episode ->
             val state = episodeStates[episode.seasonNumber]?.get(episode.episodeNumber)
@@ -505,6 +696,16 @@ private fun SeasonEpisodeList(
             // requesters; `getValue` threw for the new episode numbers. A row without a requester
             // still draws — it just does not scroll itself into view.
             val requester = requesters[episode.episodeNumber]
+            // The one rich/restricted decision: watched or deliberately revealed this visit.
+            // Two scopes read it: the full scope gates the IMDb score, the visual scope (the
+            // only one active while the next episode is unaired) gates the still and overview.
+            val episodeRich = SpoilerInsights.isEpisodeRich(
+                episode = episode,
+                states = episodeStates[episode.seasonNumber].orEmpty(),
+                revealed = revealedEpisodes,
+            )
+            val rich = !spoilerProtection || episodeRich
+            val visualRich = !spoilerVisualProtection || episodeRich
             if (index > 0) {
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = TvSpacing.md),
@@ -516,7 +717,11 @@ private fun SeasonEpisodeList(
                 watched = state?.isWatched == true,
                 watchedAt = state?.watchedAt,
                 rating = state?.userRating,
-                communityRating = ratings[episode.episodeNumber],
+                // The row's score obeys the full scope; its still and overview the visual one.
+                communityRating = if (rich) ratings[episode.episodeNumber] else null,
+                rich = visualRich,
+                revealLabel = revealLabel,
+                onReveal = { onRevealEpisode(episode.seasonNumber, episode.episodeNumber) },
                 highlighted = episode.episodeNumber == focusEpisode,
                 onToggleWatch = { onToggleWatch(episode) },
                 onWatchUntil = { onWatchUntil(episode) },
@@ -529,6 +734,28 @@ private fun SeasonEpisodeList(
                 },
             )
         }
+    }
+}
+
+/** Dives the list to the focused episode once, then clears the focus after the highlight. */
+@Composable
+private fun EpisodeFocusEffect(
+    focusEpisode: Int?,
+    episodes: List<EpisodeItem>,
+    requesters: Map<Int, BringIntoViewRequester>,
+    density: androidx.compose.ui.unit.Density,
+    onClearFocus: () -> Unit,
+) {
+    val cleared by rememberUpdatedState(onClearFocus)
+    LaunchedEffect(focusEpisode, episodes) {
+        val target = focusEpisode ?: return@LaunchedEffect
+        val requester = requesters[target] ?: return@LaunchedEffect
+        // Ask for room below the row too, so the dived-into episode lands around the middle of
+        // the screen instead of hugging its bottom edge.
+        val below = with(density) { DIVE_BELOW_PADDING.toPx() }
+        requester.bringIntoView(rect = Rect(0f, 0f, 1f, below))
+        delay(FOCUS_HIGHLIGHT_MS)
+        cleared()
     }
 }
 
@@ -545,6 +772,9 @@ private fun EpisodeRow(
     onWatchDate: (Long) -> Unit,
     onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
+    rich: Boolean = true,
+    revealLabel: String = "",
+    onReveal: () -> Unit = {},
 ) {
     val highlight by animateColorAsState(
         targetValue = if (highlighted) {
@@ -568,24 +798,31 @@ private fun EpisodeRow(
             watchedAt = watchedAt,
             rating = rating,
             communityRating = communityRating,
+            rich = rich,
+            revealLabel = revealLabel,
+            onReveal = onReveal,
             onToggleWatch = onToggleWatch,
             onWatchUntil = onWatchUntil,
             onWatchDate = onWatchDate,
             onEditRating = onEditRating,
         )
-        episode.overview?.let { overview ->
-            ExpandableText(
-                text = overview,
-                style = MaterialTheme.typography.bodySmall,
-                collapsedLines = EPISODE_OVERVIEW_LINES,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                toggleStyle = MaterialTheme.typography.labelMedium,
-                // Indented to the row's text column: full-bleed text under the still read as a
-                // paragraph of the next episode instead of this row's own synopsis.
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = STILL_WIDTH + TvSpacing.sm, top = 2.dp),
-            )
+        // Restricted rows do not compose the overview at all — absence, not transparency — so no
+        // text, semantics or TalkBack pass can leak a synopsis the user chose not to see.
+        if (rich) {
+            episode.overview?.let { overview ->
+                ExpandableText(
+                    text = overview,
+                    style = MaterialTheme.typography.bodySmall,
+                    collapsedLines = EPISODE_OVERVIEW_LINES,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    toggleStyle = MaterialTheme.typography.labelMedium,
+                    // Indented to the row's text column: full-bleed text under the still read as a
+                    // paragraph of the next episode instead of this row's own synopsis.
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = STILL_WIDTH + TvSpacing.sm, top = 2.dp),
+                )
+            }
         }
     }
 }
@@ -603,6 +840,9 @@ private fun EpisodeHeader(
     onWatchUntil: () -> Unit,
     onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
+    rich: Boolean = true,
+    revealLabel: String = "",
+    onReveal: () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var dateOpen by remember { mutableStateOf(false) }
@@ -620,16 +860,28 @@ private fun EpisodeHeader(
         )
     }
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
-        Box(
-            modifier = Modifier
-                .width(STILL_WIDTH)
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(8.dp)),
-        ) {
-            TvRemoteImage(
-                url = TmdbImages.still(episode.stillPath),
-                contentDescription = episode.name,
-                modifier = Modifier.fillMaxWidth(),
+        // A restricted row leaves the slot empty: no image request is ever issued for an
+        // unwatched still, so Coil cannot fetch bytes the user asked not to see.
+        if (rich) {
+            Box(
+                modifier = Modifier
+                    .width(STILL_WIDTH)
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(8.dp)),
+            ) {
+                TvRemoteImage(
+                    url = TmdbImages.still(episode.stillPath),
+                    contentDescription = episode.name,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .width(STILL_WIDTH)
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
             )
         }
         EpisodeInfo(
@@ -639,6 +891,17 @@ private fun EpisodeHeader(
             onEditRating = onEditRating,
             modifier = Modifier.weight(1f),
         )
+        if (!rich) {
+            // The deliberate reveal: one tap makes this row rich for the rest of the visit only.
+            IconButton(onClick = onReveal) {
+                Icon(
+                    imageVector = Icons.Filled.Visibility,
+                    contentDescription = revealLabel.ifBlank {
+                        stringResource(R.string.details_spoiler_reveal_episode)
+                    },
+                )
+            }
+        }
         IconButton(onClick = onToggleWatch) {
             Icon(
                 imageVector = if (watched) Icons.Filled.CheckCircle else Icons.Outlined.Circle,

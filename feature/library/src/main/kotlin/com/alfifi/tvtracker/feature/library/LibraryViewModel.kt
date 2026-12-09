@@ -2,10 +2,13 @@ package com.alfifi.tvtracker.feature.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
+import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSource
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
 import com.alfifi.tvtracker.core.domain.model.ListFolder
+import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import com.alfifi.tvtracker.feature.library.data.ContinueWatchingPreferences
@@ -37,6 +40,9 @@ class LibraryViewModel @Inject constructor(
     private val repository: LibraryRepository,
     private val webExport: WebExportRepository,
     private val continueWatchingPreferences: ContinueWatchingPreferences,
+    private val detailsRepository: DetailsRepository,
+    private val appPreferences: AppPreferencesSource,
+    private val spoilerProtection: SpoilerProtectionSource,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LibraryUiState())
@@ -53,16 +59,30 @@ class LibraryViewModel @Inject constructor(
      * write, and `distinctUntilChanged` drops a fold that changed nothing.
      */
     private val hubStream: Flow<Hub> = combine(
-        repository.observeStats(null),
-        repository.observeLists(),
-        repository.observeFolders(),
         combine(
-            repository.observeContinueWatching(),
-            continueWatchingPreferences.dismissed,
-        ) { shows, dismissed -> shows.filterNot { it.isDismissedFromRail(dismissed) } },
-        continueWatchingPreferences.collapsed,
-    ) { stats, lists, folders, continueWatching, collapsed ->
-        Hub(stats, lists, folders, continueWatching, collapsed)
+            repository.observeStats(null),
+            repository.observeLists(),
+            repository.observeFolders(),
+            combine(
+                repository.observeContinueWatching(),
+                continueWatchingPreferences.dismissed,
+            ) { shows, dismissed -> shows.filterNot { it.isDismissedFromRail(dismissed) } },
+            continueWatchingPreferences.collapsed,
+        ) { stats, lists, folders, continueWatching, collapsed ->
+            Hub(stats, lists, folders, continueWatching, collapsed)
+        },
+        combine(appPreferences.preferences, spoilerProtection.overrides) { prefs, overrides ->
+            prefs.spoilerProtection to overrides
+        },
+    ) { hub, spoiler ->
+        val (globalProtection, overrides) = spoiler
+        // Every rail show is started by construction, so the started gate is already satisfied:
+        // protection resolves to the per-series choice over the global preference.
+        val protectedIds = hub.continueWatching
+            .filter { show -> (overrides[show.mediaId] ?: globalProtection) }
+            .map { it.mediaId }
+            .toSet()
+        hub.copy(spoilerProtectedIds = protectedIds)
     }.distinctUntilChanged()
 
     // Declared after the stream it subscribes to: a property declared below this `init` would still
@@ -91,6 +111,7 @@ class LibraryViewModel @Inject constructor(
                         folders = hub.folders,
                         continueWatching = hub.continueWatching,
                         continueWatchingCollapsed = hub.collapsed,
+                        spoilerProtectedIds = hub.spoilerProtectedIds,
                         loading = false,
                     )
                 }
@@ -104,6 +125,7 @@ class LibraryViewModel @Inject constructor(
         val folders: List<ListFolder>,
         val continueWatching: List<ContinueWatchingShow>,
         val collapsed: Boolean,
+        val spoilerProtectedIds: Set<Long> = emptySet(),
     )
 
     /** Folds or unfolds the continue-watching rail; the choice survives the next launch. */
@@ -123,6 +145,59 @@ class LibraryViewModel @Inject constructor(
     /** Puts a dismissed show back on the rail (the snackbar's «تراجع»). */
     fun onContinueWatchingUndo(mediaId: Long) {
         viewModelScope.launch { continueWatchingPreferences.restore(mediaId) }
+    }
+
+    /** The last quick-logged episode, kept so the snackbar's undo can unmark exactly it. */
+    private var lastQuickMark: QuickMark? = null
+
+    private data class QuickMark(
+        val media: com.alfifi.tvtracker.core.domain.model.MediaSummary,
+        val season: Int,
+        val episode: Int,
+    )
+
+    /**
+     * Quick-logs the rail's next episode without opening details — the whole point of the rail.
+     *
+     * The write (and the series completion it may trigger) is the shared repository sequence, so
+     * this path records exactly what the details screen records. No rating prompt follows: that
+     * sheet belongs to the details screen, and the quick path stays quick.
+     */
+    fun onMarkNextEpisodeWatched(show: ContinueWatchingShow) {
+        val mark = QuickMark(show.toSummary(), show.nextSeason, show.nextEpisode)
+        viewModelScope.launch {
+            runCatching {
+                detailsRepository.setEpisodeWatchedAndComplete(
+                    media = show.toSummary(),
+                    seasonNumber = mark.season,
+                    episodeNumber = mark.episode,
+                )
+            }.onSuccess { written ->
+                if (written) lastQuickMark = mark
+            }.onFailure {
+                lastQuickMark = null
+            }
+        }
+    }
+
+    /**
+     * Unmarks the quick-logged episode (the snackbar's «تراجع»).
+     *
+     * Like every unmark here it is not an exact undo: the original watch date is gone, the same
+     * honesty the season unmark carries in the details screen.
+     */
+    fun onUndoQuickMark() {
+        val mark = lastQuickMark ?: return
+        lastQuickMark = null
+        viewModelScope.launch {
+            runCatching {
+                detailsRepository.unmarkEpisodeAndClearCompletionIfLost(
+                    media = mark.media,
+                    seasonNumber = mark.season,
+                    episodeNumber = mark.episode,
+                )
+            }
+        }
     }
 
     fun onDeleteList(id: Long) {

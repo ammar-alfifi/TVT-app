@@ -247,6 +247,36 @@ class DetailsInsightsTest {
         assertThat(summary!!.points.map { it.episodeNumber }).containsExactly(2)
     }
 
+    private fun detailsWithSeasons(vararg seasons: SeasonSummary) =
+        com.alfifi.tvtracker.core.domain.model.MediaDetails(
+            mediaId = 1,
+            mediaType = "tv",
+            title = "Show",
+            originalTitle = null,
+            tagline = null,
+            overview = null,
+            posterPath = null,
+            backdropPath = null,
+            releaseDate = null,
+            runtime = null,
+            status = null,
+            homepage = null,
+            genres = emptyList(),
+            externalIds = null,
+            imdbRating = null,
+            numberOfSeasons = seasons.size,
+            numberOfEpisodes = seasons.sumOf { it.episodeCount },
+            seasons = seasons.toList(),
+            cast = emptyList(),
+            crew = emptyList(),
+            videos = emptyList(),
+            images = emptyList(),
+            recommendations = emptyList(),
+            providers = emptyList(),
+            networks = emptyList(),
+            fetchedAt = 1L,
+        )
+
     private fun rating(value: Double) = RatingValue(value = value, source = RatingSource.IMDB)
 
     @Test
@@ -309,6 +339,171 @@ class DetailsInsightsTest {
         isWatched = true,
         userRating = null,
     )
+
+    @Test
+    fun `only a dated future next episode counts as unaired`() {
+        val loaded = mapOf(
+            1 to SeasonDetails(
+                seasonNumber = 1,
+                name = null,
+                overview = null,
+                posterPath = null,
+                episodes = listOf(
+                    episode(2, 50).copy(airDate = "2999-01-01"),
+                    episode(3, 50).copy(airDate = "2001-01-01"),
+                    episode(4, 50),
+                ),
+            ),
+        )
+        val now = 1_700_000_000_000L
+
+        fun unaired(season: Int, episode: Int) = SpoilerInsights.nextEpisodeUnaired(
+            nextUp = NextUp(season, episode, null),
+            loadedSeasons = loaded,
+            now = now,
+        )
+
+        assertThat(unaired(1, 2)).isTrue()
+        assertThat(unaired(1, 3)).isFalse()
+        assertThat(unaired(1, 4)).isFalse()
+        assertThat(unaired(1, 9)).isFalse()
+        assertThat(unaired(2, 1)).isFalse()
+        assertThat(
+            SpoilerInsights.nextEpisodeUnaired(null, loaded, now),
+        ).isFalse()
+    }
+
+    @Test
+    fun `an unwatched episode is restricted, a watched one is rich`() {
+        val states = mapOf(
+            1 to EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+        )
+
+        assertThat(SpoilerInsights.isEpisodeRich(episode(1, 50), states, emptySet())).isTrue()
+        assertThat(SpoilerInsights.isEpisodeRich(episode(2, 50), states, emptySet())).isFalse()
+    }
+
+    @Test
+    fun `deliberately revealing an episode makes it rich for the visit`() {
+        val states = mapOf(
+            1 to EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+        )
+        val revealed = setOf(1 to 2)
+
+        assertThat(SpoilerInsights.isEpisodeRich(episode(2, 50), states, revealed)).isTrue()
+    }
+
+    @Test
+    fun `a hole before a watched episode is still restricted`() {
+        // The rule reads the episode itself, never its position relative to the watched frontier.
+        val states = mapOf(
+            2 to EpisodeWatchState(1, 2, isWatched = true, userRating = null),
+        )
+
+        assertThat(SpoilerInsights.isEpisodeRich(episode(1, 50), states, emptySet())).isFalse()
+    }
+
+    @Test
+    fun `specials obey the same rule as regular episodes`() {
+        val special = episode(1, 50).copy(seasonNumber = 0)
+        val states = mapOf(
+            1 to EpisodeWatchState(0, 1, isWatched = true, userRating = null),
+        )
+
+        assertThat(SpoilerInsights.isEpisodeRich(special, states, emptySet())).isTrue()
+        assertThat(SpoilerInsights.isEpisodeRich(special, emptyMap(), emptySet())).isFalse()
+    }
+
+    @Test
+    fun `protection resolves override over global behind the started gate`() {
+        // started = 0 disables protection whatever was chosen; otherwise the override wins.
+        for (override in listOf<Boolean?>(true, false, null)) {
+            for (global in listOf(true, false)) {
+                assertThat(
+                    SpoilerInsights.effectiveSpoilerProtection(global, override, watchedEpisodes = 0),
+                ).isFalse()
+                assertThat(
+                    SpoilerInsights.effectiveSpoilerProtection(global, override, watchedEpisodes = 1),
+                ).isEqualTo(override ?: global)
+            }
+        }
+    }
+
+    @Test
+    fun `spoiler-safe ratings keep only watched or revealed scores`() {
+        val ratings = mapOf(
+            1 to mapOf(1 to rating(8.0), 2 to rating(9.0), 3 to rating(7.0)),
+            2 to mapOf(1 to rating(6.0)),
+        )
+        val states = mapOf(
+            1 to mapOf(
+                1 to EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+            ),
+        )
+        val revealed = setOf(2 to 1)
+
+        val safe = SpoilerInsights.spoilerSafeRatings(ratings, states, revealed)
+
+        assertThat(safe[1]?.keys).containsExactly(1)
+        assertThat(safe[2]?.keys).containsExactly(1)
+        // The season average over the safe map no longer includes the unwatched scores.
+        val points = DetailsInsights.seasonRatingAverages(
+            seasons = listOf(summary(1), summary(2)),
+            ratings = safe,
+        )
+        assertThat(points.map { it.episodeCount }).containsExactly(1, 1).inOrder()
+        assertThat(points.first().average).isWithin(0.001).of(8.0)
+    }
+
+    @Test
+    fun `a season is complete only when its whole spine is watched`() {
+        val states = mapOf(
+            1 to mapOf(
+                1 to EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+                2 to EpisodeWatchState(1, 2, isWatched = true, userRating = null),
+            ),
+        )
+
+        assertThat(SpoilerInsights.isSeasonComplete(summary(1), states)).isTrue()
+        assertThat(SpoilerInsights.isSeasonComplete(summary(2), states)).isFalse()
+    }
+
+    @Test
+    fun `the current watched season is the highest season with a watched episode`() {
+        val details = detailsWithSeasons(summary(1), summary(2), summary(3))
+        val states = mapOf(
+            1 to mapOf(1 to EpisodeWatchState(1, 1, isWatched = true, userRating = null)),
+            2 to mapOf(2 to EpisodeWatchState(2, 2, isWatched = true, userRating = null)),
+        )
+
+        assertThat(SpoilerInsights.currentWatchedSeason(details, states)?.seasonNumber).isEqualTo(2)
+        assertThat(SpoilerInsights.currentWatchedSeason(details, emptyMap())).isNull()
+    }
+
+    @Test
+    fun `the last watched episode prefers the current season, then any loaded watched one`() {
+        val loaded = listOf(
+            SeasonDetails(1, null, null, null, listOf(episode(1, 50), episode(2, 50))),
+            SeasonDetails(2, null, null, null, listOf(episode(1, 50).copy(seasonNumber = 2, episodeNumber = 1))),
+        )
+        val states = mapOf(
+            1 to mapOf(
+                1 to EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+                2 to EpisodeWatchState(1, 2, isWatched = true, userRating = null),
+            ),
+            2 to mapOf(
+                1 to EpisodeWatchState(2, 1, isWatched = true, userRating = null),
+            ),
+        )
+
+        val inSeason = SpoilerInsights.lastWatchedEpisode(loaded, states, preferredSeason = 1)
+        assertThat(inSeason?.seasonNumber to inSeason?.episodeNumber).isEqualTo(1 to 2)
+
+        val highest = SpoilerInsights.lastWatchedEpisode(loaded, states, preferredSeason = 3)
+        assertThat(highest?.seasonNumber to highest?.episodeNumber).isEqualTo(2 to 1)
+
+        assertThat(SpoilerInsights.lastWatchedEpisode(loaded, emptyMap())).isNull()
+    }
 
     private fun summary(number: Int) = SeasonSummary(
         seasonNumber = number,

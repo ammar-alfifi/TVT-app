@@ -1,7 +1,11 @@
 package com.alfifi.tvtracker.feature.details
 
 import android.net.Uri
+import com.alfifi.tvtracker.core.common.preference.AppPreferences
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
+import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSettings
+import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSource
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
@@ -67,6 +71,9 @@ class WatchUntilOfflineTest {
         UnusedPosterFiles(),
         UnusedImageChoices(),
         UnusedRatingPrompts(),
+        UnusedAppPreferences(),
+        UnusedSpoilerProtection(),
+        UnusedSpoilerProtection(),
         // A fixed clock: «mark the season with today's date» must be a decision of the test.
         Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
     )
@@ -379,6 +386,20 @@ private class UnusedRatingPrompts : EpisodeRatingPromptSettings {
     override suspend fun isPromptEnabled(): Boolean = outOfScope()
 
     override suspend fun setPromptEnabled(enabled: Boolean) = outOfScope()
+}
+
+private class UnusedAppPreferences : AppPreferencesSource {
+
+    override val preferences: Flow<AppPreferences> = MutableStateFlow(AppPreferences())
+}
+
+private class UnusedSpoilerProtection : SpoilerProtectionSource, SpoilerProtectionSettings {
+
+    override val overrides: Flow<Map<Long, Boolean>> = MutableStateFlow(emptyMap())
+
+    override suspend fun setOverride(mediaId: Long, protect: Boolean) = outOfScope()
+
+    override suspend fun clearOverride(mediaId: Long) = outOfScope()
 }
 
 private fun outOfScope(): Nothing = error("not used by WatchUntilOfflineTest")

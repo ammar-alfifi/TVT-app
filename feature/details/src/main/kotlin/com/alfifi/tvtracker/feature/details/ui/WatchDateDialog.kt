@@ -1,7 +1,9 @@
 package com.alfifi.tvtracker.feature.details.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -10,7 +12,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -33,11 +38,17 @@ fun WatchDateDialog(
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit,
     initialMillis: Long? = null,
+    checkboxLabel: String? = null,
+    checkboxChecked: Boolean = false,
+    onCheckboxChange: ((Boolean) -> Unit)? = null,
 ) {
     // Editing an old entry must open on its own date: defaulting to today silently moved a
     // 2025 viewing to today the moment the user confirmed without scrolling back.
     val initial = remember(initialMillis) { initialMillis ?: System.currentTimeMillis() }
     val state = rememberDatePickerState(initialSelectedDateMillis = initial.toUtcDateMillis())
+    // The confirm action reads the checkbox through an updated state: the dialog's buttons are
+    // built outside the content lambda, and a stale capture would confirm the old value.
+    val checkedNow by rememberUpdatedState(checkboxChecked)
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -69,6 +80,21 @@ fun WatchDateDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = TvSpacing.lg),
             )
+            if (checkboxLabel != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
+                ) {
+                    Checkbox(
+                        checked = checkedNow,
+                        onCheckedChange = { onCheckboxChange?.invoke(it) },
+                    )
+                    Text(
+                        text = checkboxLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
             DatePicker(state = state, showModeToggle = false)
         }
     }

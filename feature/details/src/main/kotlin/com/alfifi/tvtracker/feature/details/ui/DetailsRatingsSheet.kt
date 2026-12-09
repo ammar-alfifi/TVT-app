@@ -50,6 +50,7 @@ import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
+import com.alfifi.tvtracker.feature.details.SpoilerInsights
 
 /**
  * Trakt-style ratings sheet: the headline score, the user's own rating, the IMDb episode score
@@ -66,12 +67,32 @@ fun DetailsRatingsSheet(
     modifier: Modifier = Modifier,
     onOpenEpisodeRating: ((season: Int, episode: Int) -> Unit)? = null,
     onRetryEpisodeRatings: (() -> Unit)? = null,
+    revealedEpisodes: Set<Pair<Int, Int>> = emptySet(),
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Under spoiler protection the distribution and the season curve are built from watched (or
+    // this-visit revealed) episodes only: the unwatched scores never reach the charts. The
+    // headline score and my own ratings below are personal/title-level facts and stay.
+    val visibleRatings = remember(
+        state.episodeRatings,
+        state.episodeStates,
+        revealedEpisodes,
+        state.spoilerProtection,
+    ) {
+        if (state.spoilerProtection) {
+            SpoilerInsights.spoilerSafeRatings(
+                state.episodeRatings,
+                state.episodeStates,
+                revealedEpisodes,
+            )
+        } else {
+            state.episodeRatings
+        }
+    }
     // One pass over the ratings and the watched rows per change, not per recomposition: the sheet
     // stays open while seasons keep arriving, and every arrival used to rebuild all of this.
-    val histogram = remember(state.episodeRatings) {
-        DetailsInsights.ratingHistogram(state.episodeRatings)
+    val histogram = remember(visibleRatings) {
+        DetailsInsights.ratingHistogram(visibleRatings)
     }
     val ratedEpisodes = histogram.sum()
     // Your own scores live in the same rows as the watched flags, so this needs no new query.
@@ -81,8 +102,8 @@ fun DetailsRatingsSheet(
             .filter { it.userRating != null }
             .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
     }
-    val seasonPoints = remember(details.seasons, state.episodeRatings) {
-        DetailsInsights.seasonRatingAverages(details.seasons, state.episodeRatings)
+    val seasonPoints = remember(details.seasons, visibleRatings) {
+        DetailsInsights.seasonRatingAverages(details.seasons, visibleRatings)
     }
     // The matrix fills one season per request, so the counts above are a snapshot of whatever has
     // arrived. It is shown immediately and labelled with how much of the show it covers: waiting for

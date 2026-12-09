@@ -20,6 +20,11 @@ data class LibraryUiState(
     val continueWatching: List<ContinueWatchingShow> = emptyList(),
     /** The rail folded into its header; remembered across launches. */
     val continueWatchingCollapsed: Boolean = false,
+    /**
+     * Shows whose artwork fallback is spoiler-safe (last watched still only, never the show's
+     * own backdrop or poster) — the resolved per-series protection for rail entries.
+     */
+    val spoilerProtectedIds: Set<Long> = emptySet(),
     val lists: List<CustomList> = emptyList(),
     val folders: List<ListFolder> = emptyList(),
     /**

@@ -23,8 +23,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.CastMember
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
+import com.alfifi.tvtracker.core.domain.model.ImageItem
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ParentalGuideEntry
@@ -42,10 +45,12 @@ import com.alfifi.tvtracker.core.domain.model.ParentalSeverity
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.ProviderOffer
 import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
+import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
+import com.alfifi.tvtracker.feature.details.SpoilerInsights
 
 /**
  * The ratings sheet and, inside it, the way back to one episode's own sheet: a scored row opens the
@@ -58,11 +63,13 @@ private fun RatingsSheetHost(
     onDismiss: () -> Unit,
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
     onRetryEpisodeRatings: () -> Unit,
+    revealedEpisodes: Set<Pair<Int, Int>> = emptySet(),
 ) {
     DetailsRatingsSheet(
         details = details,
         state = state,
         onDismiss = onDismiss,
+        revealedEpisodes = revealedEpisodes,
         onRetryEpisodeRatings = onRetryEpisodeRatings,
         onOpenEpisodeRating = { seasonNumber, episodeNumber ->
             state.seasons[seasonNumber]?.episodes
@@ -98,6 +105,10 @@ fun DetailsContent(
     onUnmarkSeason: (Int) -> Unit,
     onCompleteSeries: (Long) -> Unit,
     onUncompleteSeries: () -> Unit,
+    onFinishSeriesTitle: (Long) -> Unit,
+    onUncompleteSeriesTitleOnly: () -> Unit,
+    onSetSpoilerOverride: (Boolean) -> Unit,
+    onClearSpoilerOverride: () -> Unit,
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
     onChangePoster: () -> Unit,
     onRetryEpisodeRatings: () -> Unit,
@@ -119,6 +130,14 @@ fun DetailsContent(
     var trailerToPlay by rememberSaveable { mutableStateOf<String?>(null) }
     var seriesDateOpen by rememberSaveable { mutableStateOf(false) }
     var seriesUncompleteOpen by rememberSaveable { mutableStateOf(false) }
+
+    // Deliberate spoiler reveals live here (not saveable: a recreation forgets them, by design)
+    // so the episode list and the ratings sheet judge richness by the same session's reveals.
+    // Turning protection on clears them — a reveal granted under the old setting must not carry.
+    var revealedEpisodes by remember { mutableStateOf<Set<Pair<Int, Int>>>(emptySet()) }
+    LaunchedEffect(state.spoilerProtection) {
+        if (state.spoilerProtection) revealedEpisodes = emptySet()
+    }
 
     val onWatchAction: () -> Unit = {
         when {
@@ -158,6 +177,15 @@ fun DetailsContent(
                 onOpenRatings = { ratingsOpen = true },
                 onOpenActions = { actionsOpen = true },
                 onOpenPeople = { peopleOpen = true },
+                revealedEpisodes = revealedEpisodes,
+                onRevealEpisode = { season, episode ->
+                    revealedEpisodes = revealedEpisodes + (season to episode)
+                },
+                onRevealSeason = { season ->
+                    val numbers = state.seasons[season]?.episodes.orEmpty()
+                        .map { season to it.episodeNumber }
+                    revealedEpisodes = revealedEpisodes + numbers
+                },
             )
         }
 
@@ -173,13 +201,20 @@ fun DetailsContent(
                 details = details,
                 state = state,
                 onDismiss = { ratingsOpen = false },
+                revealedEpisodes = revealedEpisodes,
                 onOpenEpisodeRating = onOpenEpisodeRating,
                 onRetryEpisodeRatings = onRetryEpisodeRatings,
             )
         }
         if (actionsOpen) {
+            // The sheet's switch shows the resolved choice itself; while the next episode is unaired the
+            // full scope may stand down to visuals only, but the choice stays on.
             DetailsActionsSheet(
                 hasTrailer = DetailsInsights.trailer(details) != null,
+                spoilerProtection = state.spoilerVisualProtection,
+                hasSpoilerOverride = state.spoilerOverride != null,
+                onSpoilerProtectionChange = onSetSpoilerOverride,
+                onClearSpoilerOverride = onClearSpoilerOverride,
                 onDismiss = { actionsOpen = false },
                 onAddToList = {
                     actionsOpen = false
@@ -202,30 +237,66 @@ fun DetailsContent(
                 onDismiss = { peopleOpen = false },
             )
         }
-        if (seriesDateOpen) {
-            SeriesCompletionDialog(
-                onDismiss = { seriesDateOpen = false },
-                onConfirm = { watchedAt ->
-                    seriesDateOpen = false
-                    onCompleteSeries(watchedAt)
-                },
-            )
-        }
-        if (seriesUncompleteOpen) {
-            SeriesUncompleteDialog(
-                onDismiss = { seriesUncompleteOpen = false },
-                onConfirm = {
-                    seriesUncompleteOpen = false
-                    onUncompleteSeries()
-                },
-            )
-        }
+        SeriesFinishDialogs(
+            details = details,
+            state = state,
+            dateOpen = seriesDateOpen,
+            uncompleteOpen = seriesUncompleteOpen,
+            onDismissDate = { seriesDateOpen = false },
+            onDismissUncomplete = { seriesUncompleteOpen = false },
+            onCompleteSeries = onCompleteSeries,
+            onFinishSeriesTitle = onFinishSeriesTitle,
+            onUncompleteSeries = onUncompleteSeries,
+            onUncompleteSeriesTitleOnly = onUncompleteSeriesTitleOnly,
+        )
         trailerToPlay?.let { key ->
             VideoViewerDialog(
                 videoKey = key,
                 onDismiss = { trailerToPlay = null },
             )
         }
+    }
+}
+
+/**
+ * The finish and undo-finish dialogs together: finishing is title-level unless the user ticks
+ * the episodes box, and undoing branches on whether the episodes were ever completed.
+ */
+@Composable
+private fun SeriesFinishDialogs(
+    details: MediaDetails,
+    state: DetailsUiState,
+    dateOpen: Boolean,
+    uncompleteOpen: Boolean,
+    onDismissDate: () -> Unit,
+    onDismissUncomplete: () -> Unit,
+    onCompleteSeries: (Long) -> Unit,
+    onFinishSeriesTitle: (Long) -> Unit,
+    onUncompleteSeries: () -> Unit,
+    onUncompleteSeriesTitleOnly: () -> Unit,
+) {
+    if (dateOpen) {
+        SeriesCompletionDialog(
+            onDismiss = onDismissDate,
+            onConfirm = { watchedAt, markAllEpisodes ->
+                onDismissDate()
+                if (markAllEpisodes) onCompleteSeries(watchedAt) else onFinishSeriesTitle(watchedAt)
+            },
+        )
+    }
+    if (uncompleteOpen) {
+        val episodesComplete = details.numberOfEpisodes?.let { total ->
+            total > 0 && state.watchedEpisodes >= total
+        } == true
+        SeriesUncompleteDialog(
+            episodesComplete = episodesComplete,
+            onDismiss = onDismissUncomplete,
+            onConfirm = {
+                onDismissUncomplete()
+                // A title-only finish unwinds title-only: recorded episodes keep their dates.
+                if (episodesComplete) onUncompleteSeries() else onUncompleteSeriesTitleOnly()
+            },
+        )
     }
 }
 
@@ -254,12 +325,36 @@ private fun LazyListScope.detailsSections(
     onOpenRatings: () -> Unit,
     onOpenActions: () -> Unit,
     onOpenPeople: () -> Unit,
+    revealedEpisodes: Set<Pair<Int, Int>>,
+    onRevealEpisode: (Int, Int) -> Unit,
+    onRevealSeason: (Int) -> Unit,
 ) {
+    // Spoiler replacements are computed once, from data already on screen, and handed to the
+    // hero as finished values — the hero itself holds no protection logic.
+    val spoilerActive = state.spoilerProtection && details.isSeries
+    val currentSeason = if (spoilerActive) {
+        SpoilerInsights.currentWatchedSeason(details, state.episodeStates)
+    } else {
+        null
+    }
+    val lastWatched = if (spoilerActive) {
+        SpoilerInsights.lastWatchedEpisode(
+            loadedSeasons = state.seasons.values,
+            states = state.episodeStates,
+            preferredSeason = currentSeason?.seasonNumber,
+        )
+    } else {
+        null
+    }
     item {
         DetailsHero(
             details = details,
             state = state,
             tint = tint,
+            spoilerPosterPath = currentSeason?.posterPath,
+            spoilerPosterActive = spoilerActive,
+            spoilerBackdropUrl = lastWatched?.stillPath?.let { TmdbImages.still(it) }
+                ?: currentSeason?.posterPath?.let { TmdbImages.poster(it, TmdbImages.BACKDROP_SIZE) },
             onOpenInfo = onOpenInfo,
             onOpenRatings = onOpenRatings,
             onOpenActions = onOpenActions,
@@ -280,7 +375,16 @@ private fun LazyListScope.detailsSections(
             )
         }
     }
-    item { OverviewSection(details = details) }
+    // Under protection the show overview is replaced by the last watched episode's; with none
+    // loaded the section is omitted (the tagline and genres in the hero already carry the facts).
+    if (!spoilerActive || !lastWatched?.overview.isNullOrBlank()) {
+        item {
+            OverviewSection(
+                details = details,
+                replacementOverview = if (spoilerActive) lastWatched?.overview else null,
+            )
+        }
+    }
     if (details.providers.isNotEmpty()) {
         item { ProvidersBlock(providers = details.providers, onOpenProvider = onOpenUrl) }
     }
@@ -314,13 +418,50 @@ private fun LazyListScope.detailsSections(
                 onOpenNext = { state.nextUp?.let { onSelectSeason(it.seasonNumber) } },
                 ratings = state.episodeRatings,
                 seasonProgress = state.selectedSeasonProgress,
+                spoilerProtection = state.spoilerProtection,
+                spoilerVisualProtection = state.spoilerVisualProtection,
+                revealedEpisodes = revealedEpisodes,
+                onRevealEpisode = onRevealEpisode,
+                onRevealSeason = onRevealSeason,
+                initialFocusEpisode = if (
+                    state.spoilerProtection &&
+                    state.nextUp?.seasonNumber == state.selectedSeason
+                ) {
+                    state.nextUp?.episodeNumber
+                } else {
+                    null
+                },
             )
         }
     }
-    if (details.cast.isNotEmpty()) {
+    // Cast is hidden whole while protection is on — the one documented exception to replacement:
+    // the aggregate carries no per-season credits, so there is no watched-season cast to show
+    // instead, and inventing one from series-level billing would leak later-season characters.
+    if (details.cast.isNotEmpty() && !state.spoilerProtection) {
         item { CastBlock(cast = details.cast, onPersonClick = onPersonClick, onViewAll = onOpenPeople) }
     }
-    if (details.videos.isNotEmpty() || details.images.isNotEmpty()) {
+    if (spoilerActive) {
+        val stills = SpoilerInsights.watchedEpisodeStills(
+            season = currentSeason?.let { state.seasons[it.seasonNumber] }
+                ?: state.seasons[state.selectedSeason],
+            states = state.episodeStates,
+        )
+        if (stills.isNotEmpty()) {
+            item {
+                MediaSection(
+                    videos = emptyList(),
+                    images = stills.map { episode ->
+                        ImageItem(
+                            filePath = episode.stillPath.orEmpty(),
+                            width = null,
+                            height = null,
+                            language = null,
+                        )
+                    },
+                )
+            }
+        }
+    } else if (details.videos.isNotEmpty() || details.images.isNotEmpty()) {
         item { MediaSection(videos = details.videos, images = details.images) }
     }
     if (details.recommendations.isNotEmpty()) {
@@ -426,7 +567,11 @@ private fun PosterBlock(
 }
 
 @Composable
-private fun OverviewSection(details: MediaDetails, modifier: Modifier = Modifier) {
+private fun OverviewSection(
+    details: MediaDetails,
+    modifier: Modifier = Modifier,
+    replacementOverview: String? = null,
+) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -439,7 +584,7 @@ private fun OverviewSection(details: MediaDetails, modifier: Modifier = Modifier
             fontWeight = FontWeight.SemiBold,
         )
         ExpandableText(
-            text = details.overview ?: stringResource(R.string.details_no_overview),
+            text = replacementOverview ?: details.overview ?: stringResource(R.string.details_no_overview),
             style = MaterialTheme.typography.bodyMedium,
             collapsedLines = OVERVIEW_COLLAPSED_LINES,
             modifier = Modifier.fillMaxWidth(),

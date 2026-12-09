@@ -109,6 +109,12 @@ internal fun WatchingSection(preferences: AppPreferences, actions: SettingsActio
             checked = preferences.episodeRatingPrompt,
             onCheckedChange = actions.onEpisodeRatingPrompt,
         )
+        SwitchRow(
+            title = stringResource(R.string.settings_spoiler_protection),
+            subtitle = stringResource(R.string.settings_spoiler_protection_hint),
+            checked = preferences.spoilerProtection,
+            onCheckedChange = actions.onSpoilerProtection,
+        )
     }
 }
 

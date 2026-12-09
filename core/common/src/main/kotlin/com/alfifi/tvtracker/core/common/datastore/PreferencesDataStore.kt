@@ -27,3 +27,18 @@ internal val Context.appSettingsDataStore: DataStore<Preferences>
     }
 
 private val STORES = ConcurrentHashMap<String, DataStore<Preferences>>()
+
+/**
+ * The per-series spoiler choices («منع الحرق» في هذا المسلسل), in their own file on purpose: they
+ * are a device-local reading choice like the dismissed continue-watching rail, and keeping them
+ * out of the settings file means a settings reset can never silently drop them.
+ */
+internal val Context.spoilerDataStore: DataStore<Preferences>
+    get() = STORES.getOrPut(spoilerStoreKey(filesDir.absolutePath)) {
+        PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+            produceFile = { File(filesDir, "datastore/spoiler_prefs.preferences_pb") },
+        )
+    }
+
+private fun spoilerStoreKey(filesDirPath: String): String = "$filesDirPath#spoiler_prefs"

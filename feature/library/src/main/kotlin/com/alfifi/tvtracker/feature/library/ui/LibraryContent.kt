@@ -83,6 +83,8 @@ internal fun LibraryContent(
     onContinueWatchingToggle: () -> Unit,
     onContinueWatchingDismiss: (ContinueWatchingShow) -> Unit,
     onContinueWatchingUndo: (Long) -> Unit,
+    onContinueWatchingMarkNext: (ContinueWatchingShow) -> Unit,
+    onContinueWatchingUndoMark: () -> Unit,
     onPinnedListClick: (PinnedListKind) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onListClick: (Long) -> Unit,
@@ -135,6 +137,8 @@ internal fun LibraryContent(
                         onContinueWatchingToggle = onContinueWatchingToggle,
                         onContinueWatchingDismiss = onContinueWatchingDismiss,
                         onContinueWatchingUndo = onContinueWatchingUndo,
+                        onContinueWatchingMarkNext = onContinueWatchingMarkNext,
+                        onContinueWatchingUndoMark = onContinueWatchingUndoMark,
                         onPinnedListClick = onPinnedListClick,
                         onMediaClick = onMediaClick,
                         onImportClick = onImportClick,
@@ -159,6 +163,8 @@ private fun LibraryRootHeader(
     onContinueWatchingToggle: () -> Unit,
     onContinueWatchingDismiss: (ContinueWatchingShow) -> Unit,
     onContinueWatchingUndo: (Long) -> Unit,
+    onContinueWatchingMarkNext: (ContinueWatchingShow) -> Unit,
+    onContinueWatchingUndoMark: () -> Unit,
     onPinnedListClick: (PinnedListKind) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onImportClick: () -> Unit,
@@ -167,6 +173,7 @@ private fun LibraryRootHeader(
 ) {
     val scope = rememberCoroutineScope()
     val dismissedMessage = stringResource(R.string.library_continue_dismissed)
+    val markedMessage = stringResource(R.string.library_continue_marked_next)
     val undoLabel = stringResource(R.string.library_continue_undo)
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -196,6 +203,20 @@ private fun LibraryRootHeader(
                     }
                 },
                 onMediaClick = onMediaClick,
+                onMarkNext = { show ->
+                    onContinueWatchingMarkNext(show)
+                    scope.launch {
+                        val result = snackbarHostState.showSnackbar(
+                            message = markedMessage,
+                            actionLabel = undoLabel,
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            onContinueWatchingUndoMark()
+                        }
+                    }
+                },
+                spoilerProtectedIds = state.spoilerProtectedIds,
                 modifier = Modifier.padding(top = HERO_GAP),
             )
         }

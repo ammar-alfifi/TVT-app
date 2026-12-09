@@ -79,6 +79,20 @@ data class DetailsUiState(
     val effectivelyWatched: Boolean = false,
     /** Watched/total/remaining for the **selected** season only — the one on screen. */
     val selectedSeasonProgress: SeasonProgress? = null,
+    /**
+     * Spoiler protection as resolved for this title (per-series choice over the global
+     * preference, behind the started gate) — written only by the ViewModel, read by every
+     * spoiler branch on this screen so no composable re-derives it.
+     */
+    val spoilerProtection: Boolean = false,
+    /**
+     * The visual-only scope: stills and overviews of unwatched episodes. Always at least the
+     * full scope's reach — equal to [spoilerProtection] normally, and the *only* scope active
+     * while the next unwatched episode has not aired yet, where scores and hero art stay visible.
+     */
+    val spoilerVisualProtection: Boolean = false,
+    /** This series' own choice, or null while it follows the global preference. */
+    val spoilerOverride: Boolean? = null,
 ) {
 
     val isSeries: Boolean get() = details?.isSeries == true

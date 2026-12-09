@@ -81,6 +81,8 @@
     <string name="library_continue_dismiss">Hide %1$s from continue watching</string>
     <string name="library_continue_dismissed">Removed from continue watching</string>
     <string name="library_continue_undo">Undo</string>
+    <string name="library_continue_mark_next">Watched it</string>
+    <string name="library_continue_marked_next">The next episode is marked watched</string>
     <string name="library_continue_untitled">Series</string>
     <string name="library_continue_last">Season %1$d · Episode %2$d</string>
     <string name="library_continue_next">Up next: S%1$dE%2$d</string>

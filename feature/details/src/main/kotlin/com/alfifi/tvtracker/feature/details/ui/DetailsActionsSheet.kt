@@ -7,6 +7,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -18,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.component.TvSwitch
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.R
 
@@ -35,6 +38,10 @@ fun DetailsActionsSheet(
     onPlayTrailer: () -> Unit,
     onChangePoster: () -> Unit,
     modifier: Modifier = Modifier,
+    spoilerProtection: Boolean = false,
+    hasSpoilerOverride: Boolean = false,
+    onSpoilerProtectionChange: (Boolean) -> Unit = {},
+    onClearSpoilerOverride: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -65,6 +72,36 @@ fun DetailsActionsSheet(
             supporting = stringResource(R.string.details_change_poster_hint),
             onClick = onChangePoster,
         )
+        // This series' own spoiler choice, ahead of the global preference. The switch shows the
+        // resolved state for this title; flipping it writes the explicit per-series choice.
+        ListItem(
+            headlineContent = { Text(text = stringResource(R.string.details_spoiler_this_series)) },
+            supportingContent = if (hasSpoilerOverride) {
+                { Text(text = stringResource(R.string.details_spoiler_override_hint)) }
+            } else {
+                null
+            },
+            leadingContent = {
+                Icon(imageVector = Icons.Filled.VisibilityOff, contentDescription = null)
+            },
+            trailingContent = {
+                TvSwitch(
+                    checked = spoilerProtection,
+                    onCheckedChange = onSpoilerProtectionChange,
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onSpoilerProtectionChange(!spoilerProtection) }
+                .padding(vertical = 2.dp),
+        )
+        if (hasSpoilerOverride) {
+            ActionItem(
+                icon = Icons.Filled.Refresh,
+                label = stringResource(R.string.details_spoiler_use_default),
+                onClick = onClearSpoilerOverride,
+            )
+        }
     }
 }
 

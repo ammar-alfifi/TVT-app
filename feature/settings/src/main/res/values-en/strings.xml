@@ -44,6 +44,8 @@
     <string name="settings_watching">Watching</string>
     <string name="settings_episode_prompt">Prompt me to rate episodes</string>
     <string name="settings_episode_prompt_hint">The rating question appears after you mark an episode watched, across every series.</string>
+    <string name="settings_spoiler_protection">Spoiler protection</string>
+    <string name="settings_spoiler_protection_hint">On series you have started: stills, overviews and IMDb scores of unwatched episodes are hidden, while titles, dates and numbers stay visible. You can override it per series from "More actions" on its details screen.</string>
 
     <!-- Notifications -->
     <string name="settings_notifications">Notifications</string>

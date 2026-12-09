@@ -58,6 +58,8 @@ fun LibraryRoute(
         onContinueWatchingToggle = viewModel::onContinueWatchingToggle,
         onContinueWatchingDismiss = viewModel::onContinueWatchingDismiss,
         onContinueWatchingUndo = viewModel::onContinueWatchingUndo,
+        onContinueWatchingMarkNext = viewModel::onMarkNextEpisodeWatched,
+        onContinueWatchingUndoMark = viewModel::onUndoQuickMark,
         onPinnedListClick = onPinnedListClick,
         onMediaClick = onMediaClick,
         onListClick = onListClick,

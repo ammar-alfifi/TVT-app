@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.library
 
+import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
@@ -14,6 +15,7 @@ import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 
 /** Records the media-level writes a pinned list makes; every other method is unused here. */
 internal class FakeMediaDetailsRepository : DetailsRepository {
@@ -24,6 +26,13 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
     val watchlistWrites = mutableListOf<Pair<MediaSummary, Boolean>>()
     val watchedWrites = mutableListOf<Triple<MediaSummary, Boolean, Long?>>()
     val episodeFeedback = mutableListOf<EpisodeFeedbackWrite>()
+
+    /** Assignments for the quick-log path: the episode listing and the aggregate it completes against. */
+    var seasonEpisodes: List<EpisodeItem> = emptyList()
+    var detailsResult: MediaDetails? = null
+    var watchedCount: Int = 0
+    val episodeWrites = mutableListOf<Triple<List<EpisodeMark>, Boolean, Long?>>()
+    val rememberedTitles = mutableListOf<Long>()
 
     /** Wired by a test to make every write fail, the way a Room call that cannot store would. */
     var failWrites = false
@@ -53,7 +62,8 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
         onPersonalWrite?.invoke(next.mediaId, next.rating, next.liked, next.review)
     }
 
-    override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> = emptyFlow()
+    override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> =
+        flowOf(detailsResult)
 
     override suspend fun refreshDetails(
         mediaType: String,
@@ -62,7 +72,13 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
     ): MediaDetails? = null
 
     override suspend fun season(mediaId: Long, seasonNumber: Int, force: Boolean): SeasonDetails =
-        error("not used by the pinned lists")
+        SeasonDetails(
+            seasonNumber = seasonNumber,
+            name = null,
+            overview = null,
+            posterPath = null,
+            episodes = seasonEpisodes.filter { it.seasonNumber == seasonNumber },
+        )
 
     override fun observeUserState(mediaId: Long, mediaType: String): Flow<UserMediaState?> =
         emptyFlow()
@@ -95,7 +111,9 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
         reemit(media) { it.copy(review = review) }
     }
 
-    override suspend fun rememberTitle(media: MediaSummary) = Unit
+    override suspend fun rememberTitle(media: MediaSummary) {
+        rememberedTitles += media.mediaId
+    }
 
     override fun observeEpisodeStates(showId: Long): Flow<List<EpisodeWatchState>> = emptyFlow()
 
@@ -149,9 +167,13 @@ internal class FakeMediaDetailsRepository : DetailsRepository {
         episodes: List<EpisodeMark>,
         watched: Boolean,
         watchedAt: Long?,
-    ) = Unit
+    ) {
+        if (failWrites) error("wired write failure")
+        episodeWrites += Triple(episodes, watched, watchedAt)
+        watchedCount += if (watched) episodes.size else -episodes.size
+    }
 
-    override suspend fun watchedEpisodeCount(showId: Long): Int = 0
+    override suspend fun watchedEpisodeCount(showId: Long): Int = watchedCount
 }
 
 /** One per-episode write the pinned lists made, ready to assert on. */

@@ -1,7 +1,11 @@
 package com.alfifi.tvtracker.feature.details
 
 import app.cash.turbine.test
+import com.alfifi.tvtracker.core.common.preference.AppPreferences
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
+import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSettings
+import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSource
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
@@ -64,6 +68,8 @@ class DetailsViewModelTest {
     private val posterFiles = FakePosterFileStore()
     private val imageChoices = FakeImageChoicesRepository()
     private val ratingPrompts = FakeEpisodeRatingPromptSettings()
+    private val appPreferences = FakeAppPreferencesSource()
+    private val spoilerProtection = FakeSpoilerProtection()
 
     private fun viewModel() = DetailsViewModel(
         repository,
@@ -74,6 +80,9 @@ class DetailsViewModelTest {
         posterFiles,
         imageChoices,
         ratingPrompts,
+        appPreferences,
+        spoilerProtection,
+        spoilerProtection,
         // A fixed clock: «mark the season with today's date» must be a decision of the test.
         Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
     )
@@ -1234,6 +1243,156 @@ class DetailsViewModelTest {
         assertThat(viewModel.uiState.value.posterChoicesFailed).isFalse()
     }
 
+    @Test
+    fun `spoiler protection follows the global preference on a started series`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            repository.episodeStates.value = listOf(watchedState(1, 1))
+            appPreferences.values.value = AppPreferences(spoilerProtection = true)
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            assertThat(viewModel.uiState.value.spoilerProtection).isTrue()
+            assertThat(viewModel.uiState.value.spoilerOverride).isNull()
+        }
+
+    @Test
+    fun `while the next episode is unaired protection narrows to stills and overviews`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            // The next unwatched episode (S1E2) is dated in the future: not aired yet.
+            repository.futureEpisodes = setOf(1 to 2)
+            repository.episodeStates.value = listOf(watchedState(1, 1))
+            appPreferences.values.value = AppPreferences(spoilerProtection = true)
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            // The full scope stands down until that episode airs; the visual scope remains.
+            assertThat(viewModel.uiState.value.spoilerProtection).isFalse()
+            assertThat(viewModel.uiState.value.spoilerVisualProtection).isTrue()
+        }
+
+    @Test
+    fun `once the next episode has aired the full protection scope applies`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            repository.episodeStates.value = listOf(watchedState(1, 1))
+            appPreferences.values.value = AppPreferences(spoilerProtection = true)
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            assertThat(viewModel.uiState.value.spoilerProtection).isTrue()
+            assertThat(viewModel.uiState.value.spoilerVisualProtection).isTrue()
+        }
+
+    @Test
+    fun `an unstarted series is never protected, whatever the preference`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            appPreferences.values.value = AppPreferences(spoilerProtection = true)
+            spoilerProtection.values.value = mapOf(MEDIA_ID to true)
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            assertThat(viewModel.uiState.value.watchedEpisodes).isEqualTo(0)
+            assertThat(viewModel.uiState.value.spoilerProtection).isFalse()
+        }
+
+    @Test
+    fun `a per-series choice outranks the global preference both ways`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            repository.episodeStates.value = listOf(watchedState(1, 1))
+            appPreferences.values.value = AppPreferences(spoilerProtection = true)
+            spoilerProtection.values.value = mapOf(MEDIA_ID to false)
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            assertThat(viewModel.uiState.value.spoilerProtection).isFalse()
+            assertThat(viewModel.uiState.value.spoilerOverride).isFalse()
+
+            // Clearing the choice hands the series back to the global preference.
+            viewModel.onClearSpoilerOverride()
+            assertThat(viewModel.uiState.value.spoilerProtection).isTrue()
+            assertThat(viewModel.uiState.value.spoilerOverride).isNull()
+        }
+
+    @Test
+    fun `the opening season is the next-up season while protection is effective`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            // Season 1 finished, so the hole the user must reach is in season 2.
+            repository.episodeStates.value = listOf(
+                watchedState(1, 1),
+                watchedState(1, 2),
+                watchedState(1, 3),
+            )
+            appPreferences.values.value = AppPreferences(spoilerProtection = true)
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            assertThat(viewModel.uiState.value.nextUp?.seasonNumber).isEqualTo(2)
+            assertThat(viewModel.uiState.value.selectedSeason).isEqualTo(2)
+        }
+
+    @Test
+    fun `the opening season stays the first while protection is off`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.episodeStates.value = listOf(
+            watchedState(1, 1),
+            watchedState(1, 2),
+            watchedState(1, 3),
+        )
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        assertThat(viewModel.uiState.value.selectedSeason).isEqualTo(1)
+    }
+
+    @Test
+    fun `marking the next episode advances the next-up card`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.episodeStates.value = listOf(watchedState(1, 1))
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+        assertThat(viewModel.uiState.value.nextUp?.episodeNumber).isEqualTo(2)
+
+        viewModel.onMarkNextEpisode()
+
+        assertThat(repository.episodeWatchedCalls).contains(Triple(1, 2, true))
+        assertThat(viewModel.uiState.value.nextUp?.episodeNumber).isEqualTo(3)
+    }
+
+    @Test
+    fun `finishing at the title level writes the flag and its date only`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.onFinishSeriesTitle(COMPLETION_DATE)
+
+        assertThat(repository.watchedCalls).containsExactly(MEDIA_ID to true)
+        assertThat(repository.watchedAtCalls).containsExactly(COMPLETION_DATE)
+        // No episode row was fabricated for the finish.
+        assertThat(repository.episodeWatchedCalls).isEmpty()
+    }
+
+    @Test
+    fun `undoing a title-level finish clears only the flag, episodes untouched`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            repository.episodeStates.value = listOf(watchedState(1, 1), watchedState(1, 2))
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.onUncompleteSeriesTitleOnly()
+
+            assertThat(repository.watchedCalls).containsExactly(MEDIA_ID to false)
+            assertThat(repository.episodeWatchedCalls).isEmpty()
+            assertThat(viewModel.uiState.value.episodeStates[1]?.values?.count { it.isWatched })
+                .isEqualTo(2)
+        }
+
     private companion object {
         const val MEDIA_ID = 1396L
         const val MEDIA_TYPE = "movie"
@@ -1247,6 +1406,13 @@ private const val SERIES_SEASON_COUNT = 2
 private const val COMPLETION_DATE = 1_700_000_000_000L
 private const val OLD_WATCH_DATE = 1_600_000_000_000L
 private const val FUTURE_AIR_DATE = "2030-01-01"
+
+private fun watchedState(season: Int, episode: Int) = EpisodeWatchState(
+    seasonNumber = season,
+    episodeNumber = episode,
+    isWatched = true,
+    userRating = null,
+)
 
 private fun episodeTwo() = EpisodeItem(
     episodeId = 102,
@@ -1645,6 +1811,30 @@ private class FakeEpisodeRatingPromptSettings : EpisodeRatingPromptSettings {
 
     override suspend fun setPromptEnabled(enabled: Boolean) {
         this.enabled = enabled
+    }
+}
+
+/** The observable preferences stream, with the spoiler choice each test needs. */
+private class FakeAppPreferencesSource : AppPreferencesSource {
+
+    val values = MutableStateFlow(AppPreferences())
+
+    override val preferences: Flow<AppPreferences> = values
+}
+
+/** The per-series spoiler choices, written by the actions sheet path and observed by the VM. */
+private class FakeSpoilerProtection : SpoilerProtectionSource, SpoilerProtectionSettings {
+
+    val values = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
+
+    override val overrides: Flow<Map<Long, Boolean>> = values
+
+    override suspend fun setOverride(mediaId: Long, protect: Boolean) {
+        values.value = values.value + (mediaId to protect)
+    }
+
+    override suspend fun clearOverride(mediaId: Long) {
+        values.value = values.value - mediaId
     }
 }
 

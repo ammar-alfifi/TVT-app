@@ -20,6 +20,12 @@ data class AppPreferences(
     val posterLanguage: String = "en",
     /** Offer a rating right after an episode is marked watched (details screen). */
     val episodeRatingPrompt: Boolean = true,
+    /**
+     * Hide unwatched-episode stills, overviews and IMDb scores on started series (details screen).
+     * Local only, like [episodeRatingPrompt]: the web never reads it, so it stays out of the sync
+     * payload. Off by default — no existing user sees a changed screen without choosing it.
+     */
+    val spoilerProtection: Boolean = false,
     /** The intro tour shows once, on the first launch after install. */
     val onboardingCompleted: Boolean = false,
 ) {
@@ -77,6 +83,7 @@ class AppPreferencesStore @Inject constructor(
                 titleLanguage = values[TITLE_LANGUAGE] ?: "ar",
                 posterLanguage = values[POSTER_LANGUAGE] ?: "en",
                 episodeRatingPrompt = values[EPISODE_RATING_PROMPT] ?: true,
+                spoilerProtection = values[SPOILER_PROTECTION] ?: false,
                 onboardingCompleted = values[ONBOARDING_COMPLETED] ?: false,
             )
         }
@@ -92,6 +99,8 @@ class AppPreferencesStore @Inject constructor(
 
     override suspend fun setPromptEnabled(enabled: Boolean) =
         write(EPISODE_RATING_PROMPT, enabled)
+
+    suspend fun setSpoilerProtection(enabled: Boolean) = write(SPOILER_PROTECTION, enabled)
 
     override suspend fun isOnboardingCompleted(): Boolean = preferences.first().onboardingCompleted
 
@@ -110,6 +119,7 @@ class AppPreferencesStore @Inject constructor(
             values.remove(TITLE_LANGUAGE)
             values.remove(POSTER_LANGUAGE)
             values.remove(EPISODE_RATING_PROMPT)
+            values.remove(SPOILER_PROTECTION)
         }
     }
 
@@ -125,6 +135,7 @@ class AppPreferencesStore @Inject constructor(
         val TITLE_LANGUAGE = stringPreferencesKey("pref_title_language")
         val POSTER_LANGUAGE = stringPreferencesKey("pref_poster_language")
         val EPISODE_RATING_PROMPT = booleanPreferencesKey("pref_episode_rating_prompt")
+        val SPOILER_PROTECTION = booleanPreferencesKey("pref_spoiler_protection")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("pref_onboarding_completed")
     }
 }

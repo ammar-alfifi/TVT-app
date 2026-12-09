@@ -23,9 +23,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +80,8 @@ internal fun ContinueWatchingRail(
     onDismissShow: (ContinueWatchingShow) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
+    onMarkNext: (ContinueWatchingShow) -> Unit = {},
+    spoilerProtectedIds: Set<Long> = emptySet(),
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         ContinueWatchingHeader(
@@ -100,6 +104,8 @@ internal fun ContinueWatchingRail(
                         show = show,
                         onClick = { onMediaClick(show.toSummary()) },
                         onDismiss = { onDismissShow(show) },
+                        onMarkNext = { onMarkNext(show) },
+                        spoilerProtected = show.mediaId in spoilerProtectedIds,
                     )
                 }
             }
@@ -165,6 +171,8 @@ private fun ContinueCard(
     show: ContinueWatchingShow,
     onClick: () -> Unit,
     onDismiss: () -> Unit,
+    onMarkNext: () -> Unit,
+    spoilerProtected: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val title = show.title.ifBlank { stringResource(R.string.library_continue_untitled) }
@@ -179,7 +187,7 @@ private fun ContinueCard(
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
-        ContinueArt(show = show, title = title, onDismiss = onDismiss)
+        ContinueArt(show = show, title = title, onDismiss = onDismiss, spoilerProtected = spoilerProtected)
         Text(
             text = title,
             style = MaterialTheme.typography.bodyMedium,
@@ -196,6 +204,22 @@ private fun ContinueCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp),
         )
+        // Quick-log the next episode from the rail itself: recording is the everyday action and
+        // must not require opening the details screen first. The card tap still opens details.
+        FilledTonalButton(
+            onClick = onMarkNext,
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = TvSpacing.xxs),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = stringResource(R.string.library_continue_mark_next),
+                modifier = Modifier.padding(start = TvSpacing.xxs),
+            )
+        }
     }
 }
 
@@ -205,6 +229,7 @@ private fun ContinueArt(
     show: ContinueWatchingShow,
     title: String,
     onDismiss: () -> Unit,
+    spoilerProtected: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -214,7 +239,7 @@ private fun ContinueArt(
             .clip(CARD_SHAPE)
             .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        ContinueArtwork(show = show, modifier = Modifier.fillMaxSize())
+        ContinueArtwork(show = show, spoilerProtected = spoilerProtected, modifier = Modifier.fillMaxSize())
         OverlayPill(
             shape = RoundedCornerShape(6.dp),
             contentPadding = 6.dp,
@@ -281,10 +306,21 @@ private fun OverlayPill(
  * would be cropped to a portrait strip.
  */
 @Composable
-private fun ContinueArtwork(show: ContinueWatchingShow, modifier: Modifier = Modifier) {
-    val url = TmdbImages.backdrop(show.lastEpisodeStillPath)
-        ?: TmdbImages.backdrop(show.backdropPath)
-        ?: TmdbImages.poster(show.posterPath, TmdbImages.BACKDROP_SIZE)
+private fun ContinueArtwork(
+    show: ContinueWatchingShow,
+    spoilerProtected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    // Protected shows never fall back to the show's own backdrop or poster: those may come from a
+    // season the user has not reached. The last watched still (or nothing) is the whole chain;
+    // the rail model carries no season poster to substitute.
+    val url = if (spoilerProtected) {
+        TmdbImages.backdrop(show.lastEpisodeStillPath)
+    } else {
+        TmdbImages.backdrop(show.lastEpisodeStillPath)
+            ?: TmdbImages.backdrop(show.backdropPath)
+            ?: TmdbImages.poster(show.posterPath, TmdbImages.BACKDROP_SIZE)
+    }
     TvRemoteImage(url = url, contentDescription = null, modifier = modifier)
 }
 

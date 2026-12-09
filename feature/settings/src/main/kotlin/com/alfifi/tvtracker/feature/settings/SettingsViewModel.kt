@@ -95,6 +95,11 @@ class SettingsViewModel @Inject constructor(
         preferences.setPromptEnabled(enabled)
     }
 
+    /** The spoiler-protection default for started series; a per-series choice still wins. */
+    fun setSpoilerProtection(enabled: Boolean) = launch {
+        preferences.setSpoilerProtection(enabled)
+    }
+
     /**
      * Stores the choice and applies it at once. AppCompat keeps the value for the next launch
      * (`autoStoreLocales`), so the two never disagree.

@@ -99,13 +99,16 @@ fun DetailsHero(
     onToggleSubscription: () -> Unit,
     onPersonClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    spoilerPosterPath: String? = null,
+    spoilerPosterActive: Boolean = false,
+    spoilerBackdropUrl: String? = null,
 ) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        HeroBackdrop(details = details, tint = tint)
+        HeroBackdrop(details = details, tint = tint, backdropOverrideUrl = spoilerBackdropUrl)
         // A phone held sideways has ~410dp of height: the portrait metrics (96dp inset, a 168dp
         // poster stacked above the title) pushed every action below the fold, so the first screen
         // was artwork only. The compact metrics put the poster beside the title block instead.
@@ -124,7 +127,12 @@ fun DetailsHero(
                         .padding(horizontal = TvSpacing.md),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    HeroPoster(details = details, width = COMPACT_POSTER_WIDTH)
+                    HeroPoster(
+                        details = details,
+                        width = COMPACT_POSTER_WIDTH,
+                        replacementPosterPath = if (spoilerPosterActive) spoilerPosterPath else null,
+                        useReplacementPoster = spoilerPosterActive,
+                    )
                     HeroInfo(
                         details = details,
                         state = state,
@@ -138,7 +146,12 @@ fun DetailsHero(
                     )
                 }
             } else {
-                HeroPoster(details = details, width = POSTER_WIDTH)
+                HeroPoster(
+                    details = details,
+                    width = POSTER_WIDTH,
+                    replacementPosterPath = if (spoilerPosterActive) spoilerPosterPath else null,
+                    useReplacementPoster = spoilerPosterActive,
+                )
                 Spacer(modifier = Modifier.height(TvSpacing.md))
                 HeroInfo(
                     details = details,
@@ -169,11 +182,19 @@ fun DetailsHero(
 
 /** The poster, in one place: the portrait hero stacks it, the compact hero puts it beside the text. */
 @Composable
-private fun HeroPoster(details: MediaDetails, width: Dp) {
+private fun HeroPoster(
+    details: MediaDetails,
+    width: Dp,
+    replacementPosterPath: String? = null,
+    useReplacementPoster: Boolean = false,
+) {
+    // Under spoiler protection the show poster is replaced by the current season's poster, and
+    // the show backdrop is dropped from the fallback chain too — a replacement that secretly
+    // falls back to the original artwork would defeat the choice.
     PosterWithFallback(
         title = details.title,
-        posterPath = details.posterPath,
-        backdropPath = details.backdropPath,
+        posterPath = if (useReplacementPoster) replacementPosterPath else details.posterPath,
+        backdropPath = if (useReplacementPoster) null else details.backdropPath,
         modifier = Modifier
             .width(width)
             .aspectRatio(POSTER_ASPECT)
@@ -264,8 +285,13 @@ private fun HeroInfo(
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.HeroBackdrop(details: MediaDetails, tint: Color?) {
-    val image = TmdbImages.backdrop(details.backdropPath)
+private fun androidx.compose.foundation.layout.BoxScope.HeroBackdrop(
+    details: MediaDetails,
+    tint: Color?,
+    backdropOverrideUrl: String? = null,
+) {
+    val image = backdropOverrideUrl
+        ?: TmdbImages.backdrop(details.backdropPath)
         ?: TmdbImages.poster(details.posterPath, TmdbImages.BACKDROP_SIZE)
     Box(modifier = Modifier.matchParentSize()) {
         TvRemoteImage(

@@ -1,10 +1,17 @@
 package com.alfifi.tvtracker.feature.library
 
+import com.alfifi.tvtracker.core.common.preference.AppPreferences
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
+import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSource
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
+import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
+import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -22,9 +29,19 @@ class LibraryViewModelTest {
 
     private val repository = FakeLibraryRepository()
     private val preferences = FakeContinueWatchingPreferences()
+    private val details = FakeMediaDetailsRepository()
+    private val appPreferences = FakeAppPreferencesSource()
+    private val spoilerProtection = FakeSpoilerProtectionSource()
 
     private fun viewModel() =
-        LibraryViewModel(repository, FakeWebExportRepository(), preferences)
+        LibraryViewModel(
+            repository,
+            FakeWebExportRepository(),
+            preferences,
+            details,
+            appPreferences,
+            spoilerProtection,
+        )
 
     @Test
     fun `loads stats and lists from the repository`() = runTest(testDispatcher) {
@@ -145,6 +162,54 @@ class LibraryViewModelTest {
 
         assertThat(repository.deleted).containsExactly(5L)
     }
+
+    @Test
+    fun `quick-logging the next episode writes through the shared details path`() =
+        runTest(testDispatcher) {
+            details.seasonEpisodes = listOf(episodeItem(season = 2, number = 1))
+            details.watchedCount = 3
+            val viewModel = viewModel()
+            val show = continueWatchingShow().copy(nextSeason = 2, nextEpisode = 1)
+
+            viewModel.onMarkNextEpisodeWatched(show)
+
+            assertThat(details.rememberedTitles).containsExactly(9L)
+            assertThat(details.episodeWrites).hasSize(1)
+            val (marks, watched, _) = details.episodeWrites.single()
+            assertThat(watched).isTrue()
+            assertThat(marks.map { it.season to it.number }).containsExactly(2 to 1)
+            assertThat(marks.single().title).isEqualTo("Episode 1")
+        }
+
+    @Test
+    fun `quick-logging the final episode completes the series once`() = runTest(testDispatcher) {
+        details.seasonEpisodes = listOf(episodeItem(season = 1, number = 4))
+        details.watchedCount = TOTAL_EPISODES - 1
+        details.detailsResult = seriesAggregate(totalEpisodes = TOTAL_EPISODES)
+        val viewModel = viewModel()
+        val show = continueWatchingShow(watchedEpisodes = TOTAL_EPISODES - 1)
+            .copy(nextSeason = 1, nextEpisode = TOTAL_EPISODES)
+
+        viewModel.onMarkNextEpisodeWatched(show)
+
+        // The write lands first; the repository completion then flags the title exactly once.
+        assertThat(details.episodeWrites).hasSize(1)
+        assertThat(details.watchedWrites.map { it.second }).containsExactly(true)
+    }
+
+    @Test
+    fun `the rail resolves spoiler protection per show over the global preference`() =
+        runTest(testDispatcher) {
+            repository.continueWatching.value = listOf(
+                continueWatchingShow(mediaId = 9),
+                continueWatchingShow(mediaId = 10),
+            )
+            appPreferences.values.value = AppPreferences(spoilerProtection = true)
+            spoilerProtection.values.value = mapOf(10L to false)
+            val viewModel = viewModel()
+
+            assertThat(viewModel.uiState.value.spoilerProtectedIds).containsExactly(9L)
+        }
 }
 
 private fun continueWatchingShow(
@@ -159,3 +224,59 @@ private fun continueWatchingShow(
     lastEpisode = watchedEpisodes,
     lastWatchedAt = 100L,
 )
+
+private const val TOTAL_EPISODES = 4
+
+private fun episodeItem(season: Int, number: Int) = EpisodeItem(
+    episodeId = season * 100L + number,
+    seasonNumber = season,
+    episodeNumber = number,
+    name = "Episode $number",
+    overview = null,
+    stillPath = "/still-$season-$number.jpg",
+    airDate = null,
+    runtime = 45,
+)
+
+private fun seriesAggregate(totalEpisodes: Int) = MediaDetails(
+    mediaId = 9,
+    mediaType = "tv",
+    title = "Series",
+    originalTitle = null,
+    tagline = null,
+    overview = null,
+    posterPath = "/p.jpg",
+    backdropPath = null,
+    releaseDate = null,
+    runtime = 45,
+    status = null,
+    homepage = null,
+    genres = emptyList(),
+    externalIds = null,
+    imdbRating = null,
+    numberOfSeasons = 1,
+    numberOfEpisodes = totalEpisodes,
+    seasons = emptyList(),
+    cast = emptyList(),
+    crew = emptyList(),
+    videos = emptyList(),
+    images = emptyList(),
+    recommendations = emptyList(),
+    providers = emptyList(),
+    networks = emptyList(),
+    fetchedAt = 1L,
+)
+
+private class FakeAppPreferencesSource : AppPreferencesSource {
+
+    val values = MutableStateFlow(AppPreferences())
+
+    override val preferences: Flow<AppPreferences> = values
+}
+
+private class FakeSpoilerProtectionSource : SpoilerProtectionSource {
+
+    val values = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
+
+    override val overrides: Flow<Map<Long, Boolean>> = values
+}
