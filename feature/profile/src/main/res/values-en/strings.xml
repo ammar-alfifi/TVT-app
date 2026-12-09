@@ -50,9 +50,6 @@
     <string name="profile_history_title">Watch log</string>
     <string name="profile_empty_history">No watch history yet.</string>
     <string name="profile_episode_code">Season %1$d · Episode %2$d</string>
-    <string name="profile_progress_mark_next">Watched it</string>
-    <string name="profile_progress_marked_next">The next episode is marked watched</string>
-    <string name="profile_progress_undo">Undo</string>
 
     <!-- Activity -->
     <string name="profile_activity_title">Activity</string>

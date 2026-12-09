@@ -23,11 +23,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -80,7 +78,6 @@ internal fun ContinueWatchingRail(
     onDismissShow: (ContinueWatchingShow) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
-    onMarkNext: (ContinueWatchingShow) -> Unit = {},
     spoilerProtectedIds: Set<Long> = emptySet(),
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -104,7 +101,6 @@ internal fun ContinueWatchingRail(
                         show = show,
                         onClick = { onMediaClick(show.toSummary()) },
                         onDismiss = { onDismissShow(show) },
-                        onMarkNext = { onMarkNext(show) },
                         spoilerProtected = show.mediaId in spoilerProtectedIds,
                     )
                 }
@@ -171,7 +167,6 @@ private fun ContinueCard(
     show: ContinueWatchingShow,
     onClick: () -> Unit,
     onDismiss: () -> Unit,
-    onMarkNext: () -> Unit,
     spoilerProtected: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -204,22 +199,6 @@ private fun ContinueCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp),
         )
-        // Quick-log the next episode from the rail itself: recording is the everyday action and
-        // must not require opening the details screen first. The card tap still opens details.
-        FilledTonalButton(
-            onClick = onMarkNext,
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = TvSpacing.xxs),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = stringResource(R.string.library_continue_mark_next),
-                modifier = Modifier.padding(start = TvSpacing.xxs),
-            )
-        }
     }
 }
 

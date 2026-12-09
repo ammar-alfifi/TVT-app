@@ -9,7 +9,6 @@ import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.firstOrNull
 
 /**
  * Details + personal-tracking surface. Details are offline-first: the cached aggregate is emitted
@@ -141,81 +140,15 @@ interface DetailsRepository {
     /**
      * Flags the title watched when every episode the store counts is now watched.
      *
-     * The one completion rule every screen shares — marking the last episode from the details
-     * screen and quick-logging it from a library or profile card must finish the series the same
-     * way. The count comes from [watchedEpisodeCount] (Room), never from a caller's possibly
+     * The one completion rule: marking the last unwatched episode finishes the series the same
+     * way from every write path on the details screen. The count comes from
+     * [watchedEpisodeCount] (Room), never from a caller's possibly
      * stale UI state, so a series cannot complete one episode early.
      */
     suspend fun completeIfAllEpisodesWatched(media: MediaSummary, totalEpisodes: Int?) {
         val total = totalEpisodes?.takeIf { it > 0 } ?: return
         if (watchedEpisodeCount(media.mediaId) >= total) {
             setWatched(media, watched = true)
-        }
-    }
-
-    /**
-     * Marks one episode watched and completes the series if it was the last one missing.
-     *
-     * The write-then-complete sequence behind the quick «شاهدتها» actions outside the details
-     * screen: the episode's own listing data (id, title, still) is read through [season] — the
-     * Room cache answers first — so the quick path writes exactly what the details path writes,
-     * never a numbers-only row. Returns false when the episode is not in its season's listing;
-     * the caller surfaces that instead of pretending the tap landed.
-     */
-    suspend fun setEpisodeWatchedAndComplete(
-        media: MediaSummary,
-        seasonNumber: Int,
-        episodeNumber: Int,
-        watchedAt: Long? = null,
-    ): Boolean {
-        val season = season(media.mediaId, seasonNumber)
-        val episode = season.episodes.firstOrNull { it.episodeNumber == episodeNumber }
-            ?: return false
-        rememberTitle(media)
-        setEpisodesWatched(
-            showId = media.mediaId,
-            mediaType = media.mediaType,
-            episodes = listOf(
-                EpisodeMark(
-                    season = seasonNumber,
-                    number = episodeNumber,
-                    episodeId = episode.episodeId,
-                    title = episode.name,
-                    seasonTotal = season.episodes.size,
-                    stillPath = episode.stillPath,
-                ),
-            ),
-            watched = true,
-            watchedAt = watchedAt,
-        )
-        val total = observeDetails(media.mediaType, media.mediaId).firstOrNull()?.numberOfEpisodes
-        completeIfAllEpisodesWatched(media, total)
-        return true
-    }
-
-    /**
-     * Unmarks one episode and, when that loses the series completion, clears the title flag.
-     *
-     * The reverse of [setEpisodeWatchedAndComplete] behind the quick actions' undo: taking the
-     * mark back must not leave a show looking finished. Like every unmark it cannot restore the
-     * episode's original watch date — the flag and the remaining marks are what the undo owns.
-     */
-    suspend fun unmarkEpisodeAndClearCompletionIfLost(
-        media: MediaSummary,
-        seasonNumber: Int,
-        episodeNumber: Int,
-    ) {
-        setEpisodesWatched(
-            showId = media.mediaId,
-            mediaType = media.mediaType,
-            episodes = listOf(EpisodeMark(season = seasonNumber, number = episodeNumber)),
-            watched = false,
-        )
-        val total = observeDetails(media.mediaType, media.mediaId).firstOrNull()?.numberOfEpisodes
-            ?.takeIf { it > 0 } ?: return
-        val flagged = observeUserState(media.mediaId, media.mediaType).firstOrNull()?.isWatched == true
-        if (flagged && watchedEpisodeCount(media.mediaId) < total) {
-            setWatched(media, watched = false)
         }
     }
 }

@@ -109,8 +109,6 @@ fun ProfileRoute(
         onOpenCloud = onOpenCloud,
         onOpenSettings = onOpenSettings,
         onRetry = viewModel::onRetry,
-        onMarkNextEpisode = sectionsViewModel::onMarkNextEpisodeWatched,
-        onUndoQuickMark = sectionsViewModel::onUndoQuickMark,
         modifier = modifier,
     )
 

@@ -4,10 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
-import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
-import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,7 +14,6 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -29,7 +26,6 @@ import javax.inject.Inject
 @HiltViewModel
 class ProfileSectionsViewModel @Inject constructor(
     library: LibraryRepository,
-    private val detailsRepository: DetailsRepository,
 ) : ViewModel() {
 
     val uiState: StateFlow<ProfileSections> = combine(
@@ -73,48 +69,6 @@ class ProfileSectionsViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = ProfileSections(),
         )
-
-    /** The last quick-logged episode, kept so the snackbar's undo unmarks exactly it. */
-    private var lastQuickMark: QuickMark? = null
-
-    private data class QuickMark(val media: MediaSummary, val season: Int, val episode: Int)
-
-    /**
-     * Quick-logs the progress card's next episode without opening details — the shared
-     * repository write, so the profile card records exactly what the details screen records.
-     * No rating prompt follows this path, by the same decision as the library rail.
-     */
-    fun onMarkNextEpisodeWatched(show: ContinueWatchingShow) {
-        val mark = QuickMark(show.toSummary(), show.nextSeason, show.nextEpisode)
-        viewModelScope.launch {
-            runCatching {
-                detailsRepository.setEpisodeWatchedAndComplete(
-                    media = mark.media,
-                    seasonNumber = mark.season,
-                    episodeNumber = mark.episode,
-                )
-            }.onSuccess { written ->
-                if (written) lastQuickMark = mark
-            }.onFailure {
-                lastQuickMark = null
-            }
-        }
-    }
-
-    /** Unmarks the quick-logged episode (the snackbar's «تراجع»); its original date is not restored. */
-    fun onUndoQuickMark() {
-        val mark = lastQuickMark ?: return
-        lastQuickMark = null
-        viewModelScope.launch {
-            runCatching {
-                detailsRepository.unmarkEpisodeAndClearCompletionIfLost(
-                    media = mark.media,
-                    seasonNumber = mark.season,
-                    episodeNumber = mark.episode,
-                )
-            }
-        }
-    }
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L

@@ -860,8 +860,9 @@ private fun EpisodeHeader(
         )
     }
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
-        // A restricted row leaves the slot empty: no image request is ever issued for an
-        // unwatched still, so Coil cannot fetch bytes the user asked not to see.
+        // A restricted row composes no still slot at all: no image request is ever issued for an
+        // unwatched still, and the title column takes the freed width instead of reserving an
+        // empty box that would cut long episode titles mid-line.
         if (rich) {
             Box(
                 modifier = Modifier
@@ -875,14 +876,6 @@ private fun EpisodeHeader(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-        } else {
-            Box(
-                modifier = Modifier
-                    .width(STILL_WIDTH)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            )
         }
         EpisodeInfo(
             episode = episode,

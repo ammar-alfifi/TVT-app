@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -39,7 +38,6 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -47,10 +45,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -121,8 +117,6 @@ internal fun ProfileScreen(
     onOpenCloud: () -> Unit,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
-    onMarkNextEpisode: (ContinueWatchingShow) -> Unit,
-    onUndoQuickMark: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val level = remember(state.badges) { state.level }
@@ -139,8 +133,6 @@ internal fun ProfileScreen(
         onOpenWatchLog,
         onOpenCloud,
         onOpenSettings,
-        onMarkNextEpisode,
-        onUndoQuickMark,
     ) {
         ProfileActions(
             onMediaClick = onMediaClick,
@@ -152,8 +144,6 @@ internal fun ProfileScreen(
             onOpenWatchLog = onOpenWatchLog,
             onOpenCloud = onOpenCloud,
             onOpenSettings = onOpenSettings,
-            onMarkNextEpisode = onMarkNextEpisode,
-            onUndoQuickMark = onUndoQuickMark,
         )
     }
 
@@ -189,7 +179,6 @@ internal fun ProfileScreen(
                     unlockedCount = unlockedCount,
                     badgeTotal = badgeTotal,
                     actions = actions,
-                    snackbarHostState = snackbarHostState,
                 )
             }
         }
@@ -230,8 +219,6 @@ private class ProfileActions(
     val onOpenWatchLog: () -> Unit,
     val onOpenCloud: () -> Unit,
     val onOpenSettings: () -> Unit,
-    val onMarkNextEpisode: (ContinueWatchingShow) -> Unit,
-    val onUndoQuickMark: () -> Unit,
 )
 
 private fun LazyListScope.identityItems(
@@ -292,7 +279,6 @@ private fun LazyListScope.collectionItems(
     unlockedCount: Int,
     badgeTotal: Int,
     actions: ProfileActions,
-    snackbarHostState: SnackbarHostState,
 ) {
     val coverLogos = state.dashboard.coverLogos
     item(key = "history") {
@@ -317,9 +303,6 @@ private fun LazyListScope.collectionItems(
             coverLogos = coverLogos,
             onMediaClick = actions.onMediaClick,
             onOpenLibrary = actions.onOpenLibraryRoot,
-            onMarkNextEpisode = actions.onMarkNextEpisode,
-            onUndoQuickMark = actions.onUndoQuickMark,
-            snackbarHostState = snackbarHostState,
         )
     }
     item(key = "library") {
@@ -1067,9 +1050,6 @@ private fun ProgressSection(
     coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
     onOpenLibrary: () -> Unit,
-    onMarkNextEpisode: (ContinueWatchingShow) -> Unit,
-    onUndoQuickMark: () -> Unit,
-    snackbarHostState: SnackbarHostState,
 ) {
     ProfileSection(
         title = stringResource(R.string.profile_progress_title),
@@ -1093,9 +1073,6 @@ private fun ProgressSection(
                     show = show,
                     logoPath = coverLogos.logoOf("tv", show.mediaId),
                     onMediaClick = onMediaClick,
-                    onMarkNext = { onMarkNextEpisode(show) },
-                    onUndoQuickMark = onUndoQuickMark,
-                    snackbarHostState = snackbarHostState,
                 )
             }
         }
@@ -1107,56 +1084,23 @@ private fun ProgressCard(
     show: ContinueWatchingShow,
     logoPath: String?,
     onMediaClick: (MediaSummary) -> Unit,
-    onMarkNext: () -> Unit,
-    onUndoQuickMark: () -> Unit,
-    snackbarHostState: SnackbarHostState,
 ) {
-    val scope = rememberCoroutineScope()
-    val markedMessage = stringResource(R.string.profile_progress_marked_next)
-    val undoLabel = stringResource(R.string.profile_progress_undo)
-    Column {
-        ProfileMediaCard(
-            media = show.toSummary(),
-            caption = pluralStringResource(
-                R.plurals.profile_progress_count,
-                show.watchedEpisodes,
-                show.watchedEpisodes,
-            ),
-            bottomBadge = stringResource(
-                R.string.profile_episode_code,
-                show.nextSeason,
-                show.nextEpisode,
-            ),
-            stillPath = show.lastEpisodeStillPath,
-            logoPath = logoPath,
-            onClick = { onMediaClick(show.toSummary()) },
-        )
-        // The same quick-log as the library rail: record the next episode without details.
-        FilledTonalButton(
-            onClick = {
-                onMarkNext()
-                scope.launch {
-                    val result = snackbarHostState.showSnackbar(
-                        message = markedMessage,
-                        actionLabel = undoLabel,
-                        duration = SnackbarDuration.Short,
-                    )
-                    if (result == SnackbarResult.ActionPerformed) onUndoQuickMark()
-                }
-            },
-            modifier = Modifier.padding(top = TvSpacing.xxs),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = stringResource(R.string.profile_progress_mark_next),
-                modifier = Modifier.padding(start = TvSpacing.xxs),
-            )
-        }
-    }
+    ProfileMediaCard(
+        media = show.toSummary(),
+        caption = pluralStringResource(
+            R.plurals.profile_progress_count,
+            show.watchedEpisodes,
+            show.watchedEpisodes,
+        ),
+        bottomBadge = stringResource(
+            R.string.profile_episode_code,
+            show.nextSeason,
+            show.nextEpisode,
+        ),
+        stillPath = show.lastEpisodeStillPath,
+        logoPath = logoPath,
+        onClick = { onMediaClick(show.toSummary()) },
+    )
 }
 
 @Composable
