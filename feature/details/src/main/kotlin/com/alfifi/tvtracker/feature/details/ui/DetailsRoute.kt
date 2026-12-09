@@ -89,7 +89,6 @@ fun DetailsRoute(
     val undoLabel = stringResource(R.string.details_undo)
     val writeFailedMessage = stringResource(R.string.details_write_failed)
     val offlineMessage = stringResource(R.string.details_episode_offline)
-    val notAiredMessage = stringResource(R.string.details_episode_upcoming)
     val feedbackSavedMessage = stringResource(R.string.details_feedback_saved)
     val watchlistAddedMessage = stringResource(R.string.details_watchlist_added_message)
     val watchlistRemovedMessage = stringResource(R.string.details_watchlist_removed_message)
@@ -174,9 +173,6 @@ fun DetailsRoute(
 
                 DetailsViewModel.EpisodeEvent.Offline ->
                     snackbarHostState.showSnackbar(offlineMessage)
-
-                DetailsViewModel.EpisodeEvent.NotAired ->
-                    snackbarHostState.showSnackbar(notAiredMessage)
             }
         }
     }

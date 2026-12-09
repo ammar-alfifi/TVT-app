@@ -74,7 +74,7 @@ class DetailsViewModelTest {
         posterFiles,
         imageChoices,
         ratingPrompts,
-        // A fixed clock: aired-date filtering must be a decision of the test, not of today.
+        // A fixed clock: «mark the season with today's date» must be a decision of the test.
         Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
     )
 
@@ -771,7 +771,7 @@ class DetailsViewModelTest {
         }
 
     @Test
-    fun `a season's marking skips episodes that have not aired yet`() = runTest(testDispatcher) {
+    fun `a season's marking records an announced episode too`() = runTest(testDispatcher) {
         repository.refreshResult = seriesDetails()
         repository.futureEpisodes = setOf(1 to 2)
         val viewModel = viewModel()
@@ -779,9 +779,64 @@ class DetailsViewModelTest {
 
         viewModel.onMarkSeasonWatched(1, COMPLETION_DATE)
 
-        // Only the aired half of the season lands; an announced episode is not a viewing.
-        assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 1, true))
+        // An air date is a display fact: the announced half of the season is written like the
+        // rest, and the row is the place that says it has not aired yet.
+        assertThat(repository.episodeWatchedCalls)
+            .containsExactly(Triple(1, 1, true), Triple(1, 2, true))
+            .inOrder()
     }
+
+    @Test
+    fun `the row records an announced episode`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.onToggleEpisodeWatch(announcedEpisode())
+
+        assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 2, true))
+    }
+
+    @Test
+    fun `the next-up card offers an announced episode and its tap records it`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            repository.futureEpisodes = setOf(1 to 2)
+            repository.episodeStates.value = listOf(
+                EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+            )
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            // The card names the hole whatever its air date.
+            assertThat(viewModel.uiState.value.nextUp?.episodeNumber).isEqualTo(2)
+
+            viewModel.onMarkNextEpisode()
+
+            // The write happens, and the post-watch question follows it like it does for a row.
+            assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 2, true))
+            assertThat(viewModel.uiState.value.ratingSheetEpisode?.episodeNumber).isEqualTo(2)
+        }
+
+    @Test
+    fun `a season with an unwatched announced episode is not complete`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            repository.futureEpisodes = setOf(1 to 2)
+            repository.episodeStates.value = listOf(
+                EpisodeWatchState(1, 1, isWatched = true, userRating = null),
+            )
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            val progress = viewModel.uiState.value.selectedSeasonProgress
+
+            // One hole left, so the season is not finished; the announced episode is not debt.
+            assertThat(progress?.watched).isEqualTo(1)
+            assertThat(progress?.total).isEqualTo(2)
+            assertThat(progress?.fraction).isLessThan(1f)
+            assertThat(progress?.minutesLeft).isEqualTo(0)
+        }
 
     @Test
     fun `a series selects and loads its first season`() = runTest(testDispatcher) {
@@ -1202,6 +1257,9 @@ private fun episodeTwo() = EpisodeItem(
     airDate = null,
     runtime = null,
 )
+
+/** The same row with the air date TMDB announces it with: tomorrow, still in the future. */
+private fun announcedEpisode() = episodeTwo().copy(airDate = FUTURE_AIR_DATE)
 
 private class FakeDetailsRepository : DetailsRepository {
 

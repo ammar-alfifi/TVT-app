@@ -99,27 +99,31 @@ object DetailsInsights {
         )
     }
 
-    /** The watched count, episode count and remaining runtime of [seasonNumber]'s aired episodes. */
+    /**
+     * The watched count, episode count and remaining runtime of [seasonNumber]'s episodes.
+     *
+     * Progress and debt follow the marks, not the calendar: an announced episode that the user
+     * recorded counts as watched, and one they did not is not owed minutes. The air date stays a
+     * display fact (the row warns «لم تُعرض بعد») and only keeps an unwatched future episode out of
+     * [SeasonProgress.minutesLeft].
+     */
     fun seasonProgress(
         episodes: List<EpisodeItem>,
         states: Map<Int, Map<Int, EpisodeWatchState>>,
         seasonNumber: Int,
     ): SeasonProgress {
         val seasonStates = states[seasonNumber].orEmpty()
-        // The card counts only what the user can watch: an announced episode with a future air
-        // date is neither progress nor debt — the same aired() rule the mark action applies, so
-        // a season caught up with broadcast can actually complete. Undated episodes stay in: a
-        // missing air date must not hide a real episode.
+        val watched = episodes.count { seasonStates[it.episodeNumber]?.isWatched == true }
+        val remaining = episodes.filter { seasonStates[it.episodeNumber]?.isWatched != true }
+        // An episode that has not aired yet is not a debt: it owes no minutes, whatever its runtime.
         val now = System.currentTimeMillis()
-        val aired = episodes.filter { AirTimeFormatter.hasAired(it.airDate, now) }
-        val watched = aired.count { seasonStates[it.episodeNumber]?.isWatched == true }
-        val remaining = aired.filter { seasonStates[it.episodeNumber]?.isWatched != true }
+        val owed = remaining.filter { AirTimeFormatter.hasAired(it.airDate, now) }
         return SeasonProgress(
             watched = watched,
-            total = aired.size,
-            minutesLeft = remaining.sumOf { it.runtime ?: 0 },
+            total = episodes.size,
+            minutesLeft = owed.sumOf { it.runtime ?: 0 },
             // A missing runtime is not zero minutes; say the number is approximate instead.
-            partial = remaining.any { it.runtime == null },
+            partial = owed.any { it.runtime == null },
         )
     }
 

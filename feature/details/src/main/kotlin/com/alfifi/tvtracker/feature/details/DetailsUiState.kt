@@ -68,9 +68,8 @@ data class DetailsUiState(
     /**
      * The episode to offer next; null for a series nobody started and for a finished one.
      *
-     * Stored for the same reason, and with one cost the getter did not have: [EpisodeResume.nextUp]
-     * also depends on `now`, so an episode that airs while the screen is open is picked up on the
-     * next state change (a mark, a season load) rather than by the clock alone.
+     * Stored, not a getter: the resume scan walks every season's states, and the next-up card reads
+     * it on every frame of a scroll.
      */
     val nextUp: NextUp? = null,
     /**

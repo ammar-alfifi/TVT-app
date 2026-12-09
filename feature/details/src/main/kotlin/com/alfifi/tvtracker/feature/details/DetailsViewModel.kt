@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
-import com.alfifi.tvtracker.core.domain.format.AirTimeFormatter
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
@@ -81,9 +80,6 @@ class DetailsViewModel @Inject constructor(
 
         /** The episode is not cached and the season could not be fetched. */
         data object Offline : EpisodeEvent
-
-        /** The next-up card named an episode that has not aired yet; nothing was written. */
-        data object NotAired : EpisodeEvent
 
         /** The episode's rating/like/review was stored — the sheet closes silently otherwise. */
         data class FeedbackSaved(val undoable: Boolean) : EpisodeEvent
@@ -387,7 +383,7 @@ class DetailsViewModel @Inject constructor(
                     val states = _uiState.value.episodeStates[summary.seasonNumber].orEmpty()
                     // Episodes watched earlier keep their own date; only the gaps take the
                     // completion date. Finishing a series must not rewrite its history.
-                    marks += season.aired()
+                    marks += season.episodes
                         .filter { states[it.episodeNumber]?.isWatched != true }
                         .map { it.toMark(season.episodes.size) }
                     updateState { it.copy(bulkDone = index + 1) }
@@ -487,9 +483,9 @@ class DetailsViewModel @Inject constructor(
         watchedAt: Long,
     ) {
         val states = _uiState.value.episodeStates[seasonNumber].orEmpty()
-        // Unaired episodes are not viewings: a season caught up with broadcast still ends at the
-        // last broadcast episode, and the progress card says so.
-        val targets = season.aired().filter { states[it.episodeNumber]?.isWatched != true }
+        // An air date never gates a write: an announced episode is a row the user can record, and
+        // the row itself says it has not aired yet.
+        val targets = season.episodes.filter { states[it.episodeNumber]?.isWatched != true }
         if (targets.isEmpty()) return
         viewModelScope.launch {
             val marks = targets.map { it.toMark(season.episodes.size) }
@@ -819,7 +815,7 @@ class DetailsViewModel @Inject constructor(
                     ?: runCatching { repository.season(details.mediaId, summary.seasonNumber) }
                         .getOrNull() ?: return@launch
                 val watchedStates = _uiState.value.episodeStates[summary.seasonNumber].orEmpty()
-                season.aired()
+                season.episodes
                     .filter {
                         summary.seasonNumber < episode.seasonNumber ||
                             it.episodeNumber <= episode.episodeNumber
@@ -830,8 +826,8 @@ class DetailsViewModel @Inject constructor(
             if (marks.isEmpty()) return@launch
             if (writeEpisodes(details, marks, watched = true, rememberTitle = true)) {
                 recordWrite(marks, watched = true)
-                // Reaching the last aired episode this way finishes the series, exactly like
-                // marking it by hand does.
+                // Reaching the last episode this way finishes the series, exactly like marking it
+                // by hand does.
                 completeIfAllWatched(details)
             }
         }
@@ -909,13 +905,6 @@ class DetailsViewModel @Inject constructor(
             val episode = season?.episodes?.firstOrNull { it.episodeNumber == next.episodeNumber }
             if (episode == null) {
                 _episodeEvents.emit(EpisodeEvent.Offline)
-                return@launch
-            }
-            // The card came from a season the screen had not loaded, so it could not know the air
-            // date. This is the one write path that must never record a viewing of an announced
-            // episode.
-            if (!AirTimeFormatter.hasAired(episode.airDate, clock.millis(), clock.zone)) {
-                _episodeEvents.emit(EpisodeEvent.NotAired)
                 return@launch
             }
             val marks = listOf(episode.toMark(season.episodes.size))
@@ -1252,14 +1241,8 @@ class DetailsViewModel @Inject constructor(
     }
 
     /**
-     * Episodes the user can actually have watched. TMDB lists announced episodes with a future
-     * `air_date`; marking those would write a viewing that has not happened.
+     * The mark a write carries. [seasonTotal] is the season's episode count as the screen knows it.
      */
-    private fun SeasonDetails.aired(): List<EpisodeItem> {
-        val now = clock.millis()
-        return episodes.filter { AirTimeFormatter.hasAired(it.airDate, now, clock.zone) }
-    }
-
     private fun EpisodeItem.toMark(seasonTotal: Int?) = EpisodeMark(
         season = seasonNumber,
         number = episodeNumber,

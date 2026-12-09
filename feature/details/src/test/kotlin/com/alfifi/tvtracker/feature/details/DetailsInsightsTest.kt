@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import java.time.LocalDate
 
 /** Pure aggregation behind the ratings sheet and the season progress card. */
 class DetailsInsightsTest {
@@ -71,7 +72,7 @@ class DetailsInsightsTest {
     }
 
     @Test
-    fun `season progress ignores unaired episodes in the total`() {
+    fun `season progress counts every episode of the season`() {
         val airedEpisodes = 10
         val aired = "2001-01-01"
         val future = "2999-01-01"
@@ -84,12 +85,47 @@ class DetailsInsightsTest {
 
         val progress = DetailsInsights.seasonProgress(episodes, states, seasonNumber = 1)
 
-        // A season caught up with broadcast completes at its last aired episode: the two
-        // announced ones are neither viewings nor debt, exactly as the mark action treats them.
-        assertThat(progress.watched).isEqualTo(airedEpisodes)
-        assertThat(progress.total).isEqualTo(airedEpisodes)
+        // The season is what its rows say it is: an announced episode that was recorded is
+        // progress, and the count never shrinks to the aired part.
+        assertThat(progress.watched).isEqualTo(12)
+        assertThat(progress.total).isEqualTo(12)
         assertThat(progress.minutesLeft).isEqualTo(0)
         assertThat(progress.fraction).isEqualTo(1f)
+    }
+
+    @Test
+    fun `a recorded announced episode counts as watched and owes nothing`() {
+        val episodes = listOf(
+            episode(number = 1, runtime = 45).copy(airDate = "2001-01-01"),
+            episode(number = 2, runtime = 60).copy(airDate = TOMORROW),
+        )
+        val states = mapOf(1 to mapOf(2 to watched(2)))
+
+        val progress = DetailsInsights.seasonProgress(episodes, states, seasonNumber = 1)
+
+        // An episode dated tomorrow is a row the user recorded: it is watched, and it is not a
+        // debt — the only owed minutes are the aired episode nobody marked.
+        assertThat(progress.watched).isEqualTo(1)
+        assertThat(progress.total).isEqualTo(2)
+        assertThat(progress.minutesLeft).isEqualTo(45)
+        assertThat(progress.partial).isFalse()
+    }
+
+    @Test
+    fun `a season with an unwatched announced episode is not complete`() {
+        val episodes = listOf(
+            episode(number = 1, runtime = 45).copy(airDate = "2001-01-01"),
+            episode(number = 2, runtime = 60).copy(airDate = TOMORROW),
+        )
+        val states = mapOf(1 to mapOf(1 to watched(1)))
+
+        val progress = DetailsInsights.seasonProgress(episodes, states, seasonNumber = 1)
+
+        // One hole left, so the season is not finished; the announced episode owes nothing yet.
+        assertThat(progress.watched).isEqualTo(1)
+        assertThat(progress.total).isEqualTo(2)
+        assertThat(progress.fraction).isLessThan(1f)
+        assertThat(progress.minutesLeft).isEqualTo(0)
     }
 
     @Test
@@ -110,7 +146,7 @@ class DetailsInsightsTest {
         // Episodes 9 and 10 are the only watchable unwatched ones; the future 11 and 12 owe
         // nothing, even though every unaired row carries a heavy runtime.
         assertThat(progress.watched).isEqualTo(8)
-        assertThat(progress.total).isEqualTo(airedEpisodes)
+        assertThat(progress.total).isEqualTo(12)
         val expectedMinutes = episodes
             .filter { it.episodeNumber in 9..10 }
             .sumOf { it.runtime ?: 0 }
@@ -293,4 +329,12 @@ class DetailsInsightsTest {
         airDate = null,
         runtime = runtime,
     )
+
+    private companion object {
+        /**
+         * Tomorrow in the ISO form TMDB stores: a row whose air date is still in the future when
+         * the test runs, whatever day that is.
+         */
+        val TOMORROW: String = LocalDate.now().plusDays(1).toString()
+    }
 }

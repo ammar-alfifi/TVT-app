@@ -6,25 +6,18 @@ import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 
 /**
  * The next-up card is read while the screen scrolls, so its cost has to be linear in the episodes
- * it looks at, and it must never offer an episode that has not aired. Both are locked here.
+ * it looks at, and it must offer every hole the user can still fill — an announced episode is a
+ * row they can record, so it is a hole. Both are locked here.
  */
 class EpisodeResumeTest {
 
-    private val now = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC).millis()
-
     @Test
-    fun `the air-date index is built once, not searched per episode`() {
+    fun `the loaded season is read once, not searched per candidate hole`() {
         val episodes = CountingList(
-            (1..EPISODE_COUNT).map { number ->
-                episode(number, airDate = if (number == EPISODE_COUNT) "2020-01-01" else null)
-            },
+            (1..EPISODE_COUNT).map { number -> episode(number, airDate = null) },
         )
         val loaded = mapOf(
             1 to SeasonDetails(
@@ -45,18 +38,16 @@ class EpisodeResumeTest {
             seasons = listOf(summary(1, EPISODE_COUNT)),
             states = states,
             loadedEpisodes = loaded,
-            now = now,
-            zone = ZoneId.of("UTC"),
         )
 
         assertThat(next?.episodeNumber).isEqualTo(EPISODE_COUNT)
-        // A per-episode linear search would read the list ~EPISODE_COUNT² times; indexing it costs
-        // one pass plus the name lookup.
-        assertThat(episodes.reads).isAtMost(EPISODE_COUNT * 2)
+        // A per-hole linear search would read the list ~EPISODE_COUNT² times; the name lookup is
+        // one pass over the season.
+        assertThat(episodes.reads).isAtMost(EPISODE_COUNT)
     }
 
     @Test
-    fun `an announced episode is not the next one once its season is loaded`() {
+    fun `an announced episode is still the next one once its season is loaded`() {
         val seasons = listOf(summary(1, 2))
         val announced = mapOf(
             1 to SeasonDetails(
@@ -72,24 +63,23 @@ class EpisodeResumeTest {
             seasons = seasons,
             states = mapOf(1 to mapOf(1 to watched(1))),
             loadedEpisodes = announced,
-            now = now,
-            zone = ZoneId.of("UTC"),
         )
 
-        // The hole is episode 2, and it has not aired: there is nothing to offer yet.
-        assertThat(next).isNull()
+        // The hole is episode 2, and its air date is a display fact: the row says «لم تُعرض بعد»
+        // while the card still offers it, so a tap can record it.
+        assertThat(next?.episodeNumber).isEqualTo(2)
+        assertThat(next?.episodeName).isEqualTo("Episode 2")
     }
 
     @Test
-    fun `the hole is offered again when the season it belongs to is loaded`() {
-        // Before the season loads there are no air dates, and «undated» must stay a real episode.
+    fun `the hole is offered before its season loads and named after it`() {
+        // A season nobody opened has no episodes loaded: the number is still answerable.
         val beforeLoad = EpisodeResume.nextUp(
             seasons = listOf(summary(1, 2)),
             states = mapOf(1 to mapOf(1 to watched(1))),
-            now = now,
-            zone = ZoneId.of("UTC"),
         )
         assertThat(beforeLoad?.episodeNumber).isEqualTo(2)
+        assertThat(beforeLoad?.episodeName).isNull()
 
         val loaded = mapOf(
             1 to SeasonDetails(
@@ -104,11 +94,34 @@ class EpisodeResumeTest {
             seasons = listOf(summary(1, 2)),
             states = mapOf(1 to mapOf(1 to watched(1))),
             loadedEpisodes = loaded,
-            now = now,
-            zone = ZoneId.of("UTC"),
         )
         assertThat(afterLoad?.episodeNumber).isEqualTo(2)
         assertThat(afterLoad?.episodeName).isEqualTo("Episode 2")
+    }
+
+    @Test
+    fun `a season with no hole left is skipped whatever its air dates say`() {
+        val loaded = mapOf(
+            1 to SeasonDetails(
+                seasonNumber = 1,
+                name = null,
+                overview = null,
+                posterPath = null,
+                episodes = listOf(episode(1, airDate = FUTURE_AIR_DATE), episode(2, airDate = null)),
+            ),
+        )
+
+        val next = EpisodeResume.nextUp(
+            seasons = listOf(summary(1, 2), summary(2, 1)),
+            states = mapOf(
+                1 to mapOf(1 to watched(1), 2 to watched(2)),
+                2 to mapOf(1 to watched(1)),
+            ),
+            loadedEpisodes = loaded,
+        )
+
+        // Season 1 is done, announced episodes included; season 2 has no hole either.
+        assertThat(next).isNull()
     }
 
     private fun watched(number: Int) = EpisodeWatchState(

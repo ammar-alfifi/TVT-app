@@ -67,7 +67,7 @@ class WatchUntilOfflineTest {
         UnusedPosterFiles(),
         UnusedImageChoices(),
         UnusedRatingPrompts(),
-        // A fixed clock: the fake's episodes are undated, so airing is never "today"-dependent.
+        // A fixed clock: «mark the season with today's date» must be a decision of the test.
         Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
     )
 
@@ -102,6 +102,21 @@ class WatchUntilOfflineTest {
         assertThat(repository.episodeWatchedCalls).isEmpty()
         assertThat(repository.rememberedTitles).isEmpty()
     }
+
+    @Test
+    fun `watched until here records an announced episode too`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.futureEpisodes = setOf(1 to 1)
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, SHOW_ID)
+
+        viewModel.onWatchUntil(episode(season = 1, number = EPISODES_PER_SEASON))
+
+        // An air date is a display fact: the announced episode is part of the history the action
+        // writes, exactly like an aired one.
+        val expected = (1..EPISODES_PER_SEASON).map { number -> Triple(1, number, true) }
+        assertThat(repository.episodeWatchedCalls).containsExactlyElementsIn(expected).inOrder()
+    }
 }
 
 /**
@@ -119,6 +134,9 @@ private class SeasonStoreFake : DetailsRepository {
 
     /** Makes every season fetch fail, the way a dead network or a broken cache read would. */
     var throwOnSeasonLoad = false
+
+    /** Episodes TMDB has announced but not aired — the calendar of the fake. */
+    var futureEpisodes: Set<Pair<Int, Int>> = emptySet()
 
     val seasonRequests = mutableListOf<Int>()
     val episodeWatchedCalls = mutableListOf<Triple<Int, Int, Boolean>>()
@@ -158,7 +176,11 @@ private class SeasonStoreFake : DetailsRepository {
                     name = "Episode $number",
                     overview = null,
                     stillPath = null,
-                    airDate = null,
+                    airDate = if ((seasonNumber to number) in futureEpisodes) {
+                        FUTURE_AIR_DATE
+                    } else {
+                        null
+                    },
                     runtime = null,
                 )
             },
@@ -421,3 +443,4 @@ private fun seriesDetails() = MediaDetails(
 private const val SHOW_ID = 1396L
 private const val MEDIA_TYPE_TV = "tv"
 private const val EPISODES_PER_SEASON = 2
+private const val FUTURE_AIR_DATE = "2999-01-01"
