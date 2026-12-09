@@ -38,6 +38,7 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListStats
@@ -555,7 +556,7 @@ class LibraryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setItemRating(listId: Long, itemKey: String, rating: Double?) =
-        customListDao.updateItemRating(listId, itemKey, rating)
+        customListDao.updateItemRating(listId, itemKey, RatingScale.normalize(rating))
 
     override suspend fun setItemImage(listId: Long, itemKey: String, path: String?) =
         customListDao.updateItemImage(listId, itemKey, path)
@@ -571,7 +572,7 @@ class LibraryRepositoryImpl @Inject constructor(
     ) = customListDao.updateItemPersonal(
         listId = listId,
         itemKey = itemKey,
-        rating = com.alfifi.tvtracker.core.domain.model.RatingScale.normalize(rating),
+        rating = RatingScale.normalize(rating),
         isLiked = isLiked,
         review = review?.trim()?.take(MAX_REVIEW_LENGTH)?.takeIf { it.isNotEmpty() },
         watchedDate = watchedDate,

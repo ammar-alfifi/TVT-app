@@ -24,6 +24,7 @@ import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
+import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
@@ -282,6 +283,9 @@ class DetailsRepositoryImpl @Inject constructor(
 
     override suspend fun setRating(media: MediaSummary, rating: Double?) =
         updateUserMedia(media) { existing ->
+            // The repository is the snap point: a caller with an unsnapped source (a slider's
+            // raw float, an import) must not be able to store off-grid values.
+            val rating = RatingScale.normalize(rating)
             // A score keeps the date it was first written; saving the sheet to edit the like or the
             // review of an already-scored title must not move it to «هذا الشهر». Mirrors the
             // episode rule in setEpisodeFeedback.
@@ -433,6 +437,7 @@ class DetailsRepositoryImpl @Inject constructor(
         isLiked: Boolean,
         review: String?,
     ) = updateEpisode(showId, mediaType, seasonNumber, episodeNumber, episodeId, title, null, null) {
+        val rating = RatingScale.normalize(rating)
         // A score keeps the date it was first written; editing the like or the review of an
         // already-scored episode must not move it up «الأحدث» in the ratings list.
         val ratedAt = when {

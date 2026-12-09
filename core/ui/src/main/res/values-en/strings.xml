@@ -65,8 +65,8 @@
     <string name="rating_sheet_like_toggle">Add to or remove from Liked</string>
     <string name="rating_sheet_value">Your rating: %1$s of 10</string>
     <string name="rating_sheet_none">No rating</string>
-    <string name="rating_sheet_increase">Increase by half a point</string>
-    <string name="rating_sheet_decrease">Decrease by half a point</string>
+    <string name="rating_sheet_increase">Increase by 0.1 point</string>
+    <string name="rating_sheet_decrease">Decrease by 0.1 point</string>
     <string name="rating_sheet_review_hint">Your review (optional)</string>
     <string name="rating_sheet_review_counter">%1$d/%2$d</string>
     <string name="rating_sheet_clear">Remove rating</string>

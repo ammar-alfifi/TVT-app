@@ -471,6 +471,25 @@ class DetailsRepositoryImplTest {
     }
 
     @Test
+    fun `an off-grid score is snapped to a tenth at the repository`() = runTest {
+        repository.setRating(summary(), rating = 8.34)
+        assertThat(userMediaDao.get(MEDIA_ID, MEDIA_TYPE)?.userRating).isEqualTo(8.3)
+
+        repository.setEpisodeFeedback(
+            showId = MEDIA_ID,
+            mediaType = "tv",
+            seasonNumber = 1,
+            episodeNumber = 3,
+            episodeId = null,
+            title = null,
+            rating = 7.26,
+            isLiked = false,
+            review = null,
+        )
+        assertThat(episodeDao.get(MEDIA_ID, "tv", 1, 3)?.userRating).isEqualTo(7.3)
+    }
+
+    @Test
     fun `saving an unchanged score keeps its original rating date`() = runTest {
         val media = summary()
         repository.setRating(media, rating = 8.0)

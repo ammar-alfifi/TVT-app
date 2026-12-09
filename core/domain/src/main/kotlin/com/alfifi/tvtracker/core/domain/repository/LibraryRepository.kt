@@ -199,7 +199,7 @@ interface LibraryRepository {
 
     /**
      * The web's whole personal object for one item, in one write:
-     * `rating` (10-point scale, half stars) / `liked` / `review` / `watchedDate` / `reviewed`.
+     * `rating` (10-point scale, tenth steps) / `liked` / `review` / `watchedDate` / `reviewed`.
      */
     suspend fun setItemPersonal(
         listId: Long,

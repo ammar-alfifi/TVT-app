@@ -543,6 +543,26 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
+    fun `an off-grid item score is snapped to a tenth at the repository`() = runTest {
+        val id = repository.createList("A", null, null)
+        repository.addToList(id, summary(1))
+
+        repository.setItemRating(id, "movie:1", 6.66)
+        assertThat(repository.observeListItems(id).first().single().personalRating).isEqualTo(6.7)
+
+        repository.setItemPersonal(
+            id,
+            "movie:1",
+            6.64,
+            isLiked = false,
+            review = null,
+            watchedDate = null,
+            reviewed = false,
+        )
+        assertThat(repository.observeListItems(id).first().single().personalRating).isEqualTo(6.6)
+    }
+
+    @Test
     fun `rated stream only exposes rated titles`() = runTest {
         userMediaDao.upsert(userRow(mediaId = 1, rating = 3.5))
         userMediaDao.upsert(userRow(mediaId = 2))

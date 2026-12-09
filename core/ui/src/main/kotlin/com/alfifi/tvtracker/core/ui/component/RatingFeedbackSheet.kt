@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.ui.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -35,16 +37,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.ui.R
+import kotlin.math.roundToInt
 
 /**
  * The app's one personal-feedback sheet: a like toggle, one 10-point scale drawn as five stars,
@@ -70,7 +75,10 @@ fun RatingFeedbackSheet(
     subtitle: String? = null,
 ) {
     // Opens expanded: the save button is the point of the sheet, and a half-height sheet put it
-    // below the fold.
+    // below the fold. Sheet gestures are off: this sheet is an unsaved draft, and a downward
+    // drag — scrolling the content back to its top, or a diagonal drag that starts on the stars
+    // — used to settle the sheet Hidden and throw the rating, like and review away without a
+    // word. The exits stay explicit: Save, the confirmed Clear, system back and a scrim tap.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var rating by remember(stateKey) { mutableFloatStateOf(initialRating?.toFloat() ?: 0f) }
     var liked by remember(stateKey) { mutableStateOf(initialLiked) }
@@ -80,6 +88,7 @@ fun RatingFeedbackSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetGesturesEnabled = false,
         modifier = modifier,
     ) {
         Column(
@@ -91,9 +100,17 @@ fun RatingFeedbackSheet(
             verticalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING),
         ) {
             SheetHeader(title = title, subtitle = subtitle)
-            LikeToggle(liked = liked, onToggle = { liked = !liked })
-            RatingControl(rating = rating, onRatingChange = { rating = it })
-            RatingStepper(rating = rating, onRatingChange = { rating = it })
+            // Every control writes through the one snap, so the draft can never sit off the
+            // 0.1 grid whatever gesture produced the value.
+            val changeRating: (Float) -> Unit = { value ->
+                rating = (RatingScale.normalize(value.toDouble()) ?: 0.0).toFloat()
+            }
+            RatingSection(
+                rating = rating,
+                liked = liked,
+                onRatingChange = changeRating,
+                onToggleLike = { liked = !liked },
+            )
             ReviewField(review = review, onValueChange = { review = it })
             SheetActions(
                 // Nothing stored and nothing typed: clearing would be a no-op the user could
@@ -147,6 +164,67 @@ private fun SheetHeader(title: String?, subtitle: String?) {
     }
 }
 
+/**
+ * «أعجبني» beside the stars when the width is really there for both, stacked above them when
+ * it is not. The beside row shrinks the stars one notch (44dp) to buy the labelled toggle its
+ * place; a screen too narrow for that — or text scaled too far up to fit beside them — keeps
+ * the full-size stacked layout, which is the same controls in the other order.
+ */
+@Composable
+private fun RatingSection(
+    rating: Float,
+    liked: Boolean,
+    onRatingChange: (Float) -> Unit,
+    onToggleLike: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val besideStars = maxWidth >= BESIDE_MIN_WIDTH &&
+                LocalDensity.current.fontScale <= BESIDE_MAX_FONT_SCALE
+            if (besideStars) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING),
+                ) {
+                    RatingControl(
+                        rating = rating,
+                        onRatingChange = onRatingChange,
+                        starSize = BESIDE_STAR_SIZE,
+                    )
+                    LikeToggle(liked = liked, onToggle = onToggleLike)
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING)) {
+                    LikeToggle(liked = liked, onToggle = onToggleLike)
+                    RatingControl(rating = rating, onRatingChange = onRatingChange)
+                }
+            }
+        }
+        RatingSlider(rating = rating, onRatingChange = onRatingChange)
+        RatingStepper(rating = rating, onRatingChange = onRatingChange)
+    }
+}
+
+/**
+ * The precise instrument of the sheet: a real slider on the 0.1 grid (99 steps between 0 and
+ * 10). The star strip is about 2.6dp per tenth, too fine to settle by finger alone; the slider
+ * spans the whole sheet width and the stepper below nudges one tenth at a time.
+ */
+@Composable
+private fun RatingSlider(rating: Float, onRatingChange: (Float) -> Unit) {
+    val steps = (RatingScale.MAX / RatingScale.STEP).roundToInt() - 1
+    val valueDescription = ratingValueText(rating)
+    Slider(
+        value = rating,
+        onValueChange = onRatingChange,
+        valueRange = 0f..RatingScale.MAX.toFloat(),
+        steps = steps,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = valueDescription },
+    )
+}
+
 /** The like state is a labelled toggle, not a colour change on an icon. */
 @Composable
 private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
@@ -182,11 +260,15 @@ private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
 }
 
 /**
- * The one rating control of the sheet: the shared five-star run at a 48dp target, no tap-to-clear
- * (clearing has its own confirmed exit) and the accessibility step actions.
+ * The one rating control of the sheet: the shared five-star run, no tap-to-clear (clearing has
+ * its own confirmed exit) and the accessibility step actions.
  */
 @Composable
-private fun RatingControl(rating: Float, onRatingChange: (Float) -> Unit) {
+private fun RatingControl(
+    rating: Float,
+    onRatingChange: (Float) -> Unit,
+    starSize: Dp = MIN_TOUCH_TARGET,
+) {
     val scale = RatingScale.WEB_SCALE
     val step = RatingScale.stepFor(scale).toFloat()
     val valueDescription = ratingValueText(rating)
@@ -197,7 +279,7 @@ private fun RatingControl(rating: Float, onRatingChange: (Float) -> Unit) {
         // A tap on the active value maps to null ("clear"); the sheet has an explicit exit for
         // that, so an accidental re-tap must not wipe the stars.
         onSelect = { value -> value?.let { onRatingChange(it.toFloat()) } },
-        starSize = MIN_TOUCH_TARGET,
+        starSize = starSize,
         showClear = false,
         contentDescription = valueDescription,
         modifier = Modifier.semantics {
@@ -226,8 +308,9 @@ private fun ratingValueText(rating: Float): String = if (rating <= 0f) {
 }
 
 /**
- * The value line with its two half-point buttons. The star run is analog — 0.5 of 10 is about
- * 13dp of strip — so the buttons are what makes an exact score reachable by touch.
+ * The value line with its two tenth-point buttons. The star run is analog — 0.1 of 10 is about
+ * 2.6dp of strip — so the buttons (and the slider above) are what makes an exact score reachable
+ * by touch.
  */
 @Composable
 private fun RatingStepper(rating: Float, onRatingChange: (Float) -> Unit) {
@@ -333,3 +416,9 @@ private val MIN_TOUCH_TARGET = 48.dp
 private val SHEET_SIDE_PADDING = 24.dp
 private val SHEET_ITEM_SPACING = 16.dp
 private val STEPPER_SPACING = 8.dp
+
+// «أعجبني» stands beside the stars only above this content width (five 44dp stars + the labelled
+// toggle + spacing) and only while scaled text still fits beside them.
+private val BESIDE_MIN_WIDTH = 340.dp
+private val BESIDE_STAR_SIZE = 44.dp
+private const val BESIDE_MAX_FONT_SCALE = 1.3f

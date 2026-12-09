@@ -255,17 +255,18 @@ private fun episodeNumber(part: String): Int? = part.removePrefix("e").toIntOrNu
 
 /**
  * The one personal-rating scale of the app:
- * 10 points in half-star steps.
+ * 10 points in tenth-of-a-point steps (0.1).
  *
  * The web allowed 5 or 10 (`personalRatingScale`) with quarter/half steps; a 5-point value is
  * doubled on import and every rating we export back announces `personalRatingScale = 10`, so no
- * precision is lost in either direction.
+ * precision is lost in either direction. Ratings stored before the 0.1 grid existed are
+ * multiples of 0.5, which are already points of the tenth grid — no migration is needed.
  */
 object RatingScale {
 
     const val MAX = 10.0
 
-    const val STEP = 0.5
+    const val STEP = 0.1
 
     /** The scale the app writes back into a web backup. */
     const val WEB_SCALE = 10
@@ -273,10 +274,13 @@ object RatingScale {
     /** The legacy web scale whose values must be doubled. */
     const val LEGACY_WEB_SCALE = 5
 
-    /** Snaps a value onto the 0–10 half-star grid; null stays null. */
+    /** Snaps a value onto the 0–10 tenth-point grid; null stays null. */
     fun normalize(value: Double?): Double? = value?.let {
         val steps = kotlin.math.round(it.coerceIn(0.0, MAX) / STEP)
-        (steps * STEP).coerceIn(0.0, MAX)
+        // Divide by ten rather than multiplying by 0.1: 83 * 0.1 is 8.300000000000001 while
+        // 83 / 10.0 is the same double the literal 8.3 denotes, so a snapped rating reads back
+        // exactly and compares equal everywhere it is stored, shown and re-saved.
+        (steps / STEP_INVERSE).coerceIn(0.0, MAX)
     }
 
     /** A web personal rating on the unified scale (5-point lists are doubled). */
@@ -288,17 +292,21 @@ object RatingScale {
     /**
      * The input step of [scale], expressed on the stored 0–10 grid.
      *
-     * A five-point scale offers half stars (0.5 / 5 = 1.0 stored); the ten-point scale offers
-     * halves of its own (0.5 stored). Storage never changes — only what the control allows.
+     * A five-point scale offers half stars (0.5 / 5 = 1.0 stored); the ten-point scale — the
+     * app's own — offers tenths (0.1 stored). Storage never changes — only what the control allows.
      */
     fun stepFor(scale: Int): Double = if (scale == LEGACY_WEB_SCALE) 1.0 else STEP
 
     /** [value] snapped to the grid of [scale]. */
     fun normalizeTo(value: Double?, scale: Int): Double? = value?.let {
         val step = stepFor(scale)
+        if (step == STEP) return@let normalize(it)
         val steps = kotlin.math.round(it.coerceIn(0.0, MAX) / step)
         (steps * step).coerceIn(0.0, MAX)
     }
+
+    /** Steps per point on the stored grid: dividing by it keeps tenth snaps exact (see [normalize]). */
+    private const val STEP_INVERSE = 10.0
 
     /** The stored value as it reads on [scale]: 8.0 stored shows 4.0 on a five-point scale. */
     fun display(value: Double, scale: Int): Double = value / MAX * scale

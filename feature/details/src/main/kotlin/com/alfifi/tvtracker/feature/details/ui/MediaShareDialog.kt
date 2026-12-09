@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarHalf
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.painter.Painter
@@ -66,6 +66,7 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
 import com.alfifi.tvtracker.core.ui.share.ShareImageWriter
 import com.alfifi.tvtracker.core.ui.share.copyToClipboard
@@ -77,7 +78,6 @@ import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * Shares the title either as its episode-ratings chart (series with ratings) or as the poster
@@ -454,26 +454,39 @@ private fun ShareMediaCard(
 
 @Composable
 private fun RatingStars(score: Double, modifier: Modifier = Modifier) {
-    // 10-point scores collapse onto five stars; the run snaps to the nearest half star.
-    val halves = (score.coerceIn(0.0, MAX_SCORE) / MAX_SCORE * MAX_HALVES).roundToInt()
+    // The score's own 0.1 grid, drawn continuously: a tenth of a point is a twentieth of a
+    // star, so the partial star is clipped to its exact fraction instead of snapping to the
+    // nearest half star and disagreeing with the number beside it. The fill grows from the
+    // reading-edge start (the right, in this RTL card), as in the app's star runs.
+    val stars = (RatingScale.normalize(score) ?: 0.0) / RatingScale.MAX * STAR_COUNT
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(STAR_GAP),
     ) {
         repeat(STAR_COUNT) { index ->
-            val filled = halves >= (index + 1) * 2
-            val half = !filled && halves == index * 2 + 1
-            val icon = when {
-                filled -> Icons.Filled.Star
-                half -> Icons.Filled.StarHalf
-                else -> Icons.Outlined.StarOutline
+            val fraction = (stars - index).coerceIn(0.0, 1.0).toFloat()
+            Box(modifier = Modifier.size(STAR_SIZE)) {
+                Icon(
+                    imageVector = Icons.Outlined.StarOutline,
+                    contentDescription = null,
+                    tint = STAR_COLOR,
+                    modifier = Modifier.size(STAR_SIZE),
+                )
+                if (fraction > 0f) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = null,
+                        tint = STAR_COLOR,
+                        modifier = Modifier
+                            .size(STAR_SIZE)
+                            .drawWithContent {
+                                clipRect(left = size.width * (1f - fraction), right = size.width) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            },
+                    )
+                }
             }
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = STAR_COLOR,
-                modifier = Modifier.size(STAR_SIZE),
-            )
         }
     }
 }
@@ -503,8 +516,6 @@ private const val LABEL_SIZE = 9
 private const val WATERMARK_SIZE = 11
 private const val WATERMARK_TRACKING = 1.6f
 private const val STAR_COUNT = 5
-private const val MAX_SCORE = 10.0
-private const val MAX_HALVES = 10
 private val STAR_GAP = 1.dp
 private val POSTER_CORNER = 10.dp
 private const val POSTER_ASPECT = 1.5f
