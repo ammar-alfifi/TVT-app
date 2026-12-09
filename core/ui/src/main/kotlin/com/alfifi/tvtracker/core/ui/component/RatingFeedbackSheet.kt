@@ -179,8 +179,13 @@ private fun RatingSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING)) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val besideStars = maxWidth >= BESIDE_MIN_WIDTH &&
-                LocalDensity.current.fontScale <= BESIDE_MAX_FONT_SCALE
+            // The width the beside row needs grows with the text scale: «أعجبني» at a large
+            // font is wider, and a fixed threshold let it squeeze into the leftover space
+            // and break mid-word across two lines. Scaling the threshold with the font
+            // keeps the labelled toggle whole or stacks it — never wraps it.
+            val fontScale = LocalDensity.current.fontScale
+            val besideStars = maxWidth >= BESIDE_MIN_WIDTH * fontScale &&
+                fontScale <= BESIDE_MAX_FONT_SCALE
             if (besideStars) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -253,6 +258,8 @@ private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.padding(start = SHEET_ITEM_SPACING),
             )
         }
@@ -418,7 +425,7 @@ private val SHEET_ITEM_SPACING = 16.dp
 private val STEPPER_SPACING = 8.dp
 
 // «أعجبني» stands beside the stars only above this content width (five 44dp stars + the labelled
-// toggle + spacing) and only while scaled text still fits beside them.
+// toggle + spacing), scaled by the font scale, and only while scaled text fits beside them.
 private val BESIDE_MIN_WIDTH = 340.dp
 private val BESIDE_STAR_SIZE = 44.dp
 private const val BESIDE_MAX_FONT_SCALE = 1.3f
