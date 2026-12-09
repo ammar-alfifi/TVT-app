@@ -193,7 +193,7 @@ class DetailsRepositoryImpl @Inject constructor(
         mediaType: String,
         seasonNumber: Int,
         episodeNumber: Int,
-        episodeId: Long,
+        episodeId: Long?,
         title: String?,
         watched: Boolean,
         seasonTotal: Int?,
@@ -255,9 +255,9 @@ class DetailsRepositoryImpl @Inject constructor(
                     userRating = null,
                 )
                 base.copy(
-                    // The listing's id wins whenever it has one; a real id replaces the synthetic
-                    // one an import had to invent before the episode was ever fetched.
-                    episodeId = mark.episodeId.takeIf { it > 0 } ?: base.episodeId,
+                    // The listing's id wins whenever it has one; a write that carries none keeps
+                    // whatever the row already stored instead of blanking it.
+                    episodeId = mark.episodeId ?: base.episodeId,
                     title = mark.title ?: base.title,
                     isWatched = watched,
                     // Re-marking (bulk «شاهدت حتى هنا», a season pass) must not restamp episodes
@@ -302,7 +302,7 @@ class DetailsRepositoryImpl @Inject constructor(
         mediaType: String,
         seasonNumber: Int,
         episodeNumber: Int,
-        episodeId: Long,
+        episodeId: Long?,
         title: String?,
         rating: Double?,
         isLiked: Boolean,
@@ -471,7 +471,7 @@ class DetailsRepositoryImpl @Inject constructor(
         mediaType: String,
         seasonNumber: Int,
         episodeNumber: Int,
-        episodeId: Long,
+        episodeId: Long?,
         title: String?,
         seasonTotal: Int?,
         stillPath: String?,
@@ -493,7 +493,7 @@ class DetailsRepositoryImpl @Inject constructor(
         // Rating an episode must not wipe the season size learned when it was marked watched; the
         // same holds for its still, which only the episode list carries.
         val merged = existing.copy(
-            episodeId = episodeId.takeIf { it > 0 } ?: existing.episodeId,
+            episodeId = episodeId ?: existing.episodeId,
             title = title ?: existing.title,
             seasonTotal = seasonTotal ?: existing.seasonTotal,
             stillPath = stillPath ?: existing.stillPath,

@@ -17,6 +17,7 @@ import com.alfifi.tvtracker.core.database.dao.NotificationStoreDao
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
+import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_10_11
@@ -41,6 +42,7 @@ import com.alfifi.tvtracker.core.database.migration.MIGRATION_28_29
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_29_30
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_30_31
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_31_32
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_32_33
 import com.alfifi.tvtracker.core.database.migration.SmartListDerivedSchema
 import dagger.Module
 import dagger.Provides
@@ -86,6 +88,7 @@ object DatabaseModule {
         MIGRATION_29_30,
         MIGRATION_30_31,
         MIGRATION_31_32,
+        MIGRATION_32_33,
     ).addCallback(SmartListDerivedSchema.callback).build()
 
     @Provides
@@ -153,4 +156,8 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun ratingsDao(db: TvDatabase): RatingsDao = db.ratingsDao()
+
+    @Provides
+    @Singleton
+    fun seasonNumberingDao(db: TvDatabase): SeasonNumberingDao = db.seasonNumberingDao()
 }

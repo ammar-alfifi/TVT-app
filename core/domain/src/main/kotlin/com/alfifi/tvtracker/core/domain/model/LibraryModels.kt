@@ -335,7 +335,7 @@ fun buildListsHub(folders: List<ListFolder>, lists: List<CustomList>): ListsHubN
 
 /** A watched/rated episode, projected from an `episodes` row for the history log. */
 data class WatchedEpisode(
-    val episodeId: Long,
+    val episodeId: Long?,
     val showId: Long,
     val mediaType: String,
     val season: Int,
@@ -356,7 +356,7 @@ data class WatchedEpisode(
  * the episode supplies its own still, S/E pair and name.
  */
 data class RatedEpisode(
-    val episodeId: Long,
+    val episodeId: Long?,
     val showId: Long,
     val mediaType: String,
     val showTitle: String,

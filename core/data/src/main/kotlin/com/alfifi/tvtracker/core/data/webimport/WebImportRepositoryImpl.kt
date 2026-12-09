@@ -219,8 +219,7 @@ class WebImportRepositoryImpl @Inject constructor(
             episodeDao.upsertAll(
                 listOf(
                     EpisodeEntity(
-                        episodeId = existing?.episodeId
-                            ?: syntheticEpisodeId(planned.showId, planned.season, planned.episode),
+                        episodeId = existing?.episodeId,
                         showId = planned.showId,
                         mediaType = existing?.mediaType ?: "tv",
                         season = planned.season,
@@ -282,11 +281,7 @@ class WebImportRepositoryImpl @Inject constructor(
             val rows = seasonEpisodes.map { planned ->
                 val existing = episodeDao.get(planned.showId, DEFAULT_MEDIA_TYPE, planned.season, planned.episode)
                     ?: EpisodeEntity(
-                        episodeId = syntheticEpisodeId(
-                            planned.showId,
-                            planned.season,
-                            planned.episode,
-                        ),
+                        episodeId = null,
                         showId = planned.showId,
                         mediaType = "tv",
                         season = planned.season,
@@ -305,10 +300,6 @@ class WebImportRepositoryImpl @Inject constructor(
             episodeDao.upsertAll(rows)
         }
     }
-
-    /** Negative ids cannot collide with TMDB's positive episode ids; showId keeps them per-show. */
-    private fun syntheticEpisodeId(showId: Long, season: Int, episode: Int): Long =
-        -((showId * 1_000_000_000L) + (season * 1_000_000L) + episode)
 
     /**
      * Fills the metadata the profile grids and the watch-hours estimate need.

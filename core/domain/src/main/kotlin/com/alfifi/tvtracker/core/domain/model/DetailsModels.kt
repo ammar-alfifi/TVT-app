@@ -72,7 +72,8 @@ data class SeasonSummary(
 
 /** A single episode with its TMDB metadata. */
 data class EpisodeItem(
-    val episodeId: Long,
+    /** TMDB's id for the episode; null when the spine knows the number but no listing backs it. */
+    val episodeId: Long?,
     val seasonNumber: Int,
     val episodeNumber: Int,
     val name: String?,
@@ -165,7 +166,8 @@ data class UserMediaState(
 data class EpisodeMark(
     val season: Int,
     val number: Int,
-    val episodeId: Long = 0L,
+    /** The listing's id when the caller has one; null means «keep whatever the row already stores». */
+    val episodeId: Long? = null,
     val title: String? = null,
     val seasonTotal: Int? = null,
     val stillPath: String? = null,

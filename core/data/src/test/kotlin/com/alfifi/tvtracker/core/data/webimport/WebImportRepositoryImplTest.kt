@@ -502,7 +502,7 @@ class WebImportRepositoryImplTest {
         // A rating decision without a watched date is not a viewing decision.
         assertThat(episodeDao.rows.value).containsExactly(
             EpisodeEntity(
-                episodeId = -1_396_001_000_002L,
+                episodeId = null,
                 showId = 1396,
                 mediaType = "tv",
                 season = 1,
@@ -516,7 +516,7 @@ class WebImportRepositoryImplTest {
                 seasonTotal = null,
             ),
             EpisodeEntity(
-                episodeId = -1_396_001_000_003L,
+                episodeId = null,
                 showId = 1396,
                 mediaType = "tv",
                 season = 1,
@@ -1614,7 +1614,7 @@ private class ImportDetails : DetailsRepository {
         mediaType: String,
         seasonNumber: Int,
         episodeNumber: Int,
-        episodeId: Long,
+        episodeId: Long?,
         title: String?,
         watched: Boolean,
         seasonTotal: Int?,
@@ -1627,7 +1627,7 @@ private class ImportDetails : DetailsRepository {
         mediaType: String,
         seasonNumber: Int,
         episodeNumber: Int,
-        episodeId: Long,
+        episodeId: Long?,
         title: String?,
         rating: Double?,
         isLiked: Boolean,

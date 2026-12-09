@@ -1,0 +1,53 @@
+package com.alfifi.tvtracker.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.Upsert
+import com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity
+import com.alfifi.tvtracker.core.database.entity.SeasonNumberingEntity
+
+/**
+ * The season numbering spine: the episode numbers of a season and the seal that says where they
+ * came from.
+ *
+ * A DAO of its own rather than more queries on [EpisodeDao]: the spine is a different fact from the
+ * user's marks, and every fake of the episode DAO in the test suite would otherwise have to grow
+ * methods it never answers.
+ *
+ * Nothing here counts anything the user did — a counter belongs to the DAO that owns the marks.
+ */
+@Dao
+interface SeasonNumberingDao {
+
+    /** The season's seal, or null while the season has never been resolved. */
+    @Query(
+        """
+        SELECT * FROM season_numbering
+        WHERE showId = :showId AND mediaType = :mediaType AND season = :season LIMIT 1
+        """
+    )
+    suspend fun seal(showId: Long, mediaType: String, season: Int): SeasonNumberingEntity?
+
+    /** Writes the season's seal; a season has exactly one, so a re-resolve replaces it. */
+    @Upsert
+    suspend fun upsertSeal(entity: SeasonNumberingEntity)
+
+    /** Drops the seal, so the next read re-resolves the season from scratch. */
+    @Query(
+        """
+        DELETE FROM season_numbering
+        WHERE showId = :showId AND mediaType = :mediaType AND season = :season
+        """
+    )
+    suspend fun deleteSeal(showId: Long, mediaType: String, season: Int)
+
+    /** The season's spine, ascending — the numbers themselves, nothing else. */
+    @Query(
+        """
+        SELECT * FROM episode_numbers
+        WHERE showId = :showId AND mediaType = :mediaType AND season = :season
+        ORDER BY episode ASC
+        """
+    )
+    suspend fun numbers(showId: Long, mediaType: String, season: Int): List<EpisodeNumberEntity>
+}

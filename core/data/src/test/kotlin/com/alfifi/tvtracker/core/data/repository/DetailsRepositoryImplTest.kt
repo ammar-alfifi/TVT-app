@@ -15,6 +15,7 @@ import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.RatingValue
@@ -250,7 +251,7 @@ class DetailsRepositoryImplTest {
             mediaType = "tv",
             seasonNumber = 1,
             episodeNumber = 3,
-            episodeId = 999,
+            episodeId = 999L,
             title = "Episode 3",
             watched = true,
             seasonTotal = 6,
@@ -260,7 +261,7 @@ class DetailsRepositoryImplTest {
 
         val stored = episodeDao.get(MEDIA_ID, "tv", 1, 3)
         assertThat(stored?.isWatched).isTrue()
-        assertThat(stored?.episodeId).isEqualTo(999)
+        assertThat(stored?.episodeId).isEqualTo(999L)
         assertThat(stored?.seasonTotal).isEqualTo(6)
         // The profile shows the episode's own still, so the mark has to persist it.
         assertThat(stored?.stillPath).isEqualTo("/still-1x3.jpg")
@@ -272,13 +273,71 @@ class DetailsRepositoryImplTest {
             mediaType = "tv",
             seasonNumber = 1,
             episodeNumber = 3,
-            episodeId = 999,
+            episodeId = 999L,
             title = "Episode 3",
             rating = 7.5,
             isLiked = false,
             review = null,
         )
         assertThat(episodeDao.get(MEDIA_ID, "tv", 1, 3)?.stillPath).isEqualTo("/still-1x3.jpg")
+    }
+
+    /** A mark that never saw a listing writes a row with no id at all — never a placeholder. */
+    @Test
+    fun `an episode marked without an id stores no id`() = runTest {
+        repository.setEpisodeWatched(
+            showId = MEDIA_ID,
+            mediaType = "tv",
+            seasonNumber = 2,
+            episodeNumber = 1,
+            episodeId = null,
+            title = null,
+            watched = true,
+            seasonTotal = null,
+            watchedAt = null,
+            stillPath = null,
+        )
+
+        assertThat(episodeDao.get(MEDIA_ID, "tv", 2, 1)?.episodeId).isNull()
+    }
+
+    /** A later write that carries no id must not erase the id an earlier listing supplied. */
+    @Test
+    fun `a write without an id keeps the stored one`() = runTest {
+        repository.setEpisodeWatched(
+            showId = MEDIA_ID,
+            mediaType = "tv",
+            seasonNumber = 2,
+            episodeNumber = 2,
+            episodeId = 4242L,
+            title = "Episode 2",
+            watched = true,
+            seasonTotal = 8,
+            watchedAt = null,
+            stillPath = null,
+        )
+
+        repository.setEpisodesWatched(
+            showId = MEDIA_ID,
+            mediaType = "tv",
+            episodes = listOf(EpisodeMark(season = 2, number = 2)),
+            watched = false,
+        )
+        repository.setEpisodeFeedback(
+            showId = MEDIA_ID,
+            mediaType = "tv",
+            seasonNumber = 2,
+            episodeNumber = 2,
+            episodeId = null,
+            title = null,
+            rating = 6.0,
+            isLiked = true,
+            review = null,
+        )
+
+        val stored = episodeDao.get(MEDIA_ID, "tv", 2, 2)
+        assertThat(stored?.episodeId).isEqualTo(4242L)
+        assertThat(stored?.userRating).isEqualTo(6.0)
     }
 
     private fun details(imdbId: String?) = TmdbDetailsResponse(

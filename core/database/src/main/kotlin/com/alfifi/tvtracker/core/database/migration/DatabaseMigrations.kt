@@ -676,3 +676,69 @@ val MIGRATION_31_32 = object : Migration(31, 32) {
         }
     }
 }
+
+/**
+ * 32 → 33 lays the numbering spine next to the user's marks.
+ *
+ * Three things happen, in this order, and none of them changes a counter the user can see:
+ *
+ * 1. `episode_numbers` — the season's spine, one row per (show, season, episode) and nothing else.
+ *    The composite primary key is the whole table: it is what a later membership probe reads, so no
+ *    extra column may dilute it.
+ * 2. `season_numbering` — one seal per season: where the numbers came from, how many there are,
+ *    and when the answer may be trusted again. **No row is written here**: an unsealed season keeps
+ *    every counter exactly as it was before the upgrade.
+ * 3. `episodes` is rebuilt so `episodeId` can finally be NULL. A negative id was what an import had
+ *    to invent before any listing was ever consulted (it could not collide with TMDB's positive
+ *    ids); the honest value for «we never knew it» is NULL, so the copy maps every non-positive id
+ *    to NULL. The new `noMetadataAt` column records that a numbering source had nothing to show for
+ *    the episode. Every other column — `seasonTotal` included, which the web wire still writes and
+ *    reads — is copied verbatim, and the five indices are recreated under their canonical names.
+ *
+ * The spine is then seeded from the rows that exist, so a season the user already tracks has its
+ * numbers on day one without a network call.
+ */
+@Suppress("LongMethod") // one migration = one atomic script; splitting it would obscure the order.
+val MIGRATION_32_33 = object : Migration(32, 33) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `episode_numbers` (`showId` INTEGER NOT NULL, " +
+                "`mediaType` TEXT NOT NULL, `season` INTEGER NOT NULL, `episode` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`showId`, `mediaType`, `season`, `episode`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `season_numbering` (`showId` INTEGER NOT NULL, " +
+                "`mediaType` TEXT NOT NULL, `season` INTEGER NOT NULL, `showImdbId` TEXT, " +
+                "`source` TEXT NOT NULL, `count` INTEGER NOT NULL, `state` TEXT, `digest` TEXT, " +
+                "`alignment` INTEGER, `sealedAt` INTEGER, `recheckAt` INTEGER, " +
+                "PRIMARY KEY(`showId`, `mediaType`, `season`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `episodes_new` (`episodeId` INTEGER, " +
+                "`showId` INTEGER NOT NULL, `mediaType` TEXT NOT NULL, `season` INTEGER NOT NULL, " +
+                "`episode` INTEGER NOT NULL, `title` TEXT, `isWatched` INTEGER NOT NULL, " +
+                "`watchedAt` INTEGER, `userRating` REAL, `ratedAt` INTEGER, `isLiked` INTEGER NOT NULL, " +
+                "`review` TEXT, `seasonTotal` INTEGER, `stillPath` TEXT, `noMetadataAt` INTEGER, " +
+                "PRIMARY KEY(`showId`, `mediaType`, `season`, `episode`))",
+        )
+        db.execSQL(
+            "INSERT INTO `episodes_new` (`episodeId`, `showId`, `mediaType`, `season`, `episode`, " +
+                "`title`, `isWatched`, `watchedAt`, `userRating`, `ratedAt`, `isLiked`, `review`, " +
+                "`seasonTotal`, `stillPath`, `noMetadataAt`) " +
+                "SELECT CASE WHEN `episodeId` > 0 THEN `episodeId` ELSE NULL END, `showId`, " +
+                "`mediaType`, `season`, `episode`, `title`, `isWatched`, `watchedAt`, `userRating`, " +
+                "`ratedAt`, `isLiked`, `review`, `seasonTotal`, `stillPath`, NULL FROM `episodes`",
+        )
+        db.execSQL("DROP TABLE `episodes`")
+        db.execSQL("ALTER TABLE `episodes_new` RENAME TO `episodes`")
+        listOf("watchedAt", "showId", "isWatched", "isLiked", "userRating").forEach { column ->
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_episodes_$column` ON `episodes` (`$column`)",
+            )
+        }
+        db.execSQL(
+            "INSERT OR IGNORE INTO `episode_numbers` (`showId`, `mediaType`, `season`, `episode`) " +
+                "SELECT DISTINCT `showId`, `mediaType`, `season`, `episode` FROM `episodes`",
+        )
+    }
+}

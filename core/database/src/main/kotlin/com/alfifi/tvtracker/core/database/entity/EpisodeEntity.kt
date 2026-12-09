@@ -8,7 +8,9 @@ import androidx.room.Index
  *
  * Identity is the (show, season, episode) triple, never TMDB's [episodeId]: TMDB renumbers and
  * occasionally re-issues episode ids, and a row addressed by the season/episode the user actually
- * ticked must never split into a duplicate. [episodeId] is metadata that follows the listing.
+ * ticked must never split into a duplicate. [episodeId] is metadata that follows the listing, and
+ * it is **null** whenever no listing was ever consulted (an import, a bulk un-check): a missing id
+ * is an honest «unknown», never a placeholder that a later write could mistake for a real one.
  */
 @Entity(
     tableName = "episodes",
@@ -23,7 +25,7 @@ import androidx.room.Index
     ],
 )
 data class EpisodeEntity(
-    val episodeId: Long,
+    val episodeId: Long?,
     val showId: Long,
     val mediaType: String,
     val season: Int,
@@ -48,4 +50,10 @@ data class EpisodeEntity(
      * watch log shows an episode's own image rather than the show's poster.
      */
     val stillPath: String? = null,
+    /**
+     * When the numbering source answered that this episode has no metadata to show — the spine
+     * knows the number, the listing has nothing behind it. Stamped so a later pass does not ask
+     * the same season again on every launch.
+     */
+    val noMetadataAt: Long? = null,
 )

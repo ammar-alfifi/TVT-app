@@ -16,6 +16,7 @@ import com.alfifi.tvtracker.core.database.dao.NotificationStoreDao
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
+import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.ApiCacheEntity
@@ -25,6 +26,7 @@ import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
+import com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
 import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
@@ -36,6 +38,7 @@ import com.alfifi.tvtracker.core.database.entity.NotificationEventEntity
 import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
 import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.database.entity.SearchHistoryEntity
+import com.alfifi.tvtracker.core.database.entity.SeasonNumberingEntity
 import com.alfifi.tvtracker.core.database.entity.SmartItemSnapshotEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
@@ -72,8 +75,10 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         ImdbRatingEntity::class,
         ExternalIdEntity::class,
         EpisodeRatingEntity::class,
+        EpisodeNumberEntity::class,
+        SeasonNumberingEntity::class,
     ],
-    version = 32,
+    version = 33,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {
@@ -93,4 +98,5 @@ abstract class TvDatabase : RoomDatabase() {
     abstract fun badgeDao(): BadgeDao
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun ratingsDao(): RatingsDao
+    abstract fun seasonNumberingDao(): SeasonNumberingDao
 }
