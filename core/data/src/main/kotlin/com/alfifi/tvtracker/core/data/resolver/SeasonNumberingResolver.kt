@@ -261,15 +261,39 @@ class SeasonNumberingResolver @Inject constructor(
     /**
      * Attaches the TMDB item that carries the same number as the spine.
      *
-     * A number with no TMDB counterpart stays null on purpose: the row is still real (the store
-     * counted it) and is drawn by its number, never hidden.
+     * A number with no TMDB counterpart stays real (the store counted it) and is drawn by its
+     * number. It still gets a face and an air time from the nearest listing episode: when TMDB
+     * merges two episodes into one entry, the surplus number belongs to that entry, and an image
+     * plus a date is the least that makes the row readable without inventing a name or a runtime.
      */
     private fun attachMetadata(
         numbers: List<Int>,
         listing: List<EpisodeItem>,
     ): Map<Int, EpisodeItem?> {
         val byNumber = listing.associateBy { it.episodeNumber }
-        return numbers.associateWith { byNumber[it] }
+        if (byNumber.isEmpty()) return numbers.associateWith { null }
+        return numbers.associateWith { number -> byNumber[number] ?: faceOf(number, listing) }
+    }
+
+    /**
+     * The nearest listing episode, stripped to what is shared: its still and its air date. The name,
+     * the overview and the runtime are deliberately dropped — they describe the merged entry, and
+     * copying them onto both parts would claim a title and a length neither part has.
+     */
+    @Suppress("ReturnCount") // one exit per unusable input, then the answer.
+    private fun faceOf(number: Int, listing: List<EpisodeItem>): EpisodeItem? {
+        val nearest = listing.minByOrNull { kotlin.math.abs(it.episodeNumber - number) }
+        if (nearest == null || (nearest.stillPath == null && nearest.airDate == null)) return null
+        return EpisodeItem(
+            episodeId = null,
+            seasonNumber = nearest.seasonNumber,
+            episodeNumber = number,
+            name = null,
+            overview = null,
+            stillPath = nearest.stillPath,
+            airDate = nearest.airDate,
+            runtime = null,
+        )
     }
 
     private suspend fun seal(

@@ -425,6 +425,38 @@ class DetailsRepositoryImplTest {
     }
 
     @Test
+    fun `an unmatched part keeps the merged episode's face and air time only`() = runTest {
+        // The store counts one episode more than TMDB, which merged the finale into one entry.
+        numberingDbApi.seasonResponse = DbSeasonResponse(
+            season = 1,
+            episodes = listOf(
+                DbEpisodeItem(episode = 1, id = "tt0000001"),
+                DbEpisodeItem(episode = 2, id = "tt0000002"),
+                DbEpisodeItem(episode = 3, id = "tt0000003"),
+            ),
+        )
+        tmdbApi.seasonResponse = TmdbSeasonResponse(
+            seasonNumber = 1,
+            episodes = listOf(
+                tmdbEpisode(1),
+                tmdbEpisode(2).copy(stillPath = "/merged.jpg", airDate = "2005-05-25"),
+            ),
+        )
+        tmdbApi.episodeImdbIds[1] = "tt0000001"
+        tmdbApi.episodeImdbIds[2] = "tt0000002"
+
+        val season = repository.season(MEDIA_ID, seasonNumber = 1)
+
+        val part = season.episodes.single { it.episodeNumber == 3 }
+        assertThat(part.name).isNull()
+        assertThat(part.overview).isNull()
+        assertThat(part.runtime).isNull()
+        assertThat(part.episodeId).isNull()
+        assertThat(part.stillPath).isEqualTo("/merged.jpg")
+        assertThat(part.airDate).isEqualTo("2005-05-25")
+    }
+
+    @Test
     fun `watchlist and rating writes are persisted`() = runTest {
         val media = summary()
 
