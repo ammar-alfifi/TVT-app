@@ -43,6 +43,48 @@ class AbsoluteNumberingTest {
     }
 
     @Test
+    fun `mixed numbering spaces never manufacture an absolute`() {
+        // One Piece shape: season 1 sealed with IMDb's absolute 1..1180, season 23 listed
+        // by TMDB from 1156. Summing sizes would print «#2275» for S23E1156; instead the
+        // projection collapses to the episode's own number (suffix suppressed) and the
+        // inverse refuses to land anywhere.
+        val mixed = listOf(
+            SeasonSummary(
+                seasonNumber = 1,
+                name = null,
+                overview = null,
+                posterPath = null,
+                airDate = null,
+                episodeCount = 1180,
+                numbers = (1..1180).toList(),
+            ),
+            SeasonSummary(
+                seasonNumber = 2,
+                name = null,
+                overview = null,
+                posterPath = null,
+                airDate = null,
+                episodeCount = 16,
+                numbers = (1..16).toList(),
+            ),
+            SeasonSummary(
+                seasonNumber = 23,
+                name = null,
+                overview = null,
+                posterPath = null,
+                airDate = null,
+                episodeCount = 25,
+                numbers = (1156..1180).toList(),
+            ),
+        )
+
+        assertThat(absoluteEpisodeNumber(mixed, 23, 1156)).isEqualTo(1156)
+        assertThat(absoluteEpisodeNumber(mixed, 2, 1)).isEqualTo(1)
+        assertThat(absoluteEpisodeNumber(mixed, 1, 61)).isEqualTo(61)
+        assertThat(seasonEpisodeForAbsolute(mixed, 1156)).isNull()
+    }
+
+    @Test
     fun `jump by absolute lands back on the same season and episode`() {
         assertThat(seasonEpisodeForAbsolute(seasons, 61)).isEqualTo(1 to 61)
         assertThat(seasonEpisodeForAbsolute(seasons, 62)).isEqualTo(2 to 1)

@@ -102,6 +102,15 @@ fun absoluteEpisodeNumber(
     episodeNumber: Int,
 ): Int? {
     if (seasonNumber < 1) return null
+    // Mixed numbering spaces (One Piece shape: IMDb seals season 1 with absolute numbers
+    // 1..1180 while TMDB splits it into seasons whose own numbers run on to 1156+): summing
+    // spine sizes across the two spaces manufactures absolutes that exist in neither
+    // (S23E1156 would read «#2275»). There the honest answer is the episode's own number —
+    // the row's suffix suppresses itself when absolute == local.
+    if (hasMixedNumberingSpace(seasons)) {
+        val season = seasons.firstOrNull { it.seasonNumber == seasonNumber }
+        return episodeNumber.takeIf { season != null && episodeNumber in season.effectiveNumbers }
+    }
     var offset = 0
     for (season in seasons.filter { it.seasonNumber > 0 }.sortedBy { it.seasonNumber }) {
         val numbers = season.effectiveNumbers
@@ -124,6 +133,9 @@ fun seasonEpisodeForAbsolute(
     absolute: Int,
 ): Pair<Int, Int>? {
     if (absolute < 1) return null
+    // Mixed spaces have no well-defined inverse (see absoluteEpisodeNumber): refuse rather
+    // than land on a manufactured episode. The UI's local-number jump is tried first.
+    if (hasMixedNumberingSpace(seasons)) return null
     var remaining = absolute
     for (season in seasons.filter { it.seasonNumber > 0 }.sortedBy { it.seasonNumber }) {
         val numbers = season.effectiveNumbers
@@ -132,6 +144,14 @@ fun seasonEpisodeForAbsolute(
     }
     return null
 }
+
+/**
+ * True when some regular season's numbers do not start at 1 — the signature of a show whose
+ * seasons are numbered in mixed spaces (an absolute-spined season beside local ones).
+ */
+private fun hasMixedNumberingSpace(seasons: List<SeasonSummary>): Boolean =
+    seasons.filter { it.seasonNumber > 0 }
+        .any { season -> season.effectiveNumbers.firstOrNull()?.let { it != 1 } == true }
 
 /** A single episode with its TMDB metadata. */
 data class EpisodeItem(
