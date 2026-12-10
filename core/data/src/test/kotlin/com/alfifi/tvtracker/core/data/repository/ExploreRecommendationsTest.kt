@@ -59,6 +59,11 @@ class ExploreRecommendationsTest {
         episodeDao = episodeDao(),
         json = Json,
         feedback = feedback,
+        appPreferences = object : com.alfifi.tvtracker.core.common.preference.AppPreferencesSource {
+            override val preferences = kotlinx.coroutines.flow.flowOf(
+                com.alfifi.tvtracker.core.common.preference.AppPreferences(),
+            )
+        },
     )
 
     @Before
@@ -91,7 +96,7 @@ class ExploreRecommendationsTest {
         calls.recommendations[10L] = page(media(101, genres = listOf(28)), media(102, genres = listOf(18)))
         calls.discover = page(
             media(103, genres = listOf(28)),
-            media(104, genres = listOf(16)),
+            media(104, genres = listOf(16), countries = listOf("JP"), language = "ja"),
             media(105, genres = listOf(28), adult = true),
             media(10, genres = listOf(28)),
         )
@@ -347,12 +352,16 @@ class ExploreRecommendationsTest {
         id: Long,
         genres: List<Int> = emptyList(),
         adult: Boolean = false,
+        countries: List<String> = emptyList(),
+        language: String? = null,
     ) = TmdbMediaDto(
         id = id,
         title = "عنوان $id",
         releaseDate = "2024-01-01",
         genreIds = genres,
         adult = adult,
+        originCountry = countries,
+        originalLanguage = language,
     )
 
     private fun cachedDetails(

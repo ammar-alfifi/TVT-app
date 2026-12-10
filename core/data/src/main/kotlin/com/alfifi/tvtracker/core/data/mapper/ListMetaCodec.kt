@@ -58,6 +58,8 @@ object ListMetaCodec {
                 still = present.stillPath,
                 adult = present.isAdult.takeIf { it },
                 age = present.ageRating,
+                origin = present.originCountries.takeIf { it.isNotEmpty() },
+                lang = present.originalLanguage,
             ),
         )
     }
@@ -80,6 +82,8 @@ object ListMetaCodec {
             stillPath = dto.still,
             isAdult = dto.adult == true,
             ageRating = dto.age,
+            originCountries = dto.origin.orEmpty(),
+            originalLanguage = dto.lang,
         )
     }
 }
@@ -99,4 +103,7 @@ private data class ListMetaDto(
     val still: String? = null,
     val adult: Boolean? = null,
     val age: String? = null,
+    /** Added with the anime classification: raw origin countries, so a list row can classify offline. */
+    val origin: List<String>? = null,
+    val lang: String? = null,
 )

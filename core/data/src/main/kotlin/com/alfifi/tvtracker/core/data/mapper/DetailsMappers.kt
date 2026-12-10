@@ -76,9 +76,10 @@ fun CachedDetailsPayload.toDomain(mediaType: String): MediaDetails = MediaDetail
     imdbRating = imdbRating?.toDomain(),
     numberOfSeasons = details.numberOfSeasons,
     numberOfEpisodes = details.numberOfEpisodes,
+    // Specials (season 0) stay as their own presentation entry, sorted last: readable and
+    // recordable like any season, but outside the spine and every total (ANIME_SUPPORT Card 6).
     seasons = details.seasons
-        .filter { it.seasonNumber > 0 }
-        .sortedBy { it.seasonNumber }
+        .sortedBy { if (it.seasonNumber == 0) Int.MAX_VALUE else it.seasonNumber }
         .map { it.toDomain() },
     cast = details.credits?.cast.orEmpty()
         .sortedBy { it.order ?: Int.MAX_VALUE }
@@ -104,6 +105,8 @@ fun CachedDetailsPayload.toDomain(mediaType: String): MediaDetails = MediaDetail
     ageRating = details.ageRating(),
     isAdult = details.adult == true,
     titleLogoPath = details.images?.titleLogoPath(),
+    originCountries = details.originCountry,
+    originalLanguage = details.originalLanguage,
     fetchedAt = fetchedAt,
 )
 

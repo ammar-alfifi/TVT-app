@@ -94,6 +94,48 @@ class NotificationScanCostTest {
         return ReleaseDetector(shows, watched, movies, clock)
     }
 
+    @Test
+    fun `a huge season count costs only the newest seasons per cycle`() = runBlocking {
+        // ANIME_SUPPORT Card 8: a 23-season show (One Piece scale) must not cost 23 season
+        // reads a scan. Only the newest two are fetched; older seasons cannot carry a new
+        // episode, and the ordinary-show regression below pins that detection still works.
+        val detector = detectorWithSeasons((1..23).toList())
+
+        detector.detect(follows = listOf(follow(37854)), cursors = emptyMap())
+
+        assertEquals("only the newest two seasons are read", listOf(23, 22), seasonReads.map { it.second })
+    }
+
+    private fun detectorWithSeasons(seasonNumbers: List<Int>): ReleaseDetector {
+        val shows = object : ShowSnapshotSource {
+            override suspend fun show(mediaId: Long): ShowSnapshot = ShowSnapshot(
+                title = "Long Show",
+                posterPath = null,
+                seasonCount = seasonNumbers.size,
+                seasons = seasonNumbers.map { SeasonSnapshot(it, "2025-01-01", EPISODES_PER_SEASON) },
+                lastAired = null,
+                next = null,
+            )
+
+            override suspend fun episodes(mediaId: Long, season: Int): List<EpisodeSnapshot> {
+                seasonReads += mediaId to season
+                return (1..EPISODES_PER_SEASON).map { number ->
+                    EpisodeSnapshot(number.toLong(), "S${season}E$number", season, number, "2025-01-01")
+                }
+            }
+        }
+        val watched = object : WatchedEpisodeSource {
+            override suspend fun codes(showId: Long): Set<String> = emptySet()
+        }
+        val movies = object : MovieReleaseSource {
+            override suspend fun watchlist(): List<MovieRelease> {
+                watchlistReads++
+                return emptyList()
+            }
+        }
+        return ReleaseDetector(shows, watched, movies, clock)
+    }
+
     private fun follow(id: Long) = FollowedTitle(
         mediaId = id,
         mediaType = "tv",

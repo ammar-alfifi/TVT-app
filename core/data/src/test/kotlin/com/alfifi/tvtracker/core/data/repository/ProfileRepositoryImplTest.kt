@@ -71,6 +71,11 @@ class ProfileRepositoryImplTest {
         profileStore = headerStore,
         cloudBackup = cloudBackup,
         json = Json { ignoreUnknownKeys = true },
+        appPreferences = object : com.alfifi.tvtracker.core.common.preference.AppPreferencesSource {
+            override val preferences = kotlinx.coroutines.flow.flowOf(
+                com.alfifi.tvtracker.core.common.preference.AppPreferences(),
+            )
+        },
     )
 
     @Test

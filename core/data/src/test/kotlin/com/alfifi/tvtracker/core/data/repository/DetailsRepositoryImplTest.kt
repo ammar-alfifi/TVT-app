@@ -753,6 +753,8 @@ private class StubTmdbApi : TmdbApi {
         releaseDateGte: String?,
         firstAirDateGte: String?,
         voteCountGte: Int?,
+        withOriginalLanguage: String?,
+        withOriginCountry: String?,
     ): TmdbPagedResponse = TmdbPagedResponse()
 
     override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =

@@ -104,7 +104,7 @@ class DetailsMappersTest {
     }
 
     @Test
-    fun `sorts seasons and episodes and drops specials`() {
+    fun `sorts seasons and episodes and keeps specials last as their own entry`() {
         val payload = CachedDetailsPayload(
             details = TmdbDetailsResponse(
                 id = 3,
@@ -126,7 +126,7 @@ class DetailsMappersTest {
         )
 
         assertThat(payload.toDomain("tv").seasons.map { it.seasonNumber })
-            .containsExactly(1, 2)
+            .containsExactly(1, 2, 0)
             .inOrder()
         assertThat(season.toDomain().episodes.map { it.episodeNumber })
             .containsExactly(1, 2)

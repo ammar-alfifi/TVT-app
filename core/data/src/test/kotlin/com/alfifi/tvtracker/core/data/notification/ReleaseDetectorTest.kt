@@ -86,6 +86,22 @@ class ReleaseDetectorTest {
     }
 
     @Test
+    fun `re-running a cycle re-offers the pending episode under one key`() = runBlocking {
+        // ANIME_SUPPORT Card 8 regression: capping the scan to the newest seasons must not
+        // affect ordinary-show detection, and the delivery-dedup identity (the event key)
+        // stays stable across cycles so the same episode is announced once.
+        val primed = detector().detect(listOf(follow), emptyMap()).cursors.associateBy { it.key }
+        val first = detector().detect(listOf(follow), primed)
+        val second = detector().detect(listOf(follow), first.cursors.associateBy { it.key })
+
+        assertEquals(1, first.candidates.size)
+        assertEquals(
+            first.candidates.map { it.key },
+            second.candidates.map { it.key },
+        )
+    }
+
+    @Test
     fun `an episode already in the watch log is never announced`() = runBlocking {
         val primed = detector().detect(listOf(follow), emptyMap()).cursors.associateBy { it.key }
         val result = detector(watched = setOf("S1E1")).detect(listOf(follow), primed)

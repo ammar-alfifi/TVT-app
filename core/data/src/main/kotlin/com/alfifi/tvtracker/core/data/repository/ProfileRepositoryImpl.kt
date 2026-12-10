@@ -67,6 +67,7 @@ class ProfileRepositoryImpl @Inject constructor(
     private val profileStore: ProfileHeaderStore,
     private val cloudBackup: CloudBackupRepository,
     private val json: Json,
+    private val appPreferences: com.alfifi.tvtracker.core.common.preference.AppPreferencesSource,
 ) : ProfileRepository {
 
     override fun observeProfile(): Flow<UserProfile> = profileStore.profile
@@ -143,6 +144,22 @@ class ProfileRepositoryImpl @Inject constructor(
             .filter { it.mediaType == "movie" }
             .sumOf { (it.runtimeMinutes ?: 0).toLong() }
 
+        // The anime taste category reads each row's stored raw origin under the current
+        // «include donghua» setting (Card 7); watch time above already counts anime runtimes.
+        val donghua = runCatching {
+            appPreferences.preferences.first().includeDonghuaInAnime
+        }.getOrDefault(false)
+        val animeCount = rows
+            .filter { it.isWatched || it.userRating != null }
+            .count { row ->
+                com.alfifi.tvtracker.core.domain.model.AnimeClassification.isAnime(
+                    genreIds = row.genres?.split(',')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
+                    originCountries = row.originCountries?.split(',')?.map { it.trim() }.orEmpty(),
+                    originalLanguage = row.originalLanguage,
+                    includeDonghua = donghua,
+                )
+            }
+
         val genres = rows.filter { it.isWatched || it.userRating != null }
             .flatMap { it.genres?.split(",").orEmpty() }
             .mapNotNull { it.trim().toIntOrNull() }
@@ -193,6 +210,7 @@ class ProfileRepositoryImpl @Inject constructor(
         return ProfileDashboard(
             watchMinutes = movieMinutes + episodeMinutes,
             genres = genres,
+            animeCount = animeCount,
             topDirectors = cached.directors,
             topActors = cached.actors,
             coverLogos = cached.logos,

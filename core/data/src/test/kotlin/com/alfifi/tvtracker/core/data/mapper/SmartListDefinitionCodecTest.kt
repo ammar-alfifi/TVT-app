@@ -138,10 +138,26 @@ class SmartListDefinitionCodecTest {
     @Test
     fun `a version 3 payload on an older build is still refused, not half read`() {
         // The reader only accepts up to its own version: that is what keeps «تحتاج إصلاح» honest.
-        val newer = """{"schemaVersion":4,"scope":"movies","conditions":{"genreIds":[28]}}"""
+        // (The newer-than-current version moves up with SMART_LIST_SCHEMA_VERSION.)
+        val newerVersion = SMART_LIST_SCHEMA_VERSION + 1
+        val newer = """{"schemaVersion":$newerVersion,"scope":"movies","conditions":{"genreIds":[28]}}"""
 
         assertThat(SmartListDefinitionCodec.decode(newer)).isNull()
-        assertThat(SmartListDefinitionCodec.versionOf(newer)).isEqualTo(4)
+        assertThat(SmartListDefinitionCodec.versionOf(newer)).isEqualTo(newerVersion)
+    }
+
+    @Test
+    fun `the anime rule survives a round trip and a v3 payload reads with it off`() {
+        val definition = SmartListDefinition(
+            scope = SmartListScope.WORKS,
+            conditions = SmartListConditions(animeOnly = true, minMyRating = 8.0),
+        )
+
+        assertThat(SmartListDefinitionCodec.decode(SmartListDefinitionCodec.encode(definition)))
+            .isEqualTo(definition.copy(schemaVersion = SMART_LIST_SCHEMA_VERSION))
+
+        val v3 = """{"schemaVersion":3,"scope":"works","conditions":{"minMyRating":8.0}}"""
+        assertThat(SmartListDefinitionCodec.decode(v3)?.conditions?.animeOnly).isFalse()
     }
 
     @Test

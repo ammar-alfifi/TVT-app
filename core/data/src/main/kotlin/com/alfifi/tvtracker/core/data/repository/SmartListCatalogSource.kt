@@ -90,6 +90,7 @@ class SmartListCatalogSource @Inject constructor(
                     // The plan filters by genre in SQL; the fetch narrows to the same genre so a
                     // page of candidates is not wasted on works the rule will reject.
                     withGenres = params.withGenres,
+                    withOriginalLanguage = params.withOriginalLanguage,
                     releaseYear = params.releaseYear,
                     airYear = params.airYear,
                     releaseDateGte = params.releaseDateGte,
@@ -185,6 +186,8 @@ internal data class DiscoverOrder(val sortBy: String, val voteCountGte: Int? = n
 internal data class DiscoverParams(
     /** `with_genres`: the proxy forwards it, and the genre rule needs the narrow fetch. */
     val withGenres: String? = null,
+    /** The anime rule's server narrowing (Card 7): Japanese animation on the fetch. */
+    val withOriginalLanguage: String? = null,
     val releaseYear: Int? = null,
     val airYear: Int? = null,
     val releaseDateGte: String? = null,
@@ -261,7 +264,17 @@ internal object SmartListCatalogRules {
         return DiscoverParams(
             // «أي من الأنواع» is TMDB's own OR: `with_genres=28|35`. A comma here would mean AND
             // and quietly turn «أكشن أو خيال علمي» into «أكشن وخيال علمي».
-            withGenres = conditions.genreIds.sorted().joinToString("|").takeIf { it.isNotEmpty() },
+            withGenres = (
+                conditions.genreIds +
+                    if (conditions.animeOnly) {
+                        listOf(
+                            com.alfifi.tvtracker.core.domain.model.AnimeClassification.ANIMATION_GENRE_ID,
+                        )
+                    } else {
+                        emptyList()
+                    }
+                ).sorted().distinct().joinToString("|").takeIf { it.isNotEmpty() },
+            withOriginalLanguage = "ja".takeIf { conditions.animeOnly },
             releaseYear = year.takeIf { kind == MediaKind.MOVIE },
             airYear = year.takeIf { kind == MediaKind.SERIES },
             releaseDateGte = floor.takeIf { kind == MediaKind.MOVIE },
@@ -307,6 +320,7 @@ internal object SmartListCatalogRules {
                 append(';').append(params.airYear)
                 append(';').append(params.releaseDateGte)
                 append(';').append(params.firstAirDateGte)
+                append(';').append(params.withOriginalLanguage)
                 // A definition that resolves IMDb scores stores them on its rows; one that does not
                 // stores them empty. Sharing a label would let one overwrite the other's rows.
                 if (definition.conditions.minImdbRating != null) append(";imdb")

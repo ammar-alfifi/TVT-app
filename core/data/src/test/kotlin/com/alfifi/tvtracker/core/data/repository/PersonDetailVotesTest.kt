@@ -75,6 +75,11 @@ class PersonDetailVotesTest {
         rankRepository = unused(RankRepository::class.java),
         titleArt = TitleArtLocalizer(unused(TmdbApi::class.java)),
         clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
+        appPreferences = object : com.alfifi.tvtracker.core.common.preference.AppPreferencesSource {
+            override val preferences = kotlinx.coroutines.flow.flowOf(
+                com.alfifi.tvtracker.core.common.preference.AppPreferences(),
+            )
+        },
     )
 
     private fun tmdbApi(credits: List<TmdbMediaDto>): TmdbApi = Proxy.newProxyInstance(

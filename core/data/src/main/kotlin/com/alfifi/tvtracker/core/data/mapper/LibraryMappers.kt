@@ -50,6 +50,9 @@ internal fun UserMediaEntity.toLibraryEntry(): LibraryEntry = LibraryEntry(
     ratedAt = ratedAt,
     imdbRating = imdbRating,
     ratingSource = RatingSource.fromRaw(ratingSource),
+    originCountries = originCountries?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList(),
+    originalLanguage = originalLanguage,
+    genreIds = genres?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.distinct().orEmpty(),
 )
 
 /** `custom_list_items` → ordered list row. */
@@ -175,10 +178,15 @@ internal fun SmartListResultEntity.toListItem(
     )
 }
 
+private fun ListMeta.originFrom(filler: ListMeta): Pair<List<String>, String?> =
+    originCountries.ifEmpty { filler.originCountries } to
+        (originalLanguage ?: filler.originalLanguage)
+
 /** Each missing chip is filled from [filler]; nothing the row already states is replaced. */
 internal fun mergeMeta(meta: ListMeta?, filler: ListMeta?): ListMeta? {
     if (filler == null) return meta
     val base = meta ?: ListMeta()
+    val (mergedCountries, mergedLanguage) = base.originFrom(filler)
     return base.copy(
         rating = base.rating ?: filler.rating,
         votes = base.votes ?: filler.votes,
@@ -193,6 +201,8 @@ internal fun mergeMeta(meta: ListMeta?, filler: ListMeta?): ListMeta? {
         stillPath = base.stillPath ?: filler.stillPath,
         isAdult = base.isAdult || filler.isAdult,
         ageRating = base.ageRating ?: filler.ageRating,
+        originCountries = mergedCountries,
+        originalLanguage = mergedLanguage,
     )
 }
 
@@ -355,6 +365,9 @@ internal fun SmartListItemRow.toListItem(position: Int): ListItem {
             overview = overview,
             stillPath = backdropPath,
             isAdult = isAdult,
+            originCountries = originCountries?.split(',')
+                ?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList(),
+            originalLanguage = originalLanguage,
         ),
     )
 }

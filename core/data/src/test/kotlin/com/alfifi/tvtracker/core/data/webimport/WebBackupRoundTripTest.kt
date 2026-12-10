@@ -126,6 +126,65 @@ class WebBackupRoundTripTest {
         assertThat(backup.ratingScale).isEqualTo(10)
     }
 
+    private fun animeItem(key: String, position: Int, rating: Double) = WebItemRow(
+        listId = 1L,
+        itemKey = key,
+        position = position,
+        personalRating = rating,
+        isLiked = true,
+        review = null,
+        watchedDate = null,
+        reviewed = false,
+        customImageSource = null,
+        secondaryImageSource = null,
+    )
+
+    @Test
+    fun `an anime series and film round trip under the ordinary tv and movie keys`() {
+        // ANIME_SUPPORT Card 9: anime is a facet, never an identity. One Piece (tv:37854)
+        // episode progress and a Spirited Away (movie:129) rating/like travel under exactly
+        // the keys any series/film uses — no `anime:` key is ever minted.
+        val payload = WebBackupWriter.write(
+            folders = emptyList(),
+            lists = emptyList(),
+            items = listOf(
+                animeItem("tv:37854", 0, 9.5),
+                animeItem("movie:129", 1, 9.0),
+            ),
+            titles = listOf(
+                WebTitleRow(37854L, "tv", 9.5, true, "أسطورة", true, 1_700_000_000_000L),
+                WebTitleRow(129L, "movie", 9.0, true, null, true, 1_700_000_000_000L),
+            ),
+            episodes = listOf(
+                WebEpisodeRecord(
+                    showId = 37854,
+                    mediaType = "tv",
+                    season = 21,
+                    episode = 1100,
+                    isWatched = true,
+                    watchedAt = 1_700_000_000_000L,
+                    userRating = 9.0,
+                ),
+            ),
+        )
+
+        assertThat(payload).doesNotContain("anime")
+        val backup = WebBackupReader.read(payload)!!
+        assertThat(backup.titlePersonal.keys)
+            .containsExactly("tv:37854", "movie:129")
+        assertThat(backup.titlePersonal.getValue("tv:37854").rating).isEqualTo(9.5)
+        assertThat(backup.titlePersonal.getValue("tv:37854").liked).isTrue()
+        assertThat(backup.titlePersonal.getValue("movie:129").rating).isEqualTo(9.0)
+
+        val plan = WebImportPlanner.plan(backup)
+        val episode = plan.episodes.single()
+        assertThat(episode.showId).isEqualTo(37854)
+        assertThat(episode.season).isEqualTo(21)
+        assertThat(episode.episode).isEqualTo(1100)
+        assertThat(episode.isWatched).isTrue()
+        assertThat(episode.userRating).isEqualTo(9.0)
+    }
+
     @Test
     fun `episode progress survives an export and reaches the plan`() {
         val payload = WebBackupWriter.write(

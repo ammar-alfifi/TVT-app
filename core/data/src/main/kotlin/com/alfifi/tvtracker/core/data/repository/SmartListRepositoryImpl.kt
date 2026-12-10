@@ -55,6 +55,7 @@ class SmartListRepositoryImpl @Inject constructor(
     private val transactionRunner: TransactionRunner,
     private val contentFilter: ContentFilterSettings,
     private val catalogSource: SmartListCatalogSource,
+    private val appPreferences: com.alfifi.tvtracker.core.common.preference.AppPreferencesSource,
 ) : SmartListRepository {
 
     /** One refresh per list at a time: two screens opening one list must not rebuild it twice. */
@@ -429,36 +430,45 @@ class SmartListRepositoryImpl @Inject constructor(
             ?: CustomListKind.NeedsRepair(SmartListRepair(sourcePayload ?: payload, "unreadable"))
     }
 
-    private fun SmartListDefinition.toParams(
+    private suspend fun SmartListDefinition.toParams(
         listId: Long?,
         sort: SmartListSort,
         offset: Int,
         limit: Int,
         hideAdult: Boolean,
-    ) = SmartListQuery.Params(
-        scope = scope,
-        yearFrom = conditions.yearFrom,
-        yearTo = conditions.yearTo,
-        minImdb = conditions.minImdbRating,
-        minMyRating = conditions.minMyRating,
-        personalStatus = conditions.personalStatus,
-        genreIds = conditions.genreIds.sorted(),
-        maxMyRating = conditions.maxMyRating,
-        unratedOnly = conditions.unratedOnly,
-        reviewedOnly = conditions.reviewedOnly,
-        watchedWithinDays = conditions.watchedWithinDays,
-        addedWithinDays = conditions.addedWithinDays,
-        ratedWithinDays = conditions.ratedWithinDays,
-        inLibrary = conditions.inLibrary,
-        memberOfListId = conditions.memberOfListId,
-        showId = conditions.showId,
-        // The window rules are measured from now, and now is the repository's to read: the plan
-        // itself stays a pure function of its parameters.
-        nowMillis = System.currentTimeMillis(),
-        hideAdult = hideAdult,
-        excludedListId = listId,
-        sort = sort,
-        offset = offset,
-        limit = limit,
-    )
+    ): SmartListQuery.Params {
+        // The anime rule reads the effective classification, so it follows the current
+        // «include donghua» setting (Card 7): toggling it re-evaluates existing lists as-is.
+        val donghua = runCatching {
+            appPreferences.preferences.first().includeDonghuaInAnime
+        }.getOrDefault(false)
+        return SmartListQuery.Params(
+            scope = scope,
+            yearFrom = conditions.yearFrom,
+            yearTo = conditions.yearTo,
+            minImdb = conditions.minImdbRating,
+            minMyRating = conditions.minMyRating,
+            personalStatus = conditions.personalStatus,
+            genreIds = conditions.genreIds.sorted(),
+            maxMyRating = conditions.maxMyRating,
+            unratedOnly = conditions.unratedOnly,
+            reviewedOnly = conditions.reviewedOnly,
+            watchedWithinDays = conditions.watchedWithinDays,
+            addedWithinDays = conditions.addedWithinDays,
+            ratedWithinDays = conditions.ratedWithinDays,
+            inLibrary = conditions.inLibrary,
+            memberOfListId = conditions.memberOfListId,
+            showId = conditions.showId,
+            animeOnly = conditions.animeOnly,
+            includeDonghua = donghua,
+            // The window rules are measured from now, and now is the repository's to read: the plan
+            // itself stays a pure function of its parameters.
+            nowMillis = System.currentTimeMillis(),
+            hideAdult = hideAdult,
+            excludedListId = listId,
+            sort = sort,
+            offset = offset,
+            limit = limit,
+        )
+    }
 }

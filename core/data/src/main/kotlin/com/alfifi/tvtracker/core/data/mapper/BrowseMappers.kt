@@ -32,6 +32,8 @@ fun TmdbMediaDto.toSummary(fallbackMediaType: String? = null): MediaSummary = Me
     releaseDate = (releaseDate ?: firstAirDate)?.takeIf { it.isNotBlank() },
     isAdult = adult == true,
     genreIds = genreIds,
+    originCountries = originCountry,
+    originalLanguage = originalLanguage,
 )
 
 /**
@@ -59,6 +61,8 @@ fun MediaSummary.toBrowseItem(
     ratingSource = rating?.source?.raw,
     isAdult = isAdult,
     genreIds = genreIds.takeIf { it.isNotEmpty() }?.joinToString(","),
+    originCountries = originCountries.takeIf { it.isNotEmpty() }?.joinToString(","),
+    originalLanguage = originalLanguage,
     fetchedAt = fetchedAt,
 )
 
@@ -75,6 +79,9 @@ fun BrowseItemEntity.toSummary(): MediaSummary = MediaSummary(
     imdbVotes = imdbVotes,
     ratingSource = RatingSource.fromRaw(ratingSource),
     isAdult = isAdult,
+    genreIds = genreIds?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.distinct().orEmpty(),
+    originCountries = originCountries?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList(),
+    originalLanguage = originalLanguage,
 )
 
 fun TmdbMediaDto.toPersonSummary(): PersonSummary = PersonSummary(

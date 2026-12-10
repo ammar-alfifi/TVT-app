@@ -21,6 +21,7 @@ import com.alfifi.tvtracker.core.domain.model.PersonDetail
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.domain.model.isAnime
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.domain.repository.RankRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
@@ -30,6 +31,7 @@ import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
@@ -70,6 +72,7 @@ class BrowseRepositoryImpl @Inject constructor(
     private val rankRepository: RankRepository,
     private val titleArt: TitleArtLocalizer,
     private val clock: Clock,
+    private val appPreferences: com.alfifi.tvtracker.core.common.preference.AppPreferencesSource,
 ) : BrowseRepository {
 
     @OptIn(ExperimentalPagingApi::class)
@@ -151,15 +154,38 @@ class BrowseRepositoryImpl @Inject constructor(
 
     override suspend fun search(query: String): List<SearchResult> {
         val response = tmdbApi.searchMulti(query = query, language = TmdbLanguage.title)
-        // Adult-flagged hits are always dropped (MODIFICATIONS §5.3).
-        return response.results.filterNot { it.adult == true }.map { dto ->
+        val donghua = includeDonghua()
+        // Adult-flagged hits are always dropped (MODIFICATIONS §5.3). Anime is isolated from
+        // search like every other non-tab surface (ANIME_SUPPORT D2/Card 5): only the Anime
+        // tab's own search (searchAnime) may surface it.
+        return response.results.filterNot { it.adult == true }.mapNotNull { dto ->
             if (dto.mediaType == PERSON_MEDIA_TYPE) {
                 SearchResult.Person(dto.toPersonSummary())
             } else {
-                SearchResult.Media(dto.toSummary(fallbackMediaType = null))
+                val summary = dto.toSummary(fallbackMediaType = null)
+                if (summary.isAnime(donghua)) null else SearchResult.Media(summary)
             }
         }
     }
+
+    override suspend fun searchAnime(
+        query: String,
+        includeDonghua: Boolean,
+    ): List<SearchResult> {
+        val response = tmdbApi.searchMulti(query = query, language = TmdbLanguage.title)
+        return response.results.filterNot { it.adult == true }.mapNotNull { dto ->
+            if (dto.mediaType == PERSON_MEDIA_TYPE) {
+                null
+            } else {
+                val summary = dto.toSummary(fallbackMediaType = null)
+                if (summary.isAnime(includeDonghua)) SearchResult.Media(summary) else null
+            }
+        }
+    }
+
+    private suspend fun includeDonghua(): Boolean = runCatching {
+        appPreferences.preferences.first().includeDonghuaInAnime
+    }.getOrDefault(false)
 
     override suspend fun personDetail(personId: Long): PersonDetail {
         val response = tmdbApi.person(personId = personId, language = TmdbLanguage.title)

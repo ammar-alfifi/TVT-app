@@ -271,7 +271,13 @@ class ReleaseDetector @Inject constructor(
         /** Bump whenever the episode numbering source changes; old baselines are re-primed once. */
         const val NUMBERING = "spine-v1"
         const val PARALLEL_LIMIT = 2
-        const val SEASON_LIMIT = 3
+
+        /**
+         * Seasons fetched per followed show per cycle (ANIME_SUPPORT Card 8): only the newest
+         * two — a 23-season anime must not cost 23 season reads a cycle, and an ordinary show's
+         * new episodes only ever land in its newest season.
+         */
+        const val SEASON_LIMIT = 2
         const val MOVIE_CURSOR = "release:movies"
         const val PAST_WINDOW = 30L * 24 * 60 * 60 * 1000
         const val FUTURE_WINDOW = 7L * 24 * 60 * 60 * 1000

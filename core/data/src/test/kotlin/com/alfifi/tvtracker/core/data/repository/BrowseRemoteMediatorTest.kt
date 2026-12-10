@@ -370,6 +370,139 @@ class BrowseRemoteMediatorTest {
     private fun state(): PagingState<Int, BrowseItemEntity> =
         PagingState(pages = emptyList(), anchorPosition = null, config = PagingConfig(20), leadingPlaceholderCount = 0)
 
+    private fun mediatorFor(filters: BrowseFilters) = BrowseRemoteMediator(
+        filters = filters,
+        tmdbApi = api,
+        browseDao = browseDao,
+        remoteKeyDao = remoteKeyDao,
+        transactionRunner = TransactionRunner { block -> block() },
+        ratingsRepository = FakeRatingsRepository(),
+        rankRepository = FakeRankRepository(),
+        titleArt = TitleArtLocalizer(api),
+        clock = clock,
+    )
+
+    private fun dto(
+        id: Long,
+        genres: List<Int> = listOf(28),
+        countries: List<String> = listOf("US"),
+        language: String? = "en",
+        popularity: Double? = null,
+    ) = TmdbMediaDto(
+        id = id,
+        title = "Title $id",
+        genreIds = genres,
+        originCountry = countries,
+        originalLanguage = language,
+        popularity = popularity,
+    )
+
+    private fun animeDto(id: Long, popularity: Double? = null) =
+        dto(id, genres = listOf(16, 10759), countries = listOf("JP"), language = "ja", popularity = popularity)
+
+    @Test
+    fun `default isolation drops anime alone and backfills the page without gaps or duplicates`() = runTest {
+        // Page 1: 2 Japanese anime + 1 US cartoon + 17 action. The old blanket rule dropped
+        // the cartoon too; D2 keeps it and backfills the two anime slots from page 2.
+        api.pages[1] = TmdbPagedResponse(
+            page = 1,
+            totalPages = 3,
+            results = listOf(animeDto(1), animeDto(2), dto(3, genres = listOf(16))) +
+                (100L..116L).map { dto(it) },
+        )
+        api.pages[2] = TmdbPagedResponse(
+            page = 2,
+            totalPages = 3,
+            results = (200L..219L).map { dto(it) },
+        )
+
+        mediator.load(LoadType.REFRESH, state())
+
+        val stored = browseDao.items.sortedBy { it.orderIndex }
+        assertThat(stored.map { it.mediaId }).doesNotContain(1L)
+        assertThat(stored.map { it.mediaId }).doesNotContain(2L)
+        assertThat(stored.map { it.mediaId }).contains(3L)
+        // Backfilled from page 2: the visible page is full again, positions are continuous.
+        assertThat(api.calls).containsExactly(1, 2).inOrder()
+        assertThat(stored.map { it.orderIndex }).containsExactlyElementsIn(0 until stored.size)
+        assertThat(stored.map { it.mediaId }.distinct()).hasSize(stored.size)
+        assertThat(remoteKeyDao.get(filters.label)?.nextPage).isEqualTo(3)
+    }
+
+    @Test
+    fun `manually including genre 16 does not lift the anime isolation`() = runTest {
+        val scoped = BrowseFilters(
+            kind = MediaKind.MOVIE,
+            includedGenres = setOf(BrowseFilters.ANIMATION_GENRE_ID),
+        )
+        api.pages[1] = TmdbPagedResponse(
+            page = 1,
+            totalPages = 1,
+            results = listOf(animeDto(1), dto(3, genres = listOf(16))),
+        )
+
+        mediatorFor(scoped).load(LoadType.REFRESH, state())
+
+        assertThat(browseDao.items.map { it.mediaId }).containsExactly(3L)
+    }
+
+    @Test
+    fun `the pure anime scope asks the server for japanese animation and keeps only anime`() = runTest {
+        val scoped = BrowseFilters(kind = MediaKind.SERIES, animeOnly = true)
+        api.pages[1] = TmdbPagedResponse(
+            page = 1,
+            totalPages = 1,
+            results = listOf(
+                animeDto(1),
+                dto(3, genres = listOf(16)),
+                dto(4, genres = listOf(18), countries = listOf("JP"), language = "ja"),
+            ),
+        )
+
+        mediatorFor(scoped).load(LoadType.REFRESH, state())
+
+        val request = api.discoverRequests.single()
+        assertThat(request.withGenres).contains("16")
+        assertThat(request.withOriginalLanguage).isEqualTo("ja")
+        // The local predicate is the belt on the server query's braces.
+        assertThat(browseDao.items.map { it.mediaId }).containsExactly(1L)
+    }
+
+    @Test
+    fun `donghua on merges the three language scopes by payload popularity`() = runTest {
+        val scoped = BrowseFilters(
+            kind = MediaKind.SERIES,
+            animeOnly = true,
+            includeDonghuaInAnime = true,
+        )
+        api.byLanguage["ja"] = TmdbPagedResponse(
+            page = 1,
+            totalPages = 1,
+            results = listOf(animeDto(1, popularity = 10.0)),
+        )
+        api.byLanguage["zh"] = TmdbPagedResponse(
+            page = 1,
+            totalPages = 1,
+            results = listOf(
+                dto(2, genres = listOf(16), countries = listOf("CN"), language = "zh", popularity = 30.0),
+            ),
+        )
+        api.byLanguage["ko"] = TmdbPagedResponse(
+            page = 1,
+            totalPages = 1,
+            results = listOf(
+                dto(3, genres = listOf(16), countries = listOf("KR"), language = "ko", popularity = 20.0),
+            ),
+        )
+
+        mediatorFor(scoped).load(LoadType.REFRESH, state())
+
+        assertThat(api.discoverRequests.map { it.withOriginalLanguage })
+            .containsExactly("ja", "zh", "ko").inOrder()
+        assertThat(browseDao.items.sortedBy { it.orderIndex }.map { it.mediaId })
+            .containsExactly(2L, 3L, 1L).inOrder()
+    }
+
     private fun page(page: Int, totalPages: Int, count: Int): TmdbPagedResponse = TmdbPagedResponse(
         page = page,
         results = (1..count).map { index ->
@@ -463,6 +596,9 @@ private class FakeTmdbApi : TmdbApi {
     ): TmdbReviewsDto = TmdbReviewsDto()
 
     val pages = mutableMapOf<Int, TmdbPagedResponse>()
+
+    /** Per-language discover answers (the donghua merge); keyed by `with_original_language`. */
+    val byLanguage = mutableMapOf<String, TmdbPagedResponse>()
     val calls = mutableListOf<Int>()
     val discoverRequests = mutableListOf<DiscoverRequest>()
     val trendingRequests = mutableListOf<String>()
@@ -500,6 +636,8 @@ private class FakeTmdbApi : TmdbApi {
         releaseDateGte: String?,
         firstAirDateGte: String?,
         voteCountGte: Int?,
+        withOriginalLanguage: String?,
+        withOriginCountry: String?,
     ): TmdbPagedResponse {
         discoverRequests += DiscoverRequest(
             kind = kind,
@@ -510,8 +648,12 @@ private class FakeTmdbApi : TmdbApi {
             monetization = monetization,
             releaseDateGte = releaseDateGte,
             firstAirDateGte = firstAirDateGte,
+            withOriginalLanguage = withOriginalLanguage,
         )
-        return respond(page)
+        return byLanguage[withOriginalLanguage]?.let { languagePage ->
+            calls += page
+            languagePage
+        } ?: respond(page)
     }
 
     override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
@@ -628,6 +770,7 @@ private data class DiscoverRequest(
     val monetization: String? = null,
     val releaseDateGte: String? = null,
     val firstAirDateGte: String? = null,
+    val withOriginalLanguage: String? = null,
 )
 
 private class FakeRankRepository(

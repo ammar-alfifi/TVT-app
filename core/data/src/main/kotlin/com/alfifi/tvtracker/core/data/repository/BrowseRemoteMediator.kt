@@ -10,6 +10,7 @@ import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
 import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
+import com.alfifi.tvtracker.core.domain.model.AnimeClassification
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
@@ -46,6 +47,14 @@ internal object BrowsePaging {
 
     /** Ceiling for the pre-insert rating resolution; a slower page degrades to the provider order. */
     const val RATING_RESOLVE_TIMEOUT_MILLIS = 15_000L
+
+    /**
+     * How many extra provider pages one load may pull to backfill the rows the local anime
+     * isolation dropped (ANIME_SUPPORT Card 2): `discover` cannot express "not (16 ∧ ja)", so
+     * the visible page is refilled locally — bounded so a page dense with anime cannot turn
+     * one refresh into an unbounded crawl of the proxy.
+     */
+    const val MAX_OVERFETCH_PAGES = 3
 }
 
 /**
@@ -57,6 +66,7 @@ internal object BrowsePaging {
  * transaction — nothing is ever re-sorted after the items have appeared.
  */
 @OptIn(ExperimentalPagingApi::class)
+@Suppress("TooManyFunctions") // one step per paging concern; the mediator is the seam
 internal class BrowseRemoteMediator(
     private val filters: BrowseFilters,
     private val tmdbApi: TmdbApi,
@@ -164,13 +174,20 @@ internal class BrowseRemoteMediator(
         if (filters.mode.isImdbRanking()) {
             return loadRankingPage(page = page, loadType = loadType)
         }
-        val response = fetch(page)
-        val baseIndex = (page - BrowsePaging.FIRST_PAGE) * BrowsePaging.PAGE_SIZE
+        // ANIME_SUPPORT D2 (Card 2): anime alone is isolated from every default surface, and
+        // `discover` cannot say "not (16 ∧ ja)" in one query — so the predicate is applied
+        // locally and the visible page is backfilled from the following provider pages, within
+        // a declared cap. In the pure-anime scope the same predicate keeps only anime (the
+        // server query already narrowed it; this is the belt on those braces). A load that
+        // drops nothing fetches exactly one page, exactly as before.
+        val fetched = fetchVisiblePage(page)
+        val baseIndex = if (loadType == LoadType.REFRESH) {
+            0
+        } else {
+            browseDao.count(filters.label)
+        }
         val now = clock.millis()
-        // Deep-defence filter: never store an adult-flagged title, whatever the server returns.
-        val summaries = response.results
-            .filterNot { it.adult == true }
-            .map { it.toSummary(filters.kind.raw) }
+        val summaries = fetched.summaries
         // Resolve + rank *before* insertion so the stored order is final from the first render and
         // no later Room invalidation re-sorts the grid under the user.
         val ratings = resolveRatings(summaries)
@@ -184,7 +201,7 @@ internal class BrowseRemoteMediator(
                     rating = rating,
                 )
             }
-        val endOfPagination = response.totalPages?.let { page >= it } ?: response.results.isEmpty()
+        val endOfPagination = fetched.endOfPagination
 
         transactionRunner.run {
             if (loadType == LoadType.REFRESH) {
@@ -195,7 +212,7 @@ internal class BrowseRemoteMediator(
             remoteKeyDao.put(
                 RemoteKeyEntity(
                     label = filters.label,
-                    nextPage = if (endOfPagination) null else page + 1,
+                    nextPage = if (endOfPagination) null else fetched.nextPage,
                     reachedEnd = endOfPagination,
                     createdAt = now,
                 ),
@@ -206,6 +223,55 @@ internal class BrowseRemoteMediator(
         MediatorResult.Error(e)
     } catch (e: HttpException) {
         MediatorResult.Error(e)
+    }
+
+    /** One visible page plus where paging continues: the provider page after the last one read. */
+    private data class VisiblePage(
+        val summaries: List<MediaSummary>,
+        val nextPage: Int,
+        val endOfPagination: Boolean,
+    )
+
+    /**
+     * Fetches starting at [page] and keeps only the rows this query may show: never adult, and
+     * anime exactly when the scope asks for it (ANIME_SUPPORT §2). When the anime predicate
+     * dropped rows, following pages backfill the visible page up to [BrowsePaging.PAGE_SIZE],
+     * at most [BrowsePaging.MAX_OVERFETCH_PAGES] extra fetches; everything collected is
+     * inserted as one page, so nothing is skipped or duplicated across the boundary.
+     */
+    private suspend fun fetchVisiblePage(page: Int): VisiblePage {
+        val summaries = mutableListOf<MediaSummary>()
+        var current = page
+        var droppedByAnime = 0
+        while (true) {
+            val response = fetch(current)
+            // Deep-defence filter: never store an adult-flagged title, whatever the server returns.
+            val mapped = response.results
+                .filterNot { it.adult == true }
+                .map { it.toSummary(filters.kind.raw) }
+            val kept = mapped.filter { passesAnimeScope(it) }
+            droppedByAnime += mapped.size - kept.size
+            summaries += kept
+            val end = response.totalPages?.let { current >= it } ?: response.results.isEmpty()
+            val filled = summaries.size >= BrowsePaging.PAGE_SIZE
+            val capped = current - page >= BrowsePaging.MAX_OVERFETCH_PAGES
+            val stopHere = end || capped
+            if (stopHere || filled || droppedByAnime == 0) {
+                return VisiblePage(summaries, nextPage = current + 1, endOfPagination = end)
+            }
+            current += 1
+        }
+    }
+
+    /** The one isolation predicate, in both directions: default surfaces keep non-anime only. */
+    private fun passesAnimeScope(summary: MediaSummary): Boolean {
+        val anime = AnimeClassification.isAnime(
+            genreIds = summary.genreIds,
+            originCountries = summary.originCountries,
+            originalLanguage = summary.originalLanguage,
+            includeDonghua = filters.includeDonghuaInAnime,
+        )
+        return if (filters.animeOnly) anime else !anime
     }
 
     /**
@@ -282,19 +348,23 @@ internal class BrowseRemoteMediator(
         // The IMDb modes never reach TMDB — they are served from the local universe.
         BrowseMode.IMDB_VOTED, BrowseMode.IMDB_RATED -> TmdbPagedResponse()
 
-        BrowseMode.DISCOVER -> tmdbApi.discover(
-            kind = filters.kind.raw,
-            language = filters.language,
-            page = page,
-            sortBy = filters.sort.apiValueFor(filters.kind),
-            withGenres = filters.includedGenres.joinedOrNull(),
-            withoutGenres = filters.excludedGenres.joinedOrNull(),
-            providers = filters.providerIds.joinedOrNull(),
-            watchRegion = filters.region.takeIf { it.isNotBlank() },
-            monetization = BrowsePaging.MONETIZATION_FLATRATE,
-            releaseYear = filters.year.takeIf { filters.kind == MediaKind.MOVIE },
-            airYear = filters.year.takeIf { filters.kind == MediaKind.SERIES },
-        )
+        BrowseMode.DISCOVER -> if (filters.animeOnly) {
+            animeDiscover(page)
+        } else {
+            tmdbApi.discover(
+                kind = filters.kind.raw,
+                language = filters.language,
+                page = page,
+                sortBy = filters.sort.apiValueFor(filters.kind),
+                withGenres = filters.includedGenres.joinedOrNull(),
+                withoutGenres = filters.excludedGenres.joinedOrNull(),
+                providers = filters.providerIds.joinedOrNull(),
+                watchRegion = filters.region.takeIf { it.isNotBlank() },
+                monetization = BrowsePaging.MONETIZATION_FLATRATE,
+                releaseYear = filters.year.takeIf { filters.kind == MediaKind.MOVIE },
+                airYear = filters.year.takeIf { filters.kind == MediaKind.SERIES },
+            )
+        }
     }
 
     /** One discover query floored to a date: the recent window or the upcoming one. */
@@ -304,12 +374,64 @@ internal class BrowseRemoteMediator(
             language = filters.language,
             page = page,
             sortBy = sortBy,
-            withGenres = filters.includedGenres.joinedOrNull(),
+            withGenres = animeScopedGenres(),
             withoutGenres = filters.excludedGenres.joinedOrNull(),
             providers = filters.providerIds.joinedOrNull(),
             releaseDateGte = floor.toString().takeIf { filters.kind == MediaKind.MOVIE },
             firstAirDateGte = floor.toString().takeIf { filters.kind == MediaKind.SERIES },
+            withOriginalLanguage = if (filters.animeOnly && !filters.includeDonghuaInAnime) "ja" else null,
         )
+
+    /** The genre gate of the query: pure-anime scopes always require animation (16). */
+    private fun animeScopedGenres(): String? {
+        val genres = if (filters.animeOnly) {
+            filters.includedGenres + AnimeClassification.ANIMATION_GENRE_ID
+        } else {
+            filters.includedGenres
+        }
+        return genres.joinedOrNull()
+    }
+
+    /**
+     * The pure-anime discover (Card 2 item 4). Donghua off: one live-proven server query
+     * (`with_genres=16&with_original_language=ja`). Donghua on: the three language queries for
+     * the same page, merged by the payload's own `popularity` into one global order and
+     * de-duplicated by TMDB id — the per-language pages advance together, so the merged page
+     * never repeats a title across loads.
+     */
+    private suspend fun animeDiscover(page: Int): TmdbPagedResponse {
+        val languages = if (filters.includeDonghuaInAnime) {
+            listOf("ja", "zh", "ko")
+        } else {
+            listOf("ja")
+        }
+        val responses = languages.map { language ->
+            tmdbApi.discover(
+                kind = filters.kind.raw,
+                language = filters.language,
+                page = page,
+                sortBy = filters.sort.apiValueFor(filters.kind),
+                withGenres = animeScopedGenres(),
+                providers = filters.providerIds.joinedOrNull(),
+                watchRegion = filters.region.takeIf { it.isNotBlank() },
+                monetization = BrowsePaging.MONETIZATION_FLATRATE,
+                releaseYear = filters.year.takeIf { filters.kind == MediaKind.MOVIE },
+                airYear = filters.year.takeIf { filters.kind == MediaKind.SERIES },
+                withOriginalLanguage = language,
+            )
+        }
+        if (responses.size == 1) return responses.single()
+        val merged = responses.flatMap { it.results }
+            .distinctBy { it.id }
+            .sortedByDescending { it.popularity ?: 0.0 }
+        val totalPages = responses.mapNotNull { it.totalPages }.minOrNull()
+        return TmdbPagedResponse(
+            page = page,
+            results = merged,
+            totalPages = totalPages,
+            totalResults = responses.sumOf { it.totalResults ?: 0 },
+        )
+    }
 
     /** The current date in the injected clock's zone. */
     private fun today(): LocalDate = LocalDate.now(clock)

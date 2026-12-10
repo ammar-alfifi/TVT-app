@@ -57,6 +57,9 @@ class TitleArtLocalizer @Inject constructor(
             releaseDate = entry.year?.toString(),
             imdbRating = entry.rating,
             imdbVotes = entry.votes,
+            genreIds = art?.genreIds.orEmpty(),
+            originCountries = art?.originCountries.orEmpty(),
+            originalLanguage = art?.originalLanguage,
         )
     }
 
@@ -111,11 +114,23 @@ class TitleArtLocalizer @Inject constructor(
             language = TmdbLanguage.title,
         )
         val title = response.displayTitle.takeIf { it != UNKNOWN_TITLE }
-        Artwork(title = title, posterPath = response.preferredPosterPath(TmdbLanguage.poster))
+        Artwork(
+            title = title,
+            posterPath = response.preferredPosterPath(TmdbLanguage.poster),
+            genreIds = response.genres.map { it.id },
+            originCountries = response.originCountry,
+            originalLanguage = response.originalLanguage,
+        )
     }.getOrNull()
 
     /** The localized title/artwork of one title; [posterPath] is null when TMDB has no poster. */
-    private class Artwork(val title: String?, val posterPath: String?)
+    private class Artwork(
+        val title: String?,
+        val posterPath: String?,
+        val genreIds: List<Int> = emptyList(),
+        val originCountries: List<String> = emptyList(),
+        val originalLanguage: String? = null,
+    )
 
     private companion object {
         const val PARALLELISM = 4

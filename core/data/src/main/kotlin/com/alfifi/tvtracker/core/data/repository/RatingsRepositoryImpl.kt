@@ -688,7 +688,10 @@ class RatingsRepositoryImpl @Inject constructor(
             .filter { it > 0 && (spine.isEmpty() || it in spine) && existing[it]?.imdbId.isNullOrBlank() }
             .distinct()
         if (missing.isEmpty()) return
-        val discovered = missing
+        // ANIME_SUPPORT Card 6: a 100+ episode season must not fire one request per episode at
+        // first open. Discovery is bounded to a declared ceiling per pass — the first missing
+        // episodes — and the permanent cache means later opens continue where this one stopped.
+        val discovered = missing.take(MAX_EPISODE_ID_DISCOVERY_PER_OPEN)
             .mapParallel(MAX_EPISODE_ID_CONCURRENCY) { episode ->
                 val imdbId = runSuspendingCatching { tmdbApi.episodeExternalIds(mediaId, season, episode) }
                     .getOrNull()
@@ -820,6 +823,9 @@ class RatingsRepositoryImpl @Inject constructor(
 
         /** Episode-id bridge requests in flight at once (one small TMDB call per episode). */
         const val MAX_EPISODE_ID_CONCURRENCY = 6
+
+        /** Episode-id discoveries per season open (Card 6 ceiling; cached ids never re-ask). */
+        const val MAX_EPISODE_ID_DISCOVERY_PER_OPEN = 24
 
         /** The store's season endpoint answers in well under a second; a slow one is a miss. */
         const val STORE_SEASON_TIMEOUT_MS = 5_000L

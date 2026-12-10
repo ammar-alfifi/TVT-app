@@ -597,6 +597,8 @@ class DetailsRepositoryImpl @Inject constructor(
             watchedAt = null,
             releaseDate = media.releaseDate,
             genres = media.genreIds.takeIf { it.isNotEmpty() }?.joinToString(","),
+            originCountries = media.originCountries.takeIf { it.isNotEmpty() }?.joinToString(","),
+            originalLanguage = media.originalLanguage,
             runtimeMinutes = media.runtimeMinutes,
             createdAt = now(),
             updatedAt = now(),
@@ -605,6 +607,9 @@ class DetailsRepositoryImpl @Inject constructor(
         // Refresh the taste-map snapshots whenever the caller knows them.
         val merged = existing.copy(
             genres = media.genreIds.takeIf { it.isNotEmpty() }?.joinToString(",") ?: existing.genres,
+            originCountries = media.originCountries.takeIf { it.isNotEmpty() }?.joinToString(",")
+                ?: existing.originCountries,
+            originalLanguage = media.originalLanguage ?: existing.originalLanguage,
             runtimeMinutes = media.runtimeMinutes ?: existing.runtimeMinutes,
         )
         userMediaDao.upsert(transform(merged).copy(updatedAt = now()))

@@ -604,6 +604,21 @@ class RatingsRepositoryImplTest {
     }
 
     @Test
+    fun `id discovery on a huge season stops at the declared ceiling per open`() = runTest {
+        // ANIME_SUPPORT Card 6: a 197-episode season must not fire 197 external-id requests at
+        // first open. One pass discovers at most the ceiling; the cache carries the rest later.
+        dbApi.fail = false
+        dbApi.seasons["$SHOW_ID/21"] = dbSeason(episodes = emptyList())
+        tmdbApi.seasonEpisodes[21] = (1..197).toList()
+        (1..197).forEach { episode -> tmdbApi.episodeIds[episode] = "tt0000$episode" }
+
+        repository().episodeRatings(SHOW_ID, 21, TMDB_ID)
+
+        assertThat(tmdbApi.episodeIdCalls).isEqualTo(24)
+        assertThat(ratingsDao.episodeRatings(SHOW_ID, 21)).hasSize(24)
+    }
+
+    @Test
     fun `learning an episode id never clears a rating that is already stored`() = runTest {
         dbApi.fail = false
         dbApi.seasons["$SHOW_ID/1"] = dbSeason(episodes = emptyList())
@@ -1235,6 +1250,8 @@ private class RatingsStubTmdbApi : TmdbApi {
         releaseDateGte: String?,
         firstAirDateGte: String?,
         voteCountGte: Int?,
+        withOriginalLanguage: String?,
+        withOriginCountry: String?,
     ): TmdbPagedResponse = error("not stubbed")
 
     override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =

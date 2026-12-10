@@ -30,6 +30,8 @@ private data class SmartConditionDto(
     val inLibrary: Boolean? = null,
     val memberOfListId: Long? = null,
     val showId: Long? = null,
+    /** Added in schema v4 (ANIME_SUPPORT Card 7). */
+    val animeOnly: Boolean = false,
 )
 
 @Serializable
@@ -67,6 +69,7 @@ object SmartListDefinitionCodec {
                 inLibrary = definition.conditions.inLibrary,
                 memberOfListId = definition.conditions.memberOfListId,
                 showId = definition.conditions.showId,
+                animeOnly = definition.conditions.animeOnly,
             ),
         ),
     )
@@ -108,6 +111,7 @@ object SmartListDefinitionCodec {
                 inLibrary = dto.conditions.inLibrary,
                 memberOfListId = dto.conditions.memberOfListId,
                 showId = dto.conditions.showId,
+                animeOnly = dto.conditions.animeOnly,
             ),
         )
         return value.takeIf { it.isValid }
@@ -149,6 +153,7 @@ object SmartListDefinitionCodec {
                 inLibrary = dto.conditions.inLibrary,
                 memberOfListId = dto.conditions.memberOfListId?.takeIf { it > 0 },
                 showId = dto.conditions.showId?.takeIf { it > 0 },
+                animeOnly = dto.conditions.animeOnly,
             ),
         )
     }
