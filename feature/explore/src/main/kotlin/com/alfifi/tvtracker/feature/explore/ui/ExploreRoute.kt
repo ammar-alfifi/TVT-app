@@ -29,7 +29,7 @@ fun ExploreRoute(
     onMediaClick: (MediaSummary) -> Unit,
     onAddToList: (MediaSummary) -> Unit,
     onSeeAllSection: (ExploreSectionType, MediaKind, Boolean) -> Unit,
-    onSearchClick: (MediaKind) -> Unit,
+    onSearchClick: (MediaKind, Boolean) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
@@ -60,7 +60,7 @@ fun ExploreRoute(
             }
             onSeeAllSection(section, kind, state.animeOnly)
         },
-        onSearchClick = { onSearchClick(state.kind) },
+        onSearchClick = { onSearchClick(state.kind, state.animeOnly) },
         onRefresh = viewModel::refresh,
         onRetryRecommendations = viewModel::onRetryRecommendations,
         onDismissRefreshFailure = viewModel::onRefreshFailureDismissed,

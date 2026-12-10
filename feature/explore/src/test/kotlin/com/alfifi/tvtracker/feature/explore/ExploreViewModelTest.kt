@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.explore
 
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
+import com.alfifi.tvtracker.core.domain.model.DEFAULT_EXPLORE_SECTION_TYPES
 import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
@@ -51,8 +52,25 @@ class ExploreViewModelTest {
         val state = viewModel.uiState.value
         assertThat(state.loading).isFalse()
         assertThat(state.refreshing).isFalse()
-        assertThat(state.sections).hasSize(ExploreSectionType.entries.size)
+        assertThat(state.sections).hasSize(DEFAULT_EXPLORE_SECTION_TYPES.size)
         assertThat(state.hero).isNotNull()
+    }
+
+    @Test
+    fun `the default presentation never shows the anime-only sections`() = runTest(testDispatcher) {
+        // Regression: mapping over `ExploreSectionType.entries` appended ANIME_FILMS and
+        // SEASONAL_ANIME as permanently-failed rows at the foot of every default feed.
+        val viewModel = viewModel()
+        val withAnimeSections = feed() + listOf(
+            ExploreSection(ExploreSectionType.ANIME_FILMS, listOf(media(900))),
+            ExploreSection(ExploreSectionType.SEASONAL_ANIME, listOf(media(901))),
+        )
+
+        repository.publish(MediaKind.MOVIE, withAnimeSections)
+        runCurrent()
+
+        val types = viewModel.uiState.value.sections.map { it.type }
+        assertThat(types).containsExactlyElementsIn(DEFAULT_EXPLORE_SECTION_TYPES).inOrder()
     }
 
     @Test
@@ -260,8 +278,8 @@ class ExploreViewModelTest {
         runCurrent()
 
         val sections = viewModel.uiState.value.sections
-        assertThat(sections).hasSize(ExploreSectionType.entries.size)
-        assertThat(sections.count { it.failed }).isEqualTo(ExploreSectionType.entries.size - DELIVERED_SECTIONS)
+        assertThat(sections).hasSize(DEFAULT_EXPLORE_SECTION_TYPES.size)
+        assertThat(sections.count { it.failed }).isEqualTo(DEFAULT_EXPLORE_SECTION_TYPES.size - DELIVERED_SECTIONS)
         assertThat(sections.filter { it.failed }.all { it.items.isEmpty() }).isTrue()
         assertThat(viewModel.uiState.value.failed).isFalse()
     }
@@ -309,7 +327,7 @@ class ExploreViewModelTest {
     }
 
     /** One row per section, with distinct ids so the feed's de-duplication keeps every item. */
-    private fun feed(): List<ExploreSection> = ExploreSectionType.entries.mapIndexed { index, type ->
+    private fun feed(): List<ExploreSection> = DEFAULT_EXPLORE_SECTION_TYPES.mapIndexed { index, type ->
         ExploreSection(
             type = type,
             items = (FIRST_ID..LAST_ID).map { offset -> media(index * IDS_PER_SECTION + offset.toLong()) },

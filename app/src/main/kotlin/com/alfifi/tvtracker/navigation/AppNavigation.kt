@@ -374,7 +374,7 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
             onSeeAllSection = { section, kind, animeOnly ->
                 actions.openGrid(section, kind, false, animeOnly)
             },
-            onSearchClick = { kind -> actions.openGrid(null, kind, true, false) },
+            onSearchClick = { kind, animeOnly -> actions.openGrid(null, kind, true, animeOnly) },
         )
     }
     entry<Library> {

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.domain.model.ANIME_EXPLORE_SECTION_TYPES
+import com.alfifi.tvtracker.core.domain.model.DEFAULT_EXPLORE_SECTION_TYPES
 import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
@@ -371,7 +372,9 @@ class ExploreViewModel @Inject constructor(
      */
     private fun applySections(kind: MediaKind, animeOnly: Boolean, sections: List<ExploreSection>) {
         rawSections[segmentKey(kind, animeOnly)] = sections
-        val country = _uiState.value.animeCountry
+        // The country chip belongs to the Anime presentation alone: it must never filter the
+        // Movies/Series feeds it was carried over from a segment switch.
+        val country = if (animeOnly) _uiState.value.animeCountry else null
         val byType = sections.associateBy { it.type }
         val collapsed = _uiState.value.sections.associate { it.type to it.collapsed }
         // The same title is often both trending and newly released; show it once, in the
@@ -379,7 +382,7 @@ class ExploreViewModel @Inject constructor(
         // are exempt: there the position is the content, and a title missing from the top of the
         // chart is a wrong chart (8 of IMDb's first 14 films disappeared this way).
         val seen = mutableSetOf<String>()
-        val sectionTypes = if (animeOnly) ANIME_EXPLORE_SECTION_TYPES else ExploreSectionType.entries
+        val sectionTypes = if (animeOnly) ANIME_EXPLORE_SECTION_TYPES else DEFAULT_EXPLORE_SECTION_TYPES
         val rows = sectionTypes.map { type ->
             val section = byType[type]
             val items = section?.items.orEmpty()

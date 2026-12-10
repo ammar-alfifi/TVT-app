@@ -41,6 +41,19 @@ enum class ExploreSectionType {
 }
 
 /**
+ * The sections of the default Movies/Series presentations, in feed order. The anime-only
+ * types (ANIME_FILMS, SEASONAL_ANIME) are deliberately absent: enumerating `entries` here
+ * would append two permanently-failed anime sections to every default feed.
+ */
+val DEFAULT_EXPLORE_SECTION_TYPES: List<ExploreSectionType> = listOf(
+    ExploreSectionType.TRENDING,
+    ExploreSectionType.NEW_RELEASES,
+    ExploreSectionType.ANTICIPATED,
+    ExploreSectionType.TOP_VOTED,
+    ExploreSectionType.TOP_RATED,
+)
+
+/**
  * The sections of the Anime presentation (D3), in feed order. The five ordinary sections run
  * with the anime predicate applied, plus the seasonal approximation and the films section.
  * These types never appear in a Movies/Series feed.
