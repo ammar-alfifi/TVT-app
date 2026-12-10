@@ -24,7 +24,14 @@ class PinnedListDetailViewModelTest {
     private val details = FakeMediaDetailsRepository()
     private val preferences = FakePinnedListPreferences()
 
-    private fun viewModel() = PinnedListDetailViewModel(library, details, preferences)
+    private fun viewModel() = PinnedListDetailViewModel(library, details, preferences, fakePreferences())
+
+    private fun fakePreferences() =
+        object : com.alfifi.tvtracker.core.common.preference.AppPreferencesSource {
+            override val preferences = kotlinx.coroutines.flow.flowOf(
+                com.alfifi.tvtracker.core.common.preference.AppPreferences(),
+            )
+        }
 
     @Test
     fun `binding a pinned list streams its rows`() = runTest(testDispatcher) {

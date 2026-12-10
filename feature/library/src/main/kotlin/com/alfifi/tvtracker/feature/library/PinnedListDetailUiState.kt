@@ -21,6 +21,10 @@ data class PinnedListDetailUiState(
     val entries: List<LibraryEntry> = emptyList(),
     val viewMode: PinnedListViewMode = PinnedListViewMode.ROWS,
     val kindFilter: MediaKind? = null,
+    /** «أنمي فقط»: effective anime over each entry's stored raw origin (Card 7), offline. */
+    val animeOnly: Boolean = false,
+    /** The local «include donghua» setting the anime filter reads (D1). */
+    val includeDonghuaInAnime: Boolean = false,
     val sort: PinnedSort = PinnedSort.RECENT,
     val loading: Boolean = true,
     val loadError: Boolean = false,
@@ -87,7 +91,19 @@ data class PinnedListDetailUiState(
                 entries.withKind(MediaKind.SERIES)
             else -> entries.withKind(kindFilter)
         }
-        base.sortedWith(sort.comparator())
+        val scoped = if (animeOnly) {
+            base.filter { entry ->
+                com.alfifi.tvtracker.core.domain.model.AnimeClassification.isAnime(
+                    genreIds = entry.genreIds,
+                    originCountries = entry.originCountries,
+                    originalLanguage = entry.originalLanguage,
+                    includeDonghua = includeDonghuaInAnime,
+                )
+            }
+        } else {
+            base
+        }
+        scoped.sortedWith(sort.comparator())
     }
 
     /** The same rows as the rich list renderer wants them. */

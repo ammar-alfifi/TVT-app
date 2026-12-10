@@ -76,6 +76,7 @@ internal fun SmartListEditorContent(
     onShowSelect: (Long?) -> Unit,
     onUnratedOnlyChange: () -> Unit,
     onReviewedOnlyChange: () -> Unit,
+    onAnimeOnlyChange: () -> Unit,
     onSave: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -120,6 +121,7 @@ internal fun SmartListEditorContent(
                 onShowSelect = onShowSelect,
                 onUnratedOnlyChange = onUnratedOnlyChange,
                 onReviewedOnlyChange = onReviewedOnlyChange,
+                onAnimeOnlyChange = onAnimeOnlyChange,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -234,6 +236,7 @@ private fun SmartEditorForm(
     onShowSelect: (Long?) -> Unit,
     onUnratedOnlyChange: () -> Unit,
     onReviewedOnlyChange: () -> Unit,
+    onAnimeOnlyChange: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -247,7 +250,7 @@ private fun SmartEditorForm(
             SmartErrorText(text = stringResource(R.string.library_smart_repair_warning))
         }
         SmartIdentityFields(state, onNameChange, onDescriptionChange)
-        SmartKindAndYears(state, onScopeSelect, onNumberChange, onGenreSelect)
+        SmartKindAndYears(state, onScopeSelect, onNumberChange, onGenreSelect, onAnimeOnlyChange)
         SmartShowRule(state, onShowSelect)
         SmartMembershipRules(state, onLibraryMembershipSelect, onMemberListSelect)
         SmartScoresAndStatus(
@@ -298,6 +301,25 @@ private fun SmartIdentityFields(
     )
 }
 
+/** «أنمي فقط» spans both work kinds (unlike the genre rule); an episode scope can never hold it. */
+@Composable
+private fun SmartAnimeRule(
+    state: SmartListEditorUiState,
+    onAnimeOnlyChange: () -> Unit,
+) {
+    if (state.scope.animeSupported) {
+        SmartSection(title = stringResource(R.string.library_smart_section_anime))
+        SmartOption(
+            label = stringResource(R.string.library_smart_anime_only),
+            selected = state.animeOnly,
+            onSelect = onAnimeOnlyChange,
+        )
+        state.fieldErrors[SmartListField.ANIME]?.let { messageRes ->
+            SmartErrorText(text = stringResource(messageRes))
+        }
+    }
+}
+
 /** The kind of work and the release window, the two rules that read the catalog's own fields. */
 @Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
 @Composable
@@ -306,6 +328,7 @@ private fun SmartKindAndYears(
     onScopeSelect: (SmartListScope) -> Unit,
     onNumberChange: (SmartRuleField, String) -> Unit,
     onGenreSelect: (Int?) -> Unit,
+    onAnimeOnlyChange: () -> Unit,
 ) {
     SmartSection(title = stringResource(R.string.library_smart_section_type))
     SmartOption(
@@ -341,6 +364,8 @@ private fun SmartKindAndYears(
             SmartErrorText(text = stringResource(messageRes))
         }
     }
+
+    SmartAnimeRule(state = state, onAnimeOnlyChange = onAnimeOnlyChange)
 
     SmartSection(title = stringResource(R.string.library_smart_section_years))
     Row(

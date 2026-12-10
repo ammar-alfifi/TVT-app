@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -59,10 +61,22 @@ class PinnedListDetailViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val details: DetailsRepository,
     private val preferences: PinnedListPreferences,
+    appPreferences: com.alfifi.tvtracker.core.common.preference.AppPreferencesSource,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PinnedListDetailUiState())
     val uiState: StateFlow<PinnedListDetailUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            appPreferences.preferences
+                .map { it.includeDonghuaInAnime }
+                .distinctUntilChanged()
+                .collect { donghua ->
+                    _uiState.update { it.copy(includeDonghuaInAnime = donghua) }
+                }
+        }
+    }
 
     private val _writeEvents = MutableSharedFlow<PinnedListWriteEvent>(extraBufferCapacity = 1)
     val writeEvents: SharedFlow<PinnedListWriteEvent> = _writeEvents.asSharedFlow()
@@ -180,6 +194,9 @@ class PinnedListDetailViewModel @Inject constructor(
     }
 
     fun onKindFilter(kind: MediaKind?) = _uiState.update { it.copy(kindFilter = kind) }
+
+    /** «أنمي فقط» over the stored classification inputs — fully offline (Card 7). */
+    fun onAnimeOnlyToggle() = _uiState.update { it.copy(animeOnly = !it.animeOnly) }
 
     /** Switches «تمت المشاهدة» between all works, films and series. */
     fun onWatchedCategory(category: WatchedCategory) =

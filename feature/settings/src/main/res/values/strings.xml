@@ -44,6 +44,8 @@
     <string name="settings_watching">المشاهدة</string>
     <string name="settings_episode_prompt">تذكيرني بتقييم الحلقة</string>
     <string name="settings_episode_prompt_hint">سؤال التقييم يظهر بعد تعليم أي حلقة كمشاهدة، في جميع المسلسلات.</string>
+    <string name="settings_include_donghua">تضمين الدونغهوا (الصيني/الكوري) في الأنمي</string>
+    <string name="settings_include_donghua_hint">افتراضياً الأنمي ياباني فقط. عند التفعيل تدخل الأعمال الصينية والكورية المتحركة في تبويب «الأنمي» ومرشحاته. هذا الاختيار يبقى على هذا الجهاز فقط.</string>
     <string name="settings_spoiler_protection">الحماية من الحرق</string>
     <string name="settings_spoiler_protection_hint">للحلقات غير المشاهدة في المسلسلات التي بدأتَها: تُخفى اللقطات والملخصات ودرجات IMDb، ويبقى العنوان والتاريخ والعدد ظاهرين. يمكنك تجاوز ذلك لكل مسلسل من «إجراءات أخرى».</string>
 

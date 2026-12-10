@@ -42,6 +42,7 @@ internal fun StatsPage(
     rated: Int,
     episodeRatings: Int?,
     modifier: Modifier = Modifier,
+    anime: Int? = null,
     pending: Boolean = false,
 ) {
     Column(
@@ -80,6 +81,13 @@ internal fun StatsPage(
             style = MaterialTheme.typography.bodySmall,
             color = LocalContentColor.current.copy(alpha = 0.82f),
         )
+        if (anime != null && anime > 0) {
+            Text(
+                text = stringResource(R.string.profile_stats_anime, anime.toString()),
+                style = MaterialTheme.typography.bodySmall,
+                color = LocalContentColor.current.copy(alpha = 0.82f),
+            )
+        }
         if (episodeRatings != null && episodeRatings > 0) {
             Text(
                 text = stringResource(R.string.profile_stats_episode_ratings, episodeRatings),

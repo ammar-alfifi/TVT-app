@@ -95,6 +95,11 @@ class SettingsViewModel @Inject constructor(
         preferences.setPromptEnabled(enabled)
     }
 
+    /** «تضمين الدونغهوا في الأنمي»: local only (D6), reclassifies anime instantly (D1). */
+    fun setDonghuaIncluded(enabled: Boolean) = launch {
+        preferences.setDonghuaIncluded(enabled)
+    }
+
     /** The spoiler-protection default for started series; a per-series choice still wins. */
     fun setSpoilerProtection(enabled: Boolean) = launch {
         preferences.setSpoilerProtection(enabled)

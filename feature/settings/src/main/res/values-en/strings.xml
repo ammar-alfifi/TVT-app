@@ -44,6 +44,8 @@
     <string name="settings_watching">Watching</string>
     <string name="settings_episode_prompt">Prompt me to rate episodes</string>
     <string name="settings_episode_prompt_hint">The rating question appears after you mark an episode watched, across every series.</string>
+    <string name="settings_include_donghua">Include donghua (Chinese/Korean) in anime</string>
+    <string name="settings_include_donghua_hint">By default anime is Japanese only. When on, Chinese and Korean animated works join the Anime tab and its filters. This choice stays on this device only.</string>
     <string name="settings_spoiler_protection">Spoiler protection</string>
     <string name="settings_spoiler_protection_hint">For unwatched episodes of series you have started, stills, overviews and IMDb scores are hidden; titles, dates and numbers stay visible. You can override this per series from "More actions".</string>
 

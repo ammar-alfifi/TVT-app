@@ -189,4 +189,5 @@
     <string name="profile_log_date_changed">Watch date changed</string>
     <string name="profile_log_undo">Undo</string>
     <string name="profile_log_item_removed">Removed from watch history</string>
+    <string name="profile_stats_anime">Of which anime: %1$s</string>
 </resources>

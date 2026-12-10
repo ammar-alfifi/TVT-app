@@ -69,6 +69,7 @@ class AndroidSmartListNameFormatter @Inject constructor(
         SmartListNamePart.InProgress -> context.getString(R.string.smart_list_name_in_progress)
         SmartListNamePart.InLibrary -> context.getString(R.string.smart_list_name_in_library)
         SmartListNamePart.NotInLibrary -> context.getString(R.string.smart_list_name_not_in_library)
+        SmartListNamePart.Anime -> context.getString(R.string.smart_list_name_anime)
 
         is SmartListNamePart.MemberOfList -> source.listNames[part.listId]?.let { name ->
             context.getString(R.string.smart_list_name_member_of, name)

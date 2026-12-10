@@ -68,7 +68,7 @@ data class ProfileUiState(
         badges.sortedByDescending { it.unlockedAt }.take(RECENT_BADGE_COUNT)
     }
 
-    val hasTaste: Boolean get() = dashboard.genres.isNotEmpty()
+    val hasTaste: Boolean get() = dashboard.genres.isNotEmpty() || dashboard.animeCount > 0
 
     val hasPeople: Boolean get() = dashboard.topDirectors.isNotEmpty() || dashboard.topActors.isNotEmpty()
 

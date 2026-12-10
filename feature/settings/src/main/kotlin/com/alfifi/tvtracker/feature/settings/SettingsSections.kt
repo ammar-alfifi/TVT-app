@@ -110,6 +110,12 @@ internal fun WatchingSection(preferences: AppPreferences, actions: SettingsActio
             onCheckedChange = actions.onEpisodeRatingPrompt,
         )
         SwitchRow(
+            title = stringResource(R.string.settings_include_donghua),
+            subtitle = stringResource(R.string.settings_include_donghua_hint),
+            checked = preferences.includeDonghuaInAnime,
+            onCheckedChange = actions.onDonghuaIncluded,
+        )
+        SwitchRow(
             title = stringResource(R.string.settings_spoiler_protection),
             subtitle = stringResource(R.string.settings_spoiler_protection_hint),
             checked = preferences.spoilerProtection,

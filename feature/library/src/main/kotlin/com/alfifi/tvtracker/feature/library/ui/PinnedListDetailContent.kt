@@ -68,6 +68,7 @@ internal fun PinnedListDetailContent(
     callbacks: ItemCallbacks,
     onBack: () -> Unit,
     onKindFilter: (MediaKind?) -> Unit,
+    onAnimeOnlyToggle: () -> Unit,
     onWatchedCategory: (WatchedCategory) -> Unit,
     onSort: (PinnedSort) -> Unit,
     onViewModeToggle: () -> Unit,
@@ -174,6 +175,8 @@ internal fun PinnedListDetailContent(
                 state.isWatched -> {
                     PinnedListControls(
                         kindFilter = state.watchedCategory.kind,
+                        animeOnly = state.animeOnly,
+                        onAnimeOnlyToggle = onAnimeOnlyToggle,
                         sort = state.sort,
                         onKindFilter = { kind -> onWatchedCategory(WatchedCategory.of(kind)) },
                         onSort = onSort,
@@ -194,6 +197,8 @@ internal fun PinnedListDetailContent(
                 else -> {
                     PinnedListControls(
                         kindFilter = state.kindFilter,
+                        animeOnly = state.animeOnly,
+                        onAnimeOnlyToggle = onAnimeOnlyToggle,
                         sort = state.sort,
                         onKindFilter = onKindFilter,
                         onSort = onSort,
@@ -314,6 +319,8 @@ private fun PinnedListTopBar(
 @Composable
 private fun PinnedListControls(
     kindFilter: MediaKind?,
+    animeOnly: Boolean,
+    onAnimeOnlyToggle: () -> Unit,
     sort: PinnedSort,
     onKindFilter: (MediaKind?) -> Unit,
     onSort: (PinnedSort) -> Unit,
@@ -343,6 +350,11 @@ private fun PinnedListControls(
             label = stringResource(R.string.library_kind_series),
             selected = kindFilter == MediaKind.SERIES,
             onClick = { onKindFilter(MediaKind.SERIES) },
+        )
+        KindChip(
+            label = stringResource(R.string.library_anime_only),
+            selected = animeOnly,
+            onClick = onAnimeOnlyToggle,
         )
         SortMenu(
             options = sortOptions(),

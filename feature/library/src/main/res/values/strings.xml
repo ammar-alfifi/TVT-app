@@ -652,4 +652,9 @@
         <item quantity="many">%d عنصراً</item>
         <item quantity="other">%d عنصر</item>
     </plurals>
+    <string name="smart_list_name_anime">أنمي</string>
+    <string name="library_smart_section_anime">التصنيف</string>
+    <string name="library_smart_anime_only">أنمي فقط (ياباني، أو مع الدونغهوا من الإعدادات)</string>
+    <string name="library_smart_anime_error">قاعدة الأنمي لا تعمل في نطاق الحلقات</string>
+    <string name="library_anime_only">أنمي فقط</string>
 </resources>

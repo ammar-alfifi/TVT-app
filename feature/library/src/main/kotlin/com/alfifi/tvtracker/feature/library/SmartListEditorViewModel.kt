@@ -187,6 +187,7 @@ class SmartListEditorViewModel @Inject constructor(
         addedWithin = definition.conditions.addedWithinDays?.toString().orEmpty(),
         status = definition.conditions.personalStatus,
         genreIds = definition.conditions.genreIds,
+        animeOnly = definition.conditions.animeOnly,
         genres = genres,
         inLibrary = definition.conditions.inLibrary,
         memberOfListId = definition.conditions.memberOfListId,
@@ -272,6 +273,7 @@ class SmartListEditorViewModel @Inject constructor(
                 // Genre ids are per kind: switching kind drops the rule instead of silently
                 // keeping ids that mean different genres on the other side.
                 genreIds = if (scope.genreSupported) state.genreIds else emptySet(),
+                animeOnly = if (scope.animeSupported) state.animeOnly else false,
                 // Episodes have no «أضيفت» date, so the rule leaves with that scope.
                 addedWithin = if (episodes) "" else state.addedWithin,
                 // «حلقات مسلسل بعينه» is an episode rule alone; the works scope ignores a show.
@@ -318,6 +320,11 @@ class SmartListEditorViewModel @Inject constructor(
             dirty = true,
             matchCount = null,
         ).named()
+    }
+
+    /** «أنمي فقط»: a work rule over the stored origin; an episode scope can never hold it. */
+    fun onAnimeOnlyChange() = _uiState.update {
+        it.copy(animeOnly = !it.animeOnly, dirty = true, matchCount = null).named()
     }
 
     fun onReviewedOnlyChange() = _uiState.update {

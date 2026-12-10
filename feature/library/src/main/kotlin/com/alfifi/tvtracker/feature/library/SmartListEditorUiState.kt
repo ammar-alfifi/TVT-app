@@ -57,6 +57,8 @@ data class SmartListEditorUiState(
     val genres: List<SmartListGenre> = emptyList(),
     /** «في مكتبتي» / «ليست في مكتبتي»; null leaves the dimension alone. */
     val inLibrary: Boolean? = null,
+    /** «أنمي فقط»: effective anime over the stored raw origin; spanning both work kinds. */
+    val animeOnly: Boolean = false,
     /** The manual lists that can stand behind «من قائمة». */
     val lists: List<SmartListOption> = emptyList(),
     /** «من قائمة»: the chosen list, or null for «أي قائمة». */
@@ -102,6 +104,7 @@ data class SmartListEditorUiState(
                 inLibrary = inLibrary,
                 memberOfListId = memberOfListId,
                 showId = showId,
+                animeOnly = animeOnly && scope.animeSupported,
             ),
         )
 
@@ -213,6 +216,9 @@ data class SmartListEditorUiState(
                 }
                 if (SmartListField.SHOW in invalid) {
                     put(SmartListField.SHOW, R.string.library_smart_show_error)
+                }
+                if (SmartListField.ANIME in invalid) {
+                    put(SmartListField.ANIME, R.string.library_smart_anime_error)
                 }
             }
         }

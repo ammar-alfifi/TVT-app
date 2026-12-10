@@ -323,6 +323,32 @@ private fun LazyListScope.collectionItems(
     }
 }
 
+@Composable
+private fun StatsPager(
+    state: ProfileUiState,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+) {
+    HorizontalPager(state = pagerState) { current ->
+        val month = current == 0
+        StatsPage(
+            episodes = if (month) state.dashboard.monthEpisodes else state.stats.episodes,
+            series = if (month) state.dashboard.monthSeries else state.stats.series,
+            movies = if (month) state.dashboard.monthMovies else state.stats.movies,
+            watched = if (month) state.dashboard.monthWatched else state.stats.watched,
+            rated = if (month) state.dashboard.monthRated else state.stats.rated,
+            episodeRatings = if (month) {
+                state.dashboard.monthEpisodeRatings
+            } else {
+                state.stats.ratedEpisodes
+            },
+            anime = if (month) null else state.dashboard.animeCount,
+            // The month page is one heavy Room aggregation; before it answers the card
+            // drew zeroes, which read as wrong numbers rather than as «جارٍ الحساب».
+            pending = month && !state.dashboardLoaded,
+        )
+    }
+}
+
 /** Trakt's two-page "this month / all time" card, recoloured with the M3 primary container. */
 @Composable
 private fun ProfileStatsCard(
@@ -400,24 +426,7 @@ private fun ProfileStatsCard(
                 )
             }
 
-            HorizontalPager(state = pagerState) { current ->
-                val month = current == 0
-                StatsPage(
-                    episodes = if (month) state.dashboard.monthEpisodes else state.stats.episodes,
-                    series = if (month) state.dashboard.monthSeries else state.stats.series,
-                    movies = if (month) state.dashboard.monthMovies else state.stats.movies,
-                    watched = if (month) state.dashboard.monthWatched else state.stats.watched,
-                    rated = if (month) state.dashboard.monthRated else state.stats.rated,
-                    episodeRatings = if (month) {
-                        state.dashboard.monthEpisodeRatings
-                    } else {
-                        state.stats.ratedEpisodes
-                    },
-                    // The month page is one heavy Room aggregation; before it answers the card
-                    // drew zeroes, which read as wrong numbers rather than as «جارٍ الحساب».
-                    pending = month && !state.dashboardLoaded,
-                )
-            }
+            StatsPager(state = state, pagerState = pagerState)
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
