@@ -766,3 +766,23 @@ val MIGRATION_33_34 = object : Migration(33, 34) {
         db.execSQL("ALTER TABLE `episode_numbers` ADD COLUMN `airDate` TEXT")
     }
 }
+
+/**
+ * Room 34 → 35: the raw anime-classification inputs on the rows that are filtered or aggregated.
+ *
+ * `browse_items` (the browse grid / smart-list catalog) and `user_media` (the library, the
+ * profile taste map) each gain `originCountries` (comma-separated codes, like `genreIds`) and
+ * `originalLanguage`. What is stored is the RAW origin, never the derived anime flag: toggling
+ * «include donghua» must reclassify every row from the stored input with no re-enrichment
+ * (ANIME_SUPPORT §2, D1). Existing rows start NULL — unknown origin classifies as not-anime —
+ * and the ordinary enrichment that already refills titles on open fills these in gradually; no
+ * mass rewrite at migration time, no user row touched.
+ */
+val MIGRATION_34_35 = object : Migration(34, 35) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `browse_items` ADD COLUMN `originCountries` TEXT")
+        db.execSQL("ALTER TABLE `browse_items` ADD COLUMN `originalLanguage` TEXT")
+        db.execSQL("ALTER TABLE `user_media` ADD COLUMN `originCountries` TEXT")
+        db.execSQL("ALTER TABLE `user_media` ADD COLUMN `originalLanguage` TEXT")
+    }
+}

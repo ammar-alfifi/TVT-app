@@ -45,19 +45,21 @@ object SmartListQuery {
         val sql = """
         SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
                NULL AS userRating, isAdult, fetchedAt AS stamp, 1 AS sourceRank,
-               genreIds, imdbVotes, overview
+               genreIds, imdbVotes, overview, originCountries, originalLanguage
         FROM browse_items WHERE mediaType $browseTypes
         UNION ALL
         SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
                userRating, isAdult, updatedAt AS stamp, 0 AS sourceRank,
-               genres AS genreIds, NULL AS imdbVotes, NULL AS overview
+               genres AS genreIds, NULL AS imdbVotes, NULL AS overview,
+               originCountries, originalLanguage
         FROM user_media WHERE mediaType $libraryTypes
         UNION ALL
         SELECT itemType AS mediaType,
                CAST(substr(itemKey, instr(itemKey, ':') + 1) AS INTEGER) AS mediaId,
                title, imagePath AS posterPath, NULL AS backdropPath,
                NULL AS releaseDate, NULL AS imdbRating, personalRating, 0 AS isAdult,
-               -1 AS stamp, 2 AS sourceRank, NULL AS genreIds, NULL AS imdbVotes, NULL AS overview
+               -1 AS stamp, 2 AS sourceRank, NULL AS genreIds, NULL AS imdbVotes, NULL AS overview,
+               NULL AS originCountries, NULL AS originalLanguage
         FROM custom_list_items WHERE itemType $listTypes
         """
         return sql to args
@@ -76,7 +78,9 @@ object SmartListQuery {
                MAX(isAdult) AS isAdult,
                MAX(genreIds) AS genreIds,
                MAX(imdbVotes) AS imdbVotes,
-               MAX(overview) AS overview
+               MAX(overview) AS overview,
+               MAX(originCountries) AS originCountries,
+               MAX(originalLanguage) AS originalLanguage
         FROM ($sources) GROUP BY mediaType, mediaId
     """
 
@@ -126,7 +130,8 @@ object SmartListQuery {
         um.ratedAt AS ratedAt,
         COALESCE(${ownRow(listId, "addedAt", WORK_KEY)}, um.createdAt, 0) AS addedAt,
         m.genreIds AS genreIds, m.overview AS overview, um.runtimeMinutes AS runtimeMinutes,
-        COALESCE(m.isAdult, 0) AS isAdult
+        COALESCE(m.isAdult, 0) AS isAdult,
+        m.originCountries AS originCountries, m.originalLanguage AS originalLanguage
     """
 
     private fun workFrom(catalog: String): String = """
@@ -173,7 +178,8 @@ object SmartListQuery {
         -- The show's synopsis is not the episode's: the row stays silent and the shared snapshot
         -- fills the episode's own summary and runtime (ع8).
         s.genreIds AS genreIds, NULL AS overview, NULL AS runtimeMinutes,
-        COALESCE(s.isAdult, 0) AS isAdult
+        COALESCE(s.isAdult, 0) AS isAdult,
+        s.originCountries AS originCountries, s.originalLanguage AS originalLanguage
     """
 
     /**
@@ -272,6 +278,10 @@ object SmartListQuery {
         val memberOfListId: Long? = null,
         /** One show's episodes; an episode scope only. */
         val showId: Long? = null,
+        /** «أنمي فقط»: effective anime over the stored raw origin (Card 7). */
+        val animeOnly: Boolean = false,
+        /** The local «include donghua» setting the anime rule reads (D1). */
+        val includeDonghua: Boolean = false,
         /** The instant the «خلال … يوم» windows are measured back from; the caller owns the clock. */
         val nowMillis: Long = 0L,
         val hideAdult: Boolean = true,
@@ -430,6 +440,32 @@ object SmartListQuery {
         // «أي من الأنواع»: `'%1,18,35,%'.contains(',18,')` on the comma-separated id list, once per
         // id and ORed. An unknown genre (NULL) cannot match, which is the honest answer; several
         // ids mean "one of these", never "all of them".
+        // «أنمي فقط» (Card 7): genre 16 ∧ (JP/ja, plus CN/zh and KR/ko when donghua is
+        // included) over the row's stored raw origin — the SQL twin of AnimeClassification.
+        // Unknown origin never matches, exactly like an unknown genre.
+        if (params.animeOnly) {
+            require(!episodes) { "An anime rule belongs to a works scope" }
+            val countries = if (params.includeDonghua) {
+                listOf("JP", "CN", "KR")
+            } else {
+                listOf("JP")
+            }
+            val languages = if (params.includeDonghua) {
+                listOf("ja", "zh", "ko")
+            } else {
+                listOf("ja")
+            }
+            val countryRule = countries.map { country ->
+                args += country
+                "instr(',' || COALESCE(m.originCountries, '') || ',', ',' || ? || ',') > 0"
+            }.joinToString(" OR ")
+            val languageRule = languages.map { language ->
+                args += language
+                "m.originalLanguage = ?"
+            }.joinToString(" OR ")
+            conditions += "(instr(',' || COALESCE(m.genreIds, '') || ',', ',16,') > 0 " +
+                "AND ($countryRule OR $languageRule))"
+        }
         if (params.genreIds.isNotEmpty()) {
             val anyOf = params.genreIds.map {
                 args += it.toString()

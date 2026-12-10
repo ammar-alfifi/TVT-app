@@ -44,5 +44,13 @@ data class BrowseItemEntity(
      * genres. A work with unknown genres never matches a genre rule: silence beats a wrong match.
      */
     val genreIds: String? = null,
+    /**
+     * Raw origin countries, comma-separated (`JP,CN`), exactly like [genreIds]. Null means
+     * unknown — classification is then `false`, never guessed (ANIME_SUPPORT §2). Stored raw so
+     * toggling «include donghua» reclassifies with no re-enrichment.
+     */
+    val originCountries: String? = null,
+    /** Raw TMDB original language (`ja`/`zh`/`ko`/…); null means unknown. */
+    val originalLanguage: String? = null,
     val fetchedAt: Long,
 )

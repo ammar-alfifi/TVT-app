@@ -35,6 +35,10 @@ data class SmartListItemRow(
     /** The note of this list's row, else the library's, else the episode's own. */
     val review: String? = null,
     val reviewed: Boolean = false,
+    /** Raw origin countries, comma-separated — carried for the card's anime classification. */
+    val originCountries: String? = null,
+    /** Raw original language; null when unknown. */
+    val originalLanguage: String? = null,
     /** A user-picked image: it belongs to *this* list's row, never to another list's. */
     val customImagePath: String? = null,
     val customImageSource: String? = null,
