@@ -281,4 +281,9 @@
     <string name="details_watched_added_message">علّمت هذا العمل كمشاهدة</string>
     <string name="details_watched_removed_message">ألغيت مشاهدة هذا العمل</string>
     <string name="details_watch_date_updated">حُدّث تاريخ المشاهدة</string>
+    <string name="details_episodes_show_more">عرض المزيد (%1$s)</string>
+    <string name="details_episode_jump">انتقال</string>
+    <string name="details_episode_jump_hint">رقم الحلقة (محلي أو مطلق)</string>
+    <string name="details_anime_badge">أنمي</string>
+    <string name="details_season_specials">حلقات خاصة</string>
 </resources>

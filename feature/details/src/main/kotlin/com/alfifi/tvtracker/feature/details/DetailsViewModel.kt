@@ -708,7 +708,7 @@ class DetailsViewModel @Inject constructor(
                 preferencesSource.preferences.collect { prefs ->
                     spoilerGlobal = prefs.spoilerProtection
                     spoilerGlobalArrived = true
-                    updateState { it }
+                    updateState { it.copy(includeDonghuaInAnime = prefs.includeDonghuaInAnime) }
                     resolveInitialSeasonIfNeeded()
                 }
             }
@@ -762,7 +762,9 @@ class DetailsViewModel @Inject constructor(
                 null
             }
 
-            else -> resumed ?: details.seasons.firstOrNull()?.seasonNumber
+            // Specials never open the screen: the first regular season is the opening one.
+            else -> resumed ?: details.seasons.firstOrNull { it.seasonNumber > 0 }?.seasonNumber
+                ?: details.seasons.firstOrNull()?.seasonNumber
         }
     }
 

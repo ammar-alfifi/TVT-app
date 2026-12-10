@@ -86,7 +86,9 @@ internal object SeasonRatingsModel {
         if (columns.isEmpty()) return null
         // Rows come from the spine alone. A rating for a number the spine does not hold is not a
         // row: the spine is what the app counts, and a stray score must not invent an episode.
-        val rows = columns.maxOf { it.effectiveNumbers.size }.coerceAtMost(MAX_MATRIX_ROWS)
+        // No row cap (ANIME_SUPPORT Card 6): the old 60-row ceiling silently hid episodes of
+        // long seasons. The matrix composable lazy-composes its rows instead.
+        val rows = columns.maxOf { it.effectiveNumbers.size }
         return MatrixModel(
             rowLabels = (1..rows).map { row ->
                 labels.episodeCode(columns.first().effectiveNumbers.getOrNull(row - 1) ?: row)
@@ -184,8 +186,6 @@ internal object SeasonRatingsModel {
             present = present,
         )
     }
-
-    private const val MAX_MATRIX_ROWS = 60
 }
 
 /** Western digits everywhere (MODIFICATIONS §4.5) — e.g. `8.25`, `9.0`. */

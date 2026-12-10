@@ -238,6 +238,36 @@ private fun HeroInfo(
                     modifier = Modifier.padding(horizontal = side),
                 )
             }
+        // The identifying anime line (ANIME_SUPPORT Card 6): badge + studio, over the raw
+        // origin the details payload carries. The romaji name above already renders.
+        val isAnime = com.alfifi.tvtracker.core.domain.model.AnimeClassification.isAnime(
+            genreIds = details.genres.map { it.id },
+            originCountries = details.originCountries,
+            originalLanguage = details.originalLanguage,
+            includeDonghua = state.includeDonghuaInAnime,
+        )
+        if (isAnime) {
+            Text(
+                text = stringResource(R.string.details_anime_badge),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = side, top = TvSpacing.xxs, end = side),
+            )
+            val studioLine = details.studios.mapNotNull { it.name.takeIf(String::isNotBlank) }
+                .distinct()
+                .take(2)
+                .joinToString(" · ")
+            if (studioLine.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.details_info_studio) + " " + studioLine,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = side),
+                )
+            }
+        }
         val headlinePeople = DetailsInsights.headlinePeople(details)
         if (headlinePeople.isNotEmpty()) {
             HeadlinePeople(

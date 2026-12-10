@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
@@ -34,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
@@ -43,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -58,6 +61,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
@@ -66,6 +70,8 @@ import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
+import com.alfifi.tvtracker.core.domain.model.absoluteEpisodeNumber
+import com.alfifi.tvtracker.core.domain.model.seasonEpisodeForAbsolute
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
@@ -230,6 +236,12 @@ fun SeasonSection(
 
             SeasonTab.Episodes -> SeasonEpisodesTab(
                 selectedSeason = selectedSeason,
+                seasons = seasons,
+                onSelectSeason = selectSeason,
+                onJumpToEpisode = { episode ->
+                    tab = SeasonTab.Episodes
+                    focusEpisode = episode
+                },
                 episodes = episodes,
                 seasonProgress = seasonProgress,
                 visibleRatings = visibleRatings,
@@ -302,6 +314,9 @@ private fun SpoilerRevealSeasonButton(onReveal: () -> Unit) {
 @Composable
 private fun SeasonEpisodesTab(
     selectedSeason: Int?,
+    seasons: List<SeasonSummary>,
+    onSelectSeason: (Int) -> Unit,
+    onJumpToEpisode: (Int) -> Unit,
     episodes: List<EpisodeItem>,
     seasonProgress: SeasonProgress?,
     visibleRatings: Map<Int, Map<Int, RatingValue>>,
@@ -336,6 +351,9 @@ private fun SeasonEpisodesTab(
         SpoilerRevealSeasonButton(onReveal = { selectedSeason?.let(onRevealSeason) })
     }
     SeasonEpisodeList(
+        seasons = seasons,
+        onSelectSeason = onSelectSeason,
+        onJumpToEpisode = onJumpToEpisode,
         episodes = episodes,
         ratings = selectedSeason?.let { visibleRatings[it] }.orEmpty(),
         episodeStates = episodeStates,
@@ -510,11 +528,15 @@ private fun SeasonTabs(
                 onClick = { onSelectSeason(summary.seasonNumber) },
                 text = {
                     Text(
-                        text = summary.name?.takeIf { it.isNotBlank() }
-                            ?: stringResource(
-                                R.string.details_season_label,
-                                summary.seasonNumber.toString(),
-                            ),
+                        text = if (summary.seasonNumber == 0) {
+                            stringResource(R.string.details_season_specials)
+                        } else {
+                            summary.name?.takeIf { it.isNotBlank() }
+                                ?: stringResource(
+                                    R.string.details_season_label,
+                                    summary.seasonNumber.toString(),
+                                )
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -655,6 +677,9 @@ private fun seasonCommunityAverage(
 
 @Composable
 private fun SeasonEpisodeList(
+    seasons: List<SeasonSummary>,
+    onSelectSeason: (Int) -> Unit,
+    onJumpToEpisode: (Int) -> Unit,
     episodes: List<EpisodeItem>,
     ratings: Map<Int, RatingValue>,
     episodeStates: Map<Int, Map<Int, EpisodeWatchState>>,
@@ -673,6 +698,18 @@ private fun SeasonEpisodeList(
     val requesters = remember(episodes) {
         episodes.associate { episode -> episode.episodeNumber to BringIntoViewRequester() }
     }
+    // ANIME_SUPPORT Card 6 (authorized fallback window): a 197-episode season composes its
+    // rows in windows instead of all at once inside this single lazy item; «show more» and
+    // jump-by-number expand the window, and the focus dive expands it to reach its target.
+    // Nothing is capped away — every row is reachable, just not composed before it is asked for.
+    var visibleCount by remember(episodes) {
+        mutableIntStateOf(minOf(episodes.size, EPISODE_WINDOW_SIZE))
+    }
+    LaunchedEffect(focusEpisode, episodes) {
+        val target = focusEpisode ?: return@LaunchedEffect
+        val index = episodes.indexOfFirst { it.episodeNumber == target }
+        if (index >= visibleCount) visibleCount = index + 1
+    }
     val density = LocalDensity.current
     // The eye's promise differs by scope: the full scope also hides the score, the visual-only
     // scope leaves it visible, so its label must not promise a hidden score.
@@ -685,57 +722,250 @@ private fun SeasonEpisodeList(
     )
     EpisodeFocusEffect(
         focusEpisode = focusEpisode,
-        episodes = episodes,
+        episodes = episodes.take(visibleCount),
         requesters = requesters,
         density = density,
         onClearFocus = onClearFocus,
     )
+    SeasonEpisodeColumn(
+        seasons = seasons,
+        episodes = episodes,
+        ratings = ratings,
+        episodeStates = episodeStates,
+        requesters = requesters,
+        focusEpisode = focusEpisode,
+        revealLabel = revealLabel,
+        spoilerProtection = spoilerProtection,
+        spoilerVisualProtection = spoilerVisualProtection,
+        revealedEpisodes = revealedEpisodes,
+        visibleCount = visibleCount,
+        onSelectSeason = onSelectSeason,
+        onJumpToEpisode = onJumpToEpisode,
+        onRevealEpisode = onRevealEpisode,
+        onToggleWatch = onToggleWatch,
+        onWatchUntil = onWatchUntil,
+        onEpisodeWatchDate = onEpisodeWatchDate,
+        onEditRating = onEditRating,
+        onShowMore = {
+            visibleCount = minOf(episodes.size, visibleCount + EPISODE_WINDOW_SIZE)
+        },
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun SeasonEpisodeColumn(
+    seasons: List<SeasonSummary>,
+    episodes: List<EpisodeItem>,
+    ratings: Map<Int, RatingValue>,
+    episodeStates: Map<Int, Map<Int, EpisodeWatchState>>,
+    requesters: Map<Int, BringIntoViewRequester>,
+    focusEpisode: Int?,
+    revealLabel: String,
+    spoilerProtection: Boolean,
+    spoilerVisualProtection: Boolean,
+    revealedEpisodes: Set<Pair<Int, Int>>,
+    visibleCount: Int,
+    onSelectSeason: (Int) -> Unit,
+    onJumpToEpisode: (Int) -> Unit,
+    onRevealEpisode: (Int, Int) -> Unit,
+    onToggleWatch: (EpisodeItem) -> Unit,
+    onWatchUntil: (EpisodeItem) -> Unit,
+    onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
+    onEditRating: (EpisodeItem) -> Unit,
+    onShowMore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier = modifier.fillMaxWidth()) {
-        episodes.forEachIndexed { index, episode ->
-            val state = episodeStates[episode.seasonNumber]?.get(episode.episodeNumber)
-            // A season swap can recompose this list before `remember(episodes)` has rebuilt the
-            // requesters; `getValue` threw for the new episode numbers. A row without a requester
-            // still draws — it just does not scroll itself into view.
-            val requester = requesters[episode.episodeNumber]
-            // The one rich/restricted decision: watched or deliberately revealed this visit.
-            // Two scopes read it: the full scope gates the IMDb score, the visual scope (the
-            // only one active while the next episode is unaired) gates the still and overview.
-            val episodeRich = SpoilerInsights.isEpisodeRich(
-                episode = episode,
-                states = episodeStates[episode.seasonNumber].orEmpty(),
-                revealed = revealedEpisodes,
+        if (episodes.size > EPISODE_WINDOW_SIZE) {
+            EpisodeJumpRow(
+                seasons = seasons,
+                episodes = episodes,
+                onSelectSeason = onSelectSeason,
+                onJumpToEpisode = onJumpToEpisode,
             )
-            val rich = !spoilerProtection || episodeRich
-            val visualRich = !spoilerVisualProtection || episodeRich
-            if (index > 0) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = TvSpacing.md),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA),
-                )
-            }
-            EpisodeRow(
+        }
+        episodes.take(visibleCount).forEachIndexed { index, episode ->
+            SeasonEpisodeRowItem(
                 episode = episode,
-                watched = state?.isWatched == true,
-                watchedAt = state?.watchedAt,
-                rating = state?.userRating,
-                // The row's score obeys the full scope; its still and overview the visual one.
-                communityRating = if (rich) ratings[episode.episodeNumber] else null,
-                rich = visualRich,
+                seasons = seasons,
+                ratings = ratings,
+                episodeStates = episodeStates,
+                requester = requesters[episode.episodeNumber],
+                focusEpisode = focusEpisode,
                 revealLabel = revealLabel,
-                onReveal = { onRevealEpisode(episode.seasonNumber, episode.episodeNumber) },
-                highlighted = episode.episodeNumber == focusEpisode,
-                onToggleWatch = { onToggleWatch(episode) },
-                onWatchUntil = { onWatchUntil(episode) },
-                onWatchDate = { date -> onEpisodeWatchDate(episode, date) },
-                onEditRating = { onEditRating(episode) },
-                modifier = if (requester != null) {
-                    Modifier.bringIntoViewRequester(requester)
-                } else {
-                    Modifier
+                spoilerProtection = spoilerProtection,
+                spoilerVisualProtection = spoilerVisualProtection,
+                revealedEpisodes = revealedEpisodes,
+                showDivider = index > 0,
+                onRevealEpisode = onRevealEpisode,
+                onToggleWatch = onToggleWatch,
+                onWatchUntil = onWatchUntil,
+                onEpisodeWatchDate = onEpisodeWatchDate,
+                onEditRating = onEditRating,
+            )
+        }
+        if (visibleCount < episodes.size) {
+            EpisodeShowMoreButton(
+                remaining = episodes.size - visibleCount,
+                onClick = {
+                    onShowMore()
                 },
             )
         }
     }
+}
+
+@Composable
+private fun SeasonEpisodeRowItem(
+    episode: EpisodeItem,
+    seasons: List<SeasonSummary>,
+    ratings: Map<Int, RatingValue>,
+    episodeStates: Map<Int, Map<Int, EpisodeWatchState>>,
+    requester: BringIntoViewRequester?,
+    focusEpisode: Int?,
+    revealLabel: String,
+    spoilerProtection: Boolean,
+    spoilerVisualProtection: Boolean,
+    revealedEpisodes: Set<Pair<Int, Int>>,
+    showDivider: Boolean,
+    onRevealEpisode: (Int, Int) -> Unit,
+    onToggleWatch: (EpisodeItem) -> Unit,
+    onWatchUntil: (EpisodeItem) -> Unit,
+    onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
+    onEditRating: (EpisodeItem) -> Unit,
+) {
+    Column {
+        val state = episodeStates[episode.seasonNumber]?.get(episode.episodeNumber)
+        // The one rich/restricted decision: watched or deliberately revealed this visit.
+        // Two scopes read it: the full scope gates the IMDb score, the visual scope (the
+        // only one active while the next episode is unaired) gates the still and overview.
+        val episodeRich = SpoilerInsights.isEpisodeRich(
+            episode = episode,
+            states = episodeStates[episode.seasonNumber].orEmpty(),
+            revealed = revealedEpisodes,
+        )
+        val rich = !spoilerProtection || episodeRich
+        val visualRich = !spoilerVisualProtection || episodeRich
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = TvSpacing.md),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA),
+            )
+        }
+        EpisodeRow(
+            episode = episode,
+            absoluteNumber = absoluteEpisodeNumber(
+                seasons,
+                episode.seasonNumber,
+                episode.episodeNumber,
+            ),
+            watched = state?.isWatched == true,
+            watchedAt = state?.watchedAt,
+            rating = state?.userRating,
+            // The row's score obeys the full scope; its still and overview the visual one.
+            communityRating = if (rich) ratings[episode.episodeNumber] else null,
+            rich = visualRich,
+            revealLabel = revealLabel,
+            onReveal = { onRevealEpisode(episode.seasonNumber, episode.episodeNumber) },
+            highlighted = episode.episodeNumber == focusEpisode,
+            onToggleWatch = { onToggleWatch(episode) },
+            onWatchUntil = { onWatchUntil(episode) },
+            onWatchDate = { date -> onEpisodeWatchDate(episode, date) },
+            onEditRating = { onEditRating(episode) },
+            modifier = if (requester != null) {
+                Modifier.bringIntoViewRequester(requester)
+            } else {
+                Modifier
+            },
+        )
+    }
+}
+
+@Composable
+private fun EpisodeShowMoreButton(
+    remaining: Int,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = TvSpacing.md),
+    ) {
+        Text(
+            text = stringResource(
+                R.string.details_episodes_show_more,
+                remaining.toString(),
+            ),
+        )
+    }
+}
+
+/** The jump-by-number field for long seasons (Card 6): local number first, then absolute. */
+@Composable
+private fun EpisodeJumpRow(
+    seasons: List<SeasonSummary>,
+    episodes: List<EpisodeItem>,
+    onSelectSeason: (Int) -> Unit,
+    onJumpToEpisode: (Int) -> Unit,
+) {
+    var jumpText by remember(episodes) { mutableStateOf("") }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+    ) {
+        OutlinedTextField(
+            value = jumpText,
+            onValueChange = { jumpText = it.filter(Char::isDigit) },
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            placeholder = { Text(text = stringResource(R.string.details_episode_jump_hint)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+        TextButton(
+            onClick = {
+                val target = jumpText.toIntOrNull()
+                jumpText = ""
+                if (target != null) {
+                    jumpToEpisode(
+                        target = target,
+                        seasons = seasons,
+                        episodes = episodes,
+                        onSelectSeason = onSelectSeason,
+                        onJumpToEpisode = onJumpToEpisode,
+                    )
+                }
+            },
+        ) {
+            Text(text = stringResource(R.string.details_episode_jump))
+        }
+    }
+}
+
+/**
+ * Jump-by-number (Card 6): a local episode number in the open season wins; otherwise the
+ * number is read as absolute and lands on its season (switching to it) and episode.
+ */
+private fun jumpToEpisode(
+    target: Int,
+    seasons: List<SeasonSummary>,
+    episodes: List<EpisodeItem>,
+    onSelectSeason: (Int) -> Unit,
+    onJumpToEpisode: (Int) -> Unit,
+) {
+    if (episodes.any { it.episodeNumber == target }) {
+        onJumpToEpisode(target)
+        return
+    }
+    val landed = seasonEpisodeForAbsolute(seasons, target) ?: return
+    if (landed.first != episodes.firstOrNull()?.seasonNumber) {
+        onSelectSeason(landed.first)
+    }
+    onJumpToEpisode(landed.second)
 }
 
 /** Dives the list to the focused episode once, then clears the focus after the highlight. */
@@ -776,6 +1006,7 @@ private fun EpisodeRow(
     rich: Boolean = true,
     revealLabel: String = "",
     onReveal: () -> Unit = {},
+    absoluteNumber: Int? = null,
 ) {
     val highlight by animateColorAsState(
         targetValue = if (highlighted) {
@@ -795,6 +1026,7 @@ private fun EpisodeRow(
     ) {
         EpisodeHeader(
             episode = episode,
+            absoluteNumber = absoluteNumber,
             watched = watched,
             watchedAt = watchedAt,
             rating = rating,
@@ -844,6 +1076,7 @@ private fun EpisodeHeader(
     rich: Boolean = true,
     revealLabel: String = "",
     onReveal: () -> Unit = {},
+    absoluteNumber: Int? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var dateOpen by remember { mutableStateOf(false) }
@@ -880,6 +1113,7 @@ private fun EpisodeHeader(
         }
         EpisodeInfo(
             episode = episode,
+            absoluteNumber = absoluteNumber,
             rating = rating,
             communityRating = communityRating,
             onEditRating = onEditRating,
@@ -969,6 +1203,7 @@ private fun EpisodeInfo(
     communityRating: RatingValue?,
     onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
+    absoluteNumber: Int? = null,
 ) {
     // An aired-date in the future is the one fact that changes what the row means.
     val today = remember { LocalDate.now().toString() }
@@ -979,6 +1214,10 @@ private fun EpisodeInfo(
                 R.string.details_episode_label,
                 episode.episodeNumber.toString(),
             ) +
+                absoluteNumber
+                    ?.takeUnless { it == episode.episodeNumber }
+                    ?.let { " · #$it" }
+                    .orEmpty() +
                 episode.name?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
@@ -1070,6 +1309,9 @@ private const val SEPARATOR = " · "
 private const val DIVIDER_ALPHA = 0.6f
 
 private val STILL_WIDTH = 104.dp
+
+/** Rows composed per window in a long season (Card 6 fallback window). */
+private const val EPISODE_WINDOW_SIZE = 80
 private const val MINUTES_PER_HOUR = 60
 
 /** 48dp touch target; a 4dp optical inset keeps the dense 40dp row slot unchanged. */

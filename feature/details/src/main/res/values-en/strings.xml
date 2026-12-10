@@ -273,4 +273,9 @@
     <string name="details_watched_added_message">Marked this title as watched</string>
     <string name="details_watched_removed_message">Cleared this title as watched</string>
     <string name="details_watch_date_updated">Watch date updated</string>
+    <string name="details_episodes_show_more">Show more (%1$s)</string>
+    <string name="details_episode_jump">Go</string>
+    <string name="details_episode_jump_hint">Episode number (local or absolute)</string>
+    <string name="details_anime_badge">Anime</string>
+    <string name="details_season_specials">Specials</string>
 </resources>

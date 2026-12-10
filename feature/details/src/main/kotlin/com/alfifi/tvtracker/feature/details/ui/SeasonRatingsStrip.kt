@@ -3,9 +3,12 @@ package com.alfifi.tvtracker.feature.details.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +67,8 @@ private fun RatingsGrid(
     onOpenEpisode: (Int) -> Unit,
 ) {
     // Episodes run left→right like a timeline, independent of the Arabic UI direction.
+    // The grid is lazy (ANIME_SUPPORT Card 6): a 197-episode season composes only its visible
+    // rows inside a bounded viewport; every cell stays reachable by scrolling, with no cap.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(
             modifier = Modifier
@@ -75,20 +80,23 @@ private fun RatingsGrid(
                 (maxWidth - STRIP_CELL_SPACING * (columns - 1)) / columns,
                 STRIP_MAX_CELL_WIDTH,
             )
-            Column(verticalArrangement = Arrangement.spacedBy(STRIP_CELL_SPACING)) {
-                for (row in cells.chunked(columns)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(STRIP_CELL_SPACING)) {
-                        for (cell in row) {
-                            EpisodeRatingCell(
-                                cell = cell,
-                                onClick = { onOpenEpisode(cell.episodeNumber) },
-                                scoreStyle = MaterialTheme.typography.titleLarge,
-                                width = cellWidth,
-                                height = STRIP_CELL_HEIGHT,
-                                cornerRadius = STRIP_CELL_RADIUS,
-                            )
-                        }
-                    }
+            val rowCount = (cells.size + columns - 1) / columns
+            val totalHeight = STRIP_CELL_HEIGHT * rowCount + STRIP_CELL_SPACING * (rowCount - 1).coerceAtLeast(0)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(STRIP_COLUMNS),
+                modifier = Modifier.height(minOf(totalHeight, STRIP_VIEWPORT_HEIGHT)),
+                horizontalArrangement = Arrangement.spacedBy(STRIP_CELL_SPACING),
+                verticalArrangement = Arrangement.spacedBy(STRIP_CELL_SPACING),
+            ) {
+                items(cells, key = { it.episodeNumber }) { cell ->
+                    EpisodeRatingCell(
+                        cell = cell,
+                        onClick = { onOpenEpisode(cell.episodeNumber) },
+                        scoreStyle = MaterialTheme.typography.titleLarge,
+                        width = cellWidth,
+                        height = STRIP_CELL_HEIGHT,
+                        cornerRadius = STRIP_CELL_RADIUS,
+                    )
                 }
             }
         }
@@ -100,3 +108,6 @@ private val STRIP_CELL_HEIGHT = 68.dp
 private val STRIP_CELL_SPACING = 8.dp
 private val STRIP_CELL_RADIUS = 10.dp
 private const val STRIP_COLUMNS = 5
+
+/** The strip's own viewport: rows beyond it stay reachable by scrolling, never composed early. */
+private val STRIP_VIEWPORT_HEIGHT = 600.dp
