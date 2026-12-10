@@ -18,13 +18,14 @@ class TmdbAnimeFieldsTest {
     fun `list payload decodes origin language and popularity`() {
         val payload = """{"page":1,"total_pages":276,"results":[{""" +
             """"id":37854,"name":"One Piece","original_name":"ワンピース","genre_ids":[16,10759],""" +
-            """"origin_country":["JP"],"original_language":"ja","popularity":163.1805}]}"""
+            """"origin_country":["JP"],"original_language":"ja","popularity":163.1805,"vote_count":5685}]}"""
 
         val dto = json.decodeFromString<TmdbPagedResponse>(payload).results.single()
 
         assertThat(dto.originCountry).containsExactly("JP")
         assertThat(dto.originalLanguage).isEqualTo("ja")
         assertThat(dto.popularity).isEqualTo(163.1805)
+        assertThat(dto.voteCount).isEqualTo(5685)
     }
 
     @Test

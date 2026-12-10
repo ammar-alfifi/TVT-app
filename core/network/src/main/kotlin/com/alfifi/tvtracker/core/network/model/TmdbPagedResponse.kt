@@ -38,6 +38,11 @@ data class TmdbMediaDto(
     @SerialName("original_language") val originalLanguage: String? = null,
     /** TMDB popularity — merges the per-language anime scopes by one global order. */
     val popularity: Double? = null,
+    /**
+     * TMDB vote count — ordering key only (like [popularity]): the Anime tab's most-voted
+     * chart merges kinds/languages by it. Never displayed; every shown statistic is IMDb's.
+     */
+    @SerialName("vote_count") val voteCount: Int? = null,
 )
 
 @Serializable

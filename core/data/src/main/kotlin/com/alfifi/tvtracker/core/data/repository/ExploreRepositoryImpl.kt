@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.domain.model.AnimeClassification
 import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
+import com.alfifi.tvtracker.core.domain.model.GlobalRankEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -193,9 +194,14 @@ class ExploreRepositoryImpl @Inject constructor(
         val series = animeDiscoverRows(MediaKind.SERIES, donghua, floor = null, limit = MAX_CANDIDATES_PER_SOURCE)
         val films = animeDiscoverRows(MediaKind.MOVIE, donghua, floor = null, limit = MAX_CANDIDATES_PER_SOURCE)
         val trending = animeTrendingRows(donghua)
-        val all = (series + films).mapIndexed { rank, media ->
+        // Ranks restart per kind: the ranker's source-rank term is global within a source, so
+        // numbering films after the series would penalize every film before ranking began.
+        val byDiscover = series.mapIndexed { rank, media ->
             RecommendationCandidate(media, RecommendationSource.GENRE, sourceRank = rank)
-        } + trending.mapIndexed { rank, media ->
+        } + films.mapIndexed { rank, media ->
+            RecommendationCandidate(media, RecommendationSource.GENRE, sourceRank = rank)
+        }
+        val all = byDiscover + trending.mapIndexed { rank, media ->
             RecommendationCandidate(media, RecommendationSource.TRENDING, sourceRank = rank)
         }
         return all.filter { it.media.isAnime(donghua) }
@@ -492,15 +498,33 @@ class ExploreRepositoryImpl @Inject constructor(
      * so the classification runs on the localized card (which now carries the raw origin).
      */
     private suspend fun rankedAnimeRows(by: RankBy, donghua: Boolean): List<MediaSummary> {
-        val series = rankRepository.works(by = by, kind = MediaKind.SERIES, limit = MAX_RANK_SCAN)
-            .map { it to MediaKind.SERIES }
-        val movies = rankRepository.works(by = by, kind = MediaKind.MOVIE, limit = MAX_RANK_SCAN)
-            .map { it to MediaKind.MOVIE }
-        val localized = (series + movies).mapNotNull { (entry, kind) ->
-            titleArt.localize(entry, kind)?.let { entry to it }
+        // By votes the local seed cannot serve this row at all: its 395 entries hold no anime
+        // (verified against the asset), so the chart is built from TMDB's own vote order.
+        if (by == RankBy.VOTES) return animeByVotesRows(donghua)
+        // Scanned in chunks until the row fills: by votes, the first sixty chart entries can
+        // hold no anime at all (every high-vote slot is a live-action giant), which used to
+        // leave this section permanently empty («لا شيء في هذا القسم»).
+        val found = mutableListOf<Pair<GlobalRankEntry, MediaSummary>>()
+        for (kind in listOf(MediaKind.SERIES, MediaKind.MOVIE)) {
+            val entries = rankRepository.works(by = by, kind = kind, limit = MAX_ANIME_RANK_SCAN)
+            var scanned = 0
+            while (found.size < MAX_ITEMS_PER_SECTION && scanned < entries.size) {
+                val chunk = entries.subList(
+                    scanned,
+                    minOf(scanned + RANK_SCAN_CHUNK, entries.size),
+                )
+                scanned += chunk.size
+                val cards = chunk.mapParallel(MAX_PARALLELISM) { entry ->
+                    titleArt.localize(entry, kind)
+                }
+                chunk.forEachIndexed { index, entry ->
+                    cards[index]?.let { card ->
+                        if (card.isAnime(donghua)) found += entry to card
+                    }
+                }
+            }
         }
-        return localized
-            .filter { (_, summary) -> summary.isAnime(donghua) }
+        return found
             .sortedWith(
                 if (by == RankBy.RATING) {
                     compareByDescending<Pair<com.alfifi.tvtracker.core.domain.model.GlobalRankEntry, MediaSummary>> {
@@ -513,6 +537,34 @@ class ExploreRepositoryImpl @Inject constructor(
                 },
             )
             .map { it.second }
+            .take(MAX_ITEMS_PER_SECTION)
+    }
+
+    /**
+     * The Anime tab's most-voted chart, merged across kinds and included languages by the
+     * payload's TMDB vote count (an ordering key only — never displayed).
+     */
+    private suspend fun animeByVotesRows(donghua: Boolean): List<MediaSummary> {
+        val languages = if (donghua) listOf("ja", "zh", "ko") else listOf("ja")
+        val merged = mutableListOf<Pair<MediaKind, TmdbMediaDto>>()
+        for (kind in listOf(MediaKind.SERIES, MediaKind.MOVIE)) {
+            for (language in languages) {
+                val response = tmdbApi.discover(
+                    kind = kind.raw,
+                    language = TmdbLanguage.title,
+                    sortBy = VOTE_COUNT_SORT,
+                    withGenres = AnimeClassification.ANIMATION_GENRE_ID.toString(),
+                    withOriginalLanguage = language,
+                    voteCountGte = MIN_ANIME_CHART_VOTES,
+                )
+                merged += response.results.map { dto -> kind to dto }
+            }
+        }
+        return merged
+            .distinctBy { (kind, dto) -> kind.raw to dto.id }
+            .sortedByDescending { (_, dto) -> dto.voteCount ?: 0 }
+            .map { (kind, dto) -> dto.toSummary(fallbackMediaType = kind.raw).copy(mediaType = kind.raw) }
+            .filter { it.isAnime(donghua) }
             .take(MAX_ITEMS_PER_SECTION)
     }
 
@@ -629,6 +681,12 @@ class ExploreRepositoryImpl @Inject constructor(
     private companion object {
 
         const val POPULARITY_SORT = "popularity.desc"
+
+        /** TMDB's own vote order — the Anime tab's most-voted chart (ordering key only). */
+        const val VOTE_COUNT_SORT = "vote_count.desc"
+
+        /** Vote floor keeping the Anime tab's most-voted chart to genuinely voted-for titles. */
+        const val MIN_ANIME_CHART_VOTES = 500
         const val WATCH_REGION = "SA"
         const val MONETIZATION_FLATRATE = "flatrate"
 
@@ -637,6 +695,12 @@ class ExploreRepositoryImpl @Inject constructor(
 
         /** IMDb-chart rows scanned per kind before the anime predicate is applied. */
         const val MAX_RANK_SCAN = 60
+
+        /** How deep the Anime tab's chart rows may scan (by votes, anime sits far down). */
+        const val MAX_ANIME_RANK_SCAN = 250
+
+        /** Chart entries localized per scan step while an anime chart row fills. */
+        const val RANK_SCAN_CHUNK = 40
 
         /** The quality floor of the popular row — the same spirit as the browse grid's 50 votes. */
         const val MIN_VOTE_COUNT = 50

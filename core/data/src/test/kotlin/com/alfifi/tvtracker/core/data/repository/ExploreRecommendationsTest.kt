@@ -10,6 +10,7 @@ import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
+import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.RatingSource
@@ -25,6 +26,7 @@ import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -45,12 +47,13 @@ class ExploreRecommendationsTest {
     private var cachedDetails: List<DetailCacheEntity> = emptyList()
     private var episodeTaste: List<EpisodeTasteProjection> = emptyList()
     private val feedback = FakeRecommendationFeedback()
+    private var rankRepository: RankRepository = unused(RankRepository::class.java)
     private var recommendationFailure: Throwable? = null
     private var discoverFailure: Throwable? = null
 
     private fun repository() = ExploreRepositoryImpl(
         tmdbApi = tmdbApi(),
-        rankRepository = unused(RankRepository::class.java),
+        rankRepository = rankRepository,
         ratingsRepository = ratingsRepository(),
         titleArt = TitleArtLocalizer(tmdbApi()),
         clock = Clock.fixed(Instant.parse("2026-11-25T12:00:00Z"), ZoneOffset.UTC),
@@ -88,6 +91,41 @@ class ExploreRecommendationsTest {
         assertThat(calls.recommendationIds).isEmpty()
         assertThat(calls.discoverKinds).isEmpty()
         assertThat(calls.trendingKinds).containsExactly("movie")
+    }
+
+    @Test
+    fun `the anime most-voted chart merges kinds by vote count and drops non-anime`() = runTest {
+        // The votes seed holds no anime at all, so this chart is built from TMDB's own vote
+        // order: merged across series and films by vote count, non-anime filtered locally.
+        calls.discover = page(
+            media(10, genres = listOf(16), countries = listOf("JP"), language = "ja", votes = 100),
+            media(11, genres = listOf(16), countries = listOf("JP"), language = "ja", votes = 900),
+            media(12, genres = listOf(18), countries = listOf("US"), language = "en", votes = 5000),
+        )
+
+        rankRepository = object : RankRepository {
+            override suspend fun ranking(
+                by: com.alfifi.tvtracker.core.domain.model.RankBy,
+                minImdbVotes: Int,
+            ) = emptyList<com.alfifi.tvtracker.core.domain.model.GlobalRankEntry>()
+
+            override suspend fun refresh(
+                by: com.alfifi.tvtracker.core.domain.model.RankBy,
+                minImdbVotes: Int,
+            ) = emptyList<com.alfifi.tvtracker.core.domain.model.GlobalRankEntry>()
+
+            override suspend fun works(
+                by: com.alfifi.tvtracker.core.domain.model.RankBy,
+                kind: MediaKind,
+                limit: Int,
+            ) = emptyList<com.alfifi.tvtracker.core.domain.model.GlobalRankEntry>()
+        }
+        val sections = repository().animeFeed().first()
+
+        val chart = sections.single { it.type == ExploreSectionType.TOP_VOTED }
+        // The one fake page answers both kinds, so each title arrives once per kind.
+        assertThat(chart.items.map { it.mediaId }).containsExactly(11L, 11L, 10L, 10L).inOrder()
+        assertThat(chart.items.map { it.mediaType }).containsExactly("tv", "movie", "tv", "movie")
     }
 
     @Test
@@ -257,6 +295,8 @@ class ExploreRecommendationsTest {
                 calls.trending
             }
 
+            "airingTodaySeries" -> TmdbPagedResponse()
+
             else -> error("Unexpected TMDB call: ${method.name}")
         }
     } as TmdbApi
@@ -354,6 +394,7 @@ class ExploreRecommendationsTest {
         adult: Boolean = false,
         countries: List<String> = emptyList(),
         language: String? = null,
+        votes: Int? = null,
     ) = TmdbMediaDto(
         id = id,
         title = "عنوان $id",
@@ -362,6 +403,8 @@ class ExploreRecommendationsTest {
         adult = adult,
         originCountry = countries,
         originalLanguage = language,
+        popularity = (votes ?: 0).toDouble(),
+        voteCount = votes,
     )
 
     private fun cachedDetails(
