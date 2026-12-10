@@ -17,7 +17,7 @@ import androidx.compose.ui.Modifier
 @Composable
 fun TvSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
