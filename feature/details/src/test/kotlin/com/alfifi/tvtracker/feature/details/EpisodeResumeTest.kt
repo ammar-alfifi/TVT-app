@@ -131,6 +131,49 @@ class EpisodeResumeTest {
         userRating = null,
     )
 
+    @Test
+    fun `a loaded offset season resumes at its real first hole, not the invented dense one`() {
+        // One Piece shape: the summary carries no spine yet (dense 1..25 fallback) while the
+        // loaded season's real numbers start at 1156. Resuming must answer 1156, not 1.
+        val unsealed = SeasonSummary(
+            seasonNumber = 23,
+            name = null,
+            overview = null,
+            posterPath = null,
+            airDate = null,
+            episodeCount = 25,
+            numbers = emptyList(),
+        )
+        val loaded = mapOf(
+            23 to SeasonDetails(
+                seasonNumber = 23,
+                name = null,
+                overview = null,
+                posterPath = null,
+                episodes = (1156..1180).map { number ->
+                    EpisodeItem(
+                        episodeId = number.toLong(),
+                        seasonNumber = 23,
+                        episodeNumber = number,
+                        name = "Episode $number",
+                        overview = null,
+                        stillPath = null,
+                        airDate = null,
+                        runtime = null,
+                    )
+                },
+                numbers = (1156..1180).toList(),
+            ),
+        )
+        val states = mapOf(23 to (1156..1158).associateWith { watched(it) })
+
+        val next = EpisodeResume.nextUp(listOf(unsealed), states, loaded)
+
+        assertThat(next?.seasonNumber).isEqualTo(23)
+        assertThat(next?.episodeNumber).isEqualTo(1159)
+        assertThat(next?.episodeName).isEqualTo("Episode 1159")
+    }
+
     private fun summary(number: Int, episodes: Int) = SeasonSummary(
         seasonNumber = number,
         name = null,

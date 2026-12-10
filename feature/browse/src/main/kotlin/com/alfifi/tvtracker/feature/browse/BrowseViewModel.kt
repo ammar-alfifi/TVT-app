@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
@@ -22,9 +24,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -86,16 +88,17 @@ class BrowseViewModel @Inject constructor(
     /** A section-less entry's anime scope, likewise applied once the saved query is restored. */
     private var pendingAnimeScope: Pair<MediaKind, Boolean>? = null
 
-    /** True once the persisted query has been restored. */
-    private var restored = false
+    /** True once the persisted query has been restored; the paging flow waits on it. */
+    private val restored = MutableStateFlow(false)
 
-    /** The local «include donghua» setting; part of the query identity through the label. */
+    /**
+     * The local «include donghua» setting; part of the query identity through the label.
+     * retryWithDefault, not a terminal catch: this source feeds long-lived combines, and a
+     * catch that completes would freeze the setting at false for the VM's whole life.
+     */
     private val includeDonghua = appPreferences.preferences
         .map { it.includeDonghuaInAnime }
-        .catch { error ->
-            if (error is kotlinx.coroutines.CancellationException) throw error
-            emit(false)
-        }
+        .retryWithDefault(default = false)
         .distinctUntilChanged()
 
     val uiState: StateFlow<BrowseUiState> = combine(
@@ -124,13 +127,12 @@ class BrowseViewModel @Inject constructor(
     /** The stored title language; it is part of the paging cache label, so a change re-fetches. */
     private val titleLanguage = appPreferences.preferences
         .map { it.titleLanguage }
-        .catch { error ->
-            if (error is kotlinx.coroutines.CancellationException) throw error
-            emit("ar")
-        }
+        .retryWithDefault(default = "ar")
         .distinctUntilChanged()
 
-    val pagingData: Flow<PagingData<MediaSummary>> = filters
+    val pagingData: Flow<PagingData<MediaSummary>> = restored
+        .filter { it }
+        .combine(filters) { _, current -> current }
         .combine(refreshToken) { current, _ -> current }
         .combine(titleLanguage) { current, language -> current.copy(language = language) }
         .combine(includeDonghua) { current, donghua -> current.withLiveDonghua(donghua) }
@@ -156,7 +158,7 @@ class BrowseViewModel @Inject constructor(
             tab.value = BrowseTab.fromFilters(saved)
             loadMetadata(saved.kind)
             refreshRanking(saved)
-            restored = true
+            restored.value = true
             // A drill-down overrides the restored query: the section *is* the query here.
             pendingSection?.let { (section, kind, animeOnly) ->
                 applySection(section, kind, animeOnly)
@@ -171,7 +173,7 @@ class BrowseViewModel @Inject constructor(
     }
 
     fun onTabSelected(selected: BrowseTab) {
-        if (!restored) return
+        if (!restored.value) return
         tab.value = selected
         // Picking a plain tab leaves the Anime presentation: the scope is the tab's alone (D2).
         val updated = when (selected) {
@@ -202,7 +204,7 @@ class BrowseViewModel @Inject constructor(
      */
     fun onSectionSelected(section: ExploreSectionType, kind: MediaKind, animeOnly: Boolean = false) {
         pendingSection = Triple(section, kind, animeOnly)
-        if (restored) {
+        if (restored.value) {
             applySection(section, kind, animeOnly)
         }
     }
@@ -214,7 +216,7 @@ class BrowseViewModel @Inject constructor(
      */
     fun onAnimeScopeSelected(kind: MediaKind, animeOnly: Boolean) {
         pendingAnimeScope = kind to animeOnly
-        if (restored) {
+        if (restored.value) {
             applyAnimeScopeEntry(kind, animeOnly)
         }
     }
@@ -233,13 +235,13 @@ class BrowseViewModel @Inject constructor(
 
     private fun applySection(section: ExploreSectionType, kind: MediaKind, animeOnly: Boolean = false) {
         val query = section.browseQuery
-        val updated = filters.value.copy(
+        // The section's own query exactly — not the previous session's persisted filters
+        // riding along (genres/year/providers made the grid disagree with the row tapped).
+        val updated = BrowseFilters(
             kind = kind,
             mode = query.mode,
             sort = query.sort,
             animeOnly = animeOnly,
-            // A fresh drill-down starts from «الكل»: the country is the grid's own filter to pick.
-            animeCountry = null,
         )
         applyFilters(updated, persist = false)
         tab.value = BrowseTab.fromFilters(updated)
@@ -247,12 +249,12 @@ class BrowseViewModel @Inject constructor(
 
     /** Kind switch inside the trending tab. */
     fun onTrendingKindSelected(kind: MediaKind) {
-        if (!restored) return
+        if (!restored.value) return
         applyFilters(filters.value.copy(kind = kind))
     }
 
     fun onFiltersApplied(updated: BrowseFilters) {
-        if (!restored) return
+        if (!restored.value) return
         applyFilters(updated)
     }
 
@@ -263,8 +265,11 @@ class BrowseViewModel @Inject constructor(
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             try {
-                repository.refresh(filters.value)
-                refreshRanking(filters.value)
+                // The overlaid (live-donghua) filters the pager actually runs: refreshing
+                // with the raw snapshot cleared a donghua=0 label and never rebuilt ours.
+                val current = uiState.value.filters
+                repository.refresh(current)
+                refreshRanking(current)
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -280,7 +285,9 @@ class BrowseViewModel @Inject constructor(
         val kindChanged = updated.kind != filters.value.kind
         filters.value = updated
         if (persist) {
-            viewModelScope.launch { preferences.save(updated) }
+            // Guarded: a corrupt browse_prefs file must fail the save quietly, not crash the
+            // screen from an uncaught viewModelScope launch (the optimistic state already moved).
+            viewModelScope.launch { runCatchingCancellable { preferences.save(updated) } }
         }
         if (kindChanged) {
             loadMetadata(updated.kind)

@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.extension.moved
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
@@ -55,8 +56,8 @@ sealed interface CustomListWriteEvent {
         val previousWatchedDate: Long?,
     ) : CustomListWriteEvent
 
-    /** A row's like was flipped; the undo restores [previousLiked]. */
-    data class LikeSaved(val previousLiked: Boolean) : CustomListWriteEvent
+    /** A row's like was flipped; the undo restores [previousLiked] on [itemKey]. */
+    data class LikeSaved(val itemKey: String, val previousLiked: Boolean) : CustomListWriteEvent
 
     /** An item's own rating was saved; it is a single column, so there is nothing to undo. */
     data object RatingSaved : CustomListWriteEvent
@@ -95,12 +96,11 @@ class CustomListDetailViewModel @Inject constructor(
 
     /** The smart list's enrichment loop: one per open list, replaced when the list changes. */
     private var enrichJob: Job? = null
+    private var enrichWorkJob: Job? = null
+    private var enrichWindow: Int = -1
 
     /** The sheet values a row had before the last save, kept for the snackbar's undo. */
     private var lastPersonal: PreviousPersonal? = null
-
-    /** The like a row had before the last flip, kept for the snackbar's undo. */
-    private var lastLike: PreviousLike? = null
 
     /** The rows a removal took out, kept until the user undoes it or the window closes. */
     private var removedItems: List<ListItem> = emptyList()
@@ -128,11 +128,13 @@ class CustomListDetailViewModel @Inject constructor(
         removedItems = emptyList()
         // A snackbar from the previous list must never undo a write on the new one.
         lastPersonal = null
-        lastLike = null
         catalog.reset()
         seasonBackdrops.clear()
         enrichJob?.cancel()
+        enrichWorkJob?.cancel()
         enrichJob = null
+        enrichWorkJob = null
+        enrichWindow = -1
         _uiState.value = CustomListDetailUiState(listId = listId, loading = true)
         loadJob = viewModelScope.launch {
             // The header follows every list-field write, so a new sort mode, type filter or name
@@ -280,13 +282,19 @@ class CustomListDetailViewModel @Inject constructor(
      */
     private fun enrichDrawnRows(window: Int) {
         val listId = _uiState.value.listId
-        if (enrichJob?.isActive == true) return
+        // A widened window («تحميل المزيد») must restart the pass: the collectors are bound
+        // to the window they started with, and an old-window job would freeze enrichment
+        // (and its banner count) at the rows drawn when it began.
+        if (enrichJob?.isActive == true && enrichWindow == window) return
+        enrichJob?.cancel()
+        enrichWorkJob?.cancel()
+        enrichWindow = window
         enrichJob = viewModelScope.launch {
             enrichment.observeSmartPendingCount(listId, window)
                 .catch { fail(it) }
                 .collect { pending -> _uiState.update { it.copy(pendingEnrichment = pending) } }
         }
-        viewModelScope.launch {
+        enrichWorkJob = viewModelScope.launch {
             // Batches of RESOLVE batches; the rows arrive through the page flow as each lands.
             while (enrichment.enrichSmartList(listId, window, ENRICH_BATCH) > 0) {
                 if (_uiState.value.listId != listId) return@launch
@@ -623,26 +631,30 @@ class CustomListDetailViewModel @Inject constructor(
             ) {
                 return@launch
             }
-            lastLike = PreviousLike(current, current.isLiked)
-            _writeEvents.emit(CustomListWriteEvent.LikeSaved(previousLiked = current.isLiked))
+            _writeEvents.emit(
+                CustomListWriteEvent.LikeSaved(itemKey = current.itemKey, previousLiked = current.isLiked),
+            )
         }
     }
 
-    /** Puts the like back — the snackbar's undo action. */
-    fun onUndoLike() {
-        val previous = lastLike ?: return
-        lastLike = null
+    /**
+     * Puts the like back — the snackbar's undo action.
+     *
+     * The target comes from the event itself, not a side field: rapid flips queue their
+     * snackbars, and a field-held «previous» would restore the *last* flip's value when the
+     * user undoes the *first* one on screen.
+     */
+    fun onUndoLike(itemKey: String, previousLiked: Boolean) {
+        val current = _uiState.value.items.firstOrNull { it.itemKey == itemKey } ?: return
         viewModelScope.launch {
             // Only the like is restored: rating/review/date come from the row as it is now,
             // so undoing a like can never revert an intervening personal edit.
-            val current = _uiState.value.items.firstOrNull { it.itemKey == previous.item.itemKey }
-                ?: previous.item
             writeOrFail {
                 repository.setItemPersonal(
                     listId = _uiState.value.listId,
                     itemKey = current.itemKey,
                     rating = current.personalRating,
-                    isLiked = previous.liked,
+                    isLiked = previousLiked,
                     review = current.review,
                     watchedDate = current.watchedDate,
                     reviewed = current.reviewed,
@@ -650,8 +662,6 @@ class CustomListDetailViewModel @Inject constructor(
             }
         }
     }
-
-    private class PreviousLike(val item: ListItem, val liked: Boolean)
 
     /**
      * Removes one item — immediately, without a confirmation dialog — and offers the undo.
@@ -802,7 +812,8 @@ class CustomListDetailViewModel @Inject constructor(
      * so the list on screen never disagrees with the list in Room.
      */
     private fun persistReorder(previous: List<ListItem>, reordered: List<ListItem>) {
-        _uiState.update { it.copy(items = reordered) }
+        val optimistic = reordered.mapIndexed { index, item -> item.copy(position = index) }
+        _uiState.update { it.copy(items = optimistic) }
         viewModelScope.launch {
             val saved = writeOrFail {
                 repository.reorderList(_uiState.value.listId, reordered.map { item -> item.key })
@@ -906,8 +917,8 @@ class CustomListDetailViewModel @Inject constructor(
                 _uiState.update { it.copy(feedback = CustomListFeedback.WriteFailed) }
                 null
             }
-            val web = runCatching { webExport.exportList(listId) }.getOrNull()
-            val link = runCatching { webExport.shareLinkPayload(listId) }.getOrNull()
+            val web = runCatchingCancellable { webExport.exportList(listId) }.getOrNull()
+            val link = runCatchingCancellable { webExport.shareLinkPayload(listId) }.getOrNull()
             _uiState.update { it.copy(export = export, webPayload = web, shareLinkPayload = link) }
         }
     }
@@ -927,7 +938,7 @@ private fun List<CustomList>.namesById(): Map<Long, String> = associate { it.id 
 
 /** The title of the show a «حلقات مسلسل بعينه» rule points at, from the list's own snapshot. */
 private suspend fun showTitleOf(smartLists: SmartListRepository, listId: Long): String? =
-    runCatching {
+    runCatchingCancellable {
         smartLists.observePage(listId = listId, offset = 0, limit = 1)
             .first().items.firstOrNull()?.workTitle
     }.getOrNull()?.takeIf { it.isNotBlank() }

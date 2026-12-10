@@ -88,7 +88,7 @@ data class UnlockedBadge(
  * - `perfectRatings` ← ratings at the top of the personal scale.
  * - `hasLowRating` ← any rating in `(0, 1]`.
  * - `classicMoviesCount` ← watched movies with `releaseDate < 1990-01-01`.
- * - `hasCloud` ← a cloud username exists (Stage 7 fills it; false until then).
+ * - `hasCloud` ← a cloud session exists (the live session's username is non-blank).
  */
 data class BadgeStats(
     val moviesWatched: Int = 0,

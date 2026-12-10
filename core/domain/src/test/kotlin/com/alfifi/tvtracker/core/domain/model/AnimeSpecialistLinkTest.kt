@@ -54,6 +54,61 @@ class AnimeSpecialistLinkTest {
     }
 
     @Test
+    fun `a wrong-year namesake is rejected even when the episode count matches`() {
+        val candidate = SpecialistCandidate(
+            source = "anilist",
+            sourceId = "99999",
+            titles = listOf("Attack on Titan"),
+            year = 2026,
+            episodeCount = 89,
+        )
+
+        assertThat(AnimeSpecialistLinker.confidence(attackOnTitan, candidate))
+            .isEqualTo(SpecialistLinkConfidence.REJECTED)
+        assertThat(AnimeSpecialistLinker.link(attackOnTitan, candidate)).isNull()
+    }
+
+    @Test
+    fun `an unknown year with a matching episode count is still confident`() {
+        val candidate = SpecialistCandidate(
+            source = "anilist",
+            sourceId = "16498",
+            titles = listOf("Attack on Titan"),
+            episodeCount = 89,
+        )
+
+        assertThat(AnimeSpecialistLinker.confidence(attackOnTitan, candidate))
+            .isEqualTo(SpecialistLinkConfidence.CONFIDENT)
+    }
+
+    @Test
+    fun `an unknown year with a contradicting episode count is rejected`() {
+        val candidate = SpecialistCandidate(
+            source = "anilist",
+            sourceId = "16498",
+            titles = listOf("Attack on Titan"),
+            episodeCount = 12,
+        )
+
+        assertThat(AnimeSpecialistLinker.confidence(attackOnTitan, candidate))
+            .isEqualTo(SpecialistLinkConfidence.REJECTED)
+    }
+
+    @Test
+    fun `a matching year with a contradicting count stays only possible`() {
+        val candidate = SpecialistCandidate(
+            source = "anilist",
+            sourceId = "16498",
+            titles = listOf("Attack on Titan"),
+            year = 2014,
+            episodeCount = 75,
+        )
+
+        assertThat(AnimeSpecialistLinker.confidence(attackOnTitan, candidate))
+            .isEqualTo(SpecialistLinkConfidence.POSSIBLE)
+    }
+
+    @Test
     fun `same year and count under a different title is rejected`() {
         val candidate = SpecialistCandidate(
             source = "jikan",

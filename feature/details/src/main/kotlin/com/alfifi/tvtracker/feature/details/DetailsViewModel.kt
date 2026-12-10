@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.feature.details
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
 import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSettings
@@ -135,11 +136,18 @@ class DetailsViewModel @Inject constructor(
         data object Failed : TitleEvent
     }
 
-    /** The title's feedback before the last write, kept for the snackbar's undo action. */
+    /**
+     * The title's feedback before the last write, plus the values that write set, kept for the
+     * snackbar's undo action: undo restores a field only while it still holds the written
+     * value, so a newer change to another field is never overwritten by an old undo.
+     */
     private class TitleFeedback(
         val rating: Double?,
         val isLiked: Boolean,
         val review: String?,
+        val writtenRating: Double?,
+        val writtenLiked: Boolean,
+        val writtenReview: String?,
     )
 
     /** One episode's feedback, plus what it replaced so «تراجع» can put it back. */
@@ -261,6 +269,7 @@ class DetailsViewModel @Inject constructor(
     }
 
     private var watchlistJob: Job? = null
+    private var watchStatusJob: Job? = null
     private val episodeWriteKeys = mutableSetOf<String>()
 
     fun onToggleWatchlist() {
@@ -315,13 +324,16 @@ class DetailsViewModel @Inject constructor(
         updateState { it.copy(titleRatingOpen = false) }
         viewModelScope.launch {
             // One transactional write for the sheet's three columns: no half-saved record.
-            runCatching {
+            runCatchingCancellable {
                 repository.setPersonal(media, rating, isLiked, review)
             }.onSuccess {
                 val snapshot = TitleFeedback(
                     rating = previous?.userRating,
                     isLiked = previous?.isLiked == true,
                     review = previous?.review,
+                    writtenRating = rating,
+                    writtenLiked = isLiked,
+                    writtenReview = review,
                 )
                 lastTitleFeedback = snapshot
                 _episodeEvents.emit(
@@ -335,14 +347,34 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    /** Puts the title's previous rating, like and review back — the snackbar's undo action. */
+    /**
+     * Puts back only the fields this write changed and nobody touched since: a field that
+     * moved again meanwhile (a like tapped after the sheet, say) keeps its newer value
+     * instead of being overwritten by this undo's snapshot.
+     */
     fun onUndoTitleFeedback() {
         val previous = lastTitleFeedback ?: return
         val details = _uiState.value.details ?: return
         lastTitleFeedback = null
+        val current = _uiState.value.userState
+        val rating = if (current?.userRating == previous.writtenRating) {
+            previous.rating
+        } else {
+            current?.userRating
+        }
+        val liked = if ((current?.isLiked == true) == previous.writtenLiked) {
+            previous.isLiked
+        } else {
+            current?.isLiked == true
+        }
+        val review = if (current?.review == previous.writtenReview) {
+            previous.review
+        } else {
+            current?.review
+        }
         viewModelScope.launch {
-            runCatching {
-                repository.setPersonal(details.toSummary(), previous.rating, previous.isLiked, previous.review)
+            runCatchingCancellable {
+                repository.setPersonal(details.toSummary(), rating, liked, review)
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 _episodeEvents.emit(EpisodeEvent.Failed)
@@ -351,12 +383,15 @@ class DetailsViewModel @Inject constructor(
     }
 
     fun onToggleWatchStatus() {
+        // One flight at a time, like the watchlist toggle: two fast taps used to capture the
+        // same «previous» value and write it twice instead of toggling back.
+        if (watchStatusJob?.isActive == true) return
         val details = _uiState.value.details ?: return
         // Captured before the write: the flag and its date are what the undo must put back.
         val userState = _uiState.value.userState
         val previousWatched = userState?.isWatched == true
         val previousWatchedAt = userState?.watchedAt
-        viewModelScope.launch {
+        watchStatusJob = viewModelScope.launch {
             try {
                 repository.setWatched(details.toSummary(), !previousWatched)
                 _titleEvents.emit(
@@ -631,7 +666,7 @@ class DetailsViewModel @Inject constructor(
     fun onClearCustomPoster() {
         val details = _uiState.value.details ?: return
         viewModelScope.launch {
-            runCatching {
+            runCatchingCancellable {
                 customPosters.clearPoster(details.mediaType, details.mediaId)
             }.onSuccess { previous ->
                 posterFiles.delete(previous)
@@ -651,7 +686,7 @@ class DetailsViewModel @Inject constructor(
         posterChoicesJob?.cancel()
         updateState { it.copy(posterChoicesLoading = true, posterChoicesFailed = false) }
         posterChoicesJob = viewModelScope.launch {
-            runCatching { imageChoices.posters(details.mediaType, details.mediaId) }
+            runCatchingCancellable { imageChoices.posters(details.mediaType, details.mediaId) }
                 .onSuccess { choices ->
                     updateState {
                         it.copy(
@@ -677,7 +712,7 @@ class DetailsViewModel @Inject constructor(
     private fun storeCustomPoster(url: String, localCopy: Boolean) {
         val details = _uiState.value.details ?: return
         viewModelScope.launch {
-            runCatching {
+            runCatchingCancellable {
                 customPosters.setPoster(details.mediaType, details.mediaId, url)
             }.onSuccess { previous ->
                 posterFiles.delete(previous)
@@ -779,7 +814,7 @@ class DetailsViewModel @Inject constructor(
         val mediaId = _uiState.value.mediaId
         if (mediaId == 0L) return
         viewModelScope.launch {
-            runCatching { spoilerSettings.setOverride(mediaId, protect) }
+            runCatchingCancellable { spoilerSettings.setOverride(mediaId, protect) }
                 .onFailure { _titleEvents.emit(TitleEvent.Failed) }
         }
     }
@@ -789,7 +824,7 @@ class DetailsViewModel @Inject constructor(
         val mediaId = _uiState.value.mediaId
         if (mediaId == 0L) return
         viewModelScope.launch {
-            runCatching { spoilerSettings.clearOverride(mediaId) }
+            runCatchingCancellable { spoilerSettings.clearOverride(mediaId) }
                 .onFailure { _titleEvents.emit(TitleEvent.Failed) }
         }
     }
@@ -891,7 +926,7 @@ class DetailsViewModel @Inject constructor(
         val details = _uiState.value.details ?: return
         val previous = _uiState.value.episodeStates[episode.seasonNumber]?.get(episode.episodeNumber)
         viewModelScope.launch {
-            runCatching {
+            runCatchingCancellable {
                 // The show's title and artwork make a rated (or liked, or reviewed) episode legible
                 // outside this screen: «تقييماتي» reads them from the library row, which may not exist.
                 repository.rememberTitle(details.toSummary())
@@ -929,19 +964,31 @@ class DetailsViewModel @Inject constructor(
         review = review,
     )
 
-    /** Puts the previous rating, like and review back — the snackbar's undo action. */
+    /**
+     * Puts back only the fields this write changed and nobody touched since, exactly like
+     * [onUndoTitleFeedback]: a field re-edited meanwhile keeps its newer value.
+     */
     fun onUndoEpisodeFeedback() {
         val write = lastFeedback ?: return
         val details = _uiState.value.details ?: return
         lastFeedback = null
+        val episode = write.episode
+        val current = _uiState.value.episodeStates[episode.seasonNumber]?.get(episode.episodeNumber)
+        val rating = if (current?.userRating == write.rating) write.previousRating else current?.userRating
+        val liked = if ((current?.isLiked == true) == write.isLiked) {
+            write.previousLiked
+        } else {
+            current?.isLiked == true
+        }
+        val review = if (current?.review == write.review) write.previousReview else current?.review
         viewModelScope.launch {
-            runCatching {
+            runCatchingCancellable {
                 writeFeedback(
                     details = details,
-                    episode = write.episode,
-                    rating = write.previousRating,
-                    isLiked = write.previousLiked,
-                    review = write.previousReview,
+                    episode = episode,
+                    rating = rating,
+                    isLiked = liked,
+                    review = review,
                 )
             }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
         }
@@ -1067,7 +1114,7 @@ class DetailsViewModel @Inject constructor(
             // The card can name an episode of a season that was never opened; fetch it instead of
             // silently doing nothing.
             val season = _uiState.value.seasons[next.seasonNumber]
-                ?: runCatching { repository.season(details.mediaId, next.seasonNumber) }
+                ?: runCatchingCancellable { repository.season(details.mediaId, next.seasonNumber) }
                     .onSuccess { loaded ->
                         updateState { it.copy(seasons = it.seasons + (next.seasonNumber to loaded)) }
                     }
@@ -1097,19 +1144,22 @@ class DetailsViewModel @Inject constructor(
         val details = _uiState.value.details ?: return
         lastWrite = null
         viewModelScope.launch {
-            runCatching {
+            // The follow-up lives inside the same guarded block: left outside, a failed
+            // read/write there threw out of the launch and crashed the screen — and ran
+            // even when the undo write itself had already failed.
+            runCatchingCancellable {
                 repository.setEpisodesWatched(
                     showId = details.mediaId,
                     mediaType = details.mediaType,
                     episodes = write.marks,
                     watched = !write.watched,
                 )
+                // A mark that finished the series also wrote the title's flag; taking the mark back
+                // must not leave the show looking complete.
+                if (write.watched && completionLost(details)) {
+                    repository.setWatched(details.toSummary(), watched = false)
+                }
             }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
-            // A mark that finished the series also wrote the title's flag; taking the mark back
-            // must not leave the show looking complete.
-            if (write.watched && completionLost(details)) {
-                repository.setWatched(details.toSummary(), watched = false)
-            }
         }
     }
 
@@ -1131,7 +1181,7 @@ class DetailsViewModel @Inject constructor(
         watched: Boolean,
         watchedAt: Long? = null,
         rememberTitle: Boolean = false,
-    ): Boolean = runCatching {
+    ): Boolean = runCatchingCancellable {
         if (rememberTitle) repository.rememberTitle(details.toSummary())
         repository.setEpisodesWatched(
             showId = details.mediaId,
@@ -1166,6 +1216,9 @@ class DetailsViewModel @Inject constructor(
                 state.copy(
                     details = details,
                     loading = state.loading && details == null,
+                    // Decided synchronously from the cached aggregate: waiting for the
+                    // network refresh left adult content visible for seconds on a slow fetch.
+                    blocked = details?.let { it.isAdult && contentFilter.hideAdult.value } ?: false,
                 )
             }
             resolveInitialSeasonIfNeeded()
@@ -1212,11 +1265,21 @@ class DetailsViewModel @Inject constructor(
             // While the next unwatched episode has not aired yet, that answer narrows to stills
             // and overviews only: the full scope (scores, hero, summaries) stands down until
             // the episode the user is waiting for actually exists to watch.
-            val chosen = SpoilerInsights.effectiveSpoilerProtection(
-                global = spoilerGlobal,
-                override = spoilerOverrides[derived.mediaId],
-                watchedEpisodes = derived.watchedEpisodes,
-            )
+            //
+            // Until the three input streams have spoken, the answer is «protected»: the
+            // defaults (global off, no overrides, no watched episodes) would otherwise leak
+            // the overview/cast/hero unblurred for the first frames of every open and then
+            // snap shut — the protection breaking visually on each visit.
+            val inputsReady = episodeStatesArrived && spoilerGlobalArrived && spoilerOverridesArrived
+            val chosen = if (inputsReady) {
+                SpoilerInsights.effectiveSpoilerProtection(
+                    global = spoilerGlobal,
+                    override = spoilerOverrides[derived.mediaId],
+                    watchedEpisodes = derived.watchedEpisodes,
+                )
+            } else {
+                true
+            }
             val nextUnaired = SpoilerInsights.nextEpisodeUnaired(
                 nextUp = derived.nextUp,
                 loadedSeasons = derived.seasons,
@@ -1246,6 +1309,8 @@ class DetailsViewModel @Inject constructor(
                 refreshing = false,
                 loading = false,
                 error = details == null,
+                // A successful answer lifts a block an earlier (stale) answer had raised.
+                blocked = false,
             )
         }
         // Three independent blocks, three coroutines. They used to share one: a slow parents-guide
@@ -1276,7 +1341,7 @@ class DetailsViewModel @Inject constructor(
     private suspend fun loadParentsGuide(imdbId: String?) {
         if (imdbId.isNullOrBlank()) return
         updateState { it.copy(parentsGuideImdbId = imdbId) }
-        val guide = runCatching { repository.parentsGuide(imdbId) }.getOrNull() ?: return
+        val guide = runCatchingCancellable { repository.parentsGuide(imdbId) }.getOrNull() ?: return
         updateState { it.copy(parentsGuide = guide) }
     }
 
@@ -1286,13 +1351,27 @@ class DetailsViewModel @Inject constructor(
      */
     private suspend fun loadSeason(mediaId: Long, seasonNumber: Int, force: Boolean = false) {
         if (!force && _uiState.value.seasons.containsKey(seasonNumber)) return
-        updateState { it.copy(seasonLoading = true) }
-        runCatching { repository.season(mediaId, seasonNumber, force) }
+        updateState {
+            it.copy(
+                seasonLoading = true,
+                seasonError = if (it.selectedSeason == seasonNumber) false else it.seasonError,
+            )
+        }
+        runCatchingCancellable { repository.season(mediaId, seasonNumber, force) }
             .onSuccess { season ->
                 updateState {
                     it.copy(
                         seasons = it.seasons + (seasonNumber to season),
                         seasonLoading = if (it.selectedSeason == seasonNumber) false else it.seasonLoading,
+                        seasonError = if (it.selectedSeason == seasonNumber) false else it.seasonError,
+                        // A season that lands as ratings-unavailable retracts any scores the
+                        // matrix already published for it before the verdict was known:
+                        // they are numbered by the store, the rows by TMDB.
+                        episodeRatings = if (season.ratingsUnavailable) {
+                            it.episodeRatings - seasonNumber
+                        } else {
+                            it.episodeRatings
+                        },
                     )
                 }
                 _uiState.value.details?.externalIds?.imdbId?.let { imdbId ->
@@ -1304,9 +1383,19 @@ class DetailsViewModel @Inject constructor(
                 updateState {
                     it.copy(
                         seasonLoading = if (it.selectedSeason == seasonNumber) false else it.seasonLoading,
+                        // Only the season on screen announces its failure: a background
+                        // season that cannot load must not blank the one being watched.
+                        seasonError = if (it.selectedSeason == seasonNumber) true else it.seasonError,
                     )
                 }
             }
+    }
+
+    /** «إعادة المحاولة» under a season that failed to load: ask the store again, forced. */
+    fun onRetrySeason() {
+        val state = _uiState.value
+        val seasonNumber = state.selectedSeason ?: return
+        viewModelScope.launch { loadSeason(state.mediaId, seasonNumber, force = true) }
     }
 
     /**
@@ -1368,7 +1457,11 @@ class DetailsViewModel @Inject constructor(
     private suspend fun loadEpisodeRatings(imdbId: String, seasonNumber: Int, mediaId: Long) {
         // The season fell back to TMDB's numbering while the scores are numbered by the store:
         // drawing them would attach a score to another episode. Nothing is painted and nothing
-        // is requested, so a later re-seal can still fill the season.
+        // is requested, so a later re-seal can still fill the season. When the season has not
+        // been opened yet this check cannot see the verdict — that side of the race is closed
+        // where the season lands (loadSeason drops any scores already published for it, and
+        // publishRatings refuses to paint under a known-unavailable season), so the state
+        // always settles on the safe side without serializing ratings behind season loads.
         if (_uiState.value.seasons[seasonNumber]?.ratingsUnavailable == true) return
         if (!ratingsRequested.add(seasonNumber)) return
         // The stored details payload already knows how many episodes the season has. Handing it
@@ -1380,12 +1473,12 @@ class DetailsViewModel @Inject constructor(
             ?.numbers
             ?.size
             ?.takeIf { it > 0 }
-        val cached = runCatching { ratings.cachedEpisodeRatings(imdbId, seasonNumber) }
+        val cached = runCatchingCancellable { ratings.cachedEpisodeRatings(imdbId, seasonNumber) }
             .getOrDefault(emptyMap())
         if (cached.isNotEmpty() && _uiState.value.episodeRatings[seasonNumber] == null) {
             publishRatings(mediaId, seasonNumber, cached)
         }
-        val fresh = runCatching {
+        val fresh = runCatchingCancellable {
             withTimeout(RATINGS_TIMEOUT_MS) {
                 ratings.episodeRatings(imdbId, seasonNumber, mediaId, expectedEpisodeCount)
             }
@@ -1426,7 +1519,9 @@ class DetailsViewModel @Inject constructor(
     /** Publishes only while the screen still holds the title the answer was asked for. */
     private fun publishRatings(mediaId: Long, seasonNumber: Int, ratingsMap: Map<Int, RatingValue>) {
         updateState { state ->
-            if (state.mediaId != mediaId || state.episodeRatings[seasonNumber] == ratingsMap) {
+            if (state.mediaId != mediaId || state.episodeRatings[seasonNumber] == ratingsMap ||
+                state.seasons[seasonNumber]?.ratingsUnavailable == true
+            ) {
                 state
             } else {
                 state.copy(episodeRatings = state.episodeRatings + (seasonNumber to ratingsMap))

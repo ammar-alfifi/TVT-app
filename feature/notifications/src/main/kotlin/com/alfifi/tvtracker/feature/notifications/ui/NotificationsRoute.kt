@@ -167,6 +167,9 @@ private fun NotificationsSettings(
             TvSwitch(
                 checked = state.enabled,
                 onCheckedChange = onEnableChange,
+                // Disabled until the stored pair has arrived: writing from the pre-load
+                // defaults used to overwrite the stored delivery time.
+                enabled = !state.loading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics {
@@ -195,7 +198,7 @@ private fun NotificationsSettings(
             DeliveryTimeRow(
                 time = DeliveryTime.entries[index],
                 selected = state.deliveryTime == DeliveryTime.entries[index],
-                enabled = state.enabled,
+                enabled = state.enabled && !state.loading,
                 onSelect = onSelectTime,
             )
         }

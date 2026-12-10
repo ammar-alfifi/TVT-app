@@ -38,6 +38,14 @@ data class TitleSnapshot(
     /** Filled so a repaired row also feeds the watch-time totals; null when TMDB has none. */
     val runtimeMinutes: Int? = null,
     val releaseDate: String? = null,
+    /**
+     * The classification inputs (genre 16 + raw origin), carried so the same pass that
+     * rewrites a title/language also fills rows whose origin was never recorded (pre-v35
+     * rows, restored rows): without them those rows stay «not anime» forever.
+     */
+    val genreIds: List<Int> = emptyList(),
+    val originCountries: List<String> = emptyList(),
+    val originalLanguage: String? = null,
 )
 
 /** The read side of the language pass: the title as TMDB knows it in the current language. */
@@ -74,5 +82,8 @@ interface LibrarySnapshotStore {
         language: String,
         releaseDate: String? = null,
         runtimeMinutes: Int? = null,
+        genreIds: String? = null,
+        originCountries: String? = null,
+        originalLanguage: String? = null,
     )
 }

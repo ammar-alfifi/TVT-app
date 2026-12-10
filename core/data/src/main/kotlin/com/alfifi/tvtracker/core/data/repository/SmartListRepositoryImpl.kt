@@ -1,4 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
+
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.mapper.SmartListDefinitionCodec
 import com.alfifi.tvtracker.core.data.mapper.toListItem
 import com.alfifi.tvtracker.core.data.mapper.toResultEntity
@@ -29,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -68,6 +71,23 @@ class SmartListRepositoryImpl @Inject constructor(
      */
     private val freshSinceBoot = ConcurrentHashMap.newKeySet<Long>()
 
+    /**
+     * The «include donghua» setting each list's snapshot was built under. The setting lives
+     * only in DataStore (no stats column), so it is tracked in memory beside [freshSinceBoot]:
+     * toggling donghua mid-process mismatches here and forces a rebuild, while a cold process
+     * rebuilds everything anyway via [freshSinceBoot].
+     */
+    private val freshDonghua = ConcurrentHashMap<Long, Boolean>()
+
+    /** The live «include donghua» setting; a broken read falls back to Japanese only. */
+    private val includeDonghuaFlow: Flow<Boolean> = appPreferences.preferences
+        .map { it.includeDonghuaInAnime }
+        .distinctUntilChanged()
+
+    private suspend fun donghuaNow(): Boolean = runCatchingCancellable {
+        appPreferences.preferences.first().includeDonghuaInAnime
+    }.getOrDefault(false)
+
     override fun observeKind(listId: Long): Flow<CustomListKind?> =
         smartListDao.observeDefinition(listId).map { entity -> entity?.toKind() }
 
@@ -94,10 +114,12 @@ class SmartListRepositoryImpl @Inject constructor(
         val needle = query.trim().foldForSearch()
             .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         return contentFilter.hideAdult.flatMapLatest { hideAdult ->
-            smartListDao.observeRevision().flatMapLatest {
-                flow {
-                    ensureFresh(listId, hideAdult)
-                    emitAll(pageFlow(listId, offset, limit, needle))
+            includeDonghuaFlow.flatMapLatest { donghua ->
+                smartListDao.observeRevision().flatMapLatest {
+                    flow {
+                        ensureFresh(listId, hideAdult, donghua)
+                        emitAll(pageFlow(listId, offset, limit, needle))
+                    }
                 }
             }
         }.flowOn(Dispatchers.IO)
@@ -138,20 +160,22 @@ class SmartListRepositoryImpl @Inject constructor(
     }
 
     override suspend fun stats(listId: Long): SmartListStats? {
-        ensureFresh(listId, contentFilter.hideAdult.value)
+        ensureFresh(listId, contentFilter.hideAdult.value, donghuaNow())
         return smartListDao.stats(listId)?.toDomain()
     }
 
     override fun observeStats(): Flow<Map<Long, SmartListStats>> =
         contentFilter.hideAdult.flatMapLatest { hideAdult ->
-            smartListDao.observeRevision().flatMapLatest {
-                flow {
-                    ensureFreshAll(hideAdult)
-                    emitAll(
-                        smartListDao.observeAllStats().map { rows ->
-                            rows.associate { it.listId to it.toDomain() }
-                        },
-                    )
+            includeDonghuaFlow.flatMapLatest { donghua ->
+                smartListDao.observeRevision().flatMapLatest {
+                    flow {
+                        ensureFreshAll(hideAdult, donghua)
+                        emitAll(
+                            smartListDao.observeAllStats().map { rows ->
+                                rows.associate { it.listId to it.toDomain() }
+                            },
+                        )
+                    }
                 }
             }
         }.flowOn(Dispatchers.IO)
@@ -165,19 +189,20 @@ class SmartListRepositoryImpl @Inject constructor(
     )
 
     /** The hub's pass: every list that has a definition is brought up to date once. */
-    private suspend fun ensureFreshAll(hideAdult: Boolean) {
-        smartListDao.definitionIds().forEach { listId -> ensureFresh(listId, hideAdult) }
+    private suspend fun ensureFreshAll(hideAdult: Boolean, donghua: Boolean) {
+        smartListDao.definitionIds().forEach { listId -> ensureFresh(listId, hideAdult, donghua) }
     }
 
     /** One list's snapshot is stale when its revision or the content policy it was built under moved. */
-    private suspend fun ensureFresh(listId: Long, hideAdult: Boolean) {
-        if (isFresh(listId, hideAdult)) return
-        mutexFor(listId).withLock { refresh(listId, hideAdult) }
+    private suspend fun ensureFresh(listId: Long, hideAdult: Boolean, donghua: Boolean) {
+        if (isFresh(listId, hideAdult, donghua)) return
+        mutexFor(listId).withLock { refresh(listId, hideAdult, donghua) }
     }
 
-    private suspend fun isFresh(listId: Long, hideAdult: Boolean): Boolean {
+    private suspend fun isFresh(listId: Long, hideAdult: Boolean, donghua: Boolean): Boolean {
         val stats = smartListDao.stats(listId)
         return listId in freshSinceBoot &&
+            freshDonghua[listId] == donghua &&
             stats != null &&
             stats.hideAdult == hideAdult &&
             stats.revision == smartListDao.revision()
@@ -192,11 +217,12 @@ class SmartListRepositoryImpl @Inject constructor(
      * while this refresh is running bumps it again, so the next read sees the mismatch and refreshes
      * rather than serving a half-old answer.
      */
-    private suspend fun refresh(listId: Long, hideAdult: Boolean) {
+    private suspend fun refresh(listId: Long, hideAdult: Boolean, donghua: Boolean) {
         // Re-checked under the lock: another collector may have finished this list while we waited.
         val revision = smartListDao.revision()
         val existing = smartListDao.stats(listId)
         val alreadyFresh = listId in freshSinceBoot &&
+            freshDonghua[listId] == donghua &&
             existing != null &&
             existing.hideAdult == hideAdult &&
             existing.revision == revision
@@ -208,7 +234,7 @@ class SmartListRepositoryImpl @Inject constructor(
         }
         val sort = savedSort(listId)
         val planRows = smartListDao.readPage(
-            SmartListQuery.page(definition.toParams(listId, sort, 0, ALL_ROWS, hideAdult)),
+            SmartListQuery.page(definition.toParams(listId, sort, 0, ALL_ROWS, hideAdult, donghua)),
         )
         // A name order is not an SQL order: «أ» and «ا» are one letter to a reader, and `COLLATE`
         // cannot know that. The ranks are assigned here with the very comparator the manual lists
@@ -236,6 +262,7 @@ class SmartListRepositoryImpl @Inject constructor(
             smartListDao.upsertStats(snapshot)
         }
         freshSinceBoot += listId
+        freshDonghua[listId] = donghua
     }
 
     /** A definition this build cannot read leaves no derived rows behind. */
@@ -314,6 +341,7 @@ class SmartListRepositoryImpl @Inject constructor(
 
     override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) {
         require(definition.isValid) { "An invalid definition cannot be saved" }
+        requireNotNewerStoredPayload(listId)
         smartListDao.upsertDefinition(definition.toEntity(listId, System.currentTimeMillis()))
     }
 
@@ -325,6 +353,7 @@ class SmartListRepositoryImpl @Inject constructor(
         definition: SmartListDefinition,
     ) {
         require(definition.isValid) { "An invalid definition cannot be saved" }
+        requireNotNewerStoredPayload(listId)
         transactionRunner.run {
             customListDao.updateListFields(
                 listId,
@@ -334,6 +363,19 @@ class SmartListRepositoryImpl @Inject constructor(
                 System.currentTimeMillis(),
             )
             smartListDao.upsertDefinition(definition.toEntity(listId, System.currentTimeMillis()))
+        }
+    }
+
+    /**
+     * Refuses to overwrite a definition stored by a newer schema: re-encoding the editor's
+     * partial read of it would silently drop the fields this build does not understand, while
+     * the stored bytes (kept for repair) would survive untouched behind this refusal.
+     */
+    private suspend fun requireNotNewerStoredPayload(listId: Long) {
+        val existing = smartListDao.observeDefinition(listId).first() ?: return
+        val stored = existing.sourcePayload ?: existing.payload
+        require(!SmartListDefinitionCodec.isNewerThanCurrent(stored)) {
+            "A definition from a newer version cannot be overwritten by this build"
         }
     }
 
@@ -436,12 +478,11 @@ class SmartListRepositoryImpl @Inject constructor(
         offset: Int,
         limit: Int,
         hideAdult: Boolean,
+        donghua: Boolean? = null,
     ): SmartListQuery.Params {
         // The anime rule reads the effective classification, so it follows the current
         // «include donghua» setting (Card 7): toggling it re-evaluates existing lists as-is.
-        val donghua = runCatching {
-            appPreferences.preferences.first().includeDonghuaInAnime
-        }.getOrDefault(false)
+        val includeDonghua = donghua ?: donghuaNow()
         return SmartListQuery.Params(
             scope = scope,
             yearFrom = conditions.yearFrom,
@@ -460,7 +501,7 @@ class SmartListRepositoryImpl @Inject constructor(
             memberOfListId = conditions.memberOfListId,
             showId = conditions.showId,
             animeOnly = conditions.animeOnly,
-            includeDonghua = donghua,
+            includeDonghua = includeDonghua,
             // The window rules are measured from now, and now is the repository's to read: the plan
             // itself stays a pure function of its parameters.
             nowMillis = System.currentTimeMillis(),

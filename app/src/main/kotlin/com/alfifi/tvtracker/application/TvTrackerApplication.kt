@@ -9,6 +9,7 @@ import androidx.core.os.LocaleListCompat
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.alfifi.tvtracker.BuildConfig
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.data.repository.EpisodeArtworkRepair
@@ -215,6 +216,20 @@ class TvTrackerApplication : Application(), Configuration.Provider {
                     }
                     .collect { preferences ->
                         TmdbLanguage.update(preferences.titleLanguage, preferences.posterLanguage)
+                        // The startup gate may have timed out before applyStoredPreferences read
+                        // the stored tag; this follower is the second chance to apply the AppCompat
+                        // locale, or the UI language and the TMDB language diverge for the session.
+                        if (preferences.languageTag != AppPreferences.SYSTEM_LANGUAGE) {
+                            withContext(Dispatchers.Main) {
+                                if (AppCompatDelegate.getApplicationLocales().toLanguageTags() !=
+                                    preferences.languageTag
+                                ) {
+                                    AppCompatDelegate.setApplicationLocales(
+                                        LocaleListCompat.forLanguageTags(preferences.languageTag),
+                                    )
+                                }
+                            }
+                        }
                         val changed = lastLanguage != null && lastLanguage != preferences.titleLanguage
                         lastLanguage = preferences.titleLanguage
                         if (ranOnce && !changed) return@collect
@@ -233,7 +248,7 @@ class TvTrackerApplication : Application(), Configuration.Provider {
                         }
                         // A restore that ended early leaves episode rows without their name or still; the
                         // ratings and watch-log cards draw a placeholder until this pass fills them.
-                        runCatching { episodeArtwork.get().repair() }
+                        runCatchingCancellable { episodeArtwork.get().repair() }
                     }
             } catch (error: CancellationException) {
                 throw error

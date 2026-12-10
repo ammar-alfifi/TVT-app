@@ -67,14 +67,25 @@ class ExploreViewModel @Inject constructor(
                 restarts++
                 try {
                     appPreferences.preferences
-                        .map { it.titleLanguage to it.posterLanguage }
+                        .map { Triple(it.titleLanguage, it.posterLanguage, it.includeDonghuaInAnime) }
                         .distinctUntilChanged()
                         .drop(1)
                         .catch { throwable ->
                             if (throwable is CancellationException) throw throwable
                             Timber.w(throwable, "تعذّر مراقبة تفضيلات اللغة")
                         }
-                        .collect { load(_uiState.value.kind, _uiState.value.animeOnly) }
+                        .collect {
+                            // A healthy emission clears the lifetime restart budget: ten
+                            // transient errors spread over the process's life must not kill
+                            // language following for good.
+                            restarts = 0
+                            // A donghua flip changes what counts as anime on every segment;
+                            // the session caches are keyed by segment alone, so drop them or
+                            // the old classification would survive the toggle indefinitely.
+                            feedCache.clear()
+                            recommendationCache.clear()
+                            load(_uiState.value.kind, _uiState.value.animeOnly)
+                        }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -114,13 +125,14 @@ class ExploreViewModel @Inject constructor(
 
     /** Collapses or expands one section. */
     fun onToggleSection(type: ExploreSectionType) {
-        _uiState.update { state ->
-            state.copy(
-                sections = state.sections.map { section ->
-                    if (section.type == type) section.copy(collapsed = !section.collapsed) else section
-                },
-            )
+        val state = _uiState.value
+        val toggled = state.sections.map { section ->
+            if (section.type == type) section.copy(collapsed = !section.collapsed) else section
         }
+        _uiState.update { it.copy(sections = toggled) }
+        // Mirror into the segment cache: switching away and back restores sections from
+        // feedCache, which used to resurrect the collapse state of the last fetch.
+        feedCache[segmentKey(state.kind, state.animeOnly)] = toggled
     }
 
     /** Reloads the feed for the current kind, keeping whatever is on screen until it lands. */
@@ -190,12 +202,19 @@ class ExploreViewModel @Inject constructor(
                     recommendationCache[key] = cached.copy(items = restore(cached.items))
                 }
                 _uiState.update { state ->
-                    state.copy(
-                        message = null,
-                        recommendations = state.recommendations.copy(
-                            items = restore(state.recommendations.items),
-                        ),
-                    )
+                    // The rollback belongs to the segment it started from: if the user has
+                    // since switched kind/scope, restoring here would inject the hidden
+                    // title into the other segment's row (and erase its message).
+                    if (state.kind != kind || state.animeOnly != animeOnly) {
+                        state
+                    } else {
+                        state.copy(
+                            message = null,
+                            recommendations = state.recommendations.copy(
+                                items = restore(state.recommendations.items),
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -355,8 +374,12 @@ class ExploreViewModel @Inject constructor(
                 loading = false,
                 failed = section == null,
                 collapsed = collapsed[type] ?: false,
+                // «حلقة اليوم» is only honest for the default series feed (the airing-today
+                // chart): the anime segment's NEW_RELEASES is a 45-day discover window, and
+                // tagging a 44-day-old (or upcoming) title «airs today» would also hide its year.
                 airsToday = type == ExploreSectionType.NEW_RELEASES &&
-                    kind == MediaKind.SERIES,
+                    kind == MediaKind.SERIES &&
+                    !animeOnly,
             )
         }
         val failed = sections.isEmpty() || sections.all { it.items.isEmpty() }

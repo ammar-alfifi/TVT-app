@@ -357,7 +357,16 @@ private fun ZoomableImage(item: ImageItem, modifier: Modifier = Modifier) {
             .pointerInput(item.filePath) {
                 detectTransformGestures { _, pan, zoom, _ ->
                     scale = (scale * zoom).coerceIn(MIN_SCALE, MAX_SCALE)
-                    offset = if (scale <= 1f) Offset.Zero else offset + pan
+                    // The pan is clamped to what the zoomed image can actually show on
+                    // each axis; unclamped, a hard fling stranded the photo off-screen
+                    // with no way back but closing the viewer.
+                    val maxX = (size.width * (scale - 1f) / 2f).coerceAtLeast(0f)
+                    val maxY = (size.height * (scale - 1f) / 2f).coerceAtLeast(0f)
+                    val next = if (scale <= 1f) Offset.Zero else offset + pan
+                    offset = Offset(
+                        x = next.x.coerceIn(-maxX, maxX),
+                        y = next.y.coerceIn(-maxY, maxY),
+                    )
                 }
             },
         contentAlignment = Alignment.Center,

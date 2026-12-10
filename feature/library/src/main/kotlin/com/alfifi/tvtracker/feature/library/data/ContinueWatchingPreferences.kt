@@ -5,9 +5,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,6 +28,9 @@ interface ContinueWatchingPreferences {
     /** Show id → watched-episode count when it was hidden from the rail. */
     val dismissed: Flow<Map<Long, Int>>
 
+    /** Drops the rail state and dismissals; part of the full local wipe. */
+    suspend fun clear() = Unit
+
     suspend fun setCollapsed(collapsed: Boolean)
 
     suspend fun dismiss(mediaId: Long, watchedEpisodes: Int)
@@ -43,13 +46,19 @@ class DataStoreContinueWatchingPreferences @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : ContinueWatchingPreferences {
 
+    // retryWithDefault, not a terminal catch: these feed a long-lived combine in the hub,
+    // where a completed source would freeze collapsed/dismissed for the VM's whole life.
     override val collapsed: Flow<Boolean> = context.continueWatchingDataStore.data
         .map { it[Keys.COLLAPSED] ?: false }
-        .catch { emit(false) }
+        .retryWithDefault(false)
 
     override val dismissed: Flow<Map<Long, Int>> = context.continueWatchingDataStore.data
         .map { decodeDismissed(it[Keys.DISMISSED]) }
-        .catch { emit(emptyMap()) }
+        .retryWithDefault(emptyMap())
+
+    override suspend fun clear() {
+        context.continueWatchingDataStore.edit { it.clear() }
+    }
 
     override suspend fun setCollapsed(collapsed: Boolean) {
         context.continueWatchingDataStore.edit { it[Keys.COLLAPSED] = collapsed }

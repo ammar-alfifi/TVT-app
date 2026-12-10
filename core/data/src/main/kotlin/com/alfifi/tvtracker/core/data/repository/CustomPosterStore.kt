@@ -6,6 +6,7 @@ import android.util.Base64
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.domain.model.customPosterKey
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -36,6 +37,8 @@ class CustomPosterStore @Inject constructor(
         File(appContext.filesDir, LIST_IMAGES_DIRECTORY),
     )
 
+    // Resilient like the other long-lived stores: this flow feeds the cloud scheduler, and
+    // one corrupt read must not stop it (and with it poster backups) for the process's life.
     override val overrides: Flow<Map<String, String>> = store.data.map { preferences ->
         preferences.asMap().mapNotNull { (key, value) ->
             val name = key.name
@@ -45,6 +48,11 @@ class CustomPosterStore @Inject constructor(
                 null
             }
         }.toMap()
+    }.retryWithDefault(emptyMap())
+
+    /** Drops every override and tombstone; part of the full local wipe. */
+    suspend fun clear() {
+        store.edit { it.clear() }
     }
 
     override suspend fun setPoster(mediaType: String, mediaId: Long, url: String): String? {

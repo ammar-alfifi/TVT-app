@@ -48,11 +48,25 @@ import com.alfifi.tvtracker.core.network.model.TmdbVideosDto
  * reusable when Arabic is, and the poster gallery inside it is filtered by the poster language.
  */
 fun detailsCacheKey(mediaType: String, mediaId: Long): String =
-    "details|$mediaType|$mediaId|${TmdbLanguage.title}|${TmdbLanguage.poster}"
+    detailsCacheKey(mediaType, mediaId, TmdbLanguage.snapshot())
+
+/** [detailsCacheKey] over one captured language snapshot, so key and request cannot tear. */
+fun detailsCacheKey(
+    mediaType: String,
+    mediaId: Long,
+    languages: TmdbLanguage.Snapshot,
+): String = "details|$mediaType|$mediaId|${languages.title}|${languages.poster}"
 
 /** Cache identity for one season payload (titles only — posters do not change per season). */
 fun seasonCacheKey(mediaId: Long, seasonNumber: Int): String =
-    "season|$mediaId|$seasonNumber|${TmdbLanguage.title}"
+    seasonCacheKey(mediaId, seasonNumber, TmdbLanguage.snapshot())
+
+/** [seasonCacheKey] over one captured language snapshot. */
+fun seasonCacheKey(
+    mediaId: Long,
+    seasonNumber: Int,
+    languages: TmdbLanguage.Snapshot,
+): String = "season|$mediaId|$seasonNumber|${languages.title}"
 
 internal val TmdbDetailsResponse.displayTitle: String
     get() = title ?: name ?: originalTitle ?: originalName ?: "—"

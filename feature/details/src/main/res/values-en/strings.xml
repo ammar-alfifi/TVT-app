@@ -137,6 +137,7 @@
     <string name="details_season_with_average">%1$s (avg %2$s)</string>
     <string name="details_no_season_ratings">No episode ratings for this season yet.</string>
     <string name="details_season_ratings_unavailable">Episode ratings are unavailable for this season.</string>
+    <string name="details_season_load_failed">This season could not be loaded.</string>
     <string name="details_quality_over_time">Quality over time</string>
     <string name="details_quality_peak">Peak %1$s (%2$s)</string>
     <string name="details_quality_low">Low %1$s (%2$s)</string>
@@ -219,13 +220,27 @@
 
     <!-- Share -->
     <string name="details_share_title">Share title</string>
-    <string name="details_share_link">Link</string>
-    <string name="details_share_image">Image</string>
-    <string name="details_share_copy">Copy link</string>
-    <string name="details_share_copied">Link copied</string>
+    <string name="details_share_image_action">Share image</string>
+    <string name="details_share_save_image">Save image</string>
+    <string name="details_share_text_action">Share text</string>
+    <string name="details_share_copy_text">Copy text</string>
+    <string name="details_share_copied">Text and link copied</string>
+    <string name="details_share_saved">Image saved to your gallery.</string>
     <string name="details_share_failed">Couldn\'t share</string>
     <string name="details_share_note">Share the episode ratings chart.</string>
     <string name="details_share_note_plain">Share a poster card with your rating and review.</string>
+    <string name="details_share_mode_poster">Poster card</string>
+    <string name="details_share_mode_chart">Episode chart</string>
+    <string name="details_share_chart_truncated">The chart shows at most the first %1$d seasons and %2$d episodes per season; the rest stays in the app.</string>
+    <string name="details_share_my_rating">My rating: %1$s out of 10</string>
+    <plurals name="details_share_seasons_part">
+        <item quantity="one">%1$d season</item>
+        <item quantity="other">%1$d seasons</item>
+    </plurals>
+    <plurals name="details_share_episodes_part">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
     <string name="details_share_card_footer">TVTracker</string>
     <string name="details_share_type_movie">Movie</string>
     <string name="details_share_type_series">Series</string>

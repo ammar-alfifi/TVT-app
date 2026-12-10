@@ -61,8 +61,15 @@ class PersonViewModel @Inject constructor(
         }
         favoriteJob?.cancel()
         favoriteJob = viewModelScope.launch {
-            detailsRepository.observeIsFavoritePerson(personId).collect { favorite ->
-                mutableState.update { it.copy(isFavorite = favorite) }
+            try {
+                detailsRepository.observeIsFavoritePerson(personId).collect { favorite ->
+                    mutableState.update { it.copy(isFavorite = favorite) }
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // One bad read must not kill favorite watching (or crash the screen): the
+                // toggle simply stays at its last known value until the next open.
             }
         }
     }

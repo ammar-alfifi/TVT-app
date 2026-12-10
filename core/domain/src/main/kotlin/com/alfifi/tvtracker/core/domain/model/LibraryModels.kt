@@ -50,6 +50,9 @@ data class LibraryEntry(
         releaseDate = null,
         imdbRating = imdbRating,
         ratingSource = ratingSource,
+        genreIds = genreIds,
+        originCountries = originCountries,
+        originalLanguage = originalLanguage,
     )
 }
 
@@ -413,6 +416,9 @@ data class RatedEpisode(
         backdropPath = backdropPath,
         overview = null,
         releaseDate = null,
+        genreIds = showGenreIds,
+        originCountries = showOriginCountries,
+        originalLanguage = showOriginalLanguage,
     )
 }
 

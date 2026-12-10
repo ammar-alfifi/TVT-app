@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.common.preference.OnboardingSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +30,7 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             // A failed read must still publish: the nav graph shows a blank box while this
             // stays null. Treat the tour as not completed (it can be skipped/watched again).
-            _onboardingCompleted.value = runCatching {
+            _onboardingCompleted.value = runCatchingCancellable {
                 kotlinx.coroutines.withTimeoutOrNull(READ_TIMEOUT_MILLIS) {
                     settings.isOnboardingCompleted()
                 }
@@ -45,7 +46,7 @@ class OnboardingViewModel @Inject constructor(
     fun markCompleted() {
         _onboardingCompleted.value = true
         viewModelScope.launch {
-            runCatching { settings.setOnboardingCompleted(true) }
+            runCatchingCancellable { settings.setOnboardingCompleted(true) }
         }
     }
 }

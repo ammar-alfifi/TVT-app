@@ -237,8 +237,10 @@ class WebBackupWriterEdgeCasesTest {
         )
         val explicitTab = json.parseToJsonElement(value(explicit, "customTabs")).jsonArray.single().jsonObject
 
-        // The app-only IMAGE toggle has no web flag and must not leak into the web's object.
-        assertThat(explicitTab.getValue("details").toString()).isEqualTo("{\"adult\":true}")
+        // The app-only IMAGE toggle has no web flag and must not leak into the web's object;
+        // the title column is off here and says so explicitly, because the web reads a
+        // missing `title` flag as on.
+        assertThat(explicitTab.getValue("details").toString()).isEqualTo("{\"adult\":true,\"title\":false}")
     }
 
     // ---- encoder guards ----

@@ -26,14 +26,25 @@ class DiscoveryWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result = runCatching {
         NotificationChannels.ensure(applicationContext)
-        val preferences = repository.observePreferences().first()
         val scan = repository.scan(force = inputData.getBoolean(KEY_FORCE, false))
-        schedule.sync(preferences)
+        // The scan takes network time; the user may have turned notifications off meanwhile.
+        // Re-read before arming anything, or this worker resurrects the periodic schedule
+        // (and a delivery) with the stale snapshot it started from.
+        val preferencesNow = repository.observePreferences().first()
+        schedule.sync(preferencesNow)
+        if (!preferencesNow.enabled) {
+            return@runCatching Result.success(
+                workDataOf(
+                    KEY_DISCOVERED to scan.discovered,
+                    KEY_FAILED to scan.failed,
+                ),
+            )
+        }
         val now = repository.nowMillis()
         // No future-only filter: an overdue PENDING/FAILED event is due now (its delay
         // clamps to zero in the scheduler), and this scan is the bounded retry point.
         repository.pendingForDelivery()
-            .map { preferences.dueAt(it.event.occurredAt) }
+            .map { preferencesNow.dueAt(it.event.occurredAt) }
             .minOrNull()
             ?.let(schedule::scheduleDelivery)
         Result.success(

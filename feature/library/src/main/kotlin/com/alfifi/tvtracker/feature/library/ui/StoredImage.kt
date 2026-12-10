@@ -7,7 +7,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLConnection
 import java.util.UUID
 
 /**
@@ -59,25 +61,39 @@ internal suspend fun storePickedImage(context: Context, uri: Uri): StoredImage =
  */
 internal suspend fun storeRemoteImage(context: Context, url: String): StoredImage =
     withContext(Dispatchers.IO) {
-        runCatching {
-            val connection = URL(url).openConnection().apply {
-                connectTimeout = REMOTE_TIMEOUT_MILLIS
-                readTimeout = REMOTE_TIMEOUT_MILLIS
-                setRequestProperty("User-Agent", "WatchTracker/1.0")
-            }
-            val directory = File(context.filesDir, IMAGE_DIRECTORY).apply { if (!exists()) mkdirs() }
-            val extension = remoteExtension(connection.contentType, url)
-            val target = File(directory, UUID.randomUUID().toString() + extension)
-            val copied = connection.getInputStream().use { input ->
-                target.outputStream().use { output -> copyWithinLimit(input, output) }
-            }
-            if (!copied) {
-                target.delete()
-                StoredImage.TooLarge
-            } else {
-                StoredImage.Ok(Uri.fromFile(target).toString())
-            }
-        }.getOrDefault(StoredImage.Failed)
+        var connection: URLConnection? = null
+        var target: File? = null
+        try {
+            runCatching {
+                val opened = URL(url).openConnection().apply {
+                    connectTimeout = REMOTE_TIMEOUT_MILLIS
+                    readTimeout = REMOTE_TIMEOUT_MILLIS
+                    setRequestProperty("User-Agent", "WatchTracker/1.0")
+                }
+                connection = opened
+                val directory = File(context.filesDir, IMAGE_DIRECTORY).apply { if (!exists()) mkdirs() }
+                val extension = remoteExtension(opened.contentType, url)
+                val created = File(directory, UUID.randomUUID().toString() + extension)
+                target = created
+                val copied = opened.getInputStream().use { input ->
+                    created.outputStream().use { output -> copyWithinLimit(input, output) }
+                }
+                if (!copied) {
+                    created.delete()
+                    StoredImage.TooLarge
+                } else {
+                    StoredImage.Ok(Uri.fromFile(created).toString())
+                }
+            }.onFailure {
+                // A copy that throws midway used to leave its half-written file orphaned in
+                // the image store forever; every failure path now sweeps its target.
+                target?.delete()
+            }.getOrDefault(StoredImage.Failed)
+        } finally {
+            // Closing the stream alone does not always return the connection to the pool;
+            // disconnect explicitly, as WebImageStore's download path already does.
+            (connection as? HttpURLConnection)?.disconnect()
+        }
     }
 
 /** The extension of a downloaded image, from its content type or its URL path. */

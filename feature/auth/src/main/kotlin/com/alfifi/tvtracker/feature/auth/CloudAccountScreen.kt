@@ -421,6 +421,7 @@ private fun feedbackText(state: CloudAccountUiState): String? = when {
     state.validation == CloudValidation.USERNAME_REQUIRED -> stringResource(R.string.cloud_error_username)
     state.validation == CloudValidation.PASSWORD_TOO_SHORT -> stringResource(R.string.cloud_error_password)
     state.validation == CloudValidation.PASSWORD_NEEDS_DIGIT -> stringResource(R.string.cloud_error_digit)
+    state.validation == CloudValidation.SYNC_CODE_INVALID -> stringResource(R.string.cloud_error_sync_code)
     state.error != null -> stringResource(errorText(state.error))
     state.notice == CloudNotice.Registered -> stringResource(R.string.cloud_register_done)
     state.notice == CloudNotice.SignedIn -> stringResource(R.string.cloud_sign_in_done)

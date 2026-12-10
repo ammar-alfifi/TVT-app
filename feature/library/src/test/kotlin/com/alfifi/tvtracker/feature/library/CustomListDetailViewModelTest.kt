@@ -520,9 +520,11 @@ class CustomListDetailViewModelTest {
             val item = viewModel.uiState.value.items.single()
 
             viewModel.onToggleLike(item)
-            viewModel.onUndoLike()
+            viewModel.onUndoLike(item.itemKey, previousLiked = false)
 
-            assertThat(events).containsExactly(CustomListWriteEvent.LikeSaved(previousLiked = false))
+            assertThat(events).containsExactly(
+                CustomListWriteEvent.LikeSaved(itemKey = item.itemKey, previousLiked = false),
+            )
             val writes = repository.personalWrites
             assertThat(writes).hasSize(2)
             assertThat(writes.first().isLiked).isTrue()

@@ -49,6 +49,26 @@ class BrowseSearchScopeTest {
         originCountry = listOf("US"),
         originalLanguage = "en",
     )
+
+    /** A western cartoon: genre 16 but neither JP origin nor ja language — never anime. */
+    private val westernCartoon = TmdbMediaDto(
+        id = 777,
+        name = "Western Cartoon",
+        mediaType = "tv",
+        genreIds = listOf(16),
+        originCountry = listOf("US"),
+        originalLanguage = "en",
+    )
+
+    /** Chinese animation: anime only while donghua is included. */
+    private val donghuaSeries = TmdbMediaDto(
+        id = 888,
+        name = "Donghua",
+        mediaType = "tv",
+        genreIds = listOf(16),
+        originCountry = listOf("CN"),
+        originalLanguage = "zh",
+    )
     private val person = TmdbMediaDto(
         id = 308385,
         name = "Eiichiro Oda",
@@ -59,8 +79,10 @@ class BrowseSearchScopeTest {
     fun `default search drops anime media but keeps people and live action`() = runTest {
         val results = repository().search("One Piece")
 
+        // The western cartoon and (donghua off) the CN/zh series are not effective anime,
+        // so the default search keeps both; the people stay too.
         assertThat(results.filterIsInstance<SearchResult.Media>().map { it.summary.mediaId })
-            .containsExactly(111110L)
+            .containsExactly(111110L, 777L, 888L).inOrder()
         assertThat(results.filterIsInstance<SearchResult.Person>().map { it.summary.id })
             .containsExactly(308385L)
     }
@@ -73,6 +95,16 @@ class BrowseSearchScopeTest {
             .containsExactly(241709L, 900667L).inOrder()
         assertThat(results.filterIsInstance<SearchResult.Person>()).isEmpty()
     }
+
+    @Test
+    fun `anime search with donghua keeps chinese animation and still drops the western cartoon`() =
+        runTest {
+            val results = repository().searchAnime("One Piece", includeDonghua = true)
+
+            assertThat(results.filterIsInstance<SearchResult.Media>().map { it.summary.mediaId })
+                .containsExactly(241709L, 900667L, 888L).inOrder()
+            assertThat(results.filterIsInstance<SearchResult.Person>()).isEmpty()
+        }
 
     private fun repository(): BrowseRepositoryImpl = BrowseRepositoryImpl(
         tmdbApi = tmdbApi(),
@@ -98,7 +130,16 @@ class BrowseSearchScopeTest {
         arrayOf(TmdbApi::class.java),
     ) { _, method, _ ->
         if (method.name == "searchMulti") {
-            TmdbPagedResponse(results = listOf(animeSeries, animeMovie, liveAction, person))
+            TmdbPagedResponse(
+                results = listOf(
+                    animeSeries,
+                    animeMovie,
+                    liveAction,
+                    westernCartoon,
+                    donghuaSeries,
+                    person,
+                ),
+            )
         } else {
             error("Unexpected TMDB call: ${method.name}")
         }

@@ -1,4 +1,4 @@
-package com.alfifi.tvtracker.core.sync
+package com.alfifi.tvtracker.core.domain.repository
 
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import kotlinx.coroutines.flow.Flow

@@ -25,6 +25,7 @@ import com.alfifi.tvtracker.core.domain.model.rankBy
 import com.alfifi.tvtracker.core.domain.repository.RankRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.api.TmdbApi
+import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -113,11 +114,15 @@ internal class BrowseRemoteMediator(
         val target = baseIndex + BrowsePaging.PAGE_SIZE
         val (kept, scanned) = scanRankingKept(universe, target)
         val pageEntries = kept.drop(baseIndex).take(BrowsePaging.PAGE_SIZE)
-        val items = pageEntries.mapIndexed { index, (entry, card) ->
+        // An entry with no resolved TMDB id is skipped, never stored under mediaId 0: such
+        // rows would collapse onto the single (label, type, 0) key and open a dead details
+        // screen. The index stays the kept-list index, so surviving rows keep their order.
+        val items = pageEntries.mapIndexedNotNull { index, (entry, card) ->
+            val mediaId = card?.mediaId ?: entry.tmdbId?.takeIf { it > 0 } ?: return@mapIndexedNotNull null
             BrowseItemEntity(
                 label = filters.label,
                 orderIndex = baseIndex + index,
-                mediaId = card?.mediaId ?: entry.tmdbId ?: 0L,
+                mediaId = mediaId,
                 mediaType = filters.kind.raw,
                 title = card?.title ?: entry.title.orEmpty(),
                 posterPath = card?.posterPath ?: entry.posterPath,
@@ -310,7 +315,20 @@ internal class BrowseRemoteMediator(
             )
         } ?: false
         val countryOk = filters.animeCountry?.let { country ->
-            summary?.originCountries?.any { it.equals(country, ignoreCase = true) } ?: false
+            // The belt is the country *or its companion language*: a card whose payload
+            // carries no origin list but `originalLanguage = ja` is still Japanese anime.
+            val companionLanguage = mapOf(
+                "JP" to "ja",
+                "CN" to "zh",
+                "KR" to "ko",
+            )[country.uppercase()]
+            summary?.let { card ->
+                val originMatches =
+                    card.originCountries.any { it.equals(country, ignoreCase = true) }
+                val languageMatches = companionLanguage != null &&
+                    card.originalLanguage.equals(companionLanguage, ignoreCase = true)
+                originMatches || languageMatches
+            } ?: false
         } ?: true
         return if (filters.animeOnly) anime && countryOk else !anime
     }
@@ -398,7 +416,7 @@ internal class BrowseRemoteMediator(
                 page = page,
                 sortBy = filters.sort.apiValueFor(filters.kind),
                 withGenres = filters.includedGenres.joinedOrNull(),
-                withoutGenres = filters.excludedGenres.joinedOrNull(),
+                withoutGenres = excludedGenresParam(),
                 providers = filters.providerIds.joinedOrNull(),
                 watchRegion = filters.region.takeIf { it.isNotBlank() },
                 monetization = BrowsePaging.MONETIZATION_FLATRATE,
@@ -409,20 +427,64 @@ internal class BrowseRemoteMediator(
     }
 
     /** One discover query floored to a date: the recent window or the upcoming one. */
-    private suspend fun windowed(page: Int, sortBy: String, floor: LocalDate): TmdbPagedResponse =
-        tmdbApi.discover(
-            kind = filters.kind.raw,
-            language = filters.language,
+    private suspend fun windowed(page: Int, sortBy: String, floor: LocalDate): TmdbPagedResponse {
+        // Donghua-off anime narrowing must cover both sides of the OR predicate: a
+        // language-only query misses JP-origin non-ja works. Two queries, merged locally
+        // (the local predicate remains the judge); a chosen country stays a single query.
+        val narrowQueries: List<Pair<String?, String?>> =
+            if (filters.animeOnly && !filters.includeDonghuaInAnime && filters.animeCountry == null) {
+                listOf("ja" to null, null to "JP")
+            } else {
+                listOf(
+                    (if (filters.animeOnly && !filters.includeDonghuaInAnime) "ja" else null) to
+                        filters.animeCountry.takeIf { filters.animeOnly },
+                )
+            }
+        val responses = narrowQueries.map { (language, originCountry) ->
+            tmdbApi.discover(
+                kind = filters.kind.raw,
+                language = filters.language,
+                page = page,
+                sortBy = sortBy,
+                withGenres = animeScopedGenres(),
+                withoutGenres = excludedGenresParam(),
+                providers = filters.providerIds.joinedOrNull(),
+                releaseDateGte = floor.toString().takeIf { filters.kind == MediaKind.MOVIE },
+                firstAirDateGte = floor.toString().takeIf { filters.kind == MediaKind.SERIES },
+                withOriginalLanguage = language,
+                withOriginCountry = originCountry,
+            )
+        }
+        if (responses.size == 1) return responses.single()
+        return TmdbPagedResponse(
             page = page,
-            sortBy = sortBy,
-            withGenres = animeScopedGenres(),
-            withoutGenres = filters.excludedGenres.joinedOrNull(),
-            providers = filters.providerIds.joinedOrNull(),
-            releaseDateGte = floor.toString().takeIf { filters.kind == MediaKind.MOVIE },
-            firstAirDateGte = floor.toString().takeIf { filters.kind == MediaKind.SERIES },
-            withOriginalLanguage = if (filters.animeOnly && !filters.includeDonghuaInAnime) "ja" else null,
-            withOriginCountry = filters.animeCountry.takeIf { filters.animeOnly },
+            results = mergedSorted(responses.flatMap { it.results }.distinctBy { it.id }),
+            totalPages = responses.mapNotNull { it.totalPages }.maxOrNull(),
+            totalResults = responses.sumOf { it.totalResults ?: 0 },
         )
+    }
+
+    /**
+     * The exclusion to send: inside the anime scope a stored legacy `{16}` exclusion (the
+     * old default) would contradict the scope's own `with_genres=16` and empty every grid,
+     * so animation is exempted there; everywhere else the user's exclusions stand.
+     */
+    private fun excludedGenresParam(): String? {
+        val excluded = if (filters.animeOnly) {
+            filters.excludedGenres - AnimeClassification.ANIMATION_GENRE_ID
+        } else {
+            filters.excludedGenres
+        }
+        return excluded.joinedOrNull()
+    }
+
+    /** Merged multi-query pages keep the sort the user picked, not popularity by default. */
+    private fun mergedSorted(results: List<TmdbMediaDto>): List<TmdbMediaDto> =
+        when (filters.sort) {
+            SortOption.NEWEST -> results.sortedByDescending { it.firstAirDate ?: it.releaseDate ?: "" }
+            SortOption.OLDEST -> results.sortedBy { it.firstAirDate ?: it.releaseDate ?: "" }
+            else -> results.sortedByDescending { it.popularity ?: 0.0 }
+        }
 
     /** The genre gate of the query: pure-anime scopes always require animation (16). */
     private fun animeScopedGenres(): String? {
@@ -449,12 +511,22 @@ internal class BrowseRemoteMediator(
         val queries: List<Pair<String?, String?>> = if (country != null) {
             listOf(null to country)
         } else {
+            // Both sides of the classification OR: a language-only server narrowing never
+            // fetches JP-origin non-ja works (and vice versa), so the two query families
+            // union here and the local predicate stays the judge. De-duplication below
+            // absorbs the overlap.
             val languages = if (filters.includeDonghuaInAnime) {
                 listOf("ja", "zh", "ko")
             } else {
                 listOf("ja")
             }
-            languages.map { language -> language to null }
+            val countries = if (filters.includeDonghuaInAnime) {
+                listOf("JP", "CN", "KR")
+            } else {
+                listOf("JP")
+            }
+            languages.map { language -> language to null } +
+                countries.map { country -> null to country }
         }
         val responses = queries.map { (language, originCountry) ->
             tmdbApi.discover(
@@ -463,7 +535,7 @@ internal class BrowseRemoteMediator(
                 page = page,
                 sortBy = filters.sort.apiValueFor(filters.kind),
                 withGenres = animeScopedGenres(),
-                withoutGenres = filters.excludedGenres.joinedOrNull(),
+                withoutGenres = excludedGenresParam(),
                 providers = filters.providerIds.joinedOrNull(),
                 watchRegion = filters.region.takeIf { it.isNotBlank() },
                 monetization = BrowsePaging.MONETIZATION_FLATRATE,
@@ -474,9 +546,9 @@ internal class BrowseRemoteMediator(
             )
         }
         if (responses.size == 1) return responses.single()
-        val merged = responses.flatMap { it.results }
-            .distinctBy { it.id }
-            .sortedByDescending { it.popularity ?: 0.0 }
+        val merged = mergedSorted(
+            responses.flatMap { it.results }.distinctBy { it.id },
+        )
         // The longest language bounds pagination: the shortest (say zh with two pages) must not
         // truncate the Japanese tail — its later pages simply answer empty.
         val totalPages = responses.mapNotNull { it.totalPages }.maxOrNull()

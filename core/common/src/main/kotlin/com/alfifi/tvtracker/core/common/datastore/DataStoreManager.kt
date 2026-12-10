@@ -5,11 +5,11 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.common.preference.Settings
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -36,15 +36,18 @@ class DataStoreManager @Inject constructor(
         .map { preferences ->
             preferences[Settings.NIGHT_MODE] ?: AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
         }
-        .catch { e ->
-            if (e is CancellationException) throw e
-            if (e is ClassCastException) {
-                runCatching {
-                    appContext.appSettingsDataStore.edit { it.remove(Settings.NIGHT_MODE) }
+        .retryWithDefault(
+            default = AppCompatDelegate.MODE_NIGHT_UNSPECIFIED,
+            onError = { error ->
+                // A wrong-typed stored value rethrows on every read until the key is gone;
+                // the retry then lands on a healthy file instead of looping on the same error.
+                if (error is ClassCastException) {
+                    runCatchingCancellable {
+                        appContext.appSettingsDataStore.edit { it.remove(Settings.NIGHT_MODE) }
+                    }
                 }
-            }
-            emit(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-        }
+            },
+        )
 
     val storedThemeSelection: Flow<StoredThemeSelection> = appContext.appSettingsDataStore.data
         .map { preferences ->
@@ -53,10 +56,7 @@ class DataStoreManager @Inject constructor(
                 explicitThemeId = preferences[KMPALETTE_THEME_ID]?.takeIf(String::isNotEmpty),
             )
         }
-        .catch { e ->
-            if (e is CancellationException) throw e
-            emit(StoredThemeSelection())
-        }
+        .retryWithDefault(default = StoredThemeSelection())
         .distinctUntilChanged()
 
     suspend fun setStoredThemeSelection(selection: StoredThemeSelection) {

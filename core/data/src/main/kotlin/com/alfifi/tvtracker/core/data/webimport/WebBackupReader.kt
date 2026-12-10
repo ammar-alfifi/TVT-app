@@ -269,7 +269,9 @@ internal object WebBackupReader {
             titlePersonal = emptyMap(),
             favoritePeople = emptyList(),
             subscriptions = emptyList(),
-            ratingScale = 10,
+            // A web share link may carry its scale in extraData like any localStorage dump;
+            // the app's own links carry none and store on 10, so absence keeps 10.
+            ratingScale = extra[KEY_RATING_SCALE]?.toIntOrNull() ?: 10,
             warnings = warnings,
         )
     }

@@ -25,16 +25,19 @@ class WebPayloadFuzzTest {
     fun `random json never throws out of the reader, planner or encoder`() {
         repeat(500) {
             val payload = randomJson().toString()
-            val backup = runCatching { WebBackupReader.readBackupObject(payload) }.getOrNull()
+            // No runCatching here any more: wrapping every call and discarding the result
+            // made this test pass even if a parser threw — the exact failure it exists to
+            // catch. A throw now fails the test with the seeded payload reproducible.
+            val backup = WebBackupReader.readBackupObject(payload)
             if (backup != null) {
-                runCatching { WebImportPlanner.plan(backup) }
-                runCatching { WebBackupEncoder.encode(backup) }
-                runCatching { WebPayloadSupport.merge(payload, backup.raw) }
-                runCatching { WebPayloadSupport.carryOver(payload, payload) }
-                runCatching { WebPayloadSupport.isUploadable(payload) }
+                WebImportPlanner.plan(backup)
+                WebBackupEncoder.encode(backup)
+                WebPayloadSupport.merge(payload, backup.raw)
+                WebPayloadSupport.carryOver(payload, payload)
+                WebPayloadSupport.isUploadable(payload)
             }
-            runCatching { WebPayloadSupport.rawOf(payload) }
-            runCatching { WebPayloadSupport.cloudProfile(payload) }
+            WebPayloadSupport.rawOf(payload)
+            WebPayloadSupport.cloudProfile(payload)
         }
     }
 
@@ -42,14 +45,14 @@ class WebPayloadFuzzTest {
     fun `random text never throws out of the string parsers`() {
         repeat(2_000) {
             val text = randomText()
-            runCatching { WebBackupReader.read(text) }
-            runCatching { WebIndexCodec.decode(text) }
-            runCatching { WebIndexCodec.decodeOrNull(text) }
-            runCatching { ProfileShareCodec.decode(text) }
-            runCatching { parseListItemKey(text) }
-            runCatching { WebDates.parseDay(text) }
-            runCatching { WebDates.parseInstant(text) }
-            runCatching { WebPasswordHasher.verify(text, text) }
+            WebBackupReader.read(text)
+            WebIndexCodec.decode(text)
+            WebIndexCodec.decodeOrNull(text)
+            ProfileShareCodec.decode(text)
+            parseListItemKey(text)
+            WebDates.parseDay(text)
+            WebDates.parseInstant(text)
+            WebPasswordHasher.verify(text, text)
         }
     }
 

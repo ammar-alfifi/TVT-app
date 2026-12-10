@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
+import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -132,4 +133,11 @@ internal fun MediaSummary.toListItemSnapshot(): ListItemSnapshot = ListItemSnaps
     title = title,
     subtitle = releaseDate?.take(4),
     imagePath = posterPath,
+    // The classification inputs ride in the meta so the row can answer «anime» offline,
+    // exactly like a resolver-built snapshot does.
+    meta = ListMeta(
+        genreIds = genreIds,
+        originCountries = originCountries,
+        originalLanguage = originalLanguage,
+    ),
 )

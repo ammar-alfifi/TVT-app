@@ -28,6 +28,7 @@ import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.R
+import com.alfifi.tvtracker.feature.details.ShareInsights
 
 /**
  * Trakt's "Details" sheet: real TMDB metadata and outbound links, never invented counters.
@@ -198,7 +199,7 @@ private fun buildLinks(details: MediaDetails): List<Pair<Int, String>> = buildLi
     details.externalIds?.imdbId?.takeIf { it.isNotBlank() }?.let {
         add(R.string.details_info_imdb to "https://www.imdb.com/title/$it/")
     }
-    add(R.string.details_info_tmdb to DetailsInsights.shareLink(details))
+    add(R.string.details_info_tmdb to ShareInsights.shareLink(details))
     details.externalIds?.facebookId?.takeIf { it.isNotBlank() }?.let {
         add(R.string.details_info_facebook to "https://www.facebook.com/$it")
     }

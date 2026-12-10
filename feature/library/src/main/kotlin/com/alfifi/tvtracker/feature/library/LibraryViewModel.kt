@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSource
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
@@ -196,7 +197,8 @@ class LibraryViewModel @Inject constructor(
     /** Every list, in the web's backup shape, ready to be shared back into the cloud. */
     fun onExportWebBackup() {
         viewModelScope.launch {
-            val outcome = runCatching { webExport.exportBackup() }
+            // Cancellable: a superseded export must not paint its failure over the newer state.
+            val outcome = runCatchingCancellable { webExport.exportBackup() }
             _uiState.update {
                 it.copy(
                     webBackup = outcome.getOrNull(),

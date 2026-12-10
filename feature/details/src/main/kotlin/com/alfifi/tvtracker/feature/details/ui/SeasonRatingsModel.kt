@@ -89,9 +89,18 @@ internal object SeasonRatingsModel {
         // No row cap (ANIME_SUPPORT Card 6): the old 60-row ceiling silently hid episodes of
         // long seasons. The matrix composable lazy-composes its rows instead.
         val rows = columns.maxOf { it.effectiveNumbers.size }
+        // Row labels borrow the first column's numbering only when every column shares
+        // the same space; in a mixed space (absolute 1..1180 beside TMDB 1156..1180) the
+        // borrowed label would misname most cells — rows are positions, label them so.
+        val sharedSpace = columns.mapNotNull { it.effectiveNumbers.firstOrNull() }.distinct().size <= 1
         return MatrixModel(
             rowLabels = (1..rows).map { row ->
-                labels.episodeCode(columns.first().effectiveNumbers.getOrNull(row - 1) ?: row)
+                val borrowed = if (sharedSpace) {
+                    columns.first().effectiveNumbers.getOrNull(row - 1)
+                } else {
+                    null
+                }
+                labels.episodeCode(borrowed ?: row)
             },
             columns = columns.map { season ->
                 val seasonRatings = ratings[season.seasonNumber].orEmpty()
@@ -126,9 +135,22 @@ internal object SeasonRatingsModel {
         myRatings: Map<Int, Double?>,
         labels: RatingsLabels,
         buckets: List<RatingBucket> = defaultRatingBuckets,
+        loadedNumbers: List<Int> = emptyList(),
     ): SeasonStripModel {
-        val summary = DetailsInsights.seasonRatingSummary(ratings)
-        val numbers = season.effectiveNumbers
+        // Before the seal, a loaded season's real numbers (1156..1180) outrank the
+        // summary's dense 1..N fallback: cells drawn from the fallback would key scores
+        // that do not exist and focus episodes that are not on screen. A sealed summary
+        // always wins over a possibly partial loaded list.
+        val numbers = if (season.numbers.isEmpty()) {
+            loadedNumbers.ifEmpty { season.effectiveNumbers }
+        } else {
+            season.effectiveNumbers
+        }
+        // The title's average describes the drawn cells: scores outside the spine (no cell
+        // exists for them) must not move it.
+        val summary = DetailsInsights.seasonRatingSummary(
+            if (numbers.isEmpty()) ratings else ratings.filterKeys { it in numbers },
+        )
         val seasonLabel = labels.seasonLabel(season.seasonNumber, season.name)
         val title = if (summary == null) {
             seasonLabel

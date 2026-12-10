@@ -137,6 +137,22 @@ class SeasonRatingsModelTest {
     }
 
     @Test
+    fun `the strip prefers the loaded season numbers over the dense fallback`() {
+        // Unsealed summary (numbers invented 1..2) beside a loaded offset season:
+        // cells must carry the real numbers the scores are keyed by.
+        val model = SeasonRatingsModel.buildStrip(
+            season = summary(23, episodeCount = 2, name = "Season 23").copy(numbers = emptyList()),
+            ratings = mapOf(1156 to imdb(8.0), 1157 to imdb(9.0)),
+            myRatings = emptyMap(),
+            labels = labels,
+            loadedNumbers = listOf(1156, 1157),
+        )
+
+        assertThat(model.cells.map { it.episodeLabel }).containsExactly("ح1156", "ح1157").inOrder()
+        assertThat(model.cells.map { it.scoreText }).containsExactly("8.0", "9.0").inOrder()
+    }
+
+    @Test
     fun `a season with nothing to show says so instead of drawing an empty grid`() {
         val model = SeasonRatingsModel.buildStrip(
             season = summary(3, episodeCount = 0),

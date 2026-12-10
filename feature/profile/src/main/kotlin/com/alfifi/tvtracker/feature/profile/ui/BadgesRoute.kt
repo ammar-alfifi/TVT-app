@@ -20,6 +20,7 @@ fun BadgesRoute(
         state = state,
         onBack = onBack,
         onCategorySelect = viewModel::onCategorySelect,
+        onRetry = viewModel::onRetry,
         modifier = modifier,
     )
 }

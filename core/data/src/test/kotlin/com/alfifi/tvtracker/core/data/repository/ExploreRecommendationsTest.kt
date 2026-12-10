@@ -97,9 +97,25 @@ class ExploreRecommendationsTest {
     fun `the anime most-voted chart merges kinds by vote count and drops non-anime`() = runTest {
         // The votes seed holds no anime at all, so this chart is built from TMDB's own vote
         // order: merged across series and films by vote count, non-anime filtered locally.
+        // Popularity runs opposite to votes on purpose: ordering by popularity instead of
+        // vote count (the chart's one job) must fail this test.
         calls.discover = page(
-            media(10, genres = listOf(16), countries = listOf("JP"), language = "ja", votes = 100),
-            media(11, genres = listOf(16), countries = listOf("JP"), language = "ja", votes = 900),
+            media(
+                10,
+                genres = listOf(16),
+                countries = listOf("JP"),
+                language = "ja",
+                votes = 100,
+                popularity = 9999.0,
+            ),
+            media(
+                11,
+                genres = listOf(16),
+                countries = listOf("JP"),
+                language = "ja",
+                votes = 900,
+                popularity = 1.0,
+            ),
             media(12, genres = listOf(18), countries = listOf("US"), language = "en", votes = 5000),
         )
 
@@ -121,6 +137,19 @@ class ExploreRecommendationsTest {
             ) = emptyList<com.alfifi.tvtracker.core.domain.model.GlobalRankEntry>()
         }
         val sections = repository().animeFeed().first()
+
+        // The chart asked TMDB for animation by vote order with a vote floor, narrowed by
+        // both classification inputs (language ja and origin JP now travel together).
+        assertThat(calls.discoverGenres).isNotEmpty()
+        assertThat(calls.discoverGenres.all { it == "16" }).isTrue()
+        // Other anime sections discover by popularity; the chart's own calls are the ones
+        // carrying the vote order and floor.
+        assertThat(calls.discoverSorts).contains("vote_count.desc")
+        val floors = calls.discoverVoteFloors.filterNotNull().map { it as Int }
+        assertThat(floors).isNotEmpty()
+        assertThat(floors.all { it > 0 }).isTrue()
+        assertThat(calls.discoverLanguages.distinct()).containsExactly("ja", null)
+        assertThat(calls.discoverCountries.distinct()).containsExactly(null, "JP")
 
         val chart = sections.single { it.type == ExploreSectionType.TOP_VOTED }
         // The one fake page answers both kinds, so each title arrives once per kind.
@@ -282,6 +311,10 @@ class ExploreRecommendationsTest {
                 discoverFailure?.let { throw it }
                 calls.discoverKinds += args[0] as String
                 calls.discoverGenres += args?.get(4) as? String
+                calls.discoverSorts += args?.get(3) as? String
+                calls.discoverVoteFloors += args?.get(13)
+                calls.discoverLanguages += args?.get(14) as? String
+                calls.discoverCountries += args?.get(15) as? String
                 calls.discover
             }
 
@@ -395,6 +428,7 @@ class ExploreRecommendationsTest {
         countries: List<String> = emptyList(),
         language: String? = null,
         votes: Int? = null,
+        popularity: Double? = null,
     ) = TmdbMediaDto(
         id = id,
         title = "عنوان $id",
@@ -403,7 +437,7 @@ class ExploreRecommendationsTest {
         adult = adult,
         originCountry = countries,
         originalLanguage = language,
-        popularity = (votes ?: 0).toDouble(),
+        popularity = popularity ?: (votes ?: 0).toDouble(),
         voteCount = votes,
     )
 
@@ -456,6 +490,10 @@ class ExploreRecommendationsTest {
         val recommendationKinds = mutableListOf<String>()
         val discoverKinds = mutableListOf<String>()
         val discoverGenres = mutableListOf<String?>()
+        val discoverSorts = mutableListOf<String?>()
+        val discoverVoteFloors = mutableListOf<Any?>()
+        val discoverLanguages = mutableListOf<String?>()
+        val discoverCountries = mutableListOf<String?>()
         val trendingKinds = mutableListOf<String>()
         val recommendations = mutableMapOf<Long, TmdbPagedResponse>()
         var discover = TmdbPagedResponse()

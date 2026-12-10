@@ -48,11 +48,15 @@ class DeliveryWorker @AssistedInject constructor(
         // Only PENDING reschedules from here: re-arming FAILED immediately would spin
         // (publish keeps failing -> FAILED -> immediate run -> …). Discovery and the
         // launch-time reconcile retry FAILED instead, at most once per scan/start.
-        repository.pendingForDelivery()
-            .filter { it.status == com.alfifi.tvtracker.core.domain.notification.DeliveryStatus.PENDING }
-            .map { preferences.dueAt(it.event.occurredAt) }
-            .minOrNull()
-            ?.let(schedule::scheduleDelivery)
+        // A disabled device must not re-arm either — its due events would spin the same way
+        // (selectForDelivery returns nothing, but the reschedule used to arm them anyway).
+        if (preferences.enabled) {
+            repository.pendingForDelivery()
+                .filter { it.status == com.alfifi.tvtracker.core.domain.notification.DeliveryStatus.PENDING }
+                .map { preferences.dueAt(it.event.occurredAt) }
+                .minOrNull()
+                ?.let(schedule::scheduleDelivery)
+        }
         Result.success(workDataOf(KEY_POSTED to posted.size))
     }.getOrElse { error ->
         if (error is CancellationException) throw error
@@ -63,5 +67,8 @@ class DeliveryWorker @AssistedInject constructor(
     companion object {
         const val KEY_POSTED = "posted"
         const val DELIVERY_WORK = "tvt_delivery_now"
+
+        /** Every delivery request — base name and «running» side names alike — carries this tag. */
+        const val DELIVERY_TAG = "tvt_delivery"
     }
 }

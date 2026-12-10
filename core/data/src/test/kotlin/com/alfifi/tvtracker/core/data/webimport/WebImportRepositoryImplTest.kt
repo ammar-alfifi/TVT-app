@@ -1511,6 +1511,9 @@ private class ImportUserMediaDao : UserMediaDao {
         rows.value.firstOrNull { it.mediaId == mediaId && it.mediaType == mediaType }
 
     override suspend fun insertNamed(entity: UserMediaEntity): Long {
+        // Mirror the real INSERT IGNORE: an existing row is kept and reported as -1, so the
+        // concurrent-writer path in ensureShowNamed stays testable through this fake.
+        if (get(entity.mediaId, entity.mediaType) != null) return -1L
         upsert(entity)
         return 1L
     }
@@ -1525,6 +1528,9 @@ private class ImportUserMediaDao : UserMediaDao {
         runtimeMinutes: Int?,
         lang: String?,
         updatedAt: Long,
+        genreIds: String?,
+        originCountries: String?,
+        originalLanguage: String?,
     ) {
         val current = get(mediaId, mediaType) ?: return
         upsert(
@@ -1534,6 +1540,9 @@ private class ImportUserMediaDao : UserMediaDao {
                 backdropPath = backdropPath ?: current.backdropPath,
                 releaseDate = releaseDate ?: current.releaseDate,
                 runtimeMinutes = runtimeMinutes ?: current.runtimeMinutes,
+                genres = genreIds ?: current.genres,
+                originCountries = originCountries ?: current.originCountries,
+                originalLanguage = originalLanguage ?: current.originalLanguage,
                 lang = lang,
                 updatedAt = updatedAt
             )
@@ -1587,6 +1596,9 @@ private class ImportUserMediaDao : UserMediaDao {
         language: String,
         releaseDate: String?,
         runtimeMinutes: Int?,
+        genreIds: String?,
+        originCountries: String?,
+        originalLanguage: String?,
     ) = importUnused()
 
     override suspend fun delete(mediaId: Long, mediaType: String) = importUnused()
@@ -1778,7 +1790,6 @@ private class ImportProfileHeader : ProfileHeaderStore {
     val setCalls = mutableListOf<String?>()
 
     override val profile: Flow<UserProfile> = MutableStateFlow(UserProfile())
-    override val cloudUsername: Flow<String?> = MutableStateFlow<String?>(null)
 
     override suspend fun setProfile(imageUrl: String?) {
         setCalls += imageUrl

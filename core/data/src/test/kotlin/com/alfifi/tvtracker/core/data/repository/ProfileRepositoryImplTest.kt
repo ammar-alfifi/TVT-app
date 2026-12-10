@@ -27,9 +27,11 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.BackupReceipt
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
+import com.alfifi.tvtracker.core.domain.repository.SessionStorage
 import com.alfifi.tvtracker.core.network.model.TmdbCastDto
 import com.alfifi.tvtracker.core.network.model.TmdbCreditsDto
 import com.alfifi.tvtracker.core.network.model.TmdbCrewDto
@@ -58,6 +60,7 @@ class ProfileRepositoryImplTest {
     private val badgeDao = ProfileBadgeDao()
     private val detailCacheDao = ProfileDetailCacheDao()
     private val headerStore = ProfileHeaderStoreStub()
+    private val sessionStore = ProfileSessionStub()
     private val cloudBackup = ProfileCloudBackup()
 
     private val repository = ProfileRepositoryImpl(
@@ -69,6 +72,7 @@ class ProfileRepositoryImplTest {
         badgeDao = badgeDao,
         detailCacheDao = detailCacheDao,
         profileStore = headerStore,
+        sessions = sessionStore,
         cloudBackup = cloudBackup,
         json = Json { ignoreUnknownKeys = true },
         appPreferences = object : com.alfifi.tvtracker.core.common.preference.AppPreferencesSource {
@@ -114,7 +118,7 @@ class ProfileRepositoryImplTest {
         customListDao.maxItemsInList.value = 25
         favoritePersonDao.count.value = 1
         subscriptionDao.count.value = 1
-        headerStore.cloudUsername.value = "ammar"
+        sessionStore.sessionFlow.value = cloudSession("ammar")
 
         val stats = repository.observeBadgeStats().first()
 
@@ -132,10 +136,10 @@ class ProfileRepositoryImplTest {
 
     @Test
     fun `cloud flag stays false without a username`() = runTest {
-        headerStore.cloudUsername.value = null
+        sessionStore.sessionFlow.value = null
         assertThat(repository.observeBadgeStats().first().hasCloud).isFalse()
 
-        headerStore.cloudUsername.value = "   "
+        sessionStore.sessionFlow.value = cloudSession("   ")
         assertThat(repository.observeBadgeStats().first().hasCloud).isFalse()
     }
 
@@ -391,7 +395,6 @@ class ProfileRepositoryImplTest {
 private class ProfileHeaderStoreStub : ProfileHeaderStore {
     val profileFlow = MutableStateFlow(UserProfile())
     override val profile: Flow<UserProfile> = profileFlow
-    override val cloudUsername = MutableStateFlow<String?>(null)
     val saved = mutableListOf<String?>()
 
     override suspend fun setProfile(imageUrl: String?) {
@@ -473,6 +476,9 @@ private class ProfileUserMediaDao : UserMediaDao {
         runtimeMinutes: Int?,
         lang: String?,
         updatedAt: Long,
+        genreIds: String?,
+        originCountries: String?,
+        originalLanguage: String?,
     ) {
         val current = get(mediaId, mediaType) ?: return
         upsert(
@@ -504,6 +510,9 @@ private class ProfileUserMediaDao : UserMediaDao {
         language: String,
         releaseDate: String?,
         runtimeMinutes: Int?,
+        genreIds: String?,
+        originCountries: String?,
+        originalLanguage: String?,
     ) = unused()
 }
 
@@ -754,4 +763,36 @@ private class ProfileCloudBackup : CloudBackupRepository {
 
     override suspend fun publishProfileShare(): CloudResult<String> =
         link?.let { CloudResult.Success(it) } ?: CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+}
+
+private fun cloudSession(username: String) = CloudSession(
+    username = username,
+    passwordHash = "hash",
+    syncCode = 42L,
+)
+
+private class ProfileSessionStub : SessionStorage {
+    val sessionFlow = MutableStateFlow<CloudSession?>(null)
+    override val session: Flow<CloudSession?> = sessionFlow
+    override val lastBackupAt: Flow<Long?> = MutableStateFlow(null)
+
+    override suspend fun current(): CloudSession? = sessionFlow.value
+
+    override suspend fun save(session: CloudSession) {
+        sessionFlow.value = session
+    }
+
+    override suspend fun updateProfileImage(imageUrl: String?) = Unit
+
+    override suspend fun updateSyncCode(syncCode: Long) = Unit
+
+    override suspend fun markBackedUp(at: Long) = Unit
+
+    override suspend fun savePendingPayload(documentJson: String?) = Unit
+
+    override suspend fun pendingPayload(): String? = null
+
+    override suspend fun clear() {
+        sessionFlow.value = null
+    }
 }

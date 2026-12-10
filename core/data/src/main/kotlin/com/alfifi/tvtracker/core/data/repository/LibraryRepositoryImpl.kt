@@ -219,26 +219,33 @@ class LibraryRepositoryImpl @Inject constructor(
         val season = entry.season
         val number = entry.episode
         if (season == null || number == null) return
-        val episode = episodeDao.get(entry.mediaId, entry.mediaType, season, number) ?: return
-        // This editor used to write the date alone. On a row that had lost its flag the result
-        // was an episode carrying a viewing date that no counter saw; and a future date leaked
-        // into «هذا الشهر». Both rules now match the details screen.
-        episodeDao.upsertAll(
-            listOf(episode.copy(isWatched = true, watchedAt = watchedAt.coerceAtMost(now()))),
-        )
+        // Read-modify-write inside one transaction, as in DetailsRepositoryImpl.updateEpisode:
+        // upsert writes every column, so a concurrent details write would otherwise be dropped.
+        transactionRunner.run {
+            val episode = episodeDao.get(entry.mediaId, entry.mediaType, season, number) ?: return@run
+            // This editor used to write the date alone. On a row that had lost its flag the result
+            // was an episode carrying a viewing date that no counter saw; and a future date leaked
+            // into «هذا الشهر». Both rules now match the details screen.
+            episodeDao.upsertAll(
+                listOf(episode.copy(isWatched = true, watchedAt = watchedAt.coerceAtMost(now()))),
+            )
+        }
     }
 
     private suspend fun setTitleLogDate(entry: WatchLogEntry, watchedAt: Long) {
-        val row = userMediaDao.get(entry.mediaId, entry.mediaType) ?: return
-        // The series entry is the completion date; its episodes keep the dates they were
-        // actually watched on, so clearing completion later reveals the real history again.
-        userMediaDao.upsert(
-            row.copy(
-                isWatched = true,
-                watchedAt = watchedAt.coerceAtMost(now()),
-                updatedAt = now(),
-            ),
-        )
+        // One transaction for the same reason as setEpisodeLogDate above.
+        transactionRunner.run {
+            val row = userMediaDao.get(entry.mediaId, entry.mediaType) ?: return@run
+            // The series entry is the completion date; its episodes keep the dates they were
+            // actually watched on, so clearing completion later reveals the real history again.
+            userMediaDao.upsert(
+                row.copy(
+                    isWatched = true,
+                    watchedAt = watchedAt.coerceAtMost(now()),
+                    updatedAt = now(),
+                ),
+            )
+        }
     }
 
     override suspend fun removeWatchLogEntry(entry: WatchLogEntry) {
@@ -249,8 +256,20 @@ class LibraryRepositoryImpl @Inject constructor(
         val season = entry.season
         val number = entry.episode
         if (season == null || number == null) return
-        val episode = episodeDao.get(entry.mediaId, entry.mediaType, season, number) ?: return
-        episodeDao.upsertAll(listOf(episode.copy(isWatched = false, watchedAt = null)))
+        transactionRunner.run {
+            val episode = episodeDao.get(entry.mediaId, entry.mediaType, season, number) ?: return@run
+            episodeDao.upsertAll(listOf(episode.copy(isWatched = false, watchedAt = null)))
+            // Unwatching an episode un-completes the series, exactly as on the details screen
+            // (DetailsRepositoryImpl.reopenCompletedSeries); without this the show stayed
+            // «مكتمل» here while one of its episodes was unwatched.
+            if (episode.isWatched) {
+                userMediaDao.get(entry.mediaId, entry.mediaType)?.let { row ->
+                    if (row.isWatched) {
+                        userMediaDao.upsert(row.copy(isWatched = false, watchedAt = null, updatedAt = now()))
+                    }
+                }
+            }
+        }
     }
 
     private suspend fun removeTitleLogEntry(entry: WatchLogEntry) {

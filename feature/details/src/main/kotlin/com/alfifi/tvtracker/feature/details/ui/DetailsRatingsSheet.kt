@@ -91,8 +91,8 @@ fun DetailsRatingsSheet(
     }
     // One pass over the ratings and the watched rows per change, not per recomposition: the sheet
     // stays open while seasons keep arriving, and every arrival used to rebuild all of this.
-    val histogram = remember(visibleRatings) {
-        DetailsInsights.ratingHistogram(visibleRatings)
+    val histogram = remember(details.seasons, visibleRatings) {
+        DetailsInsights.ratingHistogram(details.seasons, visibleRatings)
     }
     val ratedEpisodes = histogram.sum()
     // Your own scores live in the same rows as the watched flags, so this needs no new query.

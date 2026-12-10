@@ -3,10 +3,10 @@ package com.alfifi.tvtracker.core.common.preference
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.common.datastore.spoilerDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -42,13 +42,19 @@ class SpoilerProtectionStore @Inject constructor(
 
     override val overrides: Flow<Map<Long, Boolean>> = context.spoilerDataStore.data
         .map { decodeSpoilerOverrides(it[OVERRIDES]) }
-        .catch { emit(emptyMap()) }
+        .retryWithDefault(emptyMap())
 
     override suspend fun setOverride(mediaId: Long, protect: Boolean) {
+        require(mediaId > 0) { "spoiler override needs a real media id" }
         context.spoilerDataStore.edit { values ->
             val next = decodeSpoilerOverrides(values[OVERRIDES]) + (mediaId to protect)
             values[OVERRIDES] = encodeSpoilerOverrides(next)
         }
+    }
+
+    /** Drops every per-series choice; part of the full local wipe. */
+    suspend fun clear() {
+        context.spoilerDataStore.edit { it.clear() }
     }
 
     override suspend fun clearOverride(mediaId: Long) {
@@ -81,7 +87,7 @@ internal fun decodeSpoilerOverrides(raw: String?): Map<Long, Boolean> =
             if (parts.size != 2) return@mapNotNull null
             val mediaId = parts[0].trim().toLongOrNull() ?: return@mapNotNull null
             val flag = parts[1].trim()
-            if (mediaId < 0 || (flag != FLAG_ON && flag != FLAG_OFF)) return@mapNotNull null
+            if (mediaId <= 0 || (flag != FLAG_ON && flag != FLAG_OFF)) return@mapNotNull null
             mediaId to (flag == FLAG_ON)
         }
         .toMap()

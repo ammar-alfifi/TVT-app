@@ -1,11 +1,11 @@
 package com.alfifi.tvtracker.core.data.webimport
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.mapper.ListFieldsCodec
 import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
 import com.alfifi.tvtracker.core.data.repository.writePositions
 import com.alfifi.tvtracker.core.data.util.mapParallel
-import com.alfifi.tvtracker.core.data.util.runSuspendingCatching
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
@@ -135,7 +135,7 @@ class WebImportRepositoryImpl @Inject constructor(
         enrichEpisodes(plan.episodes)
         enrichShows(plan.episodes)
         cloudProfile?.let { profile ->
-            runCatching {
+            runCatchingCancellable {
                 profileHeaderStore.syncCloud(profile.imageUrl)
             }
         }
@@ -198,6 +198,11 @@ class WebImportRepositoryImpl @Inject constructor(
                     ratedAt = existing?.ratedAt,
                     isAdult = existing?.isAdult ?: false,
                     genres = existing?.genres,
+                    // The import rebuilds the row whole: dropping the stored raw origin here
+                    // silently un-animes rows the user had already classified (a second
+                    // import/sync must never erase what the first one learned).
+                    originCountries = existing?.originCountries,
+                    originalLanguage = existing?.originalLanguage,
                     runtimeMinutes = existing?.runtimeMinutes,
                     createdAt = existing?.createdAt ?: stamp,
                     updatedAt = stamp,
@@ -236,6 +241,9 @@ class WebImportRepositoryImpl @Inject constructor(
                         // The episode's own artwork is captured when it is marked, not carried by
                         // the web payload; a re-import must not blank the watch log's stills.
                         stillPath = existing?.stillPath,
+                        // The «no metadata» stamp is local repair state, like the still above:
+                        // dropping it made every later repair pass re-ask for this episode.
+                        noMetadataAt = existing?.noMetadataAt,
                     ),
                 ),
             )
@@ -314,9 +322,13 @@ class WebImportRepositoryImpl @Inject constructor(
         val enriched = targets.mapParallel(MAX_TITLE_CONCURRENCY) { planned ->
             val (mediaId, mediaType) = planned.ref.mediaKey() ?: return@mapParallel false
             val existing = userMediaDao.get(mediaId, mediaType) ?: return@mapParallel false
-            val details = runCatching { detailsRepository.refreshDetails(mediaType, mediaId) }
+            val details = runCatchingCancellable { detailsRepository.refreshDetails(mediaType, mediaId) }
                 .getOrNull() ?: return@mapParallel false
-            userMediaDao.upsert(existing.withDetails(details))
+            // Re-read after the network fetch: a write made while the fetch was in flight (the
+            // details screen is usable during an import) must not be overwritten by the stale
+            // full-row snapshot read before it — ShowRowNaming exists for exactly this hazard.
+            val fresh = userMediaDao.get(mediaId, mediaType) ?: return@mapParallel false
+            userMediaDao.upsert(fresh.withDetails(details))
             if (details.isSeries) {
                 importCompletedSeries(WebImportPlanner.completedSeriesEpisodes(planned, details.seasons))
             }
@@ -539,7 +551,7 @@ class WebImportRepositoryImpl @Inject constructor(
             .entries
             .mapParallel(MAX_TITLE_CONCURRENCY) { entry ->
                 val (showId, season) = entry.key
-                val details = runSuspendingCatching { detailsRepository.season(showId, season) }
+                val details = runCatchingCancellable { detailsRepository.season(showId, season) }
                     .getOrNull() ?: return@mapParallel
                 val names = details.episodes.associate { it.episodeNumber to it.name }
                 val stills = details.episodes
@@ -725,6 +737,9 @@ internal fun UserMediaEntity.withDetails(details: MediaDetails): UserMediaEntity
     ratingSource = details.imdbRating?.source ?: ratingSource,
     isAdult = details.isAdult,
     genres = details.genres.map { it.id }.takeIf { it.isNotEmpty() }?.joinToString(",") ?: genres,
+    originCountries = details.originCountries.takeIf { it.isNotEmpty() }?.joinToString(",")
+        ?: originCountries,
+    originalLanguage = details.originalLanguage ?: originalLanguage,
     runtimeMinutes = details.runtime ?: runtimeMinutes,
     updatedAt = System.currentTimeMillis(),
 )

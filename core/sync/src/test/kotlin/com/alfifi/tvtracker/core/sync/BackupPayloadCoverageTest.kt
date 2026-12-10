@@ -75,6 +75,8 @@ class BackupPayloadCoverageTest {
             "episodes" to listOf("KEY_EPISODE_PROGRESS"),
             "favorite_people" to listOf("KEY_FAVORITE_PEOPLE"),
             "notification_follows" to listOf("KEY_SUBSCRIPTIONS"),
+            // The seal's count becomes each episode row's `st` (season total).
+            "season_numbering" to listOf("KEY_EPISODE_PROGRESS"),
         )
     }
 }

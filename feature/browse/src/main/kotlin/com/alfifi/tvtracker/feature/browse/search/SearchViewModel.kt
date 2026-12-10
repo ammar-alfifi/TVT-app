@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.browse.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
@@ -139,7 +140,7 @@ class SearchViewModel @Inject constructor(
             if (mutableState.value.animeOnly) {
                 // Fresh read, not the collector's last value: the scope must honour the setting
                 // even when the badge collector has not emitted yet.
-                val donghua = runCatching {
+                val donghua = runCatchingCancellable {
                     appPreferences.preferences.first().includeDonghuaInAnime
                 }.getOrDefault(mutableState.value.includeDonghua)
                 repository.searchAnime(query, donghua)

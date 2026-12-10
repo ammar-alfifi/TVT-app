@@ -72,7 +72,10 @@ val ANIME_EXPLORE_SECTION_TYPES: List<ExploreSectionType> = listOf(
  * The browse query behind an explore section: the drill-down target of a section header.
  *
  * The feed shows a preview of every section; «عرض الكل» opens the full grid with exactly the
- * query of that section, so the two surfaces never disagree.
+ * query of that section, so the two surfaces never disagree. One deliberate exception: the
+ * anime segment's ranked previews merge both kinds into one chart (a film can top them),
+ * and the single-kind browse grid cannot reproduce that — those two sections therefore
+ * offer no drill-down in the anime segment at all instead of a disagreeing one.
  */
 data class ExploreSectionQuery(
     val mode: BrowseMode,

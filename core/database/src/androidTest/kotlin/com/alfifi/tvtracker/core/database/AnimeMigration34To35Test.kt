@@ -82,6 +82,16 @@ class AnimeMigration34To35Test {
                     c.getInt(0)
                 },
             )
+            assertEquals(
+                0,
+                db.query(
+                    "SELECT COUNT(*) FROM browse_items WHERE originCountries IS NOT NULL " +
+                        "OR originalLanguage IS NOT NULL",
+                ).use { c ->
+                    c.moveToFirst()
+                    c.getInt(0)
+                },
+            )
         }
     }
 
@@ -93,6 +103,12 @@ class AnimeMigration34To35Test {
                     "`backdropPath`, `userRating`, `review`, `isLiked`, `isInWatchlist`, " +
                     "`isWatched`, `isAdult`, `createdAt`, `updatedAt`) " +
                     "VALUES (1, 'tv', 'أ', NULL, NULL, NULL, NULL, 0, 0, 0, 0, 1, 1)",
+            )
+            db.execSQL(
+                "INSERT INTO `user_media` (`mediaId`, `mediaType`, `title`, `posterPath`, " +
+                    "`backdropPath`, `userRating`, `review`, `isLiked`, `isInWatchlist`, " +
+                    "`isWatched`, `isAdult`, `createdAt`, `updatedAt`) " +
+                    "VALUES (2, 'tv', 'ب', NULL, NULL, NULL, NULL, 0, 0, 0, 0, 1, 1)",
             )
         }
 
@@ -107,7 +123,8 @@ class AnimeMigration34To35Test {
                 assertEquals("ja", c.getString(1))
             }
             // The local "anime only" predicate over stored columns never returns unknown rows:
-            // after enrichment writes JP/ja the row matches; a NULL-origin row does not.
+            // after enrichment writes JP/ja row 1 matches; row 2 (never enriched, NULL origin)
+            // does not — exactly one of the two rows passes.
             assertEquals(
                 1,
                 db.query(
@@ -117,6 +134,11 @@ class AnimeMigration34To35Test {
                     c.getInt(0)
                 },
             )
+            db.query("SELECT COUNT(*) FROM user_media WHERE mediaId = 2 AND originCountries IS NULL")
+                .use { c ->
+                    c.moveToFirst()
+                    assertEquals(1, c.getInt(0))
+                }
         }
     }
 

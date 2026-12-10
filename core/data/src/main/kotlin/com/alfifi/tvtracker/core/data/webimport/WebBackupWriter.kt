@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.data.webimport
 
 import com.alfifi.tvtracker.core.data.mapper.ListFieldsCodec
+import com.alfifi.tvtracker.core.domain.model.ListField
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -292,6 +293,11 @@ internal object WebBackupWriter {
         val fields = ListFieldsCodec.parse(fieldsConfig)
         return buildJsonObject {
             fields.filter { it.webFlag }.forEach { field -> put(field.raw, true) }
+            // Flags the web reads as ON when absent (title) must say so explicitly when the
+            // user turned them off: omitting `title:false` silently re-enabled the column.
+            ListField.WEB_IMPLICIT_ON
+                .filter { it.webFlag && it !in fields }
+                .forEach { field -> put(field.raw, false) }
         }
     }
 

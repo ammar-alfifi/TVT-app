@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.data.mapper.titleLogoPath
 import com.alfifi.tvtracker.core.data.mapper.toUnlockedBadge
@@ -33,10 +34,12 @@ import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.model.libraryKey
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
+import com.alfifi.tvtracker.core.domain.repository.SessionStorage
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -65,6 +68,7 @@ class ProfileRepositoryImpl @Inject constructor(
     private val badgeDao: BadgeDao,
     private val detailCacheDao: DetailCacheDao,
     private val profileStore: ProfileHeaderStore,
+    private val sessions: SessionStorage,
     private val cloudBackup: CloudBackupRepository,
     private val json: Json,
     private val appPreferences: com.alfifi.tvtracker.core.common.preference.AppPreferencesSource,
@@ -87,8 +91,11 @@ class ProfileRepositoryImpl @Inject constructor(
         .combine(subscriptionDao.observeCount()) { stats, value ->
             stats.copy(hasNotificationSub = value > 0)
         }
-        .combine(profileStore.cloudUsername) { stats, value ->
-            stats.copy(hasCloud = !value.isNullOrBlank())
+        // The cloud badge reads the live session (the account name's only writer): the
+        // profile_prefs copy this used to read had no writer at all, so the badge could
+        // never unlock.
+        .combine(sessions.session) { stats, session ->
+            stats.copy(hasCloud = !session?.username.isNullOrBlank())
         }
 
     override fun observeStats(): Flow<ProfileStats> = combine(
@@ -120,8 +127,14 @@ class ProfileRepositoryImpl @Inject constructor(
     override fun observeDashboard(): Flow<ProfileDashboard> = combine(
         userMediaDao.observeAllRows(),
         episodeDao.observeWatched(),
-    ) { rows, episodes -> rows to episodes }
-        .map { (rows, episodes) -> buildDashboard(rows, episodes) }
+        // The anime count reads the live «include donghua» setting: combining it (instead of
+        // a one-shot first() inside the mapper) makes a toggle re-emit the dashboard at once.
+        appPreferences.preferences
+            .map { it.includeDonghuaInAnime }
+            .distinctUntilChanged()
+            .retryWithDefault(false),
+    ) { rows, episodes, donghua -> Triple(rows, episodes, donghua) }
+        .map { (rows, episodes, donghua) -> buildDashboard(rows, episodes, donghua) }
         // The aggregation (including decoding cached credits) is CPU-heavy: keep it off the
         // Main dispatcher the collectors run on.
         .flowOn(Dispatchers.Default)
@@ -132,6 +145,7 @@ class ProfileRepositoryImpl @Inject constructor(
     private suspend fun buildDashboard(
         rows: List<UserMediaEntity>,
         episodes: List<EpisodeEntity>,
+        donghua: Boolean,
     ): ProfileDashboard {
         val watched = rows.filter { it.isWatched }
         val rated = rows.filter { it.userRating != null }
@@ -146,9 +160,6 @@ class ProfileRepositoryImpl @Inject constructor(
 
         // The anime taste category reads each row's stored raw origin under the current
         // «include donghua» setting (Card 7); watch time above already counts anime runtimes.
-        val donghua = runCatching {
-            appPreferences.preferences.first().includeDonghuaInAnime
-        }.getOrDefault(false)
         val animeCount = rows
             .filter { it.isWatched || it.userRating != null }
             .count { row ->

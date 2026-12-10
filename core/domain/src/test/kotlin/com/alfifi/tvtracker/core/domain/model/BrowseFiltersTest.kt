@@ -43,7 +43,10 @@ class BrowseFiltersTest {
         assertThat(BrowseFilters().label)
             .isNotEqualTo(BrowseFilters(animeOnly = true, animeCountry = "JP").label)
         assertThat(BrowseFilters(animeOnly = true).hasActiveFilters).isTrue()
-        assertThat(BrowseFilters(animeCountry = "JP").hasActiveFilters).isTrue()
+        // The country is ignored outside the anime scope (documented on the field): it is
+        // not an active filter there and must not change the cache label either.
+        assertThat(BrowseFilters(animeCountry = "JP").hasActiveFilters).isFalse()
+        assertThat(BrowseFilters(animeCountry = "JP").label).isEqualTo(BrowseFilters().label)
     }
 
     @Test

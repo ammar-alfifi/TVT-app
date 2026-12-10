@@ -23,6 +23,9 @@ class DetailsTitleSnapshotSource @Inject constructor(
             backdropPath = details.backdropPath,
             runtimeMinutes = details.runtime,
             releaseDate = details.releaseDate,
+            genreIds = details.genres.map { it.id },
+            originCountries = details.originCountries,
+            originalLanguage = details.originalLanguage,
         )
     }
 }

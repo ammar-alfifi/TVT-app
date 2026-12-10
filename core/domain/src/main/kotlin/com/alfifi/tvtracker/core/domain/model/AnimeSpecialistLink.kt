@@ -54,6 +54,7 @@ data class SpecialistLink(
  */
 object AnimeSpecialistLinker {
 
+    @Suppress("CyclomaticComplexMethod") // one branch per cell of the decision table
     fun confidence(work: TmdbWorkTitles, candidate: SpecialistCandidate): SpecialistLinkConfidence {
         val titles = normalized(work.titles)
         val titleMatches = candidate.titles.any { normalizeTitle(it) in titles }
@@ -61,15 +62,22 @@ object AnimeSpecialistLinker {
 
         val yearAgrees = work.year != null && candidate.year != null &&
             kotlin.math.abs(work.year - candidate.year) <= 1
+        val yearKnown = work.year != null && candidate.year != null
         val episodesAgree = work.episodeCount != null && candidate.episodeCount != null &&
             work.episodeCount == candidate.episodeCount
         val episodesKnown = work.episodeCount != null && candidate.episodeCount != null
 
         return when {
+            // A known wrong year is a namesake, whatever the episode count says: equal
+            // counts are common (12-episode seasons everywhere) and must not outvote it.
+            yearKnown && !yearAgrees -> SpecialistLinkConfidence.REJECTED
+            // The only corroborator that speaks contradicts, and nothing supports the match.
+            episodesKnown && !episodesAgree && !yearAgrees -> SpecialistLinkConfidence.REJECTED
             yearAgrees && (!episodesKnown || episodesAgree) -> SpecialistLinkConfidence.CONFIDENT
+            // Title + episode count agree; the year is simply not carried by one side.
             episodesAgree -> SpecialistLinkConfidence.CONFIDENT
-            // Both corroborators known and both contradicting: a namesake, not this work.
-            yearAgrees.not() && episodesKnown -> SpecialistLinkConfidence.REJECTED
+            // Title (and the year) agree but the counts differ — season-split counting makes
+            // that a caution case, not a rejection; title alone lands here too.
             else -> SpecialistLinkConfidence.POSSIBLE
         }
     }

@@ -80,7 +80,6 @@ fun DetailsRoute(
     val posterFailedMessage = stringResource(R.string.details_poster_failed)
     val posterResetMessage = stringResource(R.string.details_poster_reset)
     val shareCopiedMessage = stringResource(R.string.details_share_copied)
-    val shareFailedMessage = stringResource(R.string.details_share_failed)
     val seriesCompletedMessage = stringResource(R.string.details_series_completed_message)
     val seriesUncompletedMessage = stringResource(R.string.details_series_uncompleted_message)
     val seriesBulkFailedMessage = stringResource(R.string.details_series_bulk_failed)
@@ -254,6 +253,7 @@ fun DetailsRoute(
             onOpenRating = viewModel::onOpenTitleRating,
             onAddToList = { state.details?.let { onAddToList(it.toSummary()) } },
             onSelectSeason = viewModel::onSelectSeason,
+            onRetrySeason = viewModel::onRetrySeason,
             onToggleEpisodeWatch = viewModel::onToggleEpisodeWatch,
             onWatchUntil = viewModel::onWatchUntil,
             onEpisodeWatchDate = viewModel::onEpisodeWatchDate,
@@ -327,9 +327,6 @@ fun DetailsRoute(
                         shareOpen = false
                         scope.launch { snackbarHostState.showSnackbar(shareCopiedMessage) }
                     },
-                    onShareFailure = {
-                        scope.launch { snackbarHostState.showSnackbar(shareFailedMessage) }
-                    },
                 )
             }
         }
@@ -383,6 +380,7 @@ private fun DetailsBody(
     onOpenRating: () -> Unit,
     onAddToList: () -> Unit,
     onSelectSeason: (Int) -> Unit,
+    onRetrySeason: () -> Unit,
     onToggleEpisodeWatch: (EpisodeItem) -> Unit,
     onWatchUntil: (EpisodeItem) -> Unit,
     onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
@@ -429,6 +427,7 @@ private fun DetailsBody(
                     onOpenRating = onOpenRating,
                     onAddToList = onAddToList,
                     onSelectSeason = onSelectSeason,
+                    onRetrySeason = onRetrySeason,
                     onToggleEpisodeWatch = onToggleEpisodeWatch,
                     onWatchUntil = onWatchUntil,
                     onEpisodeWatchDate = onEpisodeWatchDate,

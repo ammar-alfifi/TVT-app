@@ -97,7 +97,13 @@ data class BrowseFilters(
     val language: String = "ar",
 ) {
 
-    /** Deterministic label, safe for SQL keys and cache hashing. */
+    /**
+     * Deterministic label, safe for SQL keys and cache hashing.
+     *
+     * Version policy (owner-decided): any change to this shape — a field added, removed or
+     * reinterpreted — bumps the trailing `v` number in the same change, so a grid cached by
+     * an older build is never served under a contract it was not fetched with.
+     */
     val label: String
         get() = buildString {
             append("browse")
@@ -114,7 +120,9 @@ data class BrowseFilters(
             append("|lang=").append(language)
             append("|anime=").append(if (animeOnly) 1 else 0)
             append("|donghua=").append(if (includeDonghuaInAnime) 1 else 0)
-            append("|acountry=").append(animeCountry ?: "all")
+            // Outside the anime scope the country is ignored (documented on the field), so it
+            // must not fragment the cache label for a query that cannot differ.
+            append("|acountry=").append(if (animeOnly) animeCountry ?: "all" else "all")
             // v3: the default isolation flipped from "all animation" to "anime alone" (D2) and
             // rows gained their raw origin, so a grid cached by an older build must not be
             // served as ready — it reloads once under the new contract. Supersedes the v2 bump
@@ -126,7 +134,7 @@ data class BrowseFilters(
         get() = includedGenres.isNotEmpty() ||
             excludedGenres.isNotEmpty() ||
             animeOnly ||
-            animeCountry != null ||
+            (animeOnly && animeCountry != null) ||
             year != null ||
             sort != SortOption.POPULARITY ||
             minImdbVotes != DEFAULT_MIN_IMDB_VOTES ||

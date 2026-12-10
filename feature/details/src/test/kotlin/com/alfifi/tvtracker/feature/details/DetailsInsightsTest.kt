@@ -3,10 +3,13 @@ package com.alfifi.tvtracker.feature.details
 import com.alfifi.tvtracker.core.domain.model.CastMember
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
+import com.alfifi.tvtracker.core.domain.model.Genre
+import com.alfifi.tvtracker.core.domain.model.ImdbRating
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
+import com.alfifi.tvtracker.feature.details.ui.shareChartRows
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import java.time.LocalDate
@@ -27,7 +30,8 @@ class DetailsInsightsTest {
             ),
         )
 
-        val histogram = DetailsInsights.ratingHistogram(ratings)
+        val seasons = listOf(summary(1).copy(numbers = listOf(1, 2, 3)), summary(2))
+        val histogram = DetailsInsights.ratingHistogram(seasons, ratings)
 
         assertThat(histogram).hasSize(10)
         assertThat(histogram[7]).isEqualTo(3) // 8.0, 8.4 and 7.5 (nearest integer)
@@ -210,10 +214,101 @@ class DetailsInsightsTest {
             fetchedAt = 0L,
         )
 
-        assertThat(DetailsInsights.shareLink(movie))
+        assertThat(ShareInsights.shareLink(movie))
             .isEqualTo("https://www.themoviedb.org/movie/27205")
-        assertThat(DetailsInsights.shareLink(movie.copy(mediaType = "tv", mediaId = 1396)))
+        assertThat(ShareInsights.shareLink(movie.copy(mediaType = "tv", mediaId = 1396)))
             .isEqualTo("https://www.themoviedb.org/tv/1396")
+    }
+
+    @Test
+    fun `share text carries title, verdict and link in order`() {
+        val details = detailsWithSeasons(summary(1)).copy(
+            title = "Chernobyl",
+            originalTitle = "Chernobyl",
+            genres = listOf(Genre(18, "Drama")),
+            imdbRating = ImdbRating(rating = 9.3, votes = 600_000, source = "imdb"),
+        )
+
+        val text = ShareInsights.shareText(
+            details = details,
+            link = ShareInsights.shareLink(details),
+            metaLine = "Series · 2019 · Drama",
+            userRating = 9.5,
+            review = "  Masterpiece.  ",
+            watched = true,
+            myRatingFormat = "My rating: %1\$s",
+            imdbFormat = "IMDb %1\$s",
+            watchedLabel = "Watched",
+        )
+
+        // The original title is the same word as the title (case-insensitively), so it is
+        // not repeated; my rating precedes IMDb's, and the link closes the message.
+        assertThat(text).isEqualTo(
+            "Chernobyl\n" +
+                "Series · 2019 · Drama\n" +
+                "My rating: 9.5\n" +
+                "IMDb 9.3\n" +
+                "Watched\n" +
+                "“Masterpiece.”\n" +
+                "https://www.themoviedb.org/tv/1",
+        )
+    }
+
+    @Test
+    fun `share text keeps a distinct original title and skips absent verdicts`() {
+        val details = detailsWithSeasons(summary(1)).copy(
+            title = "الأب الروحي",
+            originalTitle = "The Godfather",
+            mediaType = "movie",
+        )
+
+        val text = ShareInsights.shareText(
+            details = details,
+            link = "https://www.themoviedb.org/movie/238",
+            metaLine = "",
+            userRating = null,
+            review = "  ",
+            watched = false,
+            myRatingFormat = "My rating: %1\$s",
+            imdbFormat = "IMDb %1\$s",
+            watchedLabel = "Watched",
+        )
+
+        assertThat(text).isEqualTo(
+            "الأب الروحي\nThe Godfather\nhttps://www.themoviedb.org/movie/238",
+        )
+    }
+
+    @Test
+    fun `share chart rows fall back to dense counts for unsealed seasons`() {
+        // TMDB summaries arrive with numbers empty until a season is sealed; reading the
+        // raw spine gave the chart zero rows (and a blank export) for such a series.
+        val details = detailsWithSeasons(
+            summary(1).copy(numbers = emptyList(), episodeCount = 5),
+            summary(2).copy(numbers = listOf(1, 2), episodeCount = 2),
+        )
+        val points = listOf(
+            SeasonRatingPoint(seasonNumber = 1, average = 9.0, episodeCount = 5),
+            SeasonRatingPoint(seasonNumber = 2, average = 8.0, episodeCount = 2),
+        )
+
+        assertThat(shareChartRows(details, points)).isEqualTo(5)
+    }
+
+    @Test
+    fun `share file name slugifies the title and falls back when it is punctuation`() {
+        val details = detailsWithSeasons(summary(1))
+
+        assertThat(ShareInsights.shareFileName(details.copy(title = "The Godfather")))
+            .isEqualTo("The-Godfather-card.png")
+        assertThat(ShareInsights.shareFileName(details.copy(title = "الأب   الروحي!")))
+            .isEqualTo("الأب-الروحي-card.png")
+        assertThat(ShareInsights.shareFileName(details.copy(title = "العرّاب")))
+            .isEqualTo("العرّاب-card.png")
+        assertThat(ShareInsights.shareFileName(details.copy(title = "!!!")))
+            .isEqualTo("media-card.png")
+        assertThat(ShareInsights.shareFileName(details.copy(title = "a".repeat(60))))
+            .isEqualTo("${"a".repeat(40)}-card.png")
     }
 
     @Test

@@ -95,9 +95,17 @@ private fun profileTarget(params: Map<String, String>): NavKey? =
 private fun listTarget(params: Map<String, String>): NavKey? =
     params[PARAM_DATA]?.takeIf { it.isNotBlank() }?.let(::SharedList)
 
-/** `browse.html?type=movie|tv` — the site's grid, which is the app's plain browse grid. */
-private fun browseGridTarget(params: Map<String, String>): NavKey =
-    BrowseGrid(kind = if (params[PARAM_TYPE] == MEDIA_TYPE_MOVIE) MediaKind.MOVIE else MediaKind.SERIES)
+/**
+ * `browse.html?type=movie|tv|anime` — the site's grid, which is the app's plain browse grid.
+ * `anime` is the pure-anime scope over series; an unknown explicit type is a broken link,
+ * never a silent series grid (the same rule [detailsTarget] applies).
+ */
+private fun browseGridTarget(params: Map<String, String>): NavKey? = when (params[PARAM_TYPE]) {
+    null, "", MEDIA_TYPE_MOVIE -> BrowseGrid(kind = MediaKind.MOVIE)
+    MEDIA_TYPE_TV -> BrowseGrid(kind = MediaKind.SERIES)
+    PARAM_TYPE_ANIME -> BrowseGrid(kind = MediaKind.SERIES, animeOnly = true)
+    else -> null
+}
 
 /** Splits a raw query into its first-value-wins parameters (enough for our links). */
 private fun parseQuery(rawQuery: String?): Map<String, String> = rawQuery
@@ -142,6 +150,7 @@ private const val PARAM_DATA = "data"
 private const val PARAM_NOTIF_ID = "notif_id"
 private const val MEDIA_TYPE_MOVIE = "movie"
 private const val MEDIA_TYPE_TV = "tv"
+private const val PARAM_TYPE_ANIME = "anime"
 
 /** `season` and `episode` pages still open the series they belong to. */
 private const val MEDIA_TYPE_SEASON = "season"

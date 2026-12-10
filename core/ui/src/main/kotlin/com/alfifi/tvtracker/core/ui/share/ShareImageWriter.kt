@@ -2,10 +2,14 @@ package com.alfifi.tvtracker.core.ui.share
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,7 +47,72 @@ object ShareImageWriter {
         }.getOrNull()
     }
 
+    /**
+     * Saves [bitmap] as a PNG under `Pictures/TVTracker` so a share card can outlive the
+     * share sheet. The row is published pending-first on API 29+ and deleted again when
+     * the encode fails — never an invisible broken entry in the gallery. Callers on
+     * API 28 and below hold the storage permission before calling (the manifest only
+     * declares it up to that version).
+     */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun saveToGallery(
+        context: Context,
+        bitmap: Bitmap,
+        fileName: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeName = File(fileName).name.takeIf { it.isNotBlank() } ?: DEFAULT_FILE_NAME
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(
+                        MediaStore.Images.Media.RELATIVE_PATH,
+                        "${Environment.DIRECTORY_PICTURES}/$GALLERY_ALBUM",
+                    )
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                } else {
+                    @Suppress("DEPRECATION")
+                    val directory = File(
+                        Environment.getExternalStoragePublicDirectory(
+                            Environment.DIRECTORY_PICTURES,
+                        ),
+                        GALLERY_ALBUM,
+                    ).apply { mkdirs() }
+                    @Suppress("DEPRECATION")
+                    put(MediaStore.Images.Media.DATA, File(directory, safeName).absolutePath)
+                }
+            }
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            if (uri == null) {
+                false
+            } else {
+                val written = resolver.openOutputStream(uri)?.use { output ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output)
+                } == true
+                if (!written) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    false
+                } else {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        resolver.update(
+                            uri,
+                            ContentValues().apply {
+                                put(MediaStore.Images.Media.IS_PENDING, 0)
+                            },
+                            null,
+                            null,
+                        )
+                    }
+                    true
+                }
+            }
+        }.getOrDefault(false)
+    }
+
     private const val SHARE_DIRECTORY = "share"
+    private const val GALLERY_ALBUM = "TVTracker"
     private const val DEFAULT_FILE_NAME = "profile-card.png"
     private const val AUTHORITY_SUFFIX = ".fileprovider"
     private const val PNG_QUALITY = 100

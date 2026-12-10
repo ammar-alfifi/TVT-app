@@ -5,6 +5,8 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * The one query plan behind every smart-list read: rows, count, cover and the editor's preview.
@@ -76,11 +78,17 @@ object SmartListQuery {
                MAX(releaseDate) AS releaseDate,
                MAX(imdbRating) AS imdbRating,
                MAX(isAdult) AS isAdult,
-               MAX(genreIds) AS genreIds,
+               COALESCE(MAX(CASE WHEN sourceRank = 0 THEN genreIds END),
+                        MAX(CASE WHEN sourceRank = 1 THEN genreIds END),
+                        MAX(CASE WHEN sourceRank = 2 THEN genreIds END)) AS genreIds,
                MAX(imdbVotes) AS imdbVotes,
                MAX(overview) AS overview,
-               MAX(originCountries) AS originCountries,
-               MAX(originalLanguage) AS originalLanguage
+               COALESCE(MAX(CASE WHEN sourceRank = 0 THEN originCountries END),
+                        MAX(CASE WHEN sourceRank = 1 THEN originCountries END),
+                        MAX(CASE WHEN sourceRank = 2 THEN originCountries END)) AS originCountries,
+               COALESCE(MAX(CASE WHEN sourceRank = 0 THEN originalLanguage END),
+                        MAX(CASE WHEN sourceRank = 1 THEN originalLanguage END),
+                        MAX(CASE WHEN sourceRank = 2 THEN originalLanguage END)) AS originalLanguage
         FROM ($sources) GROUP BY mediaType, mediaId
     """
 
@@ -541,39 +549,64 @@ object SmartListQuery {
             val review = if (episodes) episodeReview(listId) else workReview(listId)
             conditions += "$review IS NOT NULL"
         }
-        windowRules(params, episodes, conditions, args)
+        windowRules(params, episodes, listId, conditions, args)
+    }
+
+    /**
+     * Start of the calendar day [days] days ago counting today (today is day 1), in the
+     * device zone at query time — the lower bound of a «خلال … يوم» window.
+     */
+    private fun windowStartMillis(nowMillis: Long, days: Int): Long {
+        val zone = ZoneId.systemDefault()
+        val firstDay = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+            .minusDays((days - 1).coerceAtLeast(0).toLong())
+        return firstDay.atStartOfDay(zone).toInstant().toEpochMilli()
     }
 
     /**
      * The three «خلال … يوم» windows, measured back from [Params.nowMillis]: watched, rated and
      * added. An episode row has no «added» date, so that clause never grows for one.
+     *
+     * The windows are calendar days (owner-decided): "within 7 days" reaches back to the
+     * start of the day seven days ago counting today, not a sliding 7×24h from this instant.
+     *
+     * The watched/added windows read the same expressions the rows draw, this list's own row
+     * included: a watched date typed on this list's card counts for its rules too (the work's
+     * last-watched derivation from episodes stays, as the newer of the two).
      */
     private fun windowRules(
         params: Params,
         episodes: Boolean,
+        listId: Long?,
         conditions: MutableList<String>,
         args: MutableList<Any>,
     ) {
         params.watchedWithinDays?.let { days ->
-            val watchedAt = if (episodes) "e.watchedAt" else LAST_WATCHED_WORK
+            val watchedAt = if (episodes) {
+                "COALESCE(${ownRow(listId, "watchedDate", EPISODE_KEY)}, e.watchedAt)"
+            } else {
+                "MAX(COALESCE(${ownRow(listId, "watchedDate", WORK_KEY)}, 0), $LAST_WATCHED_WORK)"
+            }
             conditions += when {
                 // The work's expression is the scalar max of two timestamps; zero is "never" and
                 // is below every real instant, so it needs no null test of its own.
                 episodes -> "$watchedAt IS NOT NULL AND $watchedAt >= ?"
                 else -> "$watchedAt >= ?"
             }
-            args += params.nowMillis - days.toLong() * MILLIS_PER_DAY
+            args += windowStartMillis(params.nowMillis, days)
         }
         params.ratedWithinDays?.let { days ->
             val ratedAt = if (episodes) "e.ratedAt" else "um.ratedAt"
             conditions += "$ratedAt IS NOT NULL AND $ratedAt >= ?"
-            args += params.nowMillis - days.toLong() * MILLIS_PER_DAY
+            args += windowStartMillis(params.nowMillis, days)
         }
         // An episode row has no «added» date, so the plan never grows a clause for one.
+        // The own row's addedAt is the date the row draws; the library row's is the fallback.
         if (!episodes) {
             params.addedWithinDays?.let { days ->
-                conditions += "um.createdAt IS NOT NULL AND um.createdAt >= ?"
-                args += params.nowMillis - days.toLong() * MILLIS_PER_DAY
+                val addedAt = "COALESCE(${ownRow(listId, "addedAt", WORK_KEY)}, um.createdAt)"
+                conditions += "$addedAt IS NOT NULL AND $addedAt >= ?"
+                args += windowStartMillis(params.nowMillis, days)
             }
         }
     }
@@ -644,5 +677,4 @@ object SmartListQuery {
     }
 
     /** One day in milliseconds, so a «خلال N يوم» rule reads as days and not as magic numbers. */
-    private const val MILLIS_PER_DAY = 24L * 60 * 60 * 1000
 }

@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -52,6 +53,7 @@ internal fun BadgesContent(
     onBack: () -> Unit,
     onCategorySelect: (BadgeCategory?) -> Unit,
     modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -81,6 +83,12 @@ internal fun BadgesContent(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = TvSpacing.md),
                 )
+                TextButton(
+                    onClick = onRetry,
+                    modifier = Modifier.padding(horizontal = TvSpacing.md),
+                ) {
+                    Text(text = stringResource(R.string.profile_retry))
+                }
             }
             BadgesCategoryRow(current = state.category, onCategorySelect = onCategorySelect)
             BadgesGrid(state = state)

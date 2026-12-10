@@ -47,6 +47,10 @@ class WorkManagerNotificationSchedule @Inject constructor(
             cancelUniqueWork(DiscoveryWorker.PERIODIC_WORK)
             cancelUniqueWork(DiscoveryWorker.CHECK_NOW_WORK)
             cancelUniqueWork(DeliveryWorker.DELIVERY_WORK)
+            // The side-named delivery runs (…_now_<at>) share one tag with the base name:
+            // cancelling the base unique work alone left a running delivery armed to fire
+            // after the user had turned notifications off.
+            cancelAllWorkByTag(DeliveryWorker.DELIVERY_TAG)
         }
         cancelLegacyWork()
     }
@@ -90,6 +94,7 @@ class WorkManagerNotificationSchedule @Inject constructor(
             name,
             ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<DeliveryWorker>()
+                .addTag(DeliveryWorker.DELIVERY_TAG)
                 .setInitialDelay(delay, TimeUnit.MILLISECONDS)
                 .build(),
         )

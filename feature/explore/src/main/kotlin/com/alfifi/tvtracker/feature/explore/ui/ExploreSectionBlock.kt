@@ -55,6 +55,7 @@ internal fun ExploreSectionBlock(
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
+    seeAllEnabled: Boolean = true,
 ) {
     val todayLabel = stringResource(CoreUiR.string.explore_airs_today)
     Column(
@@ -66,6 +67,7 @@ internal fun ExploreSectionBlock(
             collapsed = section.collapsed,
             onSeeAll = { onSeeAll(section.type) },
             onToggleCollapse = { onToggleCollapse(section.type) },
+            seeAllEnabled = seeAllEnabled,
         )
         if (section.collapsed) return@Column
 
@@ -99,6 +101,7 @@ internal fun ExploreSectionHeader(
     onSeeAll: () -> Unit,
     onToggleCollapse: () -> Unit,
     modifier: Modifier = Modifier,
+    seeAllEnabled: Boolean = true,
 ) {
     Row(
         modifier = modifier
@@ -110,7 +113,16 @@ internal fun ExploreSectionHeader(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .weight(1f)
-                .clickable(onClick = onSeeAll, onClickLabel = stringResource(R.string.explore_see_all)),
+                .then(
+                    if (seeAllEnabled) {
+                        Modifier.clickable(
+                            onClick = onSeeAll,
+                            onClickLabel = stringResource(R.string.explore_see_all),
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             Text(
                 text = title,

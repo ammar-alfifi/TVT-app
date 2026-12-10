@@ -275,10 +275,49 @@ class SmartListQueryPlanTest {
         // «شوهدت خلال» reads the latest evidence: a completion date or a watched episode (D-C).
         assertThat(query.sql).contains("MAX(COALESCE(um.watchedAt, 0)")
         assertThat(query.sql).contains("MAX(e3.watchedAt)")
-        assertThat(query.sql).contains("um.createdAt >= ?")
+        assertThat(query.sql).contains("um.createdAt) >= ?")
         // The kind in three branches, then mediaType, max, two windows and LIMIT/OFFSET: one bound
         // value per rule, nothing else.
         assertThat(query.argCount).isEqualTo(9)
+    }
+
+    @Test
+    fun `the windows read this list's own watched and added dates like the rows draw`() {
+        val sql = SmartListQuery.page(
+            SmartListQuery.Params(
+                scope = SmartListScope.MOVIES,
+                excludedListId = 5L,
+                watchedWithinDays = 7,
+                addedWithinDays = 7,
+                nowMillis = 1L,
+            ),
+        ).sql
+
+        // A date typed on this list's own card counts for its windows, not only for display.
+        assertThat(sql).contains("(SELECT i.watchedDate FROM custom_list_items i WHERE i.listId = 5")
+        assertThat(sql).contains("(SELECT i.addedAt FROM custom_list_items i WHERE i.listId = 5")
+    }
+
+    @Test
+    fun `a within-days window starts at the calendar day count back, not a sliding span`() {
+        val now = 1_700_000_000_000L
+        val plan = SmartListQuery.pagePlan(
+            SmartListQuery.Params(
+                scope = SmartListScope.MOVIES,
+                watchedWithinDays = 7,
+                nowMillis = now,
+            ),
+        )
+        val zone = java.time.ZoneId.systemDefault()
+        val expected = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+            .minusDays(6)
+            .atStartOfDay(zone)
+            .toInstant()
+            .toEpochMilli()
+
+        // «خلال 7 أيام» = today plus the six before it, from the start of that day.
+        assertThat(plan.args).contains(expected)
+        assertThat(plan.args).doesNotContain(now - 7L * 24 * 60 * 60 * 1000)
     }
 
     @Test
@@ -293,7 +332,7 @@ class SmartListQueryPlanTest {
         ).sql
 
         assertThat(sql).contains("NULLIF(e.review, '')")
-        assertThat(sql).contains("e.watchedAt >= ?")
+        assertThat(sql).contains("e.watchedAt) >= ?")
         // The domain rejects it for episodes; the plan never grows a clause for a date they lack.
         assertThat(sql).doesNotContain("um.createdAt")
     }

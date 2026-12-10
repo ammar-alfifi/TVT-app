@@ -1,5 +1,12 @@
 package com.alfifi.tvtracker.feature.details.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
@@ -50,8 +61,10 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,12 +74,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.RatingScale
+import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
 import com.alfifi.tvtracker.core.ui.share.ShareImageWriter
 import com.alfifi.tvtracker.core.ui.share.copyToClipboard
@@ -77,35 +92,137 @@ import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
+import com.alfifi.tvtracker.feature.details.ShareInsights
 import kotlinx.coroutines.launch
 
 /**
- * Shares the title either as its episode-ratings chart (series with ratings) or as the poster
- * card (movies and series without episode ratings). There are no size modes: the chart is the
- * image — a direct extension of the in-app ratings matrix, not a re-creation of a social template.
+ * Shares the title as its episode-ratings chart (series with ratings) or as the poster
+ * card (movies and series without episode ratings). A series that has both can switch:
+ * the chart used to be forced on it, so recommending the show itself meant cropping the
+ * ratings grid. Every exit carries the same text payload (see [ShareInsights.shareText]);
+ * the image exits add the rendered card, and the gallery exit saves that card as a PNG.
+ * Failures toast here: a snackbar in the host scaffold sits behind this dialog's window
+ * and would never be seen.
  */
-@Suppress("LongMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun MediaShareDialog(
     details: MediaDetails,
     state: DetailsUiState,
     onDismiss: () -> Unit,
     onCopySuccess: () -> Unit,
-    onShareFailure: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val graphicsLayer = rememberGraphicsLayer()
-    val link = DetailsInsights.shareLink(details)
+    val link = ShareInsights.shareLink(details)
 
     val posterUrl = rememberPosterUrl(details.mediaType, details.mediaId, details.posterPath)
     val posterPainter = rememberRemotePainter(posterUrl)
     val seasonPoints = DetailsInsights.seasonRatingAverages(details.seasons, state.episodeRatings)
-    val chart = details.isSeries && seasonPoints.isNotEmpty()
-    val chartRows = if (chart) shareChartRows(details, seasonPoints) else 0
+    val chartAvailable = details.isSeries && seasonPoints.isNotEmpty()
+    var chart by remember(details.mediaId, details.mediaType, chartAvailable) {
+        mutableStateOf(chartAvailable)
+    }
+    val effectiveChart = chart && chartAvailable
+    val chartRows = if (effectiveChart) shareChartRows(details, seasonPoints) else 0
+    // The chart caps seasons and rows per season; a long-running series must say so
+    // instead of silently presenting its first slice as the whole show.
+    val chartTruncated = effectiveChart && (
+        seasonPoints.size > MAX_CHART_SEASONS || details.seasons.any { season ->
+            season.seasonNumber > 0 &&
+                season.effectiveNumbers.size > MAX_CHART_ROWS
+        }
+        )
     // Both card variants carry the poster, so wait for Coil to land it before enabling the share.
     val imagesReady = posterPainter.settled(posterUrl)
+
+    val typeLabel = stringResource(
+        if (details.isSeries) {
+            R.string.details_share_type_series
+        } else {
+            R.string.details_share_type_movie
+        },
+    )
+    val metaLine = listOfNotNull(
+        typeLabel,
+        details.releaseDate?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() },
+        details.genres.take(GENRE_LIMIT).joinToString(BYLINE_SEPARATOR) { it.name }
+            .takeIf { it.isNotBlank() },
+        shareScale(details),
+    ).joinToString(BYLINE_SEPARATOR)
+    val textPayload = ShareInsights.shareText(
+        details = details,
+        link = link,
+        metaLine = metaLine,
+        userRating = state.userRating,
+        review = state.userState?.review,
+        watched = state.watched,
+        myRatingFormat = stringResource(R.string.details_share_my_rating),
+        imdbFormat = stringResource(R.string.details_share_imdb_score),
+        watchedLabel = stringResource(R.string.details_share_watched_badge),
+    )
+    val fileName = ShareInsights.shareFileName(details)
+    val failedMessage = stringResource(R.string.details_share_failed)
+    val savedMessage = stringResource(R.string.details_share_saved)
+
+    var busy by remember { mutableStateOf(false) }
+    var pendingSave by remember { mutableStateOf<Bitmap?>(null) }
+
+    fun toast(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    suspend fun captureBitmap(): Bitmap? = runCatching {
+        graphicsLayer.toImageBitmap().asAndroidBitmap()
+    }.getOrNull()
+
+    fun saveBitmap(bitmap: Bitmap) {
+        scope.launch {
+            busy = true
+            val saved = ShareImageWriter.saveToGallery(context, bitmap, fileName)
+            busy = false
+            toast(if (saved) savedMessage else failedMessage)
+        }
+    }
+
+    // Only API 28 and below need the runtime permission; the manifest caps it there.
+    val storageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val bitmap = pendingSave
+        pendingSave = null
+        if (granted) bitmap?.let { saveBitmap(it) } else toast(failedMessage)
+    }
+
+    fun shareBitmap() {
+        scope.launch {
+            busy = true
+            val uri = captureBitmap()?.let { ShareImageWriter.write(context, it, fileName) }
+            busy = false
+            if (uri == null) toast(failedMessage) else shareImage(context, uri, textPayload)
+        }
+    }
+
+    fun saveCard() {
+        scope.launch {
+            val bitmap = captureBitmap()
+            if (bitmap == null) {
+                toast(failedMessage)
+            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                pendingSave = bitmap
+                storageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            } else {
+                saveBitmap(bitmap)
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -129,19 +246,30 @@ fun MediaShareDialog(
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (chartAvailable) {
+                    TvSegmentedControl(
+                        labels = listOf(
+                            stringResource(R.string.details_share_mode_poster),
+                            stringResource(R.string.details_share_mode_chart),
+                        ),
+                        selectedIndex = if (effectiveChart) 1 else 0,
+                        onSelect = { chart = it == 1 },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 CardPreview(
                     details = details,
                     state = state,
                     posterPainter = posterPainter,
                     seasonPoints = seasonPoints,
-                    chart = chart,
+                    chart = effectiveChart,
                     chartRows = chartRows,
                     imagesReady = imagesReady,
                     graphicsLayer = graphicsLayer,
                 )
                 Text(
                     text = stringResource(
-                        if (chart) {
+                        if (effectiveChart) {
                             R.string.details_share_note
                         } else {
                             R.string.details_share_note_plain
@@ -151,41 +279,99 @@ fun MediaShareDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Row(
+                if (chartTruncated) {
+                    Text(
+                        text = stringResource(
+                            R.string.details_share_chart_truncated,
+                            MAX_CHART_SEASONS,
+                            MAX_CHART_ROWS,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
                 ) {
-                    TextButton(onClick = { shareText(context, link) }) {
-                        Text(text = stringResource(R.string.details_share_link))
+                    Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
+                        ShareAction(
+                            icon = Icons.Filled.Image,
+                            label = stringResource(R.string.details_share_image_action),
+                            enabled = imagesReady && !busy,
+                            modifier = Modifier.weight(1f),
+                            onClick = { shareBitmap() },
+                        )
+                        ShareAction(
+                            icon = Icons.Filled.Download,
+                            label = stringResource(R.string.details_share_save_image),
+                            enabled = imagesReady && !busy,
+                            modifier = Modifier.weight(1f),
+                            onClick = { saveCard() },
+                        )
                     }
-                    TextButton(
-                        onClick = {
-                            copyToClipboard(context, CARD_CLIP_LABEL, link)
-                            onCopySuccess()
-                        },
-                    ) {
-                        Text(text = stringResource(R.string.details_share_copy))
-                    }
-                    TextButton(
-                        enabled = imagesReady,
-                        onClick = {
-                            scope.launch {
-                                val bitmap = runCatching {
-                                    graphicsLayer.toImageBitmap().asAndroidBitmap()
-                                }.getOrNull()
-                                val uri = bitmap?.let {
-                                    ShareImageWriter.write(context, it, MEDIA_SHARE_FILE)
-                                }
-                                if (uri == null) onShareFailure() else shareImage(context, uri, link)
-                            }
-                        },
-                    ) {
-                        Text(text = stringResource(R.string.details_share_image))
+                    Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
+                        ShareAction(
+                            icon = Icons.Filled.Share,
+                            label = stringResource(R.string.details_share_text_action),
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            onClick = { shareText(context, textPayload) },
+                        )
+                        ShareAction(
+                            icon = Icons.Filled.ContentCopy,
+                            label = stringResource(R.string.details_share_copy_text),
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                copyToClipboard(context, CARD_CLIP_LABEL, textPayload)
+                                onCopySuccess()
+                            },
+                        )
                     }
                 }
             }
         }
     }
+}
+
+/** One share exit: icon + label, the same shape in all four actions. */
+@Composable
+private fun ShareAction(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        ) {
+            Icon(imageVector = icon, contentDescription = null)
+            Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * The scale segment of the share meta line: a movie's runtime, a series' season and
+ * episode counts in proper plurals. Absent numbers stay absent — never a fabricated 0.
+ */
+@Composable
+private fun shareScale(details: MediaDetails): String? = if (details.isSeries) {
+    listOfNotNull(
+        details.numberOfSeasons?.takeIf { it > 0 }?.let {
+            pluralStringResource(R.plurals.details_share_seasons_part, it, it)
+        },
+        details.numberOfEpisodes?.takeIf { it > 0 }?.let {
+            pluralStringResource(R.plurals.details_share_episodes_part, it, it)
+        },
+    ).joinToString(BYLINE_SEPARATOR).takeIf { it.isNotBlank() }
+} else {
+    details.runtime?.takeIf { it > 0 }?.let { formatDuration(it) }
 }
 
 @Composable
@@ -331,6 +517,16 @@ private fun ShareMediaCard(
     val review = state.userState?.review?.trim()?.takeIf { it.isNotEmpty() }
     val bodyText = review?.let { "“$it”" }
         ?: details.overview?.trim()?.takeIf { it.isNotEmpty() }
+    // The name behind the title (creator for series, director for movies) is what a
+    // recommendation is actually traded on; the byline above stays facts-only.
+    val people = DetailsInsights.headlinePeople(details)
+    val peopleLabel = stringResource(
+        if (details.isSeries) {
+            R.string.details_creator_credit
+        } else {
+            R.string.details_director_credit
+        },
+    )
 
     Box(
         modifier = modifier
@@ -366,6 +562,16 @@ private fun ShareMediaCard(
             if (byline.isNotEmpty()) {
                 Text(
                     text = byline,
+                    fontSize = BYLINE_SIZE.sp,
+                    lineHeight = BYLINE_LINE_HEIGHT.sp,
+                    color = Color.White.copy(alpha = 0.62f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (people.isNotEmpty()) {
+                Text(
+                    text = "$peopleLabel: ${people.joinToString(", ") { it.name }}",
                     fontSize = BYLINE_SIZE.sp,
                     lineHeight = BYLINE_LINE_HEIGHT.sp,
                     color = Color.White.copy(alpha = 0.62f),
@@ -526,5 +732,4 @@ private val STAR_SIZE = 13.dp
 private val STAR_COLOR = Color(0xFFFFB300)
 private val CARD_TOP = Color(0xFF111111)
 private val CARD_BOTTOM = Color(0xFF1B1430)
-private const val MEDIA_SHARE_FILE = "media-card.png"
 private const val CARD_CLIP_LABEL = "TVTracker"

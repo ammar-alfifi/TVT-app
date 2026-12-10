@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.data.webimport.ensureShowNamed
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
@@ -46,38 +47,52 @@ class EpisodeArtworkRepair @Inject constructor(
                     userMediaDao.ensureShowNamed(detailsRepository, showId, mediaType)
                 }
             val perSeason = missing.groupBy { row -> row.showId to row.season }.toList()
-            val written = perSeason.mapParallel(SEASON_CONCURRENCY) { (key, rows) ->
+            val outcomes = perSeason.mapParallel(SEASON_CONCURRENCY) { (key, rows) ->
                 repairSeason(showId = key.first, season = key.second, rows = rows)
-            }.sum()
+            }
+            val written = outcomes.sumOf { it.first }
             total += written
             // Nothing moved: the API is refusing this batch. Leave the rest for the next launch
-            // instead of asking the same 200 rows forever.
-            progress = written > 0
+            // instead of asking the same 200 rows forever. A row stamped «no listing» also
+            // counts as moving: it leaves the missing query, so the next page can be reached
+            // in this same pass instead of stranding rows 201+ until a later launch.
+            progress = outcomes.any { it.second }
         }
         return total
     }
 
+    /** (rows written, any row moved — written or stamped out of the missing query). */
     private suspend fun repairSeason(
         showId: Long,
         season: Int,
         rows: List<EpisodeEntity>,
-    ): Int {
-        val details = runCatching { detailsRepository.season(showId, season) }
+    ): Pair<Int, Boolean> {
+        val details = runCatchingCancellable { detailsRepository.season(showId, season) }
             .onFailure { Timber.w(it, "تعذّر إكمال بيانات حلقات المسلسل %s الموسم %s", showId, season) }
-            .getOrNull() ?: return 0
+            .getOrNull() ?: return 0 to false
         val byNumber = details.episodes.associateBy { it.episodeNumber }
         var written = 0
+        var moved = false
         rows.forEach { row ->
             val match = byNumber[row.episode]
             if (match == null) {
                 // The spine knows the number but no listing backs it: stamp the attempt so the
                 // next launch does not ask for this row again. A later re-seal can clear it.
                 episodeDao.upsertAll(listOf(row.copy(noMetadataAt = System.currentTimeMillis())))
+                moved = true
                 return@forEach
             }
             val title = match.name?.takeIf { it.isNotBlank() } ?: row.title
             val still = match.stillPath?.takeIf { it.isNotBlank() } ?: row.stillPath
-            if (title == row.title && still == row.stillPath) return@forEach
+            if (title == row.title && still == row.stillPath) {
+                // The listing answered and brought nothing new: stamp it like the no-listing
+                // branch, or every launch re-asks for a row that can never gain metadata.
+                if (row.noMetadataAt == null) {
+                    episodeDao.upsertAll(listOf(row.copy(noMetadataAt = System.currentTimeMillis())))
+                    moved = true
+                }
+                return@forEach
+            }
             episodeDao.upsertAll(
                 listOf(
                     row.copy(
@@ -91,8 +106,9 @@ class EpisodeArtworkRepair @Inject constructor(
                 ),
             )
             written++
+            moved = true
         }
-        return written
+        return written to moved
     }
 
     private companion object {

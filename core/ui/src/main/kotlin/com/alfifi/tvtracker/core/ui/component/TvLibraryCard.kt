@@ -62,18 +62,16 @@ fun TvLibraryCard(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
-            val poster = entry.posterPath
-            if (!poster.isNullOrBlank() || currentCustomPosterUrl(entry.mediaType, entry.mediaId) != null) {
-                CoilAsyncPoster(
-                    path = poster,
-                    contentDescription = entry.title,
-                    modifier = Modifier.fillMaxSize(),
-                    mediaType = entry.mediaType,
-                    mediaId = entry.mediaId,
-                )
-            } else {
-                PosterPlaceholder(title = entry.title, modifier = Modifier.fillMaxSize())
-            }
+            // The unified fallback chain (custom poster -> poster -> backdrop -> placeholder):
+            // a dead poster path must not leave a grey box when the backdrop would have loaded.
+            PosterWithFallback(
+                title = entry.title,
+                posterPath = entry.posterPath,
+                backdropPath = entry.backdropPath,
+                modifier = Modifier.fillMaxSize(),
+                mediaType = entry.mediaType,
+                mediaId = entry.mediaId,
+            )
             val rating = entry.userRating
             if (rating != null && rating > 0.0) {
                 RatingBadge(

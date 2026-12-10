@@ -8,8 +8,10 @@ import androidx.annotation.RequiresApi
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import com.alfifi.tvtracker.core.domain.extension.allowWrites
+import com.alfifi.tvtracker.core.domain.repository.LocalDataWiper
 import com.alfifi.tvtracker.core.network.BaseHttpClient
 import com.alfifi.tvtracker.core.network.BaseRetrofit
+import com.alfifi.tvtracker.di.LocalDataWiperImpl
 import com.alfifi.tvtracker.main.DataStoreThemeStore
 import com.chuckerteam.chucker.api.ChuckerCollector
 import com.chuckerteam.chucker.api.RetentionManager
@@ -34,6 +36,10 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 @Module
 class AppModule {
+
+    @Provides
+    @Singleton
+    fun localDataWiper(impl: LocalDataWiperImpl): LocalDataWiper = impl
 
     @Provides
     @Singleton

@@ -516,9 +516,13 @@ class BrowseRemoteMediatorTest {
 
         mediatorFor(scoped).load(LoadType.REFRESH, state())
 
-        val request = api.discoverRequests.single()
-        assertThat(request.withGenres).contains("16")
-        assertThat(request.withOriginalLanguage).isEqualTo("ja")
+        // Both sides of the classification OR are asked: the ja-language query and the
+        // JP-origin query (a JP work in another language must still be fetched).
+        assertThat(api.discoverRequests.map { it.withOriginalLanguage })
+            .containsExactly("ja", null).inOrder()
+        assertThat(api.discoverRequests.map { it.withOriginCountry })
+            .containsExactly(null, "JP").inOrder()
+        assertThat(api.discoverRequests.first().withGenres).contains("16")
         // The local predicate is the belt on the server query's braces.
         assertThat(browseDao.items.map { it.mediaId }).containsExactly(1L)
     }
@@ -552,7 +556,7 @@ class BrowseRemoteMediatorTest {
     }
 
     @Test
-    fun `donghua on merges the three language scopes by payload popularity`() = runTest {
+    fun `donghua on merges the language and country scopes by payload popularity`() = runTest {
         val scoped = BrowseFilters(
             kind = MediaKind.SERIES,
             animeOnly = true,
@@ -581,7 +585,9 @@ class BrowseRemoteMediatorTest {
         mediatorFor(scoped).load(LoadType.REFRESH, state())
 
         assertThat(api.discoverRequests.map { it.withOriginalLanguage })
-            .containsExactly("ja", "zh", "ko").inOrder()
+            .containsExactly("ja", "zh", "ko", null, null, null).inOrder()
+        assertThat(api.discoverRequests.map { it.withOriginCountry })
+            .containsExactly(null, null, null, "JP", "CN", "KR").inOrder()
         assertThat(browseDao.items.sortedBy { it.orderIndex }.map { it.mediaId })
             .containsExactly(2L, 3L, 1L).inOrder()
     }

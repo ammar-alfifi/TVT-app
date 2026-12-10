@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.details
 
 import com.alfifi.tvtracker.core.domain.format.AirTimeFormatter
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.CastMember
 import com.alfifi.tvtracker.core.domain.model.CrewMember
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
@@ -49,11 +50,23 @@ data class SeasonProgress(
  */
 object DetailsInsights {
 
-    /** Episodes per IMDb score bucket (`1..10`); index 0 is score 1, index 9 is score 10. */
-    fun ratingHistogram(ratings: Map<Int, Map<Int, RatingValue>>): List<Int> {
+    /**
+     * Episodes per IMDb score bucket (`1..10`); index 0 is score 1, index 9 is score 10.
+     *
+     * Only spine numbers count (a sealed season's), mirroring the cells that draw them: an
+     * orphan score outside the spine must not move a bucket the grid never shows. Non-finite
+     * values are skipped rather than crashing `roundToInt`.
+     */
+    fun ratingHistogram(
+        seasons: List<SeasonSummary>,
+        ratings: Map<Int, Map<Int, RatingValue>>,
+    ): List<Int> {
         val buckets = MutableList(RATING_BUCKETS) { 0 }
-        ratings.values.forEach { season ->
-            season.values.forEach { rating ->
+        seasons.filter { it.seasonNumber > 0 }.forEach { season ->
+            val spine = season.numbers.takeIf { it.isNotEmpty() }?.toSet()
+            ratings[season.seasonNumber].orEmpty().forEach { (number, rating) ->
+                if (spine != null && number !in spine) return@forEach
+                if (!rating.value.isFinite()) return@forEach
                 val index = rating.value.roundToInt().coerceIn(1, RATING_BUCKETS) - 1
                 buckets[index]++
             }
@@ -72,7 +85,15 @@ object DetailsInsights {
         .filter { it.seasonNumber > 0 }
         .sortedBy { it.seasonNumber }
         .mapNotNull { season ->
-            val values = ratings[season.seasonNumber]?.values.orEmpty()
+            // Spine-filtered like the histogram: orphan scores outside the season's numbers
+            // have no cell, so they must not move the average the title prints.
+            val spine = season.numbers.takeIf { it.isNotEmpty() }?.toSet()
+            val values = ratings[season.seasonNumber].orEmpty()
+                .entries
+                .filter { (number, rating) ->
+                    (spine == null || number in spine) && rating.value.isFinite()
+                }
+                .map { it.value }
             if (values.isEmpty()) return@mapNotNull null
             SeasonRatingPoint(
                 seasonNumber = season.seasonNumber,
@@ -152,12 +173,6 @@ object DetailsInsights {
     fun supportingCast(cast: List<CastMember>): List<CastMember> =
         cast.filter { it.order >= MAIN_CAST_LIMIT }
 
-    /** Public page used when sharing a title (TMDB is the app's metadata source). */
-    fun shareLink(details: MediaDetails): String {
-        val path = if (details.isSeries) "tv" else "movie"
-        return "https://www.themoviedb.org/$path/${details.mediaId}"
-    }
-
     /** `2,692,312` → `2.7M`, `5,556` → `5.6K`; the suffixes come from the UI's language. */
     fun formatCompactCount(count: Int, millionSuffix: String, thousandSuffix: String): String = when {
         count >= 1_000_000 -> String.format(
@@ -186,6 +201,86 @@ object DetailsInsights {
     private const val MAIN_CAST_LIMIT = 10
     private const val DIRECTOR = "Director"
     private const val TRAILER = "Trailer"
+}
+
+/**
+ * The share payload derivations: the public link, the text every exit carries, and
+ * the card's file name. Split from [DetailsInsights] so both objects stay reviewable;
+ * they share its pure-function rule.
+ */
+object ShareInsights {
+
+    /** Public page used when sharing a title (TMDB is the app's metadata source). */
+    fun shareLink(details: MediaDetails): String {
+        val path = if (details.isSeries) "tv" else "movie"
+        return "https://www.themoviedb.org/$path/${details.mediaId}"
+    }
+
+    /**
+     * The text payload every share exit carries: the title and its original title, the
+     * caller-built meta line (type, year, genres, scale), the owner's own verdict — my
+     * rating, IMDb's, the watched badge, the review — and the link last. A bare URL used
+     * to be the whole message, which reads as noise in a chat the recipient never asked
+     * for; the labels arrive already localised, the order and the omissions live here.
+     */
+    fun shareText(
+        details: MediaDetails,
+        link: String,
+        metaLine: String,
+        userRating: Double?,
+        review: String?,
+        watched: Boolean,
+        myRatingFormat: String,
+        imdbFormat: String,
+        watchedLabel: String,
+    ): String = buildList {
+        add(details.title)
+        val original = details.originalTitle?.trim()
+        if (!original.isNullOrEmpty() && !original.equals(details.title.trim(), ignoreCase = true)) {
+            add(original)
+        }
+        metaLine.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+        userRating?.takeIf { it.isFinite() }?.let {
+            add(myRatingFormat.format(RatingFormat.oneDecimal(it)))
+        }
+        details.imdbRating?.rating?.takeIf { it.isFinite() }?.let {
+            add(imdbFormat.format(RatingFormat.oneDecimal(it)))
+        }
+        if (watched) add(watchedLabel)
+        review?.trim()?.takeIf { it.isNotEmpty() }?.let { add("“$it”") }
+        add(link)
+    }.filter { it.isNotBlank() }.joinToString("\n")
+
+    /**
+     * Cache/gallery file name for a title's share card: the title slugified to letters,
+     * digits and single dashes (Arabic titles keep their letters — and their vowel marks,
+     * so «العرّاب» does not come out as «العر-اب»), falling back to a neutral name when
+     * the title is all punctuation.
+     */
+    fun shareFileName(details: MediaDetails): String {
+        val slug = buildString {
+            var dashed = false
+            for (char in details.title.trim()) {
+                if (char.isLetterOrDigit() || char == '_' || char.isMark()) {
+                    append(char)
+                    dashed = false
+                } else if (!dashed && isNotEmpty()) {
+                    append('-')
+                    dashed = true
+                }
+            }
+        }.trim('-').take(SHARE_FILE_NAME_LIMIT).trim('-')
+        return "${slug.ifEmpty { FALLBACK_SHARE_FILE }}-card.png"
+    }
+
+    /** Arabic vowel marks (shadda, tanwin) ride along with their base letter. */
+    private fun Char.isMark(): Boolean =
+        category == CharCategory.NON_SPACING_MARK ||
+            category == CharCategory.COMBINING_SPACING_MARK ||
+            category == CharCategory.ENCLOSING_MARK
+
+    private const val SHARE_FILE_NAME_LIMIT = 40
+    private const val FALLBACK_SHARE_FILE = "media"
 }
 
 /**
@@ -267,8 +362,16 @@ object SpoilerInsights {
     fun isSeasonComplete(
         summary: SeasonSummary,
         states: Map<Int, Map<Int, EpisodeWatchState>>,
+        loadedNumbers: List<Int> = emptyList(),
     ): Boolean {
-        val numbers = summary.effectiveNumbers
+        // Before the seal, the loaded season's real numbers outrank the summary's dense
+        // 1..N fallback, which would never match an offset season's stored states; a
+        // sealed summary always wins over a possibly partial loaded list.
+        val numbers = if (summary.numbers.isEmpty()) {
+            loadedNumbers.ifEmpty { summary.effectiveNumbers }
+        } else {
+            summary.effectiveNumbers
+        }
         if (numbers.isEmpty()) return false
         val seasonStates = states[summary.seasonNumber].orEmpty()
         return numbers.all { seasonStates[it]?.isWatched == true }

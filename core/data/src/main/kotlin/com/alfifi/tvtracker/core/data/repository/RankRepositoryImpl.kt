@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.model.GlobalRankEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RankBy
@@ -88,7 +89,7 @@ class RankRepositoryImpl @Inject constructor(
     }
 
     override suspend fun refresh(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry>? {
-        val response = runCatching {
+        val response = runCatchingCancellable {
             dbApi.top(by = by.apiValue, limit = TOP_LIMIT, min = minImdbVotes)
         }.getOrNull() ?: return null
         val entries = response.toEntries()

@@ -25,6 +25,11 @@ data class DetailsUiState(
     val seasons: Map<Int, SeasonDetails> = emptyMap(),
     val selectedSeason: Int? = null,
     val seasonLoading: Boolean = false,
+    /**
+     * The selected season could not be loaded at all (no cache, network down). Shown as an
+     * inline error with a retry instead of an empty season silently drawing nothing.
+     */
+    val seasonError: Boolean = false,
     /** episodeRatings[season][episode] — IMDb first (MODIFICATIONS §1). */
     val episodeRatings: Map<Int, Map<Int, RatingValue>> = emptyMap(),
     /**
@@ -106,15 +111,33 @@ data class DetailsUiState(
     val userRating: Double? get() = userState?.userRating
 
     /**
+     * Watched episodes measured against the completion total: regular seasons only
+     * (season > 0 — specials stay out of the sealed total) and, where a spine is known,
+     * only numbers inside it. Counting every watched row let specials and orphans finish
+     * a series with regular episodes still unwatched.
+     */
+    private fun countedWatchedEpisodes(): Int = episodeStates.entries
+        .filter { (season, _) -> season > 0 }
+        .sumOf { (season, states) ->
+            val spine = seasons[season]?.numbers?.takeIf { it.isNotEmpty() }
+                ?: details?.seasons?.firstOrNull { it.seasonNumber == season }
+                    ?.numbers?.takeIf { it.isNotEmpty() }
+            if (spine == null) {
+                states.values.count { it.isWatched }
+            } else {
+                val spineSet = spine.toSet()
+                states.count { (number, state) -> state.isWatched && number in spineSet }
+            }
+        }
+
+    /**
      * Recomputes the four derived values from the data they actually depend on.
      *
      * One place, called from the ViewModel on every state write — never from a composable. The
      * identity is kept when nothing changed so `StateFlow` still drops the equal emission.
      */
     fun withDerived(): DetailsUiState {
-        val watchedCount = episodeStates.values.sumOf { season ->
-            season.values.count { it.isWatched }
-        }
+        val watchedCount = countedWatchedEpisodes()
         val total = details?.numberOfEpisodes ?: 0
         val resume = if (isSeries && watchedCount > 0) {
             details?.let { EpisodeResume.nextUp(it.seasons, episodeStates, seasons) }

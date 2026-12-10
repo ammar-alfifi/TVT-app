@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.model.CastMember
 import com.alfifi.tvtracker.core.domain.model.CharacterCastMember
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
@@ -82,11 +83,11 @@ class CharacterCastRepositoryImpl @Inject constructor(
      */
     private suspend fun tvmazeCast(work: MediaDetails): List<TvMazeCastDto> {
         val show = work.externalIds?.imdbId?.takeIf { it.isNotBlank() }
-            ?.let { imdb -> runCatching { tvMazeApi.lookupShow(imdb) }.getOrNull() }
+            ?.let { imdb -> runCatchingCancellable { tvMazeApi.lookupShow(imdb) }.getOrNull() }
             ?: work.originalTitle?.takeIf { it.isNotBlank() }
-                ?.let { title -> runCatching { tvMazeApi.searchShow(title) }.getOrNull() }
+                ?.let { title -> runCatchingCancellable { tvMazeApi.searchShow(title) }.getOrNull() }
             ?: return emptyList()
-        return runCatching { tvMazeApi.cast(show.id) }.getOrDefault(emptyList())
+        return runCatchingCancellable { tvMazeApi.cast(show.id) }.getOrDefault(emptyList())
     }
 
     private fun TvMazeImageDto.fullUrl(): String? = original ?: medium

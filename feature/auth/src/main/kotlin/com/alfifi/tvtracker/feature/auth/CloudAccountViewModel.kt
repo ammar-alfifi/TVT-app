@@ -58,7 +58,10 @@ class CloudAccountViewModel @Inject constructor(
 
     fun onSyncCodeChange(value: String) {
         form.update {
-            it.copy(syncCode = value.filter { c -> c.isDigit() }.take(MAX_SYNC_CODE_DIGITS))
+            it.copy(
+                syncCode = value.filter { c -> c.isDigit() }.take(MAX_SYNC_CODE_DIGITS),
+                validation = null,
+            )
         }
     }
 
@@ -144,6 +147,10 @@ class CloudAccountViewModel @Inject constructor(
         value.username.isBlank() -> CloudValidation.USERNAME_REQUIRED
         value.password.length < MIN_PASSWORD_LENGTH -> CloudValidation.PASSWORD_TOO_SHORT
         value.password.none { character -> character.isDigit() } -> CloudValidation.PASSWORD_NEEDS_DIGIT
+        // A 19-digit code can exceed Long.MAX_VALUE: toLongOrNull() would silently turn it
+        // into «no code» and sign in without the recovery code the user typed.
+        value.mode == CloudFormMode.SIGN_IN && value.syncCode.isNotBlank() &&
+            value.syncCode.toLongOrNull() == null -> CloudValidation.SYNC_CODE_INVALID
         else -> null
     }
 

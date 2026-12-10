@@ -124,6 +124,55 @@ class EpisodeIdentityMigration24To25Test {
     }
 
     @Test
+    fun theLosingDuplicateStillDonatesItsLikeReviewAndStill() {
+        helper.createDatabase(TEST_DB, 24).use { db ->
+            // The newer rating wins the row identity, but it arrived without a like, a review
+            // or a still — those live only on the older duplicate and must survive the merge.
+            db.execSQL(
+                insert(
+                    episodeId = 21,
+                    watched = 0,
+                    watchedAt = 0,
+                    rating = 9.0,
+                    ratedAt = RATED_AT + 100_000L,
+                    liked = 0,
+                    review = null,
+                    still = null,
+                ),
+            )
+            db.execSQL(
+                insert(
+                    episodeId = 22,
+                    watched = 1,
+                    watchedAt = WATCHED_AT,
+                    rating = null,
+                    ratedAt = null,
+                    liked = 1,
+                    review = "مراجعة قديمة",
+                    still = "/still-old.jpg",
+                ),
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 25, true, MIGRATION_24_25).use { db ->
+            assertEquals(1, count(db))
+            db.query(
+                "SELECT `isWatched`, `watchedAt`, `userRating`, `ratedAt`, `isLiked`, `review`, " +
+                    "`stillPath` FROM `episodes`",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+                assertEquals(WATCHED_AT, cursor.getLong(1))
+                assertEquals(9.0, cursor.getDouble(2), 0.0)
+                assertEquals(RATED_AT + 100_000L, cursor.getLong(3))
+                assertEquals(1, cursor.getInt(4))
+                assertEquals("مراجعة قديمة", cursor.getString(5))
+                assertEquals("/still-old.jpg", cursor.getString(6))
+            }
+        }
+    }
+
+    @Test
     fun aSecondEpisodeOfTheSameSeasonIsNotFoldedIntoTheFirst() {
         helper.createDatabase(TEST_DB, 24).use { db ->
             db.execSQL(insert(episodeId = 21, episode = 4, watched = 1, watchedAt = WATCHED_AT))

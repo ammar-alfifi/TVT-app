@@ -30,6 +30,7 @@
     <string name="cloud_signed_out">Signed out. Your data on this device is untouched.</string>
     <string name="cloud_error_password">Your password needs at least 6 characters.</string>
     <string name="cloud_error_digit">Add at least one digit to your password.</string>
+    <string name="cloud_error_sync_code">This sync code is invalid. Check the number or clear it to sign in without a code.</string>
     <string name="cloud_error_username">Enter a username.</string>
     <string name="cloud_error_not_authenticated">You are not signed in.</string>
     <string name="cloud_error_invalid_credentials">Wrong password.</string>

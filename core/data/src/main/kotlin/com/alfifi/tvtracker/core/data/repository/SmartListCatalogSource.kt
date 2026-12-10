@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.mapper.toBrowseItem
 import com.alfifi.tvtracker.core.data.mapper.toSummary
 import com.alfifi.tvtracker.core.database.dao.BrowseDao
@@ -71,7 +72,7 @@ class SmartListCatalogSource @Inject constructor(
     }
 
     /** The local «include donghua» setting the anime fetch narrowing reads (Card 7 follow-up). */
-    private suspend fun includeDonghua(): Boolean = runCatching {
+    private suspend fun includeDonghua(): Boolean = runCatchingCancellable {
         appPreferences.preferences.first().includeDonghuaInAnime
     }.getOrDefault(false)
 
@@ -98,7 +99,7 @@ class SmartListCatalogSource @Inject constructor(
                     // The plan filters by genre in SQL; the fetch narrows to the same genre so a
                     // page of candidates is not wasted on works the rule will reject.
                     withGenres = params.withGenres,
-                    withOriginalLanguage = params.withOriginalLanguage,
+                    withOriginCountry = params.withOriginCountry,
                     releaseYear = params.releaseYear,
                     airYear = params.airYear,
                     releaseDateGte = params.releaseDateGte,
@@ -157,7 +158,10 @@ class SmartListCatalogSource @Inject constructor(
         summaries: List<MediaSummary>,
     ): Map<MediaRef, RatingValue?> {
         val scores = withTimeoutOrNull(RATINGS_TIMEOUT_MILLIS) {
-            runCatching { ratingsRepository.resolveBrowse(summaries) }.getOrNull()
+            // runCatchingCancellable, not runCatching: swallowing the timeout's
+            // CancellationException made the timed-out block return normally, so a parent
+            // cancellation was stored as a real unrated page instead of propagating.
+            runCatchingCancellable { ratingsRepository.resolveBrowse(summaries) }.getOrNull()
         }
         // A timeout or a failed chain is a fact worth a log line, not a silent empty page.
         if (scores == null) {
@@ -197,6 +201,8 @@ internal data class DiscoverParams(
     val withGenres: String? = null,
     /** The anime rule's server narrowing (Card 7): Japanese animation on the fetch. */
     val withOriginalLanguage: String? = null,
+    /** The origin-country twin of the narrowing above (JP works in any language). */
+    val withOriginCountry: String? = null,
     val releaseYear: Int? = null,
     val airYear: Int? = null,
     val releaseDateGte: String? = null,
@@ -277,19 +283,21 @@ internal object SmartListCatalogRules {
         return DiscoverParams(
             // «أي من الأنواع» is TMDB's own OR: `with_genres=28|35`. A comma here would mean AND
             // and quietly turn «أكشن أو خيال علمي» into «أكشن وخيال علمي».
-            withGenres = (
-                conditions.genreIds +
-                    if (conditions.animeOnly) {
-                        listOf(
-                            com.alfifi.tvtracker.core.domain.model.AnimeClassification.ANIMATION_GENRE_ID,
-                        )
-                    } else {
-                        emptyList()
-                    }
-                ).sorted().distinct().joinToString("|").takeIf { it.isNotEmpty() },
+            // Anime-only fetches send genre 16 alone: OR-ing the user's genres in
+            // (`16|28`) would fill the one fetched page with non-anime rows the SQL rule
+            // then discards; the SQL narrows by the user's genres locally instead.
+            withGenres = if (conditions.animeOnly) {
+                com.alfifi.tvtracker.core.domain.model.AnimeClassification.ANIMATION_GENRE_ID
+                    .toString()
+            } else {
+                conditions.genreIds.sorted().distinct().joinToString("|").takeIf { it.isNotEmpty() }
+            },
             // The anime rule narrows to Japanese only while donghua is off; with it on, the
             // fetch must not pre-filter zh/ko away — the SQL rule decides, over genre 16.
-            withOriginalLanguage = "ja".takeIf { conditions.animeOnly && !includeDonghua },
+            // The narrowing rides origin country, not language: classification is an OR over
+            // (JP origin, ja language), and a language-only narrowing never fetches JP works
+            // in another language. The SQL rule stays the judge either way.
+            withOriginCountry = "JP".takeIf { conditions.animeOnly && !includeDonghua },
             releaseYear = year.takeIf { kind == MediaKind.MOVIE },
             airYear = year.takeIf { kind == MediaKind.SERIES },
             releaseDateGte = floor.takeIf { kind == MediaKind.MOVIE },
@@ -336,7 +344,7 @@ internal object SmartListCatalogRules {
                 append(';').append(params.airYear)
                 append(';').append(params.releaseDateGte)
                 append(';').append(params.firstAirDateGte)
-                append(';').append(params.withOriginalLanguage)
+                append(';').append(params.withOriginCountry)
                 // A definition that resolves IMDb scores stores them on its rows; one that does not
                 // stores them empty. Sharing a label would let one overwrite the other's rows.
                 if (definition.conditions.minImdbRating != null) append(";imdb")
@@ -349,6 +357,9 @@ internal object SmartListCatalogRules {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(shape.toByteArray())
             .joinToString(separator = "") { byte -> String.format(Locale.US, "%02x", byte) }
+        // Version policy: bump this number whenever the digest shape above changes, so rows
+        // fetched under an older shape are never served as this shape's page (owner-decided,
+        // same rule as BrowseFilters.label).
         return "smart|${digest.take(HASH_CHARS)}|v=1"
     }
 

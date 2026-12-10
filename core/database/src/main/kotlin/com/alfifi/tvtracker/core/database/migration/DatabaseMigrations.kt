@@ -607,8 +607,11 @@ val MIGRATION_24_25 = object : Migration(24, 25) {
             "INSERT OR REPLACE INTO `episodes_new` (`episodeId`, `showId`, `mediaType`, `season`, " +
                 "`episode`, `title`, `isWatched`, `watchedAt`, `userRating`, `ratedAt`, `isLiked`, " +
                 "`review`, `seasonTotal`, `stillPath`) " +
-                // One winning row per identity: the latest rating (then latest watch) carries its own
-                // rating/date/review/title together. Watched state is the union over duplicates.
+                // One winning row per identity (the latest rating, then latest watch) supplies the
+                // catalog fields; every user field is merged across the duplicates instead: watched
+                // state is their union, and rating/review/like/still fall back to the newest
+                // duplicate that actually has one — otherwise the winner's nulls silently erase
+                // a like, a review or a still a sibling row carried.
                 "SELECT `episodeId`, `showId`, `mediaType`, `season`, `episode`, " +
                 "`title`, " +
                 "(SELECT MAX(`isWatched`) FROM `episodes` x WHERE x.`showId` = episodes.`showId` " +
@@ -617,7 +620,28 @@ val MIGRATION_24_25 = object : Migration(24, 25) {
                 "(SELECT MAX(`watchedAt`) FROM `episodes` x WHERE x.`showId` = episodes.`showId` " +
                 "AND x.`mediaType` = episodes.`mediaType` AND x.`season` = episodes.`season` " +
                 "AND x.`episode` = episodes.`episode`), " +
-                "`userRating`, `ratedAt`, `isLiked`, `review`, `seasonTotal`, `stillPath` " +
+                "(SELECT x.`userRating` FROM `episodes` x WHERE x.`showId` = episodes.`showId` " +
+                "AND x.`mediaType` = episodes.`mediaType` AND x.`season` = episodes.`season` " +
+                "AND x.`episode` = episodes.`episode` AND x.`userRating` IS NOT NULL " +
+                "ORDER BY x.`ratedAt` DESC, x.`watchedAt` DESC, x.`rowid` DESC LIMIT 1), " +
+                "(SELECT x.`ratedAt` FROM `episodes` x WHERE x.`showId` = episodes.`showId` " +
+                "AND x.`mediaType` = episodes.`mediaType` AND x.`season` = episodes.`season` " +
+                "AND x.`episode` = episodes.`episode` AND x.`ratedAt` IS NOT NULL " +
+                "ORDER BY x.`ratedAt` DESC, x.`watchedAt` DESC, x.`rowid` DESC LIMIT 1), " +
+                "(SELECT MAX(`isLiked`) FROM `episodes` x WHERE x.`showId` = episodes.`showId` " +
+                "AND x.`mediaType` = episodes.`mediaType` AND x.`season` = episodes.`season` " +
+                "AND x.`episode` = episodes.`episode`), " +
+                "(SELECT x.`review` FROM `episodes` x WHERE x.`showId` = episodes.`showId` " +
+                "AND x.`mediaType` = episodes.`mediaType` AND x.`season` = episodes.`season` " +
+                "AND x.`episode` = episodes.`episode` AND x.`review` IS NOT NULL " +
+                "ORDER BY x.`ratedAt` DESC, x.`watchedAt` DESC, x.`rowid` DESC LIMIT 1), " +
+                "(SELECT MAX(`seasonTotal`) FROM `episodes` x WHERE x.`showId` = episodes.`showId` " +
+                "AND x.`mediaType` = episodes.`mediaType` AND x.`season` = episodes.`season` " +
+                "AND x.`episode` = episodes.`episode`), " +
+                "(SELECT x.`stillPath` FROM `episodes` x WHERE x.`showId` = episodes.`showId` " +
+                "AND x.`mediaType` = episodes.`mediaType` AND x.`season` = episodes.`season` " +
+                "AND x.`episode` = episodes.`episode` AND x.`stillPath` IS NOT NULL " +
+                "ORDER BY x.`rowid` DESC LIMIT 1) " +
                 "FROM `episodes` " +
                 "WHERE `rowid` = (SELECT y.`rowid` FROM `episodes` y " +
                 "WHERE y.`showId` = episodes.`showId` AND y.`mediaType` = episodes.`mediaType` " +

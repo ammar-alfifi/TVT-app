@@ -25,6 +25,9 @@ class ApiCacheStore @Inject constructor(
 
     suspend fun put(key: String, payload: String, ttlMillis: Long = DEFAULT_TTL) {
         val now = now()
+        // Expired rows are swept on the way in: without a caller for purgeExpired() the
+        // table only grew (one row per parents-guide title, forever).
+        dao.purgeExpired(now)
         dao.put(
             ApiCacheEntity(
                 cacheKey = key,

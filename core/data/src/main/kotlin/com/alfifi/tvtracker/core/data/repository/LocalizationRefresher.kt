@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.domain.repository.LibrarySnapshotStore
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
@@ -26,12 +27,12 @@ class LocalizationRefresher @Inject constructor(
         val language = TmdbLanguage.title
         val stale = store.staleRows(language, limit.coerceAtLeast(1))
         val results = stale.mapParallel(REFRESH_CONCURRENCY) { row ->
-            val snapshot = runCatching {
+            val snapshot = runCatchingCancellable {
                 snapshots.snapshot(row.mediaType, row.mediaId)
             }.getOrNull() ?: return@mapParallel false
             val title = snapshot.title.takeIf { it.isNotBlank() && it != UNKNOWN_TITLE }
                 ?: return@mapParallel false
-            runCatching {
+            runCatchingCancellable {
                 store.updateLocalized(
                     mediaId = row.mediaId,
                     mediaType = row.mediaType,
@@ -41,6 +42,10 @@ class LocalizationRefresher @Inject constructor(
                     language = language,
                     releaseDate = snapshot.releaseDate,
                     runtimeMinutes = snapshot.runtimeMinutes,
+                    genreIds = snapshot.genreIds.takeIf { it.isNotEmpty() }?.joinToString(","),
+                    originCountries = snapshot.originCountries.takeIf { it.isNotEmpty() }
+                        ?.joinToString(","),
+                    originalLanguage = snapshot.originalLanguage,
                 )
             }.onFailure { Timber.w(it, "تعذّر تحديث لغة المكتبة للعنوان %s", row.mediaId) }
                 .isSuccess

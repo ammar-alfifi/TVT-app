@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -38,13 +39,34 @@ class NotificationsViewModel @Inject constructor(
     private val _messages = MutableSharedFlow<NotificationsMessage>(extraBufferCapacity = 1)
     val messages: SharedFlow<NotificationsMessage> = _messages.asSharedFlow()
 
+    /**
+     * The latest intended pair, updated synchronously by both controls: a tap that lands
+     * while a write is still in flight builds on it instead of on the stale stored pair
+     * (which used to resurrect `enabled=false` over the user's enable tap). Declared before
+     * the collector below because init runs in textual order.
+     */
+    private val desired = MutableStateFlow<NotificationPreferences?>(null)
+    private val writeMutex = kotlinx.coroutines.sync.Mutex()
+
     init {
         viewModelScope.launch {
             combine(
                 repository.observePreferences(),
                 repository.observeSubscriptions(),
             ) { preferences, follows -> preferences to follows.size }
+                // A dead preferences stream must not strand the screen on its pre-load
+                // defaults forever: settle on «loaded (defaults unreliable)» and say so.
+                .catch { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    _uiState.update { it.copy(loading = false) }
+                    _messages.tryEmit(NotificationsMessage.PrefsFailed)
+                    emit(NotificationPreferences() to 0)
+                }
                 .collect { (preferences, follows) ->
+                    // Seed the write base from the first stored pair only: seeding from the
+                    // pre-load defaults let a tap before the first emission overwrite the
+                    // stored delivery time with ON_RELEASE.
+                    if (desired.value == null) desired.value = preferences
                     _uiState.update {
                         it.copy(
                             loading = false,
@@ -61,15 +83,8 @@ class NotificationsViewModel @Inject constructor(
         _uiState.update { it.copy(permissionGranted = granted) }
     }
 
-    /**
-     * The latest intended pair, updated synchronously by both controls: a tap that lands
-     * while a write is still in flight builds on it instead of on the stale stored pair
-     * (which used to resurrect `enabled=false` over the user's enable tap).
-     */
-    private val desired = MutableStateFlow<NotificationPreferences?>(null)
-    private val writeMutex = kotlinx.coroutines.sync.Mutex()
-
     fun setEnabled(enabled: Boolean) {
+        if (_uiState.value.loading) return
         val base = desired.value ?: NotificationPreferences(
             enabled = _uiState.value.enabled,
             deliveryTime = _uiState.value.deliveryTime,
@@ -80,6 +95,7 @@ class NotificationsViewModel @Inject constructor(
     }
 
     fun setDeliveryTime(time: DeliveryTime) {
+        if (_uiState.value.loading) return
         val base = desired.value ?: NotificationPreferences(
             enabled = _uiState.value.enabled,
             deliveryTime = _uiState.value.deliveryTime,

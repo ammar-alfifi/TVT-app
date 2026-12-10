@@ -1,9 +1,11 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.data.di.ApplicationScope
 import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -11,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,14 +37,21 @@ class ContentFilterStore @Inject constructor(
 
     init {
         scope.launch {
-            store.data.collect { preferences ->
-                _hideAdult.value = preferences[HIDE_ADULT] ?: true
+            // retryWithDefault keeps the mirror alive: one corrupt read used to kill this
+            // collector and freeze _hideAdult on its initial `true` for the whole process.
+            store.data.map { it as Preferences? }.retryWithDefault(default = null).collect { preferences ->
+                _hideAdult.value = preferences?.get(HIDE_ADULT) ?: true
             }
         }
     }
 
     override suspend fun setHideAdult(value: Boolean) {
         store.edit { preferences -> preferences[HIDE_ADULT] = value }
+    }
+
+    /** Drops the toggle; the mirror falls back to the safe default (hide adult). */
+    suspend fun clear() {
+        store.edit { it.clear() }
     }
 
     private companion object {

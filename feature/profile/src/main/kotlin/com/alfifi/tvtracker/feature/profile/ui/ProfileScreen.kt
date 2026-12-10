@@ -839,7 +839,7 @@ private fun rememberReviewRows(
                         badge = labels.type(entry.isSeries),
                         review = entry.review.orEmpty(),
                         rating = entry.userRating,
-                        date = entry.updatedAt,
+                        date = entry.ratedAt ?: entry.updatedAt,
                         backdropPath = entry.backdropPath,
                         posterPath = entry.posterPath,
                         mediaType = entry.mediaType,

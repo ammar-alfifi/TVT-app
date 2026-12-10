@@ -32,6 +32,9 @@ class RoomLibrarySnapshotStore @Inject constructor(
         language: String,
         releaseDate: String?,
         runtimeMinutes: Int?,
+        genreIds: String?,
+        originCountries: String?,
+        originalLanguage: String?,
     ) = userMediaDao.updateLocalized(
         mediaId = mediaId,
         mediaType = mediaType,
@@ -41,5 +44,8 @@ class RoomLibrarySnapshotStore @Inject constructor(
         language = language,
         releaseDate = releaseDate,
         runtimeMinutes = runtimeMinutes,
+        genreIds = genreIds,
+        originCountries = originCountries,
+        originalLanguage = originalLanguage,
     )
 }

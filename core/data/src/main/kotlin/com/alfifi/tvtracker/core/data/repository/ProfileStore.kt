@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.data.webimport.WebImageStore
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -28,14 +29,19 @@ class ProfileStore @Inject constructor(
 
     private val store = context.profileDataStore
 
-    override val profile: Flow<UserProfile> = store.data.map { preferences ->
-        UserProfile(
-            imageUrl = preferences[IMAGE_URL]?.takeIf { it.isNotBlank() },
-        )
-    }
+    // Resilient like every other long-lived store: one corrupt read must not kill the
+    // collectors that feed the profile screens for the rest of the process.
+    override val profile: Flow<UserProfile> = store.data
+        .map { preferences ->
+            UserProfile(
+                imageUrl = preferences[IMAGE_URL]?.takeIf { it.isNotBlank() },
+            )
+        }
+        .retryWithDefault(UserProfile())
 
-    /** Non-null once a cloud account is linked (Stage 7); drives the `cloud_sync` badge. */
-    override val cloudUsername: Flow<String?> = store.data.map { it[CLOUD_USERNAME] }
+    override suspend fun clear() {
+        store.edit { it.clear() }
+    }
 
     override suspend fun setProfile(imageUrl: String?) {
         store.edit { preferences ->
@@ -64,6 +70,5 @@ class ProfileStore @Inject constructor(
 
     private companion object {
         val IMAGE_URL = stringPreferencesKey("profile_image_url")
-        val CLOUD_USERNAME = stringPreferencesKey("cloud_username")
     }
 }

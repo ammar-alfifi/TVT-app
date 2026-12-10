@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
@@ -56,12 +57,12 @@ class ImageChoicesRepositoryImpl @Inject constructor(
     }
 
     private suspend fun tmdbChoices(id: Long, kind: String): List<ImageChoice> {
-        val images = runCatching {
+        val images = runCatchingCancellable {
             if (kind == "movie") tmdbApi.movieImages(id) else tmdbApi.tvImages(id)
         }.getOrNull() ?: return emptyList()
         // IMDb has no image-gallery API; its public primary photo is the one picture it can give
         // (the same endpoint the web client uses). The app's own TMDB gallery supplies the rest.
-        val imdb = runCatching { tmdbApi.externalIds(kind, id).imdbId }.getOrNull()
+        val imdb = runCatchingCancellable { tmdbApi.externalIds(kind, id).imdbId }.getOrNull()
         val imdbChoice = imdb?.takeIf { it.isNotBlank() }?.let {
             ImageChoice(url = "$IMDB_PHOTO/$it", thumbUrl = "$IMDB_PHOTO/$it")
         }
@@ -72,25 +73,25 @@ class ImageChoicesRepositoryImpl @Inject constructor(
     }
 
     private suspend fun seasonChoices(ref: ListItemRef.Season): List<ImageChoice> {
-        val season = runCatching { tmdbApi.seasonImages(ref.showId, ref.seasonNumber) }.getOrNull()
-        val show = runCatching { tmdbApi.tvImages(ref.showId) }.getOrNull()
+        val season = runCatchingCancellable { tmdbApi.seasonImages(ref.showId, ref.seasonNumber) }.getOrNull()
+        val show = runCatchingCancellable { tmdbApi.tvImages(ref.showId) }.getOrNull()
         return season?.posters.orEmpty().mapNotNull { it.posterChoice() } +
             show?.posters.orEmpty().mapNotNull { it.posterChoice() } +
             show?.backdrops.orEmpty().take(MAX_SHOW_BACKDROPS).mapNotNull { it.backdropChoice() }
     }
 
     private suspend fun episodeChoices(ref: ListItemRef.Episode): List<ImageChoice> {
-        val episode = runCatching {
+        val episode = runCatchingCancellable {
             tmdbApi.episodeImages(ref.showId, ref.seasonNumber, ref.episodeNumber)
         }.getOrNull()
-        val show = runCatching { tmdbApi.tvImages(ref.showId) }.getOrNull()
+        val show = runCatchingCancellable { tmdbApi.tvImages(ref.showId) }.getOrNull()
         return episode?.stills.orEmpty().mapNotNull { it.stillChoice() } +
             show?.posters.orEmpty().mapNotNull { it.posterChoice() } +
             show?.backdrops.orEmpty().take(MAX_SHOW_BACKDROPS).mapNotNull { it.backdropChoice() }
     }
 
     private suspend fun personChoices(personId: Long): List<ImageChoice> {
-        val images = runCatching { tmdbApi.personImages(personId) }.getOrNull() ?: return emptyList()
+        val images = runCatchingCancellable { tmdbApi.personImages(personId) }.getOrNull() ?: return emptyList()
         return images.profiles.mapNotNull { it.profileChoice() }
     }
 
@@ -104,7 +105,7 @@ class ImageChoicesRepositoryImpl @Inject constructor(
     }
 
     private suspend fun tvmazeChoices(ref: ListItemRef.Character, item: ListItem): List<ImageChoice> {
-        val show = runCatching {
+        val show = runCatchingCancellable {
             tmdbApi.details(
                 kind = "tv",
                 id = ref.workId,
@@ -114,13 +115,13 @@ class ImageChoicesRepositoryImpl @Inject constructor(
         }.getOrNull()
         val mazeShow = show?.let { details ->
             details.externalIds?.imdbId
-                ?.let { imdb -> runCatching { tvMazeApi.lookupShow(imdb) }.getOrNull() }
+                ?.let { imdb -> runCatchingCancellable { tvMazeApi.lookupShow(imdb) }.getOrNull() }
                 ?: details.originalTitle?.let { name ->
-                    runCatching { tvMazeApi.searchShow(name) }.getOrNull()
+                    runCatchingCancellable { tvMazeApi.searchShow(name) }.getOrNull()
                 }
         }
-        val cast = mazeShow?.let { runCatching { tvMazeApi.cast(it.id) }.getOrNull() }.orEmpty()
-        val actorName = runCatching { tmdbApi.person(ref.personId, "en", "external_ids").name }
+        val cast = mazeShow?.let { runCatchingCancellable { tvMazeApi.cast(it.id) }.getOrNull() }.orEmpty()
+        val actorName = runCatchingCancellable { tmdbApi.person(ref.personId, "en", "external_ids").name }
             .getOrNull()
         val member = cast.firstOrNull { castMember ->
             actorName != null && castMember.person.name.equals(actorName, ignoreCase = true)

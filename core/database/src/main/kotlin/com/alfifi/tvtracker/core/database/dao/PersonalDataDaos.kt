@@ -152,7 +152,21 @@ interface EpisodeDao {
     @Upsert
     suspend fun upsertAll(shown: List<EpisodeEntity>)
 
-    @Query("SELECT COUNT(*) FROM episodes WHERE showId = :showId AND isWatched = 1")
+    /**
+     * Watched episodes the completion rule counts: regular seasons only (specials never
+     * complete a series — the sealed total excludes season 0), and, for a sealed season,
+     * only numbers inside its spine (an orphan row outside the spine proves nothing about
+     * the episodes the seal counts). A season without a seal counts its rows as before.
+     */
+    @Query(
+        "SELECT COUNT(*) FROM episodes e WHERE e.showId = :showId AND e.isWatched = 1 " +
+            "AND e.season > 0 " +
+            "AND (" +
+            "NOT EXISTS (SELECT 1 FROM season_numbering sn WHERE sn.showId = e.showId " +
+            "AND sn.mediaType = e.mediaType AND sn.season = e.season AND sn.sealedAt IS NOT NULL) " +
+            "OR EXISTS (SELECT 1 FROM episode_numbers n WHERE n.showId = e.showId " +
+            "AND n.mediaType = e.mediaType AND n.season = e.season AND n.episode = e.episode))",
+    )
     suspend fun countWatched(showId: Long): Int
 
     /** Watched episodes, optionally narrowed to one media type to match the active kind filter. */

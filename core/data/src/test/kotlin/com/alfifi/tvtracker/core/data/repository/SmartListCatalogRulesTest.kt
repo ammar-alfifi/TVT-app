@@ -229,6 +229,26 @@ class SmartListCatalogRulesTest {
     }
 
     @Test
+    fun `an anime-only rule fetches genre 16 alone narrowed by origin country`() {
+        val conditions = SmartListConditions(genreIds = setOf(28), animeOnly = true)
+
+        val japaneseOnly = SmartListCatalogRules.discoverParams(conditions, MediaKind.SERIES)
+        // 16 alone: OR-ing the action genre in would fill the fetched page with rows the
+        // SQL rule (16 AND anime AND action) then discards.
+        assertThat(japaneseOnly.withGenres).isEqualTo("16")
+        assertThat(japaneseOnly.withOriginCountry).isEqualTo("JP")
+        assertThat(japaneseOnly.withOriginalLanguage).isNull()
+
+        val withDonghua = SmartListCatalogRules.discoverParams(
+            conditions,
+            MediaKind.SERIES,
+            includeDonghua = true,
+        )
+        assertThat(withDonghua.withGenres).isEqualTo("16")
+        assertThat(withDonghua.withOriginCountry).isNull()
+    }
+
+    @Test
     fun `a rule a fetched row can satisfy still fetches`() {
         // A fetched row has no library row, so «ليست في مكتبتي» accepts it: blocking the fetch
         // would show a subset of the list's own results (the whole discover catalogue qualifies).

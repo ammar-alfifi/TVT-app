@@ -66,6 +66,10 @@ class SmartListDefinitionCodecTest {
             .isEqualTo(SmartListScope.MOVIES)
         assertThat(SmartListDefinitionCodec.decodePartially(raw)?.conditions?.yearFrom)
             .isEqualTo(2001)
+        // …but saving back over it must be refused: the unknown fields would be dropped silently.
+        assertThat(SmartListDefinitionCodec.isNewerThanCurrent(raw)).isTrue()
+        assertThat(SmartListDefinitionCodec.isNewerThanCurrent("not json")).isFalse()
+        assertThat(SmartListDefinitionCodec.isNewerThanCurrent(null)).isFalse()
     }
 
     @Test

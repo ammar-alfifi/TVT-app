@@ -7,13 +7,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.SortOption
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,6 +25,9 @@ import javax.inject.Singleton
 interface BrowsePreferences {
     val filters: Flow<BrowseFilters>
     val searchHistory: Flow<List<String>>
+
+    /** Drops the restored query and search history; part of the full local wipe. */
+    suspend fun clear() = Unit
 
     suspend fun save(filters: BrowseFilters)
 
@@ -39,13 +42,19 @@ class DataStoreBrowsePreferences @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : BrowsePreferences {
 
+    // retryWithDefault, not a terminal catch: one corrupt read emits the default once and
+    // resubscribes, instead of freezing every later restore on it for the process's life.
     override val filters: Flow<BrowseFilters> = context.browseDataStore.data
         .map(::toFilters)
-        .catch { emit(BrowseFilters()) }
+        .retryWithDefault(BrowseFilters())
 
     override val searchHistory: Flow<List<String>> = context.browseDataStore.data
         .map { prefs -> prefs[Keys.SEARCH_HISTORY].toTermList() }
-        .catch { emit(emptyList()) }
+        .retryWithDefault(emptyList())
+
+    override suspend fun clear() {
+        context.browseDataStore.edit { it.clear() }
+    }
 
     override suspend fun save(filters: BrowseFilters) {
         context.browseDataStore.edit { prefs ->
@@ -58,6 +67,7 @@ class DataStoreBrowsePreferences @Inject constructor(
             prefs[Keys.MIN_VOTES] = filters.minImdbVotes
             prefs[Keys.PROVIDERS] = filters.providerIds.joinToString(SEPARATOR)
             prefs[Keys.ANIME_ONLY] = filters.animeOnly
+            prefs[Keys.DONGHUA] = filters.includeDonghuaInAnime
             val country = filters.animeCountry
             if (country != null) {
                 prefs[Keys.ANIME_COUNTRY] = country
@@ -96,6 +106,7 @@ internal fun toFilters(prefs: Preferences): BrowseFilters {
         // filter it was saved as — full animation exclusion stays possible by hand.
         excludedGenres = prefs[Keys.EXCLUDED]?.toIntSet() ?: emptySet(),
         animeOnly = prefs[Keys.ANIME_ONLY] ?: false,
+        includeDonghuaInAnime = prefs[Keys.DONGHUA] ?: false,
         animeCountry = prefs[Keys.ANIME_COUNTRY]?.takeIf { it.isNotBlank() },
         year = year.takeIf { it > 0 },
         sort = SortOption.entries.firstOrNull { it.name == prefs[Keys.SORT] }
@@ -113,6 +124,7 @@ private object Keys {
     val YEAR = intPreferencesKey("year")
     val SORT = stringPreferencesKey("sort")
     val MIN_VOTES = intPreferencesKey("min_votes")
+    val DONGHUA = booleanPreferencesKey("donghua")
     val PROVIDERS = stringPreferencesKey("providers")
     val SEARCH_HISTORY = stringPreferencesKey("search_history")
     val ANIME_ONLY = booleanPreferencesKey("anime_only")

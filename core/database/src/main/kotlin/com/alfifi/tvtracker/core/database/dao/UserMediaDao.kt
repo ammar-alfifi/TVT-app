@@ -190,6 +190,9 @@ interface UserMediaDao {
             backdropPath = COALESCE(:backdropPath, backdropPath),
             releaseDate = COALESCE(:releaseDate, releaseDate),
             runtimeMinutes = COALESCE(:runtimeMinutes, runtimeMinutes),
+            genres = COALESCE(:genreIds, genres),
+            originCountries = COALESCE(:originCountries, originCountries),
+            originalLanguage = COALESCE(:originalLanguage, originalLanguage),
             lang = :lang,
             updatedAt = :updatedAt
         WHERE mediaId = :mediaId AND mediaType = :mediaType
@@ -205,6 +208,9 @@ interface UserMediaDao {
         runtimeMinutes: Int?,
         lang: String?,
         updatedAt: Long,
+        genreIds: String? = null,
+        originCountries: String? = null,
+        originalLanguage: String? = null,
     )
 
     /**
@@ -214,7 +220,7 @@ interface UserMediaDao {
     @Query(
         """
         SELECT * FROM user_media
-        WHERE lang IS NULL OR lang != :language
+        WHERE lang IS NULL OR lang != :language OR originCountries IS NULL
         ORDER BY updatedAt DESC LIMIT :limit
         """,
     )
@@ -227,6 +233,9 @@ interface UserMediaDao {
         SET title = :title, posterPath = :posterPath, backdropPath = :backdropPath,
             releaseDate = COALESCE(:releaseDate, releaseDate),
             runtimeMinutes = COALESCE(:runtimeMinutes, runtimeMinutes),
+            genres = COALESCE(:genreIds, genres),
+            originCountries = COALESCE(:originCountries, originCountries),
+            originalLanguage = COALESCE(:originalLanguage, originalLanguage),
             lang = :language
         WHERE mediaId = :mediaId AND mediaType = :mediaType
         """,
@@ -240,6 +249,9 @@ interface UserMediaDao {
         language: String,
         releaseDate: String? = null,
         runtimeMinutes: Int? = null,
+        genreIds: String? = null,
+        originCountries: String? = null,
+        originalLanguage: String? = null,
     )
 
     @Query("DELETE FROM user_media WHERE mediaId = :mediaId AND mediaType = :mediaType")

@@ -217,6 +217,48 @@ class DetailsViewModelTest {
         }
 
     @Test
+    fun `undoing the title sheet keeps a field that moved again after the save`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = movieDetails()
+            repository.seedUserState(
+                UserMediaState(
+                    mediaId = MEDIA_ID,
+                    mediaType = MEDIA_TYPE,
+                    userRating = 5.0,
+                    review = "قديم",
+                    isLiked = false,
+                    isInWatchlist = false,
+                ),
+            )
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE, MEDIA_ID)
+
+            viewModel.onSaveTitleFeedback(9.0, isLiked = true, review = "جديد")
+            advanceUntilIdle()
+
+            // A newer review lands after the sheet saved (another surface wrote it): the
+            // undo must restore rating/like but leave this newer review alone.
+            repository.seedUserState(
+                UserMediaState(
+                    mediaId = MEDIA_ID,
+                    mediaType = MEDIA_TYPE,
+                    userRating = 9.0,
+                    review = "أحدث",
+                    isLiked = true,
+                    isInWatchlist = false,
+                ),
+            )
+            advanceUntilIdle()
+
+            viewModel.onUndoTitleFeedback()
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.userState?.review).isEqualTo("أحدث")
+            assertThat(viewModel.uiState.value.userRating).isEqualTo(5.0)
+            assertThat(viewModel.uiState.value.liked).isFalse()
+        }
+
+    @Test
     fun `dismissing the title sheet writes nothing`() = runTest(testDispatcher) {
         repository.refreshResult = movieDetails()
         val viewModel = viewModel()

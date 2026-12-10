@@ -29,6 +29,19 @@ class ModuleGraphTest {
     }
 
     @Test
+    fun `feature modules never depend on feature modules`() {
+        val leaks = mutableListOf<String>()
+        graph().forEach { (name, dependencies) ->
+            if (name.startsWith(":feature:")) {
+                dependencies.filter { it.startsWith(":feature:") }.forEach {
+                    leaks.add("$name -> $it")
+                }
+            }
+        }
+        assertWithMessage("$leaks").that(leaks).isEmpty()
+    }
+
+    @Test
     fun `feature modules do not reach storage or network modules`() {
         val leaks = mutableListOf<String>()
         graph().forEach { (name, dependencies) ->
@@ -47,14 +60,25 @@ class ModuleGraphTest {
             val path = name.replace(':', File.separatorChar).trimStart(File.separatorChar)
             val build = File(File(repoRoot(), path), "build.gradle.kts")
             if (build.isFile) {
-                val edges = DEPENDENCY.findAll(build.readText()).map { it.groupValues[1] }.toList()
-                result[name] = edges
+                result[name] = dependenciesOf(build.readText())
             } else {
                 result[name] = emptyList()
             }
         }
         return result
     }
+
+    /**
+     * Every explicit project edge, in both spellings this build uses: the string form
+     * `implementation(project(":core:data"))` and the typesafe accessor form
+     * `implementation(projects.core.data)` (the app module's own edges use the latter,
+     * which the old string-only regex could not see at all).
+     */
+    private fun dependenciesOf(buildText: String): List<String> =
+        DEPENDENCY.findAll(buildText).map { it.groupValues[1] }.toList() +
+            ACCESSOR_DEPENDENCY.findAll(buildText).map { match ->
+                ":" + match.groupValues[1].replace('.', ':')
+            }.toList()
 
     private fun modules(): List<String> {
         val settings = File(repoRoot(), "settings.gradle.kts")
@@ -110,6 +134,10 @@ class ModuleGraphTest {
         val INCLUDE = Regex("include\\(\"([^\"]+)\"\\)")
         val DEPENDENCY = Regex(
             "^\\s*(?:api|implementation)\\(project\\(\"([^\"]+)\"\\)\\)",
+            RegexOption.MULTILINE,
+        )
+        val ACCESSOR_DEPENDENCY = Regex(
+            "^\\s*(?:api|implementation)\\(projects\\.((?:core|feature)(?:\\.[a-zA-Z]+)+)\\)",
             RegexOption.MULTILINE,
         )
     }

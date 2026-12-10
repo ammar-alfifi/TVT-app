@@ -878,7 +878,10 @@ private fun FilterMenuButton(
     onTypeFilterChange: (ListTypeFilter) -> Unit,
 ) {
     val available = remember(items) { availableFilters(items) }
-    if (available.size <= 2) return
+    // Shown whenever more than the trivial set exists — and always while a filter is active:
+    // if the last movie leaves a movie-filtered list, the menu must stay reachable to clear
+    // the filter, or the list is trapped empty with no way out.
+    if (available.size <= 2 && typeFilter == ListTypeFilter.ALL) return
     var menuOpen by remember { mutableStateOf(false) }
     val active = typeFilter != ListTypeFilter.ALL
     Box {

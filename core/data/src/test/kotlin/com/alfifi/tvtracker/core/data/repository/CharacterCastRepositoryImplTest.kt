@@ -18,6 +18,8 @@ import com.alfifi.tvtracker.core.network.model.TvMazeImageDto
 import com.alfifi.tvtracker.core.network.model.TvMazePersonDto
 import com.alfifi.tvtracker.core.network.model.TvMazeShowDto
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -139,6 +141,28 @@ class CharacterCastRepositoryImplTest {
         assertThat(tvMaze.lookupCalls).isEqualTo(1)
         assertThat(tvMaze.castCalls).isEqualTo(1)
     }
+
+    @Test
+    fun `a cancelled TVmaze lookup propagates instead of answering with a cast without portraits`() =
+        runTest {
+            details.work = work(
+                imdbId = "tt0903747",
+                cast = listOf(CastMember(1, "Bryan Cranston", "Walter White", "/bryan.jpg", 0)),
+            )
+            tvMaze.lookupFailure = CancellationException("scope cancelled")
+
+            val deferred = async { repository.cast(mediaId = SHOW_ID, isMovie = false) }
+            var thrown: Throwable? = null
+            try {
+                deferred.await()
+            } catch (error: CancellationException) {
+                thrown = error
+            }
+
+            // Cancellation is never a result: swallowing it answered with the actor-name fallback
+            // and let a superseded caller paint that over the newer request's cast.
+            assertThat(thrown).isInstanceOf(CancellationException::class.java)
+        }
 
     private fun work(
         imdbId: String?,
@@ -273,9 +297,11 @@ class CharacterCastRepositoryImplTest {
         var lookupCalls = 0
         var searchCalls = 0
         var castCalls = 0
+        var lookupFailure: Throwable? = null
 
         override suspend fun lookupShow(imdbId: String): TvMazeShowDto? {
             lookupCalls++
+            lookupFailure?.let { throw it }
             return shows[imdbId]
         }
 

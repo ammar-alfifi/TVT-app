@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.domain.notification.DeliveryTime
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -18,6 +19,8 @@ interface NotificationSettingsStore {
     val preferences: Flow<NotificationPreferences>
 
     suspend fun update(preferences: NotificationPreferences)
+
+    suspend fun clear()
 }
 
 private val Context.notificationSettingsDataStore by preferencesDataStore("notification_preferences")
@@ -29,11 +32,17 @@ class DataStoreNotificationSettings @Inject constructor(
 
     private val store = context.notificationSettingsDataStore
 
+    // retryWithDefault, not catch: a plain catch completes this flow, killing every
+    // collector (workers included) for the rest of the process after one bad read.
     override val preferences: Flow<NotificationPreferences> = store.data.map { values ->
         NotificationPreferences(
             enabled = values[ENABLED] ?: true,
             deliveryTime = DeliveryTime.fromRaw(values[DELIVERY_TIME].orEmpty()),
         )
+    }.retryWithDefault(default = NotificationPreferences())
+
+    override suspend fun clear() {
+        store.edit { it.clear() }
     }
 
     override suspend fun update(preferences: NotificationPreferences) {

@@ -109,6 +109,9 @@ class LocalizationRefresherTest {
             language: String,
             releaseDate: String?,
             runtimeMinutes: Int?,
+            genreIds: String?,
+            originCountries: String?,
+            originalLanguage: String?,
         ) {
             backing.firstOrNull { it.mediaId == mediaId }?.let { row ->
                 row.title = title

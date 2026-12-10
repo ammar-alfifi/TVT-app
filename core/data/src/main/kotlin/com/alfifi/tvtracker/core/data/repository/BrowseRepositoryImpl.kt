@@ -6,6 +6,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.filter
 import androidx.paging.map
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.mapper.toDomain
 import com.alfifi.tvtracker.core.data.mapper.toPersonSummary
 import com.alfifi.tvtracker.core.data.mapper.toSummary
@@ -183,7 +184,7 @@ class BrowseRepositoryImpl @Inject constructor(
         }
     }
 
-    private suspend fun includeDonghua(): Boolean = runCatching {
+    private suspend fun includeDonghua(): Boolean = runCatchingCancellable {
         appPreferences.preferences.first().includeDonghuaInAnime
     }.getOrDefault(false)
 

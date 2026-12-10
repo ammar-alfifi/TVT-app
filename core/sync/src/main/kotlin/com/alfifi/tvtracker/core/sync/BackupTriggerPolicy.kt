@@ -25,6 +25,10 @@ object BackupTriggerPolicy {
         "episodes",
         "favorite_people",
         "notification_follows",
+        // The export reads each episode's season total from the numbering seal
+        // (season_numbering.count), so a re-seal that renumbers a season changes the payload
+        // without touching any user table above.
+        "season_numbering",
     )
 
     /** A signed-in account is the only reason to upload; local-only users never touch the network. */

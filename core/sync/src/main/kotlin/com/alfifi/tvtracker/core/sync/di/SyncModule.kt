@@ -2,10 +2,10 @@ package com.alfifi.tvtracker.core.sync.di
 
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
+import com.alfifi.tvtracker.core.domain.repository.SessionStorage
 import com.alfifi.tvtracker.core.sync.AppSyncSettingsSource
 import com.alfifi.tvtracker.core.sync.CloudAccountRepositoryImpl
 import com.alfifi.tvtracker.core.sync.CloudBackupRepositoryImpl
-import com.alfifi.tvtracker.core.sync.SessionStorage
 import com.alfifi.tvtracker.core.sync.SessionStore
 import com.alfifi.tvtracker.core.sync.SyncSettingsSource
 import dagger.Binds

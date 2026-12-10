@@ -46,6 +46,9 @@ class BadgeWatcherViewModel @Inject constructor(
                             Timber.w(throwable, "could not watch badge stats")
                         }
                         .collect { stats ->
+                            // A healthy emission clears the lifetime restart budget, so
+                            // spaced-out transient errors cannot kill watching for good.
+                            restarts = 0
                             try {
                                 profiles.checkBadges().forEach { badge -> _unlocked.emit(badge) }
                             } catch (error: CancellationException) {

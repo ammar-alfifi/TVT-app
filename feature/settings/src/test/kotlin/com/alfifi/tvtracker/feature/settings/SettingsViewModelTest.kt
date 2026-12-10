@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryMaintenanceRepository
+import com.alfifi.tvtracker.core.domain.repository.LocalDataWiper
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.domain.repository.TmdbLanguageStore
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
@@ -68,6 +69,7 @@ class SettingsViewModelTest {
     private val localizer = FakeLocalizer()
     private val maintenance = FakeMaintenance()
     private val languageStore = FakeLanguageStore()
+    private val localDataWiper = FakeLocalDataWiper()
 
     @Before
     fun shippedDefaults() {
@@ -112,6 +114,7 @@ class SettingsViewModelTest {
         localizer = localizer,
         maintenance = maintenance,
         languageStore = languageStore,
+        localDataWiper = localDataWiper,
         context = context,
     ).also { started += it }
 
@@ -356,6 +359,7 @@ class SettingsViewModelTest {
         assertThat(wiped.confirmingWipe).isFalse()
         assertThat(accounts.loggedOut).isTrue()
         assertThat(maintenance.clears).isEqualTo(1)
+        assertThat(localDataWiper.wipes).isEqualTo(1)
         assertThat(preferences.preferences.first().titleLanguage).isEqualTo("ar")
     }
 
@@ -493,5 +497,13 @@ class SettingsViewModelTest {
         const val SETTLE_MILLIS = 200L
         const val TEST_THEME_ID = "test-theme"
         val SESSION = CloudSession(username = "ammar", passwordHash = "hash", syncCode = 175L)
+    }
+}
+
+private class FakeLocalDataWiper : LocalDataWiper {
+    var wipes = 0
+
+    override suspend fun wipeAllLocalData() {
+        wipes++
     }
 }

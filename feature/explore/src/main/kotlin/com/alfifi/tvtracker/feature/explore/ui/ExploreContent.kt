@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.isRanked
 import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
@@ -296,6 +297,10 @@ private fun ExploreFeed(
                 onRetry = onRetry,
                 onMediaClick = onMediaClick,
                 onMediaLongClick = onMediaLongClick,
+                // The anime TOP_* previews merge both kinds (a film can top the chart);
+                // the browse grid is single-kind, so its drill-down could never show the
+                // same rows. No «see all» is promised where none can be honoured.
+                seeAllEnabled = !(state.animeOnly && section.type.isRanked),
             )
         }
     }
@@ -337,10 +342,13 @@ private fun ExploreSkeletonFeed(
                 onShowReason = onShowReason,
             )
         }
+        // The skeleton mirrors the loaded feed's sections exactly: enumerating every type
+        // here leaked the two anime-only sections into Movies/Series for the first frame
+        // (tappable, opening a grid with no anime scope).
         val skeletonTypes = if (animeOnly) {
             com.alfifi.tvtracker.core.domain.model.ANIME_EXPLORE_SECTION_TYPES
         } else {
-            ExploreSectionType.entries
+            com.alfifi.tvtracker.core.domain.model.DEFAULT_EXPLORE_SECTION_TYPES
         }
         items(items = skeletonTypes, key = { it.name }) { type ->
             Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
@@ -351,6 +359,7 @@ private fun ExploreSkeletonFeed(
                     // arrives, so it stays a live control while the posters shimmer.
                     onSeeAll = { onSeeAll(type) },
                     onToggleCollapse = {},
+                    seeAllEnabled = !(animeOnly && type.isRanked),
                 )
                 ExploreSectionSkeleton(sweep = sweep)
             }

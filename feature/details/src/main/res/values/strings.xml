@@ -133,6 +133,7 @@
     <string name="details_season_with_average">%1$s (متوسط %2$s)</string>
     <string name="details_no_season_ratings">لا تقييمات لحلقات هذا الموسم بعد.</string>
     <string name="details_season_ratings_unavailable">تقييمات الحلقات غير متاحة لهذا الموسم.</string>
+    <string name="details_season_load_failed">تعذّر تحميل هذا الموسم.</string>
     <string name="details_quality_over_time">الجودة عبر المواسم</string>
     <string name="details_quality_peak">الأعلى: %1$s (%2$s)</string>
     <string name="details_quality_low">الأدنى: %1$s (%2$s)</string>
@@ -250,13 +251,33 @@
 
     <!-- Share -->
     <string name="details_share_title">مشاركة العمل</string>
-    <string name="details_share_link">رابط</string>
-    <string name="details_share_image">صورة</string>
-    <string name="details_share_copy">نسخ الرابط</string>
-    <string name="details_share_copied">نُسخ الرابط.</string>
+    <string name="details_share_image_action">مشاركة الصورة</string>
+    <string name="details_share_save_image">حفظ الصورة</string>
+    <string name="details_share_text_action">مشاركة النص</string>
+    <string name="details_share_copy_text">نسخ النص</string>
+    <string name="details_share_copied">نُسخ النص والرابط.</string>
+    <string name="details_share_saved">حُفظت الصورة في المعرض.</string>
     <string name="details_share_failed">تعذّرت المشاركة</string>
     <string name="details_share_note">شارك مخطط تقييمات الحلقات.</string>
     <string name="details_share_note_plain">شارك بطاقة الغلاف مع تقييمك ومراجعتك.</string>
+    <string name="details_share_mode_poster">بطاقة الغلاف</string>
+    <string name="details_share_mode_chart">مخطط الحلقات</string>
+    <string name="details_share_chart_truncated">المخطط يعرض أول %1$d مواسم و%2$d حلقات كحد أقصى في الموسم الواحد؛ الباقي يبقى في التطبيق.</string>
+    <string name="details_share_my_rating">تقييمي: %1$s من 10</string>
+    <plurals name="details_share_seasons_part">
+        <item quantity="one">موسم واحد</item>
+        <item quantity="two">موسمان</item>
+        <item quantity="few">%1$d مواسم</item>
+        <item quantity="many">%1$d موسما</item>
+        <item quantity="other">%1$d موسم</item>
+    </plurals>
+    <plurals name="details_share_episodes_part">
+        <item quantity="one">حلقة واحدة</item>
+        <item quantity="two">حلقتان</item>
+        <item quantity="few">%1$d حلقات</item>
+        <item quantity="many">%1$d حلقة</item>
+        <item quantity="other">%1$d حلقة</item>
+    </plurals>
     <string name="details_share_card_footer">مُتتبِّع المشاهدة</string>
     <string name="details_share_type_movie">فيلم</string>
     <string name="details_share_type_series">مسلسل</string>

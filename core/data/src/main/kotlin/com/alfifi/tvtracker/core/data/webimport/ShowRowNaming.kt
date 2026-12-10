@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.webimport
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.mapper.WEB_KEY
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
@@ -26,7 +27,7 @@ internal suspend fun UserMediaDao.ensureShowNamed(
 ): Boolean {
     val existing = get(showId, mediaType)
     val details = if (existing.needsName()) {
-        runCatching { detailsRepository.refreshDetails(mediaType, showId) }.getOrNull()
+        runCatchingCancellable { detailsRepository.refreshDetails(mediaType, showId) }.getOrNull()
     } else {
         null
     }
@@ -44,6 +45,9 @@ internal suspend fun UserMediaDao.ensureShowNamed(
             runtimeMinutes = details.runtime,
             lang = TmdbLanguage.title,
             updatedAt = now,
+            genreIds = details.genres.map { it.id }.takeIf { it.isNotEmpty() }?.joinToString(","),
+            originCountries = details.originCountries.takeIf { it.isNotEmpty() }?.joinToString(","),
+            originalLanguage = details.originalLanguage,
         )
     } else {
         insertNamed(
@@ -64,7 +68,9 @@ internal suspend fun UserMediaDao.ensureShowNamed(
                 ratingSource = null,
                 ratedAt = null,
                 isAdult = false,
-                genres = null,
+                genres = details.genres.map { it.id }.takeIf { it.isNotEmpty() }?.joinToString(","),
+                originCountries = details.originCountries.takeIf { it.isNotEmpty() }?.joinToString(","),
+                originalLanguage = details.originalLanguage,
                 runtimeMinutes = details.runtime,
                 createdAt = now,
                 updatedAt = now,

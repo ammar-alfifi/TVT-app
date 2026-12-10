@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
@@ -29,8 +30,12 @@ import javax.inject.Inject
 
 /** A personal write on a pinned list, reported to the screen so it can offer «تراجع». */
 sealed interface PinnedListWriteEvent {
-    /** A row's like was flipped; the undo restores [previousLiked]. */
-    data class LikeSaved(val previousLiked: Boolean) : PinnedListWriteEvent
+    /** A row's like was flipped; the undo restores [previousLiked] on that title. */
+    data class LikeSaved(
+        val mediaId: Long,
+        val mediaType: String,
+        val previousLiked: Boolean,
+    ) : PinnedListWriteEvent
 
     /** A row's sheet was saved; the undo restores the three values it replaced. */
     data class PersonalSaved(
@@ -87,16 +92,19 @@ class PinnedListDetailViewModel @Inject constructor(
     private val _writeEvents = MutableSharedFlow<PinnedListWriteEvent>(extraBufferCapacity = 1)
     val writeEvents: SharedFlow<PinnedListWriteEvent> = _writeEvents.asSharedFlow()
 
-    /** The like a row had before the last flip, kept for the snackbar's undo. */
-    private var lastLike: PreviousLike? = null
-
     /** The sheet values a row had before the last save, kept for the snackbar's undo. */
     private var lastPersonal: PreviousPersonal? = null
 
+    /**
+     * Per-stream failure flags: `loadError` is their union. One stream recovering must not
+     * clear the other's failure (the episodes stream used to erase a titles failure and
+     * leave an empty centre instead of the retry).
+     */
+    private var titlesFailed: Boolean = false
+    private var episodesFailed: Boolean = false
+
     /** The sheet values an episode had before the last save, kept for the snackbar's undo. */
     private var lastEpisodePersonal: PreviousEpisodePersonal? = null
-
-    private class PreviousLike(val entry: LibraryEntry, val liked: Boolean)
 
     private class PreviousPersonal(
         val entry: LibraryEntry,
@@ -134,9 +142,10 @@ class PinnedListDetailViewModel @Inject constructor(
         boundKind = kind
         boundCategory = category
         // A snackbar from the previous list must never undo a write on the new one.
-        lastLike = null
         lastPersonal = null
         lastEpisodePersonal = null
+        titlesFailed = false
+        episodesFailed = false
         _uiState.update { state ->
             state.copy(
                 kind = kind,
@@ -167,9 +176,13 @@ class PinnedListDetailViewModel @Inject constructor(
         }
         source.catch { error ->
             if (error is CancellationException) throw error
+            titlesFailed = true
             _uiState.update { it.copy(loadError = true, loading = false) }
         }.collect { entries ->
-            _uiState.update { it.copy(entries = entries, loading = false) }
+            titlesFailed = false
+            _uiState.update {
+                it.copy(entries = entries, loading = false, loadError = episodesFailed)
+            }
         }
     }
 
@@ -184,9 +197,13 @@ class PinnedListDetailViewModel @Inject constructor(
             if (error is CancellationException) throw error
             // Same failure contract as the title stream: the hub and the EPISODES category must
             // offer a retry instead of drawing zero.
+            episodesFailed = true
             _uiState.update { it.copy(episodesLoading = false, loadError = true) }
         }.collect { episodes ->
-            _uiState.update { it.copy(episodes = episodes, episodesLoading = false, loadError = false) }
+            episodesFailed = false
+            _uiState.update {
+                it.copy(episodes = episodes, episodesLoading = false, loadError = titlesFailed)
+            }
         }
     }
 
@@ -217,7 +234,9 @@ class PinnedListDetailViewModel @Inject constructor(
             PinnedListViewMode.GRID -> PinnedListViewMode.ROWS
         }
         _uiState.update { it.copy(viewMode = next) }
-        viewModelScope.launch { preferences.setViewMode(next) }
+        // Guarded like the browse save: a corrupt pinned_list_prefs must not crash the screen
+        // from an uncaught launch (the optimistic state already moved).
+        viewModelScope.launch { runCatchingCancellable { preferences.setViewMode(next) } }
     }
 
     fun onRatingOpen(entry: LibraryEntry) = _uiState.update { it.copy(ratingTarget = entry) }
@@ -227,18 +246,34 @@ class PinnedListDetailViewModel @Inject constructor(
     /** Flips the like and offers «تراجع» with the value it replaced. */
     fun onToggleLike(entry: LibraryEntry) {
         viewModelScope.launch {
-            if (!writeOrFail { details.setLiked(entry.toSummary(), !entry.isLiked) }) return@launch
-            lastLike = PreviousLike(entry, entry.isLiked)
-            _writeEvents.emit(PinnedListWriteEvent.LikeSaved(previousLiked = entry.isLiked))
+            // Read the row fresh inside the launch: the tapped copy can be stale by the
+            // time a second tap lands, and writing its negation twice un-flips nothing.
+            val current = _uiState.value.entries
+                .firstOrNull { it.mediaId == entry.mediaId && it.mediaType == entry.mediaType }
+                ?: entry
+            if (!writeOrFail { details.setLiked(current.toSummary(), !current.isLiked) }) return@launch
+            _writeEvents.emit(
+                PinnedListWriteEvent.LikeSaved(
+                    mediaId = current.mediaId,
+                    mediaType = current.mediaType,
+                    previousLiked = current.isLiked,
+                ),
+            )
         }
     }
 
-    /** Puts the like back — the snackbar's undo action. */
-    fun onUndoLike() {
-        val previous = lastLike ?: return
-        lastLike = null
+    /**
+     * Puts the like back — the snackbar's undo action.
+     *
+     * The target comes from the event itself, not a side field: rapid flips queue their
+     * snackbars, and a field-held «previous» would restore the last flip's value when the
+     * user undoes the first one on screen.
+     */
+    fun onUndoLike(mediaId: Long, mediaType: String, previousLiked: Boolean) {
+        val current = _uiState.value.entries
+            .firstOrNull { it.mediaId == mediaId && it.mediaType == mediaType } ?: return
         viewModelScope.launch {
-            writeOrFail { details.setLiked(previous.entry.toSummary(), previous.liked) }
+            writeOrFail { details.setLiked(current.toSummary(), previousLiked) }
         }
     }
 

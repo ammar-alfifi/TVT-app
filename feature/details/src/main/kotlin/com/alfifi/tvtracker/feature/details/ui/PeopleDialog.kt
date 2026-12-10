@@ -79,7 +79,7 @@ fun PeopleDialog(
         query.isBlank() ||
             row.name.contains(query, ignoreCase = true) ||
             row.subtitle?.contains(query, ignoreCase = true) == true
-    }
+    }.distinctBy { it.personId to it.subtitle }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -139,7 +139,10 @@ fun PeopleDialog(
                     )
                 } else {
                     LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        items(items = people, key = { it.personId }) { person ->
+                        // The key carries the subtitle: one person can hold two rows (cast in
+                        // two roles, crew as director and writer) — keying on the id alone
+                        // crashed the list with a duplicate-key exception.
+                        items(items = people, key = { "${it.personId}|${it.subtitle.orEmpty()}" }) { person ->
                             Column {
                                 PersonListItem(person = person, onClick = {
                                     onPersonClick(person.personId)

@@ -958,6 +958,9 @@ private class FakeUserMediaDao : UserMediaDao {
         runtimeMinutes: Int?,
         lang: String?,
         updatedAt: Long,
+        genreIds: String?,
+        originCountries: String?,
+        originalLanguage: String?,
     ) {
         val current = get(mediaId, mediaType) ?: return
         upsert(
@@ -993,6 +996,9 @@ private class FakeUserMediaDao : UserMediaDao {
         language: String,
         releaseDate: String?,
         runtimeMinutes: Int?,
+        genreIds: String?,
+        originCountries: String?,
+        originalLanguage: String?,
     ) {
         rows[key(mediaId, mediaType)]?.let { row ->
             rows[key(mediaId, mediaType)] = row.copy(

@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
@@ -44,11 +45,17 @@ class AddItemsViewModel @Inject constructor(
 
     /** The in-flight search; a new keystroke cancels it so an older answer cannot land last. */
     private var searchJob: Job? = null
+    private var existingKeysJob: Job? = null
 
     /** Called when the sheet opens for a list. */
     fun bind(listId: Long) {
+        // The previous open's search must not land on this fresh state (its results and
+        // loading=false would paint over the new sheet) — the sibling pickers cancel here too.
+        searchJob?.cancel()
+        searchJob = null
+        existingKeysJob?.cancel()
         _uiState.value = AddItemsUiState(listId = listId)
-        viewModelScope.launch {
+        existingKeysJob = viewModelScope.launch {
             existingKeys = runCatchingCancellable { library.existingItemKeys(listId) }.getOrDefault(emptySet())
         }
     }
@@ -187,7 +194,13 @@ class AddItemsViewModel @Inject constructor(
                 subtitle = releaseDate?.take(4),
                 imagePath = posterPath,
                 imageKind = ListImageKind.POSTER,
-                meta = ListMeta(rating = imdbRating, stillPath = backdropPath),
+                meta = ListMeta(
+                    rating = imdbRating,
+                    stillPath = backdropPath,
+                    genreIds = genreIds,
+                    originCountries = originCountries,
+                    originalLanguage = originalLanguage,
+                ),
             ),
             alreadyAdded = ref.itemKey in existingKeys,
         )

@@ -42,7 +42,11 @@ internal suspend fun storeProfileImage(
                 ),
             )
         },
-        onFailure = { ProfileImageStoreResult.Failed },
+        // A write that throws midway used to leave its half-written file orphaned.
+        onFailure = {
+            target.delete()
+            ProfileImageStoreResult.Failed
+        },
     )
 }
 

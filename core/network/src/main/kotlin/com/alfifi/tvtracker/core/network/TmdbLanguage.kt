@@ -16,20 +16,40 @@ object TmdbLanguage {
 
     const val DEFAULT_IMAGES = "en,null"
 
-    @Volatile
-    var title: String = DEFAULT_TITLE
+    /**
+     * One consistent read of the three choices. The fields used to be three separate
+     * `@Volatile` vars written in sequence, so a language switch mid-request could tear the
+     * bundle — cache key read from the new title, request still asking in the old one.
+     */
+    data class Snapshot(
+        val title: String,
+        /** The language whose poster the details screen should prefer; blank means no preference. */
+        val poster: String,
+        val images: String,
+    )
 
-    /** The language whose poster the details screen should prefer; blank means no preference. */
     @Volatile
-    var poster: String = ""
+    private var current: Snapshot = Snapshot(
+        title = DEFAULT_TITLE,
+        poster = "",
+        images = DEFAULT_IMAGES,
+    )
 
-    @Volatile
-    var images: String = DEFAULT_IMAGES
+    val title: String get() = current.title
+
+    val poster: String get() = current.poster
+
+    val images: String get() = current.images
+
+    /** The choices as one atomic read; callers that pair a cache key with a request take this. */
+    fun snapshot(): Snapshot = current
 
     fun update(titleLanguage: String, posterLanguage: String) {
-        title = titleLanguage
-        poster = posterLanguage
-        images = if (posterLanguage.isBlank()) "null" else "$posterLanguage,en,null"
+        current = Snapshot(
+            title = titleLanguage,
+            poster = posterLanguage,
+            images = if (posterLanguage.isBlank()) "null" else "$posterLanguage,en,null",
+        )
     }
 }
 

@@ -60,25 +60,53 @@ class NotificationStore @Inject constructor(
 
     /** A stable Android id per event: allocated once, never reused. */
     suspend fun assignAndroidId(row: PendingNotification): PendingNotification {
-        if (row.androidId != null) return row
-        val candidate = generateSequence { ThreadLocalRandom.current().nextInt(1, MAX_ANDROID_ID) }
-            .take(ID_ATTEMPTS)
-            .firstOrNull { !dao.androidIdUsed(it) }
-        if (candidate != null) dao.assignAndroidId(row.event.id, candidate)
-        return if (candidate == null) row else row.copy(androidId = candidate)
+        // Availability check, allocation and the conditional write are one transaction: two
+        // concurrent readers of the same pending row must converge on the stored id, not each
+        // mint (and post under) a private number. Losing the race falls back to that stored id.
+        var allocated: Int? = row.androidId
+        if (allocated == null) {
+            transactions.run {
+                val candidate = generateSequence { ThreadLocalRandom.current().nextInt(1, MAX_ANDROID_ID) }
+                    .take(ID_ATTEMPTS)
+                    .firstOrNull { !dao.androidIdUsed(it) }
+                if (candidate != null && dao.assignAndroidId(row.event.id, candidate) == 1) {
+                    allocated = candidate
+                }
+            }
+        }
+        val resolved = allocated ?: dao.androidIdOf(row.event.id)
+        return if (resolved == null) row else row.copy(androidId = resolved)
     }
 
+    /**
+     * Claims [ids] under a fresh lease and returns only the ones this caller actually took.
+     *
+     * The claim is one UPDATE per id: the DAO's row count is the verdict for that id, so a
+     * racing worker that loses the lease race gets nothing back for it and cannot publish a
+     * second copy. (Returning the input list wholesale — the old behaviour — silently
+     * discarded the lease guard the two delivery workers rely on.)
+     */
     suspend fun claim(ids: List<Long>, at: Long): List<Long> {
         if (ids.isEmpty()) return emptyList()
-        dao.claim(ids, at, at - LEASE_MILLIS)
-        return ids
+        val claimed = mutableListOf<Long>()
+        transactions.run {
+            ids.forEach { id ->
+                if (dao.claim(listOf(id), at, at - LEASE_MILLIS) == 1) claimed += id
+            }
+        }
+        return claimed
     }
 
     /** The first event of a posted group holds the Android id; its siblings share the group. */
     suspend fun markDelivered(ids: List<Long>, androidId: Int?, channel: String, at: Long) {
         if (ids.isEmpty()) return
-        if (androidId != null) dao.markPosted(ids.first(), androidId, channel, at)
-        ids.drop(1).forEach { dao.markPostedGrouped(it, channel, at) }
+        // One transaction for the whole group: a worker dying between the leader and its
+        // siblings used to leave the leader POSTED and the rest PENDING, to be re-posted alone
+        // under a fresh Android id.
+        transactions.run {
+            if (androidId != null) dao.markPosted(ids.first(), androidId, channel, at)
+            ids.drop(1).forEach { dao.markPostedGrouped(it, channel, at) }
+        }
     }
 
     suspend fun markFailed(ids: List<Long>, at: Long, error: String) =
@@ -152,10 +180,12 @@ class NotificationStore @Inject constructor(
         )
         return PendingNotification(
             event = event,
-            status = if (deliveryStatus == DeliveryStatus.POSTED.name) {
-                DeliveryStatus.POSTED
-            } else {
-                DeliveryStatus.PENDING
+            // FAILED stays FAILED: delivery reschedules only PENDING, so folding failures
+            // back into PENDING re-armed them for an immediate (and endless) retry loop.
+            status = when (deliveryStatus) {
+                DeliveryStatus.POSTED.name -> DeliveryStatus.POSTED
+                DeliveryStatus.FAILED.name -> DeliveryStatus.FAILED
+                else -> DeliveryStatus.PENDING
             },
             androidId = androidId,
             channel = channel,

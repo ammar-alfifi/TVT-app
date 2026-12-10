@@ -64,8 +64,11 @@ internal fun ShareChartCard(
     val columns = remember(seasonPoints) { seasonPoints.take(MAX_CHART_SEASONS) }
     if (columns.isEmpty() || rows <= 0) return
     val buckets = defaultRatingBuckets
-    val episodeCounts = remember(details.seasons) {
-        details.seasons.associate { it.seasonNumber to it.numbers.size }
+    val episodeNumbers = remember(details.seasons) {
+        // effectiveNumbers, like every other consumer: TMDB summaries arrive unsealed
+        // (numbers empty), and reading the raw spine here drew an empty chart — rows 0,
+        // a blank export — for every series nobody had sealed yet.
+        details.seasons.associate { it.seasonNumber to it.effectiveNumbers }
     }
     val startYear = details.releaseDate?.take(YEAR_LENGTH)
     val endYear = details.lastAirDate?.take(YEAR_LENGTH)
@@ -148,7 +151,7 @@ internal fun ShareChartCard(
                     columns = columns,
                     rows = rows,
                     ratings = state.episodeRatings,
-                    episodeCounts = episodeCounts,
+                    episodeNumbers = episodeNumbers,
                     buckets = buckets,
                 )
             }
@@ -164,7 +167,8 @@ internal fun shareChartRows(
     if (seasonPoints.isEmpty()) return 0
     // The spine's size per season is the row count: a stray rating must not add a row the season
     // does not have, and a short season must not be stretched to the longest one's ratings.
-    val counts = details.seasons.associate { it.seasonNumber to it.numbers.size }
+    // effectiveNumbers supplies the dense 1..N fallback before a season is sealed.
+    val counts = details.seasons.associate { it.seasonNumber to it.effectiveNumbers.size }
     return seasonPoints
         .take(MAX_CHART_SEASONS)
         .maxOf { point -> counts[point.seasonNumber] ?: 0 }
@@ -247,7 +251,7 @@ private fun ChartMatrix(
     columns: List<SeasonRatingPoint>,
     rows: Int,
     ratings: Map<Int, Map<Int, RatingValue>>,
-    episodeCounts: Map<Int, Int>,
+    episodeNumbers: Map<Int, List<Int>>,
     buckets: List<RatingBucket>,
 ) {
     val gap = CHART_CELL_GAP
@@ -286,7 +290,11 @@ private fun ChartMatrix(
             modifier = Modifier.width(matrixWidth),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            for (episode in 1..rows) {
+            // Rows are positions in each season's spine, like the in-app matrix: a season
+            // numbered 13..24 draws its cells from those numbers, not from 1..12.
+            for (row in 0 until rows) {
+                val episode = episodeNumbers[columns.firstOrNull()?.seasonNumber]
+                    ?.getOrNull(row) ?: (row + 1)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -307,12 +315,11 @@ private fun ChartMatrix(
                         )
                     }
                     columns.forEach { point ->
-                        val value = ratings[point.seasonNumber]
-                            ?.get(episode)
-                            ?.value
+                        val numbers = episodeNumbers[point.seasonNumber].orEmpty()
+                        val number = numbers.getOrNull(row)
+                        val value = number?.let { ratings[point.seasonNumber]?.get(it)?.value }
                             ?.takeIf { it > 0.0 }
-                        val total = episodeCounts[point.seasonNumber] ?: 0
-                        if (episode > total && value == null) {
+                        if (number == null) {
                             // A shorter season ends here; no empty cell is drawn.
                             Spacer(modifier = Modifier.width(cellWidth))
                         } else {
@@ -375,8 +382,8 @@ private const val CHART_SEASON_TEXT_SIZE = 12
 private const val CHART_EPISODE_TEXT_SIZE = 10
 private const val CHART_CELL_TEXT_SIZE = 15
 private const val LEGEND_SIZE = 8
-private const val MAX_CHART_SEASONS = 12
-private const val MAX_CHART_ROWS = 24
+internal const val MAX_CHART_SEASONS = 12
+internal const val MAX_CHART_ROWS = 24
 private const val YEAR_LENGTH = 4
 private const val YEAR_SEPARATOR = " – "
 private const val META_SEPARATOR = " · "

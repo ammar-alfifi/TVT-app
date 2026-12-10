@@ -2,12 +2,11 @@ package com.alfifi.tvtracker.feature.library.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,6 +31,9 @@ enum class PinnedListViewMode {
 interface PinnedListPreferences {
     val viewMode: Flow<PinnedListViewMode>
 
+    /** Drops the remembered view mode; part of the full local wipe. */
+    suspend fun clear() = Unit
+
     suspend fun setViewMode(mode: PinnedListViewMode)
 }
 
@@ -42,9 +44,15 @@ class DataStorePinnedListPreferences @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : PinnedListPreferences {
 
+    // retryWithDefault after the map: a terminal catch here completed the flow, so the
+    // screen kept its first (default) mode and never saw later writes in this session.
     override val viewMode: Flow<PinnedListViewMode> = context.pinnedListDataStore.data
-        .catch { emit(emptyPreferences()) }
         .map { preferences -> PinnedListViewMode.fromRaw(preferences[PinnedKeys.VIEW_MODE]) }
+        .retryWithDefault(PinnedListViewMode.ROWS)
+
+    override suspend fun clear() {
+        context.pinnedListDataStore.edit { it.clear() }
+    }
 
     override suspend fun setViewMode(mode: PinnedListViewMode) {
         context.pinnedListDataStore.edit { preferences ->

@@ -161,11 +161,12 @@ private fun SearchBody(
                 items(
                     items = state.results,
                     // TMDB person ids and title ids share a numeric space (a person 1399 and a show
-                    // 1399 both exist), so a bare id would duplicate a key and kill the list.
+                    // 1399 both exist), and movie ids share theirs with series ids — so the key
+                    // carries the kind, or a film+series pair with one id crashes the list.
                     key = { result ->
                         when (result) {
                             is SearchResult.Person -> "person-${result.id}"
-                            is SearchResult.Media -> "media-${result.id}"
+                            is SearchResult.Media -> "media-${result.summary.mediaType}-${result.id}"
                         }
                     },
                 ) { result ->

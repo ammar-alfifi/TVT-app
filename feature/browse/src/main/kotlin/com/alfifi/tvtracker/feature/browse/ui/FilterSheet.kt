@@ -363,10 +363,15 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Reset keeps the anime scope (and its donghua snapshot); every other filter returns to default. */
-private fun BrowseFilters.resetForSheet(): BrowseFilters = BrowseFilters(
-    animeOnly = animeOnly,
-    includeDonghuaInAnime = includeDonghuaInAnime,
+/** Reset keeps kind/mode and the anime scope; the sheet's own fields return to default. */
+private fun BrowseFilters.resetForSheet(): BrowseFilters = copy(
+    includedGenres = emptySet(),
+    excludedGenres = emptySet(),
+    animeCountry = null,
+    year = null,
+    sort = SortOption.POPULARITY,
+    minImdbVotes = BrowseFilters.DEFAULT_MIN_IMDB_VOTES,
+    providerIds = emptySet(),
 )
 
 private fun BrowseFilters.toggleGenre(id: Int): BrowseFilters = copy(

@@ -67,6 +67,7 @@ class BackupTriggerPolicyTest {
             "episodes", // WebExportRepositoryImpl reads marked episodes into `episodeProgress`.
             "favorite_people",
             "notification_follows",
+            "season_numbering", // each episode's exported season total is the seal's count.
         )
     }
 }

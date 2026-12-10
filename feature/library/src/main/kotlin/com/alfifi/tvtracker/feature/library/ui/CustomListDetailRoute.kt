@@ -325,7 +325,7 @@ private fun WriteFailedFeedbackSnackbar(
 private fun PersonalWriteSnackbar(
     events: SharedFlow<CustomListWriteEvent>,
     snackbarHostState: SnackbarHostState,
-    onUndoLike: () -> Unit,
+    onUndoLike: (String, Boolean) -> Unit,
     onUndoPersonal: () -> Unit,
     onUndoHide: (List<com.alfifi.tvtracker.core.domain.model.SmartListTarget>) -> Unit,
 ) {
@@ -334,7 +334,7 @@ private fun PersonalWriteSnackbar(
     LaunchedEffect(events, undoLabel, savedMessage, snackbarHostState) {
         events.collect { event ->
             val undo = when (event) {
-                is CustomListWriteEvent.LikeSaved -> onUndoLike
+                is CustomListWriteEvent.LikeSaved -> ({ onUndoLike(event.itemKey, event.previousLiked) })
                 is CustomListWriteEvent.PersonalSaved -> onUndoPersonal
                 is CustomListWriteEvent.Hidden -> ({ onUndoHide(event.targets) })
                 is CustomListWriteEvent.RatingSaved -> null

@@ -314,7 +314,7 @@ object RatingScale {
     fun stepFor(scale: Int): Double = if (scale == LEGACY_WEB_SCALE) 1.0 else STEP
 
     /** [value] snapped to the grid of [scale]. */
-    fun normalizeTo(value: Double?, scale: Int): Double? = value?.let {
+    fun normalizeTo(value: Double?, scale: Int): Double? = value?.takeIf { it.isFinite() }?.let {
         val step = stepFor(scale)
         if (step == STEP) return@let normalize(it)
         val steps = kotlin.math.round(it.coerceIn(0.0, MAX) / step)

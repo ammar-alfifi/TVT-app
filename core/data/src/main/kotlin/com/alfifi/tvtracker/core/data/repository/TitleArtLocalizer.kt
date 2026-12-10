@@ -1,8 +1,8 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.mapper.displayTitle
 import com.alfifi.tvtracker.core.data.mapper.preferredPosterPath
-import com.alfifi.tvtracker.core.data.util.runSuspendingCatching
 import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.GlobalRankEntry
@@ -69,8 +69,8 @@ class TitleArtLocalizer @Inject constructor(
 
     /** True when the rows were fetched in another language than the one their posters should be. */
     fun posterLanguageDiffersFromTitle(): Boolean {
-        val poster = TmdbLanguage.poster
-        return poster.isNotBlank() && poster != TmdbLanguage.title
+        val languages = TmdbLanguage.snapshot()
+        return languages.poster.isNotBlank() && languages.poster != languages.title
     }
 
     /**
@@ -104,26 +104,33 @@ class TitleArtLocalizer @Inject constructor(
     }
 
     private suspend fun artworkOf(kind: MediaKind, tmdbId: Long): Artwork? {
-        val key = "${kind.raw}|$tmdbId|${TmdbLanguage.title}|${TmdbLanguage.poster}"
+        // One snapshot for the cache key and the fetch below: switching languages between
+        // the two reads used to file the new language's artwork under the old key.
+        val languages = TmdbLanguage.snapshot()
+        val key = "${kind.raw}|$tmdbId|${languages.title}|${languages.poster}"
         cache[key]?.let { return it }
         val lock = locks.computeIfAbsent(key) { Mutex() }
         return lock.withLock {
             cache[key] ?: semaphore.withPermit {
-                cache[key] ?: fetch(kind, tmdbId)?.also { cache[key] = it }
+                cache[key] ?: fetch(kind, tmdbId, languages)?.also { cache[key] = it }
             }
         }
     }
 
-    private suspend fun fetch(kind: MediaKind, tmdbId: Long): Artwork? = runSuspendingCatching {
+    private suspend fun fetch(
+        kind: MediaKind,
+        tmdbId: Long,
+        languages: TmdbLanguage.Snapshot,
+    ): Artwork? = runCatchingCancellable {
         val response = tmdbApi.titleArt(
             kind = kind.raw,
             id = tmdbId,
-            language = TmdbLanguage.title,
+            language = languages.title,
         )
         val title = response.displayTitle.takeIf { it != UNKNOWN_TITLE }
         Artwork(
             title = title,
-            posterPath = response.preferredPosterPath(TmdbLanguage.poster),
+            posterPath = response.preferredPosterPath(languages.poster),
             genreIds = response.genres.map { it.id },
             originCountries = response.originCountry,
             originalLanguage = response.originalLanguage,

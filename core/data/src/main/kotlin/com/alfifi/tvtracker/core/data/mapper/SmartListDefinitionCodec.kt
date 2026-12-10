@@ -127,6 +127,13 @@ object SmartListDefinitionCodec {
         return dto?.schemaVersion ?: SMART_LIST_SCHEMA_VERSION
     }
 
+    /**
+     * True when [raw] declares a schema newer than this build understands. Saving over such a
+     * payload would re-encode only the understood fields and silently drop the rest, so the
+     * write path refuses instead (the editor may still prefill from it via [decodePartially]).
+     */
+    fun isNewerThanCurrent(raw: String?): Boolean = versionOf(raw) > SMART_LIST_SCHEMA_VERSION
+
     /** Prefill of an editor for a definition that needs repair: keep what the payload got right. */
     @Suppress("ReturnCount")
     fun decodePartially(raw: String?): SmartListDefinition? {

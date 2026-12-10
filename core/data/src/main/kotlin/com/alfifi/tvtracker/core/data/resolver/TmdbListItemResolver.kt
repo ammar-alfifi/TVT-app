@@ -3,8 +3,8 @@ package com.alfifi.tvtracker.core.data.resolver
 import android.content.Context
 import android.content.res.Configuration
 import androidx.core.os.ConfigurationCompat
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.R
-import com.alfifi.tvtracker.core.data.util.runSuspendingCatching
 import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
@@ -56,7 +56,7 @@ class TmdbListItemResolver @Inject constructor(
     private val westernContext: Context = westernContext(context)
 
     override suspend fun resolve(ref: ListItemRef): ListItemSnapshot? = withContext(Dispatchers.IO) {
-        runSuspendingCatching { resolveOrNull(ref) }
+        runCatchingCancellable { resolveOrNull(ref) }
             .onFailure { Timber.w(it, "تعذّر إثراء العنصر %s", ref.itemKey) }
             .getOrNull()
     }
@@ -99,7 +99,7 @@ class TmdbListItemResolver @Inject constructor(
     @Suppress("ReturnCount") // show-only fallback is an explicit early exit
     private suspend fun episode(ref: ListItemRef.Episode): ListItemSnapshot? {
         val show = detailsRepository.refreshDetails("tv", ref.showId)
-        val season = runSuspendingCatching { detailsRepository.season(ref.showId, ref.seasonNumber) }
+        val season = runCatchingCancellable { detailsRepository.season(ref.showId, ref.seasonNumber) }
             .getOrNull()
             ?: return show?.let {
                 // The season could not be read, but the series is known: keep its context
@@ -120,7 +120,7 @@ class TmdbListItemResolver @Inject constructor(
             null
         } else {
             show?.externalIds?.imdbId?.let { imdbId ->
-                runSuspendingCatching { ratingsRepository.episodeRatings(imdbId, ref.seasonNumber) }.getOrNull()
+                runCatchingCancellable { ratingsRepository.episodeRatings(imdbId, ref.seasonNumber) }.getOrNull()
             }?.get(ref.episodeNumber)
         }
         val episode = season.episodes.firstOrNull { it.episodeNumber == ref.episodeNumber }
@@ -164,7 +164,7 @@ class TmdbListItemResolver @Inject constructor(
         // repository matches the actor's credit to the show's cast (and memoizes the lookup).
         val castMember = characterCastRepository.cast(ref.workId, ref.isMovie)
             ?.firstOrNull { it.personId == ref.personId }
-        val actor = runSuspendingCatching { browseRepository.personDetail(ref.personId) }.getOrNull()
+        val actor = runCatchingCancellable { browseRepository.personDetail(ref.personId) }.getOrNull()
         val characterName = castMember?.characterName
             ?: work?.cast?.firstOrNull { it.personId == ref.personId }?.character
         val actorName = castMember?.actorName ?: actor?.person?.name
@@ -196,6 +196,11 @@ private fun MediaDetails.toListMeta(): ListMeta = ListMeta(
     episodeCount = numberOfEpisodes,
     seasonCount = numberOfSeasons,
     genres = genres.map { it.name },
+    // The classification inputs ride along so a list row can be judged anime offline (Card 3);
+    // names alone could not.
+    genreIds = genres.map { it.id },
+    originCountries = originCountries,
+    originalLanguage = originalLanguage,
     overview = overview,
     stillPath = backdropPath,
     isAdult = isAdult,
@@ -212,6 +217,9 @@ private fun SeasonSummary.toListMeta(show: MediaDetails): ListMeta = ListMeta(
     episodeCount = episodeCount,
     seasonCount = show.numberOfSeasons,
     genres = show.genres.map { it.name },
+    genreIds = show.genres.map { it.id },
+    originCountries = show.originCountries,
+    originalLanguage = show.originalLanguage,
     overview = overview,
     // A season payload has no backdrop of its own; the show's is what the row paints behind it.
     stillPath = show.backdropPath,
@@ -229,6 +237,9 @@ private fun EpisodeItem.toListMeta(show: MediaDetails?, imdbRating: RatingValue?
     episodeCount = show?.numberOfEpisodes,
     seasonCount = show?.numberOfSeasons,
     genres = show?.genres?.map { it.name }.orEmpty(),
+    genreIds = show?.genres?.map { it.id }.orEmpty(),
+    originCountries = show?.originCountries.orEmpty(),
+    originalLanguage = show?.originalLanguage,
     overview = overview,
     stillPath = stillPath,
     isAdult = show?.isAdult ?: false,

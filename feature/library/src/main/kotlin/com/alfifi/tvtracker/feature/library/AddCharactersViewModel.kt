@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
@@ -63,10 +64,15 @@ class AddCharactersViewModel @Inject constructor(
         listJob?.cancel()
         listJob = viewModelScope.launch {
             library.observeListItems(listId)
-                .catch { emit(emptyList()) }
+                .catch { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    // A failed stream is an error state, not «the list is empty».
+                    _uiState.update { it.copy(error = true) }
+                }
                 .collect { items ->
                     _uiState.update {
                         it.copy(
+                            error = false,
                             inListWorks = items.mapNotNull { item -> item.toWorkOption() }
                                 .distinctBy { work -> work.mediaId to work.isMovie },
                         )

@@ -125,10 +125,11 @@ private fun feedbackMessage(feedback: PinnedListFeedback, resources: Resources):
  * A removal's snackbar and a rating's snackbar must not replace each other.
  */
 @Composable
+@Suppress("LambdaParameterInRestartableEffect") // the flow itself is the restart key
 private fun PersonalWriteSnackbar(
     events: SharedFlow<PinnedListWriteEvent>,
     snackbarHostState: SnackbarHostState,
-    onUndoLike: () -> Unit,
+    onUndoLike: (Long, String, Boolean) -> Unit,
     onUndoPersonal: () -> Unit,
     onUndoEpisodePersonal: () -> Unit,
 ) {
@@ -137,7 +138,8 @@ private fun PersonalWriteSnackbar(
     LaunchedEffect(events, undoLabel, savedMessage, snackbarHostState) {
         events.collect { event ->
             val undo = when (event) {
-                is PinnedListWriteEvent.LikeSaved -> onUndoLike
+                is PinnedListWriteEvent.LikeSaved ->
+                    ({ onUndoLike(event.mediaId, event.mediaType, event.previousLiked) })
                 is PinnedListWriteEvent.PersonalSaved -> onUndoPersonal
                 is PinnedListWriteEvent.EpisodePersonalSaved -> onUndoEpisodePersonal
             }

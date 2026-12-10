@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.sync
 
 import com.alfifi.tvtracker.core.domain.model.CloudSession
+import com.alfifi.tvtracker.core.domain.repository.SessionStorage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 

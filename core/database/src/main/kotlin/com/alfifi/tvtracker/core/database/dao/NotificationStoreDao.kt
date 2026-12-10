@@ -85,8 +85,17 @@ interface NotificationStoreDao {
     )
     suspend fun claim(ids: List<Long>, at: Long, lease: Long): Int
 
-    @Query("UPDATE notification_deliveries SET androidId = :androidId WHERE eventId = :id")
-    suspend fun assignAndroidId(id: Long, androidId: Int)
+    /**
+     * Allocates the Android id only while the row still has none: the row count is the verdict,
+     * so a racing allocator that loses keeps the winner's id instead of overwriting it with a
+     * second number nobody else knows (which posted the same event twice under two ids).
+     */
+    @Query("UPDATE notification_deliveries SET androidId = :androidId WHERE eventId = :id AND androidId IS NULL")
+    suspend fun assignAndroidId(id: Long, androidId: Int): Int
+
+    /** The delivery row's allocated Android id, or null while none was allocated. */
+    @Query("SELECT androidId FROM notification_deliveries WHERE eventId = :id")
+    suspend fun androidIdOf(id: Long): Int?
 
     @Query(
         "UPDATE notification_deliveries SET status = 'POSTED', postedAt = :at, " +
@@ -106,15 +115,20 @@ interface NotificationStoreDao {
     )
     suspend fun markFailed(ids: List<Long>, at: Long, error: String)
 
-    /** A release that no longer applies (watched, unfollowed, moved) leaves the tray for good. */
+    /**
+     * A release that no longer applies (watched, unfollowed, moved) leaves the tray for good.
+     * Every kind with a target is judged against the follows — a movie premiere the user
+     * stopped following must not post either. The synthetic TEST event (mediaId 0, no follow
+     * can ever match) is the only exemption.
+     */
     @Query(
         """
         UPDATE notification_events SET status = 'CANCELLED'
         WHERE status = 'ACTIVE' AND id IN (
           SELECT e.id FROM notification_events e
           INNER JOIN notification_deliveries d ON d.eventId = e.id
-          WHERE d.status IN ('PENDING', 'FAILED')
-            AND (e.mediaType = 'tv' AND NOT EXISTS (SELECT 1 FROM notification_follows f WHERE f.mediaId = e.mediaId AND f.mediaType = e.mediaType))
+          WHERE d.status IN ('PENDING', 'FAILED') AND e.kind != 'test'
+            AND NOT EXISTS (SELECT 1 FROM notification_follows f WHERE f.mediaId = e.mediaId AND f.mediaType = e.mediaType)
         )
         """,
     )

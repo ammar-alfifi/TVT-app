@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.resolver
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
@@ -229,7 +230,8 @@ class SeasonNumberingResolver @Inject constructor(
     }
 
     private suspend fun fetchListing(mediaId: Long, season: Int): List<EpisodeItem> =
-        runCatching { tmdbApi.season(mediaId, season).episodes }
+        // Cancellation propagates: swallowing it sealed an empty listing as the season's spine.
+        runCatchingCancellable { tmdbApi.season(mediaId, season).episodes }
             .getOrDefault(emptyList())
             .map { episode ->
                 EpisodeItem(

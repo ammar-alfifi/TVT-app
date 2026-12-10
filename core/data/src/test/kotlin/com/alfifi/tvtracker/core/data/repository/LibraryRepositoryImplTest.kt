@@ -916,6 +916,9 @@ internal class StubUserMediaDao : UserMediaDao {
         rows.map { all -> all.firstOrNull { key(it.mediaId, it.mediaType) == key(mediaId, mediaType) } }
 
     override suspend fun insertNamed(entity: UserMediaEntity): Long {
+        // Mirror the real INSERT IGNORE: an existing row is kept and reported as -1, so the
+        // concurrent-writer path in ensureShowNamed stays testable through this fake.
+        if (get(entity.mediaId, entity.mediaType) != null) return -1L
         upsert(entity)
         return 1L
     }
@@ -930,6 +933,9 @@ internal class StubUserMediaDao : UserMediaDao {
         runtimeMinutes: Int?,
         lang: String?,
         updatedAt: Long,
+        genreIds: String?,
+        originCountries: String?,
+        originalLanguage: String?,
     ) {
         val current = get(mediaId, mediaType) ?: return
         upsert(
@@ -939,6 +945,9 @@ internal class StubUserMediaDao : UserMediaDao {
                 backdropPath = backdropPath ?: current.backdropPath,
                 releaseDate = releaseDate ?: current.releaseDate,
                 runtimeMinutes = runtimeMinutes ?: current.runtimeMinutes,
+                genres = genreIds ?: current.genres,
+                originCountries = originCountries ?: current.originCountries,
+                originalLanguage = originalLanguage ?: current.originalLanguage,
                 lang = lang,
                 updatedAt = updatedAt
             )
@@ -963,8 +972,17 @@ internal class StubUserMediaDao : UserMediaDao {
         rows.map { all -> all.count { it.isLiked && it.matches(mediaType) } }
     override fun observeWatchedMovieCount(): Flow<Int> =
         rows.map { all -> all.count { it.isWatched && it.mediaType == "movie" } }
+
+    // The real count is flag-or-any-watched-episode (WATCHED_SERIES_IDS); tests that seed
+    // episodes through the episode fake add the show ids here to mirror it.
+    val episodeWatchedShowIds = mutableSetOf<Long>()
+
     override fun observeWatchedSeriesCount(): Flow<Int> =
-        rows.map { all -> all.count { it.isWatched && it.mediaType == "tv" } }
+        rows.map { all ->
+            all.count {
+                it.mediaType == "tv" && (it.isWatched || it.mediaId in episodeWatchedShowIds)
+            }
+        }
     override fun observeProfileCounts(): Flow<ProfileCounts> =
         flowOf(ProfileCounts(0, 0, 0, 0, 0))
     override fun observePerfectRatedCount(scale: Double): Flow<Int> =
@@ -980,7 +998,9 @@ internal class StubUserMediaDao : UserMediaDao {
     override suspend fun countWatchedMoviesSince(since: Long): Int = 0
     override suspend fun insertReplace(entity: UserMediaEntity) = upsert(entity)
     override suspend fun staleForLanguage(language: String, limit: Int): List<UserMediaEntity> =
-        rows.value.filter { it.lang == null || it.lang != language }.take(limit)
+        rows.value
+            .filter { it.lang == null || it.lang != language || it.originCountries == null }
+            .take(limit)
     override suspend fun updateLocalized(
         mediaId: Long,
         mediaType: String,
@@ -990,6 +1010,9 @@ internal class StubUserMediaDao : UserMediaDao {
         language: String,
         releaseDate: String?,
         runtimeMinutes: Int?,
+        genreIds: String?,
+        originCountries: String?,
+        originalLanguage: String?,
     ) {
         val id = key(mediaId, mediaType)
         rows.value = rows.value.map { row ->
@@ -998,6 +1021,11 @@ internal class StubUserMediaDao : UserMediaDao {
                     title = title,
                     posterPath = posterPath,
                     backdropPath = backdropPath,
+                    releaseDate = releaseDate ?: row.releaseDate,
+                    runtimeMinutes = runtimeMinutes ?: row.runtimeMinutes,
+                    genres = genreIds ?: row.genres,
+                    originCountries = originCountries ?: row.originCountries,
+                    originalLanguage = originalLanguage ?: row.originalLanguage,
                     lang = language,
                 )
             } else {

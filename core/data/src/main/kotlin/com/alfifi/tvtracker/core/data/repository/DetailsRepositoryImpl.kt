@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.di.ApplicationScope
 import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.data.mapper.detailsCacheKey
@@ -8,7 +9,6 @@ import com.alfifi.tvtracker.core.data.mapper.toDomain
 import com.alfifi.tvtracker.core.data.resolver.SeasonNumberingResolver
 import com.alfifi.tvtracker.core.data.resolver.SpineSource
 import com.alfifi.tvtracker.core.data.util.mapParallel
-import com.alfifi.tvtracker.core.data.util.runSuspendingCatching
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
@@ -88,12 +88,15 @@ class DetailsRepositoryImpl @Inject constructor(
         mediaId: Long,
         force: Boolean,
     ): MediaDetails? {
-        val key = detailsCacheKey(mediaType, mediaId)
+        // One snapshot for key, request language and the stored row's language: a switch
+        // mid-fetch must not file this payload under the other language's key.
+        val languages = TmdbLanguage.snapshot()
+        val key = detailsCacheKey(mediaType, mediaId, languages)
         val cached = detailCacheDao.get(key)?.decodePayload()
         if (!force && cached != null && isFresh(cached.fetchedAt)) {
             return cached.toDomain(mediaType).withSealedCounts()
         }
-        return runSuspendingCatching { fetchDetails(mediaType, mediaId) }
+        return runCatchingCancellable { fetchDetails(mediaType, mediaId, languages) }
             .map { payload ->
                 detailCacheDao.put(
                     DetailCacheEntity(
@@ -112,7 +115,12 @@ class DetailsRepositoryImpl @Inject constructor(
                         title = title,
                         posterPath = details.posterPath,
                         backdropPath = details.backdropPath,
-                        language = TmdbLanguage.title,
+                        language = languages.title,
+                        genreIds = details.genres.map { it.id }.takeIf { it.isNotEmpty() }
+                            ?.joinToString(","),
+                        originCountries = details.originCountries.takeIf { it.isNotEmpty() }
+                            ?.joinToString(","),
+                        originalLanguage = details.originalLanguage,
                     )
                 }
                 details
@@ -126,16 +134,17 @@ class DetailsRepositoryImpl @Inject constructor(
         seasonNumber: Int,
         force: Boolean,
     ): SeasonDetails {
-        val key = seasonCacheKey(mediaId, seasonNumber)
+        val languages = TmdbLanguage.snapshot()
+        val key = seasonCacheKey(mediaId, seasonNumber, languages)
         val cached = detailCacheDao.get(key)?.decodeSeason()
         val response = if (!force && cached != null && isFresh(cached.fetchedAt)) {
             cached.response
         } else {
-            runSuspendingCatching {
+            runCatchingCancellable {
                 val fresh = tmdbApi.season(
                     id = mediaId,
                     season = seasonNumber,
-                    language = TmdbLanguage.title,
+                    language = languages.title,
                 )
                 detailCacheDao.put(
                     DetailCacheEntity(
@@ -425,6 +434,20 @@ class DetailsRepositoryImpl @Inject constructor(
     override suspend fun watchedEpisodeCount(showId: Long): Int = episodeDao.countWatched(showId)
 
     /**
+     * The completion check and its write in one transaction: the count and the flag update
+     * must not straddle another writer unmarking an episode in between (check-then-act across
+     * two suspensions completed series with a hole in them).
+     */
+    override suspend fun completeIfAllEpisodesWatched(media: MediaSummary, totalEpisodes: Int?) {
+        val total = totalEpisodes?.takeIf { it > 0 } ?: return
+        transactionRunner.run {
+            if (episodeDao.countWatched(media.mediaId) >= total) {
+                setWatched(media, watched = true)
+            }
+        }
+    }
+
+    /**
      * The date an episode mark carries: none when unmarked, the requested (already clamped) date
      * when one was given, and the date it already had otherwise.
      */
@@ -442,9 +465,13 @@ class DetailsRepositoryImpl @Inject constructor(
      * its episodes, so the finish action still ends with a completed series.
      */
     private suspend fun reopenCompletedSeries(showId: Long, mediaType: String) {
-        val row = userMediaDao.get(showId, mediaType) ?: return
-        if (!row.isWatched) return
-        userMediaDao.upsert(row.copy(isWatched = false, watchedAt = null, updatedAt = now()))
+        // Same read-modify-write as updateUserMedia: one transaction (joining the caller's when
+        // nested), so a concurrent rating/like write cannot be overwritten by this stale copy.
+        transactionRunner.run {
+            val row = userMediaDao.get(showId, mediaType) ?: return@run
+            if (!row.isWatched) return@run
+            userMediaDao.upsert(row.copy(isWatched = false, watchedAt = null, updatedAt = now()))
+        }
     }
 
     override suspend fun setEpisodeFeedback(
@@ -490,7 +517,7 @@ class DetailsRepositoryImpl @Inject constructor(
     override suspend fun parentsGuide(imdbId: String): ParentsGuide? {
         val key = ApiCacheStore.keyFor("parents-guide", imdbId)
         val cached = apiCache.getFresh(key)?.let { entity ->
-            runSuspendingCatching { json.decodeFromString(ImdbParentsGuideResponse.serializer(), entity.payload) }
+            runCatchingCancellable { json.decodeFromString(ImdbParentsGuideResponse.serializer(), entity.payload) }
                 .getOrNull()
                 ?.toDomain()
         }
@@ -498,7 +525,7 @@ class DetailsRepositoryImpl @Inject constructor(
     }
 
     private suspend fun fetchParentsGuide(key: String, imdbId: String): ParentsGuide? {
-        val response = runSuspendingCatching { parentsGuideApi.guide(imdbId) }.getOrNull() ?: return null
+        val response = runCatchingCancellable { parentsGuideApi.guide(imdbId) }.getOrNull() ?: return null
         val guide = response.toDomain()
         if (guide != null) {
             apiCache.put(
@@ -513,27 +540,28 @@ class DetailsRepositoryImpl @Inject constructor(
     private suspend fun fetchDetails(
         mediaType: String,
         mediaId: Long,
+        languages: TmdbLanguage.Snapshot,
     ): CachedDetailsPayload = coroutineScope {
         val details = tmdbApi.details(
             kind = mediaType,
             id = mediaId,
-            language = TmdbLanguage.title,
+            language = languages.title,
         )
         val imdbId = details.externalIds?.imdbId
         val ratingDeferred = async {
             imdbId?.let { resolveRating(it, mediaType) }
         }
         val providersDeferred = async {
-            runSuspendingCatching { tmdbApi.titleWatchProviders(mediaType, mediaId) }.getOrNull()
+            runCatchingCancellable { tmdbApi.titleWatchProviders(mediaType, mediaId) }.getOrNull()
         }
         // Reviews are fetched in English: the detail language filter would hide them (TMDB
         // filters reviews by language, not just the title metadata).
         val reviewsDeferred = async {
-            runSuspendingCatching { tmdbApi.reviews(mediaType, mediaId) }.getOrNull()
+            runCatchingCancellable { tmdbApi.reviews(mediaType, mediaId) }.getOrNull()
         }
         val rating = ratingDeferred.await()
         // Persist the IMDb id/rating so browse/library snapshots can be enriched without re-asking.
-        runSuspendingCatching {
+        runCatchingCancellable {
             ratingsRepository.rememberTitle(
                 mediaType = mediaType,
                 mediaId = mediaId,
@@ -560,7 +588,7 @@ class DetailsRepositoryImpl @Inject constructor(
      * answers, so only then does the UI use the distinguished TMDB score.
      */
     private suspend fun resolveRating(imdbId: String, mediaType: String): ImdbRatingResponse? {
-        val fromRepository = runSuspendingCatching { ratingsRepository.ratingFor(imdbId, mediaType) }.getOrNull()
+        val fromRepository = runCatchingCancellable { ratingsRepository.ratingFor(imdbId, mediaType) }.getOrNull()
         if (fromRepository != null) {
             return ImdbRatingResponse(
                 rating = fromRepository.value,
@@ -568,7 +596,7 @@ class DetailsRepositoryImpl @Inject constructor(
                 source = fromRepository.source.raw,
             )
         }
-        return runSuspendingCatching { imdbRatingApi.rating(imdbId) }.getOrNull()
+        return runCatchingCancellable { imdbRatingApi.rating(imdbId) }.getOrNull()
     }
 
     /**

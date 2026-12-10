@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
@@ -10,7 +11,6 @@ import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -28,15 +28,17 @@ class ProfileSectionsViewModel @Inject constructor(
     library: LibraryRepository,
 ) : ViewModel() {
 
+    // retryWithDefault, not a terminal catch: emit-once-then-complete froze a failed rail
+    // empty for the rest of the session; resubscribing lets a transient Room error heal.
     val uiState: StateFlow<ProfileSections> = combine(
         library.observeAllEntries().map { it to false }
-            .catch { emit(emptyList<LibraryEntry>() to true) },
+            .retryWithDefault(emptyList<LibraryEntry>() to true),
         library.observeWatchLog().map { it to false }
-            .catch { emit(emptyList<WatchLogEntry>() to true) },
+            .retryWithDefault(emptyList<WatchLogEntry>() to true),
         library.observeContinueWatching().map { it to false }
-            .catch { emit(emptyList<ContinueWatchingShow>() to true) },
+            .retryWithDefault(emptyList<ContinueWatchingShow>() to true),
         library.observeRatedEpisodes().map { it to false }
-            .catch { emit(emptyList<RatedEpisode>() to true) },
+            .retryWithDefault(emptyList<RatedEpisode>() to true),
     ) { entriesResult, historyResult, continueResult, episodesResult ->
         val (entries, entriesFailed) = entriesResult
         val (history, historyFailed) = historyResult

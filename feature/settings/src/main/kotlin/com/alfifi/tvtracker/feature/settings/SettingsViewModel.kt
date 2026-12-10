@@ -6,6 +6,7 @@ import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil.Coil
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.domain.model.CloudResult
@@ -14,6 +15,7 @@ import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryMaintenanceRepository
+import com.alfifi.tvtracker.core.domain.repository.LocalDataWiper
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.domain.repository.TmdbLanguageStore
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
@@ -54,6 +56,7 @@ class SettingsViewModel @Inject constructor(
     private val localizer: TitleLocalizationRepository,
     private val maintenance: LibraryMaintenanceRepository,
     private val languageStore: TmdbLanguageStore,
+    private val localDataWiper: LocalDataWiper,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -173,7 +176,9 @@ class SettingsViewModel @Inject constructor(
         // The import names what it can reach; a rate-limited or interrupted pass leaves rows still
         // holding their raw web key («tv:1396»), which the cards would draw as-is. One bounded
         // sweep finishes the naming now, inside this same session.
-        runCatching { localizer.refreshLibrary() }
+        // Cancellation is not a naming failure: runCatchingCancellable rethrows it instead
+        // of announcing «imported» over a cancelled import.
+        runCatchingCancellable { localizer.refreshLibrary() }
         finish(
             SettingsMessage.Imported(
                 lists = report.listsCreated + report.listsMerged,
@@ -187,11 +192,16 @@ class SettingsViewModel @Inject constructor(
     fun importUnreadable() = finish(SettingsMessage.ImportUnreadable)
 
     fun clearImageCache() = launch {
+        clearImageCaches()
+        finish(SettingsMessage.CacheCleared)
+    }
+
+    /** Coil's memory + disk caches (the posters of whatever data is being wiped). */
+    private suspend fun clearImageCaches() {
         Coil.imageLoader(context).apply {
             memoryCache?.clear()
             diskCache?.clear()
         }
-        finish(SettingsMessage.CacheCleared)
     }
 
     fun requestWipe() = local.update { it.copy(confirmingWipe = true) }
@@ -204,6 +214,9 @@ class SettingsViewModel @Inject constructor(
         themeController.setMode(ThemeMode.SYSTEM)
         themeController.setExplicitTheme(null)
         preferences.reset()
+        // Everything else local: the remaining stores, the image files on disk and the Coil
+        // caches (in the wiper). «مسح كل البيانات» leaves nothing.
+        localDataWiper.wipeAllLocalData()
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
         local.update { it.copy(confirmingWipe = false) }
         finish(SettingsMessage.Wiped)

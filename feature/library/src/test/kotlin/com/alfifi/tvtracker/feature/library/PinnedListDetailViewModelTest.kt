@@ -95,11 +95,17 @@ class PinnedListDetailViewModelTest {
 
         viewModel.onToggleLike(entry)
 
-        assertThat(events).containsExactly(PinnedListWriteEvent.LikeSaved(previousLiked = true))
+        assertThat(events).containsExactly(
+            PinnedListWriteEvent.LikeSaved(
+                mediaId = entry.mediaId,
+                mediaType = entry.mediaType,
+                previousLiked = true,
+            ),
+        )
         // The fake re-emits like Room: the screen already shows the flipped row.
         assertThat(viewModel.uiState.value.entries.single().isLiked).isFalse()
 
-        viewModel.onUndoLike()
+        viewModel.onUndoLike(entry.mediaId, entry.mediaType, previousLiked = true)
 
         assertThat(details.likes.map { it.second }).containsExactly(false, true).inOrder()
         assertThat(viewModel.uiState.value.entries.single().isLiked).isTrue()

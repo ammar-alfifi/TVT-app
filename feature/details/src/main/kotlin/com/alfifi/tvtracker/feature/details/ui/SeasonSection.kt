@@ -106,6 +106,8 @@ fun SeasonSection(
     onUnmarkSeason: (Int) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
     modifier: Modifier = Modifier,
+    seasonError: Boolean = false,
+    onRetrySeason: () -> Unit = {},
     nextUp: NextUp? = null,
     onOpenNext: () -> Unit = {},
     ratings: Map<Int, Map<Int, RatingValue>> = emptyMap(),
@@ -163,7 +165,7 @@ fun SeasonSection(
     val matrix = remember(seasons, visibleRatings, myRatings, labels) {
         SeasonRatingsModel.buildMatrix(seasons, visibleRatings, myRatings, labels)
     }
-    val strip = remember(selectedSeason, summary, visibleRatings, myRatings, labels) {
+    val strip = remember(selectedSeason, summary, season, visibleRatings, myRatings, labels) {
         if (selectedSeason == null || summary == null) {
             null
         } else {
@@ -172,6 +174,7 @@ fun SeasonSection(
                 ratings = visibleRatings[selectedSeason].orEmpty(),
                 myRatings = myRatings[selectedSeason].orEmpty(),
                 labels = labels,
+                loadedNumbers = season?.numbers.orEmpty(),
             )
         }
     }
@@ -214,6 +217,12 @@ fun SeasonSection(
         if (loading) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
+        SeasonErrorRow(
+            failed = seasonError,
+            hasSeason = season != null,
+            loading = loading,
+            onRetrySeason = onRetrySeason,
+        )
         when (tab) {
             SeasonTab.Ratings -> SeasonRatingsView(
                 ratingsAll = ratingsAll,
@@ -561,7 +570,7 @@ private fun SeasonInfo(
     // before that the overview slot shows the last episode actually watched in this season (or a
     // neutral line), and the average stays hidden. My own average is personal data and remains.
     val seasonComplete = summary != null &&
-        SpoilerInsights.isSeasonComplete(summary, episodeStates)
+        SpoilerInsights.isSeasonComplete(summary, episodeStates, season?.numbers.orEmpty())
     val protectedOverview = spoilerProtection && !seasonComplete
     val overview = seasonOverviewText(
         summary = summary,
@@ -1329,3 +1338,29 @@ private const val FOCUS_HIGHLIGHT_MS = 2_000L
 
 /** Extra room the dive asks below the target row, so it lands mid-screen. */
 private val DIVE_BELOW_PADDING = 320.dp
+
+/** The failed-season row: says so plainly and offers the retry that asks the store again. */
+@Composable
+private fun SeasonErrorRow(
+    failed: Boolean,
+    hasSeason: Boolean,
+    loading: Boolean,
+    onRetrySeason: () -> Unit,
+) {
+    if (!failed || hasSeason || loading) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+    ) {
+        Text(
+            text = stringResource(R.string.details_season_load_failed),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        TextButton(onClick = onRetrySeason) {
+            Text(text = stringResource(R.string.details_poster_choices_retry))
+        }
+    }
+}

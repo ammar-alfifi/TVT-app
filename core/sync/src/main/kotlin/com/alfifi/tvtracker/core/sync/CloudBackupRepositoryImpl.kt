@@ -11,6 +11,7 @@ import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
+import com.alfifi.tvtracker.core.domain.repository.SessionStorage
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import kotlinx.coroutines.flow.Flow
@@ -305,7 +306,14 @@ class CloudBackupRepositoryImpl @Inject constructor(
      * `WebPayloadSupport.carryOver` needs their original values on the next upload.
      */
     private suspend fun rememberRestoredDocument(payload: String) {
-        sessions.savePendingPayload(payload)
+        // Best-effort, like the publish path above: the import has already replaced the
+        // library by the time this runs, so a DataStore failure here must not escape as an
+        // exception and turn a successful restore into a reported failure. The cost of
+        // losing the pending copy is only the unmodelled keys on the next upload.
+        runCatching { sessions.savePendingPayload(payload) }
+            .onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+            }
     }
 
     private fun caption(username: String, stamp: Long): String {

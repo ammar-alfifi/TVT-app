@@ -140,10 +140,12 @@ internal fun PinnedListDetailContent(
                         RatedCategoryControls(
                             countLabel = ratedCategoryCount(
                                 RatedCategory.EPISODES,
-                                state.episodes.size,
+                                state.visibleEpisodes.size,
                             ),
                             sort = state.sort,
                             onSort = onSort,
+                            animeOnly = state.animeOnly,
+                            onAnimeOnlyToggle = onAnimeOnlyToggle,
                         )
                         RatedEpisodesList(
                             episodes = state.visibleEpisodes,
@@ -162,6 +164,8 @@ internal fun PinnedListDetailContent(
                         countLabel = ratedCategoryCount(category, state.visible.size),
                         sort = state.sort,
                         onSort = onSort,
+                        animeOnly = state.animeOnly,
+                        onAnimeOnlyToggle = onAnimeOnlyToggle,
                     )
                     RatedTitlesBody(
                         state = state,
@@ -206,7 +210,12 @@ internal fun PinnedListDetailContent(
                     PinnedListBody(
                         state = state,
                         callbacks = callbacks,
-                        onClearFilter = { onKindFilter(null) },
+                        onClearFilter = {
+                            onKindFilter(null)
+                            // The anime filter empties the same list: clearing must lift it
+                            // too, or the «filtered empty» state has no way out.
+                            if (state.animeOnly) onAnimeOnlyToggle()
+                        },
                         onMediaClick = onMediaClick,
                         onExplore = onExplore,
                     )
@@ -366,7 +375,7 @@ private fun PinnedListControls(
 }
 
 @Composable
-private fun KindChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun KindChip(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(
         selected = selected,
         onClick = onClick,

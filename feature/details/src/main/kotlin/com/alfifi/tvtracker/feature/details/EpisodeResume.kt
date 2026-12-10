@@ -40,8 +40,15 @@ object EpisodeResume {
                 val loaded = loadedEpisodes[summary.seasonNumber]
                 // The first hole is the answer; a season with none is done, whatever its size.
                 // The numbers are the spine: a hole is a number the season actually has, never
-                // an invented `1..N` range.
-                val next = summary.effectiveNumbers.firstOrNull { number ->
+                // an invented `1..N` range. A loaded season's own numbers outrank the summary's
+                // dense fallback — before the seal lands, `effectiveNumbers` invents 1..N for
+                // an offset season (1156..1180), and resuming at episode 1 strands the tap.
+                val numbers = if (summary.numbers.isEmpty()) {
+                    loaded?.numbers?.takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                } ?: summary.effectiveNumbers
+                val next = numbers.firstOrNull { number ->
                     seasonStates[number]?.isWatched != true
                 } ?: return@forEach
                 return NextUp(

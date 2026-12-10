@@ -4,6 +4,10 @@ import android.content.Context
 import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 import com.alfifi.tvtracker.core.domain.notification.TestNotificationResult
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,7 +39,13 @@ class NotificationTester @Inject constructor(
         if (posted.isEmpty()) {
             // Never leave the TEST row deliverable: the next delivery run would post a
             // ghost "test" notification long after the tap that asked for it.
-            runCatching { repository.cancelEvent(event.id) }
+            // The cleanup must finish even when the calling scope was cancelled mid-send:
+            // swallowing that cancellation here left the TEST row deliverable — a ghost test
+            // notification on the next delivery run. NonCancellable lets the single Room
+            // update land; ensureActive then re-imposes the parent's cancellation instead
+            // of returning Failed into a dead coroutine.
+            withContext(NonCancellable) { runCatching { repository.cancelEvent(event.id) } }
+            currentCoroutineContext().ensureActive()
             return TestNotificationResult.Failed
         }
         return TestNotificationResult.Posted

@@ -7,7 +7,7 @@ import com.alfifi.tvtracker.core.domain.model.CloudSession
 enum class CloudFormMode { SIGN_IN, REGISTER }
 
 /** Client-side validation, checked before any request leaves the device. */
-enum class CloudValidation { USERNAME_REQUIRED, PASSWORD_TOO_SHORT, PASSWORD_NEEDS_DIGIT }
+enum class CloudValidation { USERNAME_REQUIRED, PASSWORD_TOO_SHORT, PASSWORD_NEEDS_DIGIT, SYNC_CODE_INVALID }
 
 /** What the last successful action was, so the screen can say something concrete. */
 sealed interface CloudNotice {

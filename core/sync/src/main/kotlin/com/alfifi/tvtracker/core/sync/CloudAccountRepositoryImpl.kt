@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
+import com.alfifi.tvtracker.core.domain.repository.SessionStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -107,8 +108,14 @@ class CloudAccountRepositoryImpl @Inject constructor(
         )
         sessions.save(created)
         // The web performs the first real backup right after registering; its failure must not fail
-        // the registration itself, because the account and the index already exist.
-        backups.backupNow()
+        // the registration itself, because the account and the index already exist. Guarded the
+        // same way: even a throw out of the export must not escape past a created account
+        // (the retry would then be answered USERNAME_TAKEN).
+        runCatching { backups.backupNow() }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                Timber.w(error, "first backup after registering failed")
+            }
         return CloudResult.Success(sessions.current() ?: created)
     }
 

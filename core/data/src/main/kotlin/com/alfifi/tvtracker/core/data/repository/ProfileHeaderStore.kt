@@ -11,8 +11,8 @@ interface ProfileHeaderStore {
 
     val profile: Flow<UserProfile>
 
-    /** Non-null once a cloud account is linked (Stage 7). */
-    val cloudUsername: Flow<String?>
+    /** Drops the header image; part of the full local wipe. Default: nothing to drop. */
+    suspend fun clear() = Unit
 
     suspend fun setProfile(imageUrl: String?)
 

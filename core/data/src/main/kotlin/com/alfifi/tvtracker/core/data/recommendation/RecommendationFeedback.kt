@@ -4,10 +4,10 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.domain.model.libraryKey
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,6 +24,9 @@ interface RecommendationFeedback {
     /** Hidden titles as `movie:123` / `tv:45` keys. */
     val hidden: Flow<Set<String>>
 
+    /** Drops every hidden title; part of the full local wipe. Default: nothing to drop. */
+    suspend fun clear() = Unit
+
     suspend fun hide(mediaType: String, mediaId: Long)
 
     suspend fun restore(mediaType: String, mediaId: Long)
@@ -39,7 +42,11 @@ class DataStoreRecommendationFeedback @Inject constructor(
 
     override val hidden: Flow<Set<String>> = context.recommendationFeedbackDataStore.data
         .map { prefs -> decodeHidden(prefs[Keys.HIDDEN]) }
-        .catch { emit(emptySet()) }
+        .retryWithDefault(emptySet())
+
+    override suspend fun clear() {
+        context.recommendationFeedbackDataStore.edit { it.clear() }
+    }
 
     override suspend fun hide(mediaType: String, mediaId: Long) {
         val key = libraryKey(mediaType, mediaId)

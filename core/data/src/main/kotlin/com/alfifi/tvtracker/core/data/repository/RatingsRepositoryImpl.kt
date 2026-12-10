@@ -1,8 +1,8 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.di.ApplicationScope
 import com.alfifi.tvtracker.core.data.util.mapParallel
-import com.alfifi.tvtracker.core.data.util.runSuspendingCatching
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
@@ -97,14 +97,14 @@ class RatingsRepositoryImpl @Inject constructor(
     override suspend fun enrichBrowse(label: String, items: List<MediaSummary>) {
         if (items.isEmpty()) return
         val byRef = items.associateBy { MediaRef(it.mediaType, it.mediaId) }
-        val values = runSuspendingCatching { resolve(byRef.keys.toList()) }.getOrDefault(emptyMap())
+        val values = runCatchingCancellable { resolve(byRef.keys.toList()) }.getOrDefault(emptyMap())
         // One transaction → a single Room invalidation instead of one per updated row.
         transactionRunner.run {
             values.forEach { (ref, value) ->
                 // A null only means "no IMDb source answered now": never touch the row, so an
                 // existing snapshot is never wiped.
                 if (value == null) return@forEach
-                runSuspendingCatching {
+                runCatchingCancellable {
                     ratingsDao.updateBrowseRating(
                         label = label,
                         mediaId = ref.mediaId,
@@ -122,18 +122,18 @@ class RatingsRepositoryImpl @Inject constructor(
         if (items.isEmpty()) return emptyMap()
         val refs = items.map { MediaRef(it.mediaType, it.mediaId) }
         // Best-effort: a failed chain must never fail the caller's page insert.
-        return runSuspendingCatching { resolve(refs) }.getOrDefault(emptyMap())
+        return runCatchingCancellable { resolve(refs) }.getOrDefault(emptyMap())
     }
 
     override suspend fun enrichLibrary(entries: List<LibraryEntry>) {
         val refs = entries.map { MediaRef(it.mediaType, it.mediaId) }.distinct()
-        val values = runSuspendingCatching { resolve(refs) }.getOrDefault(emptyMap())
+        val values = runCatchingCancellable { resolve(refs) }.getOrDefault(emptyMap())
         // One transaction → a single Room invalidation instead of one per updated row.
         transactionRunner.run {
             values.forEach { (ref, value) ->
                 // Never wipe a rating we already have: a null here only means "no source answered now".
                 if (value == null) return@forEach
-                runSuspendingCatching {
+                runCatchingCancellable {
                     ratingsDao.updateUserMediaRating(
                         mediaId = ref.mediaId,
                         mediaType = ref.mediaType,
@@ -167,7 +167,7 @@ class RatingsRepositoryImpl @Inject constructor(
                     ),
                 ),
             )
-            runSuspendingCatching {
+            runCatchingCancellable {
                 ratingsDao.updateUserMediaRating(mediaId, mediaType, rating.value, rating.source.raw)
             }
         }
@@ -187,7 +187,7 @@ class RatingsRepositoryImpl @Inject constructor(
         if (imdbId.isBlank()) return null
         val now = clock.millis()
         val fresh = versionTimestamp() ?: (now - RATING_TTL_MILLIS)
-        val cached = runSuspendingCatching { ratingsDao.ratingOf(imdbId) }.getOrNull()
+        val cached = runCatchingCancellable { ratingsDao.ratingOf(imdbId) }.getOrNull()
         return resolveOne(imdbId, mediaType, cached, fresh)
     }
 
@@ -209,7 +209,7 @@ class RatingsRepositoryImpl @Inject constructor(
         val fetched = if (cachedFresh) {
             emptyList()
         } else {
-            runSuspendingCatching { fetchEpisodeRatings(showImdbId, season, mediaId) }.getOrNull()
+            runCatchingCancellable { fetchEpisodeRatings(showImdbId, season, mediaId) }.getOrNull()
         }
         if (fetched != null && fetched.isNotEmpty()) ratingsDao.putEpisodeRatings(fetched)
         // Merge so a partial refresh never drops episodes we already had.
@@ -246,7 +246,7 @@ class RatingsRepositoryImpl @Inject constructor(
     }
 
     override suspend fun cachedEpisodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> =
-        runSuspendingCatching { ratingsDao.episodeRatings(showImdbId, season) }
+        runCatchingCancellable { ratingsDao.episodeRatings(showImdbId, season) }
             .getOrDefault(emptyList())
             .toRatingMap()
 
@@ -328,7 +328,7 @@ class RatingsRepositoryImpl @Inject constructor(
             fromDb.empty -> null
             else -> fetchChainRating(imdbId, mediaType)
         }
-        if (fetched != null) runSuspendingCatching { ratingsDao.putRatings(listOf(fetched)) }
+        if (fetched != null) runCatchingCancellable { ratingsDao.putRatings(listOf(fetched)) }
         return (fetched ?: cached)?.toRatingValue()
     }
 
@@ -337,7 +337,7 @@ class RatingsRepositoryImpl @Inject constructor(
         // Both probes run concurrently: the winner is decided by accuracy, not by arrival order.
         val (shard, cinemeta) = coroutineScope {
             val folder = async {
-                runSuspendingCatching { fetchShardRatings(listOf(imdbId)) }.getOrNull()?.firstOrNull()
+                runCatchingCancellable { fetchShardRatings(listOf(imdbId)) }.getOrNull()?.firstOrNull()
             }
             val meta = async { fetchCinemetaRating(imdbId, mediaType) }
             folder.await() to meta.await()
@@ -359,17 +359,25 @@ class RatingsRepositoryImpl @Inject constructor(
             }
         }
         val fetched = missing.mapParallel(MAX_ID_CONCURRENCY) { ref ->
-            ref to runSuspendingCatching {
+            ref to runCatchingCancellable {
                 tmdbApi.externalIds(ref.mediaType, ref.mediaId).imdbId?.takeIf { it.isNotBlank() }
-            }.getOrNull()
+            }
         }
         transactionRunner.run {
-            fetched.forEach { (ref, imdbId) ->
-                // Cache even a negative result so we do not re-ask for titles with no IMDb entry.
-                ratingsDao.putExternalId(
-                    ExternalIdEntity(ref.mediaId, ref.mediaType, imdbId, now),
-                )
-                resolved[ref] = imdbId
+            fetched.forEach { (ref, result) ->
+                // Only a successful answer may be cached — including a successful "no imdb id",
+                // which is a real negative worth caching briefly. A failed call (network down)
+                // must leave no row behind, or the 24h negative TTL would suppress the retry
+                // long after the network came back.
+                if (result.isSuccess) {
+                    val imdbId = result.getOrNull()
+                    ratingsDao.putExternalId(
+                        ExternalIdEntity(ref.mediaId, ref.mediaType, imdbId, now),
+                    )
+                    resolved[ref] = imdbId
+                } else {
+                    resolved[ref] = null
+                }
             }
         }
         return resolved
@@ -402,7 +410,7 @@ class RatingsRepositoryImpl @Inject constructor(
     }
 
     private suspend fun downloadShard(shard: String): Map<String, List<Double>>? {
-        val data = runSuspendingCatching { shardApi.shard(shard) }.getOrNull() ?: return null
+        val data = runCatchingCancellable { shardApi.shard(shard) }.getOrNull() ?: return null
         shardMutex.withLock { shardMemory[shard] = data }
         return data
     }
@@ -423,7 +431,7 @@ class RatingsRepositoryImpl @Inject constructor(
         val rated = mutableMapOf<String, ImdbRatingEntity>()
         val empty = mutableSetOf<String>()
         for (batch in valid.chunked(MAX_DB_BATCH)) {
-            val response = runSuspendingCatching { dbApi.titles(batch.joinToString(",")) }.getOrNull() ?: continue
+            val response = runCatchingCancellable { dbApi.titles(batch.joinToString(",")) }.getOrNull() ?: continue
             for (item in response.results) {
                 val id = item.id
                 if (id.isEmpty() || id !in batch) continue
@@ -436,7 +444,7 @@ class RatingsRepositoryImpl @Inject constructor(
                 }
             }
         }
-        if (rated.isNotEmpty()) runSuspendingCatching { ratingsDao.putRatings(rated.values.toList()) }
+        if (rated.isNotEmpty()) runCatchingCancellable { ratingsDao.putRatings(rated.values.toList()) }
         return DbBatch(rated, empty)
     }
 
@@ -447,7 +455,7 @@ class RatingsRepositoryImpl @Inject constructor(
      */
     private suspend fun fetchDbRating(imdbId: String, mediaType: String?): DbOne {
         val item = if (TITLE_ID.matches(imdbId)) {
-            runSuspendingCatching { dbApi.title(imdbId, dbKind(mediaType), null) }.getOrNull()
+            runCatchingCancellable { dbApi.title(imdbId, dbKind(mediaType), null) }.getOrNull()
         } else {
             null
         }
@@ -507,7 +515,7 @@ class RatingsRepositoryImpl @Inject constructor(
      */
     private suspend fun fetchCinemetaRating(imdbId: String, mediaType: String?): ImdbRatingEntity? {
         val rating = cinemetaKinds(mediaType).firstNotNullOfOrNull { kind ->
-            runSuspendingCatching { cinemetaApi.meta(kind, imdbId).meta?.imdbRating?.toDoubleOrNull() }.getOrNull()
+            runCatchingCancellable { cinemetaApi.meta(kind, imdbId).meta?.imdbRating?.toDoubleOrNull() }.getOrNull()
         } ?: return null
         return ImdbRatingEntity(
             imdbId = imdbId,
@@ -533,7 +541,7 @@ class RatingsRepositoryImpl @Inject constructor(
      * source we do not recognise is still treated as IMDb rather than propagated, so no server label
      * can ever break the source distinction.
      */
-    private suspend fun fetchLiveRating(imdbId: String): ImdbRatingEntity? = runSuspendingCatching {
+    private suspend fun fetchLiveRating(imdbId: String): ImdbRatingEntity? = runCatchingCancellable {
         imdbRatingApi.rating(imdbId)
     }.getOrNull()?.let { response ->
         val rating = response.rating ?: return@let null
@@ -567,7 +575,7 @@ class RatingsRepositoryImpl @Inject constructor(
 
     private suspend fun refreshVersion(now: Long): Long? {
         versionAttemptedAt = now
-        val value = runSuspendingCatching { shardApi.version().updated }.getOrNull() ?: return cachedVersion
+        val value = runCatchingCancellable { shardApi.version().updated }.getOrNull() ?: return cachedVersion
         cachedVersion = value
         cachedVersionAt = now
         return value
@@ -647,7 +655,7 @@ class RatingsRepositoryImpl @Inject constructor(
     private suspend fun resolveChunk(chunk: List<EpisodeRatingEntity>): List<EpisodeRatingEntity> {
         val ids = chunk.mapNotNull { it.imdbId }.distinct()
         if (ids.isEmpty()) return emptyList()
-        val fromShard = runSuspendingCatching { fetchShardRatings(ids) }.getOrDefault(emptyList())
+        val fromShard = runCatchingCancellable { fetchShardRatings(ids) }.getOrDefault(emptyList())
             .associateBy { it.imdbId }
         val live = ids.filter { it !in fromShard }
             .mapParallel(MAX_LIVE_CONCURRENCY) { fetchLiveRating(it) }
@@ -674,10 +682,10 @@ class RatingsRepositoryImpl @Inject constructor(
         showImdbId: String,
         season: Int,
     ) {
-        val existing = runSuspendingCatching { ratingsDao.episodeRatings(showImdbId, season) }
+        val existing = runCatchingCancellable { ratingsDao.episodeRatings(showImdbId, season) }
             .getOrDefault(emptyList())
             .associateBy { it.episode }
-        val episodes = runSuspendingCatching { tmdbApi.season(mediaId, season).episodes }
+        val episodes = runCatchingCancellable { tmdbApi.season(mediaId, season).episodes }
             .getOrNull()
             .orEmpty()
         // Only the spine's numbers: TMDB may list episodes the store does not count (specials,
@@ -693,7 +701,7 @@ class RatingsRepositoryImpl @Inject constructor(
         // episodes — and the permanent cache means later opens continue where this one stopped.
         val discovered = missing.take(MAX_EPISODE_ID_DISCOVERY_PER_OPEN)
             .mapParallel(MAX_EPISODE_ID_CONCURRENCY) { episode ->
-                val imdbId = runSuspendingCatching { tmdbApi.episodeExternalIds(mediaId, season, episode) }
+                val imdbId = runCatchingCancellable { tmdbApi.episodeExternalIds(mediaId, season, episode) }
                     .getOrNull()
                     ?.imdbId
                     ?.takeIf { TITLE_ID.matches(it) }
@@ -730,7 +738,7 @@ class RatingsRepositoryImpl @Inject constructor(
         val response = if (TITLE_ID.matches(showImdbId)) {
             // The store answers in well under a second; a slow one is a miss, not a reason to hold
             // the season behind it. The bridge below runs outside this budget.
-            runSuspendingCatching {
+            runCatchingCancellable {
                 withTimeoutOrNull(STORE_SEASON_TIMEOUT_MS) { dbApi.season(showImdbId, season) }
             }.getOrNull()
         } else {

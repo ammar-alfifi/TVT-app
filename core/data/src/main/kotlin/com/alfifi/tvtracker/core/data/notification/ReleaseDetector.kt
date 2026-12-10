@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.notification
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.domain.format.AirTimeFormatter
 import com.alfifi.tvtracker.core.domain.notification.DetectionResult
@@ -134,7 +135,8 @@ class ReleaseDetector @Inject constructor(
     }
 
     private suspend fun detectMovies(cursors: Map<String, SourceCursor>): DetectionResult {
-        val releases = runCatching { movies.watchlist() }.getOrNull()
+        // Like detectSeries above: cancellation propagates instead of posing as a failed scan.
+        val releases = runCatchingCancellable { movies.watchlist() }.getOrNull()
         return when {
             releases == null -> DetectionResult(failed = true)
             releases.isEmpty() -> DetectionResult()

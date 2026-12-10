@@ -61,6 +61,29 @@ import java.time.ZoneId
 class WebExportRepositoryImplTest {
 
     @Test
+    fun `a list with the title column off exports an explicit title false`() = runTest {
+        // The web reads a missing `title` flag as ON, so writing only the enabled flags would
+        // silently re-enable the column on the next web import.
+        val repository = fixture(
+            summaries = listOf(
+                summary(
+                    id = 9L,
+                    name = "بلا عنوان",
+                    fieldsConfig = ListFieldsCodec.encode(setOf(ListField.PERSONAL_RATING)),
+                    sortOrder = 0,
+                    createdAt = 1_000L,
+                ),
+            ),
+        ).repository
+
+        val flat = payloadMap(repository.exportBackup()!!)
+        val tabs = Json.parseToJsonElement(flat.getValue("customTabs")).jsonArray
+        val details = tabs.single().jsonObject.getValue("details").jsonObject
+        assertThat(details.getValue("title").jsonPrimitive.boolean).isFalse()
+        assertThat(details.getValue("personalRating").jsonPrimitive.boolean).isTrue()
+    }
+
+    @Test
     fun `an empty library exports nothing`() = runTest {
         assertThat(fixture().repository.exportBackup()).isNull()
     }
@@ -887,6 +910,9 @@ private class ExportUserMediaDao(
         runtimeMinutes: Int?,
         lang: String?,
         updatedAt: Long,
+        genreIds: String?,
+        originCountries: String?,
+        originalLanguage: String?,
     ) {
         val current = get(mediaId, mediaType) ?: return
         upsert(
@@ -916,6 +942,9 @@ private class ExportUserMediaDao(
         language: String,
         releaseDate: String?,
         runtimeMinutes: Int?,
+        genreIds: String?,
+        originCountries: String?,
+        originalLanguage: String?,
     ) = unused()
     override fun observeRatedCount(mediaType: String?): Flow<Int> = unused()
     override fun observeWatchlistCount(mediaType: String?): Flow<Int> = unused()
