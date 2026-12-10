@@ -85,7 +85,14 @@ class SearchViewModel @Inject constructor(
 
     /** Opens the Anime tab's search scope; the default scope stays anime-free (D2). */
     fun setAnimeScope(animeOnly: Boolean) {
+        val changed = mutableState.value.animeOnly != animeOnly
         mutableState.update { it.copy(animeOnly = animeOnly) }
+        // A scope flip after a search already ran must re-run it: the query flow's
+        // distinctUntilChanged would otherwise keep showing the other scope's answers
+        // (e.g. anime results after leaving the Anime tab, or none inside it).
+        if (changed && mutableState.value.query.trim().length >= MIN_QUERY_LENGTH) {
+            retryToken.value += 1
+        }
     }
 
     /**

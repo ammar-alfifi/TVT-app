@@ -114,7 +114,7 @@ private fun applyGridQuery(
 ) {
     if (section != null) {
         viewModel.onSectionSelected(section = section, kind = kind, animeOnly = animeOnly)
-    } else if (animeOnly) {
-        viewModel.onAnimeScopeSelected(kind = kind)
+    } else {
+        viewModel.onAnimeScopeSelected(kind = kind, animeOnly = animeOnly)
     }
 }

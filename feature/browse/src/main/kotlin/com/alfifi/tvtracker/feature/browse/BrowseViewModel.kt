@@ -44,6 +44,7 @@ import javax.inject.Inject
  * on screen).
  */
 @HiltViewModel
+@Suppress("TooManyFunctions") // tabs, sections, anime scope, filters and ranking refresh in one hub
 class BrowseViewModel @Inject constructor(
     private val repository: BrowseRepository,
     private val preferences: BrowsePreferences,
@@ -82,17 +83,32 @@ class BrowseViewModel @Inject constructor(
     /** The explore section this screen drills into, applied once the saved query is restored. */
     private var pendingSection: Triple<ExploreSectionType, MediaKind, Boolean>? = null
 
+    /** A section-less entry's anime scope, likewise applied once the saved query is restored. */
+    private var pendingAnimeScope: Pair<MediaKind, Boolean>? = null
+
     /** True once the persisted query has been restored. */
     private var restored = false
+
+    /** The local «include donghua» setting; part of the query identity through the label. */
+    private val includeDonghua = appPreferences.preferences
+        .map { it.includeDonghuaInAnime }
+        .catch { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            emit(false)
+        }
+        .distinctUntilChanged()
 
     val uiState: StateFlow<BrowseUiState> = combine(
         tab,
         filters,
         metadata,
-    ) { currentTab, currentFilters, meta ->
+        includeDonghua,
+    ) { currentTab, currentFilters, meta, donghua ->
         BrowseUiState(
             tab = currentTab,
-            filters = currentFilters,
+            // The sheet reads the live setting (CN/KR chips), not the snapshot in the
+            // persisted query: both uiState and the paging query sanitize through one helper.
+            filters = currentFilters.withLiveDonghua(donghua),
             genres = meta.genres,
             providers = meta.providers,
             genresFailed = meta.genresFailed,
@@ -114,28 +130,24 @@ class BrowseViewModel @Inject constructor(
         }
         .distinctUntilChanged()
 
-    /** The local «include donghua» setting; part of the query identity through the label. */
-    private val includeDonghua = appPreferences.preferences
-        .map { it.includeDonghuaInAnime }
-        .catch { error ->
-            if (error is kotlinx.coroutines.CancellationException) throw error
-            emit(false)
-        }
-        .distinctUntilChanged()
-
     val pagingData: Flow<PagingData<MediaSummary>> = filters
         .combine(refreshToken) { current, _ -> current }
         .combine(titleLanguage) { current, language -> current.copy(language = language) }
-        .combine(includeDonghua) { current, donghua ->
-            // A CN/KR country with donghua off can never match the (Japanese-only) predicate:
-            // clear it instead of showing an eternally empty grid with no visible cause.
-            val country = current.animeCountry?.takeIf {
-                donghua || it.uppercase() !in setOf("CN", "KR")
-            }
-            current.copy(includeDonghuaInAnime = donghua, animeCountry = country)
-        }
+        .combine(includeDonghua) { current, donghua -> current.withLiveDonghua(donghua) }
         .flatMapLatest { current -> repository.browsePaging(current) }
         .cachedIn(viewModelScope)
+
+    /**
+     * Overlays the live «include donghua» setting on a stored query snapshot. A CN/KR country
+     * with donghua off can never match the (Japanese-only) predicate: clear it instead of
+     * showing an eternally empty grid with no visible cause.
+     */
+    private fun BrowseFilters.withLiveDonghua(donghua: Boolean): BrowseFilters {
+        val liveCountry = animeCountry?.takeIf {
+            donghua || it.uppercase() !in setOf("CN", "KR")
+        }
+        return copy(includeDonghuaInAnime = donghua, animeCountry = liveCountry)
+    }
 
     init {
         viewModelScope.launch {
@@ -148,6 +160,12 @@ class BrowseViewModel @Inject constructor(
             // A drill-down overrides the restored query: the section *is* the query here.
             pendingSection?.let { (section, kind, animeOnly) ->
                 applySection(section, kind, animeOnly)
+            }
+            // Same for a section-less entry's scope: the entry effect fires before the
+            // restore lands, so it waits here instead of being dropped (which secretly
+            // resurrected a persisted anime scope on Movies/Series entries).
+            pendingAnimeScope?.let { (kind, animeOnly) ->
+                applyAnimeScopeEntry(kind, animeOnly)
             }
         }
     }
@@ -189,11 +207,26 @@ class BrowseViewModel @Inject constructor(
         }
     }
 
-    /** Opens the pure-anime scope without a section (the Anime tab's own grid entry). */
-    fun onAnimeScopeSelected(kind: MediaKind) {
-        if (!restored) return
+    /**
+     * Sets the pure-anime scope for a section-less grid entry (search icon / deep link): the
+     * navigation key's flag is authoritative at entry time in both directions — a persisted
+     * `animeOnly=true` must not resurrect the scope when entering from Movies/Series.
+     */
+    fun onAnimeScopeSelected(kind: MediaKind, animeOnly: Boolean) {
+        pendingAnimeScope = kind to animeOnly
+        if (restored) {
+            applyAnimeScopeEntry(kind, animeOnly)
+        }
+    }
+
+    private fun applyAnimeScopeEntry(kind: MediaKind, animeOnly: Boolean) {
         applyFilters(
-            filters.value.copy(kind = kind, mode = BrowseMode.DISCOVER, animeOnly = true),
+            filters.value.copy(
+                kind = kind,
+                mode = if (animeOnly) BrowseMode.DISCOVER else filters.value.mode,
+                animeOnly = animeOnly,
+                animeCountry = if (animeOnly) filters.value.animeCountry else null,
+            ),
             persist = false,
         )
     }
