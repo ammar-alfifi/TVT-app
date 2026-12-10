@@ -410,7 +410,17 @@ class ExploreRepositoryImpl @Inject constructor(
         val today = LocalDate.now(clock)
         return listOf(
             ExploreSection(ExploreSectionType.TRENDING, animeTrendingRows(donghua)),
-            ExploreSection(ExploreSectionType.NEW_RELEASES, animeAiringRows(donghua)),
+            // Recent-window discover, not airing-today: the global airing chart holds no
+            // Japanese anime in its first pages (verified live), while the section's own
+            // drill-down (RECENT mode) uses this same 45-day window.
+            ExploreSection(
+                ExploreSectionType.NEW_RELEASES,
+                animeDiscoverRows(
+                    MediaKind.SERIES,
+                    donghua,
+                    floor = today.minusDays(BrowsePaging.RECENT_WINDOW_DAYS),
+                ),
+            ),
             ExploreSection(
                 ExploreSectionType.SEASONAL_ANIME,
                 animeDiscoverRows(
@@ -439,19 +449,6 @@ class ExploreRepositoryImpl @Inject constructor(
         var page = 1
         while (found.size < MAX_ITEMS_PER_SECTION && page <= MAX_ANIME_TRENDING_PAGES) {
             val response = tmdbApi.trendingSeries(language = TmdbLanguage.title, page = page)
-            if (response.results.isEmpty()) break
-            found += response.results.toSummaries(MediaKind.SERIES, donghua, keepAnime = true)
-            page += 1
-        }
-        return found.distinctBy { it.mediaId }.take(MAX_ITEMS_PER_SECTION)
-    }
-
-    /** Series airing today, scoped to effective anime (the Anime tab's «new releases»). */
-    private suspend fun animeAiringRows(donghua: Boolean): List<MediaSummary> {
-        val found = mutableListOf<MediaSummary>()
-        var page = 1
-        while (found.size < MAX_ITEMS_PER_SECTION && page <= MAX_ANIME_TRENDING_PAGES) {
-            val response = tmdbApi.airingTodaySeries(language = TmdbLanguage.title, page = page)
             if (response.results.isEmpty()) break
             found += response.results.toSummaries(MediaKind.SERIES, donghua, keepAnime = true)
             page += 1
