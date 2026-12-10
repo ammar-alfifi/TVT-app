@@ -329,6 +329,61 @@ class BrowseRemoteMediatorTest {
     }
 
     @Test
+    fun `ranking pages honour the anime scope in both directions`() = runTest {
+        // The IMDb-drill grids carry the scope too: default drops the anime entry, the Anime
+        // tab keeps nothing else — and the stored row now carries its raw origin.
+        api.artwork[129L] = TmdbDetailsResponse(
+            id = 129L,
+            title = "Spirited Away",
+            genres = listOf(com.alfifi.tvtracker.core.network.model.TmdbGenreDto(16, "Animation")),
+            originCountry = listOf("JP"),
+            originalLanguage = "ja",
+        )
+        api.artwork[278L] = TmdbDetailsResponse(
+            id = 278L,
+            title = "The Shawshank Redemption",
+            genres = listOf(com.alfifi.tvtracker.core.network.model.TmdbGenreDto(18, "Drama")),
+            originCountry = listOf("US"),
+            originalLanguage = "en",
+        )
+        val ranks = FakeRankRepository(
+            ranking = listOf(
+                GlobalRankEntry(
+                    imdbId = "tt0245429",
+                    rank = 1,
+                    rating = 8.6,
+                    votes = 900_000,
+                    tmdbId = 129L,
+                    title = "Spirited Away",
+                    year = 2001,
+                ),
+                GlobalRankEntry(
+                    imdbId = "tt0111161",
+                    rank = 2,
+                    rating = 9.3,
+                    votes = 3_000_000,
+                    tmdbId = 278L,
+                    title = "The Shawshank Redemption",
+                    year = 1994,
+                ),
+            ),
+        )
+
+        val defaultRated = BrowseFilters(kind = MediaKind.MOVIE, mode = BrowseMode.IMDB_RATED)
+        newMediator(FakeRatingsRepository(), defaultRated, ranks).load(LoadType.REFRESH, state())
+        assertThat(browseDao.items.map { it.mediaId }).containsExactly(278L)
+
+        browseDao.items.clear()
+        val animeRated = defaultRated.copy(animeOnly = true)
+        newMediator(FakeRatingsRepository(), animeRated, ranks).load(LoadType.REFRESH, state())
+        val row = browseDao.items.single()
+        assertThat(row.mediaId).isEqualTo(129L)
+        assertThat(row.genreIds).isEqualTo("16")
+        assertThat(row.originCountries).isEqualTo("JP")
+        assertThat(row.originalLanguage).isEqualTo("ja")
+    }
+
+    @Test
     fun `a ranking row tmdb knows nothing about keeps the seed values`() = runTest {
         val rated = BrowseFilters(kind = MediaKind.MOVIE, mode = BrowseMode.IMDB_RATED)
         val ranks = FakeRankRepository(

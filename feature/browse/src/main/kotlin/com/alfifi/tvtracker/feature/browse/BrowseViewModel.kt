@@ -127,7 +127,12 @@ class BrowseViewModel @Inject constructor(
         .combine(refreshToken) { current, _ -> current }
         .combine(titleLanguage) { current, language -> current.copy(language = language) }
         .combine(includeDonghua) { current, donghua ->
-            current.copy(includeDonghuaInAnime = donghua)
+            // A CN/KR country with donghua off can never match the (Japanese-only) predicate:
+            // clear it instead of showing an eternally empty grid with no visible cause.
+            val country = current.animeCountry?.takeIf {
+                donghua || it.uppercase() !in setOf("CN", "KR")
+            }
+            current.copy(includeDonghuaInAnime = donghua, animeCountry = country)
         }
         .flatMapLatest { current -> repository.browsePaging(current) }
         .cachedIn(viewModelScope)

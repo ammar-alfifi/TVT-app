@@ -13,6 +13,7 @@ import com.alfifi.tvtracker.core.database.entity.RemoteKeyEntity
 import com.alfifi.tvtracker.core.domain.model.AnimeClassification
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
+import com.alfifi.tvtracker.core.domain.model.GlobalRankEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -109,15 +110,10 @@ internal class BrowseRemoteMediator(
             limit = RANKING_LIMIT,
         )
         val baseIndex = (page - BrowsePaging.FIRST_PAGE) * BrowsePaging.PAGE_SIZE
-        val entries = universe.drop(baseIndex).take(BrowsePaging.PAGE_SIZE)
-        // The very resolver the explore row uses. Without it the grid served the raw seed: the IMDb
-        // chart carries an English title and no artwork at all, so the drill-down showed blank
-        // posters under English names while the row above it showed Arabic covers.
-        val cards = coroutineScope {
-            entries.map { entry -> async { titleArt.localize(entry, filters.kind) } }.awaitAll()
-        }
-        val items = entries.mapIndexed { index, entry ->
-            val card = cards[index]
+        val target = baseIndex + BrowsePaging.PAGE_SIZE
+        val (kept, scanned) = scanRankingKept(universe, target)
+        val pageEntries = kept.drop(baseIndex).take(BrowsePaging.PAGE_SIZE)
+        val items = pageEntries.mapIndexed { index, (entry, card) ->
             BrowseItemEntity(
                 label = filters.label,
                 orderIndex = baseIndex + index,
@@ -133,9 +129,13 @@ internal class BrowseRemoteMediator(
                 ratingSource = RatingSource.IMDB.raw,
                 isAdult = false,
                 fetchedAt = clock.millis(),
+                genreIds = card?.genreIds?.joinToString(","),
+                originCountries = card?.originCountries?.joinToString(","),
+                originalLanguage = card?.originalLanguage,
             )
         }
-        val endOfPagination = baseIndex + items.size >= universe.size
+        val exhausted = scanned >= universe.size
+        val endOfPagination = exhausted && baseIndex + items.size >= kept.size
 
         transactionRunner.run {
             if (loadType == LoadType.REFRESH) {
@@ -153,6 +153,38 @@ internal class BrowseRemoteMediator(
             )
         }
         return MediatorResult.Success(endOfPaginationReached = endOfPagination)
+    }
+
+    /**
+     * Localizes chart entries in chunks until [target] rows pass the anime scope (both
+     * directions: the Anime tab keeps anime only, every default surface drops it), paired
+     * with how many universe entries were scanned. A card that fails to localize has no
+     * origin and reads as non-anime — kept by default, dropped from the Anime scope.
+     */
+    private suspend fun scanRankingKept(
+        universe: List<GlobalRankEntry>,
+        target: Int,
+    ): Pair<List<Pair<GlobalRankEntry, MediaSummary?>>, Int> {
+        val kept = mutableListOf<Pair<GlobalRankEntry, MediaSummary?>>()
+        var scanned = 0
+        while (kept.size < target && scanned < universe.size) {
+            val chunk = universe.subList(
+                scanned,
+                minOf(scanned + RANKING_SCAN_CHUNK, universe.size),
+            )
+            scanned += chunk.size
+            // The very resolver the explore row uses. Without it the grid served the raw seed:
+            // the IMDb chart carries an English title and no artwork at all, so the drill-down
+            // showed blank posters under English names while the row above it showed Arabic covers.
+            val cards = coroutineScope {
+                chunk.map { entry -> async { titleArt.localize(entry, filters.kind) } }.awaitAll()
+            }
+            chunk.forEachIndexed { index, entry ->
+                val card = cards[index]
+                if (passesAnimeScope(card)) kept += entry to card
+            }
+        }
+        return kept to scanned
     }
 
     private suspend fun append(): MediatorResult {
@@ -267,15 +299,18 @@ internal class BrowseRemoteMediator(
      * Inside the anime scope an optional origin country narrows further — the same rule the
      * server query applies, kept locally so the trending/windowed modes honour it too.
      */
-    private fun passesAnimeScope(summary: MediaSummary): Boolean {
-        val anime = AnimeClassification.isAnime(
-            genreIds = summary.genreIds,
-            originCountries = summary.originCountries,
-            originalLanguage = summary.originalLanguage,
-            includeDonghua = filters.includeDonghuaInAnime,
-        )
+    private fun passesAnimeScope(summary: MediaSummary?): Boolean {
+        // A missing card (localization failed) has no origin to classify: it reads as non-anime.
+        val anime = summary?.let { card ->
+            AnimeClassification.isAnime(
+                genreIds = card.genreIds,
+                originCountries = card.originCountries,
+                originalLanguage = card.originalLanguage,
+                includeDonghua = filters.includeDonghuaInAnime,
+            )
+        } ?: false
         val countryOk = filters.animeCountry?.let { country ->
-            summary.originCountries.any { it.equals(country, ignoreCase = true) }
+            summary?.originCountries?.any { it.equals(country, ignoreCase = true) } ?: false
         } ?: true
         return if (filters.animeOnly) anime && countryOk else !anime
     }
@@ -472,6 +507,9 @@ private fun BrowseMode.rankByForImdb(): RankBy = when (this) {
  * ~200 per kind — a smaller cap made the last 50 chart positions unreachable behind «عرض الكل».
  */
 private const val RANKING_LIMIT = 250
+
+/** Entries localized per scan step while a ranking page looks past the anime-isolated rows. */
+private const val RANKING_SCAN_CHUNK = 40
 
 private fun Set<Int>.joinedOrNull(): String? =
     takeIf { it.isNotEmpty() }?.sorted()?.joinToString(",")
