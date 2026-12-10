@@ -31,9 +31,24 @@ class BrowseFiltersTest {
     }
 
     @Test
-    fun `animation is excluded by default`() {
-        assertThat(BrowseFilters().excludedGenres)
-            .containsExactly(BrowseFilters.ANIMATION_GENRE_ID)
+    fun `no genre is excluded by default - only anime is isolated, via the animeOnly scope`() {
+        // ANIME_SUPPORT D2: the old default `excludedGenres = {16}` is deleted. Non-Japanese
+        // animation now passes every default feed; anime alone is filtered by the predicate.
+        assertThat(BrowseFilters().excludedGenres).isEmpty()
+        assertThat(BrowseFilters().animeOnly).isFalse()
+        assertThat(BrowseFilters().label)
+            .isNotEqualTo(BrowseFilters(animeOnly = true).label)
+        assertThat(BrowseFilters().label)
+            .isNotEqualTo(BrowseFilters(includeDonghuaInAnime = true).label)
+        assertThat(BrowseFilters(animeOnly = true).hasActiveFilters).isTrue()
+    }
+
+    @Test
+    fun `a manually stored full animation exclusion is still honoured as a genre filter`() {
+        val legacy = BrowseFilters(excludedGenres = setOf(BrowseFilters.ANIMATION_GENRE_ID))
+
+        assertThat(legacy.excludedGenres).containsExactly(BrowseFilters.ANIMATION_GENRE_ID)
+        assertThat(legacy.hasActiveFilters).isTrue()
     }
 
     @Test

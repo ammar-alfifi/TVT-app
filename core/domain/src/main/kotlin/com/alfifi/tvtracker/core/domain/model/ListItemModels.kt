@@ -101,12 +101,17 @@ data class ListMeta(
     val isAdult: Boolean = false,
     /** The age classification when TMDB has one. */
     val ageRating: String? = null,
+    /** Raw origin countries (`JP`/`CN`/…) — the anime classification input, stored raw (§2). */
+    val originCountries: List<String> = emptyList(),
+    /** Raw original language (`ja`/`zh`/`ko`/…); null when unknown. */
+    val originalLanguage: String? = null,
 ) {
     /** True when there is nothing worth persisting. */
     val isEmpty: Boolean
         get() = rating == null && votes == null && year == null && runtimeMinutes == null &&
             network == null && episodeCount == null && seasonCount == null && genres.isEmpty() &&
-            genreIds.isEmpty() && overview == null && stillPath == null && !isAdult && ageRating == null
+            genreIds.isEmpty() && overview == null && stillPath == null && !isAdult && ageRating == null &&
+            originCountries.isEmpty() && originalLanguage == null
 
     companion object {
         val EMPTY = ListMeta()

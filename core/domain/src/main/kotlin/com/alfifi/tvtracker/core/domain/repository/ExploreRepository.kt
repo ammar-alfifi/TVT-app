@@ -23,6 +23,17 @@ interface ExploreRepository {
      */
     fun feed(kind: MediaKind): Flow<List<ExploreSection>>
 
+    /**
+     * The «الأنمي» presentation (ANIME_SUPPORT D3): the same sections with the anime predicate
+     * applied, plus the seasonal approximation and the anime-films section. A presentation
+     * layer over the binary kinds — never a third identity in storage or sync.
+     */
+    fun animeFeed(): Flow<List<ExploreSection>> = feed(MediaKind.SERIES)
+
+    /** Personalized candidates for the Anime tab's «مختار لك», ranked from local taste signals. */
+    suspend fun animeRecommendations(limit: Int): RecommendationFeed =
+        recommendations(MediaKind.SERIES, limit)
+
     /** Personalized candidates for the «مختار لك» row, ranked from the user's local taste. */
     suspend fun recommendations(kind: MediaKind, limit: Int): RecommendationFeed
 

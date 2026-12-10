@@ -9,12 +9,13 @@ package com.alfifi.tvtracker.core.domain.model
  * Version of the stored definition payload.
  *
  * Version 2 added the genre rule; version 3 added the six rules of D-B (several genres, library
- * membership, membership of another list, one show, «أتابعها الآن» and «قيّمتها خلال»). Readers
- * accept v1 and v2 and upgrade them on read: a saved list must never become «تحتاج إصلاح» because
- * the app learned a new rule (D9). A payload from a *newer* version is still refused, which is what
- * keeps «تحتاج إصلاح» honest when an older build opens a list written by a newer one.
+ * membership, membership of another list, one show, «أتابعها الآن» and «قيّمتها خلال»); version 4
+ * added the anime rule (ANIME_SUPPORT Card 7). Readers accept v1–v3 and upgrade them on read: a
+ * saved list must never become «تحتاج إصلاح» because the app learned a new rule (D9). A payload
+ * from a *newer* version is still refused, which is what keeps «تحتاج إصلاح» honest when an older
+ * build opens a list written by a newer one.
  */
-const val SMART_LIST_SCHEMA_VERSION = 3
+const val SMART_LIST_SCHEMA_VERSION = 4
 
 /** Years a release-date rule may name; anything else is a typo, not a silent widening of the list. */
 val SMART_LIST_YEAR_RANGE = 1900..2100
@@ -44,6 +45,12 @@ enum class SmartListScope(val raw: String) {
 
     /** «أتابعها الآن» is a show being watched episode by episode: it has no meaning for a film. */
     val inProgressSupported: Boolean get() = this == WORKS || this == SERIES
+
+    /**
+     * The anime rule reads a work's stored raw origin, so it spans movies and series alike —
+     * unlike the genre rule it crosses kinds. An episode row has no origin of its own.
+     */
+    val animeSupported: Boolean get() = !isEpisodes
 
     companion object {
         fun fromRaw(raw: String?): SmartListScope? = entries.firstOrNull { it.raw == raw }
@@ -82,6 +89,7 @@ enum class SmartListField {
     MEMBER_OF_LIST,
     SHOW,
     RATED_WITHIN,
+    ANIME,
 }
 
 /** The conditions of a definition. All active conditions are ANDed; null means "not constrained". */
@@ -117,6 +125,11 @@ data class SmartListConditions(
     val memberOfListId: Long? = null,
     /** «حلقات مسلسل بعينه»: the show's id, for an episode scope only. */
     val showId: Long? = null,
+    /**
+     * «أنمي فقط»: only effective anime (the one classification predicate over the row's stored
+     * raw origin, under the current «include donghua» setting). Spans both work kinds.
+     */
+    val animeOnly: Boolean = false,
 ) {
 
     /** The fields that hold a value this form cannot save. Never drop one silently: that widens the list. */
@@ -170,6 +183,7 @@ data class SmartListConditions(
         // One show's episodes are an episode-scope rule; on a works scope it would promise a
         // filter the plan does not apply.
         if (showId != null && (showId <= 0 || !scope.isEpisodes)) add(SmartListField.SHOW)
+        if (animeOnly && !scope.animeSupported) add(SmartListField.ANIME)
         // «أتابعها الآن» says a series is being watched, so a film scope can never hold one.
         if (personalStatus == SmartListPersonalStatus.IN_PROGRESS && !scope.inProgressSupported) {
             add(SmartListField.PERSONAL_STATUS)
@@ -241,7 +255,8 @@ data class SmartListDefinition(
             (if (conditions.ratedWithinDays == null) 0 else 1) +
             (if (conditions.inLibrary == null) 0 else 1) +
             (if (conditions.memberOfListId == null) 0 else 1) +
-            (if (conditions.showId == null) 0 else 1)
+            (if (conditions.showId == null) 0 else 1) +
+            (if (conditions.animeOnly) 1 else 0)
 
     val isValid: Boolean get() = schemaVersion == SMART_LIST_SCHEMA_VERSION &&
         conditions.invalidFields(scope).isEmpty()
@@ -294,6 +309,7 @@ data class SmartListDefinition(
         if (conditions.genreIds.isNotEmpty()) {
             add(SmartListNamePart.Genres(conditions.genreIds.sorted()))
         }
+        if (conditions.animeOnly) add(SmartListNamePart.Anime)
         conditions.showId?.let { add(SmartListNamePart.OneShow(it)) }
         when (conditions.inLibrary) {
             true -> add(SmartListNamePart.InLibrary)
@@ -351,6 +367,9 @@ sealed interface SmartListNamePart {
     data class WatchedWithin(val days: Int) : SmartListNamePart
     data class AddedWithin(val days: Int) : SmartListNamePart
     data class RatedWithin(val days: Int) : SmartListNamePart
+
+    /** «أنمي فقط» — effective anime under the current donghua setting. */
+    data object Anime : SmartListNamePart
 }
 
 /** The separator of the language-free name pieces; the UI joins the localized pieces with it. */

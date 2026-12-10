@@ -1,8 +1,8 @@
 package com.alfifi.tvtracker.core.domain.recommendation
 
-import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.isAnime
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.math.abs
@@ -58,11 +58,18 @@ object RecommendationRanker {
         .take(limit.coerceAtLeast(0))
         .map { it.key }
 
+    /**
+     * [includeAnime] lifts the default isolation (ANIME_SUPPORT D2) — only the Anime tab passes
+     * it; every other surface ranks with the predicate applied. The old blanket genre-16
+     * exclusion is gone: non-Japanese animation ranks like everything else.
+     */
     fun rank(
         signals: List<RecommendationSignal>,
         candidates: List<RecommendationCandidate>,
         limit: Int,
         nowMillis: Long,
+        includeAnime: Boolean = false,
+        includeDonghua: Boolean = false,
     ): RecommendationFeed {
         val profile = TasteProfile.from(signals, nowMillis)
         if (limit <= 0) return RecommendationFeed(profile.personalized, emptyList(), profile.confidence)
@@ -71,7 +78,11 @@ object RecommendationRanker {
             .asSequence()
             .filter { it.media.key !in tracked }
             .filterNot { it.media.isAdult }
-            .filterNot { BrowseFilters.ANIMATION_GENRE_ID in it.media.genreIds }
+            .filter { candidate ->
+                // Default surfaces drop effective anime; the Anime tab keeps effective anime
+                // only (donghua included/excluded per the setting, exactly like the predicate).
+                candidate.media.isAnime(includeDonghua) == includeAnime
+            }
             .sortedWith(
                 compareBy<RecommendationCandidate> { sourcePriority(it.source) }
                     .thenBy { it.sourceRank },

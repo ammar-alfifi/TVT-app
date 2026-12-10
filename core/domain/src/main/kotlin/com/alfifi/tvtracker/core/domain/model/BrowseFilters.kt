@@ -62,7 +62,23 @@ data class BrowseFilters(
     val kind: MediaKind = MediaKind.MOVIE,
     val mode: BrowseMode = BrowseMode.DISCOVER,
     val includedGenres: Set<Int> = emptySet(),
-    val excludedGenres: Set<Int> = setOf(ANIMATION_GENRE_ID),
+    /**
+     * Manual genre exclusions. The shipped default is now empty: non-Japanese animation is
+     * visible by default (ANIME_SUPPORT D2), and only anime itself is isolated — by
+     * [animeOnly]'s opposite, the local `filterNot(isAnime)` every default surface applies.
+     * A stored legacy `{16}` choice is still honoured as a manual full-animation exclusion.
+     */
+    val excludedGenres: Set<Int> = emptySet(),
+    /**
+     * The pure-anime scope (the Explore «الأنمي» tab / its grid): only effective anime passes.
+     * This is a presentation scope over the binary [kind], never a third kind (D3).
+     */
+    val animeOnly: Boolean = false,
+    /**
+     * Snapshot of the local «include donghua» setting (D1) taken when the query is built, so the
+     * mediator and its cache label see one consistent classification. Local only (D6).
+     */
+    val includeDonghuaInAnime: Boolean = false,
     val year: Int? = null,
     val sort: SortOption = SortOption.POPULARITY,
     /**
@@ -90,22 +106,27 @@ data class BrowseFilters(
             append("|prov=").append(providerIds.sorted().joinToString(","))
             append("|reg=").append(region)
             append("|lang=").append(language)
-            // The IMDb rows changed shape (localized titles + posters), so a grid cached by an
-            // older build reloads once instead of serving its blank posters and English names.
-            if (mode == BrowseMode.IMDB_RATED || mode == BrowseMode.IMDB_VOTED) append("|v=").append(2)
+            append("|anime=").append(if (animeOnly) 1 else 0)
+            append("|donghua=").append(if (includeDonghuaInAnime) 1 else 0)
+            // v3: the default isolation flipped from "all animation" to "anime alone" (D2) and
+            // rows gained their raw origin, so a grid cached by an older build must not be
+            // served as ready — it reloads once under the new contract. Supersedes the v2 bump
+            // the IMDb modes carried.
+            append("|v=").append(3)
         }
 
     val hasActiveFilters: Boolean
         get() = includedGenres.isNotEmpty() ||
-            excludedGenres != setOf(ANIMATION_GENRE_ID) ||
+            excludedGenres.isNotEmpty() ||
+            animeOnly ||
             year != null ||
             sort != SortOption.POPULARITY ||
             minImdbVotes != DEFAULT_MIN_IMDB_VOTES ||
             providerIds.isNotEmpty()
 
     companion object {
-        /** TMDB animation genre — excluded by default, exactly like the web app (P2-2). */
-        const val ANIMATION_GENRE_ID = 16
+        /** TMDB animation genre — the gate of the anime classification (ANIME_SUPPORT §2). */
+        const val ANIMATION_GENRE_ID = AnimeClassification.ANIMATION_GENRE_ID
 
         /** The one vote floor every surface compares against. */
         const val DEFAULT_MIN_IMDB_VOTES = 50

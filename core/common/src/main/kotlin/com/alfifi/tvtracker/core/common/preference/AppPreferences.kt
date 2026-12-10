@@ -28,6 +28,12 @@ data class AppPreferences(
      * payload. Off by default — no existing user sees a changed screen without choosing it.
      */
     val spoilerProtection: Boolean = false,
+    /**
+     * Include Chinese/Korean animation (donghua) in the anime classification (ANIME_SUPPORT D1).
+     * Off by default: anime is Japanese animation only. Local only, like [spoilerProtection]:
+     * it never enters the web payload or [com.alfifi.tvtracker.core.sync.SyncSettings] (D6).
+     */
+    val includeDonghuaInAnime: Boolean = false,
     /** The intro tour shows once, on the first launch after install. */
     val onboardingCompleted: Boolean = false,
 ) {
@@ -68,15 +74,27 @@ interface OnboardingSettings {
 }
 
 /**
+ * The one switch behind «include donghua in anime». It only changes the effective classification
+ * predicate; rows store the raw origin, so flipping it reclassifies instantly with no writes.
+ */
+interface DonghuaInAnimeSettings {
+
+    suspend fun isDonghuaIncluded(): Boolean
+
+    suspend fun setDonghuaIncluded(included: Boolean)
+}
+
+/**
  * Persistence for [AppPreferences].
  *
  * The language defaults mirror what the app shipped with (`ar` for UI and titles, English posters
  * for the widest image coverage), so an existing install sees no change until it chooses one.
  */
 @Singleton
+@Suppress("TooManyFunctions") // one accessor per settings interface this store serves
 class AppPreferencesStore @Inject constructor(
     @ApplicationContext private val context: Context,
-) : AppPreferencesSource, EpisodeRatingPromptSettings, OnboardingSettings {
+) : AppPreferencesSource, EpisodeRatingPromptSettings, OnboardingSettings, DonghuaInAnimeSettings {
 
     override val preferences: Flow<AppPreferences> = context.appSettingsDataStore.data
         .map { values ->
@@ -86,6 +104,7 @@ class AppPreferencesStore @Inject constructor(
                 posterLanguage = values[POSTER_LANGUAGE] ?: "en",
                 episodeRatingPrompt = values[EPISODE_RATING_PROMPT] ?: true,
                 spoilerProtection = values[SPOILER_PROTECTION] ?: false,
+                includeDonghuaInAnime = values[INCLUDE_DONGHUA] ?: false,
                 onboardingCompleted = values[ONBOARDING_COMPLETED] ?: false,
             )
         }
@@ -105,6 +124,11 @@ class AppPreferencesStore @Inject constructor(
 
     override suspend fun setPromptEnabled(enabled: Boolean) =
         write(EPISODE_RATING_PROMPT, enabled)
+
+    override suspend fun isDonghuaIncluded(): Boolean = preferences.first().includeDonghuaInAnime
+
+    override suspend fun setDonghuaIncluded(included: Boolean) =
+        write(INCLUDE_DONGHUA, included)
 
     suspend fun setSpoilerProtection(enabled: Boolean) = write(SPOILER_PROTECTION, enabled)
 
@@ -127,6 +151,7 @@ class AppPreferencesStore @Inject constructor(
             values.remove(POSTER_LANGUAGE)
             values.remove(EPISODE_RATING_PROMPT)
             values.remove(SPOILER_PROTECTION)
+            values.remove(INCLUDE_DONGHUA)
             values.remove(Settings.NIGHT_MODE)
         }
     }
@@ -144,6 +169,7 @@ class AppPreferencesStore @Inject constructor(
         val POSTER_LANGUAGE = stringPreferencesKey("pref_poster_language")
         val EPISODE_RATING_PROMPT = booleanPreferencesKey("pref_episode_rating_prompt")
         val SPOILER_PROTECTION = booleanPreferencesKey("pref_spoiler_protection")
+        val INCLUDE_DONGHUA = booleanPreferencesKey("pref_include_donghua_in_anime")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("pref_onboarding_completed")
     }
 }

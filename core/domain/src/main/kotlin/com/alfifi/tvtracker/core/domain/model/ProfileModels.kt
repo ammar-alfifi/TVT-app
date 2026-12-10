@@ -176,6 +176,12 @@ data class ProfileDashboard(
      * so the account cards can draw the cover with its logo baked in — no extra network call.
      */
     val coverLogos: Map<String, String> = emptyMap(),
+    /**
+     * Watched-or-rated effective anime (ANIME_SUPPORT Card 7): an independent taste category
+     * beside the genre map, classified from each row's stored raw origin under the current
+     * «include donghua» setting. Watch hours already include these titles via their runtimes.
+     */
+    val animeCount: Int = 0,
 ) {
     /** Estimated watch hours (runtimes are not known for every title). */
     val watchHours: Double get() = watchMinutes / 60.0

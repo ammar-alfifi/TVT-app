@@ -53,6 +53,8 @@ interface TmdbApi {
         @Query("primary_release_date.gte") releaseDateGte: String? = null,
         @Query("first_air_date.gte") firstAirDateGte: String? = null,
         @Query("vote_count.gte") voteCountGte: Int? = null,
+        @Query("with_original_language") withOriginalLanguage: String? = null,
+        @Query("with_origin_country") withOriginCountry: String? = null,
     ): TmdbPagedResponse
 
     /** The films in cinemas right now — the honest «أحدث الإصدارات» signal for movies. */

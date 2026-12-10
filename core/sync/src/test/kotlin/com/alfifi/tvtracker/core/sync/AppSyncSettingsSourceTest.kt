@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.common.datastore.DataStoreManager
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.testing.fake.FakeContext
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
@@ -56,5 +57,19 @@ class AppSyncSettingsSourceTest {
 
         assertThat(source.snapshot())
             .isEqualTo(SyncSettings(theme = "system", titleLanguage = "en", posterLanguage = "ja"))
+    }
+
+    @Test
+    fun `include donghua is local only and never enters the sync settings`() = runTest {
+        // ANIME_SUPPORT D6/Card 1: the preference lives in AppPreferences beside
+        // spoilerProtection and must stay out of the web payload literally — SyncSettings is
+        // the exact travelling shape, so its field set is the proof.
+        preferences.setDonghuaIncluded(true)
+
+        assertThat(preferences.preferences.first().includeDonghuaInAnime).isTrue()
+        val fieldNames = SyncSettings::class.java.declaredFields.map { it.name }
+        assertThat(fieldNames).doesNotContain("includeDonghuaInAnime")
+        assertThat(source.snapshot())
+            .isEqualTo(SyncSettings(theme = "system", titleLanguage = "ar", posterLanguage = "en"))
     }
 }

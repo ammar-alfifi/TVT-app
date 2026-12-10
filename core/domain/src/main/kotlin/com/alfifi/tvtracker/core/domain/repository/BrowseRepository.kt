@@ -31,6 +31,14 @@ interface BrowseRepository {
     /** Multi-search across movies, series and people, in the user's title language. */
     suspend fun search(query: String): List<SearchResult>
 
+    /**
+     * The Anime tab's own search scope (ANIME_SUPPORT Card 5): only effective anime media hits,
+     * classified with the current «include donghua» setting. The default [search] above drops
+     * anime on every other surface (D2).
+     */
+    suspend fun searchAnime(query: String, includeDonghua: Boolean): List<SearchResult> =
+        search(query)
+
     /** Person details with a bounded list of known-for credits. */
     suspend fun personDetail(personId: Long): PersonDetail
 }

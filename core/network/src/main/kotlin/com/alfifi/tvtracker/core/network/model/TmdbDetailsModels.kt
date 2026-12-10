@@ -44,6 +44,13 @@ data class TmdbDetailsResponse(
     @SerialName("content_ratings") val contentRatings: TmdbContentRatingsDto? = null,
     @SerialName("release_dates") val releaseDates: TmdbReleaseDatesDto? = null,
     val adult: Boolean? = null,
+    /**
+     * The title's own origin countries — the list payloads carry the same field as an array;
+     * details keep it on the title itself (unlike [TmdbNetworkDto.originCountry], which is one
+     * company's/network's country). Raw input of the anime classification.
+     */
+    @SerialName("origin_country") val originCountry: List<String> = emptyList(),
+    @SerialName("original_language") val originalLanguage: String? = null,
 )
 
 @Serializable

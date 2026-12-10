@@ -65,19 +65,77 @@ class RecommendationRankerTest {
     }
 
     @Test
-    fun `adult and animation candidates never reach the user`() {
+    fun `adult and anime candidates never reach the default feed, western animation does`() {
+        // ANIME_SUPPORT D2: the blanket genre-16 exclusion is gone. Japanese animation is
+        // isolated by the one predicate; a US cartoon (16, US/en) ranks like everything else.
         val feed = RecommendationRanker.rank(
             signals = listOf(signal(10, genres = listOf(28), liked = true)),
             candidates = listOf(
                 candidate(1, RecommendationSource.TRENDING, adult = true),
-                candidate(2, RecommendationSource.TRENDING, genres = listOf(16)),
+                candidate(
+                    2,
+                    RecommendationSource.TRENDING,
+                    genres = listOf(16),
+                    countries = listOf("JP"),
+                    language = "ja",
+                ),
+                candidate(
+                    4,
+                    RecommendationSource.TRENDING,
+                    genres = listOf(16),
+                    countries = listOf("US"),
+                    language = "en",
+                ),
                 candidate(3, RecommendationSource.TRENDING, genres = listOf(28)),
             ),
             limit = 10,
             nowMillis = NOW,
         )
 
-        assertThat(feed.items.map { it.media.mediaId }).containsExactly(3L)
+        assertThat(feed.items.map { it.media.mediaId }).contains(3L)
+        assertThat(feed.items.map { it.media.mediaId }).contains(4L)
+        assertThat(feed.items.map { it.media.mediaId }).doesNotContain(1L)
+        assertThat(feed.items.map { it.media.mediaId }).doesNotContain(2L)
+    }
+
+    @Test
+    fun `the anime tab lifts the isolation and donghua follows the setting`() {
+        val anime = candidate(
+            2,
+            RecommendationSource.TRENDING,
+            genres = listOf(16),
+            countries = listOf("JP"),
+            language = "ja",
+        )
+        val donghua = candidate(
+            5,
+            RecommendationSource.TRENDING,
+            genres = listOf(16),
+            countries = listOf("CN"),
+            language = "zh",
+        )
+        val signals = listOf(signal(10, genres = listOf(16), liked = true))
+
+        val tabFeed = RecommendationRanker.rank(
+            signals,
+            listOf(anime, donghua),
+            limit = 10,
+            nowMillis = NOW,
+            includeAnime = true,
+        )
+        // Donghua still out with the setting off, even inside the tab (D1).
+        assertThat(tabFeed.items.map { it.media.mediaId }).containsExactly(2L)
+
+        val donghuaFeed = RecommendationRanker.rank(
+            signals,
+            listOf(anime, donghua),
+            limit = 10,
+            nowMillis = NOW,
+            includeAnime = true,
+            includeDonghua = true,
+        )
+        assertThat(donghuaFeed.items.map { it.media.mediaId })
+            .containsExactly(2L, 5L)
     }
 
     @Test
@@ -330,6 +388,8 @@ class RecommendationRankerTest {
         imdbRating: Double? = 8.0,
         imdbVotes: Int? = null,
         adult: Boolean = false,
+        countries: List<String> = emptyList(),
+        language: String? = null,
         anchorTitle: String? = null,
         anchorLiked: Boolean = false,
     ) = RecommendationCandidate(
@@ -347,6 +407,8 @@ class RecommendationRankerTest {
             isAdult = adult,
             genreIds = genres,
             runtimeMinutes = runtimeMinutes,
+            originCountries = countries,
+            originalLanguage = language,
         ),
         source = source,
         sourceRank = sourceRank,

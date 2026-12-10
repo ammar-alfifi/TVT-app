@@ -25,7 +25,35 @@ enum class ExploreSectionType {
 
     /** «الأعلى تقييماً» — the same universe ordered by its IMDb score. */
     TOP_RATED,
+
+    /**
+     * «أنمي — أفلام» (D7): standalone anime films inside the Anime tab. A presentation section
+     * over `movie + isAnime`; details, tracking and sync stay on the ordinary movie path.
+     */
+    ANIME_FILMS,
+
+    /**
+     * «أنمي هذا الربع»: the honest approximation of seasonal anime allowed by TMDB — a
+     * current-quarter first-air-date window ordered by popularity. It is named for the quarter
+     * it actually is, never for true broadcast seasonality (that arrives with Card 10).
+     */
+    SEASONAL_ANIME,
 }
+
+/**
+ * The sections of the Anime presentation (D3), in feed order. The five ordinary sections run
+ * with the anime predicate applied, plus the seasonal approximation and the films section.
+ * These types never appear in a Movies/Series feed.
+ */
+val ANIME_EXPLORE_SECTION_TYPES: List<ExploreSectionType> = listOf(
+    ExploreSectionType.TRENDING,
+    ExploreSectionType.NEW_RELEASES,
+    ExploreSectionType.SEASONAL_ANIME,
+    ExploreSectionType.ANTICIPATED,
+    ExploreSectionType.TOP_RATED,
+    ExploreSectionType.TOP_VOTED,
+    ExploreSectionType.ANIME_FILMS,
+)
 
 /**
  * The browse query behind an explore section: the drill-down target of a section header.
@@ -64,6 +92,18 @@ val ExploreSectionType.browseQuery: ExploreSectionQuery
         ExploreSectionType.TOP_RATED -> ExploreSectionQuery(
             mode = BrowseMode.IMDB_RATED,
             sort = SortOption.RATING,
+        )
+
+        // Anime films drill into the pure-anime movie scope (kind travels separately).
+        ExploreSectionType.ANIME_FILMS -> ExploreSectionQuery(
+            mode = BrowseMode.DISCOVER,
+            sort = SortOption.POPULARITY,
+        )
+
+        // The quarter window's grid counterpart is the recent-window feed, same scope.
+        ExploreSectionType.SEASONAL_ANIME -> ExploreSectionQuery(
+            mode = BrowseMode.RECENT,
+            sort = SortOption.NEWEST,
         )
     }
 

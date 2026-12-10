@@ -85,6 +85,54 @@ data class SeasonSummary(
         numbers.ifEmpty { (1..episodeCount.coerceIn(0, MAX_SANE_EPISODE_COUNT)).toList() }
 }
 
+/**
+ * The absolute episode number of `(seasonNumber, episodeNumber)` (ANIME_SUPPORT D5): the count
+ * of all spine episodes in earlier main seasons plus this episode's position in its own season.
+ *
+ * A pure display projection — never stored, never synced, never part of a key. Specials
+ * (season 0) have no absolute number: they sit outside the spine by design. For a dense spine
+ * (1..N) the position equals the episode number, so the projection is exactly
+ * «sum of earlier counts + episode number»; a sparse spine positions by index instead.
+ * Returns null when the episode is not in the known numbers.
+ */
+@Suppress("ReturnCount") // one exit per shape: specials, found season, not found
+fun absoluteEpisodeNumber(
+    seasons: List<SeasonSummary>,
+    seasonNumber: Int,
+    episodeNumber: Int,
+): Int? {
+    if (seasonNumber < 1) return null
+    var offset = 0
+    for (season in seasons.filter { it.seasonNumber > 0 }.sortedBy { it.seasonNumber }) {
+        val numbers = season.effectiveNumbers
+        if (season.seasonNumber == seasonNumber) {
+            val index = numbers.indexOf(episodeNumber)
+            return if (index >= 0) offset + index + 1 else null
+        }
+        if (season.seasonNumber < seasonNumber) offset += numbers.size
+    }
+    return null
+}
+
+/**
+ * The `(season, episode)` an absolute number lands on — the inverse projection used by
+ * jump-to-episode. Null when the absolute number is outside every known season.
+ */
+@Suppress("ReturnCount") // one exit per shape: invalid input, landed season, not found
+fun seasonEpisodeForAbsolute(
+    seasons: List<SeasonSummary>,
+    absolute: Int,
+): Pair<Int, Int>? {
+    if (absolute < 1) return null
+    var remaining = absolute
+    for (season in seasons.filter { it.seasonNumber > 0 }.sortedBy { it.seasonNumber }) {
+        val numbers = season.effectiveNumbers
+        if (remaining <= numbers.size) return season.seasonNumber to numbers[remaining - 1]
+        remaining -= numbers.size
+    }
+    return null
+}
+
 /** A single episode with its TMDB metadata. */
 data class EpisodeItem(
     /** TMDB's id for the episode; null when the spine knows the number but no listing backs it. */
@@ -159,6 +207,10 @@ data class MediaDetails(
     val isAdult: Boolean = false,
     /** TMDB title logo (the stylised title art); null when the title ships without one. */
     val titleLogoPath: String? = null,
+    /** Raw TMDB origin countries — the stored classification input (ANIME_SUPPORT §2). */
+    val originCountries: List<String> = emptyList(),
+    /** Raw TMDB original language; null when unknown. */
+    val originalLanguage: String? = null,
     val fetchedAt: Long,
 ) {
     val isSeries: Boolean get() = mediaType == "tv"

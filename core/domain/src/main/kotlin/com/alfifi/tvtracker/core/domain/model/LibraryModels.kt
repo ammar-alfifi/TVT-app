@@ -25,6 +25,12 @@ data class LibraryEntry(
     /** IMDb rating snapshot (see MODIFICATIONS §1). */
     val imdbRating: Double? = null,
     val ratingSource: RatingSource? = null,
+    /** Raw origin countries — the anime classification input for the offline library filter. */
+    val originCountries: List<String> = emptyList(),
+    /** Raw original language; null when unknown. */
+    val originalLanguage: String? = null,
+    /** TMDB genre ids — the other classification input (16 = animation). */
+    val genreIds: List<Int> = emptyList(),
 ) {
 
     val isSeries: Boolean get() = mediaType == "tv"

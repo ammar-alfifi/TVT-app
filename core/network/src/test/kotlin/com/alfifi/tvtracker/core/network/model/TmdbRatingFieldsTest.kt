@@ -34,8 +34,11 @@ class TmdbRatingFieldsTest {
 
     @Test
     fun `the title and episode DTOs no longer expose a TMDB score or vote count`() {
+        // `popularity` is the one deliberate exception (ANIME_SUPPORT Card 2): it is read only
+        // as the merge key of the per-language anime scopes and is never displayed — every
+        // shown statistic stays IMDb-sourced, and vote_average/vote_count remain unmapped.
         assertThat(TmdbMediaDto.serializer().descriptor.elementNames.toList())
-            .containsNoneOf("vote_average", "vote_count", "popularity")
+            .containsNoneOf("vote_average", "vote_count")
         assertThat(TmdbDetailsResponse.serializer().descriptor.elementNames.toList())
             .containsNoneOf("vote_average", "vote_count")
         assertThat(TmdbEpisodeDto.serializer().descriptor.elementNames.toList())

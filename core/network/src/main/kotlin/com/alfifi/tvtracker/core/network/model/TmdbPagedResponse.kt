@@ -32,6 +32,12 @@ data class TmdbMediaDto(
     @SerialName("genre_ids") val genreIds: List<Int> = emptyList(),
     @SerialName("known_for_department") val knownForDepartment: String? = null,
     val adult: Boolean? = null,
+    /** Origin country codes (`["JP"]`) — the raw input of the anime classification. */
+    @SerialName("origin_country") val originCountry: List<String> = emptyList(),
+    /** Original language (`ja`/`zh`/`ko`/…) — the other raw input of the classification. */
+    @SerialName("original_language") val originalLanguage: String? = null,
+    /** TMDB popularity — merges the per-language anime scopes by one global order. */
+    val popularity: Double? = null,
 )
 
 @Serializable
