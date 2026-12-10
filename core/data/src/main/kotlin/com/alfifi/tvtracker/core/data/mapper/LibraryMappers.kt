@@ -426,6 +426,10 @@ internal fun EpisodeEntity.toRatedEpisode(show: LibraryShowRow?): RatedEpisode =
     review = review,
     ratedAt = ratedAt,
     watchedAt = watchedAt,
+    showGenreIds = show?.genres?.split(',')?.mapNotNull { it.trim().toIntOrNull() } ?: emptyList(),
+    showOriginCountries = show?.originCountries?.split(',')
+        ?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList(),
+    showOriginalLanguage = show?.originalLanguage,
 )
 
 /**

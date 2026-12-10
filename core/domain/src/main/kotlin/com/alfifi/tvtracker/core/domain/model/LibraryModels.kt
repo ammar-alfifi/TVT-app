@@ -391,6 +391,10 @@ data class RatedEpisode(
     val ratedAt: Long? = null,
     /** When the episode was watched, if it was; the display date falls back to it. */
     val watchedAt: Long? = null,
+    /** The show's raw classification inputs, so an episode row can answer the anime filter. */
+    val showGenreIds: List<Int> = emptyList(),
+    val showOriginCountries: List<String> = emptyList(),
+    val showOriginalLanguage: String? = null,
 ) {
 
     /** The key of a list item of this episode (`tv:<show>:s<n>:e<m>`), reused by both surfaces. */

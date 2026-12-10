@@ -111,9 +111,24 @@ data class PinnedListDetailUiState(
         visible.mapIndexed { index, entry -> entry.toRow(index, kind) }
     }
 
-    /** The episode rows after the same ordering the titles use. */
+    /**
+     * The episode rows after the same ordering the titles use. The anime filter reads the
+     * show's stored origin on each episode row (unknown origin never matches, like works).
+     */
     val visibleEpisodes: List<RatedEpisode> by lazy(LazyThreadSafetyMode.NONE) {
-        episodes.sortedWith(sort.episodeComparator())
+        val scoped = if (animeOnly) {
+            episodes.filter { episode ->
+                com.alfifi.tvtracker.core.domain.model.AnimeClassification.isAnime(
+                    genreIds = episode.showGenreIds,
+                    originCountries = episode.showOriginCountries,
+                    originalLanguage = episode.showOriginalLanguage,
+                    includeDonghua = includeDonghuaInAnime,
+                )
+            }
+        } else {
+            episodes
+        }
+        scoped.sortedWith(sort.episodeComparator())
     }
 
     /**

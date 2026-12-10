@@ -25,6 +25,10 @@ data class LibraryShowRow(
     val backdropPath: String?,
     val isWatched: Boolean,
     val watchedAt: Long?,
+    /** Classification inputs for the anime filter over episode rows (Card 7 follow-up). */
+    val genres: String? = null,
+    val originCountries: String? = null,
+    val originalLanguage: String? = null,
 )
 
 /**
@@ -111,7 +115,8 @@ interface UserMediaDao {
      */
     @Query(
         """
-        SELECT mediaId, mediaType, title, posterPath, backdropPath, isWatched, watchedAt
+        SELECT mediaId, mediaType, title, posterPath, backdropPath, isWatched, watchedAt,
+               genres, originCountries, originalLanguage
         FROM user_media
         """
     )
