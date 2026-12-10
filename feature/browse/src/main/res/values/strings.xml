@@ -42,6 +42,11 @@
     <!-- Filter sheet -->
     <string name="filter_title">تصفية النتائج</string>
     <string name="filter_genres">التصنيفات</string>
+    <string name="filter_anime_country">بلد الأنمي</string>
+    <string name="anime_country_all">الكل</string>
+    <string name="anime_country_japan">اليابان</string>
+    <string name="anime_country_china">الصين</string>
+    <string name="anime_country_korea">كوريا</string>
     <string name="filter_year">سنة الإصدار</string>
     <string name="filter_all_years">كل السنوات</string>
     <string name="filter_sort_by">الترتيب حسب</string>

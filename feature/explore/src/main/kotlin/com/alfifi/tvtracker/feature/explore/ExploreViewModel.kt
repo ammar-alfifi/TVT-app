@@ -53,35 +53,9 @@ class ExploreViewModel @Inject constructor(
      */
     private val feedCache = mutableMapOf<String, List<ExploreSectionState>>()
 
-    /** The last unfiltered sections per segment, so the country chip can re-filter locally. */
-    private val rawSections = mutableMapOf<String, List<ExploreSection>>()
     private val recommendationCache = mutableMapOf<String, RecommendationUiState>()
 
     init {
-        viewModelScope.launch {
-            try {
-                appPreferences.preferences
-                    .map { it.includeDonghuaInAnime }
-                    .distinctUntilChanged()
-                    .collect { donghua ->
-                        _uiState.update { state ->
-                            state.copy(
-                                includeDonghuaInAnime = donghua,
-                                // No dead chips (Card 4): turning donghua off drops a CN/KR filter.
-                                animeCountry = if (!donghua && state.animeCountry in setOf("CN", "KR")) {
-                                    null
-                                } else {
-                                    state.animeCountry
-                                },
-                            )
-                        }
-                    }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Timber.w(error, "تعذّر مراقبة تفضيل الدونغهوا")
-            }
-        }
         load(MediaKind.MOVIE, animeOnly = false)
         // Both languages shape the rows: the titles and, when they differ, the posters. A change
         // has to drop what is on screen instead of waiting for the cache TTL to expire.
@@ -136,18 +110,6 @@ class ExploreViewModel @Inject constructor(
             )
         }
         load(kind, animeOnly)
-    }
-
-    /** The Anime tab's country chip: a local filter over the stored raw origin (Card 4). */
-    fun onAnimeCountrySelect(country: String?) {
-        val state = _uiState.value
-        if (country == state.animeCountry) return
-        val raw = rawSections[segmentKey(state.kind, state.animeOnly)] ?: run {
-            _uiState.update { it.copy(animeCountry = country) }
-            return
-        }
-        _uiState.update { it.copy(animeCountry = country) }
-        applySections(state.kind, state.animeOnly, raw)
     }
 
     /** Collapses or expands one section. */
@@ -371,10 +333,6 @@ class ExploreViewModel @Inject constructor(
      * the loading flags only clear once real rows arrive.
      */
     private fun applySections(kind: MediaKind, animeOnly: Boolean, sections: List<ExploreSection>) {
-        rawSections[segmentKey(kind, animeOnly)] = sections
-        // The country chip belongs to the Anime presentation alone: it must never filter the
-        // Movies/Series feeds it was carried over from a segment switch.
-        val country = if (animeOnly) _uiState.value.animeCountry else null
         val byType = sections.associateBy { it.type }
         val collapsed = _uiState.value.sections.associate { it.type to it.collapsed }
         // The same title is often both trending and newly released; show it once, in the
@@ -386,15 +344,10 @@ class ExploreViewModel @Inject constructor(
         val rows = sectionTypes.map { type ->
             val section = byType[type]
             val items = section?.items.orEmpty()
-            val scoped = if (country == null) {
+            val visible = if (type.isRanked) {
                 items
             } else {
-                items.filter { item -> country in item.originCountries }
-            }
-            val visible = if (type.isRanked) {
-                scoped
-            } else {
-                scoped.filter { item -> seen.add(item.mediaType + ":" + item.mediaId) }
+                items.filter { item -> seen.add(item.mediaType + ":" + item.mediaId) }
             }
             ExploreSectionState(
                 type = type,

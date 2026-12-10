@@ -25,10 +25,6 @@
     <string name="kind_movies">Movies</string>
     <string name="kind_series">Series</string>
     <string name="kind_anime">Anime</string>
-    <string name="anime_country_all">All</string>
-    <string name="anime_country_japan">Japan</string>
-    <string name="anime_country_china">China</string>
-    <string name="anime_country_korea">Korea</string>
 
     <!-- Explore sections (shared by the feed and its drill-down) -->
     <string name="explore_section_trending">Trending now</string>

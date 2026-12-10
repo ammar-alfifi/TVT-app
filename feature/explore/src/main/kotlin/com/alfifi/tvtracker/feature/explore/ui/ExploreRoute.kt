@@ -49,7 +49,6 @@ fun ExploreRoute(
         state = state,
         snackbarHostState = snackbarHostState,
         onKindSelect = viewModel::onSegmentSelected,
-        onAnimeCountrySelect = viewModel::onAnimeCountrySelect,
         onToggleSection = viewModel::onToggleSection,
         onSeeAllSection = { section ->
             // الأنمي — أفلام drills into the movie kind; every other anime section is series.

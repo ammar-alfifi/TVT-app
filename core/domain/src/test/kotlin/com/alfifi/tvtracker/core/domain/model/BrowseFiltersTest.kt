@@ -40,7 +40,10 @@ class BrowseFiltersTest {
             .isNotEqualTo(BrowseFilters(animeOnly = true).label)
         assertThat(BrowseFilters().label)
             .isNotEqualTo(BrowseFilters(includeDonghuaInAnime = true).label)
+        assertThat(BrowseFilters().label)
+            .isNotEqualTo(BrowseFilters(animeOnly = true, animeCountry = "JP").label)
         assertThat(BrowseFilters(animeOnly = true).hasActiveFilters).isTrue()
+        assertThat(BrowseFilters(animeCountry = "JP").hasActiveFilters).isTrue()
     }
 
     @Test

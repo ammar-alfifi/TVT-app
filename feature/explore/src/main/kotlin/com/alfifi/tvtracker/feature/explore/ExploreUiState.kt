@@ -22,13 +22,6 @@ data class ExploreUiState(
      * flag scopes the sections to effective anime (Card 1's predicate).
      */
     val animeOnly: Boolean = false,
-    /**
-     * The Anime tab's origin-country chip (Card 4): a local filter over each row's stored raw
-     * origin. Null means «الكل». China/Korea chips exist only while donghua is included (D1).
-     */
-    val animeCountry: String? = null,
-    /** The local «include donghua» setting, for the country chips' visibility. */
-    val includeDonghuaInAnime: Boolean = false,
     val sections: List<ExploreSectionState> = emptyList(),
     /** True while the first feed of the current kind is loading — the screen shows skeletons. */
     val loading: Boolean = true,

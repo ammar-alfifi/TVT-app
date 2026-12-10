@@ -469,6 +469,34 @@ class BrowseRemoteMediatorTest {
     }
 
     @Test
+    fun `a chosen anime country is one server query and narrows locally too`() = runTest {
+        // The country moved from the Explore chips into the grid's filter sheet: it narrows on
+        // the server (`with_origin_country`, no language merge) and the local predicate keeps
+        // only that country's anime even if the server answers wider than asked.
+        val scoped = BrowseFilters(
+            kind = MediaKind.SERIES,
+            animeOnly = true,
+            includeDonghuaInAnime = true,
+            animeCountry = "JP",
+        )
+        api.pages[1] = TmdbPagedResponse(
+            page = 1,
+            totalPages = 1,
+            results = listOf(
+                animeDto(1),
+                dto(2, genres = listOf(16), countries = listOf("CN"), language = "zh"),
+            ),
+        )
+
+        mediatorFor(scoped).load(LoadType.REFRESH, state())
+
+        val request = api.discoverRequests.single()
+        assertThat(request.withOriginCountry).isEqualTo("JP")
+        assertThat(request.withOriginalLanguage).isNull()
+        assertThat(browseDao.items.map { it.mediaId }).containsExactly(1L)
+    }
+
+    @Test
     fun `donghua on merges the three language scopes by payload popularity`() = runTest {
         val scoped = BrowseFilters(
             kind = MediaKind.SERIES,
@@ -649,6 +677,7 @@ private class FakeTmdbApi : TmdbApi {
             releaseDateGte = releaseDateGte,
             firstAirDateGte = firstAirDateGte,
             withOriginalLanguage = withOriginalLanguage,
+            withOriginCountry = withOriginCountry,
         )
         return byLanguage[withOriginalLanguage]?.let { languagePage ->
             calls += page
@@ -771,6 +800,7 @@ private data class DiscoverRequest(
     val releaseDateGte: String? = null,
     val firstAirDateGte: String? = null,
     val withOriginalLanguage: String? = null,
+    val withOriginCountry: String? = null,
 )
 
 private class FakeRankRepository(

@@ -79,6 +79,12 @@ data class BrowseFilters(
      * mediator and its cache label see one consistent classification. Local only (D6).
      */
     val includeDonghuaInAnime: Boolean = false,
+    /**
+     * Origin country inside the pure-anime scope (ISO code, e.g. `"JP"`); null means all
+     * countries. It lives on the grid's filter sheet (the Explore chips were removed), is
+     * narrowed server-side via `with_origin_country`, and is ignored outside [animeOnly].
+     */
+    val animeCountry: String? = null,
     val year: Int? = null,
     val sort: SortOption = SortOption.POPULARITY,
     /**
@@ -108,6 +114,7 @@ data class BrowseFilters(
             append("|lang=").append(language)
             append("|anime=").append(if (animeOnly) 1 else 0)
             append("|donghua=").append(if (includeDonghuaInAnime) 1 else 0)
+            append("|acountry=").append(animeCountry ?: "all")
             // v3: the default isolation flipped from "all animation" to "anime alone" (D2) and
             // rows gained their raw origin, so a grid cached by an older build must not be
             // served as ready — it reloads once under the new contract. Supersedes the v2 bump
@@ -119,6 +126,7 @@ data class BrowseFilters(
         get() = includedGenres.isNotEmpty() ||
             excludedGenres.isNotEmpty() ||
             animeOnly ||
+            animeCountry != null ||
             year != null ||
             sort != SortOption.POPULARITY ||
             minImdbVotes != DEFAULT_MIN_IMDB_VOTES ||

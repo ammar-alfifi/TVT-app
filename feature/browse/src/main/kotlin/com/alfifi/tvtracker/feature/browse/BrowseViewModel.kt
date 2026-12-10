@@ -156,15 +156,18 @@ class BrowseViewModel @Inject constructor(
                 kind = MediaKind.MOVIE,
                 mode = BrowseMode.DISCOVER,
                 animeOnly = false,
+                animeCountry = null,
             )
             BrowseTab.SERIES -> filters.value.copy(
                 kind = MediaKind.SERIES,
                 mode = BrowseMode.DISCOVER,
                 animeOnly = false,
+                animeCountry = null,
             )
             BrowseTab.TRENDING -> filters.value.copy(
                 mode = BrowseMode.TRENDING,
                 animeOnly = false,
+                animeCountry = null,
             )
         }
         applyFilters(updated, persist = false)
@@ -197,6 +200,8 @@ class BrowseViewModel @Inject constructor(
             mode = query.mode,
             sort = query.sort,
             animeOnly = animeOnly,
+            // A fresh drill-down starts from «الكل»: the country is the grid's own filter to pick.
+            animeCountry = null,
         )
         applyFilters(updated, persist = false)
         tab.value = BrowseTab.fromFilters(updated)

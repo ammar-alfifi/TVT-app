@@ -75,7 +75,6 @@ internal fun ExploreContent(
     state: ExploreUiState,
     snackbarHostState: SnackbarHostState,
     onKindSelect: (MediaKind, Boolean) -> Unit,
-    onAnimeCountrySelect: (String?) -> Unit,
     onToggleSection: (ExploreSectionType) -> Unit,
     onSeeAllSection: (ExploreSectionType) -> Unit,
     onSearchClick: () -> Unit,
@@ -115,7 +114,6 @@ internal fun ExploreContent(
             listState = listState,
             padding = padding,
             onKindSelect = onKindSelect,
-            onAnimeCountrySelect = onAnimeCountrySelect,
             onToggleSection = onToggleSection,
             onSeeAllSection = onSeeAllSection,
             onRefresh = onRefresh,
@@ -142,7 +140,6 @@ private fun ExploreBody(
     listState: LazyListState,
     padding: PaddingValues,
     onKindSelect: (MediaKind, Boolean) -> Unit,
-    onAnimeCountrySelect: (String?) -> Unit,
     onToggleSection: (ExploreSectionType) -> Unit,
     onSeeAllSection: (ExploreSectionType) -> Unit,
     onRefresh: () -> Unit,
@@ -160,9 +157,6 @@ private fun ExploreBody(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             ExploreSegmentSwitch(state = state, onKindSelect = onKindSelect)
-            if (state.animeOnly) {
-                AnimeCountryChips(state = state, onCountrySelect = onAnimeCountrySelect)
-            }
             when {
                 state.sections.isNotEmpty() -> ExploreFeed(
                     state = state,
@@ -231,41 +225,6 @@ private fun ExploreSegmentSwitch(
             .fillMaxWidth()
             .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
     )
-}
-
-/**
- * The Anime tab's origin-country chips (Card 4): All/Japan always; China/Korea appear only
- * while «include donghua» is on — no dead chips. The filter itself is local, over the raw
- * origin stored on each row.
- */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun AnimeCountryChips(
-    state: ExploreUiState,
-    onCountrySelect: (String?) -> Unit,
-) {
-    val options = buildList {
-        add(null to stringResource(com.alfifi.tvtracker.core.ui.R.string.anime_country_all))
-        add("JP" to stringResource(com.alfifi.tvtracker.core.ui.R.string.anime_country_japan))
-        if (state.includeDonghuaInAnime) {
-            add("CN" to stringResource(com.alfifi.tvtracker.core.ui.R.string.anime_country_china))
-            add("KR" to stringResource(com.alfifi.tvtracker.core.ui.R.string.anime_country_korea))
-        }
-    }
-    androidx.compose.foundation.layout.FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-    ) {
-        options.forEach { (country, label) ->
-            androidx.compose.material3.FilterChip(
-                selected = state.animeCountry == country,
-                onClick = { onCountrySelect(country) },
-                label = { Text(text = label, maxLines = 1) },
-            )
-        }
-    }
 }
 
 /**

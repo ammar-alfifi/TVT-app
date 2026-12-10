@@ -262,7 +262,11 @@ internal class BrowseRemoteMediator(
         }
     }
 
-    /** The one isolation predicate, in both directions: default surfaces keep non-anime only. */
+    /**
+     * The one isolation predicate, in both directions: default surfaces keep non-anime only.
+     * Inside the anime scope an optional origin country narrows further — the same rule the
+     * server query applies, kept locally so the trending/windowed modes honour it too.
+     */
     private fun passesAnimeScope(summary: MediaSummary): Boolean {
         val anime = AnimeClassification.isAnime(
             genreIds = summary.genreIds,
@@ -270,7 +274,10 @@ internal class BrowseRemoteMediator(
             originalLanguage = summary.originalLanguage,
             includeDonghua = filters.includeDonghuaInAnime,
         )
-        return if (filters.animeOnly) anime else !anime
+        val countryOk = filters.animeCountry?.let { country ->
+            summary.originCountries.any { it.equals(country, ignoreCase = true) }
+        } ?: true
+        return if (filters.animeOnly) anime && countryOk else !anime
     }
 
     /**
@@ -379,6 +386,7 @@ internal class BrowseRemoteMediator(
             releaseDateGte = floor.toString().takeIf { filters.kind == MediaKind.MOVIE },
             firstAirDateGte = floor.toString().takeIf { filters.kind == MediaKind.SERIES },
             withOriginalLanguage = if (filters.animeOnly && !filters.includeDonghuaInAnime) "ja" else null,
+            withOriginCountry = filters.animeCountry.takeIf { filters.animeOnly },
         )
 
     /** The genre gate of the query: pure-anime scopes always require animation (16). */
@@ -392,19 +400,28 @@ internal class BrowseRemoteMediator(
     }
 
     /**
-     * The pure-anime discover (Card 2 item 4). Donghua off: one live-proven server query
-     * (`with_genres=16&with_original_language=ja`). Donghua on: the three language queries for
+     * The pure-anime discover (Card 2 item 4). A chosen country is a single
+     * `with_origin_country` query. Otherwise: donghua off — one live-proven server query
+     * (`with_genres=16&with_original_language=ja`); donghua on — the three language queries for
      * the same page, merged by the payload's own `popularity` into one global order and
      * de-duplicated by TMDB id — the per-language pages advance together, so the merged page
      * never repeats a title across loads.
      */
     private suspend fun animeDiscover(page: Int): TmdbPagedResponse {
-        val languages = if (filters.includeDonghuaInAnime) {
-            listOf("ja", "zh", "ko")
+        // A chosen country (the grid filter sheet) is one server query on its own:
+        // `with_origin_country` decides, so no language merge is needed or wanted.
+        val country = filters.animeCountry
+        val queries: List<Pair<String?, String?>> = if (country != null) {
+            listOf(null to country)
         } else {
-            listOf("ja")
+            val languages = if (filters.includeDonghuaInAnime) {
+                listOf("ja", "zh", "ko")
+            } else {
+                listOf("ja")
+            }
+            languages.map { language -> language to null }
         }
-        val responses = languages.map { language ->
+        val responses = queries.map { (language, originCountry) ->
             tmdbApi.discover(
                 kind = filters.kind.raw,
                 language = filters.language,
@@ -418,6 +435,7 @@ internal class BrowseRemoteMediator(
                 releaseYear = filters.year.takeIf { filters.kind == MediaKind.MOVIE },
                 airYear = filters.year.takeIf { filters.kind == MediaKind.SERIES },
                 withOriginalLanguage = language,
+                withOriginCountry = originCountry,
             )
         }
         if (responses.size == 1) return responses.single()
