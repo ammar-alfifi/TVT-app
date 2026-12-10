@@ -242,7 +242,6 @@ internal class BrowseRemoteMediator(
     private suspend fun fetchVisiblePage(page: Int): VisiblePage {
         val summaries = mutableListOf<MediaSummary>()
         var current = page
-        var droppedByAnime = 0
         while (true) {
             val response = fetch(current)
             // Deep-defence filter: never store an adult-flagged title, whatever the server returns.
@@ -250,13 +249,13 @@ internal class BrowseRemoteMediator(
                 .filterNot { it.adult == true }
                 .map { it.toSummary(filters.kind.raw) }
             val kept = mapped.filter { passesAnimeScope(it) }
-            droppedByAnime += mapped.size - kept.size
+            val droppedHere = mapped.size - kept.size
             summaries += kept
             val end = response.totalPages?.let { current >= it } ?: response.results.isEmpty()
             val filled = summaries.size >= BrowsePaging.PAGE_SIZE
             val capped = current - page >= BrowsePaging.MAX_OVERFETCH_PAGES
             val stopHere = end || capped
-            if (stopHere || filled || droppedByAnime == 0) {
+            if (stopHere || filled || droppedHere == 0) {
                 return VisiblePage(summaries, nextPage = current + 1, endOfPagination = end)
             }
             current += 1
@@ -412,6 +411,7 @@ internal class BrowseRemoteMediator(
                 page = page,
                 sortBy = filters.sort.apiValueFor(filters.kind),
                 withGenres = animeScopedGenres(),
+                withoutGenres = filters.excludedGenres.joinedOrNull(),
                 providers = filters.providerIds.joinedOrNull(),
                 watchRegion = filters.region.takeIf { it.isNotBlank() },
                 monetization = BrowsePaging.MONETIZATION_FLATRATE,
@@ -424,7 +424,9 @@ internal class BrowseRemoteMediator(
         val merged = responses.flatMap { it.results }
             .distinctBy { it.id }
             .sortedByDescending { it.popularity ?: 0.0 }
-        val totalPages = responses.mapNotNull { it.totalPages }.minOrNull()
+        // The longest language bounds pagination: the shortest (say zh with two pages) must not
+        // truncate the Japanese tail — its later pages simply answer empty.
+        val totalPages = responses.mapNotNull { it.totalPages }.maxOrNull()
         return TmdbPagedResponse(
             page = page,
             results = merged,

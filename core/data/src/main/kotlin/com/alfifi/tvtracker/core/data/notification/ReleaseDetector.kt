@@ -199,6 +199,7 @@ class ReleaseDetector @Inject constructor(
         val show = shows.show(follow.mediaId)
         var seasonFailed = false
         val episodes = show.seasons
+            .filter { it.number > 0 }
             .sortedByDescending { it.number }
             .take(SEASON_LIMIT)
             .flatMap { season ->

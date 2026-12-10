@@ -91,6 +91,11 @@ class SmartListSnapshotFreshnessTest {
             ratingsRepository = unused("RatingsRepository") as RatingsRepository,
             transactionRunner = { block -> block() },
             clock = Clock.systemUTC(),
+            appPreferences = object : com.alfifi.tvtracker.core.common.preference.AppPreferencesSource {
+                override val preferences = kotlinx.coroutines.flow.flowOf(
+                    com.alfifi.tvtracker.core.common.preference.AppPreferences(),
+                )
+            },
         ),
         appPreferences = object : com.alfifi.tvtracker.core.common.preference.AppPreferencesSource {
             override val preferences = kotlinx.coroutines.flow.flowOf(

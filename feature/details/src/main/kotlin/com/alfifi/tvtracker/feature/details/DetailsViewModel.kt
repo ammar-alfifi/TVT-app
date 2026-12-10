@@ -959,8 +959,16 @@ class DetailsViewModel @Inject constructor(
         val details = state.details ?: return
         viewModelScope.launch {
             // Trakt's meaning: everything before this episode, not just this season's rows.
+            // From a specials episode (season 0) the sweep covers only the specials up to it:
+            // regular seasons are never implied by a special, and vice versa.
             val seasons = details.seasons
-                .filter { it.seasonNumber > 0 && it.seasonNumber <= episode.seasonNumber }
+                .filter { season ->
+                    if (episode.seasonNumber == 0) {
+                        season.seasonNumber == 0
+                    } else {
+                        season.seasonNumber > 0 && season.seasonNumber <= episode.seasonNumber
+                    }
+                }
                 .sortedBy { it.seasonNumber }
             val marks = mutableListOf<EpisodeMark>()
             seasons.forEach { summary ->

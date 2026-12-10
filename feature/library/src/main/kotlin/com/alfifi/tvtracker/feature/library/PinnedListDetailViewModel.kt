@@ -69,12 +69,18 @@ class PinnedListDetailViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            appPreferences.preferences
-                .map { it.includeDonghuaInAnime }
-                .distinctUntilChanged()
-                .collect { donghua ->
-                    _uiState.update { it.copy(includeDonghuaInAnime = donghua) }
-                }
+            try {
+                appPreferences.preferences
+                    .map { it.includeDonghuaInAnime }
+                    .distinctUntilChanged()
+                    .collect { donghua ->
+                        _uiState.update { it.copy(includeDonghuaInAnime = donghua) }
+                    }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // A broken preference stream leaves classification at its default (Japanese only).
+            }
         }
     }
 

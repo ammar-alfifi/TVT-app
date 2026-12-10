@@ -106,6 +106,18 @@ class NotificationScanCostTest {
         assertEquals("only the newest two seasons are read", listOf(23, 22), seasonReads.map { it.second })
     }
 
+    @Test
+    fun `specials never consume a season slot in a scan`() = runBlocking {
+        // Season 0 (specials) is a presentation entry since Card 6, not a broadcast season:
+        // on a two-regular-season show it must not displace a regular season from the newest
+        // two, and on any show it is never fetched for airing detection.
+        val detector = detectorWithSeasons(listOf(0, 1, 2, 3))
+
+        detector.detect(follows = listOf(follow(42)), cursors = emptyMap())
+
+        assertEquals("only regular newest seasons are read", listOf(3, 2), seasonReads.map { it.second })
+    }
+
     private fun detectorWithSeasons(seasonNumbers: List<Int>): ReleaseDetector {
         val shows = object : ShowSnapshotSource {
             override suspend fun show(mediaId: Long): ShowSnapshot = ShowSnapshot(

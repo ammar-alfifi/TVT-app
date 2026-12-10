@@ -44,6 +44,11 @@ class SmartListCatalogSourceTest {
         ratingsRepository = ratings.repository,
         transactionRunner = { block -> block() },
         clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC),
+        appPreferences = object : com.alfifi.tvtracker.core.common.preference.AppPreferencesSource {
+            override val preferences = kotlinx.coroutines.flow.flowOf(
+                com.alfifi.tvtracker.core.common.preference.AppPreferences(),
+            )
+        },
     )
 
     @Test

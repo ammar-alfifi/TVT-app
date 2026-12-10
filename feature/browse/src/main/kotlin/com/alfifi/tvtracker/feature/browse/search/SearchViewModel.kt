@@ -41,7 +41,7 @@ data class SearchUiState(
 class SearchViewModel @Inject constructor(
     private val repository: BrowseRepository,
     private val preferences: BrowsePreferences,
-    appPreferences: AppPreferencesSource,
+    private val appPreferences: AppPreferencesSource,
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(SearchUiState())
@@ -57,12 +57,19 @@ class SearchViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            appPreferences.preferences
-                .map { it.includeDonghuaInAnime }
-                .distinctUntilChanged()
-                .collect { donghua ->
-                    mutableState.update { it.copy(includeDonghua = donghua) }
-                }
+            try {
+                appPreferences.preferences
+                    .map { it.includeDonghuaInAnime }
+                    .distinctUntilChanged()
+                    .collect { donghua ->
+                        mutableState.update { it.copy(includeDonghua = donghua) }
+                    }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // A broken preference stream leaves the badge at its last (or default) value;
+                // the search itself re-reads the setting below and never dies with the collector.
+            }
         }
         viewModelScope.launch { mutableHistory.value = preferences.searchHistory.first() }
         viewModelScope.launch {
@@ -123,7 +130,12 @@ class SearchViewModel @Inject constructor(
         mutableState.update { it.copy(loading = true, searched = true) }
         val results = try {
             if (mutableState.value.animeOnly) {
-                repository.searchAnime(query, mutableState.value.includeDonghua)
+                // Fresh read, not the collector's last value: the scope must honour the setting
+                // even when the badge collector has not emitted yet.
+                val donghua = runCatching {
+                    appPreferences.preferences.first().includeDonghuaInAnime
+                }.getOrDefault(mutableState.value.includeDonghua)
+                repository.searchAnime(query, donghua)
             } else {
                 repository.search(query)
             }

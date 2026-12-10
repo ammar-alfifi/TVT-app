@@ -391,8 +391,8 @@ class ExploreRepositoryImpl @Inject constructor(
             ExploreSection(ExploreSectionType.TRENDING, trendingRows(kind, donghua)),
             ExploreSection(ExploreSectionType.NEW_RELEASES, newReleaseRows(kind, donghua)),
             ExploreSection(ExploreSectionType.ANTICIPATED, anticipatedRows(kind, today, donghua)),
-            ExploreSection(ExploreSectionType.TOP_VOTED, rankedRows(RankBy.VOTES, kind)),
-            ExploreSection(ExploreSectionType.TOP_RATED, rankedRows(RankBy.RATING, kind)),
+            ExploreSection(ExploreSectionType.TOP_VOTED, rankedRows(RankBy.VOTES, kind, donghua)),
+            ExploreSection(ExploreSectionType.TOP_RATED, rankedRows(RankBy.RATING, kind, donghua)),
         )
     }
 
@@ -407,7 +407,12 @@ class ExploreRepositoryImpl @Inject constructor(
             ExploreSection(ExploreSectionType.NEW_RELEASES, animeAiringRows(donghua)),
             ExploreSection(
                 ExploreSectionType.SEASONAL_ANIME,
-                animeDiscoverRows(MediaKind.SERIES, donghua, floor = quarterStart(today)),
+                animeDiscoverRows(
+                    MediaKind.SERIES,
+                    donghua,
+                    floor = quarterStart(today),
+                    windowEnd = quarterStart(today).plusMonths(3),
+                ),
             ),
             ExploreSection(
                 ExploreSectionType.ANTICIPATED,
@@ -458,6 +463,7 @@ class ExploreRepositoryImpl @Inject constructor(
         donghua: Boolean,
         floor: LocalDate?,
         limit: Int = MAX_ITEMS_PER_SECTION,
+        windowEnd: LocalDate? = null,
     ): List<MediaSummary> {
         val languages = if (donghua) listOf("ja", "zh", "ko") else listOf("ja")
         val merged = languages.flatMap { language ->
@@ -477,6 +483,7 @@ class ExploreRepositoryImpl @Inject constructor(
             .sortedByDescending { it.popularity ?: 0.0 }
             .map { it.toSummary(fallbackMediaType = kind.raw).copy(mediaType = kind.raw) }
             .filter { it.isAnime(donghua) }
+            .filter { windowEnd == null || it.releasesBefore(windowEnd) }
             .take(limit)
     }
 
@@ -485,9 +492,9 @@ class ExploreRepositoryImpl @Inject constructor(
      * so the classification runs on the localized card (which now carries the raw origin).
      */
     private suspend fun rankedAnimeRows(by: RankBy, donghua: Boolean): List<MediaSummary> {
-        val series = rankRepository.works(by = by, kind = MediaKind.SERIES, limit = MAX_ANIME_RANK_SCAN)
+        val series = rankRepository.works(by = by, kind = MediaKind.SERIES, limit = MAX_RANK_SCAN)
             .map { it to MediaKind.SERIES }
-        val movies = rankRepository.works(by = by, kind = MediaKind.MOVIE, limit = MAX_ANIME_RANK_SCAN)
+        val movies = rankRepository.works(by = by, kind = MediaKind.MOVIE, limit = MAX_RANK_SCAN)
             .map { it to MediaKind.MOVIE }
         val localized = (series + movies).mapNotNull { (entry, kind) ->
             titleArt.localize(entry, kind)?.let { entry to it }
@@ -578,9 +585,15 @@ class ExploreRepositoryImpl @Inject constructor(
      * rows are rendered from it without a network call, and the order is the IMDb one by
      * construction. The live `/top` answer refines the votes order when the cache holds one.
      */
-    private suspend fun rankedRows(by: RankBy, kind: MediaKind): List<MediaSummary> =
-        rankRepository.works(by = by, kind = kind, limit = MAX_ITEMS_PER_SECTION)
+    private suspend fun rankedRows(
+        by: RankBy,
+        kind: MediaKind,
+        donghua: Boolean,
+    ): List<MediaSummary> =
+        rankRepository.works(by = by, kind = kind, limit = MAX_RANK_SCAN)
             .mapNotNull { entry -> titleArt.localize(entry, kind) }
+            .filterNot { it.isAnime(donghua) }
+            .take(MAX_ITEMS_PER_SECTION)
 
     /**
      * Maps the provider rows to the domain, applying the app's content rules: no adult titles,
@@ -605,6 +618,14 @@ class ExploreRepositoryImpl @Inject constructor(
         return !date.isBefore(day)
     }
 
+    /** True when the title's own date is known and strictly before [day] (the seasonal window's end). */
+    private fun MediaSummary.releasesBefore(day: LocalDate): Boolean {
+        val date = releaseDate?.take(ISO_DATE_LENGTH)?.let { raw ->
+            runCatching { LocalDate.parse(raw) }.getOrNull()
+        } ?: return false
+        return date.isBefore(day)
+    }
+
     private companion object {
 
         const val POPULARITY_SORT = "popularity.desc"
@@ -615,7 +636,7 @@ class ExploreRepositoryImpl @Inject constructor(
         const val MAX_ANIME_TRENDING_PAGES = 3
 
         /** IMDb-chart rows scanned per kind before the anime predicate is applied. */
-        const val MAX_ANIME_RANK_SCAN = 60
+        const val MAX_RANK_SCAN = 60
 
         /** The quality floor of the popular row — the same spirit as the browse grid's 50 votes. */
         const val MIN_VOTE_COUNT = 50

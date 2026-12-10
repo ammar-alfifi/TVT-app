@@ -75,6 +75,7 @@ private fun RatingsGrid(
                 .fillMaxWidth()
                 .padding(horizontal = TvSpacing.md),
         ) {
+            if (cells.isEmpty()) return@BoxWithConstraints
             val columns = minOf(STRIP_COLUMNS, cells.size)
             val cellWidth = minOf(
                 (maxWidth - STRIP_CELL_SPACING * (columns - 1)) / columns,
@@ -83,7 +84,7 @@ private fun RatingsGrid(
             val rowCount = (cells.size + columns - 1) / columns
             val totalHeight = STRIP_CELL_HEIGHT * rowCount + STRIP_CELL_SPACING * (rowCount - 1).coerceAtLeast(0)
             LazyVerticalGrid(
-                columns = GridCells.Fixed(STRIP_COLUMNS),
+                columns = GridCells.Fixed(columns),
                 modifier = Modifier.height(minOf(totalHeight, STRIP_VIEWPORT_HEIGHT)),
                 horizontalArrangement = Arrangement.spacedBy(STRIP_CELL_SPACING),
                 verticalArrangement = Arrangement.spacedBy(STRIP_CELL_SPACING),
