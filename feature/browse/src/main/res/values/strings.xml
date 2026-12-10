@@ -42,7 +42,6 @@
     <!-- Filter sheet -->
     <string name="filter_title">تصفية النتائج</string>
     <string name="filter_genres">التصنيفات</string>
-    <string name="filter_exclude_animation">استثناء الرسوم المتحركة</string>
     <string name="filter_year">سنة الإصدار</string>
     <string name="filter_all_years">كل السنوات</string>
     <string name="filter_sort_by">الترتيب حسب</string>
@@ -83,4 +82,5 @@
     <string name="person_department_editing">مونتاج</string>
     <string name="person_department_art">إخراج فني</string>
     <string name="person_department_visual_effects">مؤثرات بصرية</string>
+    <string name="anime_badge">أنمي</string>
 </resources>

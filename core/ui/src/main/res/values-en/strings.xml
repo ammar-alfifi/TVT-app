@@ -24,6 +24,11 @@
     <string name="explore_airs_today">Airing today</string>
     <string name="kind_movies">Movies</string>
     <string name="kind_series">Series</string>
+    <string name="kind_anime">Anime</string>
+    <string name="anime_country_all">All</string>
+    <string name="anime_country_japan">Japan</string>
+    <string name="anime_country_china">China</string>
+    <string name="anime_country_korea">Korea</string>
 
     <!-- Explore sections (shared by the feed and its drill-down) -->
     <string name="explore_section_trending">Trending now</string>
@@ -31,6 +36,8 @@
     <string name="explore_section_anticipated">Most anticipated</string>
     <string name="explore_section_top_voted">Most popular</string>
     <string name="explore_section_top_rated">Top rated</string>
+    <string name="explore_section_anime_films">Anime films</string>
+    <string name="explore_section_seasonal_anime">Anime this quarter</string>
     <!-- Genre labels: displayed by id, never from the source payload -->
     <string name="genre_28">Action</string>
     <string name="genre_12">Adventure</string>

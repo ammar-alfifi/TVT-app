@@ -47,8 +47,8 @@ import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
-import com.alfifi.tvtracker.core.ui.component.TvKindSwitch
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.component.rememberShimmerSweep
 import com.alfifi.tvtracker.core.ui.component.title
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
@@ -74,7 +74,8 @@ import com.alfifi.tvtracker.feature.explore.RecommendationUiState
 internal fun ExploreContent(
     state: ExploreUiState,
     snackbarHostState: SnackbarHostState,
-    onKindSelect: (MediaKind) -> Unit,
+    onKindSelect: (MediaKind, Boolean) -> Unit,
+    onAnimeCountrySelect: (String?) -> Unit,
     onToggleSection: (ExploreSectionType) -> Unit,
     onSeeAllSection: (ExploreSectionType) -> Unit,
     onSearchClick: () -> Unit,
@@ -114,6 +115,7 @@ internal fun ExploreContent(
             listState = listState,
             padding = padding,
             onKindSelect = onKindSelect,
+            onAnimeCountrySelect = onAnimeCountrySelect,
             onToggleSection = onToggleSection,
             onSeeAllSection = onSeeAllSection,
             onRefresh = onRefresh,
@@ -139,7 +141,8 @@ private fun ExploreBody(
     state: ExploreUiState,
     listState: LazyListState,
     padding: PaddingValues,
-    onKindSelect: (MediaKind) -> Unit,
+    onKindSelect: (MediaKind, Boolean) -> Unit,
+    onAnimeCountrySelect: (String?) -> Unit,
     onToggleSection: (ExploreSectionType) -> Unit,
     onSeeAllSection: (ExploreSectionType) -> Unit,
     onRefresh: () -> Unit,
@@ -156,7 +159,10 @@ private fun ExploreBody(
             .fillMaxSize(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            TvKindSwitch(kind = state.kind, onKindSelect = onKindSelect)
+            ExploreSegmentSwitch(state = state, onKindSelect = onKindSelect)
+            if (state.animeOnly) {
+                AnimeCountryChips(state = state, onCountrySelect = onAnimeCountrySelect)
+            }
             when {
                 state.sections.isNotEmpty() -> ExploreFeed(
                     state = state,
@@ -172,6 +178,7 @@ private fun ExploreBody(
                 )
 
                 state.loading -> ExploreSkeletonFeed(
+                    animeOnly = state.animeOnly,
                     recommendations = state.recommendations,
                     onRetryRecommendations = onRetryRecommendations,
                     onMediaClick = onMediaClick,
@@ -186,6 +193,77 @@ private fun ExploreBody(
                     modifier = Modifier.weight(1f),
                 )
             }
+        }
+    }
+}
+
+/**
+ * The three Explore presentations (ANIME_SUPPORT D3): Movies | Series | Anime.
+ *
+ * The third segment is a presentation scope over the binary kinds, not a third kind: it sets
+ * the anime presentation flag (the underlying kind stays Series, which the Anime feed spans).
+ * Returning to Movies/Series restores the default anime-free feed exactly as before.
+ */
+@Composable
+private fun ExploreSegmentSwitch(
+    state: ExploreUiState,
+    onKindSelect: (MediaKind, Boolean) -> Unit,
+) {
+    TvSegmentedControl(
+        labels = listOf(
+            stringResource(com.alfifi.tvtracker.core.ui.R.string.kind_movies),
+            stringResource(com.alfifi.tvtracker.core.ui.R.string.kind_series),
+            stringResource(com.alfifi.tvtracker.core.ui.R.string.kind_anime),
+        ),
+        selectedIndex = when {
+            state.animeOnly -> 2
+            state.kind == MediaKind.MOVIE -> 0
+            else -> 1
+        },
+        onSelect = { index ->
+            when (index) {
+                0 -> onKindSelect(MediaKind.MOVIE, false)
+                1 -> onKindSelect(MediaKind.SERIES, false)
+                else -> onKindSelect(MediaKind.SERIES, true)
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+    )
+}
+
+/**
+ * The Anime tab's origin-country chips (Card 4): All/Japan always; China/Korea appear only
+ * while «include donghua» is on — no dead chips. The filter itself is local, over the raw
+ * origin stored on each row.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun AnimeCountryChips(
+    state: ExploreUiState,
+    onCountrySelect: (String?) -> Unit,
+) {
+    val options = buildList {
+        add(null to stringResource(com.alfifi.tvtracker.core.ui.R.string.anime_country_all))
+        add("JP" to stringResource(com.alfifi.tvtracker.core.ui.R.string.anime_country_japan))
+        if (state.includeDonghuaInAnime) {
+            add("CN" to stringResource(com.alfifi.tvtracker.core.ui.R.string.anime_country_china))
+            add("KR" to stringResource(com.alfifi.tvtracker.core.ui.R.string.anime_country_korea))
+        }
+    }
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+    ) {
+        options.forEach { (country, label) ->
+            androidx.compose.material3.FilterChip(
+                selected = state.animeCountry == country,
+                onClick = { onCountrySelect(country) },
+                label = { Text(text = label, maxLines = 1) },
+            )
         }
     }
 }
@@ -273,6 +351,7 @@ private fun ExploreFeed(
  */
 @Composable
 private fun ExploreSkeletonFeed(
+    animeOnly: Boolean,
     recommendations: RecommendationUiState,
     onRetryRecommendations: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
@@ -299,7 +378,12 @@ private fun ExploreSkeletonFeed(
                 onShowReason = onShowReason,
             )
         }
-        items(items = ExploreSectionType.entries, key = { it.name }) { type ->
+        val skeletonTypes = if (animeOnly) {
+            com.alfifi.tvtracker.core.domain.model.ANIME_EXPLORE_SECTION_TYPES
+        } else {
+            ExploreSectionType.entries
+        }
+        items(items = skeletonTypes, key = { it.name }) { type ->
             Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
                 ExploreSectionHeader(
                     title = type.title(),

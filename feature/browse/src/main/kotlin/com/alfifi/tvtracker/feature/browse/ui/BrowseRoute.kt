@@ -33,6 +33,7 @@ fun BrowseRoute(
     modifier: Modifier = Modifier,
     section: ExploreSectionType? = null,
     kind: MediaKind = MediaKind.MOVIE,
+    animeOnly: Boolean = false,
     title: String? = null,
     openSearch: Boolean = false,
     onBack: (() -> Unit)? = null,
@@ -46,10 +47,8 @@ fun BrowseRoute(
     var filterSheetOpen by rememberSaveable { mutableStateOf(false) }
 
     // The drill-down query wins over the restored browse query — and it is applied once.
-    LaunchedEffect(section, kind) {
-        if (section != null) {
-            viewModel.onSectionSelected(section = section, kind = kind)
-        }
+    LaunchedEffect(section, kind, animeOnly) {
+        applyGridQuery(viewModel, section, kind, animeOnly)
     }
 
     if (searchOpen) {
@@ -66,6 +65,7 @@ fun BrowseRoute(
             },
             onPersonClick = onPersonClick,
             onMediaClick = onMediaClick,
+            animeOnly = state.filters.animeOnly,
             modifier = modifier,
         )
     } else {
@@ -102,5 +102,19 @@ fun BrowseRoute(
                 viewModel.onFiltersApplied(updated)
             },
         )
+    }
+}
+
+/** Routes one grid entry (section drill-down or the anime scope) into the ViewModel. */
+private fun applyGridQuery(
+    viewModel: BrowseViewModel,
+    section: ExploreSectionType?,
+    kind: MediaKind,
+    animeOnly: Boolean,
+) {
+    if (section != null) {
+        viewModel.onSectionSelected(section = section, kind = kind, animeOnly = animeOnly)
+    } else if (animeOnly) {
+        viewModel.onAnimeScopeSelected(kind = kind)
     }
 }

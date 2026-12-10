@@ -32,7 +32,6 @@
 
     <string name="filter_title">Filter results</string>
     <string name="filter_genres">Genres</string>
-    <string name="filter_exclude_animation">Exclude animation</string>
     <string name="filter_year">Release year</string>
     <string name="filter_all_years">All years</string>
     <string name="filter_sort_by">Sort by</string>
@@ -71,4 +70,5 @@
     <string name="person_department_editing">Editing</string>
     <string name="person_department_art">Art</string>
     <string name="person_department_visual_effects">Visual effects</string>
+    <string name="anime_badge">Anime</string>
 </resources>

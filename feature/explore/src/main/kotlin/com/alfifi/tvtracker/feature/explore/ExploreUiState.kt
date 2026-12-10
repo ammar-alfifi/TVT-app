@@ -16,6 +16,19 @@ import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
 @Immutable
 data class ExploreUiState(
     val kind: MediaKind = MediaKind.MOVIE,
+    /**
+     * The Anime presentation (ANIME_SUPPORT D3): a third segmented choice in Explore only.
+     * It is not a kind — [kind] stays binary and carries the underlying feed kind, while this
+     * flag scopes the sections to effective anime (Card 1's predicate).
+     */
+    val animeOnly: Boolean = false,
+    /**
+     * The Anime tab's origin-country chip (Card 4): a local filter over each row's stored raw
+     * origin. Null means «الكل». China/Korea chips exist only while donghua is included (D1).
+     */
+    val animeCountry: String? = null,
+    /** The local «include donghua» setting, for the country chips' visibility. */
+    val includeDonghuaInAnime: Boolean = false,
     val sections: List<ExploreSectionState> = emptyList(),
     /** True while the first feed of the current kind is loading — the screen shows skeletons. */
     val loading: Boolean = true,
@@ -87,5 +100,7 @@ sealed interface ExploreMessage {
         /** The kind whose ranking lost the pick, so undo reloads that kind, not the current one. */
         val kind: com.alfifi.tvtracker.core.domain.model.MediaKind =
             com.alfifi.tvtracker.core.domain.model.MediaKind.MOVIE,
+        /** The segment the pick was hidden from, so undo reloads that segment (anime included). */
+        val animeOnly: Boolean = false,
     ) : ExploreMessage
 }

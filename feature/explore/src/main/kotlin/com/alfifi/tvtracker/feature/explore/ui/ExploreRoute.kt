@@ -28,7 +28,7 @@ import com.alfifi.tvtracker.feature.explore.RecommendationActions
 fun ExploreRoute(
     onMediaClick: (MediaSummary) -> Unit,
     onAddToList: (MediaSummary) -> Unit,
-    onSeeAllSection: (ExploreSectionType, MediaKind) -> Unit,
+    onSeeAllSection: (ExploreSectionType, MediaKind, Boolean) -> Unit,
     onSearchClick: (MediaKind) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ExploreViewModel = hiltViewModel(),
@@ -48,9 +48,18 @@ fun ExploreRoute(
     ExploreContent(
         state = state,
         snackbarHostState = snackbarHostState,
-        onKindSelect = viewModel::onKindSelected,
+        onKindSelect = viewModel::onSegmentSelected,
+        onAnimeCountrySelect = viewModel::onAnimeCountrySelect,
         onToggleSection = viewModel::onToggleSection,
-        onSeeAllSection = { section -> onSeeAllSection(section, state.kind) },
+        onSeeAllSection = { section ->
+            // الأنمي — أفلام drills into the movie kind; every other anime section is series.
+            val kind = if (section == ExploreSectionType.ANIME_FILMS) {
+                MediaKind.MOVIE
+            } else {
+                state.kind
+            }
+            onSeeAllSection(section, kind, state.animeOnly)
+        },
         onSearchClick = { onSearchClick(state.kind) },
         onRefresh = viewModel::refresh,
         onRetryRecommendations = viewModel::onRetryRecommendations,

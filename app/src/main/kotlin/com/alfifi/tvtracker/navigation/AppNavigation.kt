@@ -301,7 +301,7 @@ private class NavActions(
     val openPinnedList: (PinnedListKind) -> Unit,
     val openRatedCategory: (RatedCategory) -> Unit,
     val openWatchLog: () -> Unit,
-    val openGrid: (ExploreSectionType?, MediaKind, Boolean) -> Unit,
+    val openGrid: (ExploreSectionType?, MediaKind, Boolean, Boolean) -> Unit,
     val openLibraryTab: () -> Unit,
     val openExploreTab: () -> Unit,
     val onBack: () -> Unit,
@@ -341,8 +341,8 @@ private fun rememberNavActions(
             push(PinnedList(PinnedListKind.RATED.key, category.key))
         },
         openWatchLog = { push(WatchLog) },
-        openGrid = { section, kind, openSearch ->
-            push(BrowseGrid(section = section, kind = kind, openSearch = openSearch))
+        openGrid = { section, kind, openSearch, animeOnly ->
+            push(BrowseGrid(section, kind, openSearch, animeOnly))
         },
         // Guarded: NavDisplay requires a non-empty back stack, and two back events in one frame
         // (the arrow plus a predictive-back completion) would remove the root entry too.
@@ -371,8 +371,10 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
         ExploreRoute(
             onMediaClick = actions.openMedia,
             onAddToList = onAddToList,
-            onSeeAllSection = { section, kind -> actions.openGrid(section, kind, false) },
-            onSearchClick = { kind -> actions.openGrid(null, kind, true) },
+            onSeeAllSection = { section, kind, animeOnly ->
+                actions.openGrid(section, kind, false, animeOnly)
+            },
+            onSearchClick = { kind -> actions.openGrid(null, kind, true, false) },
         )
     }
     entry<Library> {
@@ -422,8 +424,7 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
             onPersonClick = actions.openPerson,
             onMediaClick = actions.openMedia,
             onAddToList = onAddToList,
-            section = key.section,
-            kind = key.kind,
+            section = key.section, kind = key.kind, animeOnly = key.animeOnly,
             title = key.section?.title(),
             openSearch = key.openSearch,
             onBack = actions.onBack,

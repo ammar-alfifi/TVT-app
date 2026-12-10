@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.feature.explore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
+import com.alfifi.tvtracker.core.domain.model.ANIME_EXPLORE_SECTION_TYPES
 import com.alfifi.tvtracker.core.domain.model.ExploreSection
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
@@ -46,13 +47,41 @@ class ExploreViewModel @Inject constructor(
      *
      * Switching movies → series → movies is common while browsing, and a feed that was just on
      * screen should not cost a skeleton again: the cached rows are shown at once and the reload
-     * runs behind them.
+     * runs behind them. Keyed by segment, not kind: the Anime presentation has no MediaKind
+     * of its own (D3).
      */
-    private val feedCache = mutableMapOf<MediaKind, List<ExploreSectionState>>()
-    private val recommendationCache = mutableMapOf<MediaKind, RecommendationUiState>()
+    private val feedCache = mutableMapOf<String, List<ExploreSectionState>>()
+
+    /** The last unfiltered sections per segment, so the country chip can re-filter locally. */
+    private val rawSections = mutableMapOf<String, List<ExploreSection>>()
+    private val recommendationCache = mutableMapOf<String, RecommendationUiState>()
 
     init {
-        load(MediaKind.MOVIE)
+        viewModelScope.launch {
+            try {
+                appPreferences.preferences
+                    .map { it.includeDonghuaInAnime }
+                    .distinctUntilChanged()
+                    .collect { donghua ->
+                        _uiState.update { state ->
+                            state.copy(
+                                includeDonghuaInAnime = donghua,
+                                // No dead chips (Card 4): turning donghua off drops a CN/KR filter.
+                                animeCountry = if (!donghua && state.animeCountry in setOf("CN", "KR")) {
+                                    null
+                                } else {
+                                    state.animeCountry
+                                },
+                            )
+                        }
+                    }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Timber.w(error, "تعذّر مراقبة تفضيل الدونغهوا")
+            }
+        }
+        load(MediaKind.MOVIE, animeOnly = false)
         // Both languages shape the rows: the titles and, when they differ, the posters. A change
         // has to drop what is on screen instead of waiting for the cache TTL to expire.
         viewModelScope.launch {
@@ -70,7 +99,7 @@ class ExploreViewModel @Inject constructor(
                             if (throwable is CancellationException) throw throwable
                             Timber.w(throwable, "تعذّر مراقبة تفضيلات اللغة")
                         }
-                        .collect { load(_uiState.value.kind) }
+                        .collect { load(_uiState.value.kind, _uiState.value.animeOnly) }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -82,21 +111,42 @@ class ExploreViewModel @Inject constructor(
     }
 
     /** Switches the whole feed between movies and series. */
-    fun onKindSelected(kind: MediaKind) {
-        if (kind == _uiState.value.kind) return
-        val cached = feedCache[kind]
+    fun onKindSelected(kind: MediaKind) = onSegmentSelected(kind, animeOnly = false)
+
+    /**
+     * Selects one of the three Explore presentations (ANIME_SUPPORT D3): Movies, Series, or
+     * Anime. Anime is a presentation scope over the binary kinds, never a third kind.
+     */
+    fun onSegmentSelected(kind: MediaKind, animeOnly: Boolean) {
+        val current = _uiState.value
+        if (kind == current.kind && animeOnly == current.animeOnly) return
+        val key = segmentKey(kind, animeOnly)
+        val cached = feedCache[key]
         _uiState.update {
             it.copy(
                 kind = kind,
+                animeOnly = animeOnly,
                 sections = cached.orEmpty(),
                 loading = cached == null,
                 refreshing = false,
                 failed = false,
                 refreshFailed = false,
-                recommendations = recommendationCache[kind] ?: RecommendationUiState(),
+                recommendations = recommendationCache[key] ?: RecommendationUiState(),
             )
         }
-        load(kind)
+        load(kind, animeOnly)
+    }
+
+    /** The Anime tab's country chip: a local filter over the stored raw origin (Card 4). */
+    fun onAnimeCountrySelect(country: String?) {
+        val state = _uiState.value
+        if (country == state.animeCountry) return
+        val raw = rawSections[segmentKey(state.kind, state.animeOnly)] ?: run {
+            _uiState.update { it.copy(animeCountry = country) }
+            return
+        }
+        _uiState.update { it.copy(animeCountry = country) }
+        applySections(state.kind, state.animeOnly, raw)
     }
 
     /** Collapses or expands one section. */
@@ -112,12 +162,12 @@ class ExploreViewModel @Inject constructor(
 
     /** Reloads the feed for the current kind, keeping whatever is on screen until it lands. */
     fun refresh() {
-        load(_uiState.value.kind)
+        load(_uiState.value.kind, _uiState.value.animeOnly)
     }
 
     /** Retries only the personalized row; the editorial feed stays untouched. */
     fun onRetryRecommendations() {
-        loadRecommendations(_uiState.value.kind)
+        loadRecommendations(_uiState.value.kind, _uiState.value.animeOnly)
     }
 
     /** Opens the «لماذا هذا؟» sheet for one pick — the visible half of the published policy. */
@@ -141,11 +191,13 @@ class ExploreViewModel @Inject constructor(
     fun onHideRecommendation(recommendation: Recommendation) {
         val media = recommendation.media
         val kind = _uiState.value.kind
-        val message = ExploreMessage.RecommendationHidden(media.mediaType, media.mediaId, kind)
+        val animeOnly = _uiState.value.animeOnly
+        val key = segmentKey(kind, animeOnly)
+        val message = ExploreMessage.RecommendationHidden(media.mediaType, media.mediaId, kind, animeOnly)
         val originalIndex = _uiState.value.recommendations.items
             .indexOfFirst { it.media.mediaType == media.mediaType && it.media.mediaId == media.mediaId }
-        recommendationCache[kind]?.let { cached ->
-            recommendationCache[kind] = cached.copy(items = cached.items.without(media))
+        recommendationCache[key]?.let { cached ->
+            recommendationCache[key] = cached.copy(items = cached.items.without(media))
         }
         _uiState.update { state ->
             state.copy(
@@ -171,8 +223,8 @@ class ExploreViewModel @Inject constructor(
                         items.toMutableList().apply { add(at, recommendation) }
                     }
                 }
-                recommendationCache[kind]?.let { cached ->
-                    recommendationCache[kind] = cached.copy(items = restore(cached.items))
+                recommendationCache[key]?.let { cached ->
+                    recommendationCache[key] = cached.copy(items = restore(cached.items))
                 }
                 _uiState.update { state ->
                     state.copy(
@@ -193,11 +245,14 @@ class ExploreViewModel @Inject constructor(
         mediaId: Long,
         kind: MediaKind = _uiState.value.kind,
     ) {
+        val animeOnly =
+            (_uiState.value.message as? ExploreMessage.RecommendationHidden)?.animeOnly
+                ?: _uiState.value.animeOnly
         _uiState.update { it.copy(message = null) }
         viewModelScope.launch {
             try {
                 repository.restoreRecommendation(mediaType, mediaId)
-                loadRecommendations(kind)
+                loadRecommendations(kind, animeOnly)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -220,22 +275,25 @@ class ExploreViewModel @Inject constructor(
     private var loadJob: Job? = null
     private var recommendationJob: Job? = null
 
-    private fun load(kind: MediaKind) {
+    private fun load(kind: MediaKind, animeOnly: Boolean) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _uiState.update { state ->
                 val hasRows = state.sections.any { it.items.isNotEmpty() }
                 state.copy(
                     kind = kind,
+                    animeOnly = animeOnly,
                     loading = !hasRows,
                     refreshing = hasRows,
                     failed = false,
                     refreshFailed = false,
-                    recommendations = recommendationCache[kind] ?: RecommendationUiState(),
+                    recommendations = recommendationCache[segmentKey(kind, animeOnly)]
+                        ?: RecommendationUiState(),
                 )
             }
-            loadRecommendations(kind)
-            repository.feed(kind)
+            loadRecommendations(kind, animeOnly)
+            val feedFlow = if (animeOnly) repository.animeFeed() else repository.feed(kind)
+            feedFlow
                 .catch { throwable ->
                     // A cancelled load is the previous job stepping aside, not a failure to report.
                     if (throwable is CancellationException) throw throwable
@@ -249,16 +307,17 @@ class ExploreViewModel @Inject constructor(
                         )
                     }
                 }
-                .collect { sections -> applySections(kind, sections) }
+                .collect { sections -> applySections(kind, animeOnly, sections) }
         }
     }
 
-    private fun loadRecommendations(kind: MediaKind) {
+    private fun loadRecommendations(kind: MediaKind, animeOnly: Boolean) {
         recommendationJob?.cancel()
         recommendationJob = viewModelScope.launch {
-            val cached = recommendationCache[kind]
+            val key = segmentKey(kind, animeOnly)
+            val cached = recommendationCache[key]
             _uiState.update { state ->
-                if (state.kind != kind) return@update state
+                if (state.kind != kind || state.animeOnly != animeOnly) return@update state
                 state.copy(
                     recommendations = (cached ?: state.recommendations).copy(
                         loading = cached == null && state.recommendations.items.isEmpty(),
@@ -268,20 +327,28 @@ class ExploreViewModel @Inject constructor(
                 )
             }
             try {
-                val feed = repository.recommendations(kind, RECOMMENDATION_LIMIT)
+                val feed = if (animeOnly) {
+                    repository.animeRecommendations(RECOMMENDATION_LIMIT)
+                } else {
+                    repository.recommendations(kind, RECOMMENDATION_LIMIT)
+                }
                 val loaded = RecommendationUiState(
                     loading = false,
                     items = feed.items,
                 )
-                recommendationCache[kind] = loaded
+                recommendationCache[key] = loaded
                 _uiState.update { state ->
-                    if (state.kind != kind) state else state.copy(recommendations = loaded)
+                    if (state.kind != kind || state.animeOnly != animeOnly) {
+                        state
+                    } else {
+                        state.copy(recommendations = loaded)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 _uiState.update { state ->
-                    if (state.kind != kind) {
+                    if (state.kind != kind || state.animeOnly != animeOnly) {
                         state
                     } else {
                         state.copy(
@@ -302,7 +369,9 @@ class ExploreViewModel @Inject constructor(
      * state is updated in place: the rows already on screen stay, the collapsed flags survive, and
      * the loading flags only clear once real rows arrive.
      */
-    private fun applySections(kind: MediaKind, sections: List<ExploreSection>) {
+    private fun applySections(kind: MediaKind, animeOnly: Boolean, sections: List<ExploreSection>) {
+        rawSections[segmentKey(kind, animeOnly)] = sections
+        val country = _uiState.value.animeCountry
         val byType = sections.associateBy { it.type }
         val collapsed = _uiState.value.sections.associate { it.type to it.collapsed }
         // The same title is often both trending and newly released; show it once, in the
@@ -310,13 +379,19 @@ class ExploreViewModel @Inject constructor(
         // are exempt: there the position is the content, and a title missing from the top of the
         // chart is a wrong chart (8 of IMDb's first 14 films disappeared this way).
         val seen = mutableSetOf<String>()
-        val rows = ExploreSectionType.entries.map { type ->
+        val sectionTypes = if (animeOnly) ANIME_EXPLORE_SECTION_TYPES else ExploreSectionType.entries
+        val rows = sectionTypes.map { type ->
             val section = byType[type]
             val items = section?.items.orEmpty()
-            val visible = if (type.isRanked) {
+            val scoped = if (country == null) {
                 items
             } else {
-                items.filter { item -> seen.add(item.mediaType + ":" + item.mediaId) }
+                items.filter { item -> country in item.originCountries }
+            }
+            val visible = if (type.isRanked) {
+                scoped
+            } else {
+                scoped.filter { item -> seen.add(item.mediaType + ":" + item.mediaId) }
             }
             ExploreSectionState(
                 type = type,
@@ -330,11 +405,12 @@ class ExploreViewModel @Inject constructor(
         }
         val failed = sections.isEmpty() || sections.all { it.items.isEmpty() }
         // Never keep an empty feed in the cache: it would show as «loaded but blank» next time.
-        if (!failed) feedCache[kind] = rows
+        if (!failed) feedCache[segmentKey(kind, animeOnly)] = rows
         _uiState.update { state ->
-            if (state.kind != kind) return@update state
+            if (state.kind != kind || state.animeOnly != animeOnly) return@update state
             state.copy(
                 kind = kind,
+                animeOnly = animeOnly,
                 sections = rows,
                 loading = false,
                 refreshing = false,
@@ -349,6 +425,10 @@ class ExploreViewModel @Inject constructor(
         const val MAX_LANGUAGE_RESTARTS = 10
     }
 }
+
+/** The cache segment of a presentation: movies, series, or the anime presentation. */
+private fun segmentKey(kind: MediaKind, animeOnly: Boolean): String =
+    if (animeOnly) "anime" else kind.raw
 
 /** Drops one title from a row, by the same identity the app uses everywhere else. */
 private fun List<Recommendation>.without(media: MediaSummary): List<Recommendation> =

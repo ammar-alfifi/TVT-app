@@ -41,7 +41,6 @@ import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
-import com.alfifi.tvtracker.core.ui.component.TvSwitch
 import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.browse.R
@@ -92,10 +91,6 @@ internal fun TvFilterSheet(
                 onRetry = onRetryMetadata,
                 onToggle = { id -> draft = draft.toggleGenre(id) },
             )
-            ExcludeAnimationSection(
-                excluded = draft.excludedGenres.contains(BrowseFilters.ANIMATION_GENRE_ID),
-                onToggle = { exclude -> draft = draft.toggleAnimation(exclude) },
-            )
             YearSection(
                 year = draft.year,
                 onYearSelect = { year -> draft = draft.copy(year = year) },
@@ -116,7 +111,7 @@ internal fun TvFilterSheet(
                 onToggle = { id -> draft = draft.toggleProvider(id) },
             )
             SheetActions(
-                onReset = { draft = BrowseFilters() },
+                onReset = { draft = draft.resetForSheet() },
                 onApply = { onApply(draft) },
             )
             Spacer(modifier = Modifier.height(TvSpacing.lg))
@@ -152,25 +147,6 @@ private fun GenresSection(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ExcludeAnimationSection(
-    excluded: Boolean,
-    onToggle: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.filter_exclude_animation),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
-        )
-        TvSwitch(checked = excluded, onCheckedChange = onToggle)
     }
 }
 
@@ -334,31 +310,25 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** Reset keeps the anime scope (and its donghua snapshot); every other filter returns to default. */
+private fun BrowseFilters.resetForSheet(): BrowseFilters = BrowseFilters(
+    animeOnly = animeOnly,
+    includeDonghuaInAnime = includeDonghuaInAnime,
+)
+
 private fun BrowseFilters.toggleGenre(id: Int): BrowseFilters = copy(
     includedGenres = if (includedGenres.contains(id)) {
         includedGenres - id
     } else {
         includedGenres + id
     },
-    // Animation cannot be included and excluded at once: including it lifts the exclusion.
-    excludedGenres = if (id == BrowseFilters.ANIMATION_GENRE_ID && !includedGenres.contains(id)) {
-        excludedGenres - id
-    } else {
+    // Including animation (16) deliberately does NOT lift the anime isolation: the mediator
+    // still drops effective anime locally (ANIME_SUPPORT D2, tested in the mediator suite).
+    // Non-Japanese animation included this way remains visible, as decided.
+    excludedGenres = if (includedGenres.contains(id)) {
         excludedGenres
-    },
-)
-
-private fun BrowseFilters.toggleAnimation(exclude: Boolean): BrowseFilters = copy(
-    excludedGenres = if (exclude) {
-        excludedGenres + BrowseFilters.ANIMATION_GENRE_ID
     } else {
-        excludedGenres - BrowseFilters.ANIMATION_GENRE_ID
-    },
-    // Excluding animation removes it from the inclusions, never the other way round.
-    includedGenres = if (exclude) {
-        includedGenres - BrowseFilters.ANIMATION_GENRE_ID
-    } else {
-        includedGenres
+        excludedGenres - id
     },
 )
 

@@ -55,6 +55,7 @@ import com.alfifi.tvtracker.core.domain.format.formatShortDate
 import com.alfifi.tvtracker.core.domain.format.parseIsoDate
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SearchResult
+import com.alfifi.tvtracker.core.domain.model.isAnime
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
@@ -74,6 +75,8 @@ fun SearchRoute(
     onPersonClick: (Long) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
+    /** True when search opens inside the Anime tab's grid — its own scope (Card 5). */
+    animeOnly: Boolean = false,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -121,6 +124,7 @@ fun SearchRoute(
         }
     }
 
+    LaunchedEffect(animeOnly) { viewModel.setAnimeScope(animeOnly) }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 }
 
@@ -173,6 +177,7 @@ private fun SearchBody(
 
                         is SearchResult.Media -> SearchMediaRow(
                             summary = result.summary,
+                            includeDonghua = state.includeDonghua,
                             onClick = { onMediaClick(result.summary) },
                         )
                     }
@@ -231,6 +236,7 @@ private fun HistorySection(
 @Composable
 private fun SearchMediaRow(
     summary: MediaSummary,
+    includeDonghua: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -261,21 +267,53 @@ private fun SearchMediaRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val typeLabel = stringResource(
-                if (summary.mediaType == MEDIA_TYPE_MOVIE) {
-                    R.string.browse_tab_movies
-                } else {
-                    R.string.browse_tab_series
-                },
+            SearchMediaMeta(summary = summary, includeDonghua = includeDonghua)
+        }
+    }
+}
+
+/** The romaji secondary line plus the type/release line and the anime badge (Card 5). */
+@Composable
+private fun SearchMediaMeta(
+    summary: MediaSummary,
+    includeDonghua: Boolean,
+) {
+    Column {
+        // The romaji/original name as a secondary line when the localized title carries nothing
+        // the reader can match against (the plan's bilingual fallback).
+        val romaji = summary.originalTitle?.takeIf { it.isNotBlank() && it != summary.title }
+        if (romaji != null) {
+            Text(
+                text = romaji,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            val release = summary.releaseDate?.let { raw ->
-                parseIsoDate(raw)?.let(::formatShortDate) ?: raw
-            }
+        }
+        val typeLabel = stringResource(
+            if (summary.mediaType == MEDIA_TYPE_MOVIE) {
+                R.string.browse_tab_movies
+            } else {
+                R.string.browse_tab_series
+            },
+        )
+        val release = summary.releaseDate?.let { raw ->
+            parseIsoDate(raw)?.let(::formatShortDate) ?: raw
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
             Text(
                 text = listOfNotNull(typeLabel, release).joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (summary.isAnime(includeDonghua)) {
+                Text(
+                    text = stringResource(R.string.anime_badge),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
     }
 }

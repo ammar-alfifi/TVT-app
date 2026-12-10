@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.browse.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.feature.browse.data.BrowsePreferences
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -23,6 +25,10 @@ import javax.inject.Inject
 /** Search UI state; [searched] distinguishes "no results" from "nothing typed yet". */
 data class SearchUiState(
     val query: String = "",
+    /** The Anime tab's own search scope (Card 5) — set once by the route that opened search. */
+    val animeOnly: Boolean = false,
+    /** The local «include donghua» setting, for the anime badge on result cards. */
+    val includeDonghua: Boolean = false,
     val loading: Boolean = false,
     val searched: Boolean = false,
     val results: List<SearchResult> = emptyList(),
@@ -35,6 +41,7 @@ data class SearchUiState(
 class SearchViewModel @Inject constructor(
     private val repository: BrowseRepository,
     private val preferences: BrowsePreferences,
+    appPreferences: AppPreferencesSource,
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(SearchUiState())
@@ -49,6 +56,14 @@ class SearchViewModel @Inject constructor(
     private val retryToken = MutableStateFlow(0)
 
     init {
+        viewModelScope.launch {
+            appPreferences.preferences
+                .map { it.includeDonghuaInAnime }
+                .distinctUntilChanged()
+                .collect { donghua ->
+                    mutableState.update { it.copy(includeDonghua = donghua) }
+                }
+        }
         viewModelScope.launch { mutableHistory.value = preferences.searchHistory.first() }
         viewModelScope.launch {
             queryFlow
@@ -59,6 +74,11 @@ class SearchViewModel @Inject constructor(
                 // never land under «breaking».
                 .collectLatest { query -> execute(query) }
         }
+    }
+
+    /** Opens the Anime tab's search scope; the default scope stays anime-free (D2). */
+    fun setAnimeScope(animeOnly: Boolean) {
+        mutableState.update { it.copy(animeOnly = animeOnly) }
     }
 
     /**
@@ -102,7 +122,11 @@ class SearchViewModel @Inject constructor(
         }
         mutableState.update { it.copy(loading = true, searched = true) }
         val results = try {
-            repository.search(query)
+            if (mutableState.value.animeOnly) {
+                repository.searchAnime(query, mutableState.value.includeDonghua)
+            } else {
+                repository.search(query)
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

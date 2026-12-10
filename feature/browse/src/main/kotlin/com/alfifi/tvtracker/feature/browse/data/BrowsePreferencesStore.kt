@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.browse.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -56,6 +57,7 @@ class DataStoreBrowsePreferences @Inject constructor(
             prefs[Keys.SORT] = filters.sort.name
             prefs[Keys.MIN_VOTES] = filters.minImdbVotes
             prefs[Keys.PROVIDERS] = filters.providerIds.joinToString(SEPARATOR)
+            prefs[Keys.ANIME_ONLY] = filters.animeOnly
         }
     }
 
@@ -83,8 +85,11 @@ internal fun toFilters(prefs: Preferences): BrowseFilters {
         mode = BrowseMode.entries.firstOrNull { it.name == prefs[Keys.MODE] }
             ?: BrowseMode.DISCOVER,
         includedGenres = prefs[Keys.INCLUDED].toIntSet(),
-        excludedGenres = prefs[Keys.EXCLUDED]?.toIntSet()
-            ?: setOf(BrowseFilters.ANIMATION_GENRE_ID),
+        // Absence is the new default (D2): nothing is genre-excluded, anime alone is isolated
+        // by the predicate. An explicitly stored legacy `{16}` is honoured as the manual genre
+        // filter it was saved as — full animation exclusion stays possible by hand.
+        excludedGenres = prefs[Keys.EXCLUDED]?.toIntSet() ?: emptySet(),
+        animeOnly = prefs[Keys.ANIME_ONLY] ?: false,
         year = year.takeIf { it > 0 },
         sort = SortOption.entries.firstOrNull { it.name == prefs[Keys.SORT] }
             ?: SortOption.POPULARITY,
@@ -103,6 +108,7 @@ private object Keys {
     val MIN_VOTES = intPreferencesKey("min_votes")
     val PROVIDERS = stringPreferencesKey("providers")
     val SEARCH_HISTORY = stringPreferencesKey("search_history")
+    val ANIME_ONLY = booleanPreferencesKey("anime_only")
 }
 
 private const val SEPARATOR = ","

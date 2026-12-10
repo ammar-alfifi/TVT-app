@@ -80,7 +80,7 @@ class BrowseViewModel @Inject constructor(
     private val refreshToken = MutableStateFlow(0L)
 
     /** The explore section this screen drills into, applied once the saved query is restored. */
-    private var pendingSection: Pair<ExploreSectionType, MediaKind>? = null
+    private var pendingSection: Triple<ExploreSectionType, MediaKind, Boolean>? = null
 
     /** True once the persisted query has been restored. */
     private var restored = false
@@ -114,9 +114,21 @@ class BrowseViewModel @Inject constructor(
         }
         .distinctUntilChanged()
 
+    /** The local «include donghua» setting; part of the query identity through the label. */
+    private val includeDonghua = appPreferences.preferences
+        .map { it.includeDonghuaInAnime }
+        .catch { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            emit(false)
+        }
+        .distinctUntilChanged()
+
     val pagingData: Flow<PagingData<MediaSummary>> = filters
         .combine(refreshToken) { current, _ -> current }
         .combine(titleLanguage) { current, language -> current.copy(language = language) }
+        .combine(includeDonghua) { current, donghua ->
+            current.copy(includeDonghuaInAnime = donghua)
+        }
         .flatMapLatest { current -> repository.browsePaging(current) }
         .cachedIn(viewModelScope)
 
@@ -129,17 +141,31 @@ class BrowseViewModel @Inject constructor(
             refreshRanking(saved)
             restored = true
             // A drill-down overrides the restored query: the section *is* the query here.
-            pendingSection?.let { (section, kind) -> applySection(section, kind) }
+            pendingSection?.let { (section, kind, animeOnly) ->
+                applySection(section, kind, animeOnly)
+            }
         }
     }
 
     fun onTabSelected(selected: BrowseTab) {
         if (!restored) return
         tab.value = selected
+        // Picking a plain tab leaves the Anime presentation: the scope is the tab's alone (D2).
         val updated = when (selected) {
-            BrowseTab.MOVIES -> filters.value.copy(kind = MediaKind.MOVIE, mode = BrowseMode.DISCOVER)
-            BrowseTab.SERIES -> filters.value.copy(kind = MediaKind.SERIES, mode = BrowseMode.DISCOVER)
-            BrowseTab.TRENDING -> filters.value.copy(mode = BrowseMode.TRENDING)
+            BrowseTab.MOVIES -> filters.value.copy(
+                kind = MediaKind.MOVIE,
+                mode = BrowseMode.DISCOVER,
+                animeOnly = false,
+            )
+            BrowseTab.SERIES -> filters.value.copy(
+                kind = MediaKind.SERIES,
+                mode = BrowseMode.DISCOVER,
+                animeOnly = false,
+            )
+            BrowseTab.TRENDING -> filters.value.copy(
+                mode = BrowseMode.TRENDING,
+                animeOnly = false,
+            )
         }
         applyFilters(updated, persist = false)
     }
@@ -148,19 +174,29 @@ class BrowseViewModel @Inject constructor(
      * Applies the query of an explore section: the grid then shows exactly the feed of that
      * section (trending, new releases, anticipated or popular) instead of the saved browse query.
      */
-    fun onSectionSelected(section: ExploreSectionType, kind: MediaKind) {
-        pendingSection = section to kind
+    fun onSectionSelected(section: ExploreSectionType, kind: MediaKind, animeOnly: Boolean = false) {
+        pendingSection = Triple(section, kind, animeOnly)
         if (restored) {
-            applySection(section, kind)
+            applySection(section, kind, animeOnly)
         }
     }
 
-    private fun applySection(section: ExploreSectionType, kind: MediaKind) {
+    /** Opens the pure-anime scope without a section (the Anime tab's own grid entry). */
+    fun onAnimeScopeSelected(kind: MediaKind) {
+        if (!restored) return
+        applyFilters(
+            filters.value.copy(kind = kind, mode = BrowseMode.DISCOVER, animeOnly = true),
+            persist = false,
+        )
+    }
+
+    private fun applySection(section: ExploreSectionType, kind: MediaKind, animeOnly: Boolean = false) {
         val query = section.browseQuery
         val updated = filters.value.copy(
             kind = kind,
             mode = query.mode,
             sort = query.sort,
+            animeOnly = animeOnly,
         )
         applyFilters(updated, persist = false)
         tab.value = BrowseTab.fromFilters(updated)
