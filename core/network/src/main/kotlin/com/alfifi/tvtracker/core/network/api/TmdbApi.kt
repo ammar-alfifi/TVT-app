@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.core.network.api
 import com.alfifi.tvtracker.core.network.model.TmdbDetailsResponse
 import com.alfifi.tvtracker.core.network.model.TmdbExternalIdsDto
 import com.alfifi.tvtracker.core.network.model.TmdbGenreListResponse
+import com.alfifi.tvtracker.core.network.model.TmdbImagesDto
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.alfifi.tvtracker.core.network.model.TmdbPersonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbReviewsDto
@@ -103,34 +104,34 @@ interface TmdbApi {
     @GET("tmdb/movie/{id}/images")
     suspend fun movieImages(
         @Path("id") id: Long,
-        @Query("include_image_language") languages: String = "ar,en,null",
-    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto
+        @Query("include_image_language") languages: String = IMAGE_LANGUAGES,
+    ): TmdbImagesDto
 
     @GET("tmdb/tv/{id}/images")
     suspend fun tvImages(
         @Path("id") id: Long,
-        @Query("include_image_language") languages: String = "ar,en,null",
-    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto
+        @Query("include_image_language") languages: String = IMAGE_LANGUAGES,
+    ): TmdbImagesDto
 
     @GET("tmdb/tv/{id}/season/{season}/images")
     suspend fun seasonImages(
         @Path("id") id: Long,
         @Path("season") season: Int,
-        @Query("include_image_language") languages: String = "ar,en,null",
-    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto
+        @Query("include_image_language") languages: String = IMAGE_LANGUAGES,
+    ): TmdbImagesDto
 
     @GET("tmdb/tv/{id}/season/{season}/episode/{episode}/images")
     suspend fun episodeImages(
         @Path("id") id: Long,
         @Path("season") season: Int,
         @Path("episode") episode: Int,
-        @Query("include_image_language") languages: String = "ar,en,null",
-    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto
+        @Query("include_image_language") languages: String = IMAGE_LANGUAGES,
+    ): TmdbImagesDto
 
     @GET("tmdb/person/{id}/images")
     suspend fun personImages(
         @Path("id") id: Long,
-    ): com.alfifi.tvtracker.core.network.model.TmdbImagesDto
+    ): TmdbImagesDto
 
     /** TMDB → IMDb id bridge, cached permanently client-side (`external_ids_cache`). */
     @GET("tmdb/{kind}/{id}/external_ids")
