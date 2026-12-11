@@ -2,13 +2,11 @@ package com.alfifi.tvtracker.feature.details.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,9 +15,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,16 +22,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.CastMember
-import com.alfifi.tvtracker.core.domain.model.ImageItem
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ProviderOffer
-import com.alfifi.tvtracker.core.domain.model.VideoItem
 import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
@@ -123,87 +115,6 @@ fun CastRow(
     }
 }
 
-/** Trailer/teaser strip; tapping a card opens the video externally (Custom Tab). */
-@Composable
-fun VideosRow(
-    videos: List<VideoItem>,
-    onOpenVideo: (VideoItem) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LazyRow(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = TvSpacing.md),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(items = videos, key = { it.key }) { video ->
-            Box(
-                modifier = Modifier
-                    .width(VIDEO_WIDTH)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onOpenVideo(video) },
-            ) {
-                TvRemoteImage(
-                    url = youtubeThumbnail(video.key),
-                    contentDescription = video.name,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = stringResource(R.string.details_trailer_play),
-                    tint = Color.White,
-                    modifier = Modifier.align(Alignment.Center).size(40.dp),
-                )
-                Surface(
-                    color = Color.Black.copy(alpha = 0.5f),
-                    contentColor = Color.White,
-                    modifier = Modifier.align(Alignment.BottomStart),
-                ) {
-                    Text(
-                        text = video.name.orEmpty(),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** Backdrop/still gallery; tapping an image opens the full-size asset externally. */
-@Composable
-fun GalleryRow(
-    images: List<ImageItem>,
-    onOpenImage: (ImageItem) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LazyRow(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = TvSpacing.md),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(items = images, key = { it.filePath }) { image ->
-            Box(
-                modifier = Modifier
-                    .width(GALLERY_WIDTH)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClickLabel = stringResource(R.string.details_media_images)) {
-                        onOpenImage(image)
-                    },
-            ) {
-                TvRemoteImage(
-                    url = TmdbImages.backdrop(image.filePath),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
-}
-
 /** Legal streaming offers grouped by monetization category. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -272,12 +183,8 @@ private fun categoryLabel(category: String): Int = when (category) {
     else -> R.string.details_providers_buy
 }
 
-private fun youtubeThumbnail(key: String): String = "https://img.youtube.com/vi/$key/mqdefault.jpg"
-
 private val POSTER_ROW_WIDTH = 116.dp
 private val CAST_ITEM_WIDTH = 84.dp
 private val CAST_AVATAR_SIZE = 72.dp
-private val VIDEO_WIDTH = 200.dp
-private val GALLERY_WIDTH = 220.dp
 private val PROVIDER_LOGO_SIZE = 28.dp
 private val PROVIDER_CATEGORIES = listOf("flatrate", "free", "ads", "rent", "buy")
