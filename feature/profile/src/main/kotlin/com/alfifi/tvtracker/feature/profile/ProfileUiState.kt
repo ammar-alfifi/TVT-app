@@ -67,13 +67,6 @@ data class ProfileUiState(
     val recentBadges: List<UnlockedBadge> by lazy(LazyThreadSafetyMode.NONE) {
         badges.sortedByDescending { it.unlockedAt }.take(RECENT_BADGE_COUNT)
     }
-
-    val hasTaste: Boolean get() = dashboard.genres.isNotEmpty() || dashboard.animeCount > 0
-
-    val hasPeople: Boolean get() = dashboard.topDirectors.isNotEmpty() || dashboard.topActors.isNotEmpty()
-
-    val hasHighlights: Boolean
-        get() = dashboard.topRated.isNotEmpty() || dashboard.recentlyWatched.isNotEmpty()
 }
 
 /** Enough to fill one glanceable row without turning the card into a second badge screen. */

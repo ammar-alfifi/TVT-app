@@ -193,16 +193,19 @@ internal fun WatchLogScreen(
         Box(
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
+            // Read once per composition: the getter filters the whole log, and the branches
+            // below used to run that filter twice (emptiness check, then the days argument).
+            val visibleEntries = state.visible
             when {
                 state.loadError -> LogErrorState(onRetry = onRetry)
                 state.loading -> LogLoadingState()
-                state.visible.isEmpty() -> LogEmptyState(
+                visibleEntries.isEmpty() -> LogEmptyState(
                     filter = state.filter,
                     onFilterSelect = onFilterSelect,
                 )
 
                 else -> LogDays(
-                    entries = state.visible,
+                    entries = visibleEntries,
                     filter = state.filter,
                     onFilterSelect = onFilterSelect,
                     onMediaClick = onMediaClick,

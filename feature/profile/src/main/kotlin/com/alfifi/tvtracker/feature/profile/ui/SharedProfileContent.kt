@@ -190,7 +190,9 @@ private fun SharedStatsRow(stats: ProfileStats, modifier: Modifier = Modifier) {
 
 @Composable
 private fun SharedBadgesGrid(badgeIds: List<String>, modifier: Modifier = Modifier) {
-    val badges = BadgesCatalog.all.filter { it.id in badgeIds.toSet() }
+    // Hoisted: building the set inside the predicate rebuilt it for every catalogue badge.
+    val unlockedIds = badgeIds.toSet()
+    val badges = BadgesCatalog.all.filter { it.id in unlockedIds }
     if (badges.isEmpty()) {
         Text(
             text = stringResource(R.string.shared_no_badges),
