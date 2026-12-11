@@ -285,7 +285,6 @@ internal fun safeTabIndex(saved: Int, tabCount: Int): Int =
 /** Navigation callbacks bundled so the graph builder stays a short, readable call. */
 private class NavActions(
     val openMedia: (MediaSummary) -> Unit,
-    val openDetails: (String, Long) -> Unit,
     val openPerson: (Long) -> Unit,
     val openList: (Long) -> Unit,
     val openListEditor: (Long?) -> Unit,
@@ -305,7 +304,6 @@ private class NavActions(
     val openLibraryTab: () -> Unit,
     val openExploreTab: () -> Unit,
     val onBack: () -> Unit,
-    val canGoBack: () -> Boolean,
 )
 
 @Composable
@@ -320,7 +318,6 @@ private fun rememberNavActions(
     val push: (NavKey) -> Unit = { key -> if (backStack.lastOrNull() != key) backStack.add(key) }
     NavActions(
         openMedia = { media -> push(Details(mediaType = media.mediaType, mediaId = media.mediaId)) },
-        openDetails = { mediaType, mediaId -> push(Details(mediaType = mediaType, mediaId = mediaId)) },
         openPerson = { personId -> push(PersonDetails(personId)) },
         openList = { listId -> push(CustomListDetail(listId)) },
         openListEditor = { listId -> push(CustomListEditor(listId)) },
@@ -347,7 +344,6 @@ private fun rememberNavActions(
         // Guarded: NavDisplay requires a non-empty back stack, and two back events in one frame
         // (the arrow plus a predictive-back completion) would remove the root entry too.
         onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
-        canGoBack = { backStack.size > 1 },
         openLibraryTab = onOpenLibraryTab,
         openExploreTab = onOpenExploreTab,
     )
@@ -477,24 +473,15 @@ private fun EntryProviderScope<NavKey>.pinnedEntries(actions: NavActions) {
             // A restored or legacy key must never render a different list silently. At the
             // stack root onBack is a no-op, so render the library instead of a blank screen.
             LaunchedEffect(key) { actions.onBack() }
-            PinnedListDetailRoute(
-                kind = PinnedListKind.WATCHLIST,
-                onBack = actions.onBack,
-                onMediaClick = actions.openMedia,
-                onOpenRatedCategory = actions.openRatedCategory,
-                onExplore = actions.openExploreTab,
-                category = key.category?.let(RatedCategory::fromKey),
-            )
-        } else {
-            PinnedListDetailRoute(
-                kind = kind,
-                onBack = actions.onBack,
-                onMediaClick = actions.openMedia,
-                onOpenRatedCategory = actions.openRatedCategory,
-                onExplore = actions.openExploreTab,
-                category = key.category?.let(RatedCategory::fromKey),
-            )
         }
+        PinnedListDetailRoute(
+            kind = kind ?: PinnedListKind.WATCHLIST,
+            onBack = actions.onBack,
+            onMediaClick = actions.openMedia,
+            onOpenRatedCategory = actions.openRatedCategory,
+            onExplore = actions.openExploreTab,
+            category = key.category?.let(RatedCategory::fromKey),
+        )
     }
     entry<WatchLog> {
         WatchLogRoute(

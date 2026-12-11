@@ -182,12 +182,16 @@ class TvTrackerApplication : Application(), Configuration.Provider {
         val stored = appPreferences.preferences.first()
         TmdbLanguage.update(stored.titleLanguage, stored.posterLanguage)
         if (stored.languageTag == AppPreferences.SYSTEM_LANGUAGE) return
-        // AppCompat's locale holder is main-thread state (and a change may recreate the activity,
-        // which is what the startup gate covers).
+        applyAppCompatLocale(stored.languageTag)
+    }
+
+    // AppCompat's locale holder is main-thread state (and a change may recreate the activity,
+    // which is what the startup gate covers).
+    private suspend fun applyAppCompatLocale(languageTag: String) {
         withContext(Dispatchers.Main) {
-            if (AppCompatDelegate.getApplicationLocales().toLanguageTags() != stored.languageTag) {
+            if (AppCompatDelegate.getApplicationLocales().toLanguageTags() != languageTag) {
                 AppCompatDelegate.setApplicationLocales(
-                    LocaleListCompat.forLanguageTags(stored.languageTag),
+                    LocaleListCompat.forLanguageTags(languageTag),
                 )
             }
         }
@@ -220,15 +224,7 @@ class TvTrackerApplication : Application(), Configuration.Provider {
                         // the stored tag; this follower is the second chance to apply the AppCompat
                         // locale, or the UI language and the TMDB language diverge for the session.
                         if (preferences.languageTag != AppPreferences.SYSTEM_LANGUAGE) {
-                            withContext(Dispatchers.Main) {
-                                if (AppCompatDelegate.getApplicationLocales().toLanguageTags() !=
-                                    preferences.languageTag
-                                ) {
-                                    AppCompatDelegate.setApplicationLocales(
-                                        LocaleListCompat.forLanguageTags(preferences.languageTag),
-                                    )
-                                }
-                            }
+                            applyAppCompatLocale(preferences.languageTag)
                         }
                         val changed = lastLanguage != null && lastLanguage != preferences.titleLanguage
                         lastLanguage = preferences.titleLanguage
