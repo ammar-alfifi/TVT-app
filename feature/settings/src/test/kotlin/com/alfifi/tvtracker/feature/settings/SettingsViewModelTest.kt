@@ -32,6 +32,7 @@ import com.zaki.dynamic.core.registry.DefaultThemeRegistryFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -89,19 +90,16 @@ class SettingsViewModelTest {
     @After
     fun closeViewModels() {
         runTest(testDispatcher) {
-            // Cancel the scopes *and* drain them on the test dispatcher. Cancel alone leaves child jobs
-            // queued; on a loaded runner they resume before the next test installs its exception handler,
-            // which reports the previous test's throw as `UncaughtExceptionsBeforeTest` in that test.
-            started.forEach { it.viewModelScope.cancel() }
+            val scopes = started.map { it.viewModelScope }
             started.clear()
+            scopes.forEach { it.cancel() }
+            // Joining waits the scopes' own jobs out — including children suspended on DataStore's
+            // real IO threads — so every completion lands here, while Main is still the test
+            // dispatcher, instead of resuming after TestDispatcherRule resets it and surfacing in
+            // the next test. Then drain whatever the joins queued on the scheduler.
+            scopes.forEach { it.coroutineContext[Job]?.join() }
             testDispatcher.scheduler.advanceUntilIdle()
         }
-        // DataStore completions land on real IO threads: under load they can resume *after*
-        // the drain above, dispatching to a Main that TestDispatcherRule has already reset
-        // (the throw then surfaces in the next test). Give them real time to land while Main
-        // is still the test dispatcher, then drain whatever they queued.
-        Thread.sleep(SETTLE_MILLIS)
-        runTest(testDispatcher) { testDispatcher.scheduler.advanceUntilIdle() }
     }
 
     private fun viewModel() = SettingsViewModel(
@@ -494,7 +492,6 @@ class SettingsViewModelTest {
     }
 
     private companion object {
-        const val SETTLE_MILLIS = 200L
         const val TEST_THEME_ID = "test-theme"
         val SESSION = CloudSession(username = "ammar", passwordHash = "hash", syncCode = 175L)
     }

@@ -99,9 +99,12 @@ class DetailsInsightsTest {
 
     @Test
     fun `a recorded announced episode counts as watched and owes nothing`() {
+        // Tomorrow, captured inside this test: `seasonProgress` reads its own clock, so the
+        // future date must be derived from the same run, not frozen when the class loaded.
+        val tomorrow = LocalDate.now().plusDays(1).toString()
         val episodes = listOf(
             episode(number = 1, runtime = 45).copy(airDate = "2001-01-01"),
-            episode(number = 2, runtime = 60).copy(airDate = TOMORROW),
+            episode(number = 2, runtime = 60).copy(airDate = tomorrow),
         )
         val states = mapOf(1 to mapOf(2 to watched(2)))
 
@@ -117,9 +120,10 @@ class DetailsInsightsTest {
 
     @Test
     fun `a season with an unwatched announced episode is not complete`() {
+        val tomorrow = LocalDate.now().plusDays(1).toString()
         val episodes = listOf(
             episode(number = 1, runtime = 45).copy(airDate = "2001-01-01"),
-            episode(number = 2, runtime = 60).copy(airDate = TOMORROW),
+            episode(number = 2, runtime = 60).copy(airDate = tomorrow),
         )
         val states = mapOf(1 to mapOf(1 to watched(1)))
 
@@ -621,11 +625,4 @@ class DetailsInsightsTest {
         runtime = runtime,
     )
 
-    private companion object {
-        /**
-         * Tomorrow in the ISO form TMDB stores: a row whose air date is still in the future when
-         * the test runs, whatever day that is.
-         */
-        val TOMORROW: String = LocalDate.now().plusDays(1).toString()
-    }
 }
