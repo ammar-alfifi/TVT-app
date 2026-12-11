@@ -41,33 +41,58 @@ object ShareImageWriter {
         bitmap: Bitmap,
         fileName: String = DEFAULT_FILE_NAME,
     ): WrittenShareImage? = withContext(Dispatchers.IO) {
-        runCatching {
-            val directory = File(context.cacheDir, SHARE_DIRECTORY).apply { mkdirs() }
-            // A caller-supplied name never escapes the share dir, and each write gets its
-            // own file so two rapid shares cannot overwrite each other's image mid-send.
-            val safeName = safeFileName(fileName)
-            val file = File(directory, "${System.nanoTime()}-$safeName")
-            val encoded = FileOutputStream(file).use { output ->
+        // A caller-supplied name never escapes the share dir, and each write gets its
+        // own file so two rapid shares cannot overwrite each other's image mid-send.
+        val directory = pickShareDirectory(context).apply { mkdirs() }
+        val safeName = safeFileName(fileName)
+        val file = File(directory, "${System.nanoTime()}-$safeName")
+        // A failed encode or provider lookup must not leave its partial file behind:
+        // Series Graph deletes the snapshot temp on the same failure path.
+        val encoded = runCatching {
+            FileOutputStream(file).use { output ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output)
             }
-            check(encoded) { "PNG encode failed" }
-            WrittenShareImage(
-                uri = FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}$AUTHORITY_SUFFIX",
-                    file,
-                ),
-                file = file,
-            )
+        }.getOrDefault(false)
+        if (!encoded) {
+            deleteShareTempFile(shareDirectories(context), file)
+            return@withContext null
+        }
+        val uri = runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}$AUTHORITY_SUFFIX", file)
         }.getOrNull()
+        if (uri == null) {
+            deleteShareTempFile(shareDirectories(context), file)
+            return@withContext null
+        }
+        WrittenShareImage(uri = uri, file = file)
     }
 
     /**
-     * Deletes a written card's temp file, but only from directly inside the share
+     * Deletes a written card's temp file, but only from directly inside a share
      * directory (see [deleteShareTempFile]) — a moved or forged path is never touched.
      */
     internal fun discardTemp(context: Context, written: WrittenShareImage) {
-        deleteShareTempFile(File(context.cacheDir, SHARE_DIRECTORY), written.file)
+        deleteShareTempFile(shareDirectories(context), written.file)
+    }
+
+    /** Every directory a share temp may live in: internal cache and external cache. */
+    private fun shareDirectories(context: Context): List<File> = listOfNotNull(
+        File(context.cacheDir, SHARE_DIRECTORY),
+        context.externalCacheDir?.let { File(it, SHARE_DIRECTORY) },
+    )
+
+    /**
+     * Series Graph's `createTempFile` rule: the external cache when it has more free
+     * space than the internal one, otherwise the internal cache. Free space is read
+     * on the cache roots, which exist; a not-yet-created `share/` reports zero.
+     */
+    private fun pickShareDirectory(context: Context): File {
+        val externalCache = context.externalCacheDir ?: return File(context.cacheDir, SHARE_DIRECTORY)
+        return if (externalCache.freeSpace > context.cacheDir.freeSpace) {
+            File(externalCache, SHARE_DIRECTORY)
+        } else {
+            File(context.cacheDir, SHARE_DIRECTORY)
+        }
     }
 
     /**
@@ -152,14 +177,15 @@ object ShareImageWriter {
 data class WrittenShareImage(val uri: Uri, val file: File)
 
 /**
- * Deletes [file] only when it is a regular file directly inside [shareDirectory].
- * Anything else — a parent hop, a nested file, the directory itself, a path that
- * canonicalizes elsewhere — is refused untouched. Returns whether a deletion happened.
+ * Deletes [file] only when it is a regular file directly inside one of
+ * [shareDirectories]. Anything else — a parent hop, a nested file, the directory
+ * itself, a path that canonicalizes elsewhere — is refused untouched. Returns
+ * whether a deletion happened.
  */
-internal fun deleteShareTempFile(shareDirectory: File, file: File): Boolean {
-    val directory = shareDirectory.canonicalFile
+internal fun deleteShareTempFile(shareDirectories: Collection<File>, file: File): Boolean {
+    val directories = shareDirectories.map { it.canonicalFile }
     val candidate = file.canonicalFile
-    if (candidate.parentFile != directory || !candidate.isFile) return false
+    if (candidate.parentFile !in directories || !candidate.isFile) return false
     return candidate.delete()
 }
 
@@ -180,14 +206,21 @@ internal fun deleteShareTempFile(shareDirectory: File, file: File): Boolean {
  * litter, never a broken share. Returns whether the chooser opened at all.
  */
 @Suppress("TooGenericExceptionCaught")
-suspend fun shareImage(context: Context, written: WrittenShareImage, text: String): Boolean {
+suspend fun shareImage(
+    context: Context,
+    written: WrittenShareImage,
+    text: String,
+    dialogTitle: String? = null,
+): Boolean {
     val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "image/png"
+        setTypeAndNormalize(IMAGE_MIME_TYPE)
         putExtra(Intent.EXTRA_STREAM, written.uri)
         if (text.isNotBlank()) putExtra(Intent.EXTRA_TEXT, text)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    val chooser = Intent.createChooser(intent, null)
+    // Series Graph passes its `dialogTitle` option through here; null keeps the
+    // system default title for callers that have nothing better to say.
+    val chooser = Intent.createChooser(intent, dialogTitle)
     grantReadAccess(context, chooser, written.uri)
 
     val activity = context as? ComponentActivity
@@ -252,6 +285,8 @@ private suspend fun awaitChooserResult(activity: ComponentActivity, chooser: Int
             if (continuation.isActive) continuation.resume(false)
         }
     }
+
+private const val IMAGE_MIME_TYPE = "image/png"
 
 /** Shares a plain-text payload (a link). */
 fun shareText(context: Context, text: String) {

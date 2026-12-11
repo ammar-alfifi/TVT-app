@@ -155,6 +155,7 @@ fun MediaShareDialog(
         watchedLabel = stringResource(R.string.details_share_watched_badge),
     )
     val fileName = ShareInsights.shareFileName(details)
+    val shareTitle = stringResource(R.string.details_share_title)
     val failedMessage = stringResource(R.string.details_share_failed)
     val savedMessage = stringResource(R.string.details_share_saved)
 
@@ -193,7 +194,8 @@ fun MediaShareDialog(
             val written = captureBitmap()?.let { ShareImageWriter.write(context, it, fileName) }
             // Awaited: shareImage discards the temp card once the sheet returns, and
             // reports false when the sheet could not open, which reads as a failed share.
-            val launched = written != null && shareImage(context, written, textPayload)
+            val launched = written != null &&
+                shareImage(context, written, textPayload, dialogTitle = shareTitle)
             busy = false
             if (!launched) toast(failedMessage)
         }

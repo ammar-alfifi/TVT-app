@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Rendered share cards handed to other apps through ACTION_SEND. -->
+    <!-- Rendered share cards handed to other apps through ACTION_SEND. The external
+         cache is the second home pickShareDirectory may choose (more free space),
+         mirroring Series Graph's createTempFile cache choice. -->
     <cache-path name="share" path="share/" />
+    <external-cache-path name="share_external" path="share/" />
 </paths>

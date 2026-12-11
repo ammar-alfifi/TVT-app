@@ -52,6 +52,7 @@ internal fun ShareProfileDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val graphicsLayer = rememberGraphicsLayer()
+    val shareTitle = stringResource(R.string.share_title)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -69,7 +70,9 @@ internal fun ShareProfileDialog(
                         val written = bitmap?.let { ShareImageWriter.write(context, it) }
                         // Awaited: the temp card is discarded when the sheet returns;
                         // a sheet that never opened counts as a failed share.
-                        if (written == null || !shareImage(context, written, link.orEmpty())) {
+                        if (written == null ||
+                            !shareImage(context, written, link.orEmpty(), dialogTitle = shareTitle)
+                        ) {
                             onShareFailure()
                         }
                     }

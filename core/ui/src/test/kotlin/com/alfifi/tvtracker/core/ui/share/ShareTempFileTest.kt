@@ -21,7 +21,7 @@ class ShareTempFileTest {
         try {
             val file = File(shareDir, "card.png").apply { writeBytes(byteArrayOf(1)) }
 
-            assertTrue(deleteShareTempFile(shareDir, file))
+            assertTrue(deleteShareTempFile(listOf(shareDir), file))
             assertFalse(file.exists())
         } finally {
             root.deleteRecursively()
@@ -34,7 +34,7 @@ class ShareTempFileTest {
         try {
             val outside = File(root, "keep.png").apply { writeBytes(byteArrayOf(1)) }
 
-            assertFalse(deleteShareTempFile(shareDir, outside))
+            assertFalse(deleteShareTempFile(listOf(shareDir), outside))
             assertTrue(outside.exists())
         } finally {
             root.deleteRecursively()
@@ -48,7 +48,7 @@ class ShareTempFileTest {
             val nestedDir = File(shareDir, "nested").apply { mkdirs() }
             val nested = File(nestedDir, "card.png").apply { writeBytes(byteArrayOf(1)) }
 
-            assertFalse(deleteShareTempFile(shareDir, nested))
+            assertFalse(deleteShareTempFile(listOf(shareDir), nested))
             assertTrue(nested.exists())
         } finally {
             root.deleteRecursively()
@@ -62,7 +62,7 @@ class ShareTempFileTest {
             val outside = File(root, "keep.png").apply { writeBytes(byteArrayOf(1)) }
             val hopping = File(shareDir, "../keep.png")
 
-            assertFalse(deleteShareTempFile(shareDir, hopping))
+            assertFalse(deleteShareTempFile(listOf(shareDir), hopping))
             assertTrue(outside.exists())
         } finally {
             root.deleteRecursively()
@@ -73,9 +73,25 @@ class ShareTempFileTest {
     fun `the share directory itself and a missing file are refused`() {
         val (root, shareDir) = fixture()
         try {
-            assertFalse(deleteShareTempFile(shareDir, shareDir))
-            assertFalse(deleteShareTempFile(shareDir, File(shareDir, "gone.png")))
+            assertFalse(deleteShareTempFile(listOf(shareDir), shareDir))
+            assertFalse(deleteShareTempFile(listOf(shareDir), File(shareDir, "gone.png")))
             assertTrue(shareDir.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a temp file in the second share directory is deleted`() {
+        val (root, shareDir) = fixture()
+        try {
+            // Series Graph's releaseCapture accepts either cache parent; the external
+            // cache share dir is the second home pickShareDirectory may choose.
+            val externalShareDir = File(root, "external-share").apply { mkdirs() }
+            val file = File(externalShareDir, "card.png").apply { writeBytes(byteArrayOf(1)) }
+
+            assertTrue(deleteShareTempFile(listOf(shareDir, externalShareDir), file))
+            assertFalse(file.exists())
         } finally {
             root.deleteRecursively()
         }

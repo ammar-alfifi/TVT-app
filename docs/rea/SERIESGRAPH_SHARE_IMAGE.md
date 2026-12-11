@@ -176,21 +176,27 @@ REA 7.0.0 (`rea-agents` عبر npx) على الـAPK نفسه، بلا تنفي�
 |---|---|---|
 | مصدر الصورة | رسم View هرمي إلى Bitmap (Canvas) | GraphicsLayer بحجم التصدير |
 | الصيغ | jpg/png/webp/raw بخيار `format`+`quality` | PNG ثابت |
-| مكان المؤقت | `externalCacheDir` (الأكبر مساحة) ثم `cacheDir` | `cacheDir/share` دائمًا |
-| نطاق FileProvider | `external-path .` + `files-path .` + `cache-path .` | `cache-path share/` فقط |
+| مكان المؤقت | `externalCacheDir` (الأكبر مساحة) ثم `cacheDir` | نُفّذ: الاختيار نفسه (`pickShareDirectory`) تحت `share/` في الكاشين |
+| نطاق FileProvider | `external-path .` + `files-path .` + `cache-path .` | `cache-path share/` + `external-cache-path share/` (المجلد الفرعي فقط) |
 | نص مرافق | لا (`EXTRA_TEXT` غائب) | نعم، اختياري |
-| عنوان المنتقي | `dialogTitle` من الخيارات | `null` |
+| عنوان المنتقي | `dialogTitle` من الخيارات | نُفّذ: `dialogTitle` مُمرّر من المستدعيين (`details_share_title`/`share_title`) |
 | منح القراءة | علم النية **+** `grantUriPermission` صريح لكل محلول | علم النية فقط |
 | انتظار عودة المنتقي | `startActivityForResult(8524)` ثم الحسم | لا انتظار |
 | حذف المؤقت | `releaseCapture` بعد الإغلاق، مشروط بالأب | لا حذف |
 
-### ما يستحق النظر — نُفّذ البنود 1–3، وبقي 4 كما هو عمدًا
+### ما يستحق النظر — نُفّذ البنود 1–3 ثم عنوان المنتقي واختيار مجلد المؤقت وحذف فشل الترميز، وبقي 4 (اتساع المزوّد) كما هو عمدًا
 
 التنفيذ في `ShareImageWriter.shareImage` (توقيع جديد: `suspend` يعيد `Boolean`،
 ويستقبل `WrittenShareImage` الحاملة للملف المؤقت بجانب الـURI)؛ المستدعيان الوحيدان
 (`MediaShareDialog`، `ShareProfileDialog`) حُوّلا إليه. التراجع الموثّق:
 `git restore --source=backup/pre-share-seriesgraph -- core/ui feature/details feature/profile gradle/libs.versions.toml`
 ثم حذف اختبار `ShareTempFileTest` الجديد، أو إلغاء الفرع كله.
+
+تتمة لاحقة (نفس الأسلوب، نقطة تراجع `backup/pre-share-details-seriesgraph` عند `8a635100`):
+اختيار مجلد المؤقت بقاعدة `createTempFile` نفسها (externalCache الأكبر مساحة)،
+حارس حذف يقبل أيًا من مجلدي الكاش (كـ`releaseCapture`)، حذف الملف الجزئي عند فشل
+الترميز/المزوّد، وتمرير `dialogTitle` وعنوان منتقي النظام من المستدعيين، واستعمال
+`setTypeAndNormalize("image/png")` في بناء النية.
 
 1. **المنح الصريح لكل مستقبِل** هو الفرق الأقوى عمليًا: Series Graph على targetSdk 36
    ما زال يمنح يدويًا فوق العلم، وهو نمط منتشر مع منتقيات OEM (وMIUI مذكور في قواعد
