@@ -177,37 +177,35 @@ class RatingsGridFitTest {
     }
 
     @Test
-    fun `the share layout keeps a long series whole inside the card bounds`() {
-        // The old card cut this off at 12 seasons and 24 rows; now every cell is drawn smaller.
-        val layout = shareChartLayout(columnCount = 22, rowCount = 108)
+    fun `the share layout keeps the source sheet width for a normal series`() {
+        // SeriesGraph's web card is a fixed 684 sheet whose cells never shrink (52x32 at a
+        // 56 pitch); a five-season show simply leaves the right side of the sheet empty.
+        val layout = shareChartLayout(columnCount = 5, rowCount = 23)
 
         assertThat(layout.truncated).isFalse()
-        assertThat(layout.shownColumns).isEqualTo(22)
-        assertThat(layout.shownRows).isEqualTo(108)
-        assertThat(layout.fit.totalWidth.value).isAtMost(444f)
-        assertThat(layout.fit.totalHeight.value).isAtMost(1200f)
-        assertThat(layout.fit.cellWidth).isAtLeast(SHARE_GRID_SPEC.minimumCellWidth)
-        assertThat(layout.fit.cellHeight).isAtLeast(SHARE_GRID_SPEC.minimumCellHeight)
+        assertThat(layout.shownColumns).isEqualTo(5)
+        assertThat(layout.shownRows).isEqualTo(23)
+        assertThat(layout.cardWidth).isEqualTo(684.dp)
     }
 
     @Test
-    fun `the share layout truncates only past the minimums and fits what it keeps`() {
-        val layout = shareChartLayout(columnCount = 80, rowCount = 400)
+    fun `the share layout grows sideways for a long run instead of shrinking cells`() {
+        val layout = shareChartLayout(columnCount = 12, rowCount = 24)
+
+        assertThat(layout.truncated).isFalse()
+        assertThat(layout.shownColumns).isEqualTo(12)
+        // padding 24 + poster column 140 + gap 20 + labels 36 + gap 4, then 56 per season
+        // less the last gap: 224 + 56*12 - 4.
+        assertThat(layout.cardWidth).isEqualTo(892.dp)
+    }
+
+    @Test
+    fun `the share layout truncates only past this app's caps and says what it keeps`() {
+        val layout = shareChartLayout(columnCount = 40, rowCount = 100)
 
         assertThat(layout.truncated).isTrue()
-        assertThat(layout.shownColumns).isLessThan(80)
-        assertThat(layout.shownRows).isLessThan(400)
-        assertThat(layout.fit.fits).isTrue()
-        assertThat(layout.fit.totalWidth.value).isAtMost(444f)
-        assertThat(layout.fit.totalHeight.value).isAtMost(1200f)
-    }
-
-    @Test
-    fun `the share card height is the fixed frame plus the fitted grid`() {
-        val layout = shareChartLayout(columnCount = 22, rowCount = 108)
-
-        assertThat(shareChartHeight(layout).value)
-            .isWithin(0.01f)
-            .of(18f * 2 + 24f + 8f + 126f + 16f + layout.fit.totalHeight.value)
+        assertThat(layout.shownColumns).isEqualTo(16)
+        assertThat(layout.shownRows).isEqualTo(31)
+        assertThat(layout.cardWidth).isEqualTo(1116.dp)
     }
 }

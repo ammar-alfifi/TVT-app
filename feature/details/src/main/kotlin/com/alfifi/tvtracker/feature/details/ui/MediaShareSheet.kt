@@ -9,13 +9,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,16 +22,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
@@ -52,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,23 +60,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -89,7 +94,6 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
-import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.component.TvSwitch
 import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
@@ -143,14 +147,12 @@ fun MediaShareSheet(
         size = TmdbImages.POSTER_LARGE_SIZE,
     )
     val posterPainter = rememberRemotePainter(posterUrl)
-    val backdropUrl = TmdbImages.backdrop(details.backdropPath)
     var includeArt by remember(details.mediaId, details.mediaType) {
-        mutableStateOf(details.backdropPath != null)
+        mutableStateOf(posterUrl != null)
     }
     var includeBody by remember(details.mediaId, details.mediaType) { mutableStateOf(true) }
     var includeScores by remember(details.mediaId, details.mediaType) { mutableStateOf(true) }
-    val showArt = includeArt && backdropUrl != null
-    val backdropPainter = rememberRemotePainter(if (showArt) backdropUrl else null)
+    val showPoster = includeArt && posterUrl != null
 
     val seasonPoints = DetailsInsights.seasonRatingAverages(details.seasons, state.episodeRatings)
     val chartAvailable = details.isSeries && seasonPoints.isNotEmpty()
@@ -158,22 +160,16 @@ fun MediaShareSheet(
         mutableStateOf(chartAvailable)
     }
     val effectiveChart = chart && chartAvailable
-    // The whole series is fitted into the card (cells shrink past its bounds); only a series
-    // too large even at minimum cell sizes is cut, and the layout says what is shown.
+    // The sheet grows for long runs (cells never shrink); only past the layout's caps is a
+    // series cut, and the layout says what is shown.
     val chartLayout = if (effectiveChart) {
         shareChartLayout(seasonPoints.size, shareChartRows(details, seasonPoints))
     } else {
         null
     }
-    val chartStats = remember(seasonPoints, state.episodeStates) {
-        ShareInsights.chartStats(seasonPoints, state.episodeStates)
-    }
-    val showChartStats = includeScores && chartStats != null
-    // Both card variants carry the poster (and the title card its backdrop), so wait for Coil
-    // to land them before enabling the image exits: a share must never ship a blank hero.
-    // The chart card never draws the backdrop, so it must not wait on it either.
-    val imagesReady = posterPainter.settled(posterUrl) &&
-        (effectiveChart || backdropPainter.settled(if (showArt) backdropUrl else null))
+    // Both card variants carry the poster, so wait for Coil to land it before enabling the
+    // image exits: a share must never ship a blank poster.
+    val imagesReady = posterPainter.settled(posterUrl)
 
     val typeLabel = stringResource(
         if (details.isSeries) {
@@ -321,12 +317,10 @@ fun MediaShareSheet(
                 details = details,
                 state = state,
                 posterPainter = posterPainter,
-                backdropPainter = backdropPainter,
                 seasonPoints = seasonPoints,
                 chart = effectiveChart,
                 chartLayout = chartLayout,
-                showChartStats = showChartStats,
-                showArt = showArt,
+                showPoster = showPoster,
                 includeBody = includeBody,
                 includeScores = includeScores,
                 imagesReady = imagesReady,
@@ -364,7 +358,7 @@ fun MediaShareSheet(
                 }
             }
             ShareOptionsSection(
-                hasBackdrop = backdropUrl != null,
+                hasPoster = posterUrl != null,
                 includeArt = includeArt,
                 includeBody = includeBody,
                 includeScores = includeScores,
@@ -439,7 +433,7 @@ fun MediaShareSheet(
 /** What the exported card carries; every switch writes through to the picture and the text. */
 @Composable
 private fun ShareOptionsSection(
-    hasBackdrop: Boolean,
+    hasPoster: Boolean,
     includeArt: Boolean,
     includeBody: Boolean,
     includeScores: Boolean,
@@ -453,7 +447,7 @@ private fun ShareOptionsSection(
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.padding(bottom = TvSpacing.xxs),
         )
-        if (hasBackdrop) {
+        if (hasPoster) {
             ShareOptionRow(
                 label = stringResource(R.string.details_share_include_art),
                 checked = includeArt,
@@ -529,72 +523,79 @@ private fun CardPreview(
     details: MediaDetails,
     state: DetailsUiState,
     posterPainter: Painter,
-    backdropPainter: AsyncImagePainter,
     seasonPoints: List<SeasonRatingPoint>,
     chart: Boolean,
     chartLayout: ShareChartLayout?,
-    showChartStats: Boolean,
-    showArt: Boolean,
+    showPoster: Boolean,
     includeBody: Boolean,
     includeScores: Boolean,
     imagesReady: Boolean,
     graphicsLayer: GraphicsLayer,
     modifier: Modifier = Modifier,
 ) {
-    val cardWidth = if (chartLayout != null) SHARE_CHART_WIDTH else TITLE_CARD_WIDTH
-    val cardHeight = chartLayout?.let { shareChartHeight(it, showChartStats) } ?: TITLE_CARD_HEIGHT
+    val cardWidth = chartLayout?.cardWidth ?: SHARE_CARD_MIN_WIDTH
     var previewBitmap by remember(chart) { mutableStateOf<ImageBitmap?>(null) }
+    // The card keeps its natural height (the sheet grammar sizes to content, as the source
+    // does). It is measured in an invisible layer unbounded by the preview's own bounds —
+    // feeding the measured size back into those bounds would shrink it toward zero — and the
+    // preview scales that size into the sheet's width.
+    var naturalSize by remember(chart) { mutableStateOf<IntSize?>(null) }
+    val density = LocalDensity.current
+    val fallbackHeight = if (chartLayout != null) FALLBACK_CHART_HEIGHT else FALLBACK_TITLE_HEIGHT
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val widthScale = (maxWidth / cardWidth).coerceAtMost(1f)
-        val heightScale = if (chart) {
-            (PREVIEW_MAX_HEIGHT / cardHeight).coerceAtMost(1f)
-        } else {
-            1f
-        }
+        val naturalWidth = naturalSize?.let { with(density) { it.width.toDp() } } ?: cardWidth
+        val naturalHeight = naturalSize?.let { with(density) { it.height.toDp() } } ?: fallbackHeight
+        val widthScale = (maxWidth / naturalWidth).coerceAtMost(1f)
+        val heightScale = (PREVIEW_MAX_HEIGHT / naturalHeight).coerceAtMost(1f)
         val scale = minOf(widthScale, heightScale)
-        Box(modifier = Modifier.size(cardWidth * scale, cardHeight * scale)) {
-            // The card is laid out at export size and clipped to the preview viewport; the
-            // recorder still captures all of it. The bitmap below is what the user sees, so the
-            // preview never crops the chart or depends on graphics-layer pivot bookkeeping.
+        Box(
+            modifier = Modifier
+                .clipToBounds()
+                .layout { measurable, _ ->
+                    val placeable = measurable.measure(
+                        Constraints(
+                            maxWidth = with(density) { cardWidth.toPx().toInt() },
+                            maxHeight = Int.MAX_VALUE,
+                        ),
+                    )
+                    layout(0, 0) { placeable.place(0, 0) }
+                },
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .clipToBounds(),
+                    .onSizeChanged { naturalSize = it }
+                    .drawWithContent {
+                        graphicsLayer.record { this@drawWithContent.drawContent() }
+                        drawLayer(graphicsLayer)
+                    },
             ) {
-                Box(
-                    modifier = Modifier
-                        .requiredSize(cardWidth, cardHeight)
-                        .drawWithContent {
-                            graphicsLayer.record { this@drawWithContent.drawContent() }
-                            drawLayer(graphicsLayer)
-                        },
-                ) {
-                    if (chartLayout != null) {
-                        ShareChartCard(
-                            details = details,
-                            state = state,
-                            posterPainter = posterPainter,
-                            seasonPoints = seasonPoints,
-                            layout = chartLayout,
-                            showStats = showChartStats,
-                        )
-                    } else {
-                        ShareTitleCard(
-                            details = details,
-                            state = state,
-                            posterPainter = posterPainter,
-                            backdropPainter = backdropPainter,
-                            showArt = showArt,
-                            includeBody = includeBody,
-                            includeScores = includeScores,
-                        )
-                    }
+                if (chartLayout != null) {
+                    ShareChartCard(
+                        details = details,
+                        state = state,
+                        posterPainter = posterPainter,
+                        seasonPoints = seasonPoints,
+                        layout = chartLayout,
+                        showLegend = includeScores,
+                        showPoster = showPoster,
+                    )
+                } else {
+                    ShareTitleCard(
+                        details = details,
+                        state = state,
+                        posterPainter = posterPainter,
+                        showPoster = showPoster,
+                        includeBody = includeBody,
+                        includeScores = includeScores,
+                    )
                 }
             }
+        }
+        Box(modifier = Modifier.size(naturalWidth * scale, naturalHeight * scale)) {
             val bitmap = previewBitmap
             if (bitmap == null) {
                 Box(
@@ -617,12 +618,12 @@ private fun CardPreview(
         chartLayout,
         imagesReady,
         state.episodeRatings,
-        showArt,
+        showPoster,
         includeBody,
         includeScores,
-        showChartStats,
+        naturalSize,
     ) {
-        if (!imagesReady) return@LaunchedEffect
+        if (!imagesReady || naturalSize == null) return@LaunchedEffect
         // Let the layer record a frame with the final poster (or the chart data), then read it.
         withFrameNanos { }
         withFrameNanos { }
@@ -631,11 +632,12 @@ private fun CardPreview(
 }
 
 /**
- * Title-card fallback for movies and series without episode ratings, presented the way the app
- * presents a title everywhere: the artwork hero with the poster's title block melted into its
- * gradient foot, both scores side by side (mine with its stars, IMDb with its vote count), the
- * owner's verdict quoted against an accent bar — or the tagline/overview when there is none —
- * progress for a series in progress, and the brand line both share cards sign with.
+ * Title card for movies and series without episode ratings, in the same SeriesGraph sheet
+ * grammar as the chart card (measured from seriesgraph.com/share): the shared left column
+ * (poster, star-and-score row, title, years, brand) and a right column carrying this app's
+ * additions — the owner's verdict or the overview, their own rating, watch progress for a
+ * series in progress, and the facts list. The source is TV-only (its movie routes 404), so a
+ * movie's card is this sheet without a chart where a series' would have one.
  */
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -643,34 +645,21 @@ private fun ShareTitleCard(
     details: MediaDetails,
     state: DetailsUiState,
     posterPainter: Painter,
-    backdropPainter: AsyncImagePainter,
-    showArt: Boolean,
+    showPoster: Boolean,
     includeBody: Boolean,
     includeScores: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val year = details.releaseDate?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() }
-    val genres = details.genres
-        .take(GENRE_LIMIT)
-        .joinToString(BYLINE_SEPARATOR) { it.name }
-        .takeIf { it.isNotBlank() }
-    val typeLabel = stringResource(
-        if (details.isSeries) R.string.details_share_type_series else R.string.details_share_type_movie,
-    )
-    val meta = listOfNotNull(year, genres, shareScale(details)).joinToString(BYLINE_SEPARATOR)
-    val originalTitle = details.originalTitle?.trim()
-        ?.takeIf { it.isNotEmpty() && !it.equals(details.title.trim(), ignoreCase = true) }
-    val imdb = details.imdbRating
-    val userScore = state.userRating
-    val review = state.userState?.review?.trim()?.takeIf { it.isNotEmpty() }
     val bodyText = if (includeBody) {
-        ShareInsights.cardBodyText(review, details.tagline, details.overview)
+        ShareInsights.cardBodyText(
+            state.userState?.review,
+            details.tagline,
+            details.overview,
+        )
     } else {
         null
     }
-    val ownReview = includeBody && ShareInsights.isOwnReview(review)
-    // The names behind the title (creator for series, director for movies, top-billed cast) are
-    // what a recommendation is actually traded on; the byline above stays facts-only.
+    val userScore = if (includeScores) state.userRating else null
     val people = DetailsInsights.headlinePeople(details)
     val peopleLabel = stringResource(
         if (details.isSeries) {
@@ -680,233 +669,122 @@ private fun ShareTitleCard(
         },
     )
     val cast = DetailsInsights.mainCast(details.cast).take(CAST_LIMIT)
-    val castLabel = stringResource(R.string.details_share_cast)
+    val genres = details.genres.take(GENRE_LIMIT).joinToString(", ") { it.name }
+    val totalEpisodes = details.numberOfEpisodes
+    val runtimeMinutes = details.runtime
+    val facts = buildList {
+        if (people.isNotEmpty()) {
+            add(peopleLabel to people.joinToString(", ") { it.name })
+        }
+        if (genres.isNotEmpty()) {
+            add(stringResource(R.string.details_share_fact_genre) to genres)
+        }
+        if (details.isSeries) {
+            if (totalEpisodes != null && totalEpisodes > 0) {
+                add(stringResource(R.string.details_share_fact_episodes) to totalEpisodes.toString())
+            }
+        } else if (runtimeMinutes != null && runtimeMinutes > 0) {
+            add(stringResource(R.string.details_share_fact_runtime) to formatDuration(runtimeMinutes))
+        }
+        if (cast.isNotEmpty()) {
+            add(stringResource(R.string.details_share_cast) to cast.joinToString(", ") { it.name })
+        }
+        details.ageRating?.let { age ->
+            add(stringResource(R.string.details_share_fact_age) to age.display)
+        }
+        if (state.watched) {
+            add(stringResource(R.string.details_share_watched_badge) to null)
+        }
+    }
     val progress = if (details.isSeries) {
-        ShareInsights.watchedFraction(state.watchedEpisodes, details.numberOfEpisodes)
+        ShareInsights.watchedFraction(state.watchedEpisodes, totalEpisodes)
     } else {
         null
     }
-    val secondary = Color.White.copy(alpha = SECONDARY_ALPHA)
 
-    Box(
-        modifier = modifier
-            .width(TITLE_CARD_WIDTH)
-            .height(TITLE_CARD_HEIGHT)
-            .clip(MaterialTheme.shapes.large)
-            .background(SHARE_CARD_SURFACE)
-            .border(1.dp, SHARE_CARD_OUTLINE, MaterialTheme.shapes.large),
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(HERO_HEIGHT),
+    // The sheet grammar is left-to-right like the source's (poster column first); the Arabic
+    // runs inside it right-align themselves by their own direction.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            modifier = modifier
+                .width(SHARE_CARD_MIN_WIDTH)
+                .background(SHARE_CARD_SURFACE),
+        ) {
+            Row(
+                modifier = Modifier.padding(SHARE_CARD_PADDING),
+                horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
             ) {
-                // Always composed when art is on: a Coil painter only loads while it is drawn,
-                // and drawing nothing until Success would wait on a load that never starts.
-                // While loading (or after an error) it paints nothing over the card surface.
-                if (showArt) {
-                    Image(
-                        painter = backdropPainter,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                // The hero melts into the card surface at its foot, where the poster and title
-                // sit: no hard seam, and the title always lands on the quiet surface.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                HERO_FADE_START to Color.Transparent,
-                                1f to SHARE_CARD_SURFACE,
-                            ),
-                        ),
+                ShareSeriesLeftColumn(
+                    details = details,
+                    posterPainter = posterPainter,
+                    showPoster = showPoster,
+                    includeScores = includeScores,
                 )
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(TvSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-                ) {
-                    ShareBadge(text = typeLabel)
-                    if (state.watched) {
-                        ShareBadge(
-                            text = stringResource(R.string.details_share_watched_badge),
-                            icon = Icons.Filled.CheckCircle,
-                        )
-                    }
-                    if (state.liked) {
-                        ShareBadge(
-                            text = stringResource(R.string.details_share_liked),
-                            icon = Icons.Filled.Favorite,
-                        )
-                    }
-                }
-                details.ageRating?.let { age ->
-                    ShareBadge(
-                        text = age.display,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(TvSpacing.md),
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(horizontal = TvSpacing.md),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    Image(
-                        painter = posterPainter,
-                        contentDescription = details.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .width(TITLE_CARD_POSTER_WIDTH)
-                            .height(TITLE_CARD_POSTER_WIDTH * POSTER_ASPECT)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(1.dp, SHARE_CARD_OUTLINE, MaterialTheme.shapes.medium),
-                    )
-                    Spacer(modifier = Modifier.width(TvSpacing.sm))
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(bottom = TvSpacing.xxs),
-                        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-                    ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    bodyText?.let { text ->
                         Text(
-                            text = details.title,
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
+                            text = text,
+                            style = TextStyle(
+                                fontSize = BODY_TEXT_SIZE.sp,
+                                lineHeight = BODY_TEXT_LINE_HEIGHT.sp,
+                                color = SHARE_TEXT_PRIMARY.copy(alpha = BODY_ALPHA),
                                 textDirection = TextDirection.Content,
                             ),
-                            color = Color.White,
-                            maxLines = TITLE_MAX_LINES,
+                            maxLines = BODY_LINES,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        originalTitle?.let { original ->
+                    }
+                    if (userScore != null) {
+                        if (bodyText != null) Spacer(modifier = Modifier.height(TvSpacing.md))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                tint = SHARE_STAR_COLOR,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(modifier = Modifier.width(TvSpacing.xxs))
                             Text(
-                                text = original,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    textDirection = TextDirection.Content,
+                                text = stringResource(
+                                    R.string.details_share_my_rating,
+                                    RatingFormat.oneDecimal(userScore),
                                 ),
-                                color = secondary,
+                                style = TextStyle(
+                                    fontSize = BODY_TEXT_SIZE.sp,
+                                    lineHeight = BODY_TEXT_LINE_HEIGHT.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SHARE_TEXT_PRIMARY,
+                                ),
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                        if (meta.isNotEmpty()) {
-                            Text(
-                                text = meta,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    textDirection = TextDirection.Content,
-                                ),
-                                color = secondary,
-                                maxLines = GENRE_LINES,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            if (state.liked) {
+                                Spacer(modifier = Modifier.width(TvSpacing.xs))
+                                Icon(
+                                    imageVector = Icons.Filled.Favorite,
+                                    contentDescription = null,
+                                    tint = SHARE_TEXT_PRIMARY,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
                         }
                     }
-                }
-            }
-            Column(
-                modifier = Modifier.padding(TvSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-            ) {
-                if (people.isNotEmpty()) {
-                    Text(
-                        text = "$peopleLabel: ${people.joinToString(", ") { it.name }}",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            textDirection = TextDirection.Content,
-                        ),
-                        color = secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (cast.isNotEmpty()) {
-                    Text(
-                        text = "$castLabel: ${cast.joinToString(", ") { it.name }}",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            textDirection = TextDirection.Content,
-                        ),
-                        color = secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (includeScores && (userScore != null || imdb != null)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
-                        userScore?.let { value ->
-                            ScoreBox(
-                                label = stringResource(R.string.details_my_rating),
-                                value = RatingFormat.oneDecimal(value),
-                                stars = value,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        imdb?.let { rating ->
-                            ScoreBox(
-                                label = stringResource(R.string.details_share_imdb_label),
-                                value = RatingFormat.oneDecimal(rating.rating),
-                                footer = rating.votes?.let {
-                                    stringResource(
-                                        R.string.details_share_chart_rated,
-                                        compactCount(it),
-                                    )
-                                },
-                                stars = rating.rating.takeIf { rating.votes == null },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-                bodyText?.let { text ->
-                    if (ownReview) {
-                        Row(
-                            modifier = Modifier.height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                    if (progress != null && totalEpisodes != null) {
+                        Spacer(modifier = Modifier.height(TvSpacing.sm))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(PROGRESS_BAR_HEIGHT)
+                                .clip(CircleShape)
+                                .background(SHARE_TEXT_PRIMARY.copy(alpha = PROGRESS_TRACK_ALPHA)),
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .width(REVIEW_BAR_WIDTH)
+                                    .fillMaxWidth(progress)
                                     .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .background(SHARE_ACCENT_COLOR),
-                            )
-                            Text(
-                                text = "“$text”",
-                                // Reviews come in both languages; let the first strong character
-                                // decide, otherwise the RTL screen reorders English punctuation.
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    textDirection = TextDirection.Content,
-                                ),
-                                color = Color.White.copy(alpha = BODY_ALPHA),
-                                maxLines = REVIEW_LINES,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
+                                    .background(SHARE_STAR_COLOR, CircleShape),
                             )
                         }
-                    } else {
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                textDirection = TextDirection.Content,
-                            ),
-                            color = Color.White.copy(alpha = BODY_ALPHA),
-                            maxLines = SYNOPSIS_LINES,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                val totalEpisodes = details.numberOfEpisodes
-                if (progress != null && totalEpisodes != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
+                        Spacer(modifier = Modifier.height(TvSpacing.xxs))
                         Text(
                             text = pluralStringResource(
                                 R.plurals.details_share_watched_part,
@@ -914,164 +792,65 @@ private fun ShareTitleCard(
                                 state.watchedEpisodes,
                                 totalEpisodes,
                             ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = secondary,
+                            style = TextStyle(
+                                fontSize = FACT_TEXT_SIZE.sp,
+                                lineHeight = FACT_TEXT_LINE_HEIGHT.sp,
+                                color = SHARE_TEXT_SECONDARY,
+                            ),
+                            maxLines = 1,
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(PROGRESS_BAR_HEIGHT)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = PROGRESS_TRACK_ALPHA)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(progress)
-                                    .fillMaxHeight()
-                                    .background(SHARE_ACCENT_COLOR, CircleShape),
-                            )
+                    }
+                    if (facts.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(TvSpacing.md))
+                        Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
+                            facts.forEach { (label, value) ->
+                                Text(
+                                    text = factLine(label, value),
+                                    style = TextStyle(
+                                        fontSize = FACT_TEXT_SIZE.sp,
+                                        lineHeight = FACT_TEXT_LINE_HEIGHT.sp,
+                                        textDirection = TextDirection.Content,
+                                    ),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
             }
-            Spacer(modifier = Modifier.weight(1f))
-            ShareBrandFooter(modifier = Modifier.padding(bottom = TvSpacing.md))
         }
     }
 }
 
-/** A verdict chip over the hero art: dark enough to read on any still, never tinted by the art. */
+/** A profile fact: the label in bold primary, its value a step quieter; a bare label stands alone. */
 @Composable
-private fun ShareBadge(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null) {
-    Row(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = BADGE_ALPHA))
-            .padding(horizontal = TvSpacing.xs, vertical = TvSpacing.xxs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-    ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(BADGE_ICON_SIZE),
-            )
-        }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            maxLines = 1,
-        )
+private fun factLine(label: String, value: String?): AnnotatedString = buildAnnotatedString {
+    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = SHARE_TEXT_PRIMARY)) {
+        append(label)
     }
-}
-
-/** One score block of the pair: the number leads, stars or the vote count carry the evidence. */
-@Composable
-private fun ScoreBox(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    footer: String? = null,
-    stars: Double? = null,
-) {
-    Column(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.medium)
-            .background(Color.White.copy(alpha = SCORE_BOX_ALPHA))
-            .padding(TvSpacing.sm),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = Color.White.copy(alpha = SECONDARY_ALPHA),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-        )
-        if (stars != null) {
-            StarRatingDisplay(rating = stars, starSize = TITLE_CARD_STAR_SIZE)
-        } else if (footer != null) {
-            Text(
-                text = footer,
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = SECONDARY_ALPHA),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+    if (value != null) {
+        append(": ")
+        withStyle(SpanStyle(color = SHARE_TEXT_SECONDARY)) {
+            append(value)
         }
-    }
-}
-
-/** The sign-off both share cards carry: the brand tile and the app's name, centered. */
-@Composable
-private fun ShareBrandFooter(modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(BRAND_TILE_SIZE)
-                .clip(RoundedCornerShape(BRAND_TILE_CORNER))
-                .background(SHARE_ACCENT_COLOR),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = BRAND_TILE_TEXT,
-                fontSize = BRAND_TILE_TEXT_SIZE.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-            )
-        }
-        Spacer(modifier = Modifier.width(TvSpacing.xs))
-        Text(
-            text = stringResource(R.string.details_share_card_footer),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = Color.White.copy(alpha = FOOTER_ALPHA),
-        )
     }
 }
 
 private val SHEET_MAX_WIDTH = 560.dp
 private val BUSY_INDICATOR_SIZE = 18.dp
 private val PREVIEW_MAX_HEIGHT = 460.dp
-private val TITLE_CARD_WIDTH = 360.dp
-private val TITLE_CARD_HEIGHT = 500.dp
-private val HERO_HEIGHT = 190.dp
-private val TITLE_CARD_POSTER_WIDTH = 92.dp
-private val TITLE_CARD_STAR_SIZE = 16.dp
-private val REVIEW_BAR_WIDTH = 3.dp
-private val PROGRESS_BAR_HEIGHT = 6.dp
-private val BADGE_ICON_SIZE = 12.dp
-private val BRAND_TILE_SIZE = 20.dp
-private val BRAND_TILE_CORNER = 6.dp
-private const val BRAND_TILE_TEXT = "TV"
-private const val BRAND_TILE_TEXT_SIZE = 7
-private const val CAST_LIMIT = 2
-private const val SYNOPSIS_LINES = 3
-private const val REVIEW_LINES = 3
-private const val TITLE_MAX_LINES = 2
-private const val GENRE_LINES = 2
-private const val POSTER_ASPECT = 1.5f
-private const val HERO_FADE_START = 0.55f
-private const val SECONDARY_ALPHA = 0.62f
-private const val BODY_ALPHA = 0.84f
-private const val FOOTER_ALPHA = 0.92f
-private const val BADGE_ALPHA = 0.55f
-private const val SCORE_BOX_ALPHA = 0.06f
-private const val PROGRESS_TRACK_ALPHA = 0.12f
+private val FALLBACK_CHART_HEIGHT = 1000.dp
+private val FALLBACK_TITLE_HEIGHT = 480.dp
+private val PROGRESS_BAR_HEIGHT = 4.dp
+private const val CAST_LIMIT = 3
+private const val BODY_LINES = 8
+private const val BODY_TEXT_SIZE = 15
+private const val BODY_TEXT_LINE_HEIGHT = 22
+private const val FACT_TEXT_SIZE = 14
+private const val FACT_TEXT_LINE_HEIGHT = 19
+private const val BODY_ALPHA = 0.95f
+private const val PROGRESS_TRACK_ALPHA = 0.18f
 private const val YEAR_LENGTH = 4
 private const val GENRE_LIMIT = 3
 private const val BYLINE_SEPARATOR = " · "
