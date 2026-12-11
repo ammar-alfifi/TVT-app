@@ -115,10 +115,11 @@ fun AppNavigation(
 
     val openUrl: (String) -> Unit = remember(context) {
         { url ->
-            if (url.isNotBlank()) {
+            val trimmed = url.trim()
+            if (isOpenableExternalUrl(trimmed)) {
                 // External links open in a Custom Tab, never in the app's own task; a device
                 // without Custom Tabs support falls back to the default browser.
-                val parsed = Uri.parse(url)
+                val parsed = Uri.parse(trimmed)
                 val opened = runCatching {
                     CustomTabsIntent.Builder().build().launchUrl(context, parsed)
                 }.isSuccess
