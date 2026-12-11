@@ -28,7 +28,7 @@ class BaseHttpClient @Inject constructor(
     private val chuckerInterceptor = ChuckerInterceptor.Builder(appContext)
         .collector(chuckerCollector)
         .maxContentLength(0L) // bodies can carry backup documents (password hashes); headers/status only
-        .redactHeaders(emptySet())
+        .redactHeaders(setOf("Authorization", "Cookie"))
         .build()
 
     val okHttpClient = OkHttpClient()
