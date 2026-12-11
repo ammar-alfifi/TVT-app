@@ -37,7 +37,7 @@ object ShareImageWriter {
             val directory = File(context.cacheDir, SHARE_DIRECTORY).apply { mkdirs() }
             // A caller-supplied name never escapes the share dir, and each write gets its
             // own file so two rapid shares cannot overwrite each other's image mid-send.
-            val safeName = File(fileName).name.takeIf { it.isNotBlank() } ?: DEFAULT_FILE_NAME
+            val safeName = safeFileName(fileName)
             val file = File(directory, "${System.nanoTime()}-$safeName")
             val encoded = FileOutputStream(file).use { output ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output)
@@ -61,7 +61,7 @@ object ShareImageWriter {
         fileName: String,
     ): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val safeName = File(fileName).name.takeIf { it.isNotBlank() } ?: DEFAULT_FILE_NAME
+            val safeName = safeFileName(fileName)
             val resolver = context.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
@@ -110,6 +110,10 @@ object ShareImageWriter {
             }
         }.getOrDefault(false)
     }
+
+    /** The file name a caller may use: its final path segment, or the default when blank. */
+    private fun safeFileName(fileName: String): String =
+        File(fileName).name.takeIf { it.isNotBlank() } ?: DEFAULT_FILE_NAME
 
     private const val SHARE_DIRECTORY = "share"
     private const val GALLERY_ALBUM = "TVTracker"

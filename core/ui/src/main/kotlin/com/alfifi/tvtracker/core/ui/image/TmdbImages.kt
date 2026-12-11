@@ -35,7 +35,8 @@ object TmdbImages {
         val value = path?.takeIf { it.isNotBlank() } ?: return null
         // Stored/imported values can already be absolute: pass them through untouched
         // instead of nesting them under the TMDB CDN prefix.
-        val absolute = listOf("http://", "https://", "content://", "file://").any(value::startsWith)
+        val absolute = value.startsWith("http://") || value.startsWith("https://") ||
+            value.startsWith("content://") || value.startsWith("file://")
         val normalized = if (value.startsWith("/")) value else "/$value"
         return if (absolute) value else "$BASE/$size$normalized"
     }

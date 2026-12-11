@@ -22,11 +22,7 @@ val LocalPosterOverrides = compositionLocalOf<Map<String, String>> { emptyMap() 
 fun currentCustomPosterUrl(mediaType: String?, mediaId: Long?): String? {
     val overrides = LocalPosterOverrides.current
     return remember(overrides, mediaType, mediaId) {
-        if (mediaType == null || mediaId == null) {
-            null
-        } else {
-            overrides[customPosterKey(mediaType, mediaId)]?.takeIf { it.isNotBlank() }
-        }
+        customPosterUrl(overrides, mediaType, mediaId)
     }
 }
 
@@ -57,11 +53,15 @@ fun resolvePosterUrl(
     posterPath: String?,
     overrides: Map<String, String>,
     size: String = TmdbImages.POSTER_SIZE,
+): String? =
+    customPosterUrl(overrides, mediaType, mediaId) ?: TmdbImages.poster(posterPath, size)
+
+/** The custom override for a title, or null when it has none (or only a blank one). */
+private fun customPosterUrl(
+    overrides: Map<String, String>,
+    mediaType: String?,
+    mediaId: Long?,
 ): String? {
-    val custom = if (mediaType != null && mediaId != null) {
-        overrides[customPosterKey(mediaType, mediaId)]?.takeIf { it.isNotBlank() }
-    } else {
-        null
-    }
-    return custom ?: TmdbImages.poster(posterPath, size)
+    if (mediaType == null || mediaId == null) return null
+    return overrides[customPosterKey(mediaType, mediaId)]?.takeIf { it.isNotBlank() }
 }
