@@ -140,6 +140,24 @@ class RatingsGridFitTest {
     }
 
     @Test
+    fun `an ordinary series keeps full-size cells inside the raised matrix bounds`() {
+        // Game of Thrones: 8 seasons × 10 episodes. The matrix fits against max(available, 600)
+        // wide × 960 high, so a series this size is never shrunk to a phone's width.
+        val fit = fitRatingsGrid(
+            countAcross = 8,
+            countDown = 10,
+            maxWidth = 600.dp,
+            maxHeight = 960.dp,
+            spec = MATRIX_GRID_SPEC,
+        )
+
+        assertThat(fit.fits).isTrue()
+        assertThat(fit.cellWidth).isEqualTo(46.dp)
+        assertThat(fit.cellHeight).isEqualTo(38.dp)
+        assertThat(fit.totalWidth).isEqualTo(28.dp + 6.dp + 46.dp * 8 + 6.dp * 7)
+    }
+
+    @Test
     fun `the strip spec shrinks a long season's rows inside its bound`() {
         // 100 episodes at five per row = 20 rows of the strip's tall cells.
         val fit = fitRatingsGrid(

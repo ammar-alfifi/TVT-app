@@ -136,4 +136,4 @@ internal val STRIP_GRID_SPEC = RatingsGridSpec(
 )
 
 /** The strip's bound: rows shrink to fit inside it; beyond the minimums it caps the viewport. */
-private val STRIP_MAX_HEIGHT = 720.dp
+private val STRIP_MAX_HEIGHT = 960.dp

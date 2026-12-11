@@ -38,10 +38,12 @@ import androidx.compose.ui.unit.dp
  * reference app — even on RTL locales.
  *
  * Size comes from [fitRatingsGrid] under [MATRIX_GRID_SPEC]: the preferred 46×38-dp cells hold
- * while the whole series fits the available width and [MATRIX_MAX_HEIGHT]; past that bound the
- * cells, spacing and text shrink axis by axis so every season and episode stays on screen inside
- * the bound. Only a series too large even at the spec's minimums keeps the old scrolling
- * viewport, now at those minimum cell sizes and capped at the same height — rows are still lazy,
+ * while the whole series fits the width bound and [MATRIX_MAX_HEIGHT]. The width bound is the
+ * larger of the available width and [MATRIX_MAX_WIDTH], so an ordinary series (Game of Thrones:
+ * 8 seasons) keeps its full-size cells and scrolls sideways a little instead of being shrunk to
+ * the phone's width; past that bound the cells, spacing and text shrink axis by axis so a long
+ * series still fits one screenful of content. Only a series too large even at the spec's
+ * minimums keeps the scrolling viewport, now at those minimum cell sizes — rows are still lazy,
  * so only the visible window composes, and no row is ever cut from the model.
  */
 @Composable
@@ -60,7 +62,7 @@ fun RatingsMatrix(
             }
             MatrixGrid(
                 model = model,
-                maxWidth = maxWidth,
+                maxWidth = maxOf(maxWidth, MATRIX_MAX_WIDTH),
                 maxHeight = maxHeight,
                 onSeasonClick = onSeasonClick,
                 onEpisodeClick = onEpisodeClick,
@@ -240,8 +242,15 @@ internal val MATRIX_GRID_SPEC = RatingsGridSpec(
 )
 
 /**
- * The bound a whole series must fit on screen: large enough that ordinary long-running shows
- * shrink a little instead of scrolling, and the cap of the scroll viewport when even the
+ * The width a series may occupy at full cell size before shrinking starts: wider than a phone
+ * screen, so ordinary series are never shrunk to fit one — they scroll sideways at 46-dp cells
+ * instead. On a wider screen the available width wins and nothing scrolls.
+ */
+private val MATRIX_MAX_WIDTH = 600.dp
+
+/**
+ * The height bound a whole series must fit within before its rows shrink: large enough that
+ * ordinary series keep full-size rows, and the cap of the scroll viewport when even the
  * minimum cells cannot fit inside it.
  */
-private val MATRIX_MAX_HEIGHT = 720.dp
+private val MATRIX_MAX_HEIGHT = 960.dp
