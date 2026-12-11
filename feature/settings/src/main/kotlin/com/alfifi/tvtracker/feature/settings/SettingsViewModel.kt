@@ -80,7 +80,7 @@ class SettingsViewModel @Inject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = SettingsUiState(appVersion = installedVersion()),
+        initialValue = SettingsUiState(appVersion = local.value.appVersion),
     )
 
     fun setTitleLanguage(tag: String) = launch {
@@ -243,7 +243,7 @@ class SettingsViewModel @Inject constructor(
     private fun perform(block: suspend () -> Unit) {
         if (local.value.busy) return
         local.update { it.copy(busy = true, message = null) }
-        viewModelScope.launch { guarded(block) }
+        launch(block)
     }
 
     private fun launch(block: suspend () -> Unit) {

@@ -64,14 +64,15 @@ internal fun AppearanceSection(actions: SettingsActions) {
 
 @Composable
 internal fun LanguageSection(preferences: AppPreferences, actions: SettingsActions) {
+    val arabicLabel = stringResource(R.string.settings_arabic)
+    val englishLabel = stringResource(R.string.settings_english)
+    val languageOptions = listOf(arabicLabel to LANGUAGE_AR, englishLabel to LANGUAGE_EN)
     SettingsCard(title = stringResource(R.string.settings_language)) {
         Text(stringResource(R.string.settings_app_language), style = MaterialTheme.typography.bodyMedium)
         ChoiceRow(
             options = listOf(
                 stringResource(R.string.settings_language_system) to AppPreferences.SYSTEM_LANGUAGE,
-                stringResource(R.string.settings_arabic) to LANGUAGE_AR,
-                stringResource(R.string.settings_english) to LANGUAGE_EN,
-            ),
+            ) + languageOptions,
             selected = preferences.languageTag,
             onSelect = actions.onAppLanguage,
         )
@@ -80,10 +81,7 @@ internal fun LanguageSection(preferences: AppPreferences, actions: SettingsActio
             style = MaterialTheme.typography.bodyMedium,
         )
         ChoiceRow(
-            options = listOf(
-                stringResource(R.string.settings_arabic) to LANGUAGE_AR,
-                stringResource(R.string.settings_english) to LANGUAGE_EN,
-            ),
+            options = languageOptions,
             selected = preferences.titleLanguage,
             onSelect = actions.onTitleLanguage,
         )
@@ -92,10 +90,7 @@ internal fun LanguageSection(preferences: AppPreferences, actions: SettingsActio
             style = MaterialTheme.typography.bodyMedium,
         )
         ChoiceRow(
-            options = listOf(
-                stringResource(R.string.settings_arabic) to LANGUAGE_AR,
-                stringResource(R.string.settings_english) to LANGUAGE_EN,
-            ),
+            options = languageOptions,
             selected = preferences.posterLanguage,
             onSelect = actions.onPosterLanguage,
         )
@@ -218,7 +213,7 @@ internal fun SettingsCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun <T> ChoiceRow(options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
+internal fun <T> ChoiceRow(options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
     TvSegmentedControl(
         labels = options.map { (label, _) -> label },
         selectedIndex = options.indexOfFirst { (_, value) -> value == selected },

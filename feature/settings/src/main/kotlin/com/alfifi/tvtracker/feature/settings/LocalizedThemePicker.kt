@@ -43,7 +43,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.zaki.dynamic.core.LocalThemeController
 import com.zaki.dynamic.core.controller.ThemeController
@@ -141,7 +140,12 @@ private fun ThemePickerList(
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(Modifier.height(12.dp))
-            ThemeModeRow(
+            ChoiceRow(
+                options = listOf(
+                    stringResource(R.string.theme_mode_system) to ThemeMode.SYSTEM,
+                    stringResource(R.string.theme_mode_light) to ThemeMode.LIGHT,
+                    stringResource(R.string.theme_mode_dark) to ThemeMode.DARK,
+                ),
                 selected = state.selection.mode,
                 onSelect = { mode -> applyMode(controller, state, families, mode) },
             )
@@ -190,21 +194,7 @@ private fun applyMode(
     controller.setExplicitTheme(target.id)
 }
 
-@Composable
-private fun ThemeModeRow(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
-    val options = listOf(
-        stringResource(R.string.theme_mode_system) to ThemeMode.SYSTEM,
-        stringResource(R.string.theme_mode_light) to ThemeMode.LIGHT,
-        stringResource(R.string.theme_mode_dark) to ThemeMode.DARK,
-    )
-    TvSegmentedControl(
-        labels = options.map { (label, _) -> label },
-        selectedIndex = options.indexOfFirst { (_, mode) -> mode == selected },
-        onSelect = { index -> onSelect(options[index].second) },
-        minTouchTarget = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
+private val THEME_FAMILY_CARD_SHAPE = RoundedCornerShape(16.dp)
 
 @Composable
 private fun ThemeFamilyRow(
@@ -216,32 +206,30 @@ private fun ThemeFamilyRow(
     val activeTheme = if (isDark) family.dark else family.light
     val palette = activeTheme.palette
     val primary = Color(palette.primary)
-    val cardShape = RoundedCornerShape(16.dp)
     val cardBackground = if (selected) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
     } else {
         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
     }
     val swatches = listOf(
-        Color(palette.primary),
+        primary,
         Color(palette.secondary),
         Color(palette.tertiary),
         Color(palette.surfaceVariant),
     )
 
-    val isCurrentlySelected = selected
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(cardShape)
+            .clip(THEME_FAMILY_CARD_SHAPE)
             .background(cardBackground)
             .border(
                 width = if (selected) 2.dp else 1.dp,
                 color = if (selected) primary else MaterialTheme.colorScheme.outlineVariant,
-                shape = cardShape,
+                shape = THEME_FAMILY_CARD_SHAPE,
             )
             .clickable(onClick = onClick)
-            .semantics { this.selected = isCurrentlySelected }
+            .semantics { this.selected = selected }
             .padding(horizontal = TvSpacing.md, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
