@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.explore.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,8 +70,17 @@ internal fun ExploreSectionBlock(
 
         when {
             section.loading -> ExploreSectionSkeleton(sweep = rememberShimmerSweep())
-            section.failed -> ExploreSectionFailed(onRetry = onRetry)
-            section.items.isEmpty() -> ExploreSectionEmpty()
+            section.failed -> ExploreFailedRow(
+                messageRes = R.string.explore_section_failed,
+                onRetry = onRetry,
+                contentPadding = PaddingValues(
+                    start = TvSpacing.md,
+                    end = TvSpacing.xs,
+                    top = TvSpacing.xxs,
+                    bottom = TvSpacing.xxs,
+                ),
+            )
+            section.items.isEmpty() -> ExploreSectionEmpty(messageRes = R.string.explore_section_empty)
             else -> LazyRow(
                 contentPadding = PaddingValues(horizontal = TvSpacing.md),
                 horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
@@ -176,17 +186,22 @@ internal fun ExploreSectionSkeleton(sweep: Float, modifier: Modifier = Modifier)
     }
 }
 
-/** A row that could not be loaded: the header stays, the body offers a retry. */
+/** A row that could not be loaded: the header stays, the body offers a retry. Shared by every explore row. */
 @Composable
-private fun ExploreSectionFailed(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ExploreFailedRow(
+    @StringRes messageRes: Int,
+    onRetry: () -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = TvSpacing.md, end = TvSpacing.xs, top = TvSpacing.xxs, bottom = TvSpacing.xxs),
+            .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.explore_section_failed),
+            text = stringResource(messageRes),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
@@ -201,9 +216,12 @@ private fun ExploreSectionFailed(onRetry: () -> Unit, modifier: Modifier = Modif
 }
 
 @Composable
-private fun ExploreSectionEmpty(modifier: Modifier = Modifier) {
+internal fun ExploreSectionEmpty(
+    @StringRes messageRes: Int,
+    modifier: Modifier = Modifier,
+) {
     Text(
-        text = stringResource(R.string.explore_section_empty),
+        text = stringResource(messageRes),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
@@ -212,10 +230,7 @@ private fun ExploreSectionEmpty(modifier: Modifier = Modifier) {
 
 private const val SKELETON_COUNT = 6
 
-/** Poster box of one card: the same width the real card hard-codes, at the same aspect ratio. */
-private val POSTER_WIDTH = 124.dp
-private const val POSTER_RATIO = 2f / 3f
-private val CARD_GAP = 6.dp
+// Poster width, ratio and card gap come from ExplorePosterCard — the skeleton mirrors the real card.
 private val TEXT_LINE_HEIGHT = 12.dp
 private const val TITLE_SECOND_LINE = 0.72f
 private val META_WIDTH = 40.dp

@@ -107,7 +107,7 @@ internal fun RecommendationReasonSheet(
  * something true rather than print «لأنك تحب: » with nothing after the colon.
  */
 @Composable
-internal fun recommendationReasonText(reason: RecommendationReason): String = when (reason) {
+private fun recommendationReasonText(reason: RecommendationReason): String = when (reason) {
     is RecommendationReason.SimilarTo -> stringResource(
         if (reason.liked) {
             R.string.recommendation_reason_similar_liked

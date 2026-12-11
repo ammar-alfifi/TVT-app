@@ -60,7 +60,7 @@ internal fun ExplorePosterCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(2f / 3f)
+                .aspectRatio(POSTER_RATIO)
                 .clip(MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
@@ -133,9 +133,14 @@ private fun ReasonAffordance(onClick: () -> Unit, modifier: Modifier = Modifier)
     }
 }
 
-/** Width of one poster in a horizontal row — the same density Trakt uses on its discover rows. */
-private val POSTER_WIDTH = 124.dp
-private val CARD_GAP = TvSpacing.xxs + 2.dp
+/**
+ * Poster geometry shared by the real card and its skeleton placeholder ([ExploreSectionSkeleton]),
+ * so the placeholder occupies the exact box the card will — one definition, no drift between them.
+ * Width of one poster in a horizontal row — the same density Trakt uses on its discover rows.
+ */
+internal val POSTER_WIDTH = 124.dp
+internal val CARD_GAP = TvSpacing.xxs + 2.dp
+internal const val POSTER_RATIO = 2f / 3f
 
 /** 28 dp inside the 48 dp touch target keeps the affordance small without shrinking the target. */
 private val REASON_CHIP_SIZE = 28.dp

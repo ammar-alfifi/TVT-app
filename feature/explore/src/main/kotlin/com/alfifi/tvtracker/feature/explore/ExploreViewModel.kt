@@ -105,7 +105,7 @@ class ExploreViewModel @Inject constructor(
      */
     fun onSegmentSelected(kind: MediaKind, animeOnly: Boolean) {
         val current = _uiState.value
-        if (kind == current.kind && animeOnly == current.animeOnly) return
+        if (current.isForSegment(kind, animeOnly)) return
         val key = segmentKey(kind, animeOnly)
         val cached = feedCache[key]
         _uiState.update {
@@ -170,7 +170,7 @@ class ExploreViewModel @Inject constructor(
         val key = segmentKey(kind, animeOnly)
         val message = ExploreMessage.RecommendationHidden(media.mediaType, media.mediaId, kind, animeOnly)
         val originalIndex = _uiState.value.recommendations.items
-            .indexOfFirst { it.media.mediaType == media.mediaType && it.media.mediaId == media.mediaId }
+            .indexOfFirst { it.isSameTitle(media) }
         recommendationCache[key]?.let { cached ->
             recommendationCache[key] = cached.copy(items = cached.items.without(media))
         }
@@ -191,7 +191,7 @@ class ExploreViewModel @Inject constructor(
                 // Roll the optimistic removal back: a failed save must not diverge the
                 // screen from the store until some later reload contradicts it.
                 val restore = { items: List<Recommendation> ->
-                    if (items.any { it.media.mediaType == media.mediaType && it.media.mediaId == media.mediaId }) {
+                    if (items.any { it.isSameTitle(media) }) {
                         items
                     } else {
                         val at = originalIndex.coerceIn(0, items.size)
@@ -205,7 +205,7 @@ class ExploreViewModel @Inject constructor(
                     // The rollback belongs to the segment it started from: if the user has
                     // since switched kind/scope, restoring here would inject the hidden
                     // title into the other segment's row (and erase its message).
-                    if (state.kind != kind || state.animeOnly != animeOnly) {
+                    if (!state.isForSegment(kind, animeOnly)) {
                         state
                     } else {
                         state.copy(
@@ -299,7 +299,7 @@ class ExploreViewModel @Inject constructor(
             val key = segmentKey(kind, animeOnly)
             val cached = recommendationCache[key]
             _uiState.update { state ->
-                if (state.kind != kind || state.animeOnly != animeOnly) return@update state
+                if (!state.isForSegment(kind, animeOnly)) return@update state
                 state.copy(
                     recommendations = (cached ?: state.recommendations).copy(
                         loading = cached == null && state.recommendations.items.isEmpty(),
@@ -320,7 +320,7 @@ class ExploreViewModel @Inject constructor(
                 )
                 recommendationCache[key] = loaded
                 _uiState.update { state ->
-                    if (state.kind != kind || state.animeOnly != animeOnly) {
+                    if (!state.isForSegment(kind, animeOnly)) {
                         state
                     } else {
                         state.copy(recommendations = loaded)
@@ -330,7 +330,7 @@ class ExploreViewModel @Inject constructor(
                 throw cancelled
             } catch (_: Exception) {
                 _uiState.update { state ->
-                    if (state.kind != kind || state.animeOnly != animeOnly) {
+                    if (!state.isForSegment(kind, animeOnly)) {
                         state
                     } else {
                         state.copy(
@@ -380,7 +380,7 @@ class ExploreViewModel @Inject constructor(
         // Never keep an empty feed in the cache: it would show as «loaded but blank» next time.
         if (!failed) feedCache[segmentKey(kind, animeOnly)] = rows
         _uiState.update { state ->
-            if (state.kind != kind || state.animeOnly != animeOnly) return@update state
+            if (!state.isForSegment(kind, animeOnly)) return@update state
             state.copy(
                 kind = kind,
                 animeOnly = animeOnly,
@@ -403,6 +403,14 @@ class ExploreViewModel @Inject constructor(
 private fun segmentKey(kind: MediaKind, animeOnly: Boolean): String =
     if (animeOnly) "anime" else kind.raw
 
+/** True when this state still shows the segment a load or action was started for. */
+private fun ExploreUiState.isForSegment(kind: MediaKind, animeOnly: Boolean): Boolean =
+    this.kind == kind && this.animeOnly == animeOnly
+
+/** True when this pick is the same title as [media], by the identity the app uses everywhere else. */
+private fun Recommendation.isSameTitle(media: MediaSummary): Boolean =
+    this.media.mediaType == media.mediaType && this.media.mediaId == media.mediaId
+
 /** Drops one title from a row, by the same identity the app uses everywhere else. */
 private fun List<Recommendation>.without(media: MediaSummary): List<Recommendation> =
-    filterNot { it.media.mediaType == media.mediaType && it.media.mediaId == media.mediaId }
+    filterNot { it.isSameTitle(media) }
