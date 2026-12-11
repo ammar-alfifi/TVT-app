@@ -41,20 +41,18 @@ object SmartListQuery {
             SmartListScope.WORKS, SmartListScope.EPISODES -> null
         }
         val args = if (kind == null) emptyList() else listOf(kind, kind, kind)
-        val browseTypes = if (kind == null) "IN ('movie', 'tv')" else "= ?"
-        val libraryTypes = if (kind == null) "IN ('movie', 'tv')" else "= ?"
-        val listTypes = if (kind == null) "IN ('movie', 'tv')" else "= ?"
+        val typeFilter = if (kind == null) "IN ('movie', 'tv')" else "= ?"
         val sql = """
         SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
                NULL AS userRating, isAdult, fetchedAt AS stamp, 1 AS sourceRank,
                genreIds, imdbVotes, overview, originCountries, originalLanguage
-        FROM browse_items WHERE mediaType $browseTypes
+        FROM browse_items WHERE mediaType $typeFilter
         UNION ALL
         SELECT mediaType, mediaId, title, posterPath, backdropPath, releaseDate, imdbRating,
                userRating, isAdult, updatedAt AS stamp, 0 AS sourceRank,
                genres AS genreIds, NULL AS imdbVotes, NULL AS overview,
                originCountries, originalLanguage
-        FROM user_media WHERE mediaType $libraryTypes
+        FROM user_media WHERE mediaType $typeFilter
         UNION ALL
         SELECT itemType AS mediaType,
                CAST(substr(itemKey, instr(itemKey, ':') + 1) AS INTEGER) AS mediaId,
@@ -62,7 +60,7 @@ object SmartListQuery {
                NULL AS releaseDate, NULL AS imdbRating, personalRating, 0 AS isAdult,
                -1 AS stamp, 2 AS sourceRank, NULL AS genreIds, NULL AS imdbVotes, NULL AS overview,
                NULL AS originCountries, NULL AS originalLanguage
-        FROM custom_list_items WHERE itemType $listTypes
+        FROM custom_list_items WHERE itemType $typeFilter
         """
         return sql to args
     }
@@ -213,9 +211,11 @@ object SmartListQuery {
     private fun episodeReview(listId: Long?): String {
         // Without a list there is nothing to prefer, and `COALESCE(x)` with one argument is not
         // SQL: the episode's own note *is* the expression then.
-        val own = listId?.let { id -> "COALESCE(NULLIF(${ownRow(id, "review", EPISODE_KEY)}, ''), " }
-            ?: return "NULLIF(e.review, '')"
-        return "$own" + "NULLIF(e.review, ''))"
+        return if (listId == null) {
+            "NULLIF(e.review, '')"
+        } else {
+            "COALESCE(NULLIF(${ownRow(listId, "review", EPISODE_KEY)}, ''), NULLIF(e.review, ''))"
+        }
     }
 
     /**
@@ -663,11 +663,8 @@ object SmartListQuery {
             } else {
                 "COALESCE(um.createdAt, 0) DESC"
             }
-            SmartListSort.RATING -> if (episodes) {
-                val rating = episodeRating(listId)
-                "($rating IS NULL), $rating DESC"
-            } else {
-                val rating = workMyRating(listId)
+            SmartListSort.RATING -> {
+                val rating = if (episodes) episodeRating(listId) else workMyRating(listId)
                 "($rating IS NULL), $rating DESC"
             }
 
@@ -675,6 +672,4 @@ object SmartListQuery {
         }
         return "ORDER BY $first, $id ASC"
     }
-
-    /** One day in milliseconds, so a «خلال N يوم» rule reads as days and not as magic numbers. */
 }
