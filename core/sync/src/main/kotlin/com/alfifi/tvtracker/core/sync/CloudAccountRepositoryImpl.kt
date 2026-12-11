@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import timber.log.Timber
@@ -42,11 +41,6 @@ class CloudAccountRepositoryImpl @Inject constructor(
     private val documents: CloudDocuments,
     private val backups: CloudBackupRepository,
 ) : CloudAccountRepository {
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-    }
 
     /**
      * Serialises account mutations. Two taps on «إنشاء حساب» used to run two registrations at
@@ -328,7 +322,7 @@ class CloudAccountRepositoryImpl @Inject constructor(
         withContext(Dispatchers.Default) { WebPasswordHasher.verify(password, stored) }
 
     private fun profileOf(payload: String): JsonObject? = runCatching {
-        (json.parseToJsonElement(payload) as? JsonObject)?.get("_profile") as? JsonObject
+        (telegramJson.parseToJsonElement(payload) as? JsonObject)?.get("_profile") as? JsonObject
     }.getOrNull()
 
     /** A document and the sync code it was fetched with — they travel together, never apart. */

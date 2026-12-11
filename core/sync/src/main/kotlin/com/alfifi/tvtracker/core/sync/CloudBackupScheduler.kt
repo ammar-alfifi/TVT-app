@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -40,32 +41,33 @@ class CloudBackupScheduler @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var started = false
 
-    @OptIn(FlowPreview::class)
     fun start() {
         if (started) return
         started = true
-        scope.launch {
-            changes.watchedTablesFlow(*BackupTriggerPolicy.WATCHED_TABLES)
-                .debounce(BackupTriggerPolicy.DEBOUNCE_MILLIS)
-                .collect { _ -> if (BackupTriggerPolicy.shouldEnqueue(sessions.current() != null)) enqueue() }
-        }
+        launchDebouncedEnqueue { changes.watchedTablesFlow(*BackupTriggerPolicy.WATCHED_TABLES) }
         // Poster overrides live in DataStore, not in the watched tables. Their emissions are the
         // only signal that a title's artwork changed and the cloud document needs a new upload.
-        scope.launch {
-            customPosters.overrides
-                .drop(1)
-                .debounce(BackupTriggerPolicy.DEBOUNCE_MILLIS)
-                .collect { if (BackupTriggerPolicy.shouldEnqueue(sessions.current() != null)) enqueue() }
-        }
+        launchDebouncedEnqueue { customPosters.overrides.drop(1) }
         // Settings-only changes (theme, title/poster language) travel in the document too.
-        scope.launch {
-            settings.changes
-                .drop(1)
-                .debounce(BackupTriggerPolicy.DEBOUNCE_MILLIS)
-                .collect { if (BackupTriggerPolicy.shouldEnqueue(sessions.current() != null)) enqueue() }
-        }
+        launchDebouncedEnqueue { settings.changes.drop(1) }
         // A first upload after sign-in, without waiting for a write to happen.
         scope.launch { sessions.session.first()?.let { enqueue() } }
+    }
+
+    /**
+     * Debounces [flow] by the backup window, then enqueues one upload per quiet burst — but only
+     * for a signed-in account. The flow is built inside the launch, as each collector built its
+     * own before this helper existed.
+     */
+    @OptIn(FlowPreview::class)
+    private fun <T> launchDebouncedEnqueue(flow: () -> Flow<T>) {
+        scope.launch {
+            flow()
+                .debounce(BackupTriggerPolicy.DEBOUNCE_MILLIS)
+                .collect {
+                    if (BackupTriggerPolicy.shouldEnqueue(sessions.current() != null)) enqueue()
+                }
+        }
     }
 
     /** Manual «حفظ الآن» and the scheduler share one unique work name, so they cannot overlap. */

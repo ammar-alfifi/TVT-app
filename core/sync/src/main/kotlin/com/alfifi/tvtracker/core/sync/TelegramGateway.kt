@@ -20,6 +20,12 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** The one JSON config every Telegram parse in this module shares, so the parses cannot drift apart. */
+internal val telegramJson: Json = Json {
+    ignoreUnknownKeys = true
+    isLenient = true
+}
+
 /**
  * Every Telegram call, with the retry policy the protocol needs and no exception escaping.
  *
@@ -32,11 +38,6 @@ class TelegramGateway @Inject constructor(
     private val api: TelegramApi,
     private val files: TelegramFileApi,
 ) {
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-    }
 
     // The whole point of this adapter is that no exception crosses it: the catch-all at the end
     // converts a converter/serialization failure into a typed answer.
@@ -65,7 +66,7 @@ class TelegramGateway @Inject constructor(
                 lastFailure = failure
                 waitOnFailure(attempt, attempts, failure)
             } catch (error: HttpException) {
-                val parsed = TelegramErrors.parse(error, json)
+                val parsed = TelegramErrors.parse(error, telegramJson)
                 val code = parsed.code ?: error.code()
                 val failure = TelegramErrors.failureOf(code, parsed.description, parsed.retryAfter)
                 if (code !in TelegramErrors.RETRYABLE_CODES) return failure
@@ -123,7 +124,7 @@ class TelegramGateway @Inject constructor(
     suspend fun download(filePath: String): CloudResult<String> = try {
         CloudResult.Success(files.download(filePath).use { body -> body.string() })
     } catch (error: HttpException) {
-        val parsed = TelegramErrors.parse(error, json)
+        val parsed = TelegramErrors.parse(error, telegramJson)
         TelegramErrors.failureOf(parsed.code ?: error.code(), parsed.description, parsed.retryAfter)
     } catch (error: IOException) {
         CloudResult.Failure(CloudFailure.NETWORK, error.message)

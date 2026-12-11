@@ -17,7 +17,6 @@ import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -54,11 +53,6 @@ class CloudBackupRepositoryImpl @Inject constructor(
 
     @Volatile
     private var restoring = false
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-    }
 
     override val lastBackupAt: Flow<Long?> = sessions.lastBackupAt
 
@@ -117,7 +111,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
                     source = WebImportSource.BACKUP_FILE,
                     mode = WebImportMode.REPLACE_EXISTING,
                 ) ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
-                rememberRestoredDocument(payload)
+                rememberPendingPayload(payload)
                 CloudResult.Success(
                     RestoreReceipt(
                         lists = report.listsCreated + report.listsMerged,
@@ -170,10 +164,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
                 ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
             when (val uploaded = upload(session, payload)) {
                 is CloudResult.Success -> {
-                    runCatching { sessions.savePendingPayload(payload) }
-                        .onFailure { error ->
-                            if (error is kotlinx.coroutines.CancellationException) throw error
-                        }
+                    rememberPendingPayload(payload)
                     CloudResult.Success(AppLinks.cloudProfile(session.username, token))
                 }
                 is CloudResult.Failure -> uploaded
@@ -183,13 +174,13 @@ class CloudBackupRepositoryImpl @Inject constructor(
 
     /** The document's `_shareTokens`; the web stores it as an object, older copies as a string. */
     private fun shareTokensOf(document: String): JsonObject? {
-        val root = runCatching { json.parseToJsonElement(document) as? JsonObject }.getOrNull()
+        val root = runCatching { telegramJson.parseToJsonElement(document) as? JsonObject }.getOrNull()
             ?: return null
         return when (val raw = root[SHARES_KEY]) {
             null -> JsonObject(emptyMap())
             is JsonObject -> raw
             is JsonPrimitive -> if (raw.isString) {
-                runCatching { json.parseToJsonElement(raw.content) as? JsonObject }.getOrNull()
+                runCatching { telegramJson.parseToJsonElement(raw.content) as? JsonObject }.getOrNull()
             } else {
                 null
             }
@@ -217,7 +208,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
         val stamp = System.currentTimeMillis()
         val bytes = payload.toByteArray(Charsets.UTF_8)
         val upload = gateway.upload(
-            fileName = "backup_${session.username.replace(Regex("[^A-Za-z0-9_-]"), "_")}_$stamp.json",
+            fileName = "backup_${session.username.replace(UNSAFE_USERNAME_CHARS, "_")}_$stamp.json",
             bytes = bytes,
             caption = caption(session.username, stamp),
         )
@@ -264,7 +255,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
     private suspend fun extraKeys(session: CloudSession): Map<String, JsonElement> {
         val pending = sessions.pendingPayload()
         val stored = pending
-            ?.let { raw -> runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() }
+            ?.let { raw -> runCatching { telegramJson.parseToJsonElement(raw) as? JsonObject }.getOrNull() }
             .orEmpty()
         val carriedImage = pending?.let { WebPayloadSupport.cloudProfile(it)?.imageUrl }
         val image = if (session.profileImageSet) session.profileImage else carriedImage
@@ -301,14 +292,14 @@ class CloudBackupRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Keeps the whole restored document, not only its unmodelled keys: list layout flags, custom
+     * Keeps the whole document, not only its unmodelled keys: list layout flags, custom
      * posters and notification scan progress are modelled keys the app's database cannot hold, and
      * `WebPayloadSupport.carryOver` needs their original values on the next upload.
      */
-    private suspend fun rememberRestoredDocument(payload: String) {
-        // Best-effort, like the publish path above: the import has already replaced the
-        // library by the time this runs, so a DataStore failure here must not escape as an
-        // exception and turn a successful restore into a reported failure. The cost of
+    private suspend fun rememberPendingPayload(payload: String) {
+        // Best-effort in both callers (restore and publish): the import/upload has already
+        // succeeded by the time this runs, so a DataStore failure here must not escape as an
+        // exception and turn a successful restore/publish into a reported failure. The cost of
         // losing the pending copy is only the unmodelled keys on the next upload.
         runCatching { sessions.savePendingPayload(payload) }
             .onFailure { error ->
@@ -323,7 +314,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
 
     /** The payload's `_profile.username` (or legacy `cloud_username`) matches [username]. */
     private fun ownsPayload(payload: String, username: String): Boolean {
-        val root = runCatching { json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
+        val root = runCatching { telegramJson.parseToJsonElement(payload) as? JsonObject }.getOrNull()
             ?: return false
         val profile = root[PROFILE_KEY] as? JsonObject
         val owner = (profile?.get("username") as? JsonPrimitive)?.content
@@ -341,5 +332,8 @@ class CloudBackupRepositoryImpl @Inject constructor(
 
         /** The web's 0-10 scale; the app only ever stores ratings out of ten. */
         const val WEB_RATING_SCALE = 10
+
+        /** Compiled once: `upload` runs on every backup instead of rebuilding the pattern. */
+        val UNSAFE_USERNAME_CHARS = Regex("[^A-Za-z0-9_-]")
     }
 }
