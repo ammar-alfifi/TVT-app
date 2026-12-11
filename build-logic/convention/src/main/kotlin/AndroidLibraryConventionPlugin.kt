@@ -20,8 +20,9 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 defaultConfig {
                     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-                    testOptions.targetSdk = libs.findVersion("targetSdk").get().toString().toInt()
-                    lint.targetSdk = libs.findVersion("targetSdk").get().toString().toInt()
+                    val targetSdk = findVersionInt("targetSdk")
+                    testOptions.targetSdk = targetSdk
+                    lint.targetSdk = targetSdk
                 }
 
                 testOptions {
