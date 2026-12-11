@@ -98,11 +98,13 @@ object AnimeSpecialistLinker {
     private fun normalized(titles: List<String>): Set<String> =
         titles.mapNotNull { title -> normalizeTitle(title).takeIf { it.isNotEmpty() } }.toSet()
 
+    private val WHITESPACE_REGEX = Regex("\\s+")
+
     private fun normalizeTitle(title: String): String =
         title.lowercase()
             .map { char -> if (char.isLetterOrDigit()) char else ' ' }
             .joinToString("") { it.toString() }
-            .split(Regex("\\s+"))
+            .split(WHITESPACE_REGEX)
             .filter { it.isNotEmpty() }
             .joinToString(" ")
 }

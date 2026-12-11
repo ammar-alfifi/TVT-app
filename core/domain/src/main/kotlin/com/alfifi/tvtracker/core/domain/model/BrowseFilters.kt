@@ -131,7 +131,6 @@ data class BrowseFilters(
         get() = includedGenres.isNotEmpty() ||
             excludedGenres.isNotEmpty() ||
             animeOnly ||
-            (animeOnly && animeCountry != null) ||
             year != null ||
             sort != SortOption.POPULARITY ||
             minImdbVotes != DEFAULT_MIN_IMDB_VOTES ||

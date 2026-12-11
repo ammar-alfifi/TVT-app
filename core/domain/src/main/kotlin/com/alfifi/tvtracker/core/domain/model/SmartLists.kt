@@ -190,8 +190,6 @@ data class SmartListConditions(
         }
     }
 
-    val isValidRange: Boolean get() = yearFrom == null || yearTo == null || yearFrom <= yearTo
-
     /**
      * Pairs of rules that cannot both mean anything: a list saved with one would never be able to
      * contain a row, so the editor refuses to save it instead of painting it empty forever.
@@ -395,9 +393,12 @@ sealed interface SmartListTarget {
     }
 
     companion object {
+        private val EPISODE_KEY_REGEX = Regex("^([a-z]+):(\\d+):s(\\d+):e(\\d+)$")
+        private val WORK_KEY_REGEX = Regex("^([a-z]+):(\\d+)$")
+
         @Suppress("ReturnCount")
         fun fromKey(key: String): SmartListTarget? {
-            val episode = Regex("^([a-z]+):(\\d+):s(\\d+):e(\\d+)$").matchEntire(key)
+            val episode = EPISODE_KEY_REGEX.matchEntire(key)
             if (episode != null) {
                 val showId = episode.groupValues[2].toLongOrNull() ?: return null
                 val season = episode.groupValues[3].toIntOrNull() ?: return null
@@ -409,7 +410,7 @@ sealed interface SmartListTarget {
                     episode = episodeNumber,
                 )
             }
-            val work = Regex("^([a-z]+):(\\d+)$").matchEntire(key)
+            val work = WORK_KEY_REGEX.matchEntire(key)
             if (work != null) {
                 val type = work.groupValues[1]
                 if (type == "movie" || type == "tv") {

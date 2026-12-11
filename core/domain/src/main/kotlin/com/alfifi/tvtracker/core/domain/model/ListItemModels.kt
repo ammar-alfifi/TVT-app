@@ -177,9 +177,6 @@ data class ListItem(
 ) {
     val key: String get() = itemKey
 
-    val isPersonLike: Boolean
-        get() = itemType == ListItemType.PERSON || itemType == ListItemType.CHARACTER
-
     /** The effective image: a user-picked one wins over the captured snapshot. */
     val effectiveImagePath: String? get() = customImagePath ?: imagePath
 

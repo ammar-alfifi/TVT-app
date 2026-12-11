@@ -186,12 +186,7 @@ data class ProfileDashboard(
     /** Estimated watch hours (runtimes are not known for every title). */
     val watchHours: Double get() = watchMinutes / 60.0
 
-    val dominantGenre: GenreTaste? get() = genres.maxByOrNull { it.count }
-
     val isEmpty: Boolean get() = genres.isEmpty() && topRated.isEmpty() && recentlyWatched.isEmpty()
 }
 
 const val DEFAULT_PROFILE_NAME = "زائر"
-
-/** The personal rating scale the web reads from `personalRatingScale` (default 5). */
-const val PERSONAL_RATING_SCALE = 5.0

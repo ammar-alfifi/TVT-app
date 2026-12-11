@@ -173,8 +173,6 @@ data class CustomList(
     /** Manual rows, a valid smart definition, or a migrated definition that needs repair. */
     val kind: CustomListKind = CustomListKind.Manual,
 ) {
-    val isFolderChild: Boolean get() = folderId != null
-
     /**
      * The image the hub tile paints: the custom cover first, then the item the user pinned as the
      * cover, then a list item's own poster.

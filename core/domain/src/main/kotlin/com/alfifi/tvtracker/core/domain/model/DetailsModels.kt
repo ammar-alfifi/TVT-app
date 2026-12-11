@@ -234,9 +234,6 @@ data class MediaDetails(
     val fetchedAt: Long,
 ) {
     val isSeries: Boolean get() = mediaType == "tv"
-
-    /** Runtime for series is the typical episode length. */
-    val displayRuntime: Int? get() = runtime
 }
 
 /** The user's own tracking state for a title (mirrors a `user_media` row). */

@@ -30,7 +30,7 @@ private fun isoYear(date: String?): Int? {
 object RecommendationRanker {
 
     fun hasTaste(signals: List<RecommendationSignal>, nowMillis: Long): Boolean =
-        confidence(signals, nowMillis) != RecommendationConfidence.COLD
+        confidence(decayedAffinities(signals, nowMillis)) != RecommendationConfidence.COLD
 
     fun anchors(
         signals: List<RecommendationSignal>,
@@ -38,21 +38,29 @@ object RecommendationRanker {
         limit: Int,
         nowMillis: Long,
     ): List<RecommendationSignal> = signals
-        .filter { signal ->
-            signal.mediaType == kind.raw &&
-                decayedAffinity(signal, nowMillis) >= RecommendationPolicy.MIN_ANCHOR_AFFINITY
+        .mapNotNull { signal ->
+            // The affinity is computed once here; the sort below reads the stored value
+            // instead of recomputing the decay inside the comparator.
+            if (signal.mediaType != kind.raw) {
+                null
+            } else {
+                decayedAffinity(signal, nowMillis)
+                    .takeIf { it >= RecommendationPolicy.MIN_ANCHOR_AFFINITY }
+                    ?.let { affinity -> signal to affinity }
+            }
         }
         .sortedWith(
-            compareByDescending<RecommendationSignal> { decayedAffinity(it, nowMillis) }
-                .thenByDescending { it.updatedAt },
+            compareByDescending<Pair<RecommendationSignal, Double>> { it.second }
+                .thenByDescending { it.first.updatedAt },
         )
         .take(limit.coerceAtLeast(0))
+        .map { it.first }
 
     fun favoriteGenres(
         signals: List<RecommendationSignal>,
         limit: Int,
         nowMillis: Long,
-    ): List<Int> = genreWeights(signals, nowMillis).entries
+    ): List<Int> = genreWeights(signals, decayedAffinities(signals, nowMillis)).entries
         .filter { it.value > RecommendationPolicy.MIN_GENRE_WEIGHT }
         .sortedWith(compareByDescending<Map.Entry<Int, Double>> { it.value }.thenBy { it.key })
         .take(limit.coerceAtLeast(0))
@@ -257,8 +265,8 @@ object RecommendationRanker {
         return genrePenalty + decadeRepeat * RecommendationPolicy.DECADE_REPEAT_PENALTY
     }
 
-    private fun confidence(signals: List<RecommendationSignal>, nowMillis: Long): RecommendationConfidence {
-        val strength = signals.sumOf { abs(decayedAffinity(it, nowMillis)) }
+    private fun confidence(affinities: List<Double>): RecommendationConfidence {
+        val strength = affinities.sumOf { abs(it) }
         return when {
             strength < RecommendationPolicy.COLD_STRENGTH -> RecommendationConfidence.COLD
             strength < RecommendationPolicy.STRONG_STRENGTH -> RecommendationConfidence.GROWING
@@ -276,14 +284,23 @@ object RecommendationRanker {
         return signal.affinity * decay
     }
 
-    private fun genreWeights(signals: List<RecommendationSignal>, nowMillis: Long): Map<Int, Double> {
+    private fun genreWeights(
+        signals: List<RecommendationSignal>,
+        affinities: List<Double>,
+    ): Map<Int, Double> {
         val weights = mutableMapOf<Int, Double>()
-        signals.forEach { signal ->
-            val affinity = decayedAffinity(signal, nowMillis)
+        signals.forEachIndexed { index, signal ->
+            val affinity = affinities[index]
             signal.genreIds.forEach { genre -> weights[genre] = (weights[genre] ?: 0.0) + affinity }
         }
         return weights
     }
+
+    /** Every signal's decayed affinity, computed once for the derivations that read it repeatedly. */
+    private fun decayedAffinities(
+        signals: List<RecommendationSignal>,
+        nowMillis: Long,
+    ): List<Double> = signals.map { decayedAffinity(it, nowMillis) }
 
     private fun sourcePriority(source: RecommendationSource): Int = when (source) {
         RecommendationSource.ANCHOR -> 0
@@ -321,18 +338,19 @@ object RecommendationRanker {
 
         companion object {
             fun from(signals: List<RecommendationSignal>, nowMillis: Long): TasteProfile {
-                val confidence = confidence(signals, nowMillis)
-                val rawGenres = genreWeights(signals, nowMillis)
+                val affinities = decayedAffinities(signals, nowMillis)
+                val confidence = confidence(affinities)
+                val rawGenres = genreWeights(signals, affinities)
                 val genreScale = maxOf(
                     rawGenres.values.maxOfOrNull { it } ?: 0.0,
                     rawGenres.values.maxOfOrNull { abs(it) } ?: 0.0,
                     1.0,
                 )
                 val rawDecades = mutableMapOf<Int, Double>()
-                signals.forEach { signal ->
+                signals.forEachIndexed { index, signal ->
                     val decade = isoYear(signal.releaseDate)?.let { it / 10 * 10 }
                     if (decade != null) {
-                        rawDecades[decade] = (rawDecades[decade] ?: 0.0) + decayedAffinity(signal, nowMillis)
+                        rawDecades[decade] = (rawDecades[decade] ?: 0.0) + affinities[index]
                     }
                 }
                 val decadeScale = maxOf(
@@ -340,10 +358,12 @@ object RecommendationRanker {
                     rawDecades.values.maxOfOrNull { abs(it) } ?: 0.0,
                     1.0,
                 )
-                val positive = signals.filter { decayedAffinity(it, nowMillis) > 0.0 && it.runtimeMinutes != null }
-                val weight = positive.sumOf { decayedAffinity(it, nowMillis) }
+                val positive = signals.zip(affinities).filter { (signal, affinity) ->
+                    affinity > 0.0 && signal.runtimeMinutes != null
+                }
+                val weight = positive.sumOf { (_, affinity) -> affinity }
                 val runtime = if (weight > 0.0) {
-                    positive.sumOf { it.runtimeMinutes!! * decayedAffinity(it, nowMillis) } / weight
+                    positive.sumOf { (signal, affinity) -> signal.runtimeMinutes!! * affinity } / weight
                 } else {
                     null
                 }
@@ -366,6 +386,5 @@ object RecommendationRanker {
 
     private fun List<Double>.averageOrNull(): Double? = if (isEmpty()) null else sum() / size
 
-    private const val YEAR_LENGTH = 4
     private const val DAY_MILLIS = 86_400_000L
 }
