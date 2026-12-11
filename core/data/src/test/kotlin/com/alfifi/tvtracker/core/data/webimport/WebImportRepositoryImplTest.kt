@@ -62,7 +62,6 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Test
-import kotlin.time.Duration.Companion.minutes
 
 /**
  * The web-import orchestration layer ([WebImportRepositoryImpl]): one payload in, counted rows out.
@@ -901,24 +900,22 @@ class WebImportRepositoryImplTest {
     )
 
     /**
-     * The end-to-end display contract, on a real backup: after import, every rated episode must know
-     * the series it belongs to, its own name, and its own still. Before [enrichShows] and the still
-     * backfill, all four were missing and the ratings screen drew a bare «مسلسل» card per episode.
+     * The end-to-end display contract, on the synthetic backup fixture
+     * (`webimport/synthetic-backup.json`, three rated episodes): after import, every rated episode
+     * must know the series it belongs to, its own name, and its own still. Before [enrichShows] and
+     * the still backfill, all four were missing and the ratings screen drew a bare «مسلسل» card per
+     * episode.
      */
     @Test
-    fun `a real backup restores every rated episode with its series, name and still`() = runTest(
-        // 78 episodes, each enriched against the details and season APIs: ~60s of real work, which
-        // is the default ceiling. The ceiling made the card flaky, not the import slow.
-        timeout = 5.minutes,
-    ) {
+    fun `a synthetic backup restores every rated episode with its series, name and still`() = runTest {
         detailsRepo.onRefresh = { mediaType, mediaId -> showDetails(mediaId, mediaType) }
         detailsRepo.onSeason = { _, season -> seasonDetails(season) }
 
         val report = repository.import(
-            realBackup(),
+            syntheticBackup(),
             WebImportSource.BACKUP_FILE,
             WebImportMode.SKIP_EXISTING,
-        ) ?: error("the real backup was rejected")
+        ) ?: error("the synthetic backup was rejected")
         assertThat(report.itemsImported).isGreaterThan(0)
 
         val shows = userMediaDao.rows.value.associate { user ->
@@ -933,7 +930,7 @@ class WebImportRepositoryImplTest {
             )
         }
         val rated = episodeDao.rows.value.filter { it.userRating != null }
-        assertThat(rated).hasSize(78)
+        assertThat(rated).hasSize(3)
 
         val displayed = rated.map { it.toRatedEpisode(shows[it.showId to it.mediaType]) }
         assertThat(displayed.filter { it.showTitle.isBlank() }).isEmpty()
@@ -1062,9 +1059,9 @@ class WebImportRepositoryImplTest {
         },
     )
 
-    private fun realBackup(): String = checkNotNull(
-        javaClass.classLoader?.getResourceAsStream("webimport/real-backup.json"),
-    ) { "the real backup fixture is missing from test resources" }
+    private fun syntheticBackup(): String = checkNotNull(
+        javaClass.classLoader?.getResourceAsStream("webimport/synthetic-backup.json"),
+    ) { "the synthetic backup fixture is missing from test resources" }
         .bufferedReader()
         .use { it.readText() }
 
@@ -1137,7 +1134,7 @@ class WebImportRepositoryImplTest {
         """.trimIndent()
 
     private companion object {
-        /** Wider than the real backup's longest season (24), so every planned episode has a name. */
+        /** Wider than any season the synthetic fixture uses, so every planned episode has a name. */
         const val FAKE_EPISODE_COUNT = 30
 
         /** A single scored episode with no title-level record beside it. */

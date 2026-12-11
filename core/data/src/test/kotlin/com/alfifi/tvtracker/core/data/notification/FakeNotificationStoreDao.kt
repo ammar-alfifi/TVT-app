@@ -52,7 +52,7 @@ class FakeNotificationStoreDao : NotificationStoreDao {
             }
             .sortedWith(compareBy({ it.occurredAt }, { it.eventId }))
 
-    override suspend fun postedSince(since: Long): Int =
+    suspend fun postedSince(since: Long): Int =
         deliveries.values.count { it.status == "POSTED" && (it.postedAt ?: Long.MIN_VALUE) >= since }
 
     override suspend fun deliveryStatus(id: Long): String? = deliveries[id]?.status
@@ -75,7 +75,7 @@ class FakeNotificationStoreDao : NotificationStoreDao {
         return delivery.eventId
     }
 
-    override suspend fun setEventStatus(key: String, status: String) {
+    suspend fun setEventStatus(key: String, status: String) {
         val found = events.values.firstOrNull { it.eventKey == key } ?: return
         events[found.id] = found.copy(status = status)
     }
