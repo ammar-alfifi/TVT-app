@@ -158,76 +158,79 @@ data class SmartListEditorUiState(
      *
      * The key set covers everything that blocks the save: an invalid value or a contradiction (D-E).
      * A chip row cannot carry supporting text, so [statusConflict] is read beside it.
+     *
+     * Built once per state instance, like [definition]: every input is a constructor val (and
+     * [definition] itself is already cached), so the map cannot change between reads — while the
+     * editor reads it for every box on every recomposition.
      */
-    val fieldErrors: Map<SmartListField, Int>
-        get() {
-            val conditions = definition.conditions
-            val invalid = invalidFields
-            val conflicts = contradictionFields
-            val from = conditions.yearFrom
-            val to = conditions.yearTo
-            val reversed = from != null && to != null && from > to
-            val yearRes = if (reversed) {
-                R.string.library_smart_year_order_error
-            } else {
-                R.string.library_smart_year_error
-            }
-            val floor = conditions.minMyRating
-            val ceiling = conditions.maxMyRating
-            val ratingRes = when {
-                conditions.unratedOnly && (floor != null || ceiling != null) ->
-                    R.string.library_smart_rating_unrated_conflict
+    val fieldErrors: Map<SmartListField, Int> by lazy(LazyThreadSafetyMode.NONE) {
+        val conditions = definition.conditions
+        val invalid = invalidFields
+        val conflicts = contradictionFields
+        val from = conditions.yearFrom
+        val to = conditions.yearTo
+        val reversed = from != null && to != null && from > to
+        val yearRes = if (reversed) {
+            R.string.library_smart_year_order_error
+        } else {
+            R.string.library_smart_year_error
+        }
+        val floor = conditions.minMyRating
+        val ceiling = conditions.maxMyRating
+        val ratingRes = when {
+            conditions.unratedOnly && (floor != null || ceiling != null) ->
+                R.string.library_smart_rating_unrated_conflict
 
-                floor != null && ceiling != null && floor > ceiling ->
-                    R.string.library_smart_rating_bounds_conflict
+            floor != null && ceiling != null && floor > ceiling ->
+                R.string.library_smart_rating_bounds_conflict
 
-                else -> R.string.library_smart_rating_error
+            else -> R.string.library_smart_rating_error
+        }
+        buildMap {
+            if (SmartListField.YEAR_FROM in invalid) put(SmartListField.YEAR_FROM, yearRes)
+            if (SmartListField.YEAR_TO in invalid) put(SmartListField.YEAR_TO, yearRes)
+            if (SmartListField.MIN_IMDB in invalid) {
+                put(SmartListField.MIN_IMDB, R.string.library_smart_rating_error)
             }
-            return buildMap {
-                if (SmartListField.YEAR_FROM in invalid) put(SmartListField.YEAR_FROM, yearRes)
-                if (SmartListField.YEAR_TO in invalid) put(SmartListField.YEAR_TO, yearRes)
-                if (SmartListField.MIN_IMDB in invalid) {
-                    put(SmartListField.MIN_IMDB, R.string.library_smart_rating_error)
-                }
-                if (SmartListField.MIN_MY_RATING in invalid ||
-                    SmartListField.MIN_MY_RATING in conflicts
-                ) {
-                    put(SmartListField.MIN_MY_RATING, ratingRes)
-                }
-                if (SmartListField.MAX_MY_RATING in invalid ||
-                    SmartListField.MAX_MY_RATING in conflicts
-                ) {
-                    put(SmartListField.MAX_MY_RATING, ratingRes)
-                }
-                if (SmartListField.WATCHED_WITHIN in conflicts) {
-                    // The number is fine; the pair it forms with «لم أشاهدها» is what cannot hold.
-                    put(SmartListField.WATCHED_WITHIN, R.string.library_smart_status_conflict)
-                } else if (SmartListField.WATCHED_WITHIN in invalid) {
-                    put(SmartListField.WATCHED_WITHIN, R.string.library_smart_window_error)
-                }
-                if (SmartListField.ADDED_WITHIN in invalid) {
-                    put(SmartListField.ADDED_WITHIN, R.string.library_smart_window_error)
-                }
-                if (SmartListField.PERSONAL_STATUS in invalid) {
-                    put(SmartListField.PERSONAL_STATUS, R.string.library_smart_status_error)
-                }
-                if (SmartListField.GENRE in invalid) {
-                    put(SmartListField.GENRE, R.string.library_smart_genre_error)
-                }
-                if (SmartListField.RATED_WITHIN in invalid) {
-                    put(SmartListField.RATED_WITHIN, R.string.library_smart_window_error)
-                }
-                if (SmartListField.MEMBER_OF_LIST in invalid) {
-                    put(SmartListField.MEMBER_OF_LIST, R.string.library_smart_member_error)
-                }
-                if (SmartListField.SHOW in invalid) {
-                    put(SmartListField.SHOW, R.string.library_smart_show_error)
-                }
-                if (SmartListField.ANIME in invalid) {
-                    put(SmartListField.ANIME, R.string.library_smart_anime_error)
-                }
+            if (SmartListField.MIN_MY_RATING in invalid ||
+                SmartListField.MIN_MY_RATING in conflicts
+            ) {
+                put(SmartListField.MIN_MY_RATING, ratingRes)
+            }
+            if (SmartListField.MAX_MY_RATING in invalid ||
+                SmartListField.MAX_MY_RATING in conflicts
+            ) {
+                put(SmartListField.MAX_MY_RATING, ratingRes)
+            }
+            if (SmartListField.WATCHED_WITHIN in conflicts) {
+                // The number is fine; the pair it forms with «لم أشاهدها» is what cannot hold.
+                put(SmartListField.WATCHED_WITHIN, R.string.library_smart_status_conflict)
+            } else if (SmartListField.WATCHED_WITHIN in invalid) {
+                put(SmartListField.WATCHED_WITHIN, R.string.library_smart_window_error)
+            }
+            if (SmartListField.ADDED_WITHIN in invalid) {
+                put(SmartListField.ADDED_WITHIN, R.string.library_smart_window_error)
+            }
+            if (SmartListField.PERSONAL_STATUS in invalid) {
+                put(SmartListField.PERSONAL_STATUS, R.string.library_smart_status_error)
+            }
+            if (SmartListField.GENRE in invalid) {
+                put(SmartListField.GENRE, R.string.library_smart_genre_error)
+            }
+            if (SmartListField.RATED_WITHIN in invalid) {
+                put(SmartListField.RATED_WITHIN, R.string.library_smart_window_error)
+            }
+            if (SmartListField.MEMBER_OF_LIST in invalid) {
+                put(SmartListField.MEMBER_OF_LIST, R.string.library_smart_member_error)
+            }
+            if (SmartListField.SHOW in invalid) {
+                put(SmartListField.SHOW, R.string.library_smart_show_error)
+            }
+            if (SmartListField.ANIME in invalid) {
+                put(SmartListField.ANIME, R.string.library_smart_anime_error)
             }
         }
+    }
 
     /** A watch window over «لم أشاهدها» can never match a row; the chips say so under themselves. */
     val statusConflict: Boolean
