@@ -44,6 +44,7 @@ import com.alfifi.tvtracker.core.domain.model.ParentalGuideEntry
 import com.alfifi.tvtracker.core.domain.model.ParentalSeverity
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.ProviderOffer
+import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -123,6 +124,11 @@ fun DetailsContent(
         rememberPosterUrl(details.mediaType, details.mediaId, details.posterPath),
     )
 
+    // Spoiler replacements are pure functions of the loaded details and watch states, so they
+    // are memoized once here and handed to the sections as finished values.
+    val (currentWatchedSeason, lastWatchedEpisode, watchedEpisodeStills) =
+        rememberSpoilerReplacements(details, state)
+
     var infoOpen by rememberSaveable { mutableStateOf(false) }
     var ratingsOpen by rememberSaveable { mutableStateOf(false) }
     var actionsOpen by rememberSaveable { mutableStateOf(false) }
@@ -157,6 +163,9 @@ fun DetailsContent(
                 details = details,
                 state = state,
                 tint = tint,
+                currentWatchedSeason = currentWatchedSeason,
+                lastWatchedEpisode = lastWatchedEpisode,
+                watchedEpisodeStills = watchedEpisodeStills,
                 onMediaClick = onMediaClick,
                 onPersonClick = onPersonClick,
                 onOpenUrl = onOpenUrl,
@@ -259,6 +268,48 @@ fun DetailsContent(
 }
 
 /**
+ * The spoiler-safe replacements for the hero and media strip, memoized on every input they
+ * read. Inactive while protection is off, when the sections fall back to the title's own art.
+ */
+@Composable
+private fun rememberSpoilerReplacements(
+    details: MediaDetails,
+    state: DetailsUiState,
+): Triple<SeasonSummary?, EpisodeItem?, List<EpisodeItem>> {
+    val spoilerActive = state.spoilerProtection && details.isSeries
+    val currentWatchedSeason: SeasonSummary? = remember(spoilerActive, details, state.episodeStates) {
+        if (spoilerActive) {
+            SpoilerInsights.currentWatchedSeason(details, state.episodeStates)
+        } else {
+            null
+        }
+    }
+    val lastWatchedEpisode: EpisodeItem? =
+        remember(spoilerActive, state.seasons, state.episodeStates, currentWatchedSeason?.seasonNumber) {
+            if (spoilerActive) {
+                SpoilerInsights.lastWatchedEpisode(
+                    loadedSeasons = state.seasons.values,
+                    states = state.episodeStates,
+                    preferredSeason = currentWatchedSeason?.seasonNumber,
+                )
+            } else {
+                null
+            }
+        }
+    val stillsSeason = currentWatchedSeason?.let { state.seasons[it.seasonNumber] }
+        ?: state.seasons[state.selectedSeason]
+    val watchedEpisodeStills: List<EpisodeItem> =
+        remember(spoilerActive, stillsSeason, state.episodeStates) {
+            if (spoilerActive) {
+                SpoilerInsights.watchedEpisodeStills(stillsSeason, state.episodeStates)
+            } else {
+                emptyList()
+            }
+        }
+    return Triple(currentWatchedSeason, lastWatchedEpisode, watchedEpisodeStills)
+}
+
+/**
  * The finish and undo-finish dialogs together: finishing is title-level unless the user ticks
  * the episodes box, and undoing branches on whether the episodes were ever completed.
  */
@@ -305,6 +356,9 @@ private fun LazyListScope.detailsSections(
     details: MediaDetails,
     state: DetailsUiState,
     tint: Color?,
+    currentWatchedSeason: SeasonSummary?,
+    lastWatchedEpisode: EpisodeItem?,
+    watchedEpisodeStills: List<EpisodeItem>,
     onMediaClick: (MediaSummary) -> Unit,
     onPersonClick: (Long) -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -329,32 +383,16 @@ private fun LazyListScope.detailsSections(
     onRevealEpisode: (Int, Int) -> Unit,
     onRevealSeason: (Int) -> Unit,
 ) {
-    // Spoiler replacements are computed once, from data already on screen, and handed to the
-    // hero as finished values — the hero itself holds no protection logic.
     val spoilerActive = state.spoilerProtection && details.isSeries
-    val currentSeason = if (spoilerActive) {
-        SpoilerInsights.currentWatchedSeason(details, state.episodeStates)
-    } else {
-        null
-    }
-    val lastWatched = if (spoilerActive) {
-        SpoilerInsights.lastWatchedEpisode(
-            loadedSeasons = state.seasons.values,
-            states = state.episodeStates,
-            preferredSeason = currentSeason?.seasonNumber,
-        )
-    } else {
-        null
-    }
-    item {
+    item(key = "hero") {
         DetailsHero(
             details = details,
             state = state,
             tint = tint,
-            spoilerPosterPath = currentSeason?.posterPath,
+            spoilerPosterPath = currentWatchedSeason?.posterPath,
             spoilerPosterActive = spoilerActive,
-            spoilerBackdropUrl = lastWatched?.stillPath?.let { TmdbImages.still(it) }
-                ?: currentSeason?.posterPath?.let { TmdbImages.poster(it, TmdbImages.BACKDROP_SIZE) },
+            spoilerBackdropUrl = lastWatchedEpisode?.stillPath?.let { TmdbImages.still(it) }
+                ?: currentWatchedSeason?.posterPath?.let { TmdbImages.poster(it, TmdbImages.BACKDROP_SIZE) },
             onOpenInfo = onOpenInfo,
             onOpenRatings = onOpenRatings,
             onOpenActions = onOpenActions,
@@ -365,7 +403,7 @@ private fun LazyListScope.detailsSections(
         )
     }
     if (state.bulkWorking) {
-        item {
+        item(key = "bulk") {
             SeriesBulkProgress(
                 done = state.bulkDone,
                 total = state.bulkTotal,
@@ -376,19 +414,19 @@ private fun LazyListScope.detailsSections(
     }
     // Under protection the show overview is replaced by the last watched episode's; with none
     // loaded the section is omitted (the tagline and genres in the hero already carry the facts).
-    if (!spoilerActive || !lastWatched?.overview.isNullOrBlank()) {
-        item {
+    if (!spoilerActive || !lastWatchedEpisode?.overview.isNullOrBlank()) {
+        item(key = "overview") {
             OverviewSection(
                 details = details,
-                replacementOverview = if (spoilerActive) lastWatched?.overview else null,
+                replacementOverview = if (spoilerActive) lastWatchedEpisode?.overview else null,
             )
         }
     }
     if (details.providers.isNotEmpty()) {
-        item { ProvidersBlock(providers = details.providers, onOpenProvider = onOpenUrl) }
+        item(key = "providers") { ProvidersBlock(providers = details.providers, onOpenProvider = onOpenUrl) }
     }
     if (state.parentsGuide != null || state.parentsGuideImdbId != null) {
-        item {
+        item(key = "parentsGuide") {
             ParentalGuideBlock(
                 guide = state.parentsGuide,
                 imdbId = state.parentsGuideImdbId,
@@ -397,7 +435,7 @@ private fun LazyListScope.detailsSections(
         }
     }
     if (details.isSeries && details.seasons.isNotEmpty()) {
-        item {
+        item(key = "season") {
             SeasonSection(
                 seasons = details.seasons,
                 selectedSeason = state.selectedSeason,
@@ -439,19 +477,14 @@ private fun LazyListScope.detailsSections(
     // the aggregate carries no per-season credits, so there is no watched-season cast to show
     // instead, and inventing one from series-level billing would leak later-season characters.
     if (details.cast.isNotEmpty() && !state.spoilerProtection) {
-        item { CastBlock(cast = details.cast, onPersonClick = onPersonClick, onViewAll = onOpenPeople) }
+        item(key = "cast") { CastBlock(cast = details.cast, onPersonClick = onPersonClick, onViewAll = onOpenPeople) }
     }
     if (spoilerActive) {
-        val stills = SpoilerInsights.watchedEpisodeStills(
-            season = currentSeason?.let { state.seasons[it.seasonNumber] }
-                ?: state.seasons[state.selectedSeason],
-            states = state.episodeStates,
-        )
-        if (stills.isNotEmpty()) {
-            item {
+        if (watchedEpisodeStills.isNotEmpty()) {
+            item(key = "media") {
                 MediaSection(
                     videos = emptyList(),
-                    images = stills.map { episode ->
+                    images = watchedEpisodeStills.map { episode ->
                         ImageItem(
                             filePath = episode.stillPath.orEmpty(),
                             width = null,
@@ -463,10 +496,10 @@ private fun LazyListScope.detailsSections(
             }
         }
     } else if (details.videos.isNotEmpty() || details.images.isNotEmpty()) {
-        item { MediaSection(videos = details.videos, images = details.images) }
+        item(key = "media") { MediaSection(videos = details.videos, images = details.images) }
     }
     if (details.recommendations.isNotEmpty()) {
-        item {
+        item(key = "recommendations") {
             PosterBlock(
                 titleRes = R.string.details_recommendations,
                 media = details.recommendations,
