@@ -85,6 +85,64 @@ class AbsoluteNumberingTest {
     }
 
     @Test
+    fun `effectiveNumbers is the sealed spine or the dense fallback, computed once`() {
+        val sealed = SeasonSummary(
+            seasonNumber = 1,
+            name = null,
+            overview = null,
+            posterPath = null,
+            airDate = null,
+            episodeCount = 99,
+            numbers = listOf(5, 9),
+        )
+        assertThat(sealed.effectiveNumbers).containsExactly(5, 9).inOrder()
+        assertThat(sealed.effectiveNumbers).isSameInstanceAs(sealed.effectiveNumbers)
+
+        val denseCases = listOf(
+            0 to emptyList<Int>(),
+            1 to listOf(1),
+            3 to listOf(1, 2, 3),
+        )
+        for ((count, expected) in denseCases) {
+            val unsealed = season(1, count)
+            assertThat(unsealed.effectiveNumbers).containsExactlyElementsIn(expected).inOrder()
+            assertThat(unsealed.effectiveNumbers).isSameInstanceAs(unsealed.effectiveNumbers)
+        }
+        assertThat(season(1, -4).effectiveNumbers).isEmpty()
+        // The dense fallback is clamped at the sane maximum, as before.
+        val clamped = season(1, 20_000).effectiveNumbers
+        assertThat(clamped).hasSize(10_000)
+        assertThat(clamped.first()).isEqualTo(1)
+        assertThat(clamped.last()).isEqualTo(10_000)
+    }
+
+    @Test
+    fun `effectiveNumbers stays out of equality hash code and copy`() {
+        val first = season(1, 3)
+        val same = season(1, 3)
+        assertThat(first.effectiveNumbers).containsExactly(1, 2, 3).inOrder()
+        assertThat(first).isEqualTo(same)
+        assertThat(first.hashCode()).isEqualTo(same.hashCode())
+        assertThat(first.copy(episodeCount = 2)).isEqualTo(season(1, 2))
+        assertThat(first.copy(episodeCount = 2).effectiveNumbers)
+            .containsExactly(1, 2).inOrder()
+    }
+
+    @Test
+    fun `absolute projection matches manual sums for every dense episode and inverts`() {
+        var expectedAbsolute = 0
+        for (mainSeason in seasons.filter { it.seasonNumber > 0 }) {
+            for (episode in 1..mainSeason.episodeCount) {
+                expectedAbsolute++
+                assertThat(absoluteEpisodeNumber(seasons, mainSeason.seasonNumber, episode))
+                    .isEqualTo(expectedAbsolute)
+                assertThat(seasonEpisodeForAbsolute(seasons, expectedAbsolute))
+                    .isEqualTo(mainSeason.seasonNumber to episode)
+            }
+        }
+    }
+
+    @Test
     fun `jump by absolute lands back on the same season and episode`() {
         assertThat(seasonEpisodeForAbsolute(seasons, 61)).isEqualTo(1 to 61)
         assertThat(seasonEpisodeForAbsolute(seasons, 62)).isEqualTo(2 to 1)

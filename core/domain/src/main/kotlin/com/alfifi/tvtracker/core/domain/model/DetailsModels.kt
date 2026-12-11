@@ -80,9 +80,14 @@ data class SeasonSummary(
      * A sealed season answers from its spine. Before the first seal the only claim available is
      * TMDB's dense count, which is exactly what the app drew before the spine existed — so this is
      * a display fallback, never written anywhere and never counted as a spine.
+     *
+     * Computed once per instance: screens and the absolute-number projection read this per
+     * row, and rebuilding `1..N` on every read was the cost. A body property, so data-class
+     * equality, hash code and `copy` stay governed by the constructor properties alone.
      */
-    val effectiveNumbers: List<Int> get() =
+    val effectiveNumbers: List<Int> by lazy {
         numbers.ifEmpty { (1..episodeCount.coerceIn(0, MAX_SANE_EPISODE_COUNT)).toList() }
+    }
 }
 
 /**
