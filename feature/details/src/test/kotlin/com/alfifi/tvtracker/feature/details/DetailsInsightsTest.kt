@@ -624,5 +624,4 @@ class DetailsInsightsTest {
         airDate = null,
         runtime = runtime,
     )
-
 }
