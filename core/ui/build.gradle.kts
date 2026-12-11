@@ -27,6 +27,7 @@ dependencies {
     implementation(libs.androidx.compose.animation.graphics)
     implementation(libs.androidx.compose.constraintlayout)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.activity.ktx)
 
     implementation(libs.accompanist.placeholder)
     implementation(libs.lottie)

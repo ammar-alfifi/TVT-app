@@ -5,16 +5,24 @@ import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.resume
 
 /**
  * Writes a rendered share card into the app cache and exposes it through the app's FileProvider,
@@ -32,7 +40,7 @@ object ShareImageWriter {
         context: Context,
         bitmap: Bitmap,
         fileName: String = DEFAULT_FILE_NAME,
-    ): Uri? = withContext(Dispatchers.IO) {
+    ): WrittenShareImage? = withContext(Dispatchers.IO) {
         runCatching {
             val directory = File(context.cacheDir, SHARE_DIRECTORY).apply { mkdirs() }
             // A caller-supplied name never escapes the share dir, and each write gets its
@@ -43,8 +51,23 @@ object ShareImageWriter {
                 bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output)
             }
             check(encoded) { "PNG encode failed" }
-            FileProvider.getUriForFile(context, "${context.packageName}$AUTHORITY_SUFFIX", file)
+            WrittenShareImage(
+                uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}$AUTHORITY_SUFFIX",
+                    file,
+                ),
+                file = file,
+            )
         }.getOrNull()
+    }
+
+    /**
+     * Deletes a written card's temp file, but only from directly inside the share
+     * directory (see [deleteShareTempFile]) — a moved or forged path is never touched.
+     */
+    internal fun discardTemp(context: Context, written: WrittenShareImage) {
+        deleteShareTempFile(File(context.cacheDir, SHARE_DIRECTORY), written.file)
     }
 
     /**
@@ -122,16 +145,113 @@ object ShareImageWriter {
     private const val PNG_QUALITY = 100
 }
 
-/** Shares the generated card image, optionally carrying [text] as the message body. */
-fun shareImage(context: Context, uri: Uri, text: String) {
+/**
+ * A written share card: [uri] is the public FileProvider address intents carry,
+ * [file] the private temp file behind it, kept only so it can be discarded safely.
+ */
+data class WrittenShareImage(val uri: Uri, val file: File)
+
+/**
+ * Deletes [file] only when it is a regular file directly inside [shareDirectory].
+ * Anything else — a parent hop, a nested file, the directory itself, a path that
+ * canonicalizes elsewhere — is refused untouched. Returns whether a deletion happened.
+ */
+internal fun deleteShareTempFile(shareDirectory: File, file: File): Boolean {
+    val directory = shareDirectory.canonicalFile
+    val candidate = file.canonicalFile
+    if (candidate.parentFile != directory || !candidate.isFile) return false
+    return candidate.delete()
+}
+
+/**
+ * Shares the generated card image, optionally carrying [text] as the message body.
+ *
+ * Read access is granted twice over: the intent carries
+ * `FLAG_GRANT_READ_URI_PERMISSION`, and every activity the chooser resolves to also
+ * gets an explicit grant — some OEM choosers drop the flag on the way to the chosen
+ * target, and the explicit grant is what still lets it open the PNG.
+ *
+ * On a [ComponentActivity] the chooser is awaited (`startActivityForResult` semantics
+ * via a one-shot registry launcher) and the temp file is discarded only once the
+ * sheet has returned — or never opened — so the receiver always reads a live file.
+ * Cancellation abandons the wait and deliberately leaves the file in place, exactly
+ * like a non-activity context, which cannot observe the sheet at all. A discarded
+ * file is one the next cleanup would have lost anyway; a kept one is only cache
+ * litter, never a broken share. Returns whether the chooser opened at all.
+ */
+@Suppress("TooGenericExceptionCaught")
+suspend fun shareImage(context: Context, written: WrittenShareImage, text: String): Boolean {
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
-        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_STREAM, written.uri)
         if (text.isNotBlank()) putExtra(Intent.EXTRA_TEXT, text)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(intent, null))
+    val chooser = Intent.createChooser(intent, null)
+    grantReadAccess(context, chooser, written.uri)
+
+    val activity = context as? ComponentActivity
+    if (activity == null) {
+        return try {
+            context.startActivity(chooser)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+    val opened = awaitChooserResult(activity, chooser)
+    // Reached only on normal completion: the sheet returned, or never opened.
+    // Cancellation throws out of the await and skips this on purpose.
+    ShareImageWriter.discardTemp(context, written)
+    return opened
 }
+
+/**
+ * Explicit per-target read grants for [uri] on top of the intent flag. Best-effort:
+ * a failed query or grant must never stop the chooser from opening.
+ */
+@Suppress("DEPRECATION")
+private fun grantReadAccess(context: Context, chooser: Intent, uri: Uri) {
+    runCatching {
+        context.packageManager
+            .queryIntentActivities(chooser, PackageManager.MATCH_DEFAULT_ONLY)
+            .forEach { resolveInfo ->
+                context.grantUriPermission(
+                    resolveInfo.activityInfo.packageName,
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+    }.getOrNull()
+}
+
+/**
+ * Launches [chooser] for a result and resumes `true` when the sheet returns,
+ * `false` when it could not be launched at all. The launcher unregisters itself
+ * on either outcome and on cancellation, so repeated shares leave nothing behind.
+ */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun awaitChooserResult(activity: ComponentActivity, chooser: Intent): Boolean =
+    suspendCancellableCoroutine { continuation ->
+        // The callback unregisters this launcher, a self-reference its own
+        // initializer cannot declare as a val, so it is published through a ref.
+        val launcherRef = AtomicReference<ActivityResultLauncher<Intent>>()
+        val launcher = activity.activityResultRegistry.register(
+            "share_image_${UUID.randomUUID()}",
+            ActivityResultContracts.StartActivityForResult(),
+        ) { _ ->
+            runCatching { launcherRef.get()?.unregister() }
+            if (continuation.isActive) continuation.resume(true)
+        }
+        launcherRef.set(launcher)
+        continuation.invokeOnCancellation { runCatching { launcher.unregister() } }
+        try {
+            launcher.launch(chooser)
+        } catch (e: Exception) {
+            runCatching { launcher.unregister() }
+            if (continuation.isActive) continuation.resume(false)
+        }
+    }
 
 /** Shares a plain-text payload (a link). */
 fun shareText(context: Context, text: String) {

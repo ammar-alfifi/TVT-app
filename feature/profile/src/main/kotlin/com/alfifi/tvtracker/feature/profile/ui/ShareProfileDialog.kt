@@ -66,11 +66,11 @@ internal fun ShareProfileDialog(
                         val bitmap = runCatching {
                             graphicsLayer.toImageBitmap().asAndroidBitmap()
                         }.getOrNull()
-                        val uri = bitmap?.let { ShareImageWriter.write(context, it) }
-                        if (uri == null) {
+                        val written = bitmap?.let { ShareImageWriter.write(context, it) }
+                        // Awaited: the temp card is discarded when the sheet returns;
+                        // a sheet that never opened counts as a failed share.
+                        if (written == null || !shareImage(context, written, link.orEmpty())) {
                             onShareFailure()
-                        } else {
-                            shareImage(context, uri, link.orEmpty())
                         }
                     }
                 },

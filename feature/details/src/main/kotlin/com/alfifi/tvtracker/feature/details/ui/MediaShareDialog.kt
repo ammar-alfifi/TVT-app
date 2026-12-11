@@ -190,9 +190,12 @@ fun MediaShareDialog(
     fun shareBitmap() {
         scope.launch {
             busy = true
-            val uri = captureBitmap()?.let { ShareImageWriter.write(context, it, fileName) }
+            val written = captureBitmap()?.let { ShareImageWriter.write(context, it, fileName) }
+            // Awaited: shareImage discards the temp card once the sheet returns, and
+            // reports false when the sheet could not open, which reads as a failed share.
+            val launched = written != null && shareImage(context, written, textPayload)
             busy = false
-            if (uri == null) toast(failedMessage) else shareImage(context, uri, textPayload)
+            if (!launched) toast(failedMessage)
         }
     }
 
