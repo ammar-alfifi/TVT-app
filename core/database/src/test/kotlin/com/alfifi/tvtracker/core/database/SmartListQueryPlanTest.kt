@@ -336,4 +336,248 @@ class SmartListQueryPlanTest {
         // The domain rejects it for episodes; the plan never grows a clause for a date they lack.
         assertThat(sql).doesNotContain("um.createdAt")
     }
+
+    @Test
+    fun `anime only without donghua binds JP and ja, and an episode scope rejects it`() {
+        val plan = SmartListQuery.pagePlan(
+            SmartListQuery.Params(scope = SmartListScope.MOVIES, animeOnly = true),
+        )
+
+        assertThat(plan.sql).contains(
+            "(instr(',' || COALESCE(m.genreIds, '') || ',', ',16,') > 0 " +
+                "AND (instr(',' || COALESCE(m.originCountries, '') || ',', ',' || ? || ',') > 0 " +
+                "OR m.originalLanguage = ?))",
+        )
+        // The kind in three branches, then mediaType, country, language and LIMIT/OFFSET.
+        assertThat(plan.args).containsExactly(
+            "movie", "movie", "movie", "movie", "JP", "ja", 200L, 0L,
+        ).inOrder()
+        assertThat(
+            runCatching {
+                SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.EPISODES, animeOnly = true))
+            }.exceptionOrNull(),
+        ).isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `anime only with donghua widens the origin rule to JP CN KR and their languages`() {
+        val plan = SmartListQuery.pagePlan(
+            SmartListQuery.Params(scope = SmartListScope.MOVIES, animeOnly = true, includeDonghua = true),
+        )
+
+        assertThat(plan.sql.split("m.originalLanguage = ?").size - 1).isEqualTo(3)
+        assertThat(plan.args).containsExactly(
+            "movie", "movie", "movie", "movie", "JP", "CN", "KR", "ja", "zh", "ko", 200L, 0L,
+        ).inOrder()
+    }
+
+    @Test
+    fun `hide adult can be turned off, and an episode scope reads the show flag`() {
+        val worksOff = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.WORKS, hideAdult = false),
+        ).sql
+        assertThat(worksOff).doesNotContain("COALESCE(m.isAdult, 0) = 0")
+
+        val episodesOn = SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.EPISODES)).sql
+        assertThat(episodesOn).contains("COALESCE(s.isAdult, 0) = 0")
+        val episodesOff = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.EPISODES, hideAdult = false),
+        ).sql
+        assertThat(episodesOff).doesNotContain("COALESCE(s.isAdult, 0) = 0")
+    }
+
+    @Test
+    fun `work personal statuses translate to their watched watchlist and liked clauses`() {
+        fun normalized(status: SmartListPersonalStatus, listId: Long? = null): String =
+            SmartListQuery.page(
+                SmartListQuery.Params(
+                    scope = SmartListScope.WORKS,
+                    personalStatus = status,
+                    excludedListId = listId,
+                ),
+            ).sql.replace(Regex("\\s+"), " ")
+
+        assertThat(normalized(SmartListPersonalStatus.WATCHED)).contains(
+            "(um.isWatched = 1 OR EXISTS (SELECT 1 FROM episodes e2 WHERE e2.showId = m.mediaId " +
+                "AND e2.mediaType = m.mediaType AND e2.isWatched = 1) )",
+        )
+        assertThat(normalized(SmartListPersonalStatus.IN_PROGRESS)).contains(
+            "EXISTS (SELECT 1 FROM episodes e2 WHERE e2.showId = m.mediaId " +
+                "AND e2.mediaType = m.mediaType AND e2.isWatched = 1) " +
+                "AND COALESCE(um.isWatched, 0) = 0",
+        )
+        assertThat(normalized(SmartListPersonalStatus.WATCHLIST)).contains(
+            "COALESCE(um.isInWatchlist, 0) = 1",
+        )
+        // The like of this list's own row is the one the rule reads, like the score and the note.
+        assertThat(normalized(SmartListPersonalStatus.LIKED, listId = 9)).contains(
+            "COALESCE((SELECT i.isLiked FROM custom_list_items i WHERE i.listId = 9 " +
+                "AND i.itemKey = m.mediaType || ':' || m.mediaId), um.isLiked, 0) = 1",
+        )
+    }
+
+    @Test
+    fun `episode personal statuses that cannot apply collapse to false`() {
+        val expected = mapOf(
+            SmartListPersonalStatus.UNWATCHED to "e.isWatched = 0",
+            SmartListPersonalStatus.WATCHED to "e.isWatched = 1",
+            SmartListPersonalStatus.IN_PROGRESS to "1 = 0",
+            SmartListPersonalStatus.WATCHLIST to "1 = 0",
+        )
+        expected.forEach { (status, clause) ->
+            val sql = SmartListQuery.page(
+                SmartListQuery.Params(scope = SmartListScope.EPISODES, personalStatus = status),
+            ).sql
+            assertThat(sql).contains(clause)
+        }
+    }
+
+    @Test
+    fun `relevance year and added sorts keep the identity tie-break`() {
+        fun works(sort: SmartListSort): String =
+            SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.WORKS, sort = sort)).sql
+        assertThat(works(SmartListSort.RELEVANCE)).contains(
+            "ORDER BY (m.imdbRating IS NULL), m.imdbRating DESC, m.releaseDate DESC, " +
+                "m.mediaType, m.mediaId ASC",
+        )
+        assertThat(works(SmartListSort.YEAR)).contains(
+            "ORDER BY m.releaseDate DESC, m.mediaType, m.mediaId ASC",
+        )
+        assertThat(works(SmartListSort.ADDED)).contains(
+            "ORDER BY COALESCE(um.createdAt, 0) DESC, m.mediaType, m.mediaId ASC",
+        )
+
+        fun episodes(sort: SmartListSort): String =
+            SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.EPISODES, sort = sort)).sql
+        assertThat(episodes(SmartListSort.RELEVANCE)).contains(
+            "ORDER BY s.releaseDate DESC, e.mediaType, e.showId, e.season, e.episode ASC",
+        )
+        assertThat(episodes(SmartListSort.ADDED)).contains(
+            "ORDER BY COALESCE(e.watchedAt, 0) DESC, e.mediaType, e.showId, e.season, e.episode ASC",
+        )
+        assertThat(episodes(SmartListSort.NAME)).contains(
+            "ORDER BY title COLLATE NOCASE ASC, e.mediaType, e.showId, e.season, e.episode ASC",
+        )
+    }
+
+    @Test
+    fun `a minimum my-rating rule binds its floor for works and episodes`() {
+        val works = SmartListQuery.pagePlan(
+            SmartListQuery.Params(scope = SmartListScope.MOVIES, minMyRating = 7.0),
+        )
+        assertThat(works.sql).contains(">= ?")
+        assertThat(works.args).containsExactly("movie", "movie", "movie", "movie", 7.0, 200L, 0L).inOrder()
+
+        val episodes = SmartListQuery.pagePlan(
+            SmartListQuery.Params(scope = SmartListScope.EPISODES, minMyRating = 7.0),
+        )
+        assertThat(episodes.sql).contains("e.userRating IS NOT NULL AND e.userRating >= ?")
+        assertThat(episodes.args).containsExactly(7.0, 200L, 0L).inOrder()
+    }
+
+    @Test
+    fun `in library reads a presence test for works and an exists test for episodes`() {
+        val works = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.WORKS, inLibrary = true),
+        ).sql
+        assertThat(works).contains("um.mediaId IS NOT NULL")
+        assertThat(works).doesNotContain("NOT (um.mediaId IS NOT NULL)")
+
+        val present = "EXISTS (SELECT 1 FROM user_media um2 WHERE um2.mediaType = e.mediaType " +
+            "AND um2.mediaId = e.showId)"
+        val episodes = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.EPISODES, inLibrary = true),
+        ).sql
+        assertThat(episodes).contains(present)
+        val episodesOut = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.EPISODES, inLibrary = false),
+        ).sql
+        assertThat(episodesOut).contains("NOT ($present)")
+    }
+
+    @Test
+    fun `a show rule is rejected outside an episode scope`() {
+        assertThat(
+            runCatching {
+                SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.WORKS, showId = 55))
+            }.exceptionOrNull(),
+        ).isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `preview plan duplicates the bound values and page plan appends the window`() {
+        val params = SmartListQuery.Params(
+            scope = SmartListScope.MOVIES,
+            yearFrom = 2000,
+            yearTo = 2010,
+            minImdb = 8.0,
+            offset = 20,
+            limit = 50,
+        )
+        val page = SmartListQuery.pagePlan(params)
+        val preview = SmartListQuery.previewPlan(params)
+
+        assertThat(page.args.subList(0, 7)).isEqualTo(
+            listOf("movie", "movie", "movie", "movie", 2000L, 2010L, 8.0),
+        )
+        assertThat(page.args.subList(7, 9)).isEqualTo(listOf(50L, 20L))
+        assertThat(preview.args.size).isEqualTo(14)
+        assertThat(preview.args.subList(0, 7)).isEqualTo(page.args.subList(0, 7))
+        assertThat(preview.args.subList(7, 14)).isEqualTo(page.args.subList(0, 7))
+        assertThat(preview.sql).contains("AS itemCount")
+        assertThat(preview.sql).contains("LIMIT 1")
+    }
+
+    @Test
+    fun `exclusions and membership use the scope's own target key`() {
+        val work = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.WORKS, excludedListId = 3),
+        ).sql
+        assertThat(work).contains("x.targetKey = m.mediaType || ':' || m.mediaId)")
+
+        val episodeExclusion = SmartListQuery.page(
+            SmartListQuery.Params(scope = SmartListScope.EPISODES, excludedListId = 3),
+        ).sql
+        assertThat(episodeExclusion).contains(
+            "NOT EXISTS (SELECT 1 FROM smart_list_exclusions x WHERE x.listId = ? " +
+                "AND x.targetKey = e.mediaType || ':' || e.showId || ':s' || e.season || ':e' || e.episode)",
+        )
+
+        val episodeMember = SmartListQuery.pagePlan(
+            SmartListQuery.Params(scope = SmartListScope.EPISODES, memberOfListId = 12),
+        )
+        assertThat(episodeMember.sql).contains(
+            "EXISTS (SELECT 1 FROM custom_list_items i WHERE i.listId = ? " +
+                "AND i.itemKey = e.mediaType || ':' || e.showId || ':s' || e.season || ':e' || e.episode)",
+        )
+        assertThat(episodeMember.args).containsExactly(12L, 200L, 0L).inOrder()
+    }
+
+    @Test
+    fun `an episode rated window reads the episode rated date`() {
+        val sql = SmartListQuery.page(
+            SmartListQuery.Params(
+                scope = SmartListScope.EPISODES,
+                ratedWithinDays = 30,
+                nowMillis = 1_700_000_000_000L,
+            ),
+        ).sql
+
+        assertThat(sql).contains("e.ratedAt IS NOT NULL AND e.ratedAt >= ?")
+        assertThat(sql).doesNotContain("um.ratedAt IS NOT NULL")
+    }
+
+    @Test
+    fun `the revision sql counts every table the plan reads`() {
+        listOf(
+            "browse_items",
+            "user_media",
+            "episodes",
+            "custom_list_items",
+            "smart_list_exclusions",
+            "smart_list_definitions",
+        ).forEach { table ->
+            assertThat(SmartListQuery.REVISION_SQL).contains("FROM $table")
+        }
+    }
 }

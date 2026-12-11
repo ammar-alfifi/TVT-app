@@ -44,9 +44,6 @@ interface NotificationStoreDao {
     )
     suspend fun pending(): List<NotificationEventRow>
 
-    @Query("SELECT COUNT(*) FROM notification_deliveries WHERE status = 'POSTED' AND postedAt >= :since")
-    suspend fun postedSince(since: Long): Int
-
     @Query("SELECT status FROM notification_deliveries WHERE eventId = :id LIMIT 1")
     suspend fun deliveryStatus(id: Long): String?
 
@@ -62,9 +59,6 @@ interface NotificationStoreDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertDelivery(delivery: NotificationDeliveryEntity): Long
-
-    @Query("UPDATE notification_events SET status = :status WHERE eventKey = :key")
-    suspend fun setEventStatus(key: String, status: String)
 
     @Query("UPDATE notification_events SET payload = :payload, occurredAt = :occurredAt WHERE eventKey = :key")
     suspend fun updateEvent(key: String, payload: String, occurredAt: Long)

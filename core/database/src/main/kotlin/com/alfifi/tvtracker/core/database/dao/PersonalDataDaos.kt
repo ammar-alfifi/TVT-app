@@ -595,9 +595,6 @@ interface BadgeDao {
 @Dao
 interface SearchHistoryDao {
 
-    @Query("SELECT * FROM search_history ORDER BY searchedAt DESC LIMIT :limit")
-    fun observeRecent(limit: Int = 20): Flow<List<SearchHistoryEntity>>
-
     @Upsert
     suspend fun upsert(entity: SearchHistoryEntity)
 

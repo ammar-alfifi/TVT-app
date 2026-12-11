@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.Transaction
 import androidx.room.Upsert
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import kotlinx.coroutines.flow.Flow
@@ -345,12 +344,6 @@ interface UserMediaDao {
         """
     )
     fun observeClassicMovieCount(before: String): Flow<Int>
-
-    @Transaction
-    suspend fun toggleWatchlist(entity: UserMediaEntity) {
-        // Upsert path managed by upsert(); kept inline for strictness later.
-        upsert(entity.copy(isInWatchlist = !entity.isInWatchlist))
-    }
 
     /** Weekly digest: watched movies logged since a cutoff. */
     @Query(
