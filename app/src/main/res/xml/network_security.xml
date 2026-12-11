@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext is off for every destination, with no domain exceptions. Apps targeting API 28+
+  already default to this; stating it here keeps the rule explicit and immune to a later
+  manifest or targetSdk change quietly reopening it. Every production endpoint is https
+  (the shownow.pages.dev API proxy, TMDB images, Cinemeta), so nothing needs an exception:
+  a user-supplied http image URL simply fails to load instead of downgrading to plaintext.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
