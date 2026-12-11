@@ -66,22 +66,23 @@ class WebImportRepositoryImpl @Inject constructor(
 ) : WebImportRepository {
 
     /** Parses and plans [payload], or null when there is nothing to import. */
-    private suspend fun prepare(payload: String): Triple<WebBackup, WebImportPlan, CloudProfile?>? {
+    private suspend fun prepare(payload: String): Triple<WebBackup, WebImportPlan, CloudProfile?>? =
         // Parsing a multi-MB backup builds a JSON tree roughly ten times the payload, and planning
         // walks the whole library: on the caller's Main dispatcher that is a frozen spinner.
-        val parsed = withContext(Dispatchers.Default) {
+        withContext(Dispatchers.Default) {
             WebBackupReader.read(payload, text)?.let { backup -> backup to WebImportPlanner.plan(backup, text) }
-        } ?: return null
-        val backup = parsed.first
-        val plan = parsed.second
-        val cloudProfile = WebPayloadSupport.cloudProfile(payload)
-        if (listOf(plan.lists, plan.folders, plan.userMedia, plan.episodes).all { it.isEmpty() } &&
-            backup.images.isEmpty() && cloudProfile == null
-        ) {
-            return null
+        }?.let { parsed ->
+            val backup = parsed.first
+            val plan = parsed.second
+            val cloudProfile = WebPayloadSupport.cloudProfile(payload)
+            if (listOf(plan.lists, plan.folders, plan.userMedia, plan.episodes).all { it.isEmpty() } &&
+                backup.images.isEmpty() && cloudProfile == null
+            ) {
+                null
+            } else {
+                Triple(backup, plan, cloudProfile)
+            }
         }
-        return Triple(backup, plan, cloudProfile)
-    }
 
     override suspend fun inspect(payload: String): WebImportPreview? {
         val (backup, plan) = prepare(payload) ?: return null
