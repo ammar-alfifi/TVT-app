@@ -766,12 +766,16 @@ class LibraryRepositoryImpl @Inject constructor(
         val all = listFolderDao.all().associateBy { it.id }
         var cursor = all[folderId]
         var hops = 0
+        var found = false
         while (cursor != null && hops <= all.size) {
-            if (cursor.parentId == ancestorId) return true
+            if (cursor.parentId == ancestorId) {
+                found = true
+                break
+            }
             cursor = cursor.parentId?.let { all[it] }
             hops++
         }
-        return false
+        return found
     }
 
     private companion object {

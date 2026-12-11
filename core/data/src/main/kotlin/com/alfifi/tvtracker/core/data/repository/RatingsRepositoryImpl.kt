@@ -566,11 +566,13 @@ class RatingsRepositoryImpl @Inject constructor(
     private suspend fun versionTimestamp(): Long? {
         val now = clock.millis()
         val fresh = cachedVersion?.takeIf { now - cachedVersionAt in 0 until VERSION_TTL_MILLIS }
-        if (fresh != null) return fresh
         // A failure is cached too, for a shorter window: the answer is only used to date the shards,
         // so re-asking a host that just refused is pure load.
-        if (now - versionAttemptedAt in 0 until VERSION_RETRY_MILLIS) return cachedVersion
-        return refreshVersion(now)
+        return when {
+            fresh != null -> fresh
+            now - versionAttemptedAt in 0 until VERSION_RETRY_MILLIS -> cachedVersion
+            else -> refreshVersion(now)
+        }
     }
 
     private suspend fun refreshVersion(now: Long): Long? {
