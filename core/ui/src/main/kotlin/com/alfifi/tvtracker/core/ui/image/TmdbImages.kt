@@ -6,6 +6,9 @@ object TmdbImages {
     private const val BASE = "https://image.tmdb.org/t/p"
 
     const val POSTER_SIZE = "w342"
+
+    /** Exported share cards draw the poster large and hand the PNG to other apps, which upscale it again. */
+    const val POSTER_LARGE_SIZE = "w500"
     const val PROFILE_SIZE = "w185"
     const val BACKDROP_SIZE = "w780"
     const val STILL_SIZE = "w300"

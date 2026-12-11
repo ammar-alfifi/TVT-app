@@ -319,7 +319,7 @@ fun DetailsRoute(
         }
         if (shareOpen) {
             state.details?.let { details ->
-                MediaShareDialog(
+                MediaShareSheet(
                     details = details,
                     state = state,
                     onDismiss = { shareOpen = false },

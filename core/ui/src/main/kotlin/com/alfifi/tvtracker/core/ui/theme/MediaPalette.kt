@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Color
  *
  * Exported share images are the third exception: they are fixed-colour PNGs by design (a shared
  * card must not look different from the person who shared it), and their palette stays next to the
- * painter as `MediaShareChart`/`MediaShareDialog` constants.
+ * painter as `MediaShareChart`/`MediaShareSheet` constants.
  */
 object MediaPalette {
 

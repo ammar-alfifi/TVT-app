@@ -285,6 +285,23 @@
     <string name="details_share_chart_rated">التقييمات: %1$s</string>
     <string name="details_share_imdb_label">IMDb</string>
     <string name="details_share_imdb_score">IMDb %1$s</string>
+    <string name="details_share_options_title">محتوى البطاقة</string>
+    <string name="details_share_include_art">الخلفية الفنية</string>
+    <string name="details_share_include_body">المراجعة أو النبذة</string>
+    <string name="details_share_include_scores">التقييمي وتقييم IMDb</string>
+    <string name="details_share_liked">أعجبني</string>
+    <string name="details_share_cast">بطولة</string>
+    <string name="details_share_episodes_average">متوسط الحلقات</string>
+    <string name="details_share_best_season">أفضل موسم</string>
+    <string name="details_share_my_average">متوسطي</string>
+    <string name="details_share_rated_episodes">حلقات مقيّمة</string>
+    <plurals name="details_share_watched_part">
+        <item quantity="one">شاهدت حلقة واحدة من %2$d</item>
+        <item quantity="two">شاهدت حلقتين من %2$d</item>
+        <item quantity="few">شاهدت %1$d حلقات من %2$d</item>
+        <item quantity="many">شاهدت %1$d حلقة من %2$d</item>
+        <item quantity="other">شاهدت %1$d حلقة من %2$d</item>
+    </plurals>
     <string name="details_season_code">م%1$d</string>
     <string name="details_episode_code">ح%1$d</string>
     <string name="details_list_separator">"، "</string>

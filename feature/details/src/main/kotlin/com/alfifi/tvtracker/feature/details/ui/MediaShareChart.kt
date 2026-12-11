@@ -44,12 +44,15 @@ import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
+import com.alfifi.tvtracker.feature.details.ShareChartStats
+import com.alfifi.tvtracker.feature.details.ShareInsights
 
 /**
  * The share image of the episode ratings, drawn with the same language as the in-app matrix:
  * solid rating-band cells, eight-dp corners, five-dp gutters, season headers and episode labels.
- * It is deliberately not a copy of another app's poster: no poster, no averages row, no marketing
- * footer — just the show, its IMDb headline and the grid, on a quiet dark surface.
+ * Under the header it carries the numbers a recommendation is actually traded on — the weighted
+ * episode average, the best season, how many episodes are scored and (when the owner rated any)
+ * their own average — then the grid, on a quiet dark surface.
  *
  * Size comes from [fitRatingsGrid] under [SHARE_GRID_SPEC] (the same rule as the in-app matrix):
  * the card width is fixed, so many seasons shrink the cells sideways, and a long season's many
@@ -67,6 +70,7 @@ internal fun ShareChartCard(
     seasonPoints: List<SeasonRatingPoint>,
     layout: ShareChartLayout,
     modifier: Modifier = Modifier,
+    showStats: Boolean = true,
 ) {
     val columns = seasonPoints.take(layout.shownColumns)
     if (columns.isEmpty() || layout.shownRows <= 0) return
@@ -97,7 +101,7 @@ internal fun ShareChartCard(
         Box(
             modifier = modifier
                 .width(SHARE_CHART_WIDTH)
-                .height(shareChartHeight(layout))
+                .height(shareChartHeight(layout, showStats))
                 .background(SHARE_CARD_SURFACE),
         ) {
             Column(
@@ -153,7 +157,15 @@ internal fun ShareChartCard(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(CHART_META_GAP))
+                if (showStats) {
+                    Spacer(modifier = Modifier.height(CHART_META_GAP))
+                    ChartStatsStrip(
+                        stats = ShareInsights.chartStats(seasonPoints, state.episodeStates),
+                    )
+                    Spacer(modifier = Modifier.height(CHART_STATS_GAP))
+                } else {
+                    Spacer(modifier = Modifier.height(CHART_META_GAP))
+                }
                 ChartMatrix(
                     columns = columns,
                     rows = layout.shownRows,
@@ -224,14 +236,84 @@ internal fun shareChartRows(
     return seasonPoints.maxOf { point -> counts[point.seasonNumber] ?: 0 }
 }
 
-/** Fixed card height for [layout]; the preview and the export share it, fitted grid included. */
-internal fun shareChartHeight(layout: ShareChartLayout): Dp =
-    CHART_PADDING * 2f +
+/**
+ * Fixed card height for [layout]; the preview and the export share it, fitted grid included.
+ * [showStats] reserves the stats strip's row, so toggling it grows the card instead of
+ * clipping the grid's last row.
+ */
+internal fun shareChartHeight(layout: ShareChartLayout, showStats: Boolean = false): Dp {
+    val statsBlock = if (showStats) {
+        CHART_STATS_HEIGHT + CHART_STATS_GAP
+    } else {
+        0.dp
+    }
+    return CHART_PADDING * 2f +
         CHART_BRAND_HEIGHT +
         CHART_BRAND_GAP +
         CHART_POSTER_ROW_HEIGHT +
         CHART_META_GAP +
+        statsBlock +
         layout.fit.totalHeight
+}
+
+/** The four headline numbers between the poster row and the grid; absent ones simply do not draw. */
+@Composable
+private fun ChartStatsStrip(stats: ShareChartStats?, modifier: Modifier = Modifier) {
+    if (stats == null) return
+    val bestSeason = stringResource(
+        R.string.details_season_code,
+        stats.bestSeasonNumber,
+    ) + META_SEPARATOR + RatingFormat.oneDecimal(stats.bestSeasonAverage)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.md),
+    ) {
+        ChartStat(
+            label = stringResource(R.string.details_share_episodes_average),
+            value = RatingFormat.oneDecimal(stats.overallAverage),
+            modifier = Modifier.weight(1f),
+        )
+        ChartStat(
+            label = stringResource(R.string.details_share_best_season),
+            value = bestSeason,
+            modifier = Modifier.weight(1f),
+        )
+        ChartStat(
+            label = stringResource(R.string.details_share_rated_episodes),
+            value = stats.ratedEpisodes.toString(),
+            modifier = Modifier.weight(1f),
+        )
+        stats.myAverage?.let { mine ->
+            ChartStat(
+                label = stringResource(R.string.details_share_my_average),
+                value = RatingFormat.oneDecimal(mine),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChartStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
+        Text(
+            text = label,
+            fontSize = CHART_META_SIZE.sp,
+            lineHeight = CHART_STAT_LABEL_LINE_HEIGHT.sp,
+            color = Color.White.copy(alpha = 0.55f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = value,
+            fontSize = CHART_STAT_VALUE_SIZE.sp,
+            lineHeight = CHART_STAT_VALUE_SIZE.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+        )
+    }
+}
 
 @Composable
 private fun ChartHeader(buckets: List<RatingBucket>, modifier: Modifier = Modifier) {
@@ -245,7 +327,7 @@ private fun ChartHeader(buckets: List<RatingBucket>, modifier: Modifier = Modifi
             modifier = Modifier
                 .size(CHART_LOGO_SIZE)
                 .clip(RoundedCornerShape(CHART_LOGO_CORNER))
-                .background(CHART_LOGO_COLOR),
+                .background(SHARE_ACCENT_COLOR),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -399,6 +481,10 @@ private val CHART_POSTER_WIDTH = 84.dp
 private const val CHART_POSTER_ASPECT = 1.5f
 private val CHART_POSTER_CORNER = 8.dp
 private val CHART_META_GAP = 16.dp
+private val CHART_STATS_HEIGHT = 48.dp
+private val CHART_STATS_GAP = 12.dp
+private const val CHART_STAT_VALUE_SIZE = 15
+private const val CHART_STAT_LABEL_LINE_HEIGHT = 16
 private val CHART_SEASON_HEIGHT = 24.dp
 private val CHART_CELL_HEIGHT = 38.dp
 private val CHART_CELL_GAP = 5.dp
@@ -442,5 +528,7 @@ private const val YEAR_SEPARATOR = " – "
 private const val META_SEPARATOR = " · "
 internal val SHARE_CARD_SURFACE = Color(0xFF141416)
 internal val SHARE_CARD_OUTLINE = Color(0xFF2E2E33)
-private val CHART_LOGO_COLOR = Color(0xFF7C4DFF)
+
+/** The one accent both share cards draw with: the brand tile, the quote bar, the progress fill. */
+internal val SHARE_ACCENT_COLOR = Color(0xFF7C4DFF)
 private val CHART_UNRATED_CELL = Color(0xFF27272C)

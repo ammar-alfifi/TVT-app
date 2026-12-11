@@ -316,6 +316,98 @@ class DetailsInsightsTest {
     }
 
     @Test
+    fun `share text carries the liked verdict and the watch progress after watched`() {
+        val details = detailsWithSeasons(summary(1)).copy(imdbRating = ImdbRating(9.3, 600_000, "imdb"))
+
+        val text = ShareInsights.shareText(
+            details = details,
+            link = "https://www.themoviedb.org/tv/1",
+            metaLine = "Series",
+            userRating = null,
+            review = null,
+            watched = true,
+            myRatingFormat = "My rating: %1\$s",
+            imdbFormat = "IMDb %1\$s",
+            watchedLabel = "Watched",
+            likedLabel = "Liked",
+            progressLabel = "Watched 3 of 10 episodes",
+        )
+
+        assertThat(text).isEqualTo(
+            "Show\nSeries\nIMDb 9.3\nWatched\nLiked\nWatched 3 of 10 episodes\n" +
+                "https://www.themoviedb.org/tv/1",
+        )
+    }
+
+    @Test
+    fun `share text drops the imdb line when the owner hid the scores`() {
+        val details = detailsWithSeasons(summary(1)).copy(
+            imdbRating = ImdbRating(9.3, 600_000, "imdb"),
+        )
+
+        val text = ShareInsights.shareText(
+            details = details,
+            link = "https://www.themoviedb.org/tv/1",
+            metaLine = "Series",
+            userRating = 8.0,
+            review = null,
+            watched = false,
+            myRatingFormat = "My rating: %1\$s",
+            imdbFormat = "IMDb %1\$s",
+            watchedLabel = "Watched",
+            showImdbScore = false,
+        )
+
+        assertThat(text).isEqualTo("Show\nSeries\nMy rating: 8.0\nhttps://www.themoviedb.org/tv/1")
+    }
+
+    @Test
+    fun `card body text prefers the owner review then the tagline then the overview`() {
+        assertThat(ShareInsights.cardBodyText("  Mine. ", "Tagline", "Overview"))
+            .isEqualTo("Mine.")
+        assertThat(ShareInsights.cardBodyText("  ", " Tagline ", "Overview"))
+            .isEqualTo("Tagline")
+        assertThat(ShareInsights.cardBodyText(null, null, " Overview ")).isEqualTo("Overview")
+        assertThat(ShareInsights.cardBodyText("", " ", null)).isNull()
+        assertThat(ShareInsights.isOwnReview("Mine")).isTrue()
+        assertThat(ShareInsights.isOwnReview(" ")).isFalse()
+    }
+
+    @Test
+    fun `chart stats weight the average by episodes and name the best season`() {
+        val points = listOf(
+            SeasonRatingPoint(seasonNumber = 1, average = 8.0, episodeCount = 10),
+            SeasonRatingPoint(seasonNumber = 2, average = 9.0, episodeCount = 5),
+        )
+        val states = mapOf(
+            1 to mapOf(
+                1 to EpisodeWatchState(1, 1, isWatched = true, userRating = 10.0),
+                2 to EpisodeWatchState(1, 2, isWatched = true, userRating = 8.0),
+                3 to EpisodeWatchState(1, 3, isWatched = true, userRating = null),
+            ),
+        )
+
+        val stats = ShareInsights.chartStats(points, states)
+
+        assertThat(stats).isNotNull()
+        assertThat(stats!!.overallAverage).isWithin(0.001).of((80.0 + 45.0) / 15)
+        assertThat(stats.bestSeasonNumber).isEqualTo(2)
+        assertThat(stats.bestSeasonAverage).isWithin(0.001).of(9.0)
+        assertThat(stats.ratedEpisodes).isEqualTo(15)
+        assertThat(stats.myAverage).isWithin(0.001).of(9.0)
+        assertThat(ShareInsights.chartStats(emptyList(), states)).isNull()
+    }
+
+    @Test
+    fun `watched fraction stays absent until something is watched against a known total`() {
+        assertThat(ShareInsights.watchedFraction(0, 10)).isNull()
+        assertThat(ShareInsights.watchedFraction(3, null)).isNull()
+        assertThat(ShareInsights.watchedFraction(3, 0)).isNull()
+        assertThat(ShareInsights.watchedFraction(3, 12)).isWithin(0.001f).of(0.25f)
+        assertThat(ShareInsights.watchedFraction(15, 12)).isWithin(0.001f).of(1f)
+    }
+
+    @Test
     fun `season rating summary sorts episodes and derives the average`() {
         val summary = DetailsInsights.seasonRatingSummary(
             mapOf(

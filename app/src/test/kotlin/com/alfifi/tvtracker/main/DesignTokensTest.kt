@@ -128,7 +128,7 @@ class DesignTokensTest {
         val COLOUR_EXCEPTIONS = setOf(
             "core/ui/src/main/kotlin/com/alfifi/tvtracker/core/ui/theme/MediaPalette.kt",
             "feature/details/src/main/kotlin/com/alfifi/tvtracker/feature/details/ui/MediaShareChart.kt",
-            "feature/details/src/main/kotlin/com/alfifi/tvtracker/feature/details/ui/MediaShareDialog.kt",
+            "feature/details/src/main/kotlin/com/alfifi/tvtracker/feature/details/ui/MediaShareSheet.kt",
         )
     }
 }

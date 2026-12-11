@@ -203,6 +203,15 @@ object DetailsInsights {
     private const val TRAILER = "Trailer"
 }
 
+/** The headline numbers under a series' ratings-chart header (see [ShareInsights.chartStats]). */
+data class ShareChartStats(
+    val overallAverage: Double,
+    val bestSeasonNumber: Int,
+    val bestSeasonAverage: Double,
+    val ratedEpisodes: Int,
+    val myAverage: Double?,
+)
+
 /**
  * The share payload derivations: the public link, the text every exit carries, and
  * the card's file name. Split from [DetailsInsights] so both objects stay reviewable;
@@ -233,6 +242,9 @@ object ShareInsights {
         myRatingFormat: String,
         imdbFormat: String,
         watchedLabel: String,
+        showImdbScore: Boolean = true,
+        likedLabel: String? = null,
+        progressLabel: String? = null,
     ): String = buildList {
         add(details.title)
         val original = details.originalTitle?.trim()
@@ -243,13 +255,68 @@ object ShareInsights {
         userRating?.takeIf { it.isFinite() }?.let {
             add(myRatingFormat.format(RatingFormat.oneDecimal(it)))
         }
-        details.imdbRating?.rating?.takeIf { it.isFinite() }?.let {
-            add(imdbFormat.format(RatingFormat.oneDecimal(it)))
+        if (showImdbScore) {
+            details.imdbRating?.rating?.takeIf { it.isFinite() }?.let {
+                add(imdbFormat.format(RatingFormat.oneDecimal(it)))
+            }
         }
         if (watched) add(watchedLabel)
+        likedLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+        progressLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
         review?.trim()?.takeIf { it.isNotEmpty() }?.let { add("“$it”") }
         add(link)
     }.filter { it.isNotBlank() }.joinToString("\n")
+
+    /**
+     * The card's body line, in the owner's voice first: my review, then the title's tagline,
+     * then its overview. The first non-blank wins — a card that stacked all three would be a
+     * synopsis leaflet, not a recommendation.
+     */
+    fun cardBodyText(review: String?, tagline: String?, overview: String?): String? =
+        listOf(review, tagline, overview)
+            .firstNotNullOfOrNull { it?.trim()?.takeIf { text -> text.isNotEmpty() } }
+
+    /** True when [cardBodyText] would quote the owner rather than the title's own words. */
+    fun isOwnReview(review: String?): Boolean = !review.isNullOrBlank()
+
+    /** My average over the episodes I rated myself; null when I rated none. */
+    fun userEpisodeAverage(
+        states: Map<Int, Map<Int, EpisodeWatchState>>,
+    ): Double? {
+        val values = states.values.flatMap { it.values }
+            .mapNotNull { it.userRating?.takeIf { rating -> rating.isFinite() && rating > 0.0 } }
+        return values.takeIf { it.isNotEmpty() }?.let { it.sumOf { rating -> rating } / it.size }
+    }
+
+    /**
+     * The chart card's headline numbers, derived once here so the card and its height agree:
+     * the episode-count-weighted average, the best season, how many episodes carry a score,
+     * and my own average when I rated episodes. Null for a series with no rated season.
+     */
+    fun chartStats(
+        seasonPoints: List<SeasonRatingPoint>,
+        states: Map<Int, Map<Int, EpisodeWatchState>>,
+    ): ShareChartStats? {
+        val best = seasonPoints.maxByOrNull { it.average } ?: return null
+        val ratedEpisodes = seasonPoints.sumOf { it.episodeCount }
+        val weighted = seasonPoints.sumOf { it.average * it.episodeCount }
+        return ShareChartStats(
+            overallAverage = if (ratedEpisodes > 0) weighted / ratedEpisodes else best.average,
+            bestSeasonNumber = best.seasonNumber,
+            bestSeasonAverage = best.average,
+            ratedEpisodes = ratedEpisodes,
+            myAverage = userEpisodeAverage(states),
+        )
+    }
+
+    /**
+     * Watched fraction for the progress strip: null until the owner watched something and the
+     * series total is known — a strip at zero (or against an invented total) would lie.
+     */
+    fun watchedFraction(watched: Int, total: Int?): Float? {
+        if (watched <= 0 || total == null || total <= 0) return null
+        return (watched.toFloat() / total).coerceIn(0f, 1f)
+    }
 
     /**
      * Cache/gallery file name for a title's share card: the title slugified to letters,
