@@ -56,11 +56,19 @@ internal suspend fun storePickedImage(context: Context, uri: Uri): StoredImage =
     }
 
 /**
+ * TLS-only gate for remote posters, mirroring `WebImageStore` in core/data (and the details
+ * media viewer): the URL comes from picker metadata, so plain http (or a `file:` scheme) must
+ * never be fetched.
+ */
+internal fun isHttpsUrl(url: String): Boolean = url.trim().startsWith(HTTPS_URL_PREFIX)
+
+/**
  * Downloads a remote picture into the same store. The picker's options are URLs; the list keeps a
  * local copy so a later offline scroll never shows a hole.
  */
 internal suspend fun storeRemoteImage(context: Context, url: String): StoredImage =
     withContext(Dispatchers.IO) {
+        if (!isHttpsUrl(url)) return@withContext StoredImage.Failed
         var connection: URLConnection? = null
         var target: File? = null
         try {
@@ -157,6 +165,8 @@ private fun imageExtension(context: Context, uri: Uri): String =
     }
 
 private const val IMAGE_DIRECTORY = "list-images"
+
+private const val HTTPS_URL_PREFIX = "https://"
 
 /** The largest picture a list may keep: a poster, not a master file. */
 private const val MAX_IMAGE_BYTES = 12L * 1024 * 1024
