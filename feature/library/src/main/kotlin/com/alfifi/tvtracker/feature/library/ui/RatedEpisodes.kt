@@ -461,8 +461,3 @@ private val LIKED_ICON_SIZE = 14.dp
 
 /** Two lines: enough for a written verdict, short of turning the row into a wall of text. */
 private const val REVIEW_MAX_LINES = 2
-
-/** Strong enough to keep text legible over any frame, weak enough to still see the frame. */
-private const val STILL_SCRIM_TOP = 0.90f
-
-private const val STILL_SCRIM_BOTTOM = 0.78f

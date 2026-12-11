@@ -160,12 +160,8 @@ internal fun itemActions(
     callbacks: ItemCallbacks,
 ): ItemActions {
     // The long press starts the selection mode, which a smart list uses to hide works.
-    val longClick: (() -> Unit)? = if (modes.reorderMode) {
-        null
-    } else {
-        val action: () -> Unit = { callbacks.onLongPress(item) }
-        action
-    }
+    val longClick: (() -> Unit)? =
+        if (modes.reorderMode) null else ({ callbacks.onLongPress(item) })
     return ItemActions(
         onClick = {
             when {
@@ -184,12 +180,7 @@ internal fun itemActions(
         isCover = modes.coverKey == item.key,
         // Hiding is the smart list's answer to an unwanted row, for works and for single episodes:
         // an episode key hides that episode, never its show or its siblings.
-        onHide = if (modes.smart) {
-            val hide: () -> Unit = { callbacks.onHide(item) }
-            hide
-        } else {
-            null
-        },
+        onHide = if (modes.smart) ({ callbacks.onHide(item) }) else null,
     )
 }
 
@@ -452,7 +443,8 @@ internal fun PersonalRatingLine(
     val rating = item.personalRating?.takeIf { it > 0.0 }
     val public = publicRating?.takeIf { it > 0.0 }
     val review = item.review?.takeIf { it.isNotBlank() }
-    if (public == null && rating == null && !item.isLiked && review == null) return
+    val nothingToShow = public == null && rating == null && !item.isLiked && review == null
+    if (nothingToShow) return
 
     val description = rating?.let {
         stringResource(R.string.library_rating_value_desc, RatingFormat.oneDecimal(it), SCALE_MAX.toString())
