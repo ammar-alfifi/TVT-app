@@ -49,10 +49,7 @@ data class CustomListEntity(
 ) {
     companion object {
         const val VIEW_MODE_CARDS = "cards"
-        const val VIEW_MODE_LIST = "list"
         const val COVER_MODE_AUTO = "auto"
-        const val COVER_MODE_CUSTOM = "custom"
-        const val COVER_MODE_ITEM = "item"
         const val SORT_MODE_MANUAL = "manual"
         const val TYPE_FILTER_ALL = "all"
     }

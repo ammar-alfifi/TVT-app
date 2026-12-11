@@ -54,6 +54,4 @@ data class AddCharactersUiState(
 
     val allSelected: Boolean
         get() = selectable.isNotEmpty() && selectable.all { it.personId in selected }
-
-    val addedCount: Int get() = characters.count { it.added }
 }

@@ -27,9 +27,7 @@ data class ImportWebListUiState(
     /** The payload was valid but the write failed — a different remedy than «not a backup». */
     val failed: Boolean = false,
     val source: WebImportSource = WebImportSource.BACKUP_FILE,
-) {
-    val hasPreview: Boolean get() = preview != null
-}
+)
 
 /**
  * Drives "استيراد من الويب": read the payload → show exactly what will be added → import → report.

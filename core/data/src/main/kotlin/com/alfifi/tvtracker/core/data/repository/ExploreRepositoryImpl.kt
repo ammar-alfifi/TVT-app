@@ -690,7 +690,6 @@ class ExploreRepositoryImpl @Inject constructor(
 
         /** Vote floor keeping the Anime tab's most-voted chart to genuinely voted-for titles. */
         const val MIN_ANIME_CHART_VOTES = 500
-        const val WATCH_REGION = "SA"
         const val MONETIZATION_FLATRATE = "flatrate"
 
         /** Trending/airing pages scanned to fill one Anime-tab row (bounded backfill). */
@@ -704,9 +703,6 @@ class ExploreRepositoryImpl @Inject constructor(
 
         /** Chart entries localized per scan step while an anime chart row fills. */
         const val RANK_SCAN_CHUNK = 40
-
-        /** The quality floor of the popular row — the same spirit as the browse grid's 50 votes. */
-        const val MIN_VOTE_COUNT = 50
 
         /** The app's own IMDb-vote floor for the global ranking (MODIFICATIONS §1). */
         const val MIN_IMDB_VOTES = 50

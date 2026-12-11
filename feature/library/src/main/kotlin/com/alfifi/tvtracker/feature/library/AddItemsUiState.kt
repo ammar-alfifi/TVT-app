@@ -24,8 +24,6 @@ data class AddItemsUiState(
 ) {
     val canConfirm: Boolean get() = selected.isNotEmpty()
 
-    val selectableCount: Int get() = options.count { !it.alreadyAdded }
-
     val allSelected: Boolean
         get() = options.filterNot { it.alreadyAdded }.all { it.ref.itemKey in selected }
 }

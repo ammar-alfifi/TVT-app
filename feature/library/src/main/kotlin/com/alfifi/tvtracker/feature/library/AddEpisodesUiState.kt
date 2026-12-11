@@ -63,8 +63,4 @@ data class AddEpisodesUiState(
 
     val allSelected: Boolean
         get() = selectable.isNotEmpty() && selectable.all { it.number in selected }
-
-    val addedSeasonCount: Int get() = seasons.count { it.added }
-
-    val addedEpisodeCount: Int get() = episodes.count { it.added }
 }
