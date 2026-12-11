@@ -65,27 +65,30 @@ object ListMetaCodec {
     }
 
     /** The stored form back to the domain model; null when absent or unreadable. */
-    fun decode(raw: String?): ListMeta? {
-        if (raw.isNullOrBlank()) return null
-        val dto = runCatching { json.decodeFromString<ListMetaDto>(raw) }.getOrNull() ?: return null
-        return ListMeta(
-            rating = dto.rating,
-            votes = dto.votes,
-            year = dto.year,
-            runtimeMinutes = dto.runtime,
-            network = dto.network,
-            episodeCount = dto.episodes,
-            seasonCount = dto.seasons,
-            genres = dto.genres.orEmpty(),
-            genreIds = dto.genreIds.orEmpty(),
-            overview = dto.overview,
-            stillPath = dto.still,
-            isAdult = dto.adult == true,
-            ageRating = dto.age,
-            originCountries = dto.origin.orEmpty(),
-            originalLanguage = dto.lang,
-        )
-    }
+    fun decode(raw: String?): ListMeta? =
+        if (raw.isNullOrBlank()) {
+            null
+        } else {
+            runCatching { json.decodeFromString<ListMetaDto>(raw) }.getOrNull()?.let { dto ->
+                ListMeta(
+                    rating = dto.rating,
+                    votes = dto.votes,
+                    year = dto.year,
+                    runtimeMinutes = dto.runtime,
+                    network = dto.network,
+                    episodeCount = dto.episodes,
+                    seasonCount = dto.seasons,
+                    genres = dto.genres.orEmpty(),
+                    genreIds = dto.genreIds.orEmpty(),
+                    overview = dto.overview,
+                    stillPath = dto.still,
+                    isAdult = dto.adult == true,
+                    ageRating = dto.age,
+                    originCountries = dto.origin.orEmpty(),
+                    originalLanguage = dto.lang,
+                )
+            }
+        }
 }
 
 @Serializable

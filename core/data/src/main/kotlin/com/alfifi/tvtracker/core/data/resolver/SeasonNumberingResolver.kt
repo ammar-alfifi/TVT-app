@@ -198,14 +198,6 @@ class SeasonNumberingResolver @Inject constructor(
         )
     }
 
-    /** The seal of a season, or null when it was never resolved; counters read this, not guesses. */
-    suspend fun sealOf(mediaId: Long, mediaType: String, season: Int): SeasonNumberingEntity? =
-        numberingDao.seal(mediaId, mediaType, season)
-
-    /** The sealed count of a season, or null before anything was resolved. */
-    suspend fun sealedCount(mediaId: Long, mediaType: String, season: Int): Int? =
-        numberingDao.seal(mediaId, mediaType, season)?.takeIf { it.sealedAt != null }?.count
-
     // ── Internals ─────────────────────────────────────────────────────────────
 
     @Suppress("TooGenericExceptionCaught") // a failed store fetch answers null, by design

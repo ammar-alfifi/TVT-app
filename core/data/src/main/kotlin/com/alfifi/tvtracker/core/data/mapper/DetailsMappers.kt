@@ -344,7 +344,6 @@ private const val YOUTUBE = "YouTube"
 private val YOUTUBE_ID = Regex("^[A-Za-z0-9_-]{1,32}$")
 
 private const val MAX_CAST = 30
-private const val MAX_CREW = 12
 private const val MAX_VIDEOS = 12
 private const val MAX_GALLERY = 30
 private const val MAX_SIMILAR = 20

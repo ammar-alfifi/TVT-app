@@ -65,7 +65,8 @@ class WebImportRepositoryImpl @Inject constructor(
     private val text: WebImportText,
 ) : WebImportRepository {
 
-    override suspend fun inspect(payload: String): WebImportPreview? {
+    /** Parses and plans [payload], or null when there is nothing to import. */
+    private suspend fun prepare(payload: String): Triple<WebBackup, WebImportPlan, CloudProfile?>? {
         // Parsing a multi-MB backup builds a JSON tree roughly ten times the payload, and planning
         // walks the whole library: on the caller's Main dispatcher that is a frozen spinner.
         val parsed = withContext(Dispatchers.Default) {
@@ -79,6 +80,11 @@ class WebImportRepositoryImpl @Inject constructor(
         ) {
             return null
         }
+        return Triple(backup, plan, cloudProfile)
+    }
+
+    override suspend fun inspect(payload: String): WebImportPreview? {
+        val (backup, plan) = prepare(payload) ?: return null
         return WebImportPreview(
             source = sourceOf(backup),
             listNames = plan.lists.map { it.name },
@@ -98,17 +104,7 @@ class WebImportRepositoryImpl @Inject constructor(
         source: WebImportSource,
         mode: WebImportMode,
     ): WebImportReport? {
-        val parsed = withContext(Dispatchers.Default) {
-            WebBackupReader.read(payload, text)?.let { backup -> backup to WebImportPlanner.plan(backup, text) }
-        } ?: return null
-        val backup = parsed.first
-        val plan = parsed.second
-        val cloudProfile = WebPayloadSupport.cloudProfile(payload)
-        if (listOf(plan.lists, plan.folders, plan.userMedia, plan.episodes).all { it.isEmpty() } &&
-            backup.images.isEmpty() && cloudProfile == null
-        ) {
-            return null
-        }
+        val (backup, plan, cloudProfile) = prepare(payload) ?: return null
 
         val counters = Counters()
         val imageJobs = mutableListOf<ImageJob>()

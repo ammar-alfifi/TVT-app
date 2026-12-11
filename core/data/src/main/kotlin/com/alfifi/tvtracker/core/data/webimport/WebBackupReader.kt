@@ -32,44 +32,32 @@ internal object WebImageKeys {
     private const val CUSTOM_SECONDARY = "customSecondaryPoster_"
     private const val CHARACTER_POSTER = "characterPoster_"
 
-    fun primary(images: Map<String, String>, listSourceId: String, itemKey: String): String? {
-        image(images, "$LIST_POSTER${listSourceId}_$itemKey")?.let { return it }
-        image(images, "$LIST_POSTER_SHARED$itemKey")?.let { return it }
-        val ref = parseListItemKey(itemKey)
-        val id = ref?.let(::mediaIdOf)
-        return when (ref) {
-            is ListItemRef.Character -> {
-                image(images, "$CHARACTER_POSTER$itemKey")
-                    ?: id?.let { image(images, "$CHARACTER_POSTER$it") }
-                    ?: id?.let { image(images, "moviePoster_$it") }
+    fun primary(images: Map<String, String>, listSourceId: String, itemKey: String): String? =
+        image(images, "$LIST_POSTER${listSourceId}_$itemKey")
+            ?: image(images, "$LIST_POSTER_SHARED$itemKey")
+            ?: parseListItemKey(itemKey)?.let { ref ->
+                val id = mediaIdOf(ref)
+                when (ref) {
+                    is ListItemRef.Character, is ListItemRef.Person ->
+                        image(images, "$CHARACTER_POSTER$itemKey")
+                            ?: image(images, "$CHARACTER_POSTER$id")
+                            ?: image(images, "moviePoster_$id")
+
+                    is ListItemRef.Movie ->
+                        image(images, "moviePoster_$id") ?: image(images, "seriesPoster_$id")
+
+                    is ListItemRef.Episode ->
+                        image(images, "seriesPoster_${id}_s${ref.seasonNumber}_e${ref.episodeNumber}")
+                            ?: image(images, "seriesPoster_${id}_s${ref.seasonNumber}")
+                            ?: image(images, "seriesPoster_$id")
+
+                    is ListItemRef.Season ->
+                        image(images, "seriesPoster_${id}_s${ref.seasonNumber}")
+                            ?: image(images, "seriesPoster_$id")
+
+                    is ListItemRef.Series -> image(images, "seriesPoster_$id")
+                }
             }
-
-            is ListItemRef.Movie -> id?.let {
-                image(images, "moviePoster_$it") ?: image(images, "seriesPoster_$it")
-            }
-
-            is ListItemRef.Person -> {
-                image(images, "$CHARACTER_POSTER$itemKey")
-                    ?: id?.let { image(images, "$CHARACTER_POSTER$it") }
-                    ?: id?.let { image(images, "moviePoster_$it") }
-            }
-
-            is ListItemRef.Episode -> id?.let {
-                image(images, "seriesPoster_${it}_s${ref.seasonNumber}_e${ref.episodeNumber}")
-                    ?: image(images, "seriesPoster_${it}_s${ref.seasonNumber}")
-                    ?: image(images, "seriesPoster_$it")
-            }
-
-            is ListItemRef.Season -> id?.let {
-                image(images, "seriesPoster_${it}_s${ref.seasonNumber}")
-                    ?: image(images, "seriesPoster_$it")
-            }
-
-            is ListItemRef.Series -> id?.let { image(images, "seriesPoster_$it") }
-
-            null -> null
-        }
-    }
 
     fun secondary(images: Map<String, String>, listSourceId: String, itemKey: String): String? =
         image(images, "$LIST_SECONDARY${listSourceId}_$itemKey")
@@ -374,25 +362,26 @@ internal object WebBackupReader {
     ): List<TabRecord> {
         val array = raw?.takeIf { it.isNotBlank() }
             ?.let { runCatching { json.parseToJsonElement(it).jsonArray }.getOrNull() }
-        if (array == null) {
+        return if (array == null) {
             if (!raw.isNullOrBlank()) warnings += text.unreadableTabs()
-            return emptyList()
-        }
-        return array.mapNotNull { element ->
-            (element as? JsonObject)?.let { obj ->
-                val type = obj["type"].stringValue()
-                TabRecord(
-                    id = obj["id"].stringValue()?.takeIf { it.isNotBlank() },
-                    name = obj["tabName"].stringValue().orEmpty(),
-                    isFolder = type.equals("folder", ignoreCase = true),
-                    parentId = obj["parentId"].stringValue()?.takeIf {
-                        it.isNotBlank() && it != "null"
-                    },
-                    viewType = obj["viewType"].stringValue() ?: "cards",
-                    contentType = obj["contentType"].stringValue(),
-                    details = obj["details"] as? JsonObject,
-                    createdAt = obj["createdAt"].longValue() ?: 0L,
-                )
+            emptyList()
+        } else {
+            array.mapNotNull { element ->
+                (element as? JsonObject)?.let { obj ->
+                    val type = obj["type"].stringValue()
+                    TabRecord(
+                        id = obj["id"].stringValue()?.takeIf { it.isNotBlank() },
+                        name = obj["tabName"].stringValue().orEmpty(),
+                        isFolder = type.equals("folder", ignoreCase = true),
+                        parentId = obj["parentId"].stringValue()?.takeIf {
+                            it.isNotBlank() && it != "null"
+                        },
+                        viewType = obj["viewType"].stringValue() ?: "cards",
+                        contentType = obj["contentType"].stringValue(),
+                        details = obj["details"] as? JsonObject,
+                        createdAt = obj["createdAt"].longValue() ?: 0L,
+                    )
+                }
             }
         }
     }
@@ -404,11 +393,12 @@ internal object WebBackupReader {
     ): List<String> {
         val array = raw?.takeIf { it.isNotBlank() }
             ?.let { runCatching { json.parseToJsonElement(it).jsonArray }.getOrNull() }
-        if (array == null) {
+        return if (array == null) {
             if (!raw.isNullOrBlank()) warnings += text.unreadableItems()
-            return emptyList()
+            emptyList()
+        } else {
+            array.mapNotNull { it.stringValue()?.takeIf { key -> key.isNotBlank() } }
         }
-        return array.mapNotNull { it.stringValue()?.takeIf { key -> key.isNotBlank() } }
     }
 
     /**
@@ -612,46 +602,48 @@ internal object WebBackupReader {
     }
 
     /** The web's `favorite_people` array; an entry without an id or a name is skipped. */
-    private fun parseFavoritePeople(raw: String?): List<WebFavoritePerson> {
-        if (raw.isNullOrBlank()) return emptyList()
-        val array = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull() ?: return emptyList()
-        return array.mapNotNull { element ->
-            val obj = element as? JsonObject ?: return@mapNotNull null
-            val id = obj["id"].longValue() ?: return@mapNotNull null
-            val name = obj["name"].stringValue()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            WebFavoritePerson(
-                personId = id,
-                name = name,
-                profilePath = obj["profile_path"].stringValue()?.takeIf { it.isNotBlank() },
-                lastCheckedWorkIds = (obj["last_checked_work_ids"] as? JsonArray)?.toString() ?: "[]",
-            )
-        }
-    }
+    private fun parseFavoritePeople(raw: String?): List<WebFavoritePerson> =
+        raw?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { json.parseToJsonElement(it).jsonArray }.getOrNull() }
+            ?.mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                val id = obj["id"].longValue() ?: return@mapNotNull null
+                val name = obj["name"].stringValue()?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                WebFavoritePerson(
+                    personId = id,
+                    name = name,
+                    profilePath = obj["profile_path"].stringValue()?.takeIf { it.isNotBlank() },
+                    lastCheckedWorkIds = (obj["last_checked_work_ids"] as? JsonArray)?.toString() ?: "[]",
+                )
+            }
+            ?: emptyList()
 
     /** The web's `notification_subscriptions` map, keyed by `tv_<id>` / `movie_<id>`. */
-    private fun parseSubscriptions(raw: String?): List<WebSubscription> {
-        if (raw.isNullOrBlank()) return emptyList()
-        val root = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return emptyList()
-        return root.mapNotNull { (_, element) ->
-            val entry = element as? JsonObject ?: return@mapNotNull null
-            val id = entry["id"].stringValue()?.toLongOrNull() ?: return@mapNotNull null
-            val type = entry["type"].stringValue()?.takeIf { it == "tv" || it == "movie" }
-                ?: return@mapNotNull null
-            val name = entry["name"].stringValue()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            WebSubscription(
-                mediaId = id,
-                mediaType = type,
-                title = name,
-                posterPath = entry["poster_path"].stringValue()?.takeIf { it.isNotBlank() },
-                lastKnownSeason = entry["last_known_season"].intValue(),
-                lastKnownEpisode = entry["last_known_episode"].stringValue()?.takeIf { it.isNotBlank() },
-                lastAnnouncedSeason = entry["last_announced_season"].intValue(),
-                notifyNewSeason = entry["notify_new_season"].booleanValue() ?: true,
-                notifyNewEpisodes = entry["notify_new_episodes"].booleanValue() ?: true,
-                subscribedAt = entry["subscribed_at"].stringValue()?.takeIf { it.isNotBlank() },
-            )
-        }
-    }
+    private fun parseSubscriptions(raw: String?): List<WebSubscription> =
+        raw?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+            ?.mapNotNull { (_, element) ->
+                val entry = element as? JsonObject ?: return@mapNotNull null
+                val id = entry["id"].stringValue()?.toLongOrNull() ?: return@mapNotNull null
+                val type = entry["type"].stringValue()?.takeIf { it == "tv" || it == "movie" }
+                    ?: return@mapNotNull null
+                val name = entry["name"].stringValue()?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                WebSubscription(
+                    mediaId = id,
+                    mediaType = type,
+                    title = name,
+                    posterPath = entry["poster_path"].stringValue()?.takeIf { it.isNotBlank() },
+                    lastKnownSeason = entry["last_known_season"].intValue(),
+                    lastKnownEpisode = entry["last_known_episode"].stringValue()?.takeIf { it.isNotBlank() },
+                    lastAnnouncedSeason = entry["last_announced_season"].intValue(),
+                    notifyNewSeason = entry["notify_new_season"].booleanValue() ?: true,
+                    notifyNewEpisodes = entry["notify_new_episodes"].booleanValue() ?: true,
+                    subscribedAt = entry["subscribed_at"].stringValue()?.takeIf { it.isNotBlank() },
+                )
+            }
+            ?: emptyList()
 
     /** `mlate` / `tvlate`: a JSON array of numeric or string ids; malformed entries are skipped. */
     private fun parseIdList(raw: String?): Set<Long> {

@@ -30,14 +30,18 @@ object ListFieldsCodec {
     }
 
     /** Parses any of the three shapes; anything unreadable falls back to [ListField.DEFAULT]. */
-    fun parse(raw: String?): Set<ListField> {
-        if (raw.isNullOrBlank()) return ListField.DEFAULT
-        val trimmed = raw.trim()
-        if (!trimmed.startsWith("{")) return ListField.parseLegacy(trimmed)
-        val obj = runCatching { json.parseToJsonElement(trimmed).jsonObject }.getOrNull()
-            ?: return ListField.DEFAULT
-        return fromWebObject(obj)
-    }
+    fun parse(raw: String?): Set<ListField> =
+        if (raw.isNullOrBlank()) {
+            ListField.DEFAULT
+        } else {
+            val trimmed = raw.trim()
+            if (!trimmed.startsWith("{")) {
+                ListField.parseLegacy(trimmed)
+            } else {
+                runCatching { json.parseToJsonElement(trimmed).jsonObject }.getOrNull()
+                    ?.let(::fromWebObject) ?: ListField.DEFAULT
+            }
+        }
 
     /**
      * The web's `details` object → the enabled fields.

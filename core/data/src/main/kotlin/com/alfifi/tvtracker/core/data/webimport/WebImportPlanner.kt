@@ -225,7 +225,6 @@ internal object WebImportPlanner {
                 listSourceId = list.sourceId,
                 key = key,
                 ref = ref,
-                position = 0,
             )
         }.withPositions()
         PlannedList(
@@ -425,13 +424,12 @@ internal object WebImportPlanner {
         listSourceId: String,
         key: String,
         ref: ListItemRef,
-        position: Int,
     ): PlannedItem {
         val personal = backup.personalFor(listSourceId, key)
         return PlannedItem(
             ref = ref,
             itemKey = key,
-            position = position,
+            position = 0, // renumbered by withPositions() at the call site
             personalRating = RatingScale.fromWeb(personal?.rating, backup.ratingScale),
             isLiked = personal?.liked ?: false,
             review = personal?.review?.take(MAX_REVIEW_LENGTH),
