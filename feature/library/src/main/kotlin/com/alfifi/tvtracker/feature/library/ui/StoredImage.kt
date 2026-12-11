@@ -73,14 +73,11 @@ internal suspend fun storeRemoteImage(context: Context, url: String): StoredImag
         var target: File? = null
         try {
             runCatching {
-                val opened = URL(url).openConnection().apply {
-                    connectTimeout = REMOTE_TIMEOUT_MILLIS
-                    readTimeout = REMOTE_TIMEOUT_MILLIS
-                    setRequestProperty("User-Agent", "WatchTracker/1.0")
-                }
+                val (opened, finalUrl) = openHttpsFollowingRedirects(url)
+                    ?: return@runCatching StoredImage.Failed
                 connection = opened
                 val directory = File(context.filesDir, IMAGE_DIRECTORY).apply { if (!exists()) mkdirs() }
-                val extension = remoteExtension(opened.contentType, url)
+                val extension = remoteExtension(opened.contentType, finalUrl)
                 val created = File(directory, UUID.randomUUID().toString() + extension)
                 target = created
                 val copied = opened.getInputStream().use { input ->
@@ -103,6 +100,53 @@ internal suspend fun storeRemoteImage(context: Context, url: String): StoredImag
             (connection as? HttpURLConnection)?.disconnect()
         }
     }
+
+/**
+ * Opens [url] following redirects by hand, or null when no hop lands on a 2xx https response.
+ *
+ * Mirrors `WebImageStore.download` in core/data: `instanceFollowRedirects` would happily walk an
+ * `https -> http` hop past the TLS-only gate, so every hop is re-checked here instead. [open] is
+ * the seam unit tests drive with a fake connection; its default is the real opener. The returned
+ * connection is the caller's to disconnect — every connection refused or superseded along the
+ * way has already been disconnected here.
+ */
+internal fun openHttpsFollowingRedirects(
+    url: String,
+    open: (String) -> HttpURLConnection = ::openHttpConnection,
+): Pair<HttpURLConnection, String>? {
+    var connection: HttpURLConnection? = null
+    var handedOff = false
+    return runCatching {
+        var currentUrl = url.trim()
+        if (!currentUrl.startsWith(HTTPS_URL_PREFIX)) return@runCatching null
+        repeat(MAX_REDIRECTS + 1) {
+            val current = open(currentUrl).apply {
+                connectTimeout = REMOTE_TIMEOUT_MILLIS
+                readTimeout = REMOTE_TIMEOUT_MILLIS
+                instanceFollowRedirects = false
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "WatchTracker/1.0")
+            }
+            connection = current
+            val code = current.responseCode
+            if (code !in REDIRECT_CODES) {
+                if (code !in 200..299) return@runCatching null
+                handedOff = true
+                return@runCatching current to currentUrl
+            }
+            val location = current.getHeaderField("Location") ?: return@runCatching null
+            current.disconnect()
+            val next = runCatching { URL(URL(currentUrl), location).toString() }
+                .getOrNull() ?: return@runCatching null
+            if (!next.trim().startsWith(HTTPS_URL_PREFIX)) return@runCatching null
+            currentUrl = next.trim()
+        }
+        null
+    }.getOrNull().also { if (!handedOff) connection?.disconnect() }
+}
+
+private fun openHttpConnection(url: String): HttpURLConnection =
+    URL(url).openConnection() as HttpURLConnection
 
 /** The extension of a downloaded image, from its content type or its URL path. */
 private fun remoteExtension(contentType: String?, url: String): String = when {
@@ -174,3 +218,13 @@ private const val MAX_IMAGE_BYTES = 12L * 1024 * 1024
 private const val COPY_BUFFER_BYTES = 64 * 1024
 
 private const val REMOTE_TIMEOUT_MILLIS = 20_000
+
+// Redirect budget and codes copied by value from WebImageStore in core/data (its
+// REDIRECT_CODES / MAX_REDIRECTS): feature:library may not depend on core:data, so the
+// constants live here and move together with that file's.
+
+/** 301, 302, 303, 307, 308 — the codes that carry a `Location` to follow. */
+private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+
+/** A poster URL that needs more hops than this is not a poster URL. */
+private const val MAX_REDIRECTS = 3
