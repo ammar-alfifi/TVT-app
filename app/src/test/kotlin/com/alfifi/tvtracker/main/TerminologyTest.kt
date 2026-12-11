@@ -32,6 +32,7 @@ class TerminologyTest {
             addAll(tag("R13", checkTamCalque(modules)))
             addAll(tag("R14", checkQumBi(modules)))
             addAll(tag("R15", checkArabicPunctuation(modules)))
+            addAll(tag("R16", checkHardcodedArabicText(kotlinMainFiles())))
         }
 
         val summary = violations.groupingBy { it.substringBefore(" ") }.eachCount()
@@ -207,6 +208,31 @@ class TerminologyTest {
                 .map { "${module.file(it)}: em dash or ellipsis in «${it.value}»" }
         }
 
+    /**
+     * R16 (the Kotlin side of the glossary): an Arabic literal passed straight to `Text(...)` —
+     * unnamed or `text =`, single-line or raw string — hardcodes a user-visible string the
+     * `strings.xml` rules above can never see. The pattern is deliberately narrow (first
+     * argument of `Text` only), so Arabic literals that never reach `Text` directly are not
+     * flagged: log lines, map keys such as the genre source names in `GenreLabel.kt`, SQL, and
+     * preview sample data passed as component parameters. Comments and `@Preview` bodies are
+     * blanked before scanning, so a `Text("...")` quoted in a comment or shown only in a
+     * preview does not count either.
+     */
+    private fun checkHardcodedArabicText(files: List<File>): List<String> = files.flatMap { file ->
+        val text = withoutPreviews(withoutComments(file.readText()))
+        val relative = file.path.removePrefix(repoRoot().path).trimStart('/')
+        HARDCODED_ARABIC_TEXT.findAll(text).mapNotNull { match ->
+            val literal = match.groups[1]?.value ?: match.groupValues[2]
+            if (literal.none { it in '\u0621'..'\u064A' }) {
+                null
+            } else {
+                val line = 1 + text.substring(0, match.range.first).count { it == '\n' }
+                val shown = literal.replace('\n', ' ').trim()
+                "$relative:$line: hardcoded Arabic literal in Text(\u00ab$shown\u00bb)"
+            }
+        }
+    }
+
     // ---- reading -----------------------------------------------------------------------------
 
     private fun modules(): List<Module> = repoRoot().walkTopDown()
@@ -247,6 +273,169 @@ class TerminologyTest {
             }
         }
         return (strings + plurals).toList()
+    }
+
+    /** Every Kotlin source under `src/main/kotlin/` of every module (build logic excluded). */
+    private fun kotlinMainFiles(): List<File> {
+        val root = repoRoot()
+        return root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { it.path.contains("/src/main/kotlin/") }
+            .filter { file ->
+                !file.path.removePrefix(root.path).trimStart('/').startsWith("build-logic/")
+            }
+            .sortedBy { it.path }
+            .toList()
+    }
+
+    /**
+     * Blanks `//` and nested `/* */` comments to spaces (newlines and offsets preserved, so line
+     * numbers still match the source). String, raw-string and char literals are copied verbatim,
+     * so a `//` inside a URL or a brace inside a string cannot confuse the scans that follow.
+     */
+    private fun withoutComments(text: String): String {
+        val out = text.toCharArray()
+        var i = 0
+        while (i < text.length) {
+            i = when {
+                text.startsWith("//", i) -> blankLineComment(text, out, i)
+                text.startsWith("/*", i) -> blankBlockComment(text, out, i)
+                text.startsWith("\"\"\"", i) -> skipRawString(text, i)
+                text[i] == '"' -> skipQuoted(text, i, '"')
+                text[i] == '\'' -> skipQuoted(text, i, '\'')
+                else -> i + 1
+            }
+        }
+        return String(out)
+    }
+
+    private fun blankLineComment(text: String, out: CharArray, start: Int): Int {
+        var i = start
+        while (i < text.length && text[i] != '\n') {
+            out[i] = ' '
+            i++
+        }
+        return i
+    }
+
+    private fun blankBlockComment(text: String, out: CharArray, start: Int): Int {
+        var depth = 0
+        var i = start
+        while (i < text.length) {
+            when {
+                text.startsWith("/*", i) -> {
+                    depth++
+                    blankRange(out, i, i + 2)
+                    i += 2
+                }
+                text.startsWith("*/", i) -> {
+                    depth--
+                    blankRange(out, i, i + 2)
+                    i += 2
+                    if (depth == 0) return i
+                }
+                else -> {
+                    if (text[i] != '\n') out[i] = ' '
+                    i++
+                }
+            }
+        }
+        return i
+    }
+
+    /** Index just past the closing quote of the literal at [start] (or at the newline if unterminated). */
+    private fun skipQuoted(text: String, start: Int, quote: Char): Int {
+        var i = start + 1
+        while (i < text.length) {
+            when {
+                text[i] == '\\' -> i += 2
+                text[i] == quote -> return i + 1
+                text[i] == '\n' -> return i
+                else -> i++
+            }
+        }
+        return minOf(i, text.length)
+    }
+
+    private fun skipRawString(text: String, start: Int): Int {
+        val end = text.indexOf("\"\"\"", start + 3)
+        return if (end < 0) text.length else end + 3
+    }
+
+    /**
+     * Blanks each `@Preview` function (annotation through its closing brace). Only a block body
+     * found near the annotation is blanked; an expression-body or malformed preview aborts that
+     * one preview, so production code after it can never be masked by mistake.
+     */
+    private fun withoutPreviews(text: String): String {
+        val out = text.toCharArray()
+        var searchFrom = 0
+        var at = text.indexOf("@Preview", searchFrom)
+        while (at >= 0) {
+            val end = previewEnd(text, at)
+            if (end < 0) {
+                searchFrom = at + "@Preview".length
+            } else {
+                blankRange(out, at, end)
+                searchFrom = end
+            }
+            at = text.indexOf("@Preview", searchFrom)
+        }
+        return String(out)
+    }
+
+    private fun previewEnd(text: String, at: Int): Int {
+        var parens = 0
+        var i = at
+        while (i < text.length && i - at <= PREVIEW_HEADER_LIMIT) {
+            when {
+                i > at && text.startsWith("@Preview", i) -> return -1
+                text.startsWith("\"\"\"", i) -> i = skipRawString(text, i)
+                text[i] == '"' -> i = skipQuoted(text, i, '"')
+                text[i] == '\'' -> i = skipQuoted(text, i, '\'')
+                text[i] == '(' -> {
+                    parens++
+                    i++
+                }
+                text[i] == ')' -> {
+                    parens--
+                    i++
+                }
+                parens == 0 && text[i] == '=' -> return -1
+                parens == 0 && text[i] == '{' -> return matchingBraceEnd(text, i)
+                else -> i++
+            }
+        }
+        return -1
+    }
+
+    private fun matchingBraceEnd(text: String, open: Int): Int {
+        var depth = 0
+        var i = open
+        while (i < text.length) {
+            when {
+                text.startsWith("\"\"\"", i) -> i = skipRawString(text, i)
+                text[i] == '"' -> i = skipQuoted(text, i, '"')
+                text[i] == '\'' -> i = skipQuoted(text, i, '\'')
+                text[i] == '{' -> {
+                    depth++
+                    i++
+                }
+                text[i] == '}' -> {
+                    depth--
+                    i++
+                    if (depth == 0) return i
+                }
+                else -> i++
+            }
+        }
+        return -1
+    }
+
+    private fun blankRange(out: CharArray, from: Int, until: Int) {
+        for (k in from until until) {
+            if (out[k] != '\n') out[k] = ' '
+        }
     }
 
     private fun doc(path: String): String = File(repoRoot(), path).readText()
@@ -329,6 +518,19 @@ class TerminologyTest {
         val ITEM = Regex("<item quantity=\"([^\"]+)\">(.*?)</item>", RegexOption.DOT_MATCHES_ALL)
         val BACKTICK = Regex("`([^`]+)`")
         val PLACEHOLDER = Regex("%(?:\\d+\\$)?[a-zA-Z]")
+
+        /**
+         * A string literal passed directly as `Text`'s first argument: `Text("...")`,
+         * `Text(text = "...")`, or the raw-string form of either. Group 1 is the raw content,
+         * group 2 the single-line content (already guaranteed to hold an Arabic letter).
+         */
+        val HARDCODED_ARABIC_TEXT = Regex(
+            "\\bText\\s*\\(\\s*(?:text\\s*=\\s*)?(?:\"\"\"(.*?)\"\"\"|\"([^\"\\n]*[\\u0621-\\u064A][^\"\\n]*)\")",
+            RegexOption.DOT_MATCHES_ALL,
+        )
+
+        /** How far past `@Preview` a block-body header may reach before that preview is not blanked. */
+        const val PREVIEW_HEADER_LIMIT = 1000
 
         /** A number placeholder followed by a noun that only fits 11+ — Arabic needs the plural form. */
         val NUMBER_BEFORE_SINGULAR = Regex(
