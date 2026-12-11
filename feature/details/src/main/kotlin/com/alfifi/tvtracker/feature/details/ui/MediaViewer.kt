@@ -12,6 +12,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -419,6 +420,12 @@ private fun VideoPlayer(item: VideoItem, modifier: Modifier = Modifier) {
                     // system or arbitrary content providers.
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
+                    // Explicit at targetSdk 37 (already the platform default): the embed page
+                    // is https-only and Safe Browsing stays on. The setter needs API 26.
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        settings.safeBrowsingEnabled = true
+                    }
                     webChromeClient = WebChromeClient()
                     webViewClient = WebViewClient()
                     webViewHolder.value = this
@@ -504,8 +511,15 @@ private suspend fun downloadToGallery(context: Context, url: String, fileName: S
     ).show()
 }
 
+/**
+ * TLS-only gate for gallery downloads, mirroring `WebImageStore` in core/data: the URL comes
+ * from media metadata, so plain http (or a `file:`/`content:` scheme) must never be fetched.
+ */
+internal fun isHttpsUrl(url: String): Boolean = url.trim().startsWith(HTTPS_URL_PREFIX)
+
 @Suppress("ReturnCount") // insert/copy/publish are the three honest exits
 private fun saveToMediaStore(context: Context, url: String, fileName: String): Boolean {
+    if (!isHttpsUrl(url)) return false
     val resolver = context.contentResolver
     val values = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
@@ -566,6 +580,7 @@ private const val YOUTUBE_WATCH = "https://www.youtube.com/watch?v="
  * youtube.com itself (Error 152) — the app-id origin is the identity YouTube asks for.
  */
 private const val YOUTUBE_BASE_URL = "https://com.alfifi.tvtracker"
+private const val HTTPS_URL_PREFIX = "https://"
 private const val PICTURES_DIR = "Pictures"
 private const val ALBUM = "TVTracker"
 private const val MIN_SCALE = 1f
