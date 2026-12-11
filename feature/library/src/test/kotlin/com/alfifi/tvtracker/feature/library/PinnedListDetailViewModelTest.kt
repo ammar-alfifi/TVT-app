@@ -140,13 +140,7 @@ class PinnedListDetailViewModelTest {
             viewModel.onRatingOpen(entry)
             viewModel.onSavePersonal(rating = 9.0, isLiked = true, review = "جديد")
 
-            assertThat(events).containsExactly(
-                PinnedListWriteEvent.PersonalSaved(
-                    previousRating = 6.0,
-                    previousLiked = false,
-                    previousReview = "قديم",
-                ),
-            )
+            assertThat(events).containsExactly(PinnedListWriteEvent.PersonalSaved)
             assertThat(viewModel.uiState.value.entries.single().userRating).isEqualTo(9.0)
 
             viewModel.onUndoPersonal()
@@ -341,13 +335,7 @@ class PinnedListDetailViewModelTest {
             viewModel.onEpisodeRatingOpen(episode)
             viewModel.onSaveEpisodePersonal(rating = 9.5, isLiked = true, review = "جديدة")
 
-            assertThat(events).containsExactly(
-                PinnedListWriteEvent.EpisodePersonalSaved(
-                    previousRating = null,
-                    previousLiked = false,
-                    previousReview = null,
-                ),
-            )
+            assertThat(events).containsExactly(PinnedListWriteEvent.EpisodePersonalSaved)
             assertThat(viewModel.uiState.value.ratingTargetEpisode).isNull()
 
             viewModel.onUndoEpisodePersonal()

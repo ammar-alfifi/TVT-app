@@ -49,12 +49,7 @@ import javax.inject.Inject
 sealed interface CustomListWriteEvent {
 
     /** A row's sheet was saved; the undo restores the four values it replaced, nulls included. */
-    data class PersonalSaved(
-        val previousRating: Double?,
-        val previousLiked: Boolean,
-        val previousReview: String?,
-        val previousWatchedDate: Long?,
-    ) : CustomListWriteEvent
+    data object PersonalSaved : CustomListWriteEvent
 
     /** A row's like was flipped; the undo restores [previousLiked] on [itemKey]. */
     data class LikeSaved(val itemKey: String, val previousLiked: Boolean) : CustomListWriteEvent
@@ -543,14 +538,7 @@ class CustomListDetailViewModel @Inject constructor(
                 return@launch
             }
             lastPersonal = previous
-            _writeEvents.emit(
-                CustomListWriteEvent.PersonalSaved(
-                    previousRating = previous.rating,
-                    previousLiked = previous.liked,
-                    previousReview = previous.review,
-                    previousWatchedDate = previous.watchedDate,
-                ),
-            )
+            _writeEvents.emit(CustomListWriteEvent.PersonalSaved)
             _uiState.update { it.copy(ratingTarget = null) }
         }
     }

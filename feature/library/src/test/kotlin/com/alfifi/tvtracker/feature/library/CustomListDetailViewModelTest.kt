@@ -612,14 +612,7 @@ class CustomListDetailViewModelTest {
 
             viewModel.onSavePersonal(item, rating = 9.0, isLiked = true, review = "رأي", watchedDate = 500L)
             assertThat(viewModel.uiState.value.ratingTarget).isNull()
-            assertThat(events).containsExactly(
-                CustomListWriteEvent.PersonalSaved(
-                    previousRating = null,
-                    previousLiked = false,
-                    previousReview = null,
-                    previousWatchedDate = null,
-                ),
-            )
+            assertThat(events).containsExactly(CustomListWriteEvent.PersonalSaved)
 
             viewModel.onUndoPersonal()
 

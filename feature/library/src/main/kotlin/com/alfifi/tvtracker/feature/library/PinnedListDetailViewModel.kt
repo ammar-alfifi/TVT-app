@@ -38,18 +38,10 @@ sealed interface PinnedListWriteEvent {
     ) : PinnedListWriteEvent
 
     /** A row's sheet was saved; the undo restores the three values it replaced. */
-    data class PersonalSaved(
-        val previousRating: Double?,
-        val previousLiked: Boolean,
-        val previousReview: String?,
-    ) : PinnedListWriteEvent
+    data object PersonalSaved : PinnedListWriteEvent
 
     /** An episode's sheet was saved; the undo restores the three values it replaced. */
-    data class EpisodePersonalSaved(
-        val previousRating: Double?,
-        val previousLiked: Boolean,
-        val previousReview: String?,
-    ) : PinnedListWriteEvent
+    data object EpisodePersonalSaved : PinnedListWriteEvent
 }
 
 /**
@@ -299,13 +291,7 @@ class PinnedListDetailViewModel @Inject constructor(
             }
             if (!saved) return@launch
             lastPersonal = previous
-            _writeEvents.emit(
-                PinnedListWriteEvent.PersonalSaved(
-                    previousRating = previous.rating,
-                    previousLiked = previous.liked,
-                    previousReview = previous.review,
-                ),
-            )
+            _writeEvents.emit(PinnedListWriteEvent.PersonalSaved)
             _uiState.update { it.copy(ratingTarget = null) }
         }
     }
@@ -347,13 +333,7 @@ class PinnedListDetailViewModel @Inject constructor(
                 return@launch
             }
             lastEpisodePersonal = previous
-            _writeEvents.emit(
-                PinnedListWriteEvent.EpisodePersonalSaved(
-                    previousRating = previous.rating,
-                    previousLiked = previous.liked,
-                    previousReview = previous.review,
-                ),
-            )
+            _writeEvents.emit(PinnedListWriteEvent.EpisodePersonalSaved)
             _uiState.update { it.copy(ratingTargetEpisode = null) }
         }
     }
