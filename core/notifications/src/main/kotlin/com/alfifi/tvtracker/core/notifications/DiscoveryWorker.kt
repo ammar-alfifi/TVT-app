@@ -32,21 +32,14 @@ class DiscoveryWorker @AssistedInject constructor(
         // (and a delivery) with the stale snapshot it started from.
         val preferencesNow = repository.observePreferences().first()
         schedule.sync(preferencesNow)
-        if (!preferencesNow.enabled) {
-            return@runCatching Result.success(
-                workDataOf(
-                    KEY_DISCOVERED to scan.discovered,
-                    KEY_FAILED to scan.failed,
-                ),
-            )
+        if (preferencesNow.enabled) {
+            // No future-only filter: an overdue PENDING/FAILED event is due now (its delay
+            // clamps to zero in the scheduler), and this scan is the bounded retry point.
+            repository.pendingForDelivery()
+                .map { preferencesNow.dueAt(it.event.occurredAt) }
+                .minOrNull()
+                ?.let(schedule::scheduleDelivery)
         }
-        val now = repository.nowMillis()
-        // No future-only filter: an overdue PENDING/FAILED event is due now (its delay
-        // clamps to zero in the scheduler), and this scan is the bounded retry point.
-        repository.pendingForDelivery()
-            .map { preferencesNow.dueAt(it.event.occurredAt) }
-            .minOrNull()
-            ?.let(schedule::scheduleDelivery)
         Result.success(
             workDataOf(
                 KEY_DISCOVERED to scan.discovered,

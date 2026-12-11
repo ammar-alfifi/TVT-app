@@ -1,6 +1,5 @@
 package com.alfifi.tvtracker.feature.notifications
 
-import com.alfifi.tvtracker.core.domain.notification.DeliveryStatus
 import com.alfifi.tvtracker.core.domain.notification.DeliveryTime
 import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
 import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
@@ -127,9 +126,6 @@ private class FakeNotifications : NotificationRepository, NotificationTestSender
     }
 
     private fun outOfScope(): Nothing = error("not used by NotificationsViewModelTest")
-
-    @Suppress("unused")
-    private fun unusedPending() = DeliveryStatus.PENDING
 }
 
 private class FakeSchedule : NotificationSchedule {

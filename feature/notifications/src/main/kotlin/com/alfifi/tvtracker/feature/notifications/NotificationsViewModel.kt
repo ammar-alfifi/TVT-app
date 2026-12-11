@@ -85,22 +85,14 @@ class NotificationsViewModel @Inject constructor(
 
     fun setEnabled(enabled: Boolean) {
         if (_uiState.value.loading) return
-        val base = desired.value ?: NotificationPreferences(
-            enabled = _uiState.value.enabled,
-            deliveryTime = _uiState.value.deliveryTime,
-        )
-        desired.value = base.copy(enabled = enabled)
+        desired.value = basePreferences().copy(enabled = enabled)
         _uiState.update { it.copy(enabled = enabled) }
         launchWrite()
     }
 
     fun setDeliveryTime(time: DeliveryTime) {
         if (_uiState.value.loading) return
-        val base = desired.value ?: NotificationPreferences(
-            enabled = _uiState.value.enabled,
-            deliveryTime = _uiState.value.deliveryTime,
-        )
-        desired.value = base.copy(deliveryTime = time)
+        desired.value = basePreferences().copy(deliveryTime = time)
         _uiState.update { it.copy(deliveryTime = time) }
         launchWrite()
     }
@@ -148,6 +140,13 @@ class NotificationsViewModel @Inject constructor(
             _uiState.update { it.copy(busy = false) }
         }
     }
+
+    /** The latest intended pair, or the pair currently shown when no write has happened yet. */
+    private fun basePreferences(): NotificationPreferences =
+        desired.value ?: NotificationPreferences(
+            enabled = _uiState.value.enabled,
+            deliveryTime = _uiState.value.deliveryTime,
+        )
 
     private fun launchWrite() {
         viewModelScope.launch {
