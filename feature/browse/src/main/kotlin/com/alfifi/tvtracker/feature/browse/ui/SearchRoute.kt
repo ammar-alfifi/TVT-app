@@ -304,7 +304,7 @@ private fun SearchMediaMeta(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
             Text(
-                text = listOfNotNull(typeLabel, release).joinToString(" · "),
+                text = if (release == null) typeLabel else "$typeLabel · $release",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -85,12 +85,14 @@ internal fun TvFilterSheet(
             if (loading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-            GenresSection(
-                genres = genres,
-                selected = draft.includedGenres,
+            ChipOptionsSection(
+                titleRes = R.string.filter_genres,
+                items = genres,
+                selected = { genre -> draft.includedGenres.contains(genre.id) },
+                label = { genre -> genreLabel(genre.id, genre.name) },
                 failed = genresFailed,
                 onRetry = onRetryMetadata,
-                onToggle = { id -> draft = draft.toggleGenre(id) },
+                onToggle = { genre -> draft = draft.toggleGenre(genre.id) },
             )
             AnimeCountryFilterSection(draft = draft, onDraftChange = { draft = it })
             YearSection(
@@ -138,28 +140,36 @@ private fun SortAndProvidersSections(
         onChange = { votes -> onDraftChange(draft.copy(minImdbVotes = votes)) },
     )
     if (!ranking) {
-        ProvidersSection(
-            providers = providers,
-            selected = draft.providerIds,
+        ChipOptionsSection(
+            titleRes = R.string.filter_providers,
+            items = providers,
+            selected = { provider -> draft.providerIds.contains(provider.id) },
+            label = { provider -> provider.name },
             failed = providersFailed,
             onRetry = onRetryMetadata,
-            onToggle = { id -> onDraftChange(draft.toggleProvider(id)) },
+            onToggle = { provider -> onDraftChange(draft.toggleProvider(provider.id)) },
         )
     }
 }
 
+/**
+ * One chip-row section over [items]: a failed metadata load swaps the row for the retry
+ * error, so an empty section never poses as "no options".
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GenresSection(
-    genres: List<Genre>,
-    selected: Set<Int>,
+private fun <T> ChipOptionsSection(
+    titleRes: Int,
+    items: List<T>,
+    selected: (T) -> Boolean,
+    label: @Composable (T) -> String,
     failed: Boolean,
     onRetry: () -> Unit,
-    onToggle: (Int) -> Unit,
+    onToggle: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        SectionLabel(text = stringResource(R.string.filter_genres))
+        SectionLabel(text = stringResource(titleRes))
         if (failed) {
             MetadataError(onRetry = onRetry)
         } else {
@@ -167,11 +177,11 @@ private fun GenresSection(
                 horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
                 verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
             ) {
-                genres.forEach { genre ->
+                items.forEach { item ->
                     FilterChip(
-                        selected = selected.contains(genre.id),
-                        onClick = { onToggle(genre.id) },
-                        label = { Text(text = genreLabel(genre.id, genre.name)) },
+                        selected = selected(item),
+                        onClick = { onToggle(item) },
+                        label = { Text(text = label(item)) },
                     )
                 }
             }
@@ -306,37 +316,6 @@ private fun MinImdbVotesSection(
             valueRange = MIN_IMDB_VOTES_RANGE,
             steps = MIN_IMDB_VOTES_STEPS,
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ProvidersSection(
-    providers: List<WatchProvider>,
-    selected: Set<Int>,
-    failed: Boolean,
-    onRetry: () -> Unit,
-    onToggle: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        SectionLabel(text = stringResource(R.string.filter_providers))
-        if (failed) {
-            MetadataError(onRetry = onRetry)
-        } else {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-            ) {
-                providers.forEach { provider ->
-                    FilterChip(
-                        selected = selected.contains(provider.id),
-                        onClick = { onToggle(provider.id) },
-                        label = { Text(text = provider.name) },
-                    )
-                }
-            }
-        }
     }
 }
 

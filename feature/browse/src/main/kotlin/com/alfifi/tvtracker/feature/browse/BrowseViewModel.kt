@@ -146,7 +146,7 @@ class BrowseViewModel @Inject constructor(
      */
     private fun BrowseFilters.withLiveDonghua(donghua: Boolean): BrowseFilters {
         val liveCountry = animeCountry?.takeIf {
-            donghua || it.uppercase() !in setOf("CN", "KR")
+            donghua || it.uppercase() !in DONGHUA_BLOCKED_COUNTRIES
         }
         return copy(includeDonghuaInAnime = donghua, animeCountry = liveCountry)
     }
@@ -309,34 +309,31 @@ class BrowseViewModel @Inject constructor(
 
     private var metadataJob: kotlinx.coroutines.Job? = null
 
-    @Suppress("TooGenericExceptionCaught") // metadata failure is a flag, not a crash
     private fun loadMetadata(kind: MediaKind) {
         metadataJob?.cancel()
         val job = viewModelScope.launch {
             metadataLoading.value = true
-            val genresResult = try {
-                Result.success(repository.genres(kind))
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Result.failure(error)
-            }
+            val genresResult = metadataResult { repository.genres(kind) }
             if (!isActive) return@launch
             genresFailed.value = genresResult.isFailure
             genres.value = genresResult.getOrDefault(emptyList())
-            val providersResult = try {
-                Result.success(repository.watchProviders(kind))
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Result.failure(error)
-            }
+            val providersResult = metadataResult { repository.watchProviders(kind) }
             if (!isActive) return@launch
             providersFailed.value = providersResult.isFailure
             providers.value = providersResult.getOrDefault(emptyList())
             metadataLoading.value = false
         }
         metadataJob = job
+    }
+
+    /** One metadata fetch as a [Result]: cancellation passes through; any other failure is a flag, not a crash. */
+    @Suppress("TooGenericExceptionCaught") // metadata failure is a flag, not a crash
+    private suspend fun <T> metadataResult(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (error: kotlinx.coroutines.CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Result.failure(error)
     }
 
     /** Re-asks the repository for the filter metadata of the currently displayed content kind. */
@@ -354,5 +351,8 @@ class BrowseViewModel @Inject constructor(
 
     private companion object {
         const val SUBSCRIPTION_TIMEOUT_MILLIS = 5_000L
+
+        /** Countries the Japanese-only anime predicate can never match while donghua is off. */
+        val DONGHUA_BLOCKED_COUNTRIES = setOf("CN", "KR")
     }
 }
