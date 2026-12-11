@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.auth
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -155,7 +156,6 @@ private fun SignedInCard(
     onRestore: () -> Unit,
     onLogout: () -> Unit,
 ) {
-    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
     TvCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(TvSpacing.md),
@@ -220,11 +220,7 @@ private fun SignedInCard(
                 Text(stringResource(R.string.cloud_action_logout))
             }
             if (busy) {
-                CircularProgressIndicator(
-                    modifier = Modifier.align(
-                        Alignment.CenterHorizontally
-                    ).semantics { contentDescription = loadingDescription }
-                )
+                BusyIndicator()
             }
         }
     }
@@ -240,7 +236,6 @@ private fun SignInForm(
     onSyncCodeChange: (String) -> Unit,
     onSubmit: () -> Unit,
 ) {
-    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
     TvCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(TvSpacing.md),
@@ -274,14 +269,20 @@ private fun SignInForm(
                 )
             }
             if (state.busy) {
-                CircularProgressIndicator(
-                    modifier = Modifier.align(
-                        Alignment.CenterHorizontally
-                    ).semantics { contentDescription = loadingDescription }
-                )
+                BusyIndicator()
             }
         }
     }
+}
+
+@Composable
+private fun ColumnScope.BusyIndicator() {
+    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
+    CircularProgressIndicator(
+        modifier = Modifier.align(
+            Alignment.CenterHorizontally
+        ).semantics { contentDescription = loadingDescription }
+    )
 }
 
 @Composable
