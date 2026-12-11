@@ -346,15 +346,22 @@ class TerminologyTest {
     /** Index just past the closing quote of the literal at [start] (or at the newline if unterminated). */
     private fun skipQuoted(text: String, start: Int, quote: Char): Int {
         var i = start + 1
-        while (i < text.length) {
+        var end = -1
+        while (i < text.length && end < 0) {
             when {
                 text[i] == '\\' -> i += 2
-                text[i] == quote -> return i + 1
-                text[i] == '\n' -> return i
+                text[i] == quote -> {
+                    end = i + 1
+                    i = text.length
+                }
+                text[i] == '\n' -> {
+                    end = i
+                    i = text.length
+                }
                 else -> i++
             }
         }
-        return minOf(i, text.length)
+        return if (end >= 0) end else minOf(i, text.length)
     }
 
     private fun skipRawString(text: String, start: Int): Int {
@@ -385,14 +392,24 @@ class TerminologyTest {
     }
 
     private fun previewEnd(text: String, at: Int): Int {
+        val open = previewBodyOpen(text, at)
+        return if (open < 0) -1 else matchingBraceEnd(text, open)
+    }
+
+    /** True when the header scan must stop without a body: the next `@Preview`, or an `=` body. */
+    private fun isPreviewStop(text: String, i: Int, at: Int, parens: Int): Boolean =
+        (i > at && text.startsWith("@Preview", i)) || (parens == 0 && text[i] == '=')
+
+    /** Index of the `{` opening the preview body at paren depth zero, or -1 when none is found. */
+    private fun previewBodyOpen(text: String, at: Int): Int {
         var parens = 0
         var i = at
-        while (i < text.length && i - at <= PREVIEW_HEADER_LIMIT) {
+        var open = -1
+        while (i < text.length && i - at <= PREVIEW_HEADER_LIMIT && open < 0) {
             when {
-                i > at && text.startsWith("@Preview", i) -> return -1
+                isPreviewStop(text, i, at, parens) -> i = text.length
                 text.startsWith("\"\"\"", i) -> i = skipRawString(text, i)
-                text[i] == '"' -> i = skipQuoted(text, i, '"')
-                text[i] == '\'' -> i = skipQuoted(text, i, '\'')
+                text[i] == '"' || text[i] == '\'' -> i = skipQuoted(text, i, text[i])
                 text[i] == '(' -> {
                     parens++
                     i++
@@ -401,12 +418,11 @@ class TerminologyTest {
                     parens--
                     i++
                 }
-                parens == 0 && text[i] == '=' -> return -1
-                parens == 0 && text[i] == '{' -> return matchingBraceEnd(text, i)
+                parens == 0 && text[i] == '{' -> open = i
                 else -> i++
             }
         }
-        return -1
+        return open
     }
 
     private fun matchingBraceEnd(text: String, open: Int): Int {

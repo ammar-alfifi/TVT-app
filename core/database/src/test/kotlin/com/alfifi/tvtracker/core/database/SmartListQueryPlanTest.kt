@@ -350,7 +350,14 @@ class SmartListQueryPlanTest {
         )
         // The kind in three branches, then mediaType, country, language and LIMIT/OFFSET.
         assertThat(plan.args).containsExactly(
-            "movie", "movie", "movie", "movie", "JP", "ja", 200L, 0L,
+            "movie",
+            "movie",
+            "movie",
+            "movie",
+            "JP",
+            "ja",
+            200L,
+            0L,
         ).inOrder()
         assertThat(
             runCatching {
