@@ -16,7 +16,6 @@ import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.NotificationStoreDao
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
-import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
 import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
@@ -152,10 +151,6 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun badgeDao(db: TvDatabase): BadgeDao = db.badgeDao()
-
-    @Provides
-    @Singleton
-    fun searchHistoryDao(db: TvDatabase): SearchHistoryDao = db.searchHistoryDao()
 
     @Provides
     @Singleton

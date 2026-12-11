@@ -13,7 +13,6 @@ import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.ListFolderEntity
-import com.alfifi.tvtracker.core.database.entity.SearchHistoryEntity
 import kotlinx.coroutines.flow.Flow
 
 /** Aggregated episode evidence used by the local recommendation profile. */
@@ -589,17 +588,6 @@ interface BadgeDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(badges: List<BadgeEntity>)
-}
-
-/** Search history, a persistent upgrade of the ephemeral web store. */
-@Dao
-interface SearchHistoryDao {
-
-    @Upsert
-    suspend fun upsert(entity: SearchHistoryEntity)
-
-    @Query("DELETE FROM search_history WHERE query = :query")
-    suspend fun remove(query: String)
 }
 
 /**

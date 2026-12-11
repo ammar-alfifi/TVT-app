@@ -15,7 +15,6 @@ import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.NotificationStoreDao
 import com.alfifi.tvtracker.core.database.dao.RatingsDao
 import com.alfifi.tvtracker.core.database.dao.RemoteKeyDao
-import com.alfifi.tvtracker.core.database.dao.SearchHistoryDao
 import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
@@ -96,7 +95,6 @@ abstract class TvDatabase : RoomDatabase() {
     abstract fun notificationFollowDao(): NotificationFollowDao
     abstract fun notificationCursorDao(): NotificationCursorDao
     abstract fun badgeDao(): BadgeDao
-    abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun ratingsDao(): RatingsDao
     abstract fun seasonNumberingDao(): SeasonNumberingDao
 }
