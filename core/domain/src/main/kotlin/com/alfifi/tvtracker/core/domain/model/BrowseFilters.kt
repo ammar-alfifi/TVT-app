@@ -13,13 +13,12 @@ enum class MediaKind(val raw: String) {
 
 /**
  * Browse presentation mode. `TRENDING` is the "رائج سعودي" feed: a popularity-ordered discover
- * query restricted to the titles streaming on Saudi platforms. `RECENT` and `UPCOMING` are the
- * date-windowed feeds the explore screen drills down into ("أحدث الإصدارات" / "الأكثر انتظاراً").
+ * query restricted to the titles streaming on Saudi platforms. `UPCOMING` is the
+ * date-windowed feed the explore screen drills down into ("الأكثر انتظاراً").
  */
 enum class BrowseMode {
     DISCOVER,
     TRENDING,
-    RECENT,
     UPCOMING,
 
     /** «أشهر الأعمال» — the local IMDb universe ordered by vote count. */
@@ -34,7 +33,6 @@ enum class BrowseMode {
         get() = when (this) {
             DISCOVER -> "discover"
             TRENDING -> "trend"
-            RECENT -> "recent"
             UPCOMING -> "upcoming"
             IMDB_VOTED -> "imdb-voted"
             IMDB_RATED -> "imdb-rated"
@@ -123,11 +121,10 @@ data class BrowseFilters(
             // Outside the anime scope the country is ignored (documented on the field), so it
             // must not fragment the cache label for a query that cannot differ.
             append("|acountry=").append(if (animeOnly) animeCountry ?: "all" else "all")
-            // v3: the default isolation flipped from "all animation" to "anime alone" (D2) and
-            // rows gained their raw origin, so a grid cached by an older build must not be
-            // served as ready — it reloads once under the new contract. Supersedes the v2 bump
-            // the IMDb modes carried.
-            append("|v=").append(3)
+            // v4: the IMDb modes now honour the sheet's genre/year/vote filters locally
+            // (they used to ignore them), so a grid cached by an older build under the same
+            // label would serve unfiltered rows for a filtered query. Supersedes v3.
+            append("|v=").append(4)
         }
 
     val hasActiveFilters: Boolean

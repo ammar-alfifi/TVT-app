@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -67,8 +68,10 @@ private fun RatingsGrid(
     onOpenEpisode: (Int) -> Unit,
 ) {
     // Episodes run left→right like a timeline, independent of the Arabic UI direction.
-    // The grid is lazy (ANIME_SUPPORT Card 6): a 197-episode season composes only its visible
-    // rows inside a bounded viewport; every cell stays reachable by scrolling, with no cap.
+    // Cell size comes from fitRatingsGrid under STRIP_GRID_SPEC (the same rule as the matrix):
+    // a long season's rows shrink inside STRIP_MAX_HEIGHT so the whole season shows at once.
+    // Only a season too large even at the minimum row height keeps a scrolling viewport — the
+    // grid stays lazy, so only its visible rows compose and every cell stays reachable.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(
             modifier = Modifier
@@ -77,26 +80,33 @@ private fun RatingsGrid(
         ) {
             if (cells.isEmpty()) return@BoxWithConstraints
             val columns = minOf(STRIP_COLUMNS, cells.size)
-            val cellWidth = minOf(
-                (maxWidth - STRIP_CELL_SPACING * (columns - 1)) / columns,
-                STRIP_MAX_CELL_WIDTH,
-            )
             val rowCount = (cells.size + columns - 1) / columns
-            val totalHeight = STRIP_CELL_HEIGHT * rowCount + STRIP_CELL_SPACING * (rowCount - 1).coerceAtLeast(0)
+            val fit = fitRatingsGrid(
+                countAcross = columns,
+                countDown = rowCount,
+                maxWidth = maxWidth,
+                maxHeight = STRIP_MAX_HEIGHT,
+                spec = STRIP_GRID_SPEC,
+            )
+            val titleStyle = MaterialTheme.typography.titleLarge
+            val scoreStyle = remember(titleStyle, fit.textScale) {
+                if (fit.textScale == 1f) titleStyle else titleStyle.copy(fontSize = titleStyle.fontSize * fit.textScale)
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
-                modifier = Modifier.height(minOf(totalHeight, STRIP_VIEWPORT_HEIGHT)),
-                horizontalArrangement = Arrangement.spacedBy(STRIP_CELL_SPACING),
-                verticalArrangement = Arrangement.spacedBy(STRIP_CELL_SPACING),
+                modifier = Modifier.height(minOf(fit.totalHeight, STRIP_MAX_HEIGHT)),
+                horizontalArrangement = Arrangement.spacedBy(fit.spacingX),
+                verticalArrangement = Arrangement.spacedBy(fit.spacingY),
             ) {
                 items(cells, key = { it.episodeNumber }) { cell ->
                     EpisodeRatingCell(
                         cell = cell,
                         onClick = { onOpenEpisode(cell.episodeNumber) },
-                        scoreStyle = MaterialTheme.typography.titleLarge,
-                        width = cellWidth,
-                        height = STRIP_CELL_HEIGHT,
-                        cornerRadius = STRIP_CELL_RADIUS,
+                        scoreStyle = scoreStyle,
+                        width = fit.cellWidth,
+                        height = fit.cellHeight,
+                        cornerRadius = fit.cornerRadius,
+                        fontScale = fit.textScale,
                     )
                 }
             }
@@ -110,5 +120,20 @@ private val STRIP_CELL_SPACING = 8.dp
 private val STRIP_CELL_RADIUS = 10.dp
 private const val STRIP_COLUMNS = 5
 
-/** The strip's own viewport: rows beyond it stay reachable by scrolling, never composed early. */
-private val STRIP_VIEWPORT_HEIGHT = 600.dp
+internal val STRIP_GRID_SPEC = RatingsGridSpec(
+    preferredCellWidth = STRIP_MAX_CELL_WIDTH,
+    preferredCellHeight = STRIP_CELL_HEIGHT,
+    preferredSpacingX = STRIP_CELL_SPACING,
+    preferredSpacingY = STRIP_CELL_SPACING,
+    preferredLabelWidth = 0.dp,
+    preferredHeaderHeight = 0.dp,
+    preferredCornerRadius = STRIP_CELL_RADIUS,
+    minimumCellWidth = 48.dp,
+    minimumCellHeight = 30.dp,
+    minimumSpacing = 3.dp,
+    minimumLabelWidth = 0.dp,
+    minimumHeaderHeight = 0.dp,
+)
+
+/** The strip's bound: rows shrink to fit inside it; beyond the minimums it caps the viewport. */
+private val STRIP_MAX_HEIGHT = 720.dp

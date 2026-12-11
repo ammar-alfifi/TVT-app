@@ -12,9 +12,6 @@ enum class ExploreSectionType {
     /** «الرائج» — what people are watching right now (TMDB weekly activity trend). */
     TRENDING,
 
-    /** «أحدث الإصدارات» — titles released inside the recent window. */
-    NEW_RELEASES,
-
     /** «الأكثر انتظاراً» — upcoming titles, ordered by popularity. */
     ANTICIPATED,
 
@@ -31,37 +28,28 @@ enum class ExploreSectionType {
      * over `movie + isAnime`; details, tracking and sync stay on the ordinary movie path.
      */
     ANIME_FILMS,
-
-    /**
-     * «أنمي هذا الربع»: the honest approximation of seasonal anime allowed by TMDB — a
-     * current-quarter first-air-date window ordered by popularity. It is named for the quarter
-     * it actually is, never for true broadcast seasonality (that arrives with Card 10).
-     */
-    SEASONAL_ANIME,
 }
 
 /**
  * The sections of the default Movies/Series presentations, in feed order. The anime-only
- * types (ANIME_FILMS, SEASONAL_ANIME) are deliberately absent: enumerating `entries` here
- * would append two permanently-failed anime sections to every default feed.
+ * type (ANIME_FILMS) is deliberately absent: enumerating `entries` here would append a
+ * permanently-failed anime section to every default feed.
  */
 val DEFAULT_EXPLORE_SECTION_TYPES: List<ExploreSectionType> = listOf(
     ExploreSectionType.TRENDING,
-    ExploreSectionType.NEW_RELEASES,
     ExploreSectionType.ANTICIPATED,
     ExploreSectionType.TOP_VOTED,
     ExploreSectionType.TOP_RATED,
 )
 
 /**
- * The sections of the Anime presentation (D3), in feed order. The five ordinary sections run
- * with the anime predicate applied, plus the seasonal approximation and the films section.
- * These types never appear in a Movies/Series feed.
+ * The sections of the Anime presentation (D3), in feed order. The ordinary sections run
+ * with the anime predicate applied over series only; films have their own dedicated section
+ * (ANIME_FILMS) and never mix into a series row. This type never appears in a
+ * Movies/Series feed.
  */
 val ANIME_EXPLORE_SECTION_TYPES: List<ExploreSectionType> = listOf(
     ExploreSectionType.TRENDING,
-    ExploreSectionType.NEW_RELEASES,
-    ExploreSectionType.SEASONAL_ANIME,
     ExploreSectionType.ANTICIPATED,
     ExploreSectionType.TOP_RATED,
     ExploreSectionType.TOP_VOTED,
@@ -72,10 +60,9 @@ val ANIME_EXPLORE_SECTION_TYPES: List<ExploreSectionType> = listOf(
  * The browse query behind an explore section: the drill-down target of a section header.
  *
  * The feed shows a preview of every section; «عرض الكل» opens the full grid with exactly the
- * query of that section, so the two surfaces never disagree. One deliberate exception: the
- * anime segment's ranked previews merge both kinds into one chart (a film can top them),
- * and the single-kind browse grid cannot reproduce that — those two sections therefore
- * offer no drill-down in the anime segment at all instead of a disagreeing one.
+ * query of that section, so the two surfaces never disagree. Every anime section offers the
+ * drill-down: the ranked previews are series-only (like every other anime section besides
+ * ANIME_FILMS), so the single-kind browse grid reproduces them.
  */
 data class ExploreSectionQuery(
     val mode: BrowseMode,
@@ -88,11 +75,6 @@ val ExploreSectionType.browseQuery: ExploreSectionQuery
         ExploreSectionType.TRENDING -> ExploreSectionQuery(
             mode = BrowseMode.TRENDING,
             sort = SortOption.POPULARITY,
-        )
-
-        ExploreSectionType.NEW_RELEASES -> ExploreSectionQuery(
-            mode = BrowseMode.RECENT,
-            sort = SortOption.NEWEST,
         )
 
         ExploreSectionType.ANTICIPATED -> ExploreSectionQuery(
@@ -114,12 +96,6 @@ val ExploreSectionType.browseQuery: ExploreSectionQuery
         ExploreSectionType.ANIME_FILMS -> ExploreSectionQuery(
             mode = BrowseMode.DISCOVER,
             sort = SortOption.POPULARITY,
-        )
-
-        // The quarter window's grid counterpart is the recent-window feed, same scope.
-        ExploreSectionType.SEASONAL_ANIME -> ExploreSectionQuery(
-            mode = BrowseMode.RECENT,
-            sort = SortOption.NEWEST,
         )
     }
 

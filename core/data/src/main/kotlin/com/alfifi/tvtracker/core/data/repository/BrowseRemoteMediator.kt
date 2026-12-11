@@ -44,9 +44,6 @@ internal object BrowsePaging {
     const val FIRST_PAGE = 1
     const val MONETIZATION_FLATRATE = "flatrate"
 
-    /** The "أحدث الإصدارات" window: titles released inside the last 45 days. */
-    const val RECENT_WINDOW_DAYS = 45L
-
     /** Ceiling for the pre-insert rating resolution; a slower page degrades to the provider order. */
     const val RATING_RESOLVE_TIMEOUT_MILLIS = 15_000L
 
@@ -161,10 +158,11 @@ internal class BrowseRemoteMediator(
     }
 
     /**
-     * Localizes chart entries in chunks until [target] rows pass the anime scope (both
-     * directions: the Anime tab keeps anime only, every default surface drops it), paired
-     * with how many universe entries were scanned. A card that fails to localize has no
-     * origin and reads as non-anime — kept by default, dropped from the Anime scope.
+     * Localizes chart entries in chunks until [target] rows pass every local filter — the
+     * anime scope (both directions: the Anime tab keeps anime only, every default surface
+     * drops it) and the ranking grid's own filters ([passesRankingFilters]). A card that
+     * fails to localize has no origin and reads as non-anime — kept by default, dropped
+     * from the Anime scope.
      */
     private suspend fun scanRankingKept(
         universe: List<GlobalRankEntry>,
@@ -186,7 +184,9 @@ internal class BrowseRemoteMediator(
             }
             chunk.forEachIndexed { index, entry ->
                 val card = cards[index]
-                if (passesAnimeScope(card)) kept += entry to card
+                if (passesAnimeScope(card) && passesRankingFilters(entry, card)) {
+                    kept += entry to card
+                }
             }
         }
         return kept to scanned
@@ -334,6 +334,34 @@ internal class BrowseRemoteMediator(
     }
 
     /**
+     * The filter sheet's local filters for an IMDb ranking grid, applied over the chart entry
+     * and its localized card: included genres must all be present (the `with_genres` AND
+     * semantics the discover modes send), excluded genres must be absent — animation stays
+     * exempt inside the anime scope, exactly as [excludedGenresParam] sends it — the year
+     * must match, and a known vote count below the floor drops the row. A card whose genres
+     * could not be resolved cannot satisfy an included-genre filter, so it drops rather than
+     * posing as a match; an unknown vote count stays visible, as in [belowMinVotes].
+     * Providers and sort have no local data here (the seed carries neither, and the mode
+     * fixes the order), so the sheet does not offer them for these modes.
+     */
+    private fun passesRankingFilters(entry: GlobalRankEntry, card: MediaSummary?): Boolean {
+        val genreIds = card?.genreIds.orEmpty()
+        val includedOk = filters.includedGenres.isEmpty() ||
+            genreIds.containsAll(filters.includedGenres)
+        val excluded = if (filters.animeOnly) {
+            filters.excludedGenres - AnimeClassification.ANIMATION_GENRE_ID
+        } else {
+            filters.excludedGenres
+        }
+        val excludedOk = genreIds.none { it in excluded }
+        val year = entry.year ?: card?.releaseDate?.take(YEAR_LENGTH)?.toIntOrNull()
+        val yearOk = filters.year == null || year == filters.year
+        val votes = entry.votes ?: card?.imdbVotes
+        val votesOk = votes == null || votes >= filters.minImdbVotes
+        return includedOk && excludedOk && yearOk && votesOk
+    }
+
+    /**
      * IMDb statistics for the whole page through the batched bulk chain. Best-effort: a timeout or a
      * network failure degrades to the provider order with empty values rather than failing the page
      * (a genuine cancellation of the paging coroutine still propagates).
@@ -389,15 +417,9 @@ internal class BrowseRemoteMediator(
             MediaKind.SERIES -> tmdbApi.trendingSeries(language = filters.language, page = page)
         }
 
-        // The two windowed feeds of the explore screen: "أحدث الإصدارات" and "الأكثر انتظاراً".
-        // They keep the user's genre/provider filters but drop the flatrate/region restriction —
-        // a title that is still ahead of us is rarely streamable *today*.
-        BrowseMode.RECENT -> windowed(
-            page = page,
-            sortBy = filters.sort.apiValueFor(filters.kind),
-            floor = today().minusDays(BrowsePaging.RECENT_WINDOW_DAYS),
-        )
-
+        // The upcoming windowed feed of the explore screen: it keeps the user's
+        // genre/provider filters but drops the flatrate/region restriction — a title that
+        // is still ahead of us is rarely streamable *today*.
         BrowseMode.UPCOMING -> windowed(
             page = page,
             sortBy = filters.sort.apiValueFor(filters.kind),
@@ -426,7 +448,7 @@ internal class BrowseRemoteMediator(
         }
     }
 
-    /** One discover query floored to a date: the recent window or the upcoming one. */
+    /** One discover query floored to the upcoming window. */
     private suspend fun windowed(page: Int, sortBy: String, floor: LocalDate): TmdbPagedResponse {
         // Donghua-off anime narrowing must cover both sides of the OR predicate: a
         // language-only query misses JP-origin non-ja works. Two queries, merged locally
@@ -582,6 +604,9 @@ private const val RANKING_LIMIT = 250
 
 /** Entries localized per scan step while a ranking page looks past the anime-isolated rows. */
 private const val RANKING_SCAN_CHUNK = 40
+
+/** Leading `yyyy` of a card's release date, read as the entry's year when the seed has none. */
+private const val YEAR_LENGTH = 4
 
 private fun Set<Int>.joinedOrNull(): String? =
     takeIf { it.isNotEmpty() }?.sorted()?.joinToString(",")

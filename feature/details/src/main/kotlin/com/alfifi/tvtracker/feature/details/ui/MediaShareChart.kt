@@ -50,6 +50,13 @@ import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
  * solid rating-band cells, eight-dp corners, five-dp gutters, season headers and episode labels.
  * It is deliberately not a copy of another app's poster: no poster, no averages row, no marketing
  * footer — just the show, its IMDb headline and the grid, on a quiet dark surface.
+ *
+ * Size comes from [fitRatingsGrid] under [SHARE_GRID_SPEC] (the same rule as the in-app matrix):
+ * the card width is fixed, so many seasons shrink the cells sideways, and a long season's many
+ * rows shrink them vertically, all inside [SHARE_GRID_MAX_HEIGHT] — the whole series fits the
+ * card instead of being sliced at an arbitrary season/row count. Only a series too large even
+ * at the spec's minimums ([ShareChartLayout.truncated]) is cut to what fits, and the dialog
+ * says so with the counts actually shown.
  */
 @Suppress("LongMethod")
 @Composable
@@ -58,11 +65,11 @@ internal fun ShareChartCard(
     state: DetailsUiState,
     posterPainter: Painter,
     seasonPoints: List<SeasonRatingPoint>,
-    rows: Int,
+    layout: ShareChartLayout,
     modifier: Modifier = Modifier,
 ) {
-    val columns = remember(seasonPoints) { seasonPoints.take(MAX_CHART_SEASONS) }
-    if (columns.isEmpty() || rows <= 0) return
+    val columns = seasonPoints.take(layout.shownColumns)
+    if (columns.isEmpty() || layout.shownRows <= 0) return
     val buckets = defaultRatingBuckets
     val episodeNumbers = remember(details.seasons) {
         // effectiveNumbers, like every other consumer: TMDB summaries arrive unsealed
@@ -90,8 +97,8 @@ internal fun ShareChartCard(
         Box(
             modifier = modifier
                 .width(SHARE_CHART_WIDTH)
-                .height(shareChartHeight(rows))
-                .background(CHART_SURFACE),
+                .height(shareChartHeight(layout))
+                .background(SHARE_CARD_SURFACE),
         ) {
             Column(
                 modifier = Modifier
@@ -133,7 +140,7 @@ internal fun ShareChartCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(TvSpacing.xxs))
                         Text(
                             text = meta,
                             style = TextStyle(
@@ -149,7 +156,8 @@ internal fun ShareChartCard(
                 Spacer(modifier = Modifier.height(CHART_META_GAP))
                 ChartMatrix(
                     columns = columns,
-                    rows = rows,
+                    rows = layout.shownRows,
+                    fit = layout.fit,
                     ratings = state.episodeRatings,
                     episodeNumbers = episodeNumbers,
                     buckets = buckets,
@@ -159,7 +167,51 @@ internal fun ShareChartCard(
     }
 }
 
-/** The longest season decides how many episode rows the card needs. */
+/**
+ * Which slice of the series the card draws, and the fitted geometry for exactly that slice.
+ * [truncated] is true only when even the minimum cells cannot fit the whole series inside the
+ * card's bounds; [shownColumns]/[shownRows] then say what the card (and the dialog's note) shows.
+ */
+internal data class ShareChartLayout(
+    val shownColumns: Int,
+    val shownRows: Int,
+    val truncated: Boolean,
+    val fit: RatingsGridFit,
+)
+
+/** The card's grid for a series of [columnCount] seasons × [rowCount] episodes in its longest season. */
+internal fun shareChartLayout(columnCount: Int, rowCount: Int): ShareChartLayout {
+    val maxWidth = SHARE_CHART_WIDTH - CHART_PADDING * 2f
+    val whole = fitRatingsGrid(columnCount, rowCount, maxWidth, SHARE_GRID_MAX_HEIGHT, SHARE_GRID_SPEC)
+    if (whole.fits || columnCount <= 0 || rowCount <= 0) {
+        return ShareChartLayout(
+            shownColumns = columnCount.coerceAtLeast(0),
+            shownRows = rowCount.coerceAtLeast(0),
+            truncated = false,
+            fit = whole,
+        )
+    }
+    val shownColumns = ratingsGridCapacity(
+        maxTotal = maxWidth,
+        fixed = SHARE_GRID_SPEC.minimumLabelWidth,
+        minimumCell = SHARE_GRID_SPEC.minimumCellWidth,
+        minimumSpacing = SHARE_GRID_SPEC.minimumSpacing,
+    ).coerceIn(1, columnCount)
+    val shownRows = ratingsGridCapacity(
+        maxTotal = SHARE_GRID_MAX_HEIGHT,
+        fixed = SHARE_GRID_SPEC.minimumHeaderHeight,
+        minimumCell = SHARE_GRID_SPEC.minimumCellHeight,
+        minimumSpacing = SHARE_GRID_SPEC.minimumSpacing,
+    ).coerceIn(1, rowCount)
+    return ShareChartLayout(
+        shownColumns = shownColumns,
+        shownRows = shownRows,
+        truncated = shownColumns < columnCount || shownRows < rowCount,
+        fit = fitRatingsGrid(shownColumns, shownRows, maxWidth, SHARE_GRID_MAX_HEIGHT, SHARE_GRID_SPEC),
+    )
+}
+
+/** The longest season decides how many episode rows the card needs. No row cap: [shareChartLayout] fits or says so. */
 internal fun shareChartRows(
     details: MediaDetails,
     seasonPoints: List<SeasonRatingPoint>,
@@ -169,25 +221,17 @@ internal fun shareChartRows(
     // does not have, and a short season must not be stretched to the longest one's ratings.
     // effectiveNumbers supplies the dense 1..N fallback before a season is sealed.
     val counts = details.seasons.associate { it.seasonNumber to it.effectiveNumbers.size }
-    return seasonPoints
-        .take(MAX_CHART_SEASONS)
-        .maxOf { point -> counts[point.seasonNumber] ?: 0 }
-        .coerceAtMost(MAX_CHART_ROWS)
+    return seasonPoints.maxOf { point -> counts[point.seasonNumber] ?: 0 }
 }
 
-/** Fixed card height for [rows] episode rows; the preview and the export share it. */
-internal fun shareChartHeight(rows: Int): Dp {
-    val episodeRows = CHART_CELL_HEIGHT * rows.toFloat() +
-        CHART_CELL_GAP * (rows - 1).coerceAtLeast(0).toFloat()
-    return CHART_PADDING * 2f +
+/** Fixed card height for [layout]; the preview and the export share it, fitted grid included. */
+internal fun shareChartHeight(layout: ShareChartLayout): Dp =
+    CHART_PADDING * 2f +
         CHART_BRAND_HEIGHT +
         CHART_BRAND_GAP +
         CHART_POSTER_ROW_HEIGHT +
         CHART_META_GAP +
-        CHART_SEASON_HEIGHT +
-        CHART_SEASON_GAP +
-        episodeRows
-}
+        layout.fit.totalHeight
 
 @Composable
 private fun ChartHeader(buckets: List<RatingBucket>, modifier: Modifier = Modifier) {
@@ -250,98 +294,88 @@ private fun ChartHeader(buckets: List<RatingBucket>, modifier: Modifier = Modifi
 private fun ChartMatrix(
     columns: List<SeasonRatingPoint>,
     rows: Int,
+    fit: RatingsGridFit,
     ratings: Map<Int, Map<Int, RatingValue>>,
     episodeNumbers: Map<Int, List<Int>>,
     buckets: List<RatingBucket>,
 ) {
-    val gap = CHART_CELL_GAP
-    val available = SHARE_CHART_WIDTH - CHART_PADDING * 2f -
-        CHART_EPISODE_LABEL_WIDTH - gap * columns.size.toFloat()
-    val cellWidth = (available / columns.size.toFloat()).coerceAtMost(CHART_MAX_CELL_WIDTH)
-    val matrixWidth = CHART_EPISODE_LABEL_WIDTH +
-        cellWidth * columns.size.toFloat() +
-        gap * columns.size.toFloat()
-
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(fit.spacingY),
     ) {
         Row(
             modifier = Modifier
-                .width(matrixWidth)
-                .height(CHART_SEASON_HEIGHT),
-            horizontalArrangement = Arrangement.spacedBy(gap),
+                .width(fit.totalWidth)
+                .height(fit.headerHeight),
+            horizontalArrangement = Arrangement.spacedBy(fit.spacingX),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Spacer(modifier = Modifier.width(CHART_EPISODE_LABEL_WIDTH))
+            Spacer(modifier = Modifier.width(fit.labelWidth))
             columns.forEach { point ->
                 Text(
                     text = stringResource(R.string.details_season_code, point.seasonNumber),
-                    modifier = Modifier.width(cellWidth),
+                    modifier = Modifier.width(fit.cellWidth),
                     textAlign = TextAlign.Center,
-                    fontSize = CHART_SEASON_TEXT_SIZE.sp,
+                    fontSize = (CHART_SEASON_TEXT_SIZE * fit.scaleX).sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White.copy(alpha = 0.9f),
+                    maxLines = 1,
                 )
             }
         }
-        Spacer(modifier = Modifier.height(CHART_SEASON_GAP))
-        Column(
-            modifier = Modifier.width(matrixWidth),
-            verticalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            // Rows are positions in each season's spine, like the in-app matrix: a season
-            // numbered 13..24 draws its cells from those numbers, not from 1..12.
-            for (row in 0 until rows) {
-                val episode = episodeNumbers[columns.firstOrNull()?.seasonNumber]
-                    ?.getOrNull(row) ?: (row + 1)
-                Row(
+        // Rows are positions in each season's spine, like the in-app matrix: a season
+        // numbered 13..24 draws its cells from those numbers, not from 1..12.
+        for (row in 0 until rows) {
+            val episode = episodeNumbers[columns.firstOrNull()?.seasonNumber]
+                ?.getOrNull(row) ?: (row + 1)
+            Row(
+                modifier = Modifier
+                    .width(fit.totalWidth)
+                    .height(fit.cellHeight),
+                horizontalArrangement = Arrangement.spacedBy(fit.spacingX),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(CHART_CELL_HEIGHT),
-                    horizontalArrangement = Arrangement.spacedBy(gap),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .width(fit.labelWidth)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(CHART_EPISODE_LABEL_WIDTH)
-                            .fillMaxHeight(),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.details_episode_code, episode),
-                            fontSize = CHART_EPISODE_TEXT_SIZE.sp,
-                            color = Color.White.copy(alpha = 0.52f),
-                        )
-                    }
-                    columns.forEach { point ->
-                        val numbers = episodeNumbers[point.seasonNumber].orEmpty()
-                        val number = numbers.getOrNull(row)
-                        val value = number?.let { ratings[point.seasonNumber]?.get(it)?.value }
-                            ?.takeIf { it > 0.0 }
-                        if (number == null) {
-                            // A shorter season ends here; no empty cell is drawn.
-                            Spacer(modifier = Modifier.width(cellWidth))
-                        } else {
-                            val bucket = bucketFor(value, buckets)
-                            Box(
-                                modifier = Modifier
-                                    .width(cellWidth)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(CHART_CELL_CORNER))
-                                    .background(bucket?.color ?: CHART_UNRATED_CELL),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = value?.let { RatingFormat.oneDecimal(it) }
-                                        ?: stringResource(R.string.details_ratings_unrated_short),
-                                    fontSize = CHART_CELL_TEXT_SIZE.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = bucket?.contentColor ?: Color.White.copy(alpha = 0.35f),
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                )
-                            }
+                    Text(
+                        text = stringResource(R.string.details_episode_code, episode),
+                        fontSize = (CHART_EPISODE_TEXT_SIZE * fit.scaleY).sp,
+                        color = Color.White.copy(alpha = 0.52f),
+                        maxLines = 1,
+                    )
+                }
+                columns.forEach { point ->
+                    val numbers = episodeNumbers[point.seasonNumber].orEmpty()
+                    val number = numbers.getOrNull(row)
+                    val value = number?.let { ratings[point.seasonNumber]?.get(it)?.value }
+                        ?.takeIf { it > 0.0 }
+                    if (number == null) {
+                        // A shorter season ends here; no empty cell is drawn.
+                        Spacer(modifier = Modifier.width(fit.cellWidth))
+                    } else {
+                        val bucket = bucketFor(value, buckets)
+                        Box(
+                            modifier = Modifier
+                                .width(fit.cellWidth)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(fit.cornerRadius))
+                                .background(bucket?.color ?: CHART_UNRATED_CELL),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = value?.let { RatingFormat.oneDecimal(it) }
+                                    ?: stringResource(R.string.details_ratings_unrated_short),
+                                fontSize = (CHART_CELL_TEXT_SIZE * fit.textScale).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = bucket?.contentColor ?: Color.White.copy(alpha = 0.35f),
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
@@ -350,23 +384,44 @@ private fun ChartMatrix(
     }
 }
 
-// Card geometry: the same 46×38-dp cells, 8-dp corners and 5-dp gutters as RatingsMatrix.
+// Card geometry: the same 46×38-dp preferred cells, 8-dp corners and 5-dp gutters as
+// RatingsMatrix; the fit shrinks them (and the text with them) only past the card's bounds.
 internal val SHARE_CHART_WIDTH = 480.dp
+
+/** The grid's bound inside the card: rows shrink to fit it instead of growing the export without limit. */
+private val SHARE_GRID_MAX_HEIGHT = 1200.dp
+
 private val CHART_PADDING = 18.dp
 private val CHART_BRAND_HEIGHT = 24.dp
 private val CHART_BRAND_GAP = 8.dp
-private val CHART_POSTER_ROW_HEIGHT = 96.dp
-private val CHART_POSTER_WIDTH = 64.dp
+private val CHART_POSTER_ROW_HEIGHT = 126.dp
+private val CHART_POSTER_WIDTH = 84.dp
 private const val CHART_POSTER_ASPECT = 1.5f
-private val CHART_POSTER_CORNER = 6.dp
-private val CHART_META_GAP = 12.dp
+private val CHART_POSTER_CORNER = 8.dp
+private val CHART_META_GAP = 16.dp
 private val CHART_SEASON_HEIGHT = 24.dp
-private val CHART_SEASON_GAP = 6.dp
 private val CHART_CELL_HEIGHT = 38.dp
 private val CHART_CELL_GAP = 5.dp
+
+/** Header-to-first-row uses the same gap as between rows: 6 dp, as the card always drew it. */
+private val CHART_ROW_GAP = 6.dp
 private val CHART_CELL_CORNER = 8.dp
 private val CHART_EPISODE_LABEL_WIDTH = 30.dp
-private val CHART_MAX_CELL_WIDTH = 46.dp
+
+internal val SHARE_GRID_SPEC = RatingsGridSpec(
+    preferredCellWidth = 46.dp,
+    preferredCellHeight = CHART_CELL_HEIGHT,
+    preferredSpacingX = CHART_CELL_GAP,
+    preferredSpacingY = CHART_ROW_GAP,
+    preferredLabelWidth = CHART_EPISODE_LABEL_WIDTH,
+    preferredHeaderHeight = CHART_SEASON_HEIGHT,
+    preferredCornerRadius = CHART_CELL_CORNER,
+    minimumCellWidth = 9.dp,
+    minimumCellHeight = 6.dp,
+    minimumSpacing = 1.dp,
+    minimumLabelWidth = 22.dp,
+    minimumHeaderHeight = 16.dp,
+)
 private val CHART_LOGO_SIZE = 24.dp
 private val CHART_LOGO_CORNER = 7.dp
 private val LEGEND_DOT_SIZE = 6.dp
@@ -375,18 +430,17 @@ private val LEGEND_DOT_GAP = 3.dp
 private const val CHART_LOGO_TEXT = "TV"
 private const val CHART_LOGO_TEXT_SIZE = 8
 private const val CHART_BRAND_TEXT_SIZE = 12
-private const val CHART_TITLE_SIZE = 24
-private const val CHART_TITLE_LINE_HEIGHT = 27
-private const val CHART_META_SIZE = 9
+private const val CHART_TITLE_SIZE = 28
+private const val CHART_TITLE_LINE_HEIGHT = 32
+private const val CHART_META_SIZE = 11
 private const val CHART_SEASON_TEXT_SIZE = 12
 private const val CHART_EPISODE_TEXT_SIZE = 10
 private const val CHART_CELL_TEXT_SIZE = 15
 private const val LEGEND_SIZE = 8
-internal const val MAX_CHART_SEASONS = 12
-internal const val MAX_CHART_ROWS = 24
 private const val YEAR_LENGTH = 4
 private const val YEAR_SEPARATOR = " – "
 private const val META_SEPARATOR = " · "
-private val CHART_SURFACE = Color(0xFF141416)
+internal val SHARE_CARD_SURFACE = Color(0xFF141416)
+internal val SHARE_CARD_OUTLINE = Color(0xFF2E2E33)
 private val CHART_LOGO_COLOR = Color(0xFF7C4DFF)
 private val CHART_UNRATED_CELL = Color(0xFF27272C)

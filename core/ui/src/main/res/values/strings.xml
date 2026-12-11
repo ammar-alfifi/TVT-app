@@ -21,19 +21,16 @@
     <string name="card_rating_desc">تقييمك %1$s من 10</string>
 
     <!-- Content kind switch -->
-    <string name="explore_airs_today">حلقة اليوم</string>
     <string name="kind_movies">أفلام</string>
     <string name="kind_series">مسلسلات</string>
     <string name="kind_anime">أنمي</string>
 
     <!-- Explore sections (shared by the feed and its drill-down) -->
     <string name="explore_section_trending">رائج الآن</string>
-    <string name="explore_section_new_releases">أحدث الإصدارات</string>
     <string name="explore_section_anticipated">الأكثر انتظاراً</string>
     <string name="explore_section_top_voted">أشهر الأعمال</string>
     <string name="explore_section_top_rated">الأعلى تقييماً</string>
     <string name="explore_section_anime_films">أفلام الأنمي</string>
-    <string name="explore_section_seasonal_anime">أنمي هذا الربع</string>
     <!-- Genre labels: displayed by id, never from the source payload -->
     <string name="genre_28">حركة</string>
     <string name="genre_12">مغامرة</string>

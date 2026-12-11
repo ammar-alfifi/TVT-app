@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
+import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
@@ -96,20 +97,12 @@ internal fun TvFilterSheet(
                 year = draft.year,
                 onYearSelect = { year -> draft = draft.copy(year = year) },
             )
-            SortSection(
-                selected = draft.sort,
-                onSortSelect = { sort -> draft = draft.copy(sort = sort) },
-            )
-            MinImdbVotesSection(
-                minImdbVotes = draft.minImdbVotes,
-                onChange = { votes -> draft = draft.copy(minImdbVotes = votes) },
-            )
-            ProvidersSection(
+            SortAndProvidersSections(
+                draft = draft,
+                onDraftChange = { draft = it },
                 providers = providers,
-                selected = draft.providerIds,
-                failed = providersFailed,
-                onRetry = onRetryMetadata,
-                onToggle = { id -> draft = draft.toggleProvider(id) },
+                providersFailed = providersFailed,
+                onRetryMetadata = onRetryMetadata,
             )
             SheetActions(
                 onReset = { draft = draft.resetForSheet() },
@@ -117,6 +110,41 @@ internal fun TvFilterSheet(
             )
             Spacer(modifier = Modifier.height(TvSpacing.lg))
         }
+    }
+}
+
+/**
+ * Sort, vote floor and providers. The IMDb ranking modes fix the order and read a local
+ * seed with no provider data: sort and providers would promise filters nothing can honour,
+ * so those two modes offer only the vote floor of the three.
+ */
+@Composable
+private fun SortAndProvidersSections(
+    draft: BrowseFilters,
+    onDraftChange: (BrowseFilters) -> Unit,
+    providers: List<WatchProvider>,
+    providersFailed: Boolean,
+    onRetryMetadata: () -> Unit,
+) {
+    val ranking = draft.mode.isImdbRanking()
+    if (!ranking) {
+        SortSection(
+            selected = draft.sort,
+            onSortSelect = { sort -> onDraftChange(draft.copy(sort = sort)) },
+        )
+    }
+    MinImdbVotesSection(
+        minImdbVotes = draft.minImdbVotes,
+        onChange = { votes -> onDraftChange(draft.copy(minImdbVotes = votes)) },
+    )
+    if (!ranking) {
+        ProvidersSection(
+            providers = providers,
+            selected = draft.providerIds,
+            failed = providersFailed,
+            onRetry = onRetryMetadata,
+            onToggle = { id -> onDraftChange(draft.toggleProvider(id)) },
+        )
     }
 }
 
@@ -362,6 +390,10 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         modifier = modifier.padding(top = TvSpacing.xxs),
     )
 }
+
+/** The two modes that list the local IMDb universe in its own fixed order. */
+private fun BrowseMode.isImdbRanking(): Boolean =
+    this == BrowseMode.IMDB_VOTED || this == BrowseMode.IMDB_RATED
 
 /** Reset keeps kind/mode and the anime scope; the sheet's own fields return to default. */
 private fun BrowseFilters.resetForSheet(): BrowseFilters = copy(

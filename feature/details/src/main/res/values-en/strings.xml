@@ -228,8 +228,8 @@
     <string name="details_share_saved">Image saved to your gallery.</string>
     <string name="details_share_failed">Couldn\'t share</string>
     <string name="details_share_note">Share the episode ratings chart.</string>
-    <string name="details_share_note_plain">Share a poster card with your rating and review.</string>
-    <string name="details_share_mode_poster">Poster card</string>
+    <string name="details_share_note_plain">Share a title card with your rating and review.</string>
+    <string name="details_share_mode_poster">Title card</string>
     <string name="details_share_mode_chart">Episode chart</string>
     <string name="details_share_chart_truncated">The chart shows at most the first %1$d seasons and %2$d episodes per season; the rest stays in the app.</string>
     <string name="details_share_my_rating">My rating: %1$s out of 10</string>

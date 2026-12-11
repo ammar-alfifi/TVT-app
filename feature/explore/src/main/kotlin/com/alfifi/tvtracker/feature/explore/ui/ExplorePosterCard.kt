@@ -44,8 +44,6 @@ internal fun ExplorePosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
-    /** Replaces the premiere year when the row is about something else (e.g. "today"). */
-    metaLabel: String? = null,
     /**
      * Drawn as a small «لماذا هذا؟» affordance over the poster when the row can explain itself.
      * Null on the editorial rows: only «مختار لك» carries evidence, and an icon that opens
@@ -90,7 +88,7 @@ internal fun ExplorePosterCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        val meta = metaLabel ?: media.releaseDate?.take(YEAR_LENGTH)
+        val meta = media.releaseDate?.take(YEAR_LENGTH)
         if (!meta.isNullOrBlank()) {
             Text(
                 text = meta,

@@ -71,11 +71,6 @@ data class ExploreSectionState(
     val failed: Boolean = false,
     /** Collapsed sections keep their header only — the Trakt behaviour. */
     val collapsed: Boolean = false,
-    /**
-     * True for a series row about *new episodes today*: the card then shows the airing day
-     * instead of the premiere year, which would be decades old.
-     */
-    val airsToday: Boolean = false,
 )
 
 /**

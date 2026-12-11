@@ -38,7 +38,6 @@ import com.alfifi.tvtracker.core.ui.theme.BaseTheme
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.explore.ExploreSectionState
 import com.alfifi.tvtracker.feature.explore.R
-import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /**
  * One explore section: a collapsible header plus a horizontal row of posters.
@@ -55,9 +54,7 @@ internal fun ExploreSectionBlock(
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
-    seeAllEnabled: Boolean = true,
 ) {
-    val todayLabel = stringResource(CoreUiR.string.explore_airs_today)
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
@@ -67,7 +64,6 @@ internal fun ExploreSectionBlock(
             collapsed = section.collapsed,
             onSeeAll = { onSeeAll(section.type) },
             onToggleCollapse = { onToggleCollapse(section.type) },
-            seeAllEnabled = seeAllEnabled,
         )
         if (section.collapsed) return@Column
 
@@ -85,7 +81,6 @@ internal fun ExploreSectionBlock(
                         media = media,
                         onClick = { onMediaClick(media) },
                         onLongClick = { onMediaLongClick(media) },
-                        metaLabel = if (section.airsToday) todayLabel else null,
                     )
                 }
             }
@@ -101,7 +96,6 @@ internal fun ExploreSectionHeader(
     onSeeAll: () -> Unit,
     onToggleCollapse: () -> Unit,
     modifier: Modifier = Modifier,
-    seeAllEnabled: Boolean = true,
 ) {
     Row(
         modifier = modifier
@@ -113,15 +107,9 @@ internal fun ExploreSectionHeader(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .weight(1f)
-                .then(
-                    if (seeAllEnabled) {
-                        Modifier.clickable(
-                            onClick = onSeeAll,
-                            onClickLabel = stringResource(R.string.explore_see_all),
-                        )
-                    } else {
-                        Modifier
-                    },
+                .clickable(
+                    onClick = onSeeAll,
+                    onClickLabel = stringResource(R.string.explore_see_all),
                 ),
         ) {
             Text(

@@ -94,9 +94,10 @@ class ExploreRecommendationsTest {
     }
 
     @Test
-    fun `the anime most-voted chart merges kinds by vote count and drops non-anime`() = runTest {
+    fun `the anime most-voted chart is series only, ordered by vote count, and drops non-anime`() = runTest {
         // The votes seed holds no anime at all, so this chart is built from TMDB's own vote
-        // order: merged across series and films by vote count, non-anime filtered locally.
+        // order over series: merged across included languages by vote count, non-anime
+        // filtered locally. Films never enter it — they have their own section.
         // Popularity runs opposite to votes on purpose: ordering by popularity instead of
         // vote count (the chart's one job) must fail this test.
         calls.discover = page(
@@ -152,9 +153,10 @@ class ExploreRecommendationsTest {
         assertThat(calls.discoverCountries.distinct()).containsExactly(null, "JP")
 
         val chart = sections.single { it.type == ExploreSectionType.TOP_VOTED }
-        // The one fake page answers both kinds, so each title arrives once per kind.
-        assertThat(chart.items.map { it.mediaId }).containsExactly(11L, 11L, 10L, 10L).inOrder()
-        assertThat(chart.items.map { it.mediaType }).containsExactly("tv", "movie", "tv", "movie")
+        // Series only: the one fake page answers every query, so each title arrives once
+        // per language/country query and de-duplicates into a single series row entry.
+        assertThat(chart.items.map { it.mediaId }).containsExactly(11L, 10L).inOrder()
+        assertThat(chart.items.map { it.mediaType }).containsExactly("tv", "tv")
     }
 
     @Test
@@ -327,8 +329,6 @@ class ExploreRecommendationsTest {
                 calls.trendingKinds += "tv"
                 calls.trending
             }
-
-            "airingTodaySeries" -> TmdbPagedResponse()
 
             else -> error("Unexpected TMDB call: ${method.name}")
         }

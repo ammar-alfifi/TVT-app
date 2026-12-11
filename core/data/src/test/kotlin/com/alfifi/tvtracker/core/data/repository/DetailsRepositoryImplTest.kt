@@ -757,13 +757,7 @@ private class StubTmdbApi : TmdbApi {
         withOriginCountry: String?,
     ): TmdbPagedResponse = TmdbPagedResponse()
 
-    override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
-
     override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
-
-    override suspend fun airingTodaySeries(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
     override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =

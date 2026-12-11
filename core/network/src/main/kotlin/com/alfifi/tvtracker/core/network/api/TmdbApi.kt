@@ -57,23 +57,9 @@ interface TmdbApi {
         @Query("with_origin_country") withOriginCountry: String? = null,
     ): TmdbPagedResponse
 
-    /** The films in cinemas right now — the honest «أحدث الإصدارات» signal for movies. */
-    @GET("tmdb/movie/now_playing")
-    suspend fun nowPlayingMovies(
-        @Query("language") language: String = "ar",
-        @Query("page") page: Int = 1,
-    ): TmdbPagedResponse
-
     /** The films about to open — the honest «الأكثر انتظاراً» signal for movies. */
     @GET("tmdb/movie/upcoming")
     suspend fun upcomingMovies(
-        @Query("language") language: String = "ar",
-        @Query("page") page: Int = 1,
-    ): TmdbPagedResponse
-
-    /** The series with an episode airing today — «أحدث الإصدارات» for series. */
-    @GET("tmdb/tv/airing_today")
-    suspend fun airingTodaySeries(
         @Query("language") language: String = "ar",
         @Query("page") page: Int = 1,
     ): TmdbPagedResponse

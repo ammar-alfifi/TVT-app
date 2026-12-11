@@ -259,8 +259,8 @@
     <string name="details_share_saved">حُفظت الصورة في المعرض.</string>
     <string name="details_share_failed">تعذّرت المشاركة</string>
     <string name="details_share_note">شارك مخطط تقييمات الحلقات.</string>
-    <string name="details_share_note_plain">شارك بطاقة الغلاف مع تقييمك ومراجعتك.</string>
-    <string name="details_share_mode_poster">بطاقة الغلاف</string>
+    <string name="details_share_note_plain">شارك بطاقة العمل مع تقييمك ومراجعتك.</string>
+    <string name="details_share_mode_poster">بطاقة العمل</string>
     <string name="details_share_mode_chart">مخطط الحلقات</string>
     <string name="details_share_chart_truncated">المخطط يعرض أول %1$d مواسم و%2$d حلقات كحد أقصى في الموسم الواحد؛ الباقي يبقى في التطبيق.</string>
     <string name="details_share_my_rating">تقييمي: %1$s من 10</string>

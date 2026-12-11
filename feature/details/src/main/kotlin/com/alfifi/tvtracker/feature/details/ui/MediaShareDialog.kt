@@ -30,8 +30,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,14 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.painter.Painter
@@ -71,7 +65,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
@@ -80,7 +73,7 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
-import com.alfifi.tvtracker.core.domain.model.RatingScale
+import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
 import com.alfifi.tvtracker.core.ui.share.ShareImageWriter
@@ -126,15 +119,13 @@ fun MediaShareDialog(
         mutableStateOf(chartAvailable)
     }
     val effectiveChart = chart && chartAvailable
-    val chartRows = if (effectiveChart) shareChartRows(details, seasonPoints) else 0
-    // The chart caps seasons and rows per season; a long-running series must say so
-    // instead of silently presenting its first slice as the whole show.
-    val chartTruncated = effectiveChart && (
-        seasonPoints.size > MAX_CHART_SEASONS || details.seasons.any { season ->
-            season.seasonNumber > 0 &&
-                season.effectiveNumbers.size > MAX_CHART_ROWS
-        }
-        )
+    // The whole series is fitted into the card (cells shrink past its bounds); only a series
+    // too large even at minimum cell sizes is cut, and the layout says what is shown.
+    val chartLayout = if (effectiveChart) {
+        shareChartLayout(seasonPoints.size, shareChartRows(details, seasonPoints))
+    } else {
+        null
+    }
     // Both card variants carry the poster, so wait for Coil to land it before enabling the share.
     val imagesReady = posterPainter.settled(posterUrl)
 
@@ -263,7 +254,7 @@ fun MediaShareDialog(
                     posterPainter = posterPainter,
                     seasonPoints = seasonPoints,
                     chart = effectiveChart,
-                    chartRows = chartRows,
+                    chartLayout = chartLayout,
                     imagesReady = imagesReady,
                     graphicsLayer = graphicsLayer,
                 )
@@ -279,12 +270,12 @@ fun MediaShareDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                if (chartTruncated) {
+                if (chartLayout?.truncated == true) {
                     Text(
                         text = stringResource(
                             R.string.details_share_chart_truncated,
-                            MAX_CHART_SEASONS,
-                            MAX_CHART_ROWS,
+                            chartLayout.shownColumns,
+                            chartLayout.shownRows,
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -400,13 +391,13 @@ private fun CardPreview(
     posterPainter: Painter,
     seasonPoints: List<SeasonRatingPoint>,
     chart: Boolean,
-    chartRows: Int,
+    chartLayout: ShareChartLayout?,
     imagesReady: Boolean,
     graphicsLayer: GraphicsLayer,
     modifier: Modifier = Modifier,
 ) {
-    val cardWidth = if (chart) SHARE_CHART_WIDTH else POSTER_CARD_WIDTH
-    val cardHeight = if (chart) shareChartHeight(chartRows) else POSTER_CARD_HEIGHT
+    val cardWidth = if (chartLayout != null) SHARE_CHART_WIDTH else TITLE_CARD_WIDTH
+    val cardHeight = chartLayout?.let { shareChartHeight(it) } ?: TITLE_CARD_HEIGHT
     var previewBitmap by remember(chart) { mutableStateOf<ImageBitmap?>(null) }
 
     BoxWithConstraints(
@@ -437,16 +428,16 @@ private fun CardPreview(
                             drawLayer(graphicsLayer)
                         },
                 ) {
-                    if (chart) {
+                    if (chartLayout != null) {
                         ShareChartCard(
                             details = details,
                             state = state,
                             posterPainter = posterPainter,
                             seasonPoints = seasonPoints,
-                            rows = chartRows,
+                            layout = chartLayout,
                         )
                     } else {
-                        ShareMediaCard(
+                        ShareTitleCard(
                             details = details,
                             state = state,
                             posterPainter = posterPainter,
@@ -471,7 +462,7 @@ private fun CardPreview(
             }
         }
     }
-    LaunchedEffect(chart, chartRows, imagesReady, state.episodeRatings) {
+    LaunchedEffect(chart, chartLayout, imagesReady, state.episodeRatings) {
         if (!imagesReady) return@LaunchedEffect
         // Let the layer record a frame with the final poster (or the chart data), then read it.
         withFrameNanos { }
@@ -481,12 +472,14 @@ private fun CardPreview(
 }
 
 /**
- * Poster fallback for movies and series without episode ratings. No season strip: the ratings
- * matrix lives in the chart image, and a half-baked mini-chart here would only duplicate it.
+ * Title-card fallback for movies and series without episode ratings, presented the way the app
+ * presents a title everywhere: a bordered surface on the shared share palette, the poster at the
+ * medium shape, the theme's type scale, and the app's own star run next to the number that
+ * carries the meaning. No season strip: the ratings chart lives in the other mode.
  */
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
-private fun ShareMediaCard(
+private fun ShareTitleCard(
     details: MediaDetails,
     state: DetailsUiState,
     posterPainter: Painter,
@@ -527,33 +520,25 @@ private fun ShareMediaCard(
             R.string.details_director_credit
         },
     )
+    val secondary = Color.White.copy(alpha = SECONDARY_ALPHA)
 
     Box(
         modifier = modifier
-            .width(POSTER_CARD_WIDTH)
-            .height(POSTER_CARD_HEIGHT)
-            .drawBehind {
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(CARD_TOP, CARD_BOTTOM),
-                        start = Offset.Zero,
-                        end = Offset(size.width, size.height),
-                    ),
-                )
-            },
+            .width(TITLE_CARD_WIDTH)
+            .height(TITLE_CARD_HEIGHT)
+            .clip(MaterialTheme.shapes.large)
+            .background(SHARE_CARD_SURFACE)
+            .border(1.dp, SHARE_CARD_OUTLINE, MaterialTheme.shapes.large),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = POSTER_CARD_HORIZONTAL_PADDING)
-                .padding(top = POSTER_CARD_TOP_PADDING, bottom = POSTER_CARD_BOTTOM_PADDING),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(TvSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         ) {
             Text(
                 text = details.title,
-                fontSize = POSTER_CARD_TITLE_SIZE.sp,
-                lineHeight = (POSTER_CARD_TITLE_SIZE * TITLE_LINE_FACTOR).sp,
-                letterSpacing = (-POSTER_CARD_TITLE_SIZE * TITLE_TRACKING).sp,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
                 maxLines = TITLE_MAX_LINES,
@@ -562,9 +547,8 @@ private fun ShareMediaCard(
             if (byline.isNotEmpty()) {
                 Text(
                     text = byline,
-                    fontSize = BYLINE_SIZE.sp,
-                    lineHeight = BYLINE_LINE_HEIGHT.sp,
-                    color = Color.White.copy(alpha = 0.62f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -572,74 +556,61 @@ private fun ShareMediaCard(
             if (people.isNotEmpty()) {
                 Text(
                     text = "$peopleLabel: ${people.joinToString(", ") { it.name }}",
-                    fontSize = BYLINE_SIZE.sp,
-                    lineHeight = BYLINE_LINE_HEIGHT.sp,
-                    color = Color.White.copy(alpha = 0.62f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Image(
                     painter = posterPainter,
                     contentDescription = details.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .width(POSTER_CARD_POSTER_WIDTH)
-                        .height(POSTER_CARD_POSTER_WIDTH * POSTER_ASPECT)
-                        .clip(RoundedCornerShape(POSTER_CORNER))
+                        .width(TITLE_CARD_POSTER_WIDTH)
+                        .height(TITLE_CARD_POSTER_WIDTH * POSTER_ASPECT)
+                        .clip(MaterialTheme.shapes.medium)
                         .background(Color.White.copy(alpha = 0.08f))
-                        .border(
-                            width = 1.dp,
-                            color = Color.White.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(POSTER_CORNER),
-                        ),
+                        .border(1.dp, SHARE_CARD_OUTLINE, MaterialTheme.shapes.medium),
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
                 ) {
                     score?.let { value ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-                        ) {
-                            Text(
-                                text = RatingFormat.oneDecimal(value),
-                                fontSize = (POSTER_CARD_TITLE_SIZE * SCORE_FACTOR).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                RatingStars(score = value)
-                                Text(
-                                    text = stringResource(
-                                        if (userScore != null) {
-                                            R.string.details_my_rating
-                                        } else {
-                                            R.string.details_share_imdb_label
-                                        },
-                                    ),
-                                    fontSize = LABEL_SIZE.sp,
-                                    color = Color.White.copy(alpha = 0.62f),
-                                )
-                            }
-                        }
+                        Text(
+                            text = stringResource(
+                                if (userScore != null) {
+                                    R.string.details_my_rating
+                                } else {
+                                    R.string.details_share_imdb_label
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = secondary,
+                        )
+                        Text(
+                            text = RatingFormat.oneDecimal(value),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                        StarRatingDisplay(rating = value, starSize = TITLE_CARD_STAR_SIZE)
                     }
                 }
             }
             bodyText?.let { text ->
                 Text(
                     text = text,
-                    color = Color.White.copy(alpha = 0.84f),
                     // Reviews and overviews come in both languages; let the first strong character
                     // decide, otherwise the RTL screen reorders English punctuation (`.`, quotes).
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = REVIEW_SIZE.sp,
-                        lineHeight = REVIEW_LINE_HEIGHT.sp,
-                        textDirection = TextDirection.Content,
-                    ),
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                    color = Color.White.copy(alpha = BODY_ALPHA),
                     maxLines = SYNOPSIS_LINES,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -649,50 +620,10 @@ private fun ShareMediaCard(
                 text = stringResource(R.string.details_share_card_footer),
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
-                fontSize = WATERMARK_SIZE.sp,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = WATERMARK_TRACKING.sp,
-                color = Color.White.copy(alpha = 0.92f),
+                color = Color.White.copy(alpha = FOOTER_ALPHA),
             )
-        }
-    }
-}
-
-@Composable
-private fun RatingStars(score: Double, modifier: Modifier = Modifier) {
-    // The score's own 0.1 grid, drawn continuously: a tenth of a point is a twentieth of a
-    // star, so the partial star is clipped to its exact fraction instead of snapping to the
-    // nearest half star and disagreeing with the number beside it. The fill grows from the
-    // reading-edge start (the right, in this RTL card), as in the app's star runs.
-    val stars = (RatingScale.normalize(score) ?: 0.0) / RatingScale.MAX * STAR_COUNT
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(STAR_GAP),
-    ) {
-        repeat(STAR_COUNT) { index ->
-            val fraction = (stars - index).coerceIn(0.0, 1.0).toFloat()
-            Box(modifier = Modifier.size(STAR_SIZE)) {
-                Icon(
-                    imageVector = Icons.Outlined.StarOutline,
-                    contentDescription = null,
-                    tint = STAR_COLOR,
-                    modifier = Modifier.size(STAR_SIZE),
-                )
-                if (fraction > 0f) {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = null,
-                        tint = STAR_COLOR,
-                        modifier = Modifier
-                            .size(STAR_SIZE)
-                            .drawWithContent {
-                                clipRect(left = size.width * (1f - fraction), right = size.width) {
-                                    this@drawWithContent.drawContent()
-                                }
-                            },
-                    )
-                }
-            }
         }
     }
 }
@@ -702,34 +633,17 @@ private val DIALOG_MAX_WIDTH = 340.dp
 private val DIALOG_PADDING = 12.dp
 private val DIALOG_CORNER = 28.dp
 private val PREVIEW_MAX_HEIGHT = 460.dp
-private val POSTER_CARD_WIDTH = 300.dp
-private val POSTER_CARD_HEIGHT = 375.dp
-private val POSTER_CARD_HORIZONTAL_PADDING = 14.dp
-private val POSTER_CARD_TOP_PADDING = 12.dp
-private val POSTER_CARD_BOTTOM_PADDING = 8.dp
-private val POSTER_CARD_POSTER_WIDTH = 112.dp
-private const val POSTER_CARD_TITLE_SIZE = 23
+private val TITLE_CARD_WIDTH = 360.dp
+private val TITLE_CARD_HEIGHT = 450.dp
+private val TITLE_CARD_POSTER_WIDTH = 120.dp
+private val TITLE_CARD_STAR_SIZE = 18.dp
 private const val SYNOPSIS_LINES = 3
 private const val TITLE_MAX_LINES = 2
-private const val TITLE_LINE_FACTOR = 1.1f
-private const val TITLE_TRACKING = 0.02f
-private const val SCORE_FACTOR = 1.15f
-private const val BYLINE_SIZE = 10
-private const val BYLINE_LINE_HEIGHT = 13
-private const val REVIEW_SIZE = 10
-private const val REVIEW_LINE_HEIGHT = 14
-private const val LABEL_SIZE = 9
-private const val WATERMARK_SIZE = 11
-private const val WATERMARK_TRACKING = 1.6f
-private const val STAR_COUNT = 5
-private val STAR_GAP = 1.dp
-private val POSTER_CORNER = 10.dp
 private const val POSTER_ASPECT = 1.5f
+private const val SECONDARY_ALPHA = 0.62f
+private const val BODY_ALPHA = 0.84f
+private const val FOOTER_ALPHA = 0.92f
 private const val YEAR_LENGTH = 4
 private const val GENRE_LIMIT = 3
 private const val BYLINE_SEPARATOR = " · "
-private val STAR_SIZE = 13.dp
-private val STAR_COLOR = Color(0xFFFFB300)
-private val CARD_TOP = Color(0xFF111111)
-private val CARD_BOTTOM = Color(0xFF1B1430)
 private const val CARD_CLIP_LABEL = "TVTracker"

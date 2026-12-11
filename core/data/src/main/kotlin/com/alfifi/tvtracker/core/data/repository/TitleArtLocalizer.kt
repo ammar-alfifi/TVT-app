@@ -155,7 +155,5 @@ class TitleArtLocalizer @Inject constructor(
 /** The sections whose posters come from the title-language list response. */
 private fun ExploreSectionType.usesTitlePosters(): Boolean =
     this == ExploreSectionType.TRENDING ||
-        this == ExploreSectionType.NEW_RELEASES ||
         this == ExploreSectionType.ANTICIPATED ||
-        this == ExploreSectionType.SEASONAL_ANIME ||
         this == ExploreSectionType.ANIME_FILMS

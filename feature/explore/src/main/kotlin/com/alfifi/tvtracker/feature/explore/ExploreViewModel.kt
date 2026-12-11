@@ -354,7 +354,7 @@ class ExploreViewModel @Inject constructor(
     private fun applySections(kind: MediaKind, animeOnly: Boolean, sections: List<ExploreSection>) {
         val byType = sections.associateBy { it.type }
         val collapsed = _uiState.value.sections.associate { it.type to it.collapsed }
-        // The same title is often both trending and newly released; show it once, in the
+        // The same title often appears in several sections; show it once, in the
         // first section that carries it, instead of repeating it down the feed. The two rankings
         // are exempt: there the position is the content, and a title missing from the top of the
         // chart is a wrong chart (8 of IMDb's first 14 films disappeared this way).
@@ -374,12 +374,6 @@ class ExploreViewModel @Inject constructor(
                 loading = false,
                 failed = section == null,
                 collapsed = collapsed[type] ?: false,
-                // «حلقة اليوم» is only honest for the default series feed (the airing-today
-                // chart): the anime segment's NEW_RELEASES is a 45-day discover window, and
-                // tagging a 44-day-old (or upcoming) title «airs today» would also hide its year.
-                airsToday = type == ExploreSectionType.NEW_RELEASES &&
-                    kind == MediaKind.SERIES &&
-                    !animeOnly,
             )
         }
         val failed = sections.isEmpty() || sections.all { it.items.isEmpty() }

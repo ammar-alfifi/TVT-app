@@ -58,12 +58,11 @@ class ExploreViewModelTest {
 
     @Test
     fun `the default presentation never shows the anime-only sections`() = runTest(testDispatcher) {
-        // Regression: mapping over `ExploreSectionType.entries` appended ANIME_FILMS and
-        // SEASONAL_ANIME as permanently-failed rows at the foot of every default feed.
+        // Regression: mapping over `ExploreSectionType.entries` appended ANIME_FILMS as a
+        // permanently-failed row at the foot of every default feed.
         val viewModel = viewModel()
         val withAnimeSections = feed() + listOf(
             ExploreSection(ExploreSectionType.ANIME_FILMS, listOf(media(900))),
-            ExploreSection(ExploreSectionType.SEASONAL_ANIME, listOf(media(901))),
         )
 
         repository.publish(MediaKind.MOVIE, withAnimeSections)
@@ -314,7 +313,7 @@ class ExploreViewModelTest {
             MediaKind.MOVIE,
             listOf(
                 ExploreSection(ExploreSectionType.TRENDING, listOf(repeated, media(10))),
-                ExploreSection(ExploreSectionType.NEW_RELEASES, listOf(repeated, media(11))),
+                ExploreSection(ExploreSectionType.ANTICIPATED, listOf(repeated, media(11))),
             ),
         )
         runCurrent()
@@ -322,7 +321,7 @@ class ExploreViewModelTest {
         val sections = viewModel.uiState.value.sections.associateBy { it.type }
         assertThat(sections.getValue(ExploreSectionType.TRENDING).items.map { it.mediaId })
             .containsExactly(9L, 10L).inOrder()
-        assertThat(sections.getValue(ExploreSectionType.NEW_RELEASES).items.map { it.mediaId })
+        assertThat(sections.getValue(ExploreSectionType.ANTICIPATED).items.map { it.mediaId })
             .containsExactly(11L)
     }
 

@@ -106,11 +106,10 @@ internal fun BrowseContent(
         ) {
             if (drillDown) {
                 TvKindSwitch(kind = state.filters.kind, onKindSelect = onTrendingKindSelect)
-                // The two IMDb rows carry a fixed order — a "sort by" would contradict the
-                // meaning of the section, so the filters stay out of their expansion.
-                if (!state.filters.mode.isImdbRanking()) {
-                    ActiveFiltersRow(filters = state.filters, onOpenFilters = onOpenFilters)
-                }
+                // Every expansion offers the filter sheet — the IMDb rows too: the mediator
+                // applies their genres/year/vote floor locally over the chart (their order
+                // stays the ranking's, so the sheet hides sort/providers for those modes).
+                ActiveFiltersRow(filters = state.filters, onOpenFilters = onOpenFilters)
             } else if (state.tab == BrowseTab.TRENDING) {
                 TvKindSwitch(kind = state.filters.kind, onKindSelect = onTrendingKindSelect)
             } else {
@@ -238,7 +237,8 @@ private fun BrowseFilters.summary(): String {
             add(stringResource(R.string.browse_summary_genres, includedGenres.size))
         }
         if (selectedYear != null) add(stringResource(R.string.browse_summary_year, selectedYear))
-        add(stringResource(sort.labelRes()))
+        // The IMDb modes' order is the ranking itself, never the sheet's sort.
+        if (!mode.isImdbRanking()) add(stringResource(sort.labelRes()))
         if (providerIds.isNotEmpty()) {
             add(stringResource(R.string.browse_summary_providers, providerIds.size))
         }

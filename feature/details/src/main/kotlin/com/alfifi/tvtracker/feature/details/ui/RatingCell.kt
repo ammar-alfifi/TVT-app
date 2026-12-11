@@ -29,6 +29,9 @@ import com.alfifi.tvtracker.core.ui.theme.TvSpacing
  *
  * Everything it shows is already decided by [RatingCellModel] — this function only places the
  * values, so measuring/placing a cell costs no formatting, no `stringResource` and no band scan.
+ * [fontScale] is the grid fit's text scale: a shrunk grid shrinks the in-cell label and star with
+ * it, so they never outgrow the cell around them. The score itself arrives already scaled in
+ * [scoreStyle].
  */
 @Composable
 internal fun EpisodeRatingCell(
@@ -39,8 +42,15 @@ internal fun EpisodeRatingCell(
     width: Dp = 46.dp,
     height: Dp = 38.dp,
     cornerRadius: Dp = 8.dp,
+    fontScale: Float = 1f,
 ) {
     val contentColor = cell.band?.contentColor ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val labelStyle = MaterialTheme.typography.labelSmall
+    val scaledLabelStyle = if (fontScale == 1f) {
+        labelStyle
+    } else {
+        labelStyle.copy(fontSize = labelStyle.fontSize * fontScale)
+    }
 
     Surface(
         onClick = onClick,
@@ -55,11 +65,14 @@ internal fun EpisodeRatingCell(
             cell.episodeLabel?.let { label ->
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = scaledLabelStyle,
                     color = contentColor.copy(alpha = 0.85f),
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(start = 6.dp, top = 5.dp),
+                        .padding(
+                            start = EPISODE_LABEL_PADDING * fontScale,
+                            top = EPISODE_LABEL_PADDING * fontScale,
+                        ),
                 )
             }
             Text(
@@ -80,7 +93,7 @@ internal fun EpisodeRatingCell(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(end = TvSpacing.xxs, top = TvSpacing.xxs)
-                        .size(MINE_STAR_SIZE),
+                        .size((MINE_STAR_SIZE * fontScale).coerceAtLeast(MIN_MINE_STAR_SIZE)),
                 )
             }
         }
@@ -89,3 +102,5 @@ internal fun EpisodeRatingCell(
 
 /** Small enough to sit in a cell's corner without touching the score. */
 private val MINE_STAR_SIZE = 10.dp
+private val MIN_MINE_STAR_SIZE = 6.dp
+private val EPISODE_LABEL_PADDING = 6.dp

@@ -384,6 +384,40 @@ class BrowseRemoteMediatorTest {
     }
 
     @Test
+    fun `ranking grids honour the genre year and vote floor filters locally`() = runTest {
+        // The expanded IMDb rows offer the filter sheet, and the mediator applies the
+        // locally decidable filters over the chart entry and its localized card.
+        val ranks = rankingPair()
+        val rated = BrowseFilters(kind = MediaKind.MOVIE, mode = BrowseMode.IMDB_RATED)
+
+        // Included genres use the discover AND semantics: only the two-genre title passes.
+        newMediator(
+            FakeRatingsRepository(),
+            rated.copy(includedGenres = setOf(18, 80)),
+            ranks,
+        ).load(LoadType.REFRESH, state())
+        assertThat(browseDao.items.map { it.mediaId }).containsExactly(240L)
+
+        // The year filter reads the chart entry's year.
+        browseDao.items.clear()
+        newMediator(
+            FakeRatingsRepository(),
+            rated.copy(year = 1994),
+            ranks,
+        ).load(LoadType.REFRESH, state())
+        assertThat(browseDao.items.map { it.mediaId }).containsExactly(278L)
+
+        // The vote floor keeps only the entry above it.
+        browseDao.items.clear()
+        newMediator(
+            FakeRatingsRepository(),
+            rated.copy(minImdbVotes = 2_500_000),
+            ranks,
+        ).load(LoadType.REFRESH, state())
+        assertThat(browseDao.items.map { it.mediaId }).containsExactly(278L)
+    }
+
+    @Test
     fun `a ranking row tmdb knows nothing about keeps the seed values`() = runTest {
         val rated = BrowseFilters(kind = MediaKind.MOVIE, mode = BrowseMode.IMDB_RATED)
         val ranks = FakeRankRepository(
@@ -404,6 +438,49 @@ class BrowseRemoteMediatorTest {
         val row = browseDao.items.single()
         assertThat(row.title).isEqualTo("The Shawshank Redemption")
         assertThat(row.posterPath).isEqualTo("/seed.jpg")
+    }
+
+    /** Two ranked entries with localized genres: 1994 drama, 1972 drama+crime. */
+    private fun rankingPair(): FakeRankRepository {
+        api.artwork[278L] = TmdbDetailsResponse(
+            id = 278L,
+            title = "The Shawshank Redemption",
+            genres = listOf(com.alfifi.tvtracker.core.network.model.TmdbGenreDto(18, "Drama")),
+            originCountry = listOf("US"),
+            originalLanguage = "en",
+        )
+        api.artwork[240L] = TmdbDetailsResponse(
+            id = 240L,
+            title = "The Godfather",
+            genres = listOf(
+                com.alfifi.tvtracker.core.network.model.TmdbGenreDto(18, "Drama"),
+                com.alfifi.tvtracker.core.network.model.TmdbGenreDto(80, "Crime"),
+            ),
+            originCountry = listOf("US"),
+            originalLanguage = "en",
+        )
+        return FakeRankRepository(
+            ranking = listOf(
+                GlobalRankEntry(
+                    imdbId = "tt0111161",
+                    rank = 1,
+                    rating = 9.3,
+                    votes = 3_000_000,
+                    tmdbId = 278L,
+                    title = "The Shawshank Redemption",
+                    year = 1994,
+                ),
+                GlobalRankEntry(
+                    imdbId = "tt0068646",
+                    rank = 2,
+                    rating = 9.2,
+                    votes = 2_000_000,
+                    tmdbId = 240L,
+                    title = "The Godfather",
+                    year = 1972,
+                ),
+            ),
+        )
     }
 
     private fun newMediator(
@@ -746,13 +823,7 @@ private class FakeTmdbApi : TmdbApi {
         } ?: respond(page)
     }
 
-    override suspend fun nowPlayingMovies(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
-
     override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
-
-    override suspend fun airingTodaySeries(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
     override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =
