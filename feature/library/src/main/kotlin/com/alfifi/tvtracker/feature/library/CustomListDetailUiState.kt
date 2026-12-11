@@ -100,8 +100,9 @@ data class CustomListDetailUiState(
     val searching: Boolean get() = query.isNotBlank()
 
     /** The rows the screen draws: a smart list's search already happened in its query. */
-    val shownItems: List<ListItem>
-        get() = if (smartDefinition != null) visibleItems else visibleItems.filterByQuery(query)
+    val shownItems: List<ListItem> by lazy(LazyThreadSafetyMode.NONE) {
+        if (smartDefinition != null) visibleItems else visibleItems.filterByQuery(query)
+    }
 
     /** How many works the user hid from this list. */
     val hiddenCount: Int get() = hidden.size
@@ -116,13 +117,18 @@ data class CustomListDetailUiState(
      * The items the screen shows. A smart list's rows are already the answer to its rules: applying
      * a saved type filter on top could paint «لا شيء يطابق الشروط» while the tile counts the works,
      * so its query order and full result set are used as they arrived.
+     *
+     * Built lazily once per state instance: every input is a constructor val, so the screen's
+     * repeated reads (and its `remember` keys over them) reuse one filter/sort instead of redoing
+     * it per recomposition.
      */
-    val visibleItems: List<ListItem>
-        get() = if (smartDefinition != null) {
+    val visibleItems: List<ListItem> by lazy(LazyThreadSafetyMode.NONE) {
+        if (smartDefinition != null) {
             items
         } else {
             items.applyListView(sortMode, typeFilter)
         }
+    }
 
     /**
      * How many seasons the **whole** list holds, not just the page on screen.

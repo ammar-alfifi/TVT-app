@@ -85,8 +85,13 @@ data class SmartListEditorUiState(
     val catalogSupported: Boolean = false,
 ) {
 
-    val definition: SmartListDefinition
-        get() = SmartListDefinition(
+    /**
+     * Parsed once per state instance: every input is a constructor val, so the result never
+     * changes between reads — [fieldErrors] and [canSave] alone ask for it several times per
+     * recomposition, and each ask used to re-trim and re-parse every number box.
+     */
+    val definition: SmartListDefinition by lazy(LazyThreadSafetyMode.NONE) {
+        SmartListDefinition(
             scope = scope,
             conditions = SmartListConditions(
                 yearFrom = yearFrom.trim().toIntOrNull(),
@@ -107,6 +112,7 @@ data class SmartListEditorUiState(
                 animeOnly = animeOnly && scope.animeSupported,
             ),
         )
+    }
 
     /**
      * The names a suggested list name needs; the domain only knows ids.

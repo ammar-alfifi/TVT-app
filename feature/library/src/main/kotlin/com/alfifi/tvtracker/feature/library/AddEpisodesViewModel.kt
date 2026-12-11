@@ -156,9 +156,9 @@ class AddEpisodesViewModel @Inject constructor(
     /** One tap adds the whole season as a single list item. */
     fun onAddSeason(number: Int) {
         val state = _uiState.value
-        val show = state.show ?: return
-        val season = state.seasons.firstOrNull { it.number == number } ?: return
-        if (season.added) return
+        val show = state.show
+        val season = state.seasons.firstOrNull { it.number == number }
+        if (show == null || season == null || season.added) return
         viewModelScope.launch {
             val ref = ListItemRef.Season(show.mediaId, number)
             val snapshot = ListItemSnapshot(
@@ -214,10 +214,10 @@ class AddEpisodesViewModel @Inject constructor(
     /** Adds the selected episodes in one batch and keeps the sheet open on the same season. */
     fun onConfirm() {
         val state = _uiState.value
-        val show = state.show ?: return
-        val season = state.season ?: return
+        val show = state.show
+        val season = state.season
         val chosen = state.episodes.filter { it.number in state.selected && !it.added }
-        if (chosen.isEmpty()) return
+        if (show == null || season == null || chosen.isEmpty()) return
         viewModelScope.launch {
             val items = chosen.map { episode ->
                 ListItemRef.Episode(show.mediaId, season.number, episode.number) to ListItemSnapshot(
@@ -343,17 +343,20 @@ class AddEpisodesViewModel @Inject constructor(
         _uiState.update { it.copy(loading = false, error = false, episodes = episodes) }
     }
 
-    private fun ListItem.toShowOption(): EpisodeShowOption? {
-        if (itemType != ListItemType.TV) return null
-        val ref = parseListItemKey(itemKey) as? ListItemRef.Series ?: return null
-        return EpisodeShowOption(
-            mediaId = ref.mediaId,
-            title = title,
-            year = subtitle,
-            posterPath = imagePath,
-            inList = true,
-        )
-    }
+    private fun ListItem.toShowOption(): EpisodeShowOption? =
+        if (itemType != ListItemType.TV) {
+            null
+        } else {
+            (parseListItemKey(itemKey) as? ListItemRef.Series)?.let { ref ->
+                EpisodeShowOption(
+                    mediaId = ref.mediaId,
+                    title = title,
+                    year = subtitle,
+                    posterPath = imagePath,
+                    inList = true,
+                )
+            }
+        }
 
     private fun MediaSummary.toShowOption() = EpisodeShowOption(
         mediaId = mediaId,
