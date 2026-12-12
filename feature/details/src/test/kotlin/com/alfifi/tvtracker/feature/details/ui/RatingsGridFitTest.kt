@@ -208,4 +208,67 @@ class RatingsGridFitTest {
         assertThat(layout.shownRows).isEqualTo(31)
         assertThat(layout.cardWidth).isEqualTo(1116.dp)
     }
+
+    @Test
+    fun `the wrapped share layout flows ten cells a line inside the widened sheet`() {
+        // Person of Interest at the source: 5 seasons, 23 episodes in the longest.
+        val layout = shareChartLayout(
+            columnCount = 5,
+            rowCount = 23,
+            posterLayout = SharePosterLayout.LEFT,
+            chartStyle = ShareChartStyle.WRAPPED,
+        )
+
+        assertThat(layout.wrappedPerLine).isEqualTo(10)
+        // pads 24 + poster column 140 + gap 20 + inner pads 24 - last gap 6, then 66 a cell.
+        assertThat(layout.cardWidth).isEqualTo(862.dp)
+    }
+
+    @Test
+    fun `the inverted share layout counts episodes as columns plus the average column`() {
+        val layout = shareChartLayout(
+            columnCount = 5,
+            rowCount = 23,
+            posterLayout = SharePosterLayout.LEFT,
+            chartStyle = ShareChartStyle.GRID,
+            invert = true,
+            showAverages = true,
+        )
+
+        // 224 base + 56*23 - 4 cells + the 106-wide average column with its gap.
+        assertThat(layout.cardWidth).isEqualTo(1618.dp)
+    }
+
+    @Test
+    fun `the inverted share layout without averages drops the average column`() {
+        val layout = shareChartLayout(
+            columnCount = 5,
+            rowCount = 23,
+            posterLayout = SharePosterLayout.LEFT,
+            chartStyle = ShareChartStyle.GRID,
+            invert = true,
+            showAverages = false,
+        )
+
+        assertThat(layout.cardWidth).isEqualTo(1508.dp)
+    }
+
+    @Test
+    fun `the top and background posters keep their own minimum sheet widths`() {
+        val top = shareChartLayout(
+            columnCount = 5,
+            rowCount = 23,
+            posterLayout = SharePosterLayout.TOP,
+            chartStyle = ShareChartStyle.GRID,
+        )
+        val background = shareChartLayout(
+            columnCount = 5,
+            rowCount = 23,
+            posterLayout = SharePosterLayout.BACKGROUND,
+            chartStyle = ShareChartStyle.GRID,
+        )
+
+        assertThat(top.cardWidth).isEqualTo(400.dp)
+        assertThat(background.cardWidth).isEqualTo(640.dp)
+    }
 }

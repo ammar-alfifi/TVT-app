@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // cohesive share sheet: settings, preview, card variants
+
 package com.alfifi.tvtracker.feature.details.ui
 
 import android.Manifest
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,18 +34,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -113,14 +119,14 @@ import kotlinx.coroutines.launch
 /**
  * Shares the title as its episode-ratings chart (series with ratings) or as the poster
  * card (movies and series without episode ratings), in the same bottom sheet every other
- * details action opens from. A series that has both can switch: the chart used to be forced
- * on it, so recommending the show itself meant cropping the ratings grid.
+ * details action opens from.
  *
- * The owner picks what the card carries (artwork, review/overview, scores) and the choice
- * applies to the picture and to the shared text alike. Every exit carries the same text
- * payload (see [ShareInsights.shareText]); the image exits add the rendered card, and the
- * gallery exit saves that card as a PNG. Failures toast here: a snackbar in the host
- * scaffold sits behind this sheet's window and would never be seen.
+ * The owner customises the export with the source's settings (format, poster layout, chart
+ * style, ratings source, seasons, theme, and the advanced averages and rating size — see
+ * [ShareSettingsSection]). Every exit carries the same text payload (see
+ * [ShareInsights.shareText]); the image exits add the rendered card, and the gallery exit
+ * saves that card as a PNG. Failures toast here: a snackbar in the host scaffold sits
+ * behind this sheet's window and would never be seen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -147,29 +153,87 @@ fun MediaShareSheet(
         size = TmdbImages.POSTER_LARGE_SIZE,
     )
     val posterPainter = rememberRemotePainter(posterUrl)
-    var includeArt by remember(details.mediaId, details.mediaType) {
-        mutableStateOf(posterUrl != null)
+    val backdropUrl = remember(details.backdropPath) {
+        TmdbImages.backdrop(details.backdropPath, TmdbImages.BACKDROP_LARGE_SIZE)
     }
-    var includeBody by remember(details.mediaId, details.mediaType) { mutableStateOf(true) }
-    var includeScores by remember(details.mediaId, details.mediaType) { mutableStateOf(true) }
-    val showPoster = includeArt && posterUrl != null
+    val backdropPainter = rememberRemotePainter(backdropUrl)
+    val showPoster = posterUrl != null
+    val settings = remember(details.mediaId, details.mediaType) { ShareSettings() }
 
-    val seasonPoints = DetailsInsights.seasonRatingAverages(details.seasons, state.episodeRatings)
-    val chartAvailable = details.isSeries && seasonPoints.isNotEmpty()
-    var chart by remember(details.mediaId, details.mediaType, chartAvailable) {
-        mutableStateOf(chartAvailable)
+    val publicPoints = remember(details.seasons, state.episodeRatings) {
+        DetailsInsights.seasonRatingAverages(details.seasons, state.episodeRatings)
     }
-    val effectiveChart = chart && chartAvailable
+    val myPoints = remember(details.seasons, state.episodeStates) {
+        DetailsInsights.seasonUserRatingAverages(details.seasons, state.episodeStates)
+    }
+    // A source with no ratings cannot draw a chart: fall back to whichever source can.
+    val ratingsSource = when {
+        settings.source == ShareRatingsSource.MINE && myPoints.isNotEmpty() -> ShareRatingsSource.MINE
+        publicPoints.isNotEmpty() -> ShareRatingsSource.PUBLIC
+        myPoints.isNotEmpty() -> ShareRatingsSource.MINE
+        else -> ShareRatingsSource.PUBLIC
+    }
+    val sourcePoints = if (ratingsSource == ShareRatingsSource.MINE) myPoints else publicPoints
+    val selectedPoints = remember(sourcePoints, settings.selectedSeasons) {
+        val selected = settings.selectedSeasons
+        if (selected == null) sourcePoints else sourcePoints.filter { it.seasonNumber in selected }
+    }
+    val chartAvailable = details.isSeries && sourcePoints.isNotEmpty()
+    val effectiveChart = chartAvailable && selectedPoints.isNotEmpty()
     // The sheet grows for long runs (cells never shrink); only past the layout's caps is a
     // series cut, and the layout says what is shown.
     val chartLayout = if (effectiveChart) {
-        shareChartLayout(seasonPoints.size, shareChartRows(details, seasonPoints))
+        shareChartLayout(
+            columnCount = selectedPoints.size,
+            rowCount = shareChartRows(details, selectedPoints),
+            posterLayout = settings.posterLayout,
+            chartStyle = settings.chartStyle,
+            invert = settings.invertGrid,
+            showAverages = settings.showAverages,
+        )
     } else {
         null
     }
+    val ratings = remember(state.episodeRatings, state.episodeStates, ratingsSource) {
+        if (ratingsSource == ShareRatingsSource.MINE) {
+            state.episodeStates.mapValues { (_, episodes) ->
+                episodes.entries.mapNotNull { (number, episodeState) ->
+                    episodeState.userRating
+                        ?.takeIf { it.isFinite() && it > 0.0 }
+                        ?.let { number to it }
+                }.toMap()
+            }
+        } else {
+            state.episodeRatings.mapValues { (_, episodes) ->
+                episodes.mapValues { (_, rating) -> rating.value }
+            }
+        }
+    }
+    val chartOptions = ShareChartOptions(
+        posterLayout = settings.posterLayout,
+        chartStyle = settings.chartStyle,
+        invert = settings.invertGrid,
+        showAverages = settings.showAverages,
+        ratingSize = settings.ratingSize,
+        theme = settings.theme,
+    )
+    val previewKey = listOf(
+        settings.format,
+        settings.posterLayout,
+        settings.chartStyle,
+        settings.invertGrid,
+        settings.showAverages,
+        settings.ratingSize,
+        settings.theme,
+        ratingsSource,
+        settings.selectedSeasons,
+        effectiveChart,
+    ).joinToString()
     // Both card variants carry the poster, so wait for Coil to land it before enabling the
-    // image exits: a share must never ship a blank poster.
-    val imagesReady = posterPainter.settled(posterUrl)
+    // image exits: a share must never ship a blank poster. The backdrop counts only where
+    // the layout actually draws it (top banner, background); on the left it is never drawn.
+    val imagesReady = posterPainter.settled(posterUrl) &&
+        (settings.posterLayout == SharePosterLayout.LEFT || backdropPainter.settled(backdropUrl))
 
     val typeLabel = stringResource(
         if (details.isSeries) {
@@ -205,13 +269,13 @@ fun MediaShareSheet(
         details = details,
         link = link,
         metaLine = metaLine,
-        userRating = if (includeScores) state.userRating else null,
-        review = if (includeBody) state.userState?.review else null,
+        userRating = state.userRating,
+        review = state.userState?.review,
         watched = state.watched,
         myRatingFormat = stringResource(R.string.details_share_my_rating),
         imdbFormat = stringResource(R.string.details_share_imdb_score),
         watchedLabel = stringResource(R.string.details_share_watched_badge),
-        showImdbScore = includeScores,
+        showImdbScore = true,
         likedLabel = stringResource(R.string.details_share_liked).takeIf { state.liked },
         progressLabel = progressLabel,
     )
@@ -301,29 +365,20 @@ fun MediaShareSheet(
                 text = stringResource(R.string.details_share_title),
                 style = MaterialTheme.typography.titleLarge,
             )
-            if (chartAvailable) {
-                TvSegmentedControl(
-                    labels = listOf(
-                        stringResource(R.string.details_share_mode_poster),
-                        stringResource(R.string.details_share_mode_chart),
-                    ),
-                    selectedIndex = if (effectiveChart) 1 else 0,
-                    onSelect = { chart = it == 1 },
-                    icons = listOf(Icons.Filled.Image, Icons.Filled.Star),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
             CardPreview(
                 details = details,
                 state = state,
                 posterPainter = posterPainter,
-                seasonPoints = seasonPoints,
-                chart = effectiveChart,
+                backdropPainter = backdropPainter,
+                points = selectedPoints,
+                ratings = ratings,
                 chartLayout = chartLayout,
+                options = chartOptions,
+                palette = chartOptions.palette,
+                format = settings.format,
                 showPoster = showPoster,
-                includeBody = includeBody,
-                includeScores = includeScores,
                 imagesReady = imagesReady,
+                previewKey = previewKey,
                 graphicsLayer = graphicsLayer,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
@@ -357,14 +412,13 @@ fun MediaShareSheet(
                     )
                 }
             }
-            ShareOptionsSection(
-                hasPoster = posterUrl != null,
-                includeArt = includeArt,
-                includeBody = includeBody,
-                includeScores = includeScores,
-                onIncludeArtChange = { includeArt = it },
-                onIncludeBodyChange = { includeBody = it },
-                onIncludeScoresChange = { includeScores = it },
+            ShareSettingsSection(
+                settings = settings,
+                details = details,
+                ratingsSource = ratingsSource,
+                sourcePoints = sourcePoints,
+                publicAvailable = publicPoints.isNotEmpty(),
+                myAvailable = myPoints.isNotEmpty(),
             )
             Button(
                 onClick = { shareBitmap() },
@@ -430,55 +484,341 @@ fun MediaShareSheet(
     }
 }
 
-/** What the exported card carries; every switch writes through to the picture and the text. */
+/** The owner's export choices: the source share page's settings, as one mutable holder. */
+private class ShareSettings {
+    var format by mutableStateOf(ShareFormat.ORIGINAL)
+    var posterLayout by mutableStateOf(SharePosterLayout.LEFT)
+    var chartStyle by mutableStateOf(ShareChartStyle.GRID)
+    var invertGrid by mutableStateOf(false)
+    var source by mutableStateOf(ShareRatingsSource.PUBLIC)
+    var selectedSeasons by mutableStateOf<Set<Int>?>(null)
+    var theme by mutableStateOf(ShareImageTheme.DARK)
+    var showAverages by mutableStateOf(true)
+    var ratingSize by mutableStateOf(ShareRatingSize.DEFAULT)
+    var advancedExpanded by mutableStateOf(false)
+}
+
+/**
+ * The settings panel, in the source's own sections: format; layout (poster position, chart
+ * style, inversion); ratings source; seasons to draw; image theme; and the advanced pair
+ * (season averages, rating size). Chart sections appear only for a series that has a chart;
+ * the source's own-ratings option is this app's, its Series Graph option has no data here.
+ */
+@Suppress("LongMethod")
 @Composable
-private fun ShareOptionsSection(
-    hasPoster: Boolean,
-    includeArt: Boolean,
-    includeBody: Boolean,
-    includeScores: Boolean,
-    onIncludeArtChange: (Boolean) -> Unit,
-    onIncludeBodyChange: (Boolean) -> Unit,
-    onIncludeScoresChange: (Boolean) -> Unit,
+private fun ShareSettingsSection(
+    settings: ShareSettings,
+    details: MediaDetails,
+    ratingsSource: ShareRatingsSource,
+    sourcePoints: List<SeasonRatingPoint>,
+    publicAvailable: Boolean,
+    myAvailable: Boolean,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.details_share_options_title),
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(bottom = TvSpacing.xxs),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+    ) {
+        SettingsSectionTitle(stringResource(R.string.details_share_format_title))
+        TvSegmentedControl(
+            labels = listOf(
+                stringResource(R.string.details_share_format_original),
+                stringResource(R.string.details_share_format_portrait),
+                stringResource(R.string.details_share_format_story),
+                stringResource(R.string.details_share_format_square),
+            ),
+            selectedIndex = settings.format.ordinal,
+            onSelect = { settings.format = ShareFormat.entries[it] },
+            modifier = Modifier.fillMaxWidth(),
         )
-        if (hasPoster) {
-            ShareOptionRow(
-                label = stringResource(R.string.details_share_include_art),
-                checked = includeArt,
-                onCheckedChange = onIncludeArtChange,
+        SettingsSectionTitle(stringResource(R.string.details_share_layout_title))
+        SettingsLabel(stringResource(R.string.details_share_poster_label))
+        TvSegmentedControl(
+            labels = listOf(
+                stringResource(R.string.details_share_poster_left),
+                stringResource(R.string.details_share_poster_top),
+                stringResource(R.string.details_share_poster_background),
+            ),
+            selectedIndex = settings.posterLayout.ordinal,
+            onSelect = { settings.posterLayout = SharePosterLayout.entries[it] },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (details.isSeries) {
+            SettingsLabel(stringResource(R.string.details_share_chart_label))
+            TvSegmentedControl(
+                labels = listOf(
+                    stringResource(R.string.details_share_chart_grid),
+                    stringResource(R.string.details_share_chart_wrapped),
+                ),
+                selectedIndex = settings.chartStyle.ordinal,
+                onSelect = { settings.chartStyle = ShareChartStyle.entries[it] },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.details_share_invert_title),
+                subtitle = stringResource(R.string.details_share_invert_subtitle),
+                checked = settings.invertGrid,
+                onCheckedChange = { settings.invertGrid = it },
             )
         }
-        ShareOptionRow(
-            label = stringResource(R.string.details_share_include_body),
-            checked = includeBody,
-            onCheckedChange = onIncludeBodyChange,
-        )
-        ShareOptionRow(
-            label = stringResource(R.string.details_share_include_scores),
-            checked = includeScores,
-            onCheckedChange = onIncludeScoresChange,
+        if (details.isSeries && (publicAvailable || myAvailable)) {
+            SettingsSectionTitle(stringResource(R.string.details_share_ratings_title))
+            val votes = details.imdbRating?.votes
+            SettingsRadioRow(
+                title = stringResource(R.string.details_share_ratings_public),
+                subtitle = if (votes != null) {
+                    stringResource(R.string.details_share_ratings_public_sub_votes, compactCount(votes))
+                } else {
+                    stringResource(R.string.details_share_ratings_public_sub)
+                },
+                selected = ratingsSource == ShareRatingsSource.PUBLIC,
+                enabled = publicAvailable,
+                onClick = { settings.source = ShareRatingsSource.PUBLIC },
+            )
+            SettingsRadioRow(
+                title = stringResource(R.string.details_share_ratings_mine),
+                subtitle = stringResource(R.string.details_share_ratings_mine_sub),
+                selected = ratingsSource == ShareRatingsSource.MINE,
+                enabled = myAvailable,
+                onClick = { settings.source = ShareRatingsSource.MINE },
+            )
+        }
+        if (details.isSeries && sourcePoints.isNotEmpty()) {
+            SeasonsSettings(settings, details, sourcePoints)
+            AdvancedSettings(settings)
+        }
+        SettingsSectionTitle(stringResource(R.string.details_share_theme_title))
+        TvSegmentedControl(
+            labels = listOf(
+                stringResource(R.string.details_share_theme_light),
+                stringResource(R.string.details_share_theme_dark),
+            ),
+            selectedIndex = settings.theme.ordinal,
+            onSelect = { settings.theme = ShareImageTheme.entries[it] },
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
+/** The seasons to draw, each with its episode count; «all» is the null selection. */
 @Composable
-private fun ShareOptionRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = { Text(text = label) },
-        trailingContent = {
-            TvSwitch(checked = checked, onCheckedChange = onCheckedChange)
-        },
+private fun SeasonsSettings(
+    settings: ShareSettings,
+    details: MediaDetails,
+    sourcePoints: List<SeasonRatingPoint>,
+) {
+    val seasonsByNumber = details.seasons.associateBy { it.seasonNumber }
+    val rows = sourcePoints.map { point ->
+        point.seasonNumber to (seasonsByNumber[point.seasonNumber]?.effectiveNumbers?.size ?: point.episodeCount)
+    }
+    val selected = settings.selectedSeasons
+    val totalEpisodes = rows.sumOf { it.second }
+    Column {
+        SettingsSectionTitle(
+            text = stringResource(R.string.details_share_seasons_title),
+            trailing = if (selected == null) {
+                pluralStringResource(R.plurals.details_share_seasons_part, rows.size, rows.size)
+            } else {
+                stringResource(R.string.details_share_seasons_selected, selected.size, rows.size)
+            },
+        )
+        SettingsCheckRow(
+            title = stringResource(R.string.details_share_seasons_all),
+            trailing = pluralStringResource(R.plurals.details_share_episodes_part, totalEpisodes, totalEpisodes),
+            checked = selected == null,
+            onClick = { settings.selectedSeasons = null },
+        )
+        rows.forEach { (seasonNumber, count) ->
+            SettingsCheckRow(
+                title = stringResource(R.string.details_share_season_row, seasonNumber),
+                trailing = pluralStringResource(R.plurals.details_share_episodes_part, count, count),
+                checked = selected == null || seasonNumber in selected,
+                onClick = { toggleSeason(settings, seasonNumber, rows.map { it.first }.toSet()) },
+            )
+        }
+    }
+}
+
+/** One season in or out of the selection; selecting back every season restores «all». */
+private fun toggleSeason(settings: ShareSettings, seasonNumber: Int, all: Set<Int>) {
+    val current = settings.selectedSeasons
+    val next = when {
+        current == null -> setOf(seasonNumber)
+        seasonNumber in current -> current - seasonNumber
+        else -> current + seasonNumber
+    }
+    settings.selectedSeasons = if (next.size == all.size) null else next
+}
+
+/** The collapsible advanced pair: season averages and the rating size. */
+@Composable
+private fun AdvancedSettings(settings: ShareSettings) {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { settings.advancedExpanded = !settings.advancedExpanded }
+                .padding(vertical = TvSpacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.details_share_advanced_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = stringResource(R.string.details_share_advanced_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = if (settings.advancedExpanded) {
+                    Icons.Filled.ExpandLess
+                } else {
+                    Icons.Filled.ExpandMore
+                },
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (settings.advancedExpanded) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.details_share_avg_title),
+                subtitle = stringResource(R.string.details_share_avg_subtitle),
+                checked = settings.showAverages,
+                onCheckedChange = { settings.showAverages = it },
+            )
+            SettingsLabel(stringResource(R.string.details_share_rating_size))
+            TvSegmentedControl(
+                labels = listOf(
+                    stringResource(R.string.details_share_size_small),
+                    stringResource(R.string.details_share_size_default),
+                    stringResource(R.string.details_share_size_large),
+                ),
+                selectedIndex = settings.ratingSize.ordinal,
+                onSelect = { settings.ratingSize = ShareRatingSize.entries[it] },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionTitle(text: String, trailing: String? = null) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = TvSpacing.xs, bottom = TvSpacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            Text(
+                text = trailing,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = TvSpacing.xs, bottom = TvSpacing.xxs),
+    )
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 2.dp),
-    )
+            .padding(vertical = TvSpacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TvSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingsRadioRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val titleColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onClick() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick.takeIf { enabled }, enabled = enabled)
+        Column {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsCheckRow(
+    title: String,
+    trailing: String,
+    checked: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = TvSpacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = { onClick() })
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = trailing,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /**
@@ -517,29 +857,70 @@ private fun AsyncImagePainter.settled(url: String?): Boolean =
         state is AsyncImagePainter.State.Success ||
         state is AsyncImagePainter.State.Error
 
-@Suppress("LongMethod")
+/** The chart card when the series has one to draw, the title card otherwise. */
+@Composable
+private fun ShareCardContent(
+    details: MediaDetails,
+    state: DetailsUiState,
+    posterPainter: Painter,
+    backdropPainter: Painter?,
+    points: List<SeasonRatingPoint>,
+    ratings: Map<Int, Map<Int, Double>>,
+    chartLayout: ShareChartLayout?,
+    options: ShareChartOptions,
+    palette: ShareCardPalette,
+    showPoster: Boolean,
+) {
+    if (chartLayout != null) {
+        ShareChartCard(
+            details = details,
+            posterPainter = posterPainter,
+            backdropPainter = backdropPainter,
+            showPoster = showPoster,
+            points = points,
+            ratings = ratings,
+            layout = chartLayout,
+            options = options,
+        )
+    } else {
+        ShareTitleCard(
+            details = details,
+            state = state,
+            posterPainter = posterPainter,
+            backdropPainter = backdropPainter,
+            showPoster = showPoster,
+            palette = palette,
+            posterLayout = options.posterLayout,
+        )
+    }
+}
+
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun CardPreview(
     details: MediaDetails,
     state: DetailsUiState,
     posterPainter: Painter,
-    seasonPoints: List<SeasonRatingPoint>,
-    chart: Boolean,
+    backdropPainter: Painter?,
+    points: List<SeasonRatingPoint>,
+    ratings: Map<Int, Map<Int, Double>>,
     chartLayout: ShareChartLayout?,
+    options: ShareChartOptions,
+    palette: ShareCardPalette,
+    format: ShareFormat,
     showPoster: Boolean,
-    includeBody: Boolean,
-    includeScores: Boolean,
     imagesReady: Boolean,
+    previewKey: String,
     graphicsLayer: GraphicsLayer,
     modifier: Modifier = Modifier,
 ) {
     val cardWidth = chartLayout?.cardWidth ?: SHARE_CARD_MIN_WIDTH
-    var previewBitmap by remember(chart) { mutableStateOf<ImageBitmap?>(null) }
+    var previewBitmap by remember(previewKey) { mutableStateOf<ImageBitmap?>(null) }
     // The card keeps its natural height (the sheet grammar sizes to content, as the source
     // does). It is measured in an invisible layer unbounded by the preview's own bounds —
     // feeding the measured size back into those bounds would shrink it toward zero — and the
     // preview scales that size into the sheet's width.
-    var naturalSize by remember(chart) { mutableStateOf<IntSize?>(null) }
+    var naturalSize by remember(previewKey) { mutableStateOf<IntSize?>(null) }
     val density = LocalDensity.current
     val fallbackHeight = if (chartLayout != null) FALLBACK_CHART_HEIGHT else FALLBACK_TITLE_HEIGHT
 
@@ -573,25 +954,43 @@ private fun CardPreview(
                         drawLayer(graphicsLayer)
                     },
             ) {
-                if (chartLayout != null) {
-                    ShareChartCard(
+                // A fixed format crops the natural card into its aspect canvas, top-aligned
+                // on a surface field, exactly as the source's formats frame the chart.
+                val aspect = format.aspectRatio
+                if (aspect == null) {
+                    ShareCardContent(
                         details = details,
                         state = state,
                         posterPainter = posterPainter,
-                        seasonPoints = seasonPoints,
-                        layout = chartLayout,
-                        showLegend = includeScores,
+                        backdropPainter = backdropPainter,
+                        points = points,
+                        ratings = ratings,
+                        chartLayout = chartLayout,
+                        options = options,
+                        palette = palette,
                         showPoster = showPoster,
                     )
                 } else {
-                    ShareTitleCard(
-                        details = details,
-                        state = state,
-                        posterPainter = posterPainter,
-                        showPoster = showPoster,
-                        includeBody = includeBody,
-                        includeScores = includeScores,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .width(cardWidth)
+                            .aspectRatio(aspect)
+                            .clipToBounds()
+                            .background(palette.surface),
+                    ) {
+                        ShareCardContent(
+                            details = details,
+                            state = state,
+                            posterPainter = posterPainter,
+                            backdropPainter = backdropPainter,
+                            points = points,
+                            ratings = ratings,
+                            chartLayout = chartLayout,
+                            options = options,
+                            palette = palette,
+                            showPoster = showPoster,
+                        )
+                    }
                 }
             }
         }
@@ -614,20 +1013,30 @@ private fun CardPreview(
         }
     }
     LaunchedEffect(
-        chart,
-        chartLayout,
+        previewKey,
         imagesReady,
-        state.episodeRatings,
-        showPoster,
-        includeBody,
-        includeScores,
         naturalSize,
+        state.userRating,
+        state.userState,
+        state.liked,
+        state.watchedEpisodes,
     ) {
-        if (!imagesReady || naturalSize == null) return@LaunchedEffect
-        // Let the layer record a frame with the final poster (or the chart data), then read it.
-        withFrameNanos { }
-        withFrameNanos { }
-        previewBitmap = runCatching { graphicsLayer.toImageBitmap() }.getOrNull()
+        val target = naturalSize ?: return@LaunchedEffect
+        if (!imagesReady) return@LaunchedEffect
+        // Let the layer record a frame with the final poster (or the chart data), then read
+        // it — but only once the recording matches the measured size: a capture taken while
+        // a settings change is still settling reads the previous card's frame, cropped.
+        var captured: ImageBitmap? = null
+        repeat(CAPTURE_ATTEMPTS) {
+            withFrameNanos { }
+            withFrameNanos { }
+            captured = runCatching { graphicsLayer.toImageBitmap() }.getOrNull()
+            if (captured != null && captured?.width == target.width && captured?.height == target.height) {
+                previewBitmap = captured
+                return@LaunchedEffect
+            }
+        }
+        previewBitmap = captured
     }
 }
 
@@ -645,21 +1054,17 @@ private fun ShareTitleCard(
     details: MediaDetails,
     state: DetailsUiState,
     posterPainter: Painter,
+    backdropPainter: Painter?,
     showPoster: Boolean,
-    includeBody: Boolean,
-    includeScores: Boolean,
+    palette: ShareCardPalette,
+    posterLayout: SharePosterLayout,
     modifier: Modifier = Modifier,
 ) {
-    val bodyText = if (includeBody) {
-        ShareInsights.cardBodyText(
-            state.userState?.review,
-            details.tagline,
-            details.overview,
-        )
-    } else {
-        null
-    }
-    val userScore = if (includeScores) state.userRating else null
+    val bodyText = ShareInsights.cardBodyText(
+        state.userState?.review,
+        details.tagline,
+        details.overview,
+    )
     val people = DetailsInsights.headlinePeople(details)
     val peopleLabel = stringResource(
         if (details.isSeries) {
@@ -708,114 +1113,78 @@ private fun ShareTitleCard(
         Box(
             modifier = modifier
                 .width(SHARE_CARD_MIN_WIDTH)
-                .background(SHARE_CARD_SURFACE),
+                .background(palette.surface),
         ) {
-            Row(
-                modifier = Modifier.padding(SHARE_CARD_PADDING),
-                horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
-            ) {
-                ShareSeriesLeftColumn(
-                    details = details,
-                    posterPainter = posterPainter,
-                    showPoster = showPoster,
-                    includeScores = includeScores,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    bodyText?.let { text ->
-                        Text(
-                            text = text,
-                            style = TextStyle(
-                                fontSize = BODY_TEXT_SIZE.sp,
-                                lineHeight = BODY_TEXT_LINE_HEIGHT.sp,
-                                color = SHARE_TEXT_PRIMARY.copy(alpha = BODY_ALPHA),
-                                textDirection = TextDirection.Content,
-                            ),
-                            maxLines = BODY_LINES,
-                            overflow = TextOverflow.Ellipsis,
+            when (posterLayout) {
+                SharePosterLayout.LEFT -> Row(
+                    modifier = Modifier.padding(SHARE_CARD_PADDING),
+                    horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
+                ) {
+                    ShareSeriesLeftColumn(
+                        details = details,
+                        posterPainter = posterPainter,
+                        showPoster = showPoster,
+                        palette = palette,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        ShareTitleBody(
+                            bodyText = bodyText,
+                            state = state,
+                            totalEpisodes = totalEpisodes,
+                            progressFraction = progress,
+                            facts = facts,
+                            palette = palette,
                         )
                     }
-                    if (userScore != null) {
-                        if (bodyText != null) Spacer(modifier = Modifier.height(TvSpacing.md))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = null,
-                                tint = SHARE_STAR_COLOR,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(modifier = Modifier.width(TvSpacing.xxs))
-                            Text(
-                                text = stringResource(
-                                    R.string.details_share_my_rating,
-                                    RatingFormat.oneDecimal(userScore),
-                                ),
-                                style = TextStyle(
-                                    fontSize = BODY_TEXT_SIZE.sp,
-                                    lineHeight = BODY_TEXT_LINE_HEIGHT.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = SHARE_TEXT_PRIMARY,
-                                ),
-                                maxLines = 1,
-                            )
-                            if (state.liked) {
-                                Spacer(modifier = Modifier.width(TvSpacing.xs))
-                                Icon(
-                                    imageVector = Icons.Filled.Favorite,
-                                    contentDescription = null,
-                                    tint = SHARE_TEXT_PRIMARY,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
-                        }
-                    }
-                    if (progress != null && totalEpisodes != null) {
-                        Spacer(modifier = Modifier.height(TvSpacing.sm))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(PROGRESS_BAR_HEIGHT)
-                                .clip(CircleShape)
-                                .background(SHARE_TEXT_PRIMARY.copy(alpha = PROGRESS_TRACK_ALPHA)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(progress)
-                                    .fillMaxHeight()
-                                    .background(SHARE_STAR_COLOR, CircleShape),
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(TvSpacing.xxs))
-                        Text(
-                            text = pluralStringResource(
-                                R.plurals.details_share_watched_part,
-                                state.watchedEpisodes,
-                                state.watchedEpisodes,
-                                totalEpisodes,
-                            ),
-                            style = TextStyle(
-                                fontSize = FACT_TEXT_SIZE.sp,
-                                lineHeight = FACT_TEXT_LINE_HEIGHT.sp,
-                                color = SHARE_TEXT_SECONDARY,
-                            ),
-                            maxLines = 1,
+                }
+                SharePosterLayout.TOP -> Column {
+                    ShareTopHeader(
+                        details = details,
+                        posterPainter = posterPainter,
+                        backdropPainter = backdropPainter,
+                        showPoster = showPoster,
+                        palette = palette,
+                    )
+                    Column(modifier = Modifier.padding(SHARE_CARD_PADDING)) {
+                        ShareTitleBody(
+                            bodyText = bodyText,
+                            state = state,
+                            totalEpisodes = totalEpisodes,
+                            progressFraction = progress,
+                            facts = facts,
+                            palette = palette,
                         )
-                    }
-                    if (facts.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(TvSpacing.md))
-                        Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
-                            facts.forEach { (label, value) ->
-                                Text(
-                                    text = factLine(label, value),
-                                    style = TextStyle(
-                                        fontSize = FACT_TEXT_SIZE.sp,
-                                        lineHeight = FACT_TEXT_LINE_HEIGHT.sp,
-                                        textDirection = TextDirection.Content,
-                                    ),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                        ShareBrandBlock(palette, shareDomain(details))
+                        Spacer(modifier = Modifier.height(TvSpacing.sm))
+                    }
+                }
+                SharePosterLayout.BACKGROUND -> Box {
+                    if (backdropPainter != null) {
+                        Image(
+                            painter = backdropPainter,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Box(modifier = Modifier.fillMaxSize().background(shareScrim()))
+                    Column(modifier = Modifier.padding(SHARE_CARD_PADDING)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            ShareBrandRow(palette)
                         }
+                        Spacer(modifier = Modifier.height(TvSpacing.md))
+                        ShareTitleBody(
+                            bodyText = bodyText,
+                            state = state,
+                            totalEpisodes = totalEpisodes,
+                            progressFraction = progress,
+                            facts = facts,
+                            palette = palette,
+                        )
                     }
                 }
             }
@@ -823,23 +1192,139 @@ private fun ShareTitleCard(
     }
 }
 
-/** A profile fact: the label in bold primary, its value a step quieter; a bare label stands alone. */
+/**
+ * The title card's own column: the verdict or the overview, the owner's rating, watch
+ * progress for a series in progress, and the facts list — this app's additions riding in
+ * the sheet grammar whatever the poster layout.
+ */
+@Suppress("LongMethod")
 @Composable
-private fun factLine(label: String, value: String?): AnnotatedString = buildAnnotatedString {
-    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = SHARE_TEXT_PRIMARY)) {
-        append(label)
-    }
-    if (value != null) {
-        append(": ")
-        withStyle(SpanStyle(color = SHARE_TEXT_SECONDARY)) {
-            append(value)
+private fun ShareTitleBody(
+    bodyText: String?,
+    state: DetailsUiState,
+    totalEpisodes: Int?,
+    progressFraction: Float?,
+    facts: List<Pair<String, String?>>,
+    palette: ShareCardPalette,
+) {
+    Column {
+        bodyText?.let { text ->
+            Text(
+                text = text,
+                style = TextStyle(
+                    fontSize = BODY_TEXT_SIZE.sp,
+                    lineHeight = BODY_TEXT_LINE_HEIGHT.sp,
+                    color = palette.primary.copy(alpha = BODY_ALPHA),
+                    textDirection = TextDirection.Content,
+                ),
+                maxLines = BODY_LINES,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        state.userRating?.let { userScore ->
+            if (bodyText != null) Spacer(modifier = Modifier.height(TvSpacing.md))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = null,
+                    tint = SHARE_STAR_COLOR,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(modifier = Modifier.width(TvSpacing.xxs))
+                Text(
+                    text = stringResource(
+                        R.string.details_share_my_rating,
+                        RatingFormat.oneDecimal(userScore),
+                    ),
+                    style = TextStyle(
+                        fontSize = BODY_TEXT_SIZE.sp,
+                        lineHeight = BODY_TEXT_LINE_HEIGHT.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary,
+                    ),
+                    maxLines = 1,
+                )
+                if (state.liked) {
+                    Spacer(modifier = Modifier.width(TvSpacing.xs))
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+        if (progressFraction != null && totalEpisodes != null) {
+            Spacer(modifier = Modifier.height(TvSpacing.sm))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(PROGRESS_BAR_HEIGHT)
+                    .clip(CircleShape)
+                    .background(palette.primary.copy(alpha = PROGRESS_TRACK_ALPHA)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progressFraction)
+                        .fillMaxHeight()
+                        .background(SHARE_STAR_COLOR, CircleShape),
+                )
+            }
+            Spacer(modifier = Modifier.height(TvSpacing.xxs))
+            Text(
+                text = pluralStringResource(
+                    R.plurals.details_share_watched_part,
+                    state.watchedEpisodes,
+                    state.watchedEpisodes,
+                    totalEpisodes,
+                ),
+                style = TextStyle(
+                    fontSize = FACT_TEXT_SIZE.sp,
+                    lineHeight = FACT_TEXT_LINE_HEIGHT.sp,
+                    color = palette.secondary,
+                ),
+                maxLines = 1,
+            )
+        }
+        if (facts.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(TvSpacing.md))
+            Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
+                facts.forEach { (label, value) ->
+                    Text(
+                        text = factLine(label, value, palette),
+                        style = TextStyle(
+                            fontSize = FACT_TEXT_SIZE.sp,
+                            lineHeight = FACT_TEXT_LINE_HEIGHT.sp,
+                            textDirection = TextDirection.Content,
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
 
+/** A profile fact: the label in bold primary, its value a step quieter; a bare label stands alone. */
+private fun factLine(label: String, value: String?, palette: ShareCardPalette): AnnotatedString =
+    buildAnnotatedString {
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = palette.primary)) {
+            append(label)
+        }
+        if (value != null) {
+            append(": ")
+            withStyle(SpanStyle(color = palette.secondary)) {
+                append(value)
+            }
+        }
+    }
+
 private val SHEET_MAX_WIDTH = 560.dp
 private val BUSY_INDICATOR_SIZE = 18.dp
 private val PREVIEW_MAX_HEIGHT = 460.dp
+private const val CAPTURE_ATTEMPTS = 6
 private val FALLBACK_CHART_HEIGHT = 1000.dp
 private val FALLBACK_TITLE_HEIGHT = 480.dp
 private val PROGRESS_BAR_HEIGHT = 4.dp

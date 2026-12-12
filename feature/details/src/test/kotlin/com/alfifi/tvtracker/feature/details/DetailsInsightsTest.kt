@@ -15,6 +15,7 @@ import org.junit.Test
 import java.time.LocalDate
 
 /** Pure aggregation behind the ratings sheet and the season progress card. */
+@Suppress("LargeClass") // one insights surface's whole contract, helpers private to this file
 class DetailsInsightsTest {
 
     @Test
@@ -51,6 +52,28 @@ class DetailsInsightsTest {
 
         assertThat(points.map { it.seasonNumber }).containsExactly(1, 3).inOrder()
         assertThat(points.first().average).isWithin(0.001).of(8.5)
+        assertThat(points.first().episodeCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `user season averages skip unrated seasons and null ratings`() {
+        val seasons = listOf(summary(1), summary(2), summary(3))
+        val states = mapOf(
+            1 to mapOf(
+                1 to EpisodeWatchState(1, 1, isWatched = true, userRating = 8.0),
+                2 to EpisodeWatchState(1, 2, isWatched = true, userRating = 10.0),
+                // Episode 3 is outside the helper summary's spine (1, 2) and must not count.
+                3 to EpisodeWatchState(1, 3, isWatched = true, userRating = 4.0),
+            ),
+            3 to mapOf(
+                1 to EpisodeWatchState(3, 1, isWatched = true, userRating = 6.0),
+            ),
+        )
+
+        val points = DetailsInsights.seasonUserRatingAverages(seasons, states)
+
+        assertThat(points.map { it.seasonNumber }).containsExactly(1, 3).inOrder()
+        assertThat(points.first().average).isWithin(0.001).of(9.0)
         assertThat(points.first().episodeCount).isEqualTo(2)
     }
 

@@ -103,6 +103,32 @@ object DetailsInsights {
         }
 
     /**
+     * The owner's own season averages, for the share chart's «my ratings» source: the seasons
+     * they rated at least one episode in, spine-filtered like [seasonRatingAverages].
+     */
+    fun seasonUserRatingAverages(
+        seasons: List<SeasonSummary>,
+        states: Map<Int, Map<Int, EpisodeWatchState>>,
+    ): List<SeasonRatingPoint> = seasons
+        .filter { it.seasonNumber > 0 }
+        .sortedBy { it.seasonNumber }
+        .mapNotNull { season ->
+            val spine = season.numbers.takeIf { it.isNotEmpty() }?.toSet()
+            val values = states[season.seasonNumber].orEmpty().entries
+                .filter { (number, state) ->
+                    (spine == null || number in spine) &&
+                        (state.userRating?.takeIf { it.isFinite() && it > 0.0 } != null)
+                }
+                .mapNotNull { (_, state) -> state.userRating }
+            if (values.isEmpty()) return@mapNotNull null
+            SeasonRatingPoint(
+                seasonNumber = season.seasonNumber,
+                average = values.sumOf { it } / values.size,
+                episodeCount = values.size,
+            )
+        }
+
+    /**
      * A season's episode scores sorted by episode number, with their average.
      * Unknown scores are skipped; a season without any score returns null rather than a fake zero.
      */

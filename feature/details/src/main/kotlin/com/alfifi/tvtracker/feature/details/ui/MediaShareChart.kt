@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // cohesive share-card variants in one measured grammar
+
 package com.alfifi.tvtracker.feature.details.ui
 
 import androidx.compose.foundation.Image
@@ -9,8 +11,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
@@ -41,39 +46,118 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
-import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
-import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
 import com.alfifi.tvtracker.feature.details.ShareInsights
 
+/** Where the artwork sits on the card — the source's Layout → Poster choice. */
+internal enum class SharePosterLayout {
+    LEFT,
+    TOP,
+    BACKGROUND,
+}
+
+/** How the episode cells arrange: the season matrix, or season blocks whose cells flow. */
+internal enum class ShareChartStyle {
+    GRID,
+    WRAPPED,
+}
+
+/** The exported image's theme — the source's Image theme choice. */
+internal enum class ShareImageTheme {
+    LIGHT,
+    DARK,
+}
+
+/** The size of the number inside a cell; the cell itself never changes, as at the source. */
+internal enum class ShareRatingSize(val cellTextSize: Int) {
+    SMALL(SMALL_CELL_TEXT_SIZE),
+    DEFAULT(DEFAULT_CELL_TEXT_SIZE),
+    LARGE(LARGE_CELL_TEXT_SIZE),
+}
+
+/** The exported canvas shape; ORIGINAL sizes to the chart, the others fix the aspect. */
+internal enum class ShareFormat(val aspectRatio: Float?) {
+    ORIGINAL(null),
+    PORTRAIT(PORTRAIT_ASPECT),
+    STORY(STORY_ASPECT),
+    SQUARE(SQUARE_ASPECT),
+}
+
+private const val PORTRAIT_ASPECT = 4f / 5f
+private const val STORY_ASPECT = 9f / 16f
+private const val SQUARE_ASPECT = 1f
+
+/** Which ratings the chart draws: the public ones or the owner's own episode ratings. */
+internal enum class ShareRatingsSource {
+    PUBLIC,
+    MINE,
+}
+
+/** Every customisation of the chart card in one value, so the sheet carries a single switch. */
+internal data class ShareChartOptions(
+    val posterLayout: SharePosterLayout = SharePosterLayout.LEFT,
+    val chartStyle: ShareChartStyle = ShareChartStyle.GRID,
+    val invert: Boolean = false,
+    val showAverages: Boolean = true,
+    val ratingSize: ShareRatingSize = ShareRatingSize.DEFAULT,
+    val theme: ShareImageTheme = ShareImageTheme.DARK,
+) {
+    /** A photo behind the content is always read in white, whatever the chosen theme. */
+    val palette: ShareCardPalette
+        get() = if (posterLayout == SharePosterLayout.BACKGROUND || theme == ShareImageTheme.DARK) {
+            ShareCardPalette.Dark
+        } else {
+            ShareCardPalette.Light
+        }
+}
+
+/** The card's ink on its surface, in the source's measured colours for each theme. */
+internal data class ShareCardPalette(
+    val surface: Color,
+    val primary: Color,
+    val secondary: Color,
+) {
+    companion object {
+        val Dark = ShareCardPalette(
+            surface = Color(0xFF111111),
+            primary = Color(0xFFFFFFFF),
+            secondary = Color(0xFFA0A0A0),
+        )
+        val Light = ShareCardPalette(
+            surface = Color(0xFFFFFFFF),
+            primary = Color(0xFF000000),
+            secondary = Color(0xFF666666),
+        )
+    }
+}
+
 /**
- * The share image of the episode ratings, imitating the SeriesGraph web share card measured
- * live (684px sheet, 12px padding, 140px poster column, fixed 52×32 cells with 4×6 gaps, the
- * seven named bands in their exact hexes — 1dp here is their 1px). The sheet grows sideways
- * for long runs instead of shrinking cells, exactly as the source does; only past
- * [MAX_SHARE_COLUMNS] seasons or [MAX_SHARE_ROWS] rows does this card cut, and the dialog
- * says so with the counts shown. Unrated episodes draw nothing, as the source draws them,
- * and the grid closes with the source's per-season average row.
- *
- * The left column ([ShareSeriesLeftColumn]) is shared with the title card: poster, the IMDb
- * score with its vote count, the title, its years, and the brand block.
+ * The share image of the episode ratings, in the SeriesGraph sheet grammar measured live
+ * from its share page (684px sheet, 12px padding, 140px poster column, fixed 52×32 cells
+ * with 4×6 gaps, the seven named bands in their exact hexes — 1dp here is their 1px) and
+ * its settings: poster left, on top or as the background, grid or wrapped or inverted,
+ * season averages on or off, three rating sizes, both themes. The sheet grows for long
+ * runs instead of shrinking cells; only past [MAX_SHARE_COLUMNS] seasons or
+ * [MAX_SHARE_ROWS] episodes does it cut, and the sheet says so with the counts shown.
+ * Unrated episodes draw nothing, as the source draws them.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Suppress("LongMethod")
 @Composable
 internal fun ShareChartCard(
     details: MediaDetails,
-    state: DetailsUiState,
     posterPainter: Painter,
-    seasonPoints: List<SeasonRatingPoint>,
+    backdropPainter: Painter?,
+    showPoster: Boolean,
+    points: List<SeasonRatingPoint>,
+    ratings: Map<Int, Map<Int, Double>>,
     layout: ShareChartLayout,
+    options: ShareChartOptions,
     modifier: Modifier = Modifier,
-    showLegend: Boolean = true,
-    showPoster: Boolean = true,
 ) {
-    val columns = seasonPoints.take(layout.shownColumns)
+    val columns = points.take(layout.shownColumns)
     if (columns.isEmpty() || layout.shownRows <= 0) return
     val episodeNumbers = remember(details.seasons) {
         // effectiveNumbers, like every other consumer: TMDB summaries arrive unsealed
@@ -81,59 +165,246 @@ internal fun ShareChartCard(
         // a blank export — for every series nobody had sealed yet.
         details.seasons.associate { it.seasonNumber to it.effectiveNumbers }
     }
+    val palette = options.palette
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = modifier
                 .width(layout.cardWidth)
-                .background(SHARE_CARD_SURFACE),
+                .background(palette.surface),
         ) {
-            Row(
-                modifier = Modifier.padding(SHARE_CARD_PADDING),
-                horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
-            ) {
-                ShareSeriesLeftColumn(
-                    details = details,
-                    posterPainter = posterPainter,
-                    showPoster = showPoster,
-                    includeScores = true,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    if (showLegend) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-                            verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-                        ) {
-                            SHARE_SITE_BANDS.forEach { band ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 6.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(LEGEND_DOT_SIZE)
-                                            .background(band.fill, CircleShape),
-                                    )
-                                    Spacer(modifier = Modifier.width(TvSpacing.xxs))
-                                    Text(
-                                        text = stringResource(band.labelRes),
-                                        style = TextStyle(
-                                            fontSize = LEGEND_TEXT_SIZE.sp,
-                                            lineHeight = LEGEND_TEXT_LINE_HEIGHT.sp,
-                                            color = SHARE_TEXT_PRIMARY,
-                                        ),
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(20.dp))
+            when (options.posterLayout) {
+                SharePosterLayout.LEFT -> Row(
+                    modifier = Modifier.padding(SHARE_CARD_PADDING),
+                    horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
+                ) {
+                    ShareSeriesLeftColumn(
+                        details = details,
+                        posterPainter = posterPainter,
+                        showPoster = showPoster,
+                        palette = palette,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        ShareLegend(palette)
+                        Spacer(modifier = Modifier.height(LEGEND_CHART_GAP))
+                        ChartBody(
+                            columns = columns,
+                            layout = layout,
+                            ratings = ratings,
+                            episodeNumbers = episodeNumbers,
+                            options = options,
+                            palette = palette,
+                        )
                     }
-                    ChartGrid(
-                        columns = columns,
-                        rows = layout.shownRows,
-                        ratings = state.episodeRatings,
-                        episodeNumbers = episodeNumbers,
+                }
+                SharePosterLayout.TOP -> Column {
+                    ShareTopHeader(
+                        details = details,
+                        posterPainter = posterPainter,
+                        backdropPainter = backdropPainter,
+                        showPoster = showPoster,
+                        palette = palette,
+                    )
+                    Column(modifier = Modifier.padding(SHARE_CARD_PADDING)) {
+                        ShareLegend(palette)
+                        Spacer(modifier = Modifier.height(LEGEND_CHART_GAP))
+                        ChartBody(
+                            columns = columns,
+                            layout = layout,
+                            ratings = ratings,
+                            episodeNumbers = episodeNumbers,
+                            options = options,
+                            palette = palette,
+                        )
+                        Spacer(modifier = Modifier.height(TvSpacing.md))
+                        ShareBrandBlock(palette, shareDomain(details))
+                        Spacer(modifier = Modifier.height(TvSpacing.sm))
+                    }
+                }
+                SharePosterLayout.BACKGROUND -> Box {
+                    if (backdropPainter != null) {
+                        Image(
+                            painter = backdropPainter,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Box(modifier = Modifier.fillMaxSize().background(shareScrim()))
+                    Column(modifier = Modifier.padding(SHARE_CARD_PADDING)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            ShareBrandRow(palette)
+                        }
+                        Spacer(modifier = Modifier.height(LEGEND_CHART_GAP))
+                        ChartBody(
+                            columns = columns,
+                            layout = layout,
+                            ratings = ratings,
+                            episodeNumbers = episodeNumbers,
+                            options = options,
+                            palette = palette,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun shareScrim(): Brush = Brush.verticalGradient(
+    colors = listOf(
+        Color.Black.copy(alpha = SCRIM_TOP_ALPHA),
+        Color.Black.copy(alpha = SCRIM_BOTTOM_ALPHA),
+    ),
+)
+
+@Suppress("LongMethod")
+@Composable
+private fun ChartBody(
+    columns: List<SeasonRatingPoint>,
+    layout: ShareChartLayout,
+    ratings: Map<Int, Map<Int, Double>>,
+    episodeNumbers: Map<Int, List<Int>>,
+    options: ShareChartOptions,
+    palette: ShareCardPalette,
+) {
+    if (options.chartStyle == ShareChartStyle.WRAPPED) {
+        WrappedChart(
+            columns = columns,
+            rows = layout.shownRows,
+            perLine = layout.wrappedPerLine,
+            ratings = ratings,
+            episodeNumbers = episodeNumbers,
+            palette = palette,
+            ratingSize = options.ratingSize,
+            showAverages = options.showAverages,
+        )
+    } else {
+        ChartGrid(
+            columns = columns,
+            rows = layout.shownRows,
+            ratings = ratings,
+            episodeNumbers = episodeNumbers,
+            palette = palette,
+            cellTextSize = options.ratingSize.cellTextSize,
+            showAverages = options.showAverages,
+            inverted = options.invert,
+        )
+    }
+}
+
+/** The seven band dots with their names, in descending order — the source's legend. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShareLegend(palette: ShareCardPalette) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+    ) {
+        SHARE_SITE_BANDS.forEach { band ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = LEGEND_ITEM_PADDING_X),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(LEGEND_DOT_SIZE)
+                        .background(band.fill, CircleShape),
+                )
+                Spacer(modifier = Modifier.width(TvSpacing.xxs))
+                Text(
+                    text = stringResource(band.labelRes),
+                    style = TextStyle(
+                        fontSize = LEGEND_TEXT_SIZE.sp,
+                        lineHeight = LEGEND_TEXT_LINE_HEIGHT.sp,
+                        color = palette.primary,
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The banner-and-poster header of the TOP layout: the backdrop cropped to a strip across
+ * the top, the poster overlapping its lower edge, and the score, title and years beside it.
+ */
+@Suppress("LongMethod")
+@Composable
+internal fun ShareTopHeader(
+    details: MediaDetails,
+    posterPainter: Painter,
+    backdropPainter: Painter?,
+    showPoster: Boolean,
+    palette: ShareCardPalette,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.fillMaxWidth().height(TOP_HEADER_HEIGHT)) {
+        if (backdropPainter != null) {
+            Image(
+                painter = backdropPainter,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(TOP_BANNER_HEIGHT),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(TOP_BANNER_HEIGHT)
+                    .background(palette.secondary.copy(alpha = BANNER_PLACEHOLDER_ALPHA)),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(y = TOP_POSTER_TOP)
+                .padding(horizontal = SHARE_CARD_PADDING),
+            verticalAlignment = Alignment.Top,
+        ) {
+            if (showPoster) {
+                Image(
+                    painter = posterPainter,
+                    contentDescription = details.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .width(TOP_POSTER_WIDTH)
+                        .height(TOP_POSTER_HEIGHT)
+                        .clip(RoundedCornerShape(POSTER_CORNER))
+                        .background(Color.White.copy(alpha = POSTER_PLACEHOLDER_ALPHA)),
+                )
+                Spacer(modifier = Modifier.width(TvSpacing.sm))
+            }
+            Column(modifier = Modifier.padding(top = TOP_TEXT_TOP_PADDING)) {
+                ImdbScoreRow(details = details, palette = palette, textSize = TOP_SCORE_TEXT_SIZE)
+                Text(
+                    text = details.title,
+                    style = TextStyle(
+                        fontSize = TOP_TITLE_TEXT_SIZE.sp,
+                        lineHeight = TOP_TITLE_TEXT_LINE_HEIGHT.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.primary,
+                        textDirection = TextDirection.Content,
+                    ),
+                    modifier = Modifier.padding(top = TOP_TEXT_GAP),
+                    maxLines = TOP_TITLE_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                shareYears(details).takeIf { it.isNotEmpty() }?.let { years ->
+                    Text(
+                        text = years,
+                        style = TextStyle(
+                            fontSize = SECONDARY_TEXT_SIZE.sp,
+                            lineHeight = SECONDARY_TEXT_LINE_HEIGHT.sp,
+                            color = palette.secondary,
+                        ),
+                        maxLines = 1,
                     )
                 }
             }
@@ -142,9 +413,9 @@ internal fun ShareChartCard(
 }
 
 /**
- * The sheet's left column, shared by both share cards: the poster, the star-and-score row,
- * the title, its years and the centered brand block — in the source's exact sizes and margins.
- * [showPoster] and [includeScores] are this app's customization switches riding on top.
+ * The sheet's left column, shared by both share cards in the LEFT layout: the poster, the
+ * star-and-score row, the title, its years and the centered brand block — in the source's
+ * exact sizes and margins.
  */
 @Suppress("LongMethod")
 @Composable
@@ -152,13 +423,9 @@ internal fun ShareSeriesLeftColumn(
     details: MediaDetails,
     posterPainter: Painter,
     showPoster: Boolean,
-    includeScores: Boolean,
+    palette: ShareCardPalette,
     modifier: Modifier = Modifier,
 ) {
-    val startYear = details.releaseDate?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() }
-    val endYear = (details.lastAirDate ?: details.seasons.mapNotNull { it.airDate }.maxOrNull())
-        ?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() && it != startYear }
-    val years = listOfNotNull(startYear, endYear).joinToString(YEAR_SEPARATOR)
     val imdb = details.imdbRating
 
     Column(modifier = modifier.width(LEFT_COLUMN_WIDTH)) {
@@ -176,40 +443,13 @@ internal fun ShareSeriesLeftColumn(
             Spacer(modifier = Modifier.height(TvSpacing.sm))
         }
         Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
-            if (includeScores && imdb != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+            if (imdb != null) {
+                ImdbScoreRow(
+                    details = details,
+                    palette = palette,
+                    textSize = SCORE_TEXT_SIZE,
                     modifier = Modifier.padding(bottom = TvSpacing.xxs),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = null,
-                        tint = SHARE_STAR_COLOR,
-                        modifier = Modifier.size(STAR_ICON_SIZE),
-                    )
-                    Text(
-                        text = RatingFormat.oneDecimal(imdb.rating),
-                        style = TextStyle(
-                            fontSize = SCORE_TEXT_SIZE.sp,
-                            lineHeight = SCORE_TEXT_LINE_HEIGHT.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = SHARE_TEXT_PRIMARY,
-                        ),
-                        maxLines = 1,
-                    )
-                    imdb.votes?.let { votes ->
-                        Text(
-                            text = "(${compactCount(votes)})",
-                            style = TextStyle(
-                                fontSize = SECONDARY_TEXT_SIZE.sp,
-                                lineHeight = SECONDARY_TEXT_LINE_HEIGHT.sp,
-                                color = SHARE_TEXT_SECONDARY,
-                            ),
-                            maxLines = 1,
-                        )
-                    }
-                }
+                )
             }
             Text(
                 text = details.title,
@@ -217,86 +457,174 @@ internal fun ShareSeriesLeftColumn(
                     fontSize = TITLE_TEXT_SIZE.sp,
                     lineHeight = TITLE_TEXT_LINE_HEIGHT.sp,
                     fontWeight = FontWeight.Bold,
-                    color = SHARE_TEXT_PRIMARY,
+                    color = palette.primary,
                     textDirection = TextDirection.Content,
                 ),
                 modifier = Modifier.padding(bottom = 2.dp),
             )
-            if (years.isNotEmpty()) {
+            shareYears(details).takeIf { it.isNotEmpty() }?.let { years ->
                 Text(
                     text = years,
                     style = TextStyle(
                         fontSize = SECONDARY_TEXT_SIZE.sp,
                         lineHeight = SECONDARY_TEXT_LINE_HEIGHT.sp,
-                        color = SHARE_TEXT_SECONDARY,
+                        color = palette.secondary,
                     ),
                     maxLines = 1,
                 )
             }
         }
         Spacer(modifier = Modifier.height(TvSpacing.md))
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(BRAND_ICON_SIZE)
-                        .clip(RoundedCornerShape(BRAND_ICON_CORNER))
-                        .background(SHARE_ACCENT_COLOR),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = BRAND_ICON_TEXT,
-                        fontSize = BRAND_ICON_TEXT_SIZE.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 1,
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.details_share_card_footer),
-                    style = TextStyle(
-                        fontSize = BRAND_NAME_SIZE.sp,
-                        lineHeight = BRAND_NAME_LINE_HEIGHT.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = SHARE_TEXT_PRIMARY,
-                    ),
-                    maxLines = 1,
-                )
-            }
-            Text(
-                text = shareDomain(details),
-                style = TextStyle(
-                    fontSize = BRAND_DOMAIN_SIZE.sp,
-                    lineHeight = BRAND_DOMAIN_LINE_HEIGHT.sp,
-                    color = SHARE_TEXT_SECONDARY,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        ShareBrandBlock(palette, shareDomain(details))
         Spacer(modifier = Modifier.height(TvSpacing.sm))
     }
 }
 
+/** The brand, centered as a block: tile and name over the link's host. */
+@Composable
+internal fun ShareBrandBlock(
+    palette: ShareCardPalette,
+    domain: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        ShareBrandRow(palette)
+        Text(
+            text = domain,
+            style = TextStyle(
+                fontSize = BRAND_DOMAIN_SIZE.sp,
+                lineHeight = BRAND_DOMAIN_LINE_HEIGHT.sp,
+                color = palette.secondary,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** The brand tile and name in one row — the background layout's top corner. */
+@Composable
+internal fun ShareBrandRow(palette: ShareCardPalette) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(BRAND_ICON_SIZE)
+                .clip(RoundedCornerShape(BRAND_ICON_CORNER))
+                .background(SHARE_ACCENT_COLOR),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = BRAND_ICON_TEXT,
+                fontSize = BRAND_ICON_TEXT_SIZE.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+            )
+        }
+        Text(
+            text = stringResource(R.string.details_share_card_footer),
+            style = TextStyle(
+                fontSize = BRAND_NAME_SIZE.sp,
+                lineHeight = BRAND_NAME_LINE_HEIGHT.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.primary,
+            ),
+            maxLines = 1,
+        )
+    }
+}
+
+/** Star, score and vote count; [textSize] differs between the left column and the top header. */
+@Composable
+private fun ImdbScoreRow(
+    details: MediaDetails,
+    palette: ShareCardPalette,
+    textSize: Int,
+    modifier: Modifier = Modifier,
+) {
+    val imdb = details.imdbRating ?: return
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Star,
+            contentDescription = null,
+            tint = SHARE_STAR_COLOR,
+            modifier = Modifier.size(STAR_ICON_SIZE),
+        )
+        Text(
+            text = if (textSize == TOP_SCORE_TEXT_SIZE) {
+                stringResource(R.string.details_share_score_of_ten, RatingFormat.oneDecimal(imdb.rating))
+            } else {
+                RatingFormat.oneDecimal(imdb.rating)
+            },
+            style = TextStyle(
+                fontSize = textSize.sp,
+                lineHeight = (textSize + SCORE_LINE_EXTRA).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.primary,
+            ),
+            maxLines = 1,
+        )
+        imdb.votes?.let { votes ->
+            Text(
+                text = "(${compactCount(votes)})",
+                style = TextStyle(
+                    fontSize = SECONDARY_TEXT_SIZE.sp,
+                    lineHeight = SECONDARY_TEXT_LINE_HEIGHT.sp,
+                    color = palette.secondary,
+                ),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** The years under the title, «2011 - 2016»; a single-year run shows just its year. */
+private fun shareYears(details: MediaDetails): String {
+    val startYear = details.releaseDate?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() }
+    val endYear = (details.lastAirDate ?: details.seasons.mapNotNull { it.airDate }.maxOrNull())
+        ?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() && it != startYear }
+    return listOfNotNull(startYear, endYear).joinToString(YEAR_SEPARATOR)
+}
+
 /** The host the shared link points at, shown under the brand name as the source shows its own. */
-private fun shareDomain(details: MediaDetails): String =
+internal fun shareDomain(details: MediaDetails): String =
     ShareInsights.shareLink(details).substringAfter("https://www.").substringBefore("/")
 
-@Suppress("LongMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun ChartGrid(
     columns: List<SeasonRatingPoint>,
     rows: Int,
-    ratings: Map<Int, Map<Int, RatingValue>>,
+    ratings: Map<Int, Map<Int, Double>>,
     episodeNumbers: Map<Int, List<Int>>,
+    palette: ShareCardPalette,
+    cellTextSize: Int,
+    showAverages: Boolean,
+    inverted: Boolean,
 ) {
+    if (inverted) {
+        InvertedChartGrid(
+            columns = columns,
+            rows = rows,
+            ratings = ratings,
+            episodeNumbers = episodeNumbers,
+            palette = palette,
+            cellTextSize = cellTextSize,
+            showAverages = showAverages,
+        )
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(CHART_ROW_GAP)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(CHART_CELL_GAP_X),
@@ -316,7 +644,7 @@ private fun ChartGrid(
                             fontSize = HEADER_TEXT_SIZE.sp,
                             lineHeight = HEADER_TEXT_LINE_HEIGHT.sp,
                             fontWeight = FontWeight.Medium,
-                            color = SHARE_TEXT_PRIMARY,
+                            color = palette.primary,
                         ),
                         maxLines = 1,
                     )
@@ -344,7 +672,7 @@ private fun ChartGrid(
                             fontSize = HEADER_TEXT_SIZE.sp,
                             lineHeight = HEADER_TEXT_LINE_HEIGHT.sp,
                             fontWeight = FontWeight.Medium,
-                            color = SHARE_TEXT_PRIMARY,
+                            color = palette.primary,
                         ),
                         maxLines = 1,
                     )
@@ -352,29 +680,15 @@ private fun ChartGrid(
                 columns.forEach { point ->
                     val numbers = episodeNumbers[point.seasonNumber].orEmpty()
                     val number = numbers.getOrNull(row)
-                    val value = number?.let { ratings[point.seasonNumber]?.get(it)?.value }
+                    val value = number?.let { ratings[point.seasonNumber]?.get(it) }
                         ?.takeIf { it > 0.0 }
                     val band = siteBandFor(value)
                     if (band != null && number != null) {
-                        Box(
-                            modifier = Modifier
-                                .width(CHART_CELL_WIDTH)
-                                .height(CHART_CELL_HEIGHT)
-                                .clip(RoundedCornerShape(CHART_CELL_CORNER))
-                                .background(band.fill),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = RatingFormat.oneDecimal(value ?: 0.0),
-                                style = TextStyle(
-                                    fontSize = CELL_TEXT_SIZE.sp,
-                                    lineHeight = CELL_TEXT_LINE_HEIGHT.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = band.content,
-                                ),
-                                maxLines = 1,
-                            )
-                        }
+                        RatingCell(
+                            value = value ?: 0.0,
+                            band = band,
+                            textSize = cellTextSize,
+                        )
                     } else {
                         // Unrated or beyond this season's spine: the source draws no cell.
                         Spacer(
@@ -386,82 +700,369 @@ private fun ChartGrid(
                 }
             }
         }
-        // The source closes the grid with each season's average: the number in bold over a
-        // 4dp bar in that average's own band colour, 18 below the last row, 6 to the sheet end.
-        Spacer(modifier = Modifier.height(AVG_TOP_GAP))
+        if (showAverages) {
+            // The source closes the grid with each season's average: the number in bold over a
+            // 4dp bar in that average's own band colour, 18 below the last row, 6 to the end.
+            Spacer(modifier = Modifier.height(AVG_TOP_GAP))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(CHART_CELL_GAP_X),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(EPISODE_LABEL_WIDTH)
+                        .height(AVG_ROW_HEIGHT),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.details_share_average_label),
+                        style = TextStyle(
+                            fontSize = AVG_LABEL_SIZE.sp,
+                            lineHeight = AVG_LABEL_LINE_HEIGHT.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.primary,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+                columns.forEach { point ->
+                    Column(
+                        modifier = Modifier.width(CHART_CELL_WIDTH),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        AverageValue(point.average, palette)
+                        Spacer(modifier = Modifier.height(TvSpacing.xxs))
+                        Box(
+                            modifier = Modifier
+                                .width(CHART_CELL_WIDTH)
+                                .height(AVG_BAR_HEIGHT)
+                                .background(siteBandFor(point.average)?.fill ?: Color.Transparent),
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(AVG_BOTTOM_GAP))
+        }
+    }
+}
+
+/** The transposed grid: seasons as rows, episodes as columns, averages as the last column. */
+@Suppress("LongMethod")
+@Composable
+private fun InvertedChartGrid(
+    columns: List<SeasonRatingPoint>,
+    rows: Int,
+    ratings: Map<Int, Map<Int, Double>>,
+    episodeNumbers: Map<Int, List<Int>>,
+    palette: ShareCardPalette,
+    cellTextSize: Int,
+    showAverages: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(CHART_ROW_GAP)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(CHART_CELL_GAP_X),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .width(EPISODE_LABEL_WIDTH)
-                    .height(AVG_ROW_HEIGHT),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.details_share_average_label),
-                    style = TextStyle(
-                        fontSize = AVG_LABEL_SIZE.sp,
-                        lineHeight = AVG_LABEL_LINE_HEIGHT.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = SHARE_TEXT_PRIMARY,
-                    ),
-                    maxLines = 1,
-                )
-            }
-            columns.forEach { point ->
-                Column(
-                    modifier = Modifier.width(CHART_CELL_WIDTH),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+            Spacer(modifier = Modifier.width(EPISODE_LABEL_WIDTH + CHART_CELL_GAP_X))
+            for (col in 0 until rows) {
+                val episode = episodeNumbers[columns.firstOrNull()?.seasonNumber]
+                    ?.getOrNull(col) ?: (col + 1)
+                Box(
+                    modifier = Modifier
+                        .width(CHART_CELL_WIDTH)
+                        .height(HEADER_ROW_HEIGHT),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = RatingFormat.oneDecimal(point.average),
+                        text = stringResource(R.string.details_episode_code, episode),
                         style = TextStyle(
-                            fontSize = AVG_TEXT_SIZE.sp,
-                            lineHeight = AVG_TEXT_LINE_HEIGHT.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = SHARE_TEXT_PRIMARY,
+                            fontSize = HEADER_TEXT_SIZE.sp,
+                            lineHeight = HEADER_TEXT_LINE_HEIGHT.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.primary,
                         ),
                         maxLines = 1,
                     )
-                    Spacer(modifier = Modifier.height(TvSpacing.xxs))
-                    Box(
-                        modifier = Modifier
-                            .width(CHART_CELL_WIDTH)
-                            .height(AVG_BAR_HEIGHT)
-                            .background(siteBandFor(point.average)?.fill ?: Color.Transparent),
+                }
+            }
+            if (showAverages) {
+                Box(
+                    modifier = Modifier
+                        .width(AVG_COLUMN_WIDTH)
+                        .height(HEADER_ROW_HEIGHT),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Text(
+                        text = stringResource(R.string.details_share_average_label),
+                        style = TextStyle(
+                            fontSize = AVG_LABEL_SIZE.sp,
+                            lineHeight = AVG_LABEL_LINE_HEIGHT.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.primary,
+                        ),
+                        maxLines = 1,
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(AVG_BOTTOM_GAP))
+        columns.forEach { point ->
+            val numbers = episodeNumbers[point.seasonNumber].orEmpty()
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(CHART_CELL_GAP_X),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(EPISODE_LABEL_WIDTH)
+                        .height(CHART_CELL_HEIGHT),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.details_season_code, point.seasonNumber),
+                        style = TextStyle(
+                            fontSize = HEADER_TEXT_SIZE.sp,
+                            lineHeight = HEADER_TEXT_LINE_HEIGHT.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.primary,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+                for (col in 0 until rows) {
+                    val number = numbers.getOrNull(col)
+                    val value = number?.let { ratings[point.seasonNumber]?.get(it) }
+                        ?.takeIf { it > 0.0 }
+                    val band = siteBandFor(value)
+                    if (band != null && number != null) {
+                        RatingCell(
+                            value = value ?: 0.0,
+                            band = band,
+                            textSize = cellTextSize,
+                        )
+                    } else {
+                        Spacer(
+                            modifier = Modifier
+                                .width(CHART_CELL_WIDTH)
+                                .height(CHART_CELL_HEIGHT),
+                        )
+                    }
+                }
+                if (showAverages) {
+                    Column(
+                        modifier = Modifier.width(AVG_COLUMN_WIDTH),
+                        horizontalAlignment = Alignment.End,
+                    ) {
+                        AverageValue(point.average, palette)
+                        Spacer(modifier = Modifier.height(TvSpacing.xxs))
+                        Box(
+                            modifier = Modifier
+                                .width(CHART_CELL_WIDTH)
+                                .height(AVG_BAR_HEIGHT)
+                                .background(siteBandFor(point.average)?.fill ?: Color.Transparent),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One numbered cell in its band colour; the number's size follows the rating-size choice. */
+@Composable
+private fun RatingCell(value: Double, band: SiteBand, textSize: Int) {
+    Box(
+        modifier = Modifier
+            .width(CHART_CELL_WIDTH)
+            .height(CHART_CELL_HEIGHT)
+            .clip(RoundedCornerShape(CHART_CELL_CORNER))
+            .background(band.fill),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = RatingFormat.oneDecimal(value),
+            style = TextStyle(
+                fontSize = textSize.sp,
+                lineHeight = (textSize + CELL_LINE_EXTRA).sp,
+                fontWeight = FontWeight.Bold,
+                color = band.content,
+            ),
+            maxLines = 1,
+        )
+    }
+}
+
+/** A season average as plain bold type, shared by the average row and column. */
+@Composable
+private fun AverageValue(average: Double, palette: ShareCardPalette) {
+    Text(
+        text = RatingFormat.oneDecimal(average),
+        style = TextStyle(
+            fontSize = AVG_TEXT_SIZE.sp,
+            lineHeight = AVG_TEXT_LINE_HEIGHT.sp,
+            fontWeight = FontWeight.Bold,
+            color = palette.primary,
+        ),
+        maxLines = 1,
+    )
+}
+
+/**
+ * Season blocks whose episode cells flow left to right and wrap, the source's Wrapped
+ * chart: a larger cell carrying its episode number in the corner, seasons stacked.
+ */
+@Suppress("LongMethod")
+@Composable
+private fun WrappedChart(
+    columns: List<SeasonRatingPoint>,
+    rows: Int,
+    perLine: Int,
+    ratings: Map<Int, Map<Int, Double>>,
+    episodeNumbers: Map<Int, List<Int>>,
+    palette: ShareCardPalette,
+    ratingSize: ShareRatingSize,
+    showAverages: Boolean,
+) {
+    val cellTextSize = WRAPPED_CELL_TEXT_SIZE + (ratingSize.cellTextSize - DEFAULT_CELL_TEXT_SIZE)
+    Column(verticalArrangement = Arrangement.spacedBy(WRAPPED_BLOCK_GAP)) {
+        columns.forEach { point ->
+            val numbers = episodeNumbers[point.seasonNumber].orEmpty()
+            val count = minOf(numbers.size, rows)
+            Column(verticalArrangement = Arrangement.spacedBy(WRAPPED_HEADER_GAP)) {
+                Text(
+                    text = if (showAverages) {
+                        stringResource(
+                            R.string.details_share_season_block_avg,
+                            point.seasonNumber,
+                            RatingFormat.oneDecimal(point.average),
+                        )
+                    } else {
+                        stringResource(R.string.details_share_season_block, point.seasonNumber)
+                    },
+                    style = TextStyle(
+                        fontSize = HEADER_TEXT_SIZE.sp,
+                        lineHeight = HEADER_TEXT_LINE_HEIGHT.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary,
+                    ),
+                    maxLines = 1,
+                )
+                val safePerLine = perLine.coerceAtLeast(1)
+                for (lineStart in 0 until count step safePerLine) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(WRAPPED_CELL_GAP)) {
+                        for (pos in lineStart until minOf(lineStart + safePerLine, count)) {
+                            val number = numbers.getOrNull(pos)
+                            val value = number?.let { ratings[point.seasonNumber]?.get(it) }
+                                ?.takeIf { it > 0.0 }
+                            val band = siteBandFor(value)
+                            if (band != null && number != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(WRAPPED_CELL_WIDTH)
+                                        .height(WRAPPED_CELL_HEIGHT)
+                                        .clip(RoundedCornerShape(WRAPPED_CELL_CORNER))
+                                        .background(band.fill),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.details_episode_code, number),
+                                        style = TextStyle(
+                                            fontSize = WRAPPED_LABEL_SIZE.sp,
+                                            lineHeight = WRAPPED_LABEL_LINE_HEIGHT.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = band.content.copy(alpha = WRAPPED_LABEL_ALPHA),
+                                        ),
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(TvSpacing.xxs),
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        text = RatingFormat.oneDecimal(value ?: 0.0),
+                                        style = TextStyle(
+                                            fontSize = cellTextSize.sp,
+                                            lineHeight = (cellTextSize + CELL_LINE_EXTRA).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = band.content,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                }
+                            } else {
+                                Spacer(
+                                    modifier = Modifier
+                                        .width(WRAPPED_CELL_WIDTH)
+                                        .height(WRAPPED_CELL_HEIGHT),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 /**
  * Which slice of the series the card draws and how wide the sheet becomes for it.
  * [truncated] is true only past this app's caps ([MAX_SHARE_COLUMNS]/[MAX_SHARE_ROWS]);
- * the source grows unbounded, so the caps — and the dialog's note naming the counts shown —
- * are this app's addition for export sanity, never a shrink: cells keep the source's size.
+ * the source grows unbounded, so the caps — and the sheet's note naming the counts shown —
+ * are this app's addition for export sanity, never a shrink: cells keep their size.
+ * The inverted grid counts episodes as columns; the wrapped chart flows [wrappedPerLine]
+ * cells per line inside a widened sheet.
  */
 internal data class ShareChartLayout(
     val shownColumns: Int,
     val shownRows: Int,
     val truncated: Boolean,
     val cardWidth: Dp,
+    val wrappedPerLine: Int,
 )
 
 /** The card for a series of [columnCount] seasons × [rowCount] episodes in its longest season. */
-internal fun shareChartLayout(columnCount: Int, rowCount: Int): ShareChartLayout {
+@Suppress("CyclomaticComplexMethod")
+internal fun shareChartLayout(
+    columnCount: Int,
+    rowCount: Int,
+    posterLayout: SharePosterLayout = SharePosterLayout.LEFT,
+    chartStyle: ShareChartStyle = ShareChartStyle.GRID,
+    invert: Boolean = false,
+    showAverages: Boolean = true,
+): ShareChartLayout {
     val shownColumns = columnCount.coerceIn(0, MAX_SHARE_COLUMNS)
     val shownRows = rowCount.coerceIn(0, MAX_SHARE_ROWS)
-    val needed = CHART_BASE_WIDTH + (CHART_CELL_WIDTH + CHART_CELL_GAP_X) * shownColumns - CHART_CELL_GAP_X
+    val perLine = if (chartStyle == ShareChartStyle.WRAPPED) {
+        minOf(WRAPPED_MAX_PER_LINE, shownRows).coerceAtLeast(1)
+    } else {
+        0
+    }
+    val cellSpan = if (invert && chartStyle == ShareChartStyle.GRID) shownRows else shownColumns
+    val avgExtra = if (invert && showAverages && chartStyle == ShareChartStyle.GRID) {
+        AVG_COLUMN_WIDTH + CHART_CELL_GAP_X
+    } else {
+        0.dp
+    }
+    val cellsWidth = (CHART_CELL_WIDTH + CHART_CELL_GAP_X) * cellSpan - CHART_CELL_GAP_X
+    val cardWidth = when {
+        chartStyle == ShareChartStyle.WRAPPED -> when (posterLayout) {
+            SharePosterLayout.LEFT -> WRAPPED_LEFT_BASE + WRAPPED_PITCH * perLine
+            SharePosterLayout.TOP -> maxOf(TOP_CARD_MIN_WIDTH, WRAPPED_INNER_BASE + WRAPPED_PITCH * perLine)
+            SharePosterLayout.BACKGROUND -> maxOf(
+                BACKGROUND_CARD_MIN_WIDTH,
+                WRAPPED_INNER_BASE + WRAPPED_PITCH * perLine,
+            )
+        }
+        posterLayout == SharePosterLayout.LEFT ->
+            maxOf(SHARE_CARD_MIN_WIDTH, LEFT_GRID_BASE + cellsWidth + avgExtra)
+        posterLayout == SharePosterLayout.TOP ->
+            maxOf(TOP_CARD_MIN_WIDTH, INNER_GRID_BASE + cellsWidth + avgExtra)
+        else -> maxOf(BACKGROUND_CARD_MIN_WIDTH, INNER_GRID_BASE + cellsWidth + avgExtra)
+    }
     return ShareChartLayout(
         shownColumns = shownColumns,
         shownRows = shownRows,
         truncated = shownColumns < columnCount || shownRows < rowCount,
-        cardWidth = maxOf(SHARE_CARD_MIN_WIDTH, needed),
+        cardWidth = cardWidth,
+        wrappedPerLine = perLine,
     )
 }
 
@@ -505,13 +1106,10 @@ internal fun siteBandFor(value: Double?): SiteBand? {
 // Sheet geometry measured from the source: 684 wide, 12 padding, 140 poster column, 20 column
 // gap, 52×32 cells at 4×6 gaps, 36-wide episode labels, 4px corners — all 1dp = their 1px.
 internal val SHARE_CARD_MIN_WIDTH = 684.dp
-internal val SHARE_CARD_SURFACE = Color(0xFF111111)
-internal val SHARE_TEXT_PRIMARY = Color(0xFFFFFFFF)
-internal val SHARE_TEXT_SECONDARY = Color(0xFFA0A0A0)
-internal val SHARE_STAR_COLOR = Color(0xFFFFA500)
 
 /** The one accent both share cards draw with: the brand tile and the progress fill. */
 internal val SHARE_ACCENT_COLOR = Color(0xFF7C4DFF)
+internal val SHARE_STAR_COLOR = Color(0xFFFFA500)
 
 internal val SHARE_CARD_PADDING = 12.dp
 internal val COLUMN_GAP = 20.dp
@@ -525,6 +1123,20 @@ private val BRAND_ICON_CORNER = 4.5.dp
 private const val BRAND_ICON_TEXT = "TV"
 private const val BRAND_ICON_TEXT_SIZE = 8
 
+private val TOP_CARD_MIN_WIDTH = 400.dp
+private val BACKGROUND_CARD_MIN_WIDTH = 640.dp
+private val TOP_BANNER_HEIGHT = 100.dp
+private val TOP_POSTER_TOP = 60.dp
+private val TOP_POSTER_WIDTH = 80.dp
+private val TOP_POSTER_HEIGHT = 120.dp
+private val TOP_HEADER_HEIGHT = TOP_POSTER_TOP + TOP_POSTER_HEIGHT
+private val TOP_TEXT_TOP_PADDING = 40.dp
+private val TOP_TEXT_GAP = 2.dp
+private const val TOP_TITLE_LINES = 2
+private const val BANNER_PLACEHOLDER_ALPHA = 0.22f
+private const val SCRIM_TOP_ALPHA = 0.45f
+private const val SCRIM_BOTTOM_ALPHA = 0.72f
+
 private val CHART_CELL_WIDTH = 52.dp
 private val CHART_CELL_HEIGHT = 32.dp
 private val CHART_CELL_GAP_X = 4.dp
@@ -536,32 +1148,57 @@ private val AVG_TOP_GAP = 18.dp
 private val AVG_BOTTOM_GAP = 6.dp
 private val AVG_ROW_HEIGHT = 29.dp
 private val AVG_BAR_HEIGHT = 4.dp
+private val AVG_COLUMN_WIDTH = 106.dp
 private const val AVG_LABEL_SIZE = 10
 private const val AVG_LABEL_LINE_HEIGHT = 12
 private const val AVG_TEXT_SIZE = 18
 private const val AVG_TEXT_LINE_HEIGHT = 21
-private val CHART_BASE_WIDTH =
+private val LEFT_GRID_BASE =
     SHARE_CARD_PADDING * 2 + LEFT_COLUMN_WIDTH + COLUMN_GAP + EPISODE_LABEL_WIDTH + CHART_CELL_GAP_X
+private val INNER_GRID_BASE = SHARE_CARD_PADDING * 2 + EPISODE_LABEL_WIDTH + CHART_CELL_GAP_X
+
+private val WRAPPED_CELL_WIDTH = 60.dp
+private val WRAPPED_CELL_HEIGHT = 54.dp
+private val WRAPPED_CELL_GAP = 6.dp
+private val WRAPPED_CELL_CORNER = 6.dp
+private val WRAPPED_PITCH = WRAPPED_CELL_WIDTH + WRAPPED_CELL_GAP
+private val WRAPPED_BLOCK_GAP = 16.dp
+private val WRAPPED_HEADER_GAP = 6.dp
+private val WRAPPED_LEFT_BASE =
+    SHARE_CARD_PADDING * 2 + LEFT_COLUMN_WIDTH + COLUMN_GAP + SHARE_CARD_PADDING * 2 - CHART_ROW_GAP
+private val WRAPPED_INNER_BASE = SHARE_CARD_PADDING * 4 - CHART_ROW_GAP
+private const val WRAPPED_MAX_PER_LINE = 10
+private const val WRAPPED_CELL_TEXT_SIZE = 28
+private const val WRAPPED_LABEL_SIZE = 9
+private const val WRAPPED_LABEL_LINE_HEIGHT = 11
+private const val WRAPPED_LABEL_ALPHA = 0.85f
 
 private const val MAX_SHARE_COLUMNS = 16
 private const val MAX_SHARE_ROWS = 31
 
 private val LEGEND_DOT_SIZE = 12.dp
+private val LEGEND_ITEM_PADDING_X = 6.dp
+private val LEGEND_CHART_GAP = 20.dp
 private const val LEGEND_TEXT_SIZE = 14
 private const val LEGEND_TEXT_LINE_HEIGHT = 17
 private const val SCORE_TEXT_SIZE = 20
-private const val SCORE_TEXT_LINE_HEIGHT = 24
+private const val SCORE_LINE_EXTRA = 4
+private const val CELL_LINE_EXTRA = 5
 private const val SECONDARY_TEXT_SIZE = 14
 private const val SECONDARY_TEXT_LINE_HEIGHT = 17
 private const val TITLE_TEXT_SIZE = 24
 private const val TITLE_TEXT_LINE_HEIGHT = 29
+private const val TOP_SCORE_TEXT_SIZE = 17
+private const val TOP_TITLE_TEXT_SIZE = 26
+private const val TOP_TITLE_TEXT_LINE_HEIGHT = 31
 private const val BRAND_NAME_SIZE = 15
 private const val BRAND_NAME_LINE_HEIGHT = 19
 private const val BRAND_DOMAIN_SIZE = 13
 private const val BRAND_DOMAIN_LINE_HEIGHT = 16
 private const val HEADER_TEXT_SIZE = 14
 private const val HEADER_TEXT_LINE_HEIGHT = 17
-private const val CELL_TEXT_SIZE = 23
-private const val CELL_TEXT_LINE_HEIGHT = 28
+private const val DEFAULT_CELL_TEXT_SIZE = 23
+private const val SMALL_CELL_TEXT_SIZE = 21
+private const val LARGE_CELL_TEXT_SIZE = 27
 private const val YEAR_LENGTH = 4
 private const val YEAR_SEPARATOR = " - "

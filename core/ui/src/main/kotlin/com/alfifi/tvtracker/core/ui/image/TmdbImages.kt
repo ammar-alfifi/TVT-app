@@ -11,6 +11,9 @@ object TmdbImages {
     const val POSTER_LARGE_SIZE = "w500"
     const val PROFILE_SIZE = "w185"
     const val BACKDROP_SIZE = "w780"
+
+    /** Exported share cards draw the backdrop behind the chart, so they ask for the wide bucket. */
+    const val BACKDROP_LARGE_SIZE = "w1280"
     const val STILL_SIZE = "w300"
     const val LOGO_SIZE = "w92"
 
