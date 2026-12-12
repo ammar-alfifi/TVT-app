@@ -622,50 +622,6 @@ private fun ShareSettingsSection(
             onSelect = { settings.posterLayout = SharePosterLayout.entries[it] },
             modifier = Modifier.fillMaxWidth(),
         )
-        ShareArtworkSection(
-            title = stringResource(R.string.details_share_artwork_poster),
-            choices = artwork.posters,
-            loading = artwork.postersLoading,
-            failed = artwork.postersFailed,
-            failedMessage = stringResource(R.string.details_poster_choices_failed),
-            emptyMessage = stringResource(R.string.details_poster_choices_empty),
-            selectedUrl = settings.posterChoice?.url,
-            hasCustom = settings.posterChoice != null || settings.posterDeviceUri != null,
-            thumbWidth = ARTWORK_POSTER_THUMB_WIDTH,
-            thumbAspect = ARTWORK_POSTER_ASPECT,
-            onSelect = { choice ->
-                settings.posterChoice = choice
-                settings.posterDeviceUri = null
-            },
-            onPickFromDevice = { uri -> onDeviceArtwork(true, uri) },
-            onReset = {
-                settings.posterChoice = null
-                settings.posterDeviceUri = null
-            },
-            onRetry = onRetryArtwork,
-        )
-        ShareArtworkSection(
-            title = stringResource(R.string.details_share_artwork_backdrop),
-            choices = artwork.backdrops,
-            loading = artwork.backdropsLoading,
-            failed = artwork.backdropsFailed,
-            failedMessage = stringResource(R.string.details_share_backdrop_choices_failed),
-            emptyMessage = stringResource(R.string.details_share_backdrop_choices_empty),
-            selectedUrl = settings.backdropChoice?.url,
-            hasCustom = settings.backdropChoice != null || settings.backdropDeviceUri != null,
-            thumbWidth = ARTWORK_BACKDROP_THUMB_WIDTH,
-            thumbAspect = ARTWORK_BACKDROP_ASPECT,
-            onSelect = { choice ->
-                settings.backdropChoice = choice
-                settings.backdropDeviceUri = null
-            },
-            onPickFromDevice = { uri -> onDeviceArtwork(false, uri) },
-            onReset = {
-                settings.backdropChoice = null
-                settings.backdropDeviceUri = null
-            },
-            onRetry = onRetryArtwork,
-        )
         if (showChartControls) {
             SettingsLabel(stringResource(R.string.details_share_chart_label))
             TvSegmentedControl(
@@ -714,8 +670,14 @@ private fun ShareSettingsSection(
         }
         if (details.isSeries && sourcePoints.isNotEmpty()) {
             SeasonsSettings(settings, details, sourcePoints)
-            AdvancedSettings(settings)
         }
+        AdvancedSettings(
+            settings = settings,
+            artwork = artwork,
+            onRetryArtwork = onRetryArtwork,
+            onDeviceArtwork = onDeviceArtwork,
+            showChartOptions = details.isSeries && sourcePoints.isNotEmpty(),
+        )
         SettingsSectionTitle(stringResource(R.string.details_share_theme_title))
         TvSegmentedControl(
             labels = listOf(
@@ -930,9 +892,18 @@ private fun toggleSeason(settings: ShareSettings, seasonNumber: Int, all: Set<In
     settings.selectedSeasons = if (next.size == all.size) null else next
 }
 
-/** The collapsible advanced pair: season averages and the rating size. */
+/**
+ * The collapsible advanced group: the export's artwork (poster and cover, every card) and,
+ * for a series with a chart, season averages and the rating size.
+ */
 @Composable
-private fun AdvancedSettings(settings: ShareSettings) {
+private fun AdvancedSettings(
+    settings: ShareSettings,
+    artwork: ShareImagesViewModel.UiState,
+    onRetryArtwork: () -> Unit,
+    onDeviceArtwork: (Boolean, Uri) -> Unit,
+    showChartOptions: Boolean,
+) {
     Column(modifier = Modifier.animateContentSize()) {
         Row(
             modifier = Modifier
@@ -963,24 +934,91 @@ private fun AdvancedSettings(settings: ShareSettings) {
             )
         }
         if (settings.advancedExpanded) {
-            SettingsSwitchRow(
-                title = stringResource(R.string.details_share_avg_title),
-                subtitle = stringResource(R.string.details_share_avg_subtitle),
-                checked = settings.showAverages,
-                onCheckedChange = { settings.showAverages = it },
-            )
-            SettingsLabel(stringResource(R.string.details_share_rating_size))
-            TvSegmentedControl(
-                labels = listOf(
-                    stringResource(R.string.details_share_size_small),
-                    stringResource(R.string.details_share_size_default),
-                    stringResource(R.string.details_share_size_large),
-                ),
-                selectedIndex = settings.ratingSize.ordinal,
-                onSelect = { settings.ratingSize = ShareRatingSize.entries[it] },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            AdvancedArtwork(settings, artwork, onRetryArtwork, onDeviceArtwork)
+            if (showChartOptions) {
+                AdvancedChartOptions(settings)
+            }
         }
+    }
+}
+
+/** The two artwork slots inside «المتقدم»: the poster and the cover pickers. */
+@Composable
+private fun AdvancedArtwork(
+    settings: ShareSettings,
+    artwork: ShareImagesViewModel.UiState,
+    onRetryArtwork: () -> Unit,
+    onDeviceArtwork: (Boolean, Uri) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ShareArtworkSection(
+            title = stringResource(R.string.details_share_artwork_poster),
+            choices = artwork.posters,
+            loading = artwork.postersLoading,
+            failed = artwork.postersFailed,
+            failedMessage = stringResource(R.string.details_poster_choices_failed),
+            emptyMessage = stringResource(R.string.details_poster_choices_empty),
+            selectedUrl = settings.posterChoice?.url,
+            hasCustom = settings.posterChoice != null || settings.posterDeviceUri != null,
+            thumbWidth = ARTWORK_POSTER_THUMB_WIDTH,
+            thumbAspect = ARTWORK_POSTER_ASPECT,
+            onSelect = { choice ->
+                settings.posterChoice = choice
+                settings.posterDeviceUri = null
+            },
+            onPickFromDevice = { uri -> onDeviceArtwork(true, uri) },
+            onReset = {
+                settings.posterChoice = null
+                settings.posterDeviceUri = null
+            },
+            onRetry = onRetryArtwork,
+        )
+        ShareArtworkSection(
+            title = stringResource(R.string.details_share_artwork_backdrop),
+            choices = artwork.backdrops,
+            loading = artwork.backdropsLoading,
+            failed = artwork.backdropsFailed,
+            failedMessage = stringResource(R.string.details_share_backdrop_choices_failed),
+            emptyMessage = stringResource(R.string.details_share_backdrop_choices_empty),
+            selectedUrl = settings.backdropChoice?.url,
+            hasCustom = settings.backdropChoice != null || settings.backdropDeviceUri != null,
+            thumbWidth = ARTWORK_BACKDROP_THUMB_WIDTH,
+            thumbAspect = ARTWORK_BACKDROP_ASPECT,
+            onSelect = { choice ->
+                settings.backdropChoice = choice
+                settings.backdropDeviceUri = null
+            },
+            onPickFromDevice = { uri -> onDeviceArtwork(false, uri) },
+            onReset = {
+                settings.backdropChoice = null
+                settings.backdropDeviceUri = null
+            },
+            onRetry = onRetryArtwork,
+        )
+    }
+}
+
+/** The chart-only pair inside «المتقدم»: season averages and the cell rating size. */
+@Composable
+private fun AdvancedChartOptions(settings: ShareSettings) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.details_share_avg_title),
+            subtitle = stringResource(R.string.details_share_avg_subtitle),
+            checked = settings.showAverages,
+            onCheckedChange = { settings.showAverages = it },
+        )
+        SettingsLabel(stringResource(R.string.details_share_rating_size))
+        TvSegmentedControl(
+            labels = listOf(
+                stringResource(R.string.details_share_size_small),
+                stringResource(R.string.details_share_size_default),
+                stringResource(R.string.details_share_size_large),
+            ),
+            selectedIndex = settings.ratingSize.ordinal,
+            onSelect = { settings.ratingSize = ShareRatingSize.entries[it] },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

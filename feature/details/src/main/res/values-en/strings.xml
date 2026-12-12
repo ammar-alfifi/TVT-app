@@ -302,7 +302,7 @@
     <string name="details_share_theme_light">Light</string>
     <string name="details_share_theme_dark">Dark</string>
     <string name="details_share_advanced_title">Advanced</string>
-    <string name="details_share_advanced_subtitle">Season averages, rating size</string>
+    <string name="details_share_advanced_subtitle">Poster, cover, season averages, rating size</string>
     <string name="details_share_avg_title">Season averages</string>
     <string name="details_share_avg_subtitle">Season averages inside the card</string>
     <string name="details_share_rating_size">Rating size</string>
