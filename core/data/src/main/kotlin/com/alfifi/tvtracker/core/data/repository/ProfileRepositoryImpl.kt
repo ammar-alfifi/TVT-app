@@ -24,9 +24,12 @@ import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.GenreTaste
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PersonTaste
+import com.alfifi.tvtracker.core.domain.model.PreparedProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
+import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
+import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
@@ -397,14 +400,32 @@ class ProfileRepositoryImpl @Inject constructor(
         profileStore.setProfile(imageUrl)
 
     /**
-     * A signed-in account shares its whole document — ratings, liked titles and lists — through the
-     * web's `?cloudProfile=…&token=…` link. The self-contained card is the fallback for guests and
-     * for a failed upload, so sharing never dead-ends.
+     * A signed-in account shares its document — ratings and liked titles, plus the lists unless
+     * [scope] says otherwise — through the web's `?cloudProfile=…&token=…` link. The dated
+     * self-contained card is the fallback for guests and for a failed upload, so sharing never
+     * dead-ends; the result names the form taken so the UI can say which one it handed out.
      */
-    override suspend fun shareLink(name: String): String {
-        val cloud = cloudBackup.publishProfileShare() as? CloudResult.Success
-        return cloud?.value ?: ProfileShareCodec.encode(snapshot(name))
+    override suspend fun prepareShare(name: String, scope: ProfileShareScope): PreparedProfileShare {
+        val cloud = cloudBackup.publishProfileShare(scope) as? CloudResult.Success
+        return if (cloud != null) {
+            PreparedProfileShare(link = cloud.value, isCloud = true, scope = scope)
+        } else {
+            PreparedProfileShare(
+                link = ProfileShareCodec.encode(snapshot(name)),
+                isCloud = false,
+                scope = scope,
+            )
+        }
     }
+
+    override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
+        cloudBackup.profileShareStatus()
+
+    override suspend fun rotateProfileShare(scope: ProfileShareScope): CloudResult<String> =
+        cloudBackup.publishProfileShare(scope, rotate = true)
+
+    override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
+        cloudBackup.revokeProfileShare(scope)
 
     override fun decodeShareLink(data: String): ProfileShare? = ProfileShareCodec.decode(data)
 
@@ -434,6 +455,7 @@ class ProfileRepositoryImpl @Inject constructor(
             level = BadgeLevels.levelFor(points).id,
             stats = observeStats().first(),
             badgeIds = unlockedIds,
+            createdAtMillis = System.currentTimeMillis(),
         )
     }
 

@@ -54,6 +54,57 @@ class BadgesCatalogTest {
     }
 
     @Test
+    fun `a duplicated badge scores once, however often it repeats`() {
+        // An unlock is a fact, not a tally: a ledger that lists a badge twice (a merge, an
+        // import, a hand-built payload) must not double its points.
+        val ids = listOf("watch_first_movie", "watch_first_movie", "cloud_sync", "cloud_sync")
+
+        assertThat(BadgesCatalog.pointsOf(ids)).isEqualTo(60)
+    }
+
+    @Test
+    fun `volume alone cannot overflow or inflate the score`() {
+        // 100k repetitions of one badge, and the whole catalog repeated, both stop at the
+        // score of the distinct known badges — no Int overflow, no ceiling breach.
+        assertThat(BadgesCatalog.pointsOf(List(100_000) { "watch_100_movies" })).isEqualTo(100)
+        val catalogThriceRepeated = BadgesCatalog.all.flatMap { listOf(it.id, it.id, it.id) }
+        assertThat(BadgesCatalog.pointsOf(catalogThriceRepeated))
+            .isEqualTo(BadgesCatalog.totalPoints)
+    }
+
+    @Test
+    fun `blank and padded ids are sanitized, case stays significant`() {
+        val ids = listOf("", "  ", " watch_first_movie\t", "WATCH_FIRST_MOVIE", "nope")
+
+        assertThat(BadgesCatalog.pointsOf(ids)).isEqualTo(10)
+        assertThat(BadgesCatalog.knownIdsOf(ids)).containsExactly("watch_first_movie")
+    }
+
+    @Test
+    fun `knownIdsOf trims, drops unknowns, collapses duplicates and keeps first-seen order`() {
+        val ids = listOf("cloud_sync", " watch_first_movie ", "cloud_sync", "", "nope", "first_list")
+
+        assertThat(BadgesCatalog.knownIdsOf(ids))
+            .containsExactly("cloud_sync", "watch_first_movie", "first_list")
+            .inOrder()
+    }
+
+    @Test
+    fun `totalPoints is the catalog ceiling`() {
+        assertThat(BadgesCatalog.totalPoints).isEqualTo(720)
+        assertThat(BadgesCatalog.pointsOf(BadgesCatalog.all.map { it.id }))
+            .isEqualTo(BadgesCatalog.totalPoints)
+    }
+
+    @Test
+    fun `every catalog badge carries a positive score`() {
+        // A zero or negative row would silently tax or veto its unlock in pointsOf's clamp;
+        // pin the catalog itself so an editing slip fails here, not on a user's profile.
+        assertThat(BadgesCatalog.all.filter { it.points <= 0 }.map { it.id }).isEmpty()
+        assertThat(BadgesCatalog.all.filter { it.id.isBlank() }).isEmpty()
+    }
+
+    @Test
     fun `byCategory groups the catalog`() {
         assertThat(BadgesCatalog.byCategory(BadgeCategory.WATCHING)).hasSize(8)
         assertThat(BadgesCatalog.byCategory(BadgeCategory.RATING)).hasSize(6)

@@ -148,6 +148,33 @@
     <string name="share_failed">تعذّرت المشاركة.</string>
     <string name="share_note">رابط يعمل داخل التطبيق بلا إنترنت، ويعرض بطاقةً مختصرة. سجّل الدخول لتحفظ نسختك وتشارك تقييماتك وقوائمك.</string>
     <string name="share_note_cloud">الرابط يفتح ملفك الشخصي على أي جهاز: تقييماتك، الأعمال في أعجبني، وقوائمك.</string>
+    <string name="share_note_cloud_no_lists">الرابط يفتح ملفك الشخصي على أي جهاز: تقييماتك والأعمال في أعجبني، دون قوائمك.</string>
+    <string name="share_note_card">بطاقة لقطة ثابتة لا تتحدث بنفسها. سجّل الدخول لمشاركة ملف حي على أي جهاز.</string>
+    <string name="share_preparing">جارٍ تجهيز الرابط</string>
+    <string name="share_revoked_note">أُلغي الرابط، والروابط السابقة لهذا النطاق لا تفتح أي شيء. أعد فتح المشاركة لإنشاء رابط جديد.</string>
+    <string name="share_scope_title">ما يكشفه الرابط</string>
+    <string name="share_scope_full">كامل: التقييمات والأعجبني والقوائم</string>
+    <string name="share_scope_no_lists">بلا قوائم: التقييمات والأعجبني فقط</string>
+    <string name="share_variant_square">مربع</string>
+    <string name="share_variant_story">ستوري</string>
+    <string name="share_qr">رمز الاستجابة السريعة</string>
+    <string name="share_qr_desc">رمز الاستجابة السريعة لرابط الملف الشخصي</string>
+    <string name="share_qr_caption">امسح الرمز لفتح الملف الشخصي</string>
+    <string name="share_card_footer">shownow.pages.dev</string>
+    <string name="share_manage_title">إدارة الرابط السحابي</string>
+    <string name="share_token_since">الرابط النشط أُنشئ في %1$s</string>
+    <string name="share_token_none">لا يوجد رابط نشط لهذا النطاق بعد</string>
+    <string name="share_token_active">يوجد رابط نشط لهذا النطاق</string>
+    <string name="share_rotate">تجديد الرابط</string>
+    <string name="share_revoke">إلغاء الرابط</string>
+    <string name="share_rotate_confirm_title">تجديد الرابط؟</string>
+    <string name="share_rotate_confirm_body">سيتوقف الرابط الحالي عن العمل وستحصل على رابط جديد. الروابط التي سبق أن شاركتها لن تفتح بعد الآن.</string>
+    <string name="share_revoke_confirm_title">إلغاء الرابط؟</string>
+    <string name="share_revoke_confirm_body">سيتوقف هذا الرابط عن العمل. يمكنك إنشاء رابط جديد في أي وقت من هذه الشاشة.</string>
+    <string name="share_confirm">تأكيد</string>
+    <string name="share_rotated">جُدّد الرابط؛ القديم لم يعد يعمل.</string>
+    <string name="share_revoked">أُلغي الرابط.</string>
+    <string name="share_manage_failed">تعذّر تحديث الرابط. حاول مرة أخرى.</string>
     <string name="share_stats_line">الأعمال المشاهدة: %1$d · التقييمات: %2$d · الشارات: %3$d</string>
 
     <!-- Shared profile -->
@@ -155,6 +182,8 @@
     <string name="shared_invalid">الرابط غير صالح أو تالف.</string>
     <string name="shared_badges_title">الشارات المفتوحة</string>
     <string name="shared_no_badges">لا شارات بعد.</string>
+    <string name="shared_snapshot_note">بطاقة لقطة أُنشئت في %1$s ولا تتحدث بنفسها.</string>
+    <string name="shared_snapshot_note_undated">بطاقة لقطة قديمة بلا تاريخ إنشاء.</string>
     <string name="profile_cloud_title">النسخة الاحتياطية</string>
     <string name="profile_cloud_linked">مرتبطة باسم %1$s</string>
     <string name="profile_cloud_unlinked">غير مرتبطة. احفظ نسخة على تيليغرام</string>

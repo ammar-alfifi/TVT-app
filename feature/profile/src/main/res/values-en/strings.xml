@@ -137,6 +137,33 @@
     <string name="share_failed">Could not share.</string>
     <string name="share_note">A link that works offline in the app and shows a short card. Sign in to keep your own copy and share your ratings and lists.</string>
     <string name="share_note_cloud">The link opens your profile on any device: your ratings, the titles you liked, and your lists.</string>
+    <string name="share_note_cloud_no_lists">The link opens your profile on any device: your ratings and the titles you liked, without your lists.</string>
+    <string name="share_note_card">A snapshot card that does not update on its own. Sign in to share a live profile on any device.</string>
+    <string name="share_preparing">Preparing the link…</string>
+    <string name="share_revoked_note">The link was revoked; earlier links for this scope open nothing. Reopen sharing to mint a new one.</string>
+    <string name="share_scope_title">What the link reveals</string>
+    <string name="share_scope_full">Full — ratings, liked titles and lists</string>
+    <string name="share_scope_no_lists">No lists — ratings and liked titles only</string>
+    <string name="share_variant_square">Square</string>
+    <string name="share_variant_story">Story</string>
+    <string name="share_qr">QR code</string>
+    <string name="share_qr_desc">QR code for the profile link</string>
+    <string name="share_qr_caption">Scan to open the profile</string>
+    <string name="share_card_footer">shownow.pages.dev</string>
+    <string name="share_manage_title">Manage cloud link</string>
+    <string name="share_token_since">Active link created on %1$s</string>
+    <string name="share_token_none">No active link for this scope yet</string>
+    <string name="share_token_active">An active link exists for this scope</string>
+    <string name="share_rotate">Renew link</string>
+    <string name="share_revoke">Revoke link</string>
+    <string name="share_rotate_confirm_title">Renew the link?</string>
+    <string name="share_rotate_confirm_body">The current link will stop working immediately and you will get a new one. Links you already shared will no longer open.</string>
+    <string name="share_revoke_confirm_title">Revoke the link?</string>
+    <string name="share_revoke_confirm_body">This link will stop working immediately. You can mint a new one from this screen at any time.</string>
+    <string name="share_confirm">Confirm</string>
+    <string name="share_rotated">Link renewed; the old one no longer works.</string>
+    <string name="share_revoked">Link revoked.</string>
+    <string name="share_manage_failed">Could not update the link. Try again.</string>
     <string name="share_stats_line">Titles watched: %1$d · Ratings: %2$d · Badges: %3$d</string>
 
     <!-- Shared profile -->
@@ -144,6 +171,8 @@
     <string name="shared_invalid">This link is invalid or corrupted.</string>
     <string name="shared_badges_title">Unlocked badges</string>
     <string name="shared_no_badges">No badges yet.</string>
+    <string name="shared_snapshot_note">A snapshot card taken on %1$s; it does not update on its own.</string>
+    <string name="shared_snapshot_note_undated">An older snapshot card without a creation date.</string>
     <string name="profile_cloud_title">Backup</string>
     <string name="profile_cloud_linked">Linked as %1$s</string>
     <string name="profile_cloud_unlinked">Not linked. Back up to Telegram</string>

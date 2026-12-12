@@ -1,6 +1,8 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.domain.AppLinks
+import com.alfifi.tvtracker.core.domain.badges.BadgeLevels
+import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import kotlinx.serialization.Serializable
@@ -41,9 +43,11 @@ object ProfileShareCodec {
         Base64.Default.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL),
     )
 
-    /** Builds the shareable link for [share]. */
+    /** Builds the shareable link for [share], in its canonical form (see [normalized]). */
     fun encode(share: ProfileShare): String =
-        AppLinks.profile(encoder.encode(json.encodeToString(share.toPayload()).encodeToByteArray()))
+        AppLinks.profile(
+            encoder.encode(json.encodeToString(share.normalized().toPayload()).encodeToByteArray()),
+        )
 
     /** Accepts either a full link or a bare payload; returns `null` on anything malformed. */
     fun decode(data: String): ProfileShare? {
@@ -56,6 +60,7 @@ object ProfileShareCodec {
                 runCatching {
                     json.decodeFromString<ProfileSharePayload>(decoder.decode(candidate).decodeToString())
                         .toDomain()
+                        .normalized()
                 }.getOrNull()
             }
         }
@@ -70,7 +75,11 @@ object ProfileShareCodec {
         .replace("%2f", "/")
         .replace("%3d", "=")
 
-    /** Compact wire form of [ProfileShare]. */
+    /**
+     * Compact wire form of [ProfileShare]. Version 2 adds [t] — when the snapshot was taken —
+     * because a frozen card must name its age; version 1 links already handed out decode with
+     * `t` at its zero default and stay readable.
+     */
     @Serializable
     private data class ProfileSharePayload(
         val n: String,
@@ -84,6 +93,8 @@ object ProfileShareCodec {
         val e: Int = 0,
         val g: Int = 0,
         val b: List<String> = emptyList(),
+        val v: Int = 1,
+        val t: Long = 0L,
     )
 
     private fun ProfileShare.toPayload() = ProfileSharePayload(
@@ -98,7 +109,40 @@ object ProfileShareCodec {
         e = stats.episodes,
         g = stats.badges,
         b = badgeIds,
+        v = SNAPSHOT_VERSION,
+        t = createdAtMillis,
     )
+
+    /**
+     * The one canonical form of a snapshot, applied at both codec boundaries. Points and level
+     * are derived from the badge list — never trusted from the wire (`p`/`l` are still written
+     * for readers that expect them, but a payload that inflated them, duplicated its badge ids
+     * or carried negative counters decodes to the same numbers its own badges earn, clamped to
+     * what this catalog can award) — and the badge counter is the sanitized list's size, so the
+     * hero, the stats row and the badge grid can never disagree on a decoded card.
+     */
+    private fun ProfileShare.normalized(): ProfileShare {
+        val badgeIds = BadgesCatalog.knownIdsOf(badgeIds)
+        val points = BadgesCatalog.pointsOf(badgeIds)
+        return copy(
+            points = points,
+            level = BadgeLevels.levelFor(points).id,
+            stats = ProfileStats(
+                watched = stats.watched.coerceAtLeast(0),
+                movies = stats.movies.coerceAtLeast(0),
+                series = stats.series.coerceAtLeast(0),
+                rated = stats.rated.coerceAtLeast(0),
+                ratedEpisodes = stats.ratedEpisodes.coerceAtLeast(0),
+                watchlist = stats.watchlist.coerceAtLeast(0),
+                liked = stats.liked.coerceAtLeast(0),
+                lists = stats.lists.coerceAtLeast(0),
+                episodes = stats.episodes.coerceAtLeast(0),
+                badges = badgeIds.size,
+            ),
+            badgeIds = badgeIds.toList(),
+            createdAtMillis = createdAtMillis.coerceAtLeast(0),
+        )
+    }
 
     private fun ProfileSharePayload.toDomain() = ProfileShare(
         name = n,
@@ -114,5 +158,8 @@ object ProfileShareCodec {
             badges = g,
         ),
         badgeIds = b,
+        createdAtMillis = t,
     )
+
+    private const val SNAPSHOT_VERSION = 2
 }

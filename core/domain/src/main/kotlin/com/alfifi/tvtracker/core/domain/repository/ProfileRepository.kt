@@ -2,9 +2,13 @@ package com.alfifi.tvtracker.core.domain.repository
 
 import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
 import com.alfifi.tvtracker.core.domain.model.BadgeStats
+import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.PreparedProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
+import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
+import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
  * Room (or DataStore) flow, so a write anywhere in the app is reflected immediately — which is
  * also what makes badge evaluation "check on every write".
  */
+@Suppress("TooManyFunctions") // one cohesive profile surface: streams, badges and sharing
 interface ProfileRepository {
 
     /** Local artwork of the current user; the account name comes from the session. */
@@ -40,8 +45,21 @@ interface ProfileRepository {
 
     suspend fun updateProfile(imageUrl: String?)
 
-    /** A self-contained share link (`https://shownow.pages.dev/profile?data=…`) carrying [name]. */
-    suspend fun shareLink(name: String): String
+    /**
+     * Prepares the share link for [scope]: the live cloud link for a signed-in account, or the
+     * dated self-contained snapshot card when signed out or the upload fails. The result names
+     * which form it is, so the caller never presents a snapshot as the live profile.
+     */
+    suspend fun prepareShare(name: String, scope: ProfileShareScope): PreparedProfileShare
+
+    /** Live cloud tokens by scope, so the share sheet can offer rotation and revocation. */
+    suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>>
+
+    /** Replaces the cloud token for [scope]; links handed out before stop working. */
+    suspend fun rotateProfileShare(scope: ProfileShareScope): CloudResult<String>
+
+    /** Invalidates the cloud token for [scope]; the handed-out link opens nothing afterwards. */
+    suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit>
 
     /** Decodes the `data` parameter of a share link, or `null` when it is malformed. */
     fun decodeShareLink(data: String): ProfileShare?

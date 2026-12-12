@@ -5,7 +5,9 @@ import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
+import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
+import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
@@ -86,6 +88,23 @@ class ProfileViewModelTest {
 
         assertThat(state.points).isEqualTo(60)
         assertThat(state.level.id).isEqualTo("amateur")
+    }
+
+    @Test
+    fun `duplicate and unknown unlocks score and count once`() = runTest(testDispatcher) {
+        profiles.badges.value = listOf(
+            unlockedBadge("watch_first_movie"),
+            unlockedBadge("watch_first_movie"),
+            unlockedBadge("badge_from_a_newer_catalog"),
+            unlockedBadge("cloud_sync"),
+        )
+
+        val state = viewModel().uiState.value
+
+        assertThat(state.points).isEqualTo(60)
+        assertThat(state.level.id).isEqualTo("amateur")
+        assertThat(state.unlockedCount).isEqualTo(2)
+        assertThat(state.unlockedIds).containsExactly("watch_first_movie", "cloud_sync")
     }
 
     @Test
@@ -203,13 +222,25 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun `shareLink delegates with the account name`() = runTest(testDispatcher) {
+    fun `prepareShare delegates with the account name and the asked scope`() = runTest(testDispatcher) {
         profiles.link = "https://shownow.pages.dev/profile?data=xyz"
         accounts.session.value = CloudSession(username = "أمّار", passwordHash = "hash", syncCode = 1L)
         val viewModel = viewModel()
 
-        assertThat(viewModel.shareLink()).isEqualTo("https://shownow.pages.dev/profile?data=xyz")
+        val prepared = viewModel.prepareShare(ProfileShareScope.NO_LISTS)
+
+        assertThat(prepared.link).isEqualTo("https://shownow.pages.dev/profile?data=xyz")
+        assertThat(prepared.scope).isEqualTo(ProfileShareScope.NO_LISTS)
+        assertThat(prepared.isCloud).isFalse()
         assertThat(profiles.sharedName).isEqualTo("أمّار")
+        assertThat(profiles.sharedScope).isEqualTo(ProfileShareScope.NO_LISTS)
+    }
+
+    @Test
+    fun `revokeShare delegates with the scope`() = runTest(testDispatcher) {
+        viewModel().revokeShare(ProfileShareScope.FULL)
+
+        assertThat(profiles.revokedScope).isEqualTo(ProfileShareScope.FULL)
     }
 
     @Test
@@ -257,6 +288,14 @@ private class FakeCloudBackupRepository : CloudBackupRepository {
     override suspend fun restore(): CloudResult<RestoreReceipt> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
-    override suspend fun publishProfileShare(): CloudResult<String> =
+    override suspend fun publishProfileShare(
+        scope: ProfileShareScope,
+        rotate: Boolean,
+    ): CloudResult<String> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 }

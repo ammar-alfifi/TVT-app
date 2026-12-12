@@ -49,6 +49,9 @@ chucker = "4.1.0"
 # Reactive
 coroutines = "1.10.2"
 
+# QR share codes
+zxing = "3.5.3"
+
 # UI
 accompanistPlaceholder = "0.34.0"
 coilCompose = "2.7.0"
@@ -170,6 +173,7 @@ coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coi
 lottie = { group = "com.airbnb.android", name = "lottie", version.ref = "lottie" }
 lottie-compose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottie" }
 kmpalette-theme-core = { module = "io.github.iammohdzaki.kmpalette:theme-core", version.ref = "kmpalette" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 
 # Logging & Debug
 timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }

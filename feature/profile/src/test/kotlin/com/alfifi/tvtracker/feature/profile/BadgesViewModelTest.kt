@@ -44,6 +44,24 @@ class BadgesViewModelTest {
     }
 
     @Test
+    fun `duplicate and unknown unlocks score and count once`() = runTest(testDispatcher) {
+        // A repeated row or a badge from a newer catalog must not inflate the hero: points
+        // and the count both follow the known, distinct unlocks.
+        profiles.badges.value = listOf(
+            unlockedBadge("watch_100_movies"),
+            unlockedBadge("watch_100_movies"),
+            unlockedBadge("badge_from_a_newer_catalog"),
+            unlockedBadge("cloud_sync"),
+        )
+
+        val state = BadgesViewModel(profiles).uiState.value
+
+        assertThat(state.points).isEqualTo(150)
+        assertThat(state.level.id).isEqualTo("pro")
+        assertThat(state.unlockedCount).isEqualTo(2)
+    }
+
+    @Test
     fun `selecting a category filters the grid`() = runTest(testDispatcher) {
         val viewModel = BadgesViewModel(profiles)
 

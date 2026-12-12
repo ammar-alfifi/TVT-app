@@ -7,6 +7,8 @@ import com.alfifi.tvtracker.core.domain.model.BackupReceipt
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
+import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
+import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
@@ -20,10 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.time.Instant
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -132,73 +131,72 @@ class CloudBackupRepositoryImpl @Inject constructor(
      * now, not as they were at the last scheduled backup.
      */
     @Suppress("CyclomaticComplexMethod") // one publish pass: fetch, tokens, upload
-    override suspend fun publishProfileShare(): CloudResult<String> {
+    override suspend fun publishProfileShare(scope: ProfileShareScope, rotate: Boolean): CloudResult<String> {
         return mutex.withLock {
             val session = sessions.current()
                 ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
             if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
-            val base = exportRepository.exportBackup()
-                ?: return@withLock CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD)
-            if (!WebPayloadSupport.isUploadable(base)) {
-                return@withLock CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD)
-            }
             // The tokens live in the document, not in this app: read them back so publishing a
-            // link never invalidates the ones already shared.
-            val fetched = documents.fetch(session.syncCode)
-            val document = (fetched as? CloudResult.Success)?.value
-                ?: return@withLock fetched.asFailure()
-            val shares = shareTokensOf(document)
-                ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
-            val token = profileTokenOf(shares) ?: UUID.randomUUID().toString()
-            val sharesWithToken = if (shares.containsKey(token)) {
-                shares
-            } else {
-                JsonObject(shares + (token to newProfileToken()))
-            }
-            val merged = WebPayloadSupport.merge(base, extraKeys(session))
-                ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
-            val carried = WebPayloadSupport.carryOver(merged, sessions.pendingPayload()) ?: merged
-            // Applied after the carry-over: that step restores the *previous* document's copy of
-            // this key, which would drop the token published now.
-            val payload = WebPayloadSupport.merge(carried, mapOf(SHARES_KEY to sharesWithToken))
-                ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
-            when (val uploaded = upload(session, payload)) {
-                is CloudResult.Success -> {
-                    rememberPendingPayload(payload)
-                    CloudResult.Success(AppLinks.cloudProfile(session.username, token))
-                }
-                is CloudResult.Failure -> uploaded
+            // link never invalidates the ones already shared. Each scope owns its token, and a
+            // rotation replaces only that scope's entry.
+            val read = CloudShareTokens.sharesOf(documents.fetch(session.syncCode))
+            val shares = (read as? CloudResult.Success)?.value
+                ?: return@withLock read.asFailure()
+            val (token, sharesWithToken) = CloudShareTokens.withToken(shares, scope, rotate)
+            when (val uploaded = uploadWithShares(session, sharesWithToken)) {
+                is CloudResult.Success -> CloudResult.Success(AppLinks.cloudProfile(session.username, token))
+                is CloudResult.Failure -> uploaded.asFailure()
             }
         }
     }
 
-    /** The document's `_shareTokens`; the web stores it as an object, older copies as a string. */
-    private fun shareTokensOf(document: String): JsonObject? {
-        val root = runCatching { telegramJson.parseToJsonElement(document) as? JsonObject }.getOrNull()
-            ?: return null
-        return when (val raw = root[SHARES_KEY]) {
-            null -> JsonObject(emptyMap())
-            is JsonObject -> raw
-            is JsonPrimitive -> if (raw.isString) {
-                runCatching { telegramJson.parseToJsonElement(raw.content) as? JsonObject }.getOrNull()
-            } else {
-                null
-            }
-            else -> null
+    override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> {
+        return mutex.withLock {
+            val session = sessions.current()
+                ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+            if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
+            val read = CloudShareTokens.sharesOf(documents.fetch(session.syncCode))
+            val shares = (read as? CloudResult.Success)?.value
+                ?: return@withLock read.asFailure()
+            val remaining = CloudShareTokens.withoutScope(shares, scope)
+            if (remaining == shares) return@withLock CloudResult.Success(Unit)
+            uploadWithShares(session, remaining)
         }
     }
 
-    private fun profileTokenOf(shares: JsonObject): String? = shares.entries
-        .firstOrNull { (_, entry) ->
-            ((entry as? JsonObject)?.get("type") as? JsonPrimitive)?.content == SHARE_TYPE_PROFILE
+    override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> {
+        return mutex.withLock {
+            val session = sessions.current()
+                ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+            if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
+            val read = CloudShareTokens.sharesOf(documents.fetch(session.syncCode))
+            val shares = (read as? CloudResult.Success)?.value
+                ?: return@withLock read.asFailure()
+            CloudResult.Success(CloudShareTokens.infos(shares))
         }
-        ?.key
+    }
 
-    private fun newProfileToken(): JsonObject = buildJsonObject {
-        put("type", SHARE_TYPE_PROFILE)
-        // Lists are part of what the user wants to share; the web's flag only ever removes them.
-        put("nolists", false)
-        put("createdAt", Instant.now().toString())
+    /** Uploads the current document with [sharesWithToken] applied last, like every backup. */
+    private suspend fun uploadWithShares(session: CloudSession, sharesWithToken: JsonObject): CloudResult<Unit> {
+        val base = exportRepository.exportBackup()
+            ?: return CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD)
+        if (!WebPayloadSupport.isUploadable(base)) {
+            return CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD)
+        }
+        val merged = WebPayloadSupport.merge(base, extraKeys(session))
+            ?: return CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
+        val carried = WebPayloadSupport.carryOver(merged, sessions.pendingPayload()) ?: merged
+        // Applied after the carry-over: that step restores the *previous* document's copy of
+        // this key, which would drop the token published now.
+        val payload = WebPayloadSupport.merge(carried, mapOf(CloudShareTokens.SHARES_KEY to sharesWithToken))
+            ?: return CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
+        return when (val uploaded = upload(session, payload)) {
+            is CloudResult.Success -> {
+                rememberPendingPayload(payload)
+                CloudResult.Success(Unit)
+            }
+            is CloudResult.Failure -> uploaded.asFailure()
+        }
     }
 
     private suspend fun upload(
@@ -325,10 +323,6 @@ class CloudBackupRepositoryImpl @Inject constructor(
 
     private companion object {
         const val PROFILE_KEY = "_profile"
-
-        /** The web's share-token map, keyed by the token the public link carries. */
-        const val SHARES_KEY = "_shareTokens"
-        const val SHARE_TYPE_PROFILE = "profile"
 
         /** The web's 0-10 scale; the app only ever stores ratings out of ten. */
         const val WEB_RATING_SCALE = 10

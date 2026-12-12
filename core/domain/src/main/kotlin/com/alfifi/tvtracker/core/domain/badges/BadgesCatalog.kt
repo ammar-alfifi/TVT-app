@@ -242,11 +242,45 @@ object BadgesCatalog {
         ) { it.hasNotificationSub },
     )
 
-    /** Lookup by id (used to score already-unlocked badges). */
-    fun byId(id: String): BadgeDefinition? = all.firstOrNull { it.id == id }
+    /** One lookup table, built once: scoring a ledger is a map read per id, not a catalog scan. */
+    private val byIdMap: Map<String, BadgeDefinition> = all.associateBy { it.id }
 
-    /** Total points of the given unlocked badge ids. */
-    fun pointsOf(unlockedIds: Collection<String>): Int = unlockedIds.sumOf { byId(it)?.points ?: 0 }
+    /**
+     * The points ceiling: every known badge unlocked exactly once. No ledger can score above
+     * it, however it was produced — a duplicated unlock list, a crafted share payload, or a
+     * future catalog row carrying a negative score.
+     */
+    val totalPoints: Int = byIdMap.values.sumOf { it.points.coerceAtLeast(0) }
+
+    /** Lookup by id (used to score already-unlocked badges); surrounding whitespace is ignored. */
+    fun byId(id: String): BadgeDefinition? = byIdMap[id.trim()]
+
+    /**
+     * The ids in [unlockedIds] this catalog can score — the single sanitizer every points path
+     * goes through: entries are trimmed, blanks and ids this build does not know are dropped,
+     * and duplicates collapse (an unlock is a fact, not a tally). First-seen order is kept.
+     * Ids are case-sensitive keys, so a differently-cased id is unknown, never guessed at.
+     */
+    fun knownIdsOf(unlockedIds: Collection<String>): Set<String> {
+        val known = LinkedHashSet<String>()
+        for (rawId in unlockedIds) {
+            val id = rawId.trim()
+            if (id in byIdMap) known += id
+            // Once every badge is known, the rest of the input cannot change the answer:
+            // a crafted megabyte of repeated ids stops costing time here.
+            if (known.size == byIdMap.size) break
+        }
+        return known
+    }
+
+    /**
+     * Total points of the given unlocked badge ids: each known badge once, unknown ids zero,
+     * clamped to `0..totalPoints`. No input can inflate the score by repetition, overflow it
+     * by volume, or drive it negative.
+     */
+    fun pointsOf(unlockedIds: Collection<String>): Int =
+        knownIdsOf(unlockedIds).sumOf { byIdMap[it]?.points?.coerceAtLeast(0) ?: 0 }
+            .coerceIn(0, totalPoints)
 
     /** Badges of one category (or all when [category] is null). */
     fun byCategory(category: BadgeCategory?): List<BadgeDefinition> =

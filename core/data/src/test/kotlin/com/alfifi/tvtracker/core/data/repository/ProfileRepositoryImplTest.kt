@@ -28,6 +28,8 @@ import com.alfifi.tvtracker.core.domain.model.BackupReceipt
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
+import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
+import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
@@ -184,26 +186,32 @@ class ProfileRepositoryImplTest {
     }
 
     @Test
-    fun `a signed-in account shares the cloud link instead of the card`() = runTest {
+    fun `a signed-in account shares the cloud link for the asked scope`() = runTest {
         cloudBackup.link = "https://shownow.pages.dev/?cloudProfile=ammar&token=t1"
 
-        assertThat(repository.shareLink("أمّار"))
-            .isEqualTo("https://shownow.pages.dev/?cloudProfile=ammar&token=t1")
+        val prepared = repository.prepareShare("أمّار", ProfileShareScope.NO_LISTS)
+
+        assertThat(prepared.link).isEqualTo("https://shownow.pages.dev/?cloudProfile=ammar&token=t1")
+        assertThat(prepared.isCloud).isTrue()
+        assertThat(prepared.scope).isEqualTo(ProfileShareScope.NO_LISTS)
+        assertThat(cloudBackup.lastScope).isEqualTo(ProfileShareScope.NO_LISTS)
     }
 
     @Test
-    fun `share link round trips through the repository`() = runTest {
+    fun `a signed-out account gets the dated snapshot card, marked as not cloud`() = runTest {
         userMediaDao.moviesWatched.value = 2
         badgeDao.rows.add(BadgeEntity(badgeId = "first_list", tier = "bronze", unlockedAt = 1L))
 
-        val link = repository.shareLink("أمّار")
-        val decoded = repository.decodeShareLink(link)
+        val prepared = repository.prepareShare("أمّار", ProfileShareScope.FULL)
+        val decoded = repository.decodeShareLink(prepared.link)
 
-        assertThat(link).startsWith("https://shownow.pages.dev/profile?data=")
+        assertThat(prepared.isCloud).isFalse()
+        assertThat(prepared.link).startsWith("https://shownow.pages.dev/profile?data=")
         assertThat(decoded?.name).isEqualTo("أمّار")
         assertThat(decoded?.points).isEqualTo(15)
         assertThat(decoded?.stats?.watched).isEqualTo(2)
         assertThat(decoded?.badgeIds).containsExactly("first_list")
+        assertThat(decoded?.createdAtMillis).isGreaterThan(0L)
     }
 
     @Test
@@ -752,6 +760,7 @@ private class ProfileDetailCacheDao : DetailCacheDao {
 private class ProfileCloudBackup : CloudBackupRepository {
 
     var link: String? = null
+    var lastScope: ProfileShareScope? = null
 
     override val lastBackupAt: Flow<Long?> = MutableStateFlow<Long?>(null)
 
@@ -761,8 +770,19 @@ private class ProfileCloudBackup : CloudBackupRepository {
     override suspend fun restore(): CloudResult<RestoreReceipt> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
-    override suspend fun publishProfileShare(): CloudResult<String> =
+    override suspend fun publishProfileShare(
+        scope: ProfileShareScope,
+        rotate: Boolean,
+    ): CloudResult<String> = run {
+        lastScope = scope
         link?.let { CloudResult.Success(it) } ?: CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+    }
+
+    override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 }
 
 private fun cloudSession(username: String) = CloudSession(

@@ -4,9 +4,13 @@ import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
 import com.alfifi.tvtracker.core.domain.model.BadgeStats
 import com.alfifi.tvtracker.core.domain.model.BadgeTier
+import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.PreparedProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
+import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
+import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
@@ -37,6 +41,9 @@ internal class FakeProfileRepository : ProfileRepository {
     var dashboardFailure: Throwable? = null
     var link = "https://shownow.pages.dev/profile?data=payload"
     var sharedName = ""
+    var sharedScope: ProfileShareScope? = null
+    var revokedScope: ProfileShareScope? = null
+    var status: List<ProfileTokenInfo> = emptyList()
     var decoded: ProfileShare? = null
 
     override fun observeProfile(): Flow<UserProfile> = flow {
@@ -75,9 +82,21 @@ internal class FakeProfileRepository : ProfileRepository {
         saved += imageUrl
     }
 
-    override suspend fun shareLink(name: String): String {
+    override suspend fun prepareShare(name: String, scope: ProfileShareScope): PreparedProfileShare {
         sharedName = name
-        return link
+        sharedScope = scope
+        return PreparedProfileShare(link = link, isCloud = false, scope = scope)
+    }
+
+    override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
+        CloudResult.Success(status)
+
+    override suspend fun rotateProfileShare(scope: ProfileShareScope): CloudResult<String> =
+        CloudResult.Success(link)
+
+    override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> {
+        revokedScope = scope
+        return CloudResult.Success(Unit)
     }
 
     override fun decodeShareLink(data: String): ProfileShare? = decoded

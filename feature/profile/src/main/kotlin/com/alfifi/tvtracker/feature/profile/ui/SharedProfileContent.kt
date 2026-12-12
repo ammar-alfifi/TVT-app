@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -91,6 +92,7 @@ internal fun SharedProfileContent(
 @Composable
 private fun SharedProfileBody(share: ProfileShare, modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxSize()) {
+        SnapshotNote(share = share)
         SharedHero(share = share)
         SharedStatsRow(stats = share.stats.copy(badges = share.badgeIds.size))
         Text(
@@ -100,6 +102,34 @@ private fun SharedProfileBody(share: ProfileShare, modifier: Modifier = Modifier
             modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = 6.dp),
         )
         SharedBadgesGrid(badgeIds = share.badgeIds)
+    }
+}
+
+/**
+ * A shared card is a frozen snapshot, never the live profile: the note names its date (or says
+ * the link predates dating) so the recipient reads ageing numbers as ageing numbers.
+ */
+@Composable
+private fun SnapshotNote(share: ProfileShare) {
+    val dated = formatShareDate(share.createdAtMillis)
+    val text = if (dated.isNotEmpty()) {
+        stringResource(R.string.shared_snapshot_note, dated)
+    } else {
+        stringResource(R.string.shared_snapshot_note_undated)
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(TvSpacing.sm),
+        )
     }
 }
 

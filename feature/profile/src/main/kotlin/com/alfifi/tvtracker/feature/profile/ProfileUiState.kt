@@ -55,11 +55,16 @@ data class ProfileUiState(
 
     val level: ProfileLevel by lazy(LazyThreadSafetyMode.NONE) { BadgeLevels.levelFor(points) }
 
+    /**
+     * The unlocks this catalog can score, once each. Rows a future catalog added (or a list
+     * that somehow repeats one) fed [points] zero but used to inflate this count — and with it
+     * the achievements progress — past the catalog total.
+     */
     val unlockedIds: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
-        badges.mapTo(LinkedHashSet()) { it.badgeId }
+        BadgesCatalog.knownIdsOf(badges.map { it.badgeId })
     }
 
-    val unlockedCount: Int get() = badges.size
+    val unlockedCount: Int get() = unlockedIds.size
 
     val badgeTotal: Int get() = BadgesCatalog.all.size
 

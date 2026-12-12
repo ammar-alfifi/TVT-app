@@ -4,6 +4,8 @@ import com.alfifi.tvtracker.core.domain.model.BackupReceipt
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
+import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
+import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
@@ -182,7 +184,15 @@ class CloudAccountViewModelTest {
 
         override suspend fun restore(): CloudResult<RestoreReceipt> = restoreResult
 
-        override suspend fun publishProfileShare(): CloudResult<String> =
+        override suspend fun publishProfileShare(
+            scope: ProfileShareScope,
+            rotate: Boolean,
+        ): CloudResult<String> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+        override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
+            CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+        override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
             CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
     }
 

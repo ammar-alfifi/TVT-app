@@ -287,6 +287,7 @@ private suspend fun awaitChooserResult(activity: ComponentActivity, chooser: Int
     }
 
 private const val IMAGE_MIME_TYPE = "image/png"
+private const val SHARE_IMAGE_WIDTH_PX = 1080
 
 /** Shares a plain-text payload (a link). */
 fun shareText(context: Context, text: String) {
@@ -295,6 +296,16 @@ fun shareText(context: Context, text: String) {
         putExtra(Intent.EXTRA_TEXT, text)
     }
     context.startActivity(Intent.createChooser(intent, null))
+}
+
+/**
+ * Scales a captured card to the width messaging apps render share images at, whatever the
+ * device density made the Compose layout. Aspect is preserved; a tall card stays tall.
+ */
+fun scaledToShareWidth(bitmap: Bitmap, widthPx: Int = SHARE_IMAGE_WIDTH_PX): Bitmap {
+    if (bitmap.width == widthPx) return bitmap
+    val height = (bitmap.height * widthPx / bitmap.width).coerceAtLeast(1)
+    return Bitmap.createScaledBitmap(bitmap, widthPx, height, true)
 }
 
 /** Copies [text] to the system clipboard. */

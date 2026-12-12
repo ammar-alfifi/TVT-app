@@ -28,6 +28,14 @@ data class BadgesUiState(
     /** Unlock timestamp of a badge, or `null` while it is still locked. */
     fun unlockedAt(badgeId: String): Long? = unlockedAt[badgeId]
 
+    /**
+     * The unlocks this catalog can score, once each — the same set [points] is summed over, so
+     * the count can never pass the catalog total the way raw row counts could.
+     */
+    private val knownUnlockedIds: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
+        BadgesCatalog.knownIdsOf(badges.map { it.badgeId })
+    }
+
     val visible: List<BadgeDefinition> by lazy(LazyThreadSafetyMode.NONE) {
         BadgesCatalog.byCategory(category)
     }
@@ -38,7 +46,7 @@ data class BadgesUiState(
 
     val level: ProfileLevel by lazy(LazyThreadSafetyMode.NONE) { BadgeLevels.levelFor(points) }
 
-    val unlockedCount: Int get() = badges.size
+    val unlockedCount: Int get() = knownUnlockedIds.size
 
     val totalCount: Int get() = BadgesCatalog.all.size
 }

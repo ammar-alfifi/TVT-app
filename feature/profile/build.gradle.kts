@@ -32,6 +32,7 @@ dependencies {
     implementation(libs.androidx.compose.runtime)
     implementation(libs.androidx.activity.compose)
     implementation(libs.coil.compose)
+    implementation(libs.zxing.core)
 
     testImplementation(project(":core:testing"))
 }

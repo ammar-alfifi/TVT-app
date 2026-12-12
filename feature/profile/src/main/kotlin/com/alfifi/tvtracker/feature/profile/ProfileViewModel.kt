@@ -3,6 +3,9 @@ package com.alfifi.tvtracker.feature.profile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.PreparedProfileShare
+import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
+import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
@@ -141,6 +144,19 @@ class ProfileViewModel @Inject constructor(
         },
     )
 
-    /** Builds the self-contained share link for the current account name. */
-    suspend fun shareLink(): String = profiles.shareLink(uiState.value.displayName)
+    /** Prepares the share link for [scope] under the current account name. */
+    suspend fun prepareShare(scope: ProfileShareScope): PreparedProfileShare =
+        profiles.prepareShare(uiState.value.displayName, scope)
+
+    /** The live cloud tokens by scope, for the share sheet's link management. */
+    suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
+        profiles.profileShareStatus()
+
+    /** Replaces the cloud token for [scope]; links handed out before stop working. */
+    suspend fun rotateShare(scope: ProfileShareScope): CloudResult<String> =
+        profiles.rotateProfileShare(scope)
+
+    /** Invalidates the cloud token for [scope]. */
+    suspend fun revokeShare(scope: ProfileShareScope): CloudResult<Unit> =
+        profiles.revokeProfileShare(scope)
 }

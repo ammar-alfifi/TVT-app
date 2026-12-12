@@ -18,7 +18,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.PreparedProfileShare
+import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
+import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ProfileSectionsViewModel
 import com.alfifi.tvtracker.feature.profile.ProfileViewModel
@@ -65,15 +69,29 @@ fun ProfileRoute(
     var savePending by rememberSaveable { mutableStateOf(false) }
     var pendingAvatar by rememberSaveable { mutableStateOf<String?>(null) }
     var shareOpen by rememberSaveable { mutableStateOf(false) }
-    var shareLink by remember { mutableStateOf<String?>(null) }
+    var shareScope by remember { mutableStateOf(ProfileShareScope.FULL) }
+    var preparedShare by remember { mutableStateOf<PreparedProfileShare?>(null) }
+    var shareLoading by remember { mutableStateOf(false) }
+    var shareRevoked by remember { mutableStateOf(false) }
+    var shareBusy by remember { mutableStateOf(false) }
+    var tokenStatus by remember { mutableStateOf<List<ProfileTokenInfo>>(emptyList()) }
 
     val copiedMessage = stringResource(R.string.share_copied)
     val failedMessage = stringResource(R.string.share_failed)
+    val rotatedMessage = stringResource(R.string.share_rotated)
+    val revokedMessage = stringResource(R.string.share_revoked)
+    val manageFailedMessage = stringResource(R.string.share_manage_failed)
     val avatarSavedMessage = stringResource(R.string.profile_save_success)
     val avatarCloudFailedMessage = stringResource(R.string.profile_save_cloud_failed)
 
-    LaunchedEffect(shareOpen) {
-        if (shareOpen) shareLink = viewModel.shareLink()
+    LaunchedEffect(shareOpen, shareScope) {
+        if (shareOpen) {
+            shareLoading = true
+            shareRevoked = false
+            preparedShare = viewModel.prepareShare(shareScope)
+            tokenStatus = (viewModel.profileShareStatus() as? CloudResult.Success)?.value ?: tokenStatus
+            shareLoading = false
+        }
     }
 
     LaunchedEffect(state.profileSaveCompleted) {
@@ -135,10 +153,80 @@ fun ProfileRoute(
     if (shareOpen) {
         ShareProfileDialog(
             state = state,
-            link = shareLink,
+            share = preparedShare,
+            shareLoading = shareLoading,
+            shareRevoked = shareRevoked,
+            shareBusy = shareBusy,
+            scope = shareScope,
+            cloudLinked = state.cloudUsername != null,
+            tokenStatus = tokenStatus,
+            onScopeChange = { shareScope = it },
+            onRotate = {
+                scope.launch {
+                    shareBusy = true
+                    val renewed = rotateShareLink(
+                        viewModel = viewModel,
+                        scope = shareScope,
+                        currentStatus = tokenStatus,
+                        onPrepared = { preparedShare = it },
+                        onStatus = { tokenStatus = it },
+                        onRevoked = { shareRevoked = it },
+                    )
+                    shareBusy = false
+                    snackbarHostState.showSnackbar(if (renewed) rotatedMessage else manageFailedMessage)
+                }
+            },
+            onRevoke = {
+                scope.launch {
+                    shareBusy = true
+                    val revoked = revokeShareLink(
+                        viewModel = viewModel,
+                        scope = shareScope,
+                        currentStatus = tokenStatus,
+                        onPrepared = { preparedShare = it },
+                        onStatus = { tokenStatus = it },
+                        onRevoked = { shareRevoked = it },
+                    )
+                    shareBusy = false
+                    snackbarHostState.showSnackbar(if (revoked) revokedMessage else manageFailedMessage)
+                }
+            },
             onDismiss = { shareOpen = false },
             onCopySuccess = { scope.launch { snackbarHostState.showSnackbar(copiedMessage) } },
             onShareFailure = { scope.launch { snackbarHostState.showSnackbar(failedMessage) } },
         )
     }
+}
+
+/** Renews the cloud token for [scope] and adopts the fresh link; false when the cloud refused. */
+private suspend fun rotateShareLink(
+    viewModel: ProfileViewModel,
+    scope: ProfileShareScope,
+    currentStatus: List<ProfileTokenInfo>,
+    onPrepared: (PreparedProfileShare?) -> Unit,
+    onStatus: (List<ProfileTokenInfo>) -> Unit,
+    onRevoked: (Boolean) -> Unit,
+): Boolean {
+    val rotated = viewModel.rotateShare(scope)
+    if (rotated !is CloudResult.Success) return false
+    onPrepared(PreparedProfileShare(link = rotated.value, isCloud = true, scope = scope))
+    onRevoked(false)
+    onStatus((viewModel.profileShareStatus() as? CloudResult.Success)?.value ?: currentStatus)
+    return true
+}
+
+/** Revokes the cloud token for [scope], leaving the sheet in its revoked state. */
+private suspend fun revokeShareLink(
+    viewModel: ProfileViewModel,
+    scope: ProfileShareScope,
+    currentStatus: List<ProfileTokenInfo>,
+    onPrepared: (PreparedProfileShare?) -> Unit,
+    onStatus: (List<ProfileTokenInfo>) -> Unit,
+    onRevoked: (Boolean) -> Unit,
+): Boolean {
+    if (viewModel.revokeShare(scope) !is CloudResult.Success) return false
+    onPrepared(null)
+    onRevoked(true)
+    onStatus((viewModel.profileShareStatus() as? CloudResult.Success)?.value ?: currentStatus)
+    return true
 }

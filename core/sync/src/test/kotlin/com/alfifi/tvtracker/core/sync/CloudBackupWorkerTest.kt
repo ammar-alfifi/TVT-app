@@ -8,6 +8,8 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import com.alfifi.tvtracker.core.domain.model.BackupReceipt
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
+import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.testing.fake.FakeContext
@@ -98,6 +100,15 @@ class CloudBackupWorkerTest {
 
         override suspend fun restore(): CloudResult<RestoreReceipt> = error("the worker never restores")
 
-        override suspend fun publishProfileShare(): CloudResult<String> = error("the worker never shares")
+        override suspend fun publishProfileShare(
+            scope: ProfileShareScope,
+            rotate: Boolean,
+        ): CloudResult<String> = error("the worker never shares")
+
+        override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
+            error("the worker never shares")
+
+        override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
+            error("the worker never shares")
     }
 }

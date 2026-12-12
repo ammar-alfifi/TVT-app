@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.data.webimport.WebPasswordHasher
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
+import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -227,7 +228,7 @@ class CloudSyncTest {
         val fixture = Fixture()
         fixture.accounts.register("ammar", "Secret123")
 
-        val result = fixture.backups.publishProfileShare()
+        val result = fixture.backups.publishProfileShare(ProfileShareScope.FULL)
 
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
         val link = (result as CloudResult.Success).value
@@ -245,8 +246,10 @@ class CloudSyncTest {
         val fixture = Fixture()
         fixture.accounts.register("ammar", "Secret123")
 
-        val first = (fixture.backups.publishProfileShare() as CloudResult.Success).value
-        val second = (fixture.backups.publishProfileShare() as CloudResult.Success).value
+        val first =
+            (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
+        val second =
+            (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
 
         assertThat(second).isEqualTo(first)
         val document = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
@@ -257,10 +260,82 @@ class CloudSyncTest {
     }
 
     @Test
+    fun `each scope gets its own token and the no-lists form is flagged in the document`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+
+        val full =
+            (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
+        val noLists =
+            (fixture.backups.publishProfileShare(ProfileShareScope.NO_LISTS) as CloudResult.Success).value
+
+        assertThat(noLists).isNotEqualTo(full)
+        val document = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(document).contains("\"nolists\":true")
+        assertThat(document).contains("\"${full.substringAfter("token=")}\"")
+        assertThat(document).contains("\"${noLists.substringAfter("token=")}\"")
+    }
+
+    @Test
+    fun `rotation replaces only that scope's token`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+        val full =
+            (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
+        val noLists =
+            (fixture.backups.publishProfileShare(ProfileShareScope.NO_LISTS) as CloudResult.Success).value
+
+        val rotated = (
+            fixture.backups.publishProfileShare(ProfileShareScope.FULL, rotate = true)
+                as CloudResult.Success
+            ).value
+
+        assertThat(rotated).isNotEqualTo(full)
+        val document = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(document).doesNotContain(full.substringAfter("token="))
+        assertThat(document).contains(rotated.substringAfter("token="))
+        assertThat(document).contains(noLists.substringAfter("token="))
+    }
+
+    @Test
+    fun `revoking a scope removes its token and leaves the other scope live`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+        val full =
+            (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
+        fixture.backups.publishProfileShare(ProfileShareScope.NO_LISTS)
+
+        assertThat(fixture.backups.revokeProfileShare(ProfileShareScope.FULL))
+            .isEqualTo(CloudResult.Success(Unit))
+        // Revoking again is a no-op success, not an error the user must make sense of.
+        assertThat(fixture.backups.revokeProfileShare(ProfileShareScope.FULL))
+            .isEqualTo(CloudResult.Success(Unit))
+
+        val document = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(document).doesNotContain(full.substringAfter("token="))
+        val status = (fixture.backups.profileShareStatus() as CloudResult.Success).value
+        assertThat(status.map { it.scope }).containsExactly(ProfileShareScope.NO_LISTS)
+    }
+
+    @Test
+    fun `status reports the scopes that have a live link`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+
+        assertThat((fixture.backups.profileShareStatus() as CloudResult.Success).value).isEmpty()
+
+        fixture.backups.publishProfileShare(ProfileShareScope.NO_LISTS)
+
+        val status = (fixture.backups.profileShareStatus() as CloudResult.Success).value
+        assertThat(status.map { it.scope }).containsExactly(ProfileShareScope.NO_LISTS)
+        assertThat(status.single().createdAtMillis).isGreaterThan(0L)
+    }
+
+    @Test
     fun `publishing without a session uploads nothing`() = runTest {
         val fixture = Fixture()
 
-        assertThat(fixture.backups.publishProfileShare())
+        assertThat(fixture.backups.publishProfileShare(ProfileShareScope.FULL))
             .isEqualTo(CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED))
         assertThat(fixture.api.documents).isEmpty()
     }

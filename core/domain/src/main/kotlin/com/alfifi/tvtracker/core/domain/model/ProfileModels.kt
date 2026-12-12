@@ -137,13 +137,45 @@ data class ProfileStats(
     val badges: Int = 0,
 )
 
-/** Compact snapshot embedded in a share link. */
+/** Compact snapshot embedded in a self-contained share link. */
 data class ProfileShare(
     val name: String,
     val points: Int,
     val level: String,
     val stats: ProfileStats,
     val badgeIds: List<String>,
+    /**
+     * When this snapshot was taken, in epoch milliseconds. A snapshot is frozen by design, so
+     * the recipient must be able to see its age instead of mistaking it for the live profile.
+     * Zero for links written before snapshots carried a date.
+     */
+    val createdAtMillis: Long = 0L,
+)
+
+/**
+ * How much of the cloud document a shared profile link reveals. The web already understands
+ * both forms through the token's `nolists` flag; each scope owns its own token so changing the
+ * scope never silently changes what a link already handed out reveals.
+ */
+enum class ProfileShareScope(val nolists: Boolean) {
+    FULL(nolists = false),
+    NO_LISTS(nolists = true),
+}
+
+/** One live cloud profile token as stored in the account document. */
+data class ProfileTokenInfo(
+    val scope: ProfileShareScope,
+    val createdAtMillis: Long = 0L,
+)
+
+/**
+ * A share link prepared for one scope. [isCloud] is the live document form; `false` is the
+ * dated snapshot card — the UI must name which one it is handing out, never swap them silently.
+ */
+data class PreparedProfileShare(
+    val link: String,
+    val isCloud: Boolean,
+    val scope: ProfileShareScope,
 )
 
 /** One genre in the taste map (MODIFICATIONS §6); the display name comes from `genreLabel(id)`. */
