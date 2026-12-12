@@ -5,6 +5,7 @@ package com.alfifi.tvtracker.feature.details.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -33,6 +35,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -105,12 +109,16 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import coil.size.Size
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
+import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.component.TvSwitch
 import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
@@ -126,6 +134,7 @@ import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
+import com.alfifi.tvtracker.feature.details.ShareImagesViewModel
 import com.alfifi.tvtracker.feature.details.ShareInsights
 import kotlinx.coroutines.launch
 
@@ -150,6 +159,7 @@ fun MediaShareSheet(
     onDismiss: () -> Unit,
     onCopySuccess: () -> Unit,
     modifier: Modifier = Modifier,
+    shareImagesViewModel: ShareImagesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -157,28 +167,40 @@ fun MediaShareSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val link = ShareInsights.shareLink(details)
 
+    val settings = remember(details.mediaId, details.mediaType) { ShareSettings() }
+    val artworkState by shareImagesViewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(details.mediaType, details.mediaId) {
+        shareImagesViewModel.load(details.mediaType, details.mediaId)
+    }
     // The export is handed to other apps (and upscaled there), so it asks TMDB for the
-    // larger poster bucket instead of the w342 every in-app card settles for.
-    val posterUrl = rememberPosterUrl(
+    // larger poster bucket instead of the w342 every in-app card settles for. A pick from
+    // the artwork sections wins over that default: a device file first, then a TMDB choice
+    // at the export's bucket, then the title's own artwork.
+    val defaultPosterUrl = rememberPosterUrl(
         details.mediaType,
         details.mediaId,
         details.posterPath,
         size = TmdbImages.POSTER_LARGE_SIZE,
     )
-    val posterPainter = rememberRemotePainter(posterUrl, Size(POSTER_REQUEST_WIDTH_PX, POSTER_REQUEST_HEIGHT_PX))
-    val backdropUrl = remember(details.backdropPath) {
+    val posterData: Any? = settings.posterDeviceUri
+        ?: settings.posterChoice?.exportPosterUrl()
+        ?: defaultPosterUrl
+    val posterPainter = rememberRemotePainter(posterData, Size(POSTER_REQUEST_WIDTH_PX, POSTER_REQUEST_HEIGHT_PX))
+    val defaultBackdropUrl = remember(details.backdropPath) {
         TmdbImages.backdrop(details.backdropPath, TmdbImages.BACKDROP_LARGE_SIZE)
     }
+    val backdropData: Any? = settings.backdropDeviceUri
+        ?: settings.backdropChoice?.exportBackdropUrl()
+        ?: defaultBackdropUrl
     val backdropPainter = rememberRemotePainter(
-        backdropUrl,
+        backdropData,
         Size(BACKDROP_REQUEST_WIDTH_PX, BACKDROP_REQUEST_HEIGHT_PX)
     )
     val logoUrl = remember(details.titleLogoPath) {
         TmdbImages.titleLogo(details.titleLogoPath, TmdbImages.LOGO_LARGE_SIZE)
     }
     val logoPainter = rememberRemotePainter(logoUrl, Size(LOGO_REQUEST_WIDTH_PX, LOGO_REQUEST_HEIGHT_PX))
-    val showPoster = posterUrl != null
-    val settings = remember(details.mediaId, details.mediaType) { ShareSettings() }
+    val showPoster = posterData != null
 
     val publicPoints = remember(details.seasons, state.episodeRatings) {
         DetailsInsights.seasonRatingAverages(details.seasons, state.episodeRatings)
@@ -248,12 +270,16 @@ fun MediaShareSheet(
         ratingsSource,
         settings.selectedSeasons,
         effectiveChart,
+        settings.posterDeviceUri?.toString(),
+        settings.posterChoice?.url,
+        settings.backdropDeviceUri?.toString(),
+        settings.backdropChoice?.url,
     ).joinToString()
     // Both card variants carry the poster, so wait for Coil to land it before enabling the
     // image exits: a share must never ship a blank poster. The backdrop counts only where
     // the layout actually draws it (top banner, background); on the left it is never drawn.
-    val imagesReady = posterPainter.settled(posterUrl) &&
-        (settings.posterLayout == SharePosterLayout.LEFT || backdropPainter.settled(backdropUrl)) &&
+    val imagesReady = posterPainter.settled(posterData) &&
+        (settings.posterLayout == SharePosterLayout.LEFT || backdropPainter.settled(backdropData)) &&
         (settings.posterLayout != SharePosterLayout.BACKGROUND || logoPainter.settled(logoUrl))
 
     val typeLabel = stringResource(
@@ -441,6 +467,17 @@ fun MediaShareSheet(
                 publicAvailable = publicPoints.isNotEmpty(),
                 myAvailable = myPoints.isNotEmpty(),
                 showChartControls = effectiveChart,
+                artwork = artworkState,
+                onRetryArtwork = { shareImagesViewModel.retry() },
+                onDeviceArtwork = { isPoster, uri ->
+                    if (isPoster) {
+                        settings.posterDeviceUri = uri
+                        settings.posterChoice = null
+                    } else {
+                        settings.backdropDeviceUri = uri
+                        settings.backdropChoice = null
+                    }
+                },
             )
             Button(
                 onClick = { shareBitmap() },
@@ -518,7 +555,24 @@ private class ShareSettings {
     var showAverages by mutableStateOf(true)
     var ratingSize by mutableStateOf(ShareRatingSize.DEFAULT)
     var advancedExpanded by mutableStateOf(false)
+
+    /**
+     * The picked poster/cover for this export only; null means the title's own artwork.
+     * A device pick stays a temporary Uri in memory — never copied, never persisted.
+     */
+    var posterChoice by mutableStateOf<ImageChoice?>(null)
+    var backdropChoice by mutableStateOf<ImageChoice?>(null)
+    var posterDeviceUri by mutableStateOf<Uri?>(null)
+    var backdropDeviceUri by mutableStateOf<Uri?>(null)
 }
+
+/** A picked TMDB poster at the export bucket, from its file path when the choice carries one. */
+private fun ImageChoice.exportPosterUrl(): String =
+    path?.let { TmdbImages.poster(it, TmdbImages.POSTER_LARGE_SIZE) } ?: url
+
+/** A picked TMDB backdrop at the export bucket, from its file path when the choice carries one. */
+private fun ImageChoice.exportBackdropUrl(): String =
+    path?.let { TmdbImages.backdrop(it, TmdbImages.BACKDROP_LARGE_SIZE) } ?: url
 
 /**
  * The settings panel, in the source's own sections: format; layout (poster position, chart
@@ -536,6 +590,9 @@ private fun ShareSettingsSection(
     publicAvailable: Boolean,
     myAvailable: Boolean,
     showChartControls: Boolean,
+    artwork: ShareImagesViewModel.UiState,
+    onRetryArtwork: () -> Unit,
+    onDeviceArtwork: (Boolean, Uri) -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -564,6 +621,50 @@ private fun ShareSettingsSection(
             selectedIndex = settings.posterLayout.ordinal,
             onSelect = { settings.posterLayout = SharePosterLayout.entries[it] },
             modifier = Modifier.fillMaxWidth(),
+        )
+        ShareArtworkSection(
+            title = stringResource(R.string.details_share_artwork_poster),
+            choices = artwork.posters,
+            loading = artwork.postersLoading,
+            failed = artwork.postersFailed,
+            failedMessage = stringResource(R.string.details_poster_choices_failed),
+            emptyMessage = stringResource(R.string.details_poster_choices_empty),
+            selectedUrl = settings.posterChoice?.url,
+            hasCustom = settings.posterChoice != null || settings.posterDeviceUri != null,
+            thumbWidth = ARTWORK_POSTER_THUMB_WIDTH,
+            thumbAspect = ARTWORK_POSTER_ASPECT,
+            onSelect = { choice ->
+                settings.posterChoice = choice
+                settings.posterDeviceUri = null
+            },
+            onPickFromDevice = { uri -> onDeviceArtwork(true, uri) },
+            onReset = {
+                settings.posterChoice = null
+                settings.posterDeviceUri = null
+            },
+            onRetry = onRetryArtwork,
+        )
+        ShareArtworkSection(
+            title = stringResource(R.string.details_share_artwork_backdrop),
+            choices = artwork.backdrops,
+            loading = artwork.backdropsLoading,
+            failed = artwork.backdropsFailed,
+            failedMessage = stringResource(R.string.details_share_backdrop_choices_failed),
+            emptyMessage = stringResource(R.string.details_share_backdrop_choices_empty),
+            selectedUrl = settings.backdropChoice?.url,
+            hasCustom = settings.backdropChoice != null || settings.backdropDeviceUri != null,
+            thumbWidth = ARTWORK_BACKDROP_THUMB_WIDTH,
+            thumbAspect = ARTWORK_BACKDROP_ASPECT,
+            onSelect = { choice ->
+                settings.backdropChoice = choice
+                settings.backdropDeviceUri = null
+            },
+            onPickFromDevice = { uri -> onDeviceArtwork(false, uri) },
+            onReset = {
+                settings.backdropChoice = null
+                settings.backdropDeviceUri = null
+            },
+            onRetry = onRetryArtwork,
         )
         if (showChartControls) {
             SettingsLabel(stringResource(R.string.details_share_chart_label))
@@ -627,6 +728,156 @@ private fun ShareSettingsSection(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+/**
+ * One artwork slot of the export (poster or cover): the title's TMDB alternatives in a row,
+ * or a picture from the device, with a way back to the title's own artwork. Picks live only
+ * for this export session and never touch the details screen's artwork: a device picture is
+ * drawn from the picker's temporary grant and is never copied or saved anywhere.
+ */
+@Suppress("LongParameterList") // one slot's whole contract, mirroring the lists' image sheet.
+@Composable
+private fun ShareArtworkSection(
+    title: String,
+    choices: List<ImageChoice>,
+    loading: Boolean,
+    failed: Boolean,
+    failedMessage: String,
+    emptyMessage: String,
+    selectedUrl: String?,
+    hasCustom: Boolean,
+    thumbWidth: Dp,
+    thumbAspect: Float,
+    onSelect: (ImageChoice) -> Unit,
+    onPickFromDevice: (Uri) -> Unit,
+    onReset: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onPickFromDevice(uri)
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+    ) {
+        SettingsSectionTitle(title)
+        ShareArtworkChoices(
+            choices = choices,
+            loading = loading,
+            failed = failed,
+            failedMessage = failedMessage,
+            emptyMessage = emptyMessage,
+            selectedUrl = selectedUrl,
+            thumbWidth = thumbWidth,
+            thumbAspect = thumbAspect,
+            onSelect = onSelect,
+            onRetry = onRetry,
+        )
+        Button(
+            onClick = { picker.launch(IMAGE_MIME) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(text = stringResource(R.string.details_change_poster_pick))
+        }
+        if (hasCustom) {
+            OutlinedButton(
+                onClick = onReset,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(text = stringResource(R.string.details_change_poster_reset))
+            }
+        }
+    }
+}
+
+/** The alternatives row in its loading, failed, empty and ready states. */
+@Composable
+private fun ShareArtworkChoices(
+    choices: List<ImageChoice>,
+    loading: Boolean,
+    failed: Boolean,
+    failedMessage: String,
+    emptyMessage: String,
+    selectedUrl: String?,
+    thumbWidth: Dp,
+    thumbAspect: Float,
+    onSelect: (ImageChoice) -> Unit,
+    onRetry: () -> Unit,
+) {
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            loading -> CircularProgressIndicator(modifier = Modifier.size(28.dp))
+            failed -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+            ) {
+                Text(
+                    text = failedMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                TextButton(onClick = onRetry) {
+                    Text(text = stringResource(R.string.details_poster_choices_retry))
+                }
+            }
+
+            choices.isEmpty() -> Text(
+                text = emptyMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+
+            else -> LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                contentPadding = PaddingValues(vertical = 2.dp),
+            ) {
+                items(items = choices, key = { it.url }) { choice ->
+                    ShareArtworkThumb(
+                        choice = choice,
+                        selected = choice.url == selectedUrl,
+                        thumbWidth = thumbWidth,
+                        thumbAspect = thumbAspect,
+                        onClick = { onSelect(choice) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** One remote alternative; the ring marks the pick this export is using. */
+@Composable
+private fun ShareArtworkThumb(
+    choice: ImageChoice,
+    selected: Boolean,
+    thumbWidth: Dp,
+    thumbAspect: Float,
+    onClick: () -> Unit,
+) {
+    val shape = MaterialTheme.shapes.small
+    TvRemoteImage(
+        url = choice.thumbUrl,
+        contentDescription = null,
+        modifier = Modifier
+            .width(thumbWidth)
+            .aspectRatio(thumbAspect)
+            .clip(shape)
+            .then(
+                if (selected) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(onClick = onClick),
+    )
 }
 
 /** The seasons to draw, each with its episode count; «all» is the null selection. */
@@ -880,11 +1131,11 @@ private fun shareScale(details: MediaDetails): String? = if (details.isSeries) {
 }
 
 @Composable
-private fun rememberRemotePainter(url: String?, size: Size): AsyncImagePainter {
+private fun rememberRemotePainter(data: Any?, size: Size): AsyncImagePainter {
     val context = LocalContext.current
-    val request = remember(url, size) {
+    val request = remember(data, size) {
         ImageRequest.Builder(context)
-            .data(url)
+            .data(data)
             .size(size)
             .crossfade(false)
             .build()
@@ -893,8 +1144,8 @@ private fun rememberRemotePainter(url: String?, size: Size): AsyncImagePainter {
 }
 
 /** True once the painter has drawn something or failed; a null URL needs no wait at all. */
-private fun AsyncImagePainter.settled(url: String?): Boolean =
-    url == null ||
+private fun AsyncImagePainter.settled(data: Any?): Boolean =
+    data == null ||
         state is AsyncImagePainter.State.Success ||
         state is AsyncImagePainter.State.Error
 
@@ -1066,7 +1317,13 @@ private fun CardPreviewThemed(
                 )
             }
         }
-        Box(modifier = Modifier.size(displayWidth * scale, displayHeight * scale)) {
+        // The card's own surface can match the sheet's, so the preview frame gets an outline:
+        // the image's borders stay readable without recolouring either background.
+        Box(
+            modifier = Modifier
+                .size(displayWidth * scale, displayHeight * scale)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
             val bitmap = previewBitmap
             if (bitmap == null) {
                 Box(
@@ -1638,6 +1895,11 @@ private fun SharePill(
     }
 }
 
+private const val IMAGE_MIME = "image/*"
+private val ARTWORK_POSTER_THUMB_WIDTH = 82.dp
+private const val ARTWORK_POSTER_ASPECT = 2f / 3f
+private val ARTWORK_BACKDROP_THUMB_WIDTH = 128.dp
+private const val ARTWORK_BACKDROP_ASPECT = 16f / 9f
 private val SHEET_MAX_WIDTH = 560.dp
 private val BUSY_INDICATOR_SIZE = 18.dp
 private val PREVIEW_MAX_HEIGHT = 460.dp

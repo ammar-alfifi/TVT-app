@@ -101,5 +101,7 @@ class ItemImageChoicesRetryTest {
         }
 
         override suspend fun posters(mediaType: String, mediaId: Long): List<ImageChoice> = error("unused")
+
+        override suspend fun backdrops(mediaType: String, mediaId: Long): List<ImageChoice> = error("unused")
     }
 }

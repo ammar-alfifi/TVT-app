@@ -1733,11 +1733,15 @@ private class FakePosterFileStore : PosterFileStore {
 private class FakeImageChoicesRepository : ImageChoicesRepository {
 
     var postersResult: List<ImageChoice> = emptyList()
+    var backdropsResult: List<ImageChoice> = emptyList()
 
     override suspend fun choices(item: ListItem): List<ImageChoice> = emptyList()
 
     override suspend fun posters(mediaType: String, mediaId: Long): List<ImageChoice> =
         postersResult
+
+    override suspend fun backdrops(mediaType: String, mediaId: Long): List<ImageChoice> =
+        backdropsResult
 }
 
 private class FakeEpisodeRatingPromptSettings : EpisodeRatingPromptSettings {

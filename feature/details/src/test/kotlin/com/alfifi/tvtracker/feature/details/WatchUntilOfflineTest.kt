@@ -334,6 +334,9 @@ private class UnusedImageChoices : ImageChoicesRepository {
 
     override suspend fun posters(mediaType: String, mediaId: Long): List<ImageChoice> =
         outOfScope()
+
+    override suspend fun backdrops(mediaType: String, mediaId: Long): List<ImageChoice> =
+        outOfScope()
 }
 
 /** The post-watch question never appears from a bulk action. */

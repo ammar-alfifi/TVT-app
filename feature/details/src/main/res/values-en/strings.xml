@@ -294,6 +294,10 @@
     <string name="details_share_seasons_all">All Seasons</string>
     <string name="details_share_season_row">Season %1$d</string>
     <string name="details_share_seasons_selected">%1$d of %2$d</string>
+    <string name="details_share_artwork_poster">Poster</string>
+    <string name="details_share_artwork_backdrop">Cover</string>
+    <string name="details_share_backdrop_choices_failed">Could not load covers from TMDB.</string>
+    <string name="details_share_backdrop_choices_empty">No alternative covers on TMDB.</string>
     <string name="details_share_theme_title">Image theme</string>
     <string name="details_share_theme_light">Light</string>
     <string name="details_share_theme_dark">Dark</string>

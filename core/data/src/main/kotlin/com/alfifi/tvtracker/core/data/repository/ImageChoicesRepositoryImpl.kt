@@ -56,6 +56,18 @@ class ImageChoicesRepositoryImpl @Inject constructor(
             .take(MAX_CHOICES)
     }
 
+    override suspend fun backdrops(mediaType: String, mediaId: Long): List<ImageChoice> {
+        val images = if (mediaType == "tv") {
+            tmdbApi.tvImages(mediaId)
+        } else {
+            tmdbApi.movieImages(mediaId)
+        }
+        return images.backdrops
+            .mapNotNull { it.backdropChoice() }
+            .distinctBy { it.url }
+            .take(MAX_CHOICES)
+    }
+
     private suspend fun tmdbChoices(id: Long, kind: String): List<ImageChoice> {
         val images = runCatchingCancellable {
             if (kind == "movie") tmdbApi.movieImages(id) else tmdbApi.tvImages(id)
@@ -153,6 +165,7 @@ class ImageChoicesRepositoryImpl @Inject constructor(
             ImageChoice(
                 url = tmdbUrl(filePath, "w500"),
                 thumbUrl = tmdbUrl(filePath, "w185"),
+                path = filePath,
             )
         }
 
@@ -163,6 +176,7 @@ class ImageChoicesRepositoryImpl @Inject constructor(
             ImageChoice(
                 url = tmdbUrl(filePath, "w780"),
                 thumbUrl = tmdbUrl(filePath, "w300"),
+                path = filePath,
             )
         }
 
@@ -173,6 +187,7 @@ class ImageChoicesRepositoryImpl @Inject constructor(
             ImageChoice(
                 url = tmdbUrl(filePath, "w300"),
                 thumbUrl = tmdbUrl(filePath, "w185"),
+                path = filePath,
             )
         }
 
@@ -183,6 +198,7 @@ class ImageChoicesRepositoryImpl @Inject constructor(
             ImageChoice(
                 url = tmdbUrl(filePath, "w342"),
                 thumbUrl = tmdbUrl(filePath, "w185"),
+                path = filePath,
             )
         }
 

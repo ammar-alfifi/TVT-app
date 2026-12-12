@@ -16,4 +16,10 @@ interface ImageChoicesRepository {
      * Failures propagate so the picker can distinguish "no alternatives" from "could not load".
      */
     suspend fun posters(mediaType: String, mediaId: Long): List<ImageChoice>
+
+    /**
+     * The title's own TMDB backdrops only, for the share card's cover picker. Same contract
+     * as [posters]: failures propagate.
+     */
+    suspend fun backdrops(mediaType: String, mediaId: Long): List<ImageChoice>
 }
