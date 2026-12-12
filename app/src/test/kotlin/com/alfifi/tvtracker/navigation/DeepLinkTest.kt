@@ -99,9 +99,27 @@ class DeepLinkTest {
     }
 
     @Test
-    fun `cloud profile pages are left to the browser`() {
+    fun `cloud profile links open the shared cloud profile in the app`() {
+        // The app's own form lives at the root; the web build writes profile.html/index.html.
+        assertThat(deepLinkTarget("https://shownow.pages.dev/?cloudProfile=ammar&token=t1"))
+            .isEqualTo(SharedCloudProfile(username = "ammar", token = "t1"))
         assertThat(deepLinkTarget("https://shownow.pages.dev/profile.html?cloudProfile=a&token=b"))
-            .isNull()
+            .isEqualTo(SharedCloudProfile(username = "a", token = "b"))
+        assertThat(deepLinkTarget("https://shownow.pages.dev/index.html?cloudProfile=a&token=b"))
+            .isEqualTo(SharedCloudProfile(username = "a", token = "b"))
+        assertThat(deepLinkTarget("tvt://profile?cloudProfile=a&token=b"))
+            .isEqualTo(SharedCloudProfile(username = "a", token = "b"))
+    }
+
+    @Test
+    fun `a cloud profile link needs both halves and decodes the account name`() {
+        assertThat(deepLinkTarget("https://shownow.pages.dev/?cloudProfile=ammar")).isNull()
+        assertThat(deepLinkTarget("https://shownow.pages.dev/?token=t1")).isNull()
+        assertThat(deepLinkTarget("https://shownow.pages.dev/")).isNull()
+        // Arabic account names arrive percent-encoded from both clients.
+        assertThat(
+            deepLinkTarget("https://shownow.pages.dev/?cloudProfile=%D8%B9%D9%85%D8%A7%D8%B1&token=t1"),
+        ).isEqualTo(SharedCloudProfile(username = "عمار", token = "t1"))
     }
 
     @Test

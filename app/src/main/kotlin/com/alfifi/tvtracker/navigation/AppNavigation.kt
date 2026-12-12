@@ -63,6 +63,7 @@ import com.alfifi.tvtracker.feature.profile.BadgeWatcherViewModel
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ui.BadgesRoute
 import com.alfifi.tvtracker.feature.profile.ui.ProfileRoute
+import com.alfifi.tvtracker.feature.profile.ui.SharedCloudProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.SharedProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.WatchLogRoute
 import com.alfifi.tvtracker.feature.settings.SettingsRoute
@@ -435,6 +436,7 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
     entry<SharedProfile> { key ->
         SharedProfileRoute(payload = key.data, onBack = actions.onBack)
     }
+    entry<SharedCloudProfile> { key -> SharedCloudProfileRoute(key.username, key.token, actions.onBack) }
     entry<SharedList> { key ->
         SharedListRoute(payload = key.data, onBack = actions.onBack)
     }

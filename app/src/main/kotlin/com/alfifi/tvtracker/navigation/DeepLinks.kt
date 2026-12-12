@@ -12,6 +12,8 @@ import java.net.URI
  * - `https://shownow.pages.dev/details?type=movie|tv&id=NN` (plus `/person?id=`, `/profile?data=`,
  *   `/list?data=`, `/notifications`, `/settings`) — the links the app hands out: they open the app
  *   through verified Android App Links and render the web page when it is absent.
+ * - Cloud profile links (`/?cloudProfile=…&token=…`, also on `/profile.html`) — the live shared
+ *   profile, fetched read-only; without them the root path fell through to the browser.
  * - The web build's own forms of the same destinations: `details.html?seriesId=…&season=…&episode=…`,
  *   `list.html?data=…`, `browse.html?personId=…`, `notifications.html`, `settings.html`. Without
  *   these, a link copied from the site would be swallowed by the app and land on the home screen.
@@ -42,7 +44,7 @@ internal fun deepLinkTarget(uri: String?): NavKey? {
 private fun targetForHost(host: String?, params: Map<String, String>): NavKey? = when (host) {
     HOST_PERSON -> personTarget(params)
     HOST_DETAILS -> detailsTarget(params)
-    HOST_PROFILE -> profileTarget(params)
+    HOST_PROFILE -> cloudProfileTarget(params) ?: profileTarget(params)
     HOST_LIST -> listTarget(params)
     HOST_NOTIFICATIONS -> Notifications
     HOST_SETTINGS -> Settings
@@ -50,16 +52,38 @@ private fun targetForHost(host: String?, params: Map<String, String>): NavKey? =
 }
 
 /** Web links: the path is the page (with or without the `.html` the site serves), the query the data. */
-private fun targetForPath(path: String?, params: Map<String, String>): NavKey? = when (path) {
-    PATH_PERSON -> personTarget(params)
-    PATH_DETAILS, PATH_DETAILS_HTML -> detailsTarget(params)
-    PATH_PROFILE -> profileTarget(params)
-    PATH_LIST -> listTarget(params)
+private fun targetForPath(path: String?, params: Map<String, String>): NavKey? {
+    // Cloud links live on the root and profile pages; resolving them first keeps the
+    // page table below about pages, and a snapshot `data=` still falls through.
+    if (path in CLOUD_PROFILE_PATHS) cloudProfileTarget(params)?.let { return it }
+    return when (path) {
+        PATH_PERSON -> personTarget(params)
+        PATH_DETAILS -> detailsTarget(params)
+        PATH_PROFILE -> cloudProfileTarget(params) ?: profileTarget(params)
+        PATH_LIST -> listTarget(params)
+        PATH_NOTIFICATIONS -> Notifications
+        PATH_SETTINGS -> Settings
+        else -> htmlPageTarget(path, params)
+    }
+}
+
+/**
+ * The web build's `.html` spellings of the same destinations, plus its browse grid
+ * (`browse.html?type=movie|tv|anime` — an unknown explicit type is a broken link,
+ * never a silent series grid, the same rule [detailsTarget] applies).
+ */
+private fun htmlPageTarget(path: String?, params: Map<String, String>): NavKey? = when (path) {
+    PATH_DETAILS_HTML -> detailsTarget(params)
     PATH_LIST_HTML -> listTarget(params) ?: Library
-    PATH_NOTIFICATIONS, PATH_NOTIFICATIONS_HTML -> Notifications
-    PATH_SETTINGS, PATH_SETTINGS_HTML -> Settings
-    // The site's people pages are its browse page; without a person it is a plain grid.
-    PATH_BROWSE_HTML -> personTarget(params) ?: browseGridTarget(params)
+    PATH_NOTIFICATIONS_HTML -> Notifications
+    PATH_SETTINGS_HTML -> Settings
+    PATH_BROWSE_HTML -> personTarget(params) ?: when (params[PARAM_TYPE]) {
+        null, "", MEDIA_TYPE_MOVIE -> BrowseGrid(kind = MediaKind.MOVIE)
+        MEDIA_TYPE_TV -> BrowseGrid(kind = MediaKind.SERIES)
+        PARAM_TYPE_ANIME -> BrowseGrid(kind = MediaKind.SERIES, animeOnly = true)
+        else -> null
+    }
+    PATH_PROFILE_HTML -> profileTarget(params)
     else -> null
 }
 
@@ -92,20 +116,46 @@ private fun detailsTarget(params: Map<String, String>): NavKey? {
 private fun profileTarget(params: Map<String, String>): NavKey? =
     params[PARAM_DATA]?.takeIf { it.isNotBlank() }?.let(::SharedProfile)
 
+/**
+ * `?cloudProfile=<name>&token=<uuid>` — both halves or nothing: a name without its token (or
+ * the reverse) is a truncated link, and guessing a destination would show the wrong profile.
+ * The name arrives percent-encoded (Arabic accounts), so it is decoded before use.
+ */
+private fun cloudProfileTarget(params: Map<String, String>): NavKey? {
+    val username = params[PARAM_CLOUD_PROFILE]?.takeIf { it.isNotBlank() }
+    val token = params[PARAM_TOKEN]?.takeIf { it.isNotBlank() }
+    return if (username == null || token == null) {
+        null
+    } else {
+        SharedCloudProfile(username = percentDecoded(username), token = percentDecoded(token))
+    }
+}
+
+/** Decodes `%XX` sequences as UTF-8 bytes, leaving a literal `+` alone (it is not a space here). */
+private fun percentDecoded(value: String): String {
+    val raw = value.toByteArray(Charsets.UTF_8)
+    val decoded = java.io.ByteArrayOutputStream(raw.size)
+    var index = 0
+    while (index < raw.size) {
+        val escaped = raw[index] == PERCENT_BYTE && index + 2 < raw.size
+        val byte = if (escaped) {
+            String(raw, index + 1, HEX_PAIR_LENGTH, Charsets.UTF_8).toIntOrNull(RADIX_HEX)
+        } else {
+            null
+        }
+        if (byte != null) {
+            decoded.write(byte)
+            index += HEX_ESCAPE_LENGTH
+        } else {
+            decoded.write(raw[index].toInt())
+            index++
+        }
+    }
+    return decoded.toString(Charsets.UTF_8.name())
+}
+
 private fun listTarget(params: Map<String, String>): NavKey? =
     params[PARAM_DATA]?.takeIf { it.isNotBlank() }?.let(::SharedList)
-
-/**
- * `browse.html?type=movie|tv|anime` — the site's grid, which is the app's plain browse grid.
- * `anime` is the pure-anime scope over series; an unknown explicit type is a broken link,
- * never a silent series grid (the same rule [detailsTarget] applies).
- */
-private fun browseGridTarget(params: Map<String, String>): NavKey? = when (params[PARAM_TYPE]) {
-    null, "", MEDIA_TYPE_MOVIE -> BrowseGrid(kind = MediaKind.MOVIE)
-    MEDIA_TYPE_TV -> BrowseGrid(kind = MediaKind.SERIES)
-    PARAM_TYPE_ANIME -> BrowseGrid(kind = MediaKind.SERIES, animeOnly = true)
-    else -> null
-}
 
 /** Splits a raw query into its first-value-wins parameters (enough for our links). */
 private fun parseQuery(rawQuery: String?): Map<String, String> = rawQuery
@@ -142,11 +192,21 @@ private const val PATH_LIST_HTML = "/list.html"
 private const val PATH_NOTIFICATIONS_HTML = "/notifications.html"
 private const val PATH_SETTINGS_HTML = "/settings.html"
 private const val PATH_BROWSE_HTML = "/browse.html"
+private const val PATH_ROOT = "/"
+private const val PATH_INDEX_HTML = "/index.html"
+private const val PATH_PROFILE_HTML = "/profile.html"
+private val CLOUD_PROFILE_PATHS = setOf(PATH_ROOT, PATH_INDEX_HTML, PATH_PROFILE_HTML, PATH_PROFILE)
+private const val PERCENT_BYTE: Byte = 37
+private const val HEX_PAIR_LENGTH = 2
+private const val HEX_ESCAPE_LENGTH = 3
+private const val RADIX_HEX = 16
 
 private const val PARAM_ID = "id"
 private const val PARAM_SERIES_ID = "seriesId"
 private const val PARAM_TYPE = "type"
 private const val PARAM_DATA = "data"
+private const val PARAM_CLOUD_PROFILE = "cloudProfile"
+private const val PARAM_TOKEN = "token"
 private const val MEDIA_TYPE_MOVIE = "movie"
 private const val MEDIA_TYPE_TV = "tv"
 private const val PARAM_TYPE_ANIME = "anime"

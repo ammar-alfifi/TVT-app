@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
+import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
 import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportPreview
@@ -464,6 +465,12 @@ class SettingsViewModelTest {
             CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
         override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
+            CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+        override suspend fun fetchPublicDocument(
+            username: String,
+            token: String,
+        ): CloudResult<PublicProfileDocument> =
             CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
     }
 

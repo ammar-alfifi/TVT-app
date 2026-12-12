@@ -4,6 +4,8 @@ import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.data.mapper.titleLogoPath
 import com.alfifi.tvtracker.core.data.mapper.toUnlockedBadge
+import com.alfifi.tvtracker.core.data.webimport.WebBackup
+import com.alfifi.tvtracker.core.data.webimport.WebBackupReader
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
@@ -20,6 +22,7 @@ import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.badges.BadgesEvaluator
 import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
 import com.alfifi.tvtracker.core.domain.model.BadgeStats
+import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.GenreTaste
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -32,6 +35,8 @@ import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.domain.model.RatingSource
+import com.alfifi.tvtracker.core.domain.model.SharedCloudList
+import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.model.libraryKey
@@ -47,6 +52,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -429,6 +437,76 @@ class ProfileRepositoryImpl @Inject constructor(
 
     override fun decodeShareLink(data: String): ProfileShare? = ProfileShareCodec.decode(data)
 
+    /**
+     * Renders another account's shared document read-only: the token was already validated
+     * against `_shareTokens` during the fetch, so what remains is stripping what that token
+     * hides (the web's `nolists` cut, applied before parsing) and counting what it allows.
+     */
+    override suspend fun fetchSharedCloudProfile(
+        username: String,
+        token: String,
+    ): CloudResult<SharedCloudProfile> {
+        val document = when (val fetched = cloudBackup.fetchPublicDocument(username, token)) {
+            is CloudResult.Success -> fetched.value
+            is CloudResult.Failure -> return fetched
+        }
+        val text = if (document.noLists) stripLists(document.text) else document.text
+        val backup = text?.let { WebBackupReader.readBackupObject(it) }
+        return if (backup == null) {
+            CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD, "بيانات الحساب تالفة")
+        } else {
+            val profile = backup.raw[KEY_PROFILE] as? JsonObject
+            val displayName = (profile?.get("username") as? JsonPrimitive)
+                ?.content?.takeIf { it.isNotBlank() } ?: username
+            CloudResult.Success(
+                SharedCloudProfile(
+                    username = displayName,
+                    ratedCount = backup.countRated(),
+                    likedCount = backup.countLiked(),
+                    watchlistCount = backup.watchlistMovieIds.size + backup.watchlistSeriesIds.size,
+                    lists = if (document.noLists) {
+                        emptyList()
+                    } else {
+                        backup.lists.map { list ->
+                            SharedCloudList(name = list.name, itemCount = list.itemKeys.size)
+                        }
+                    },
+                    listsHidden = document.noLists,
+                ),
+            )
+        }
+    }
+
+    /** The web's `nolists` cut on the raw document, so the parser never sees the lists. */
+    private fun stripLists(text: String): String? = runCatching {
+        val root = json.parseToJsonElement(text).jsonObject
+        val kept = root.filterKeys { key ->
+            key != KEY_TABS &&
+                !key.startsWith(KEY_TAB_ITEMS) &&
+                !key.startsWith(KEY_LIST_POSTER) &&
+                !key.startsWith(KEY_LIST_SECONDARY_POSTER)
+        }
+        JsonObject(kept).toString()
+    }.getOrNull()
+
+    /** Distinct titles with a rating in either personal store (details page or lists). */
+    private fun WebBackup.countRated(): Int {
+        val keys = mutableSetOf<String>()
+        titlePersonal.forEach { (itemKey, personal) -> if (personal.rating != null) keys += itemKey }
+        listPersonal.forEach { (key, personal) -> if (personal.rating != null) keys += key.substringAfter("|") }
+        globalPersonal.forEach { (itemKey, personal) -> if (personal.rating != null) keys += itemKey }
+        return keys.size
+    }
+
+    /** Distinct titles liked in either personal store. */
+    private fun WebBackup.countLiked(): Int {
+        val keys = mutableSetOf<String>()
+        titlePersonal.forEach { (itemKey, personal) -> if (personal.liked) keys += itemKey }
+        listPersonal.forEach { (key, personal) -> if (personal.liked) keys += key.substringAfter("|") }
+        globalPersonal.forEach { (itemKey, personal) -> if (personal.liked) keys += itemKey }
+        return keys.size
+    }
+
     /** Five counters share one `combine`; the rest are folded in one at a time. */
     private fun baseBadgeStats(): Flow<BadgeStats> = combine(
         userMediaDao.observeWatchedMovieCount(),
@@ -479,5 +557,10 @@ class ProfileRepositoryImpl @Inject constructor(
         const val DIRECTING = "Directing"
         const val DIRECTOR = "Director"
         const val SEPARATOR = "|"
+        const val KEY_PROFILE = "_profile"
+        const val KEY_TABS = "customTabs"
+        const val KEY_TAB_ITEMS = "customTabItems_"
+        const val KEY_LIST_POSTER = "listPoster_"
+        const val KEY_LIST_SECONDARY_POSTER = "listSecondaryPoster_"
     }
 }

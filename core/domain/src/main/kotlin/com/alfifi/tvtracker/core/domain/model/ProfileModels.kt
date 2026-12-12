@@ -162,6 +162,35 @@ enum class ProfileShareScope(val nolists: Boolean) {
     NO_LISTS(nolists = true),
 }
 
+/**
+ * A cloud profile another account chose to share, as the recipient's app renders it: the
+ * counters and list names its token allows. Lists stay empty when the token hides them
+ * ([listsHidden]) — the same strip the web page applies before rendering.
+ */
+data class SharedCloudProfile(
+    val username: String,
+    val ratedCount: Int,
+    val likedCount: Int,
+    val watchlistCount: Int,
+    val lists: List<SharedCloudList>,
+    val listsHidden: Boolean,
+)
+
+/** One list in a shared cloud profile: its name and how many titles it holds. */
+data class SharedCloudList(
+    val name: String,
+    val itemCount: Int,
+)
+
+/**
+ * A fetched public account document plus what its token allows. The text is the whole backup
+ * payload (the caller parses counts from it in memory and discards it) — never persisted.
+ */
+data class PublicProfileDocument(
+    val text: String,
+    val noLists: Boolean,
+)
+
 /** One live cloud profile token as stored in the account document. */
 data class ProfileTokenInfo(
     val scope: ProfileShareScope,

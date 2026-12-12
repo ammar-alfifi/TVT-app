@@ -185,6 +185,10 @@
     <string name="shared_no_badges">لا شارات بعد.</string>
     <string name="shared_snapshot_note">بطاقة لقطة أُنشئت في %1$s ولا تتحدث بنفسها.</string>
     <string name="shared_snapshot_note_undated">بطاقة لقطة قديمة بلا تاريخ إنشاء.</string>
+    <string name="shared_cloud_live_note">ملف حي من النسخة الاحتياطية لصاحبه، وقد يتغير بتغير بياناته.</string>
+    <string name="shared_cloud_lists">القوائم</string>
+    <string name="shared_cloud_lists_hidden">هذا الرابط لا يعرض القوائم.</string>
+    <string name="shared_cloud_lists_empty">لا قوائم بعد.</string>
     <string name="profile_cloud_title">النسخة الاحتياطية</string>
     <string name="profile_cloud_linked">مرتبطة باسم %1$s</string>
     <string name="profile_cloud_unlinked">غير مرتبطة. احفظ نسخة على تيليغرام</string>

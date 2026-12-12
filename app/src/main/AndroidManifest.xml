@@ -118,6 +118,21 @@
                     android:host="shownow.pages.dev"
                     android:path="/settings.html"
                     android:scheme="https" />
+                <!-- Cloud profile links live at the site root (/?cloudProfile=…&token=…) and on
+                     the web build's profile page, so both paths must verify into the app too:
+                     without them a shared cloud link always lands in the browser. -->
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/index.html"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/profile.html"
+                    android:scheme="https" />
             </intent-filter>
         </activity>
 

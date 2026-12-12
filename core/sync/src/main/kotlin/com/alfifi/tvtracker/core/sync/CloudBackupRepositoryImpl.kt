@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
+import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
 import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
@@ -37,7 +38,7 @@ import javax.inject.Singleton
  *   orphan the account.
  */
 @Singleton
-@Suppress("ReturnCount") // every failure is a typed answer, so guard clauses read better than nesting.
+@Suppress("ReturnCount", "TooManyFunctions") // typed failures; one document pipeline over a shared mutex/upload path
 class CloudBackupRepositoryImpl @Inject constructor(
     private val sessions: SessionStorage,
     private val settings: SyncSettingsSource,
@@ -173,6 +174,35 @@ class CloudBackupRepositoryImpl @Inject constructor(
             val shares = (read as? CloudResult.Success)?.value
                 ?: return@withLock read.asFailure()
             CloudResult.Success(CloudShareTokens.infos(shares))
+        }
+    }
+
+    /**
+     * The web's `fetchPublicData` transport, server for server: the pinned index names the
+     * account's newest document, the fetch reads it, and only then does the token get checked
+     * against that document's own `_shareTokens` — so a rotated or revoked link dies here
+     * even though the URL still looks well-formed.
+     */
+    override suspend fun fetchPublicDocument(username: String, token: String): CloudResult<PublicProfileDocument> {
+        return mutex.withLock {
+            if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
+            val read = index.read()
+            val snapshot = (read as? CloudResult.Success)?.value
+                ?: return@withLock read.asFailure()
+            val syncCode = snapshot.entries[username]?.firstOrNull()
+                ?: return@withLock CloudResult.Failure(CloudFailure.NOT_FOUND, "المستخدم غير موجود")
+            val fetched = documents.fetch(syncCode)
+            val text = (fetched as? CloudResult.Success)?.value
+                ?: return@withLock fetched.asFailure()
+            val sharesResult = CloudShareTokens.sharesOf(CloudResult.Success(text))
+            val shares = (sharesResult as? CloudResult.Success)?.value
+                ?: return@withLock sharesResult.asFailure()
+            val noLists = CloudShareTokens.noListsOf(shares, token)
+                ?: return@withLock CloudResult.Failure(
+                    CloudFailure.INVALID_CREDENTIALS,
+                    "الرابط غير صالح أو أُلغي",
+                )
+            CloudResult.Success(PublicProfileDocument(text = text, noLists = noLists))
         }
     }
 

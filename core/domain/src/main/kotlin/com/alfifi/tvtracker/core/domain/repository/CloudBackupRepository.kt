@@ -4,6 +4,7 @@ import com.alfifi.tvtracker.core.domain.model.BackupReceipt
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
+import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
 import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import kotlinx.coroutines.flow.Flow
 
@@ -44,4 +45,12 @@ interface CloudBackupRepository {
 
     /** The live profile tokens stored in the document, one entry per scope that has a link out. */
     suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>>
+
+    /**
+     * Fetches another account's document through its public share token — the web's
+     * `fetchPublicData` transport: index lookup by username, document fetch, then token
+     * validation against the document's own `_shareTokens`. Mirrors the web exactly, including
+     * that a revoked or rotated-away token answers invalid.
+     */
+    suspend fun fetchPublicDocument(username: String, token: String): CloudResult<PublicProfileDocument>
 }

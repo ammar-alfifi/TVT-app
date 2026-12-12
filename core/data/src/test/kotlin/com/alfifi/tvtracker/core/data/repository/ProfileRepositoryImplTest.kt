@@ -1,6 +1,11 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
+import com.alfifi.tvtracker.core.data.mapper.ListFieldsCodec
+import com.alfifi.tvtracker.core.data.webimport.WebBackupWriter
+import com.alfifi.tvtracker.core.data.webimport.WebItemRow
+import com.alfifi.tvtracker.core.data.webimport.WebListRow
+import com.alfifi.tvtracker.core.data.webimport.WebTitleRow
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
@@ -28,8 +33,10 @@ import com.alfifi.tvtracker.core.domain.model.BackupReceipt
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
+import com.alfifi.tvtracker.core.domain.model.ListField
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
+import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
 import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
@@ -50,6 +57,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Test
 
 class ProfileRepositoryImplTest {
@@ -213,6 +223,107 @@ class ProfileRepositoryImplTest {
         assertThat(decoded?.badgeIds).containsExactly("first_list")
         assertThat(decoded?.createdAtMillis).isGreaterThan(0L)
     }
+
+    @Test
+    fun `a shared cloud document renders counters and its lists`() = runTest {
+        cloudBackup.publicDocument = PublicProfileDocument(sharedDocumentPayload(), noLists = false)
+
+        val result = repository.fetchSharedCloudProfile("ammar", "token-1")
+
+        val profile = (result as CloudResult.Success).value
+        assertThat(profile.username).isEqualTo("ammar")
+        assertThat(profile.ratedCount).isEqualTo(2)
+        assertThat(profile.likedCount).isEqualTo(1)
+        assertThat(profile.watchlistCount).isEqualTo(1)
+        assertThat(profile.listsHidden).isFalse()
+        assertThat(profile.lists.map { it.name }).containsExactly("قائمتي")
+        assertThat(profile.lists.single().itemCount).isEqualTo(2)
+        assertThat(cloudBackup.fetchedUsername).isEqualTo("ammar")
+        assertThat(cloudBackup.fetchedToken).isEqualTo("token-1")
+    }
+
+    @Test
+    fun `a no-lists token hides the lists but keeps the counters`() = runTest {
+        cloudBackup.publicDocument = PublicProfileDocument(sharedDocumentPayload(), noLists = true)
+
+        val profile = (repository.fetchSharedCloudProfile("ammar", "token-1") as CloudResult.Success).value
+
+        assertThat(profile.listsHidden).isTrue()
+        assertThat(profile.lists).isEmpty()
+        assertThat(profile.ratedCount).isGreaterThan(0)
+    }
+
+    /** A web-shaped backup: one list with a rated+liked item, plus flat title state. */
+    private fun sharedDocumentPayload(): String = WebBackupWriter.write(
+        folders = emptyList(),
+        lists = listOf(
+            WebListRow(
+                id = 10L,
+                sourceId = "shared-list",
+                name = "قائمتي",
+                folderId = null,
+                viewMode = "list",
+                contentType = "series",
+                fieldsConfig = ListFieldsCodec.encode(
+                    setOf(ListField.TITLE, ListField.PERSONAL_RATING),
+                ),
+                sortOrder = 0,
+                createdAt = 2_000L,
+            ),
+        ),
+        items = listOf(
+            WebItemRow(
+                listId = 10L,
+                itemKey = "tv:1396",
+                position = 0,
+                personalRating = 8.5,
+                isLiked = true,
+                review = null,
+                watchedDate = null,
+                reviewed = false,
+                customImageSource = null,
+                secondaryImageSource = null,
+            ),
+            WebItemRow(
+                listId = 10L,
+                itemKey = "movie:603",
+                position = 1,
+                personalRating = null,
+                isLiked = false,
+                review = null,
+                watchedDate = null,
+                reviewed = false,
+                customImageSource = null,
+                secondaryImageSource = null,
+            ),
+        ),
+        titles = sharedTitleRows(),
+        raw = mapOf(
+            "_profile" to buildJsonObject { put("username", JsonPrimitive("ammar")) },
+        ),
+    )
+
+    private fun sharedTitleRows() = listOf(
+        WebTitleRow(
+            mediaId = 1396L,
+            mediaType = "tv",
+            userRating = 9.0,
+            isLiked = false,
+            review = null,
+            isWatched = true,
+            watchedAt = 1_700_000_000_000L,
+        ),
+        WebTitleRow(
+            mediaId = 603L,
+            mediaType = "movie",
+            userRating = 7.0,
+            isLiked = false,
+            review = null,
+            isWatched = true,
+            watchedAt = 1_700_000_000_000L,
+            isInWatchlist = true,
+        ),
+    )
 
     @Test
     fun `updateProfile writes through the header store`() = runTest {
@@ -761,6 +872,9 @@ private class ProfileCloudBackup : CloudBackupRepository {
 
     var link: String? = null
     var lastScope: ProfileShareScope? = null
+    var publicDocument: PublicProfileDocument? = null
+    var fetchedUsername: String? = null
+    var fetchedToken: String? = null
 
     override val lastBackupAt: Flow<Long?> = MutableStateFlow<Long?>(null)
 
@@ -783,6 +897,16 @@ private class ProfileCloudBackup : CloudBackupRepository {
 
     override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun fetchPublicDocument(
+        username: String,
+        token: String,
+    ): CloudResult<PublicProfileDocument> {
+        fetchedUsername = username
+        fetchedToken = token
+        return publicDocument?.let { CloudResult.Success(it) }
+            ?: CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+    }
 }
 
 private fun cloudSession(username: String) = CloudSession(

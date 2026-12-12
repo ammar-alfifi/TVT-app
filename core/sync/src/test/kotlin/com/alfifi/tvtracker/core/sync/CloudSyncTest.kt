@@ -332,6 +332,36 @@ class CloudSyncTest {
     }
 
     @Test
+    fun `a published token fetches the public document for its scope`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+        val full =
+            (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
+        val noLists =
+            (fixture.backups.publishProfileShare(ProfileShareScope.NO_LISTS) as CloudResult.Success).value
+
+        val fullDoc = fixture.backups.fetchPublicDocument("ammar", full.substringAfter("token="))
+        val noListsDoc = fixture.backups.fetchPublicDocument("ammar", noLists.substringAfter("token="))
+
+        assertThat((fullDoc as CloudResult.Success).value.noLists).isFalse()
+        assertThat((noListsDoc as CloudResult.Success).value.noLists).isTrue()
+    }
+
+    @Test
+    fun `an unknown token and an unknown user are refused`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+        fixture.backups.publishProfileShare(ProfileShareScope.FULL)
+
+        assertThat(fixture.backups.fetchPublicDocument("ammar", "no-such-token"))
+            .isEqualTo(
+                CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS, "الرابط غير صالح أو أُلغي"),
+            )
+        assertThat(fixture.backups.fetchPublicDocument("ghost", "whatever"))
+            .isInstanceOf(CloudResult.Failure::class.java)
+    }
+
+    @Test
     fun `publishing without a session uploads nothing`() = runTest {
         val fixture = Fixture()
 

@@ -8,6 +8,7 @@ import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
+import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
 import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
@@ -297,5 +298,11 @@ private class FakeCloudBackupRepository : CloudBackupRepository {
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
     override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun fetchPublicDocument(
+        username: String,
+        token: String,
+    ): CloudResult<PublicProfileDocument> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 }

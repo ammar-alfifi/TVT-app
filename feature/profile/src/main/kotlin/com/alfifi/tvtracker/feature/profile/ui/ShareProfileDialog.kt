@@ -1,7 +1,7 @@
 package com.alfifi.tvtracker.feature.profile.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,11 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -51,7 +47,6 @@ import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.ui.share.ShareImageWriter
 import com.alfifi.tvtracker.core.ui.share.copyToClipboard
-import com.alfifi.tvtracker.core.ui.share.scaledToShareWidth
 import com.alfifi.tvtracker.core.ui.share.shareImage
 import com.alfifi.tvtracker.core.ui.share.shareText
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -87,20 +82,49 @@ internal fun ShareProfileDialog(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val graphicsLayer = rememberGraphicsLayer()
     val shareTitle = stringResource(R.string.share_title)
     var variant by remember { mutableStateOf(ShareCardVariant.SQUARE) }
     var showQr by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<ShareLinkConfirmation?>(null) }
     val link = share?.link
     val actionsEnabled = link != null && !shareLoading && !shareBusy && !shareRevoked
+    val colorScheme = MaterialTheme.colorScheme
+    val palette = remember(colorScheme) {
+        ShareImagePalette(
+            background = colorScheme.surfaceVariant.toArgb(),
+            onBackground = colorScheme.onSurfaceVariant.toArgb(),
+            primary = colorScheme.primary.toArgb(),
+            avatarBackground = colorScheme.secondaryContainer.toArgb(),
+            avatarForeground = colorScheme.onSecondaryContainer.toArgb(),
+        )
+    }
+    val badgeLabels = rememberShareBadgeLabels(state.unlockedIds)
+    val levelLine = stringResource(R.string.profile_level_points, levelLabel(state.level), state.points)
+    val statsLine = stringResource(
+        R.string.share_stats_line,
+        state.stats.watched,
+        state.stats.rated,
+        state.stats.badges,
+    )
+    val cardFooter = stringResource(R.string.share_card_footer)
+    val displayName = profileName(state.displayName)
+    val cardBitmap = remember(displayName, levelLine, statsLine, badgeLabels, variant, palette) {
+        ProfileShareImageRenderer.render(
+            name = displayName,
+            levelLine = levelLine,
+            statsLine = statsLine,
+            footer = cardFooter,
+            badges = badgeLabels,
+            variant = variant,
+            palette = palette,
+        )
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
         title = { Text(text = stringResource(R.string.share_title)) },
         text = {
             ShareDialogBody(
-                state = state,
                 share = share,
                 shareLoading = shareLoading,
                 shareRevoked = shareRevoked,
@@ -111,7 +135,7 @@ internal fun ShareProfileDialog(
                 actionsEnabled = actionsEnabled,
                 variant = variant,
                 showQr = showQr,
-                graphicsLayer = graphicsLayer,
+                bitmap = cardBitmap,
                 onScopeChange = onScopeChange,
                 onVariantChange = { variant = it },
                 onToggleQr = { showQr = !showQr },
@@ -120,7 +144,14 @@ internal fun ShareProfileDialog(
                 onShareImage = {
                     val value = link ?: return@ShareDialogBody
                     coroutineScope.launch {
-                        shareCardImage(context, graphicsLayer, value, shareTitle, onShareFailure)
+                        val written = runCatching { ShareImageWriter.write(context, cardBitmap) }.getOrNull()
+                        // Awaited: the temp card is discarded when the sheet returns;
+                        // a sheet that never opened counts as a failed share.
+                        if (written == null ||
+                            !shareImage(context, written, value, dialogTitle = shareTitle)
+                        ) {
+                            onShareFailure()
+                        }
                     }
                 },
                 onShareLink = { link?.let { value -> shareText(context, value) } },
@@ -347,7 +378,6 @@ private fun LinkManagement(
 /** The scrolling sheet body: mode banner and card first, exits and link management after. */
 @Composable
 private fun ShareDialogBody(
-    state: ProfileUiState,
     share: PreparedProfileShare?,
     shareLoading: Boolean,
     shareRevoked: Boolean,
@@ -358,7 +388,7 @@ private fun ShareDialogBody(
     actionsEnabled: Boolean,
     variant: ShareCardVariant,
     showQr: Boolean,
-    graphicsLayer: GraphicsLayer,
+    bitmap: Bitmap,
     onScopeChange: (ProfileShareScope) -> Unit,
     onVariantChange: (ShareCardVariant) -> Unit,
     onToggleQr: () -> Unit,
@@ -380,14 +410,13 @@ private fun ShareDialogBody(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         SharePreviewSection(
-            state = state,
             share = share,
             shareLoading = shareLoading,
             shareRevoked = shareRevoked,
             scope = scope,
             cloudLinked = cloudLinked,
             variant = variant,
-            graphicsLayer = graphicsLayer,
+            bitmap = bitmap,
             onScopeChange = onScopeChange,
             onVariantChange = onVariantChange,
         )
@@ -425,14 +454,13 @@ private fun ShareDialogBody(
 /** Banner, scope choice, shape choice and the captured card preview itself. */
 @Composable
 private fun SharePreviewSection(
-    state: ProfileUiState,
     share: PreparedProfileShare?,
     shareLoading: Boolean,
     shareRevoked: Boolean,
     scope: ProfileShareScope,
     cloudLinked: Boolean,
     variant: ShareCardVariant,
-    graphicsLayer: GraphicsLayer,
+    bitmap: Bitmap,
     onScopeChange: (ProfileShareScope) -> Unit,
     onVariantChange: (ShareCardVariant) -> Unit,
 ) {
@@ -445,32 +473,7 @@ private fun SharePreviewSection(
             ScopeSelector(scope = scope, onScopeChange = onScopeChange)
         }
         VariantSelector(variant = variant, onVariantChange = onVariantChange)
-        Box(
-            modifier = Modifier.drawWithContent {
-                graphicsLayer.record { this@drawWithContent.drawContent() }
-                drawLayer(graphicsLayer)
-            },
-        ) {
-            ShareProfileCard(state = state, variant = variant)
-        }
-    }
-}
-
-/**
- * Captures the previewed card and hands it to the chooser. Awaited: the temp card is discarded
- * when the sheet returns, and a sheet that never opened counts as a failed share.
- */
-private suspend fun shareCardImage(
-    context: android.content.Context,
-    layer: GraphicsLayer,
-    link: String,
-    title: String,
-    onFailure: () -> Unit,
-) {
-    val bitmap = runCatching { layer.toImageBitmap().asAndroidBitmap() }.getOrNull()
-    val written = bitmap?.let { ShareImageWriter.write(context, scaledToShareWidth(it)) }
-    if (written == null || !shareImage(context, written, link, dialogTitle = title)) {
-        onFailure()
+        ShareProfileCard(bitmap = bitmap)
     }
 }
 

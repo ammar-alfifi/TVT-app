@@ -11,6 +11,7 @@ import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
+import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
@@ -44,6 +45,10 @@ internal class FakeProfileRepository : ProfileRepository {
     var sharedScope: ProfileShareScope? = null
     var revokedScope: ProfileShareScope? = null
     var status: List<ProfileTokenInfo> = emptyList()
+    var sharedCloud: CloudResult<SharedCloudProfile> =
+        CloudResult.Failure(com.alfifi.tvtracker.core.domain.model.CloudFailure.NOT_FOUND)
+    var fetchedCloudUsername: String? = null
+    var fetchedCloudToken: String? = null
     var decoded: ProfileShare? = null
 
     override fun observeProfile(): Flow<UserProfile> = flow {
@@ -100,6 +105,15 @@ internal class FakeProfileRepository : ProfileRepository {
     }
 
     override fun decodeShareLink(data: String): ProfileShare? = decoded
+
+    override suspend fun fetchSharedCloudProfile(
+        username: String,
+        token: String,
+    ): CloudResult<SharedCloudProfile> {
+        fetchedCloudUsername = username
+        fetchedCloudToken = token
+        return sharedCloud
+    }
 }
 
 internal fun unlockedBadge(badgeId: String, unlockedAt: Long = 1L) = UnlockedBadge(

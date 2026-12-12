@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
+import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -63,4 +64,10 @@ interface ProfileRepository {
 
     /** Decodes the `data` parameter of a share link, or `null` when it is malformed. */
     fun decodeShareLink(data: String): ProfileShare?
+
+    /**
+     * The read-only cloud profile behind a `?cloudProfile=…&token=…` link: counters and list
+     * names its token allows, or the typed failure when the token is unknown or revoked.
+     */
+    suspend fun fetchSharedCloudProfile(username: String, token: String): CloudResult<SharedCloudProfile>
 }

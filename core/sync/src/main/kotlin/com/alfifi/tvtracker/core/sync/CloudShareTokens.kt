@@ -50,6 +50,16 @@ internal object CloudShareTokens {
     fun withoutScope(shares: JsonObject, scope: ProfileShareScope): JsonObject =
         JsonObject(shares.filterValues { entry -> !isTokenFor(entry, scope) })
 
+    /**
+     * Whether the profile token [token] hides the lists, or `null` when the map holds no such
+     * profile token — the recipient-side check a shared link lives or dies by.
+     */
+    fun noListsOf(shares: JsonObject, token: String): Boolean? {
+        val entry = shares[token] as? JsonObject
+        val type = (entry?.get("type") as? JsonPrimitive)?.content
+        return if (entry == null || type != SHARE_TYPE_PROFILE) null else nolistsOf(entry)
+    }
+
     /** The live profile tokens, for the share sheet's status line. */
     fun infos(shares: JsonObject): List<ProfileTokenInfo> =
         shares.values.mapNotNull { entry -> infoOf(entry) }

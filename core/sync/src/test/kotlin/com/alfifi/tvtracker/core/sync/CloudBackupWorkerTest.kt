@@ -10,6 +10,7 @@ import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
+import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
 import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.testing.fake.FakeContext
@@ -110,5 +111,10 @@ class CloudBackupWorkerTest {
 
         override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
             error("the worker never shares")
+
+        override suspend fun fetchPublicDocument(
+            username: String,
+            token: String,
+        ): CloudResult<PublicProfileDocument> = error("the worker never shares")
     }
 }

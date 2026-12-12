@@ -105,3 +105,7 @@ data class SharedList(val data: String) : TvKey
 /** A read-only profile decoded from `…/profile?data=…`. */
 @Serializable
 data class SharedProfile(val data: String) : TvKey
+
+/** A live cloud profile behind `?cloudProfile=…&token=…`, fetched read-only. */
+@Serializable
+data class SharedCloudProfile(val username: String, val token: String) : TvKey
