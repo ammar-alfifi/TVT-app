@@ -20,10 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -112,33 +112,42 @@ internal data class ShareChartOptions(
     val ratingSize: ShareRatingSize = ShareRatingSize.DEFAULT,
     val theme: ShareImageTheme = ShareImageTheme.DARK,
 ) {
-    /** A photo behind the content is always read in white, whatever the chosen theme. */
-    val palette: ShareCardPalette
-        get() = if (posterLayout == SharePosterLayout.BACKGROUND || theme == ShareImageTheme.DARK) {
-            ShareCardPalette.Dark
-        } else {
-            ShareCardPalette.Light
-        }
+    /**
+     * The export is read in the chosen image theme — always the dark variant over a photo —
+     * applied to the app's own theme family (see `ExportTheme`), never to invented colours.
+     */
+    val exportDark: Boolean
+        get() = posterLayout == SharePosterLayout.BACKGROUND || theme == ShareImageTheme.DARK
 }
 
-/** The card's ink on its surface, in the source's measured colours for each theme. */
+/**
+ * The card's colours, read from the app's colour scheme in the export's mode: the tonal
+ * surface a Material card sits on, its ink, the quieter ink, the divider outline, the chip
+ * container, and the scheme's primary as the accent (brand tile, star, progress).
+ */
 internal data class ShareCardPalette(
     val surface: Color,
     val primary: Color,
     val secondary: Color,
-) {
-    companion object {
-        val Dark = ShareCardPalette(
-            surface = Color(0xFF111111),
-            primary = Color(0xFFFFFFFF),
-            secondary = Color(0xFFA0A0A0),
-        )
-        val Light = ShareCardPalette(
-            surface = Color(0xFFFFFFFF),
-            primary = Color(0xFF000000),
-            secondary = Color(0xFF666666),
-        )
-    }
+    val outline: Color,
+    val container: Color,
+    val accent: Color,
+    val onAccent: Color,
+)
+
+/** The palette above, from the scheme `ExportTheme` put in scope. */
+@Composable
+internal fun shareCardPalette(): ShareCardPalette {
+    val scheme = MaterialTheme.colorScheme
+    return ShareCardPalette(
+        surface = scheme.surfaceContainerLow,
+        primary = scheme.onSurface,
+        secondary = scheme.onSurfaceVariant,
+        outline = scheme.outlineVariant,
+        container = scheme.surfaceContainerHigh,
+        accent = scheme.primary,
+        onAccent = scheme.onPrimary,
+    )
 }
 
 /**
@@ -164,6 +173,7 @@ internal fun ShareChartCard(
     ratings: Map<Int, Map<Int, Double>>,
     layout: ShareChartLayout,
     options: ShareChartOptions,
+    palette: ShareCardPalette,
     modifier: Modifier = Modifier,
 ) {
     val columns = points.take(layout.shownColumns)
@@ -174,8 +184,6 @@ internal fun ShareChartCard(
         // a blank export — for every series nobody had sealed yet.
         details.seasons.associate { it.seasonNumber to it.effectiveNumbers }
     }
-    val palette = options.palette
-
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = modifier
@@ -268,10 +276,7 @@ internal fun ShareChartCard(
                                 } else {
                                     Text(
                                         text = details.title,
-                                        style = TextStyle(
-                                            fontFamily = PlexArabic,
-                                            fontSize = BG_TITLE_SIZE.sp,
-                                            lineHeight = BG_TITLE_LINE_HEIGHT.sp,
+                                        style = MaterialTheme.typography.titleLarge.copy(
                                             fontWeight = FontWeight.Bold,
                                             color = palette.primary,
                                             shadow = Shadow(
@@ -287,10 +292,7 @@ internal fun ShareChartCard(
                                 shareYears(details)?.let { years ->
                                     Text(
                                         text = years,
-                                        style = TextStyle(
-                                            fontFamily = PlexArabic,
-                                            fontSize = BG_YEARS_SIZE.sp,
-                                            lineHeight = BG_YEARS_LINE_HEIGHT.sp,
+                                        style = MaterialTheme.typography.bodySmall.copy(
                                             color = palette.secondary,
                                         ),
                                         maxLines = 1,
@@ -398,10 +400,7 @@ private fun ShareLegend(palette: ShareCardPalette) {
                 Spacer(modifier = Modifier.width(TvSpacing.xxs))
                 Text(
                     text = stringResource(band.labelRes),
-                    style = TextStyle(
-                        fontFamily = PlexArabic,
-                        fontSize = LEGEND_TEXT_SIZE.sp,
-                        lineHeight = LEGEND_TEXT_LINE_HEIGHT.sp,
+                    style = MaterialTheme.typography.bodyMedium.copy(
                         color = palette.primary,
                     ),
                     maxLines = 1,
@@ -428,7 +427,6 @@ internal fun ShareTopHeader(
     bannerHeight: Dp = TOP_BANNER_HEIGHT,
     posterWidth: Dp = TOP_POSTER_WIDTH,
     posterHeight: Dp = TOP_POSTER_HEIGHT,
-    titleTextSize: Int = TOP_TITLE_TEXT_SIZE,
     showTitleBlock: Boolean = true,
     fadeBanner: Boolean = false,
 ) {
@@ -481,20 +479,17 @@ internal fun ShareTopHeader(
                     modifier = Modifier
                         .width(posterWidth)
                         .height(posterHeight)
-                        .clip(RoundedCornerShape(POSTER_CORNER))
+                        .clip(MaterialTheme.shapes.small)
                         .background(Color.White.copy(alpha = POSTER_PLACEHOLDER_ALPHA)),
                 )
                 Spacer(modifier = Modifier.width(TvSpacing.sm))
             }
             Column {
-                ImdbScoreRow(details = details, palette = palette, textSize = TOP_SCORE_TEXT_SIZE)
+                ImdbScoreRow(details = details, palette = palette, textSize = TOP_SCORE_TEXT_SIZE, showOfTen = true)
                 if (showTitleBlock) {
                     Text(
                         text = details.title,
-                        style = TextStyle(
-                            fontFamily = PlexArabic,
-                            fontSize = titleTextSize.sp,
-                            lineHeight = (titleTextSize + TOP_TITLE_LINE_EXTRA).sp,
+                        style = MaterialTheme.typography.headlineSmall.copy(
                             fontWeight = FontWeight.Bold,
                             color = palette.primary,
                             textDirection = TextDirection.Content,
@@ -506,10 +501,7 @@ internal fun ShareTopHeader(
                     shareYears(details).takeIf { it.isNotEmpty() }?.let { years ->
                         Text(
                             text = years,
-                            style = TextStyle(
-                                fontFamily = PlexArabic,
-                                fontSize = SECONDARY_TEXT_SIZE.sp,
-                                lineHeight = SECONDARY_TEXT_LINE_HEIGHT.sp,
+                            style = MaterialTheme.typography.bodyMedium.copy(
                                 color = palette.secondary,
                             ),
                             maxLines = 1,
@@ -546,7 +538,7 @@ internal fun ShareSeriesLeftColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(POSTER_HEIGHT)
-                    .clip(RoundedCornerShape(POSTER_CORNER))
+                    .clip(MaterialTheme.shapes.small)
                     .background(Color.White.copy(alpha = POSTER_PLACEHOLDER_ALPHA)),
             )
             Spacer(modifier = Modifier.height(TvSpacing.sm))
@@ -562,10 +554,7 @@ internal fun ShareSeriesLeftColumn(
             }
             Text(
                 text = details.title,
-                style = TextStyle(
-                    fontFamily = PlexArabic,
-                    fontSize = TITLE_TEXT_SIZE.sp,
-                    lineHeight = TITLE_TEXT_LINE_HEIGHT.sp,
+                style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
                     color = palette.primary,
                     textDirection = TextDirection.Content,
@@ -575,10 +564,7 @@ internal fun ShareSeriesLeftColumn(
             shareYears(details).takeIf { it.isNotEmpty() }?.let { years ->
                 Text(
                     text = years,
-                    style = TextStyle(
-                        fontFamily = PlexArabic,
-                        fontSize = SECONDARY_TEXT_SIZE.sp,
-                        lineHeight = SECONDARY_TEXT_LINE_HEIGHT.sp,
+                    style = MaterialTheme.typography.bodyMedium.copy(
                         color = palette.secondary,
                     ),
                     maxLines = 1,
@@ -615,24 +601,21 @@ internal fun ShareBrandRow(palette: ShareCardPalette) {
         Box(
             modifier = Modifier
                 .size(BRAND_ICON_SIZE)
-                .clip(RoundedCornerShape(BRAND_ICON_CORNER))
-                .background(SHARE_ACCENT_COLOR),
+                .clip(MaterialTheme.shapes.extraSmall)
+                .background(palette.accent),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = BRAND_ICON_TEXT,
                 fontSize = BRAND_ICON_TEXT_SIZE.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                color = palette.onAccent,
                 maxLines = 1,
             )
         }
         Text(
             text = stringResource(R.string.details_share_card_footer),
-            style = TextStyle(
-                fontFamily = PlexArabic,
-                fontSize = BRAND_NAME_SIZE.sp,
-                lineHeight = BRAND_NAME_LINE_HEIGHT.sp,
+            style = MaterialTheme.typography.labelLarge.copy(
                 fontWeight = FontWeight.SemiBold,
                 color = palette.primary,
             ),
@@ -645,13 +628,17 @@ internal fun ShareBrandRow(palette: ShareCardPalette) {
 internal fun Painter.isShowingImage(): Boolean =
     (this as? AsyncImagePainter)?.state is AsyncImagePainter.State.Success
 
-/** Star, score and vote count; [textSize] differs between the left column and the top header. */
+/**
+ * Star, score and vote count; [textSize] differs between the left column and the top header,
+ * and the star scales with it so the row reads as one line instead of a speck beside big type.
+ */
 @Composable
 internal fun ImdbScoreRow(
     details: MediaDetails,
     palette: ShareCardPalette,
     textSize: Int,
     modifier: Modifier = Modifier,
+    showOfTen: Boolean = false,
 ) {
     val imdb = details.imdbRating?.takeIf { it.rating > 0.0 } ?: return
     Row(
@@ -662,11 +649,11 @@ internal fun ImdbScoreRow(
         Icon(
             imageVector = Icons.Filled.Star,
             contentDescription = null,
-            tint = SHARE_STAR_COLOR,
-            modifier = Modifier.size(STAR_ICON_SIZE),
+            tint = palette.accent,
+            modifier = Modifier.size((textSize * STAR_TEXT_RATIO).dp),
         )
         Text(
-            text = if (textSize == TOP_SCORE_TEXT_SIZE) {
+            text = if (showOfTen) {
                 stringResource(R.string.details_share_score_of_ten, RatingFormat.oneDecimal(imdb.rating))
             } else {
                 RatingFormat.oneDecimal(imdb.rating)
@@ -683,10 +670,7 @@ internal fun ImdbScoreRow(
         imdb.votes?.let { votes ->
             Text(
                 text = "(${compactCount(votes)})",
-                style = TextStyle(
-                    fontFamily = PlexArabic,
-                    fontSize = SECONDARY_TEXT_SIZE.sp,
-                    lineHeight = SECONDARY_TEXT_LINE_HEIGHT.sp,
+                style = MaterialTheme.typography.bodyMedium.copy(
                     color = palette.secondary,
                 ),
                 maxLines = 1,
@@ -982,7 +966,7 @@ private fun RatingCell(value: Double, band: SiteBand, textSize: Int) {
         modifier = Modifier
             .width(CHART_CELL_WIDTH)
             .height(CHART_CELL_HEIGHT)
-            .clip(RoundedCornerShape(CHART_CELL_CORNER))
+            .clip(MaterialTheme.shapes.extraSmall)
             .background(band.fill),
         contentAlignment = Alignment.Center,
     ) {
@@ -1070,7 +1054,7 @@ private fun WrappedChart(
                                     modifier = Modifier
                                         .width(WRAPPED_CELL_WIDTH)
                                         .height(WRAPPED_CELL_HEIGHT)
-                                        .clip(RoundedCornerShape(WRAPPED_CELL_CORNER))
+                                        .clip(MaterialTheme.shapes.small)
                                         .background(band.fill),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -1220,19 +1204,12 @@ internal fun siteBandFor(value: Double?): SiteBand? {
 // gap, 52×32 cells at 4×6 gaps, 36-wide episode labels, 4px corners — all 1dp = their 1px.
 internal val SHARE_CARD_MIN_WIDTH = 684.dp
 
-/** The one accent both share cards draw with: the brand tile and the progress fill. */
-internal val SHARE_ACCENT_COLOR = Color(0xFF7C4DFF)
-internal val SHARE_STAR_COLOR = Color(0xFFFFA500)
-
 internal val SHARE_CARD_PADDING = 12.dp
 internal val COLUMN_GAP = 20.dp
 private val LEFT_COLUMN_WIDTH = 140.dp
 private val POSTER_HEIGHT = 210.dp
-private val POSTER_CORNER = 8.dp
 private const val POSTER_PLACEHOLDER_ALPHA = 0.08f
-private val STAR_ICON_SIZE = 14.dp
 private val BRAND_ICON_SIZE = 20.dp
-private val BRAND_ICON_CORNER = 4.5.dp
 private const val BRAND_ICON_TEXT = "TV"
 private const val BRAND_ICON_TEXT_SIZE = 8
 
@@ -1246,7 +1223,6 @@ private val TOP_POSTER_WIDTH = 80.dp
 private val TOP_POSTER_HEIGHT = 120.dp
 private val TOP_FADE_HEIGHT = 72.dp
 private const val TOP_OVERLAP_DIVISOR = 3
-private const val TOP_TITLE_LINE_EXTRA = 5
 private val TOP_TEXT_GAP = 2.dp
 private const val TOP_TITLE_LINES = 2
 private const val BANNER_PLACEHOLDER_ALPHA = 0.22f
@@ -1257,7 +1233,6 @@ private val CHART_CELL_WIDTH = 52.dp
 private val CHART_CELL_HEIGHT = 32.dp
 private val CHART_CELL_GAP_X = 4.dp
 private val CHART_ROW_GAP = 6.dp
-private val CHART_CELL_CORNER = 4.dp
 private val EPISODE_LABEL_WIDTH = 36.dp
 private val HEADER_ROW_HEIGHT = 20.dp
 private val AVG_TOP_GAP = 18.dp
@@ -1276,7 +1251,6 @@ private val INNER_GRID_BASE = SHARE_CARD_PADDING * 2 + EPISODE_LABEL_WIDTH + CHA
 private val WRAPPED_CELL_WIDTH = 60.dp
 private val WRAPPED_CELL_HEIGHT = 54.dp
 private val WRAPPED_CELL_GAP = 6.dp
-private val WRAPPED_CELL_CORNER = 6.dp
 private val WRAPPED_PITCH = WRAPPED_CELL_WIDTH + WRAPPED_CELL_GAP
 private val WRAPPED_BLOCK_GAP = 16.dp
 private val WRAPPED_HEADER_GAP = 6.dp
@@ -1295,34 +1269,25 @@ private const val MAX_SHARE_ROWS = 31
 private val LEGEND_DOT_SIZE = 12.dp
 private val LEGEND_ITEM_PADDING_X = 6.dp
 private val LEGEND_CHART_GAP = 20.dp
-private const val LEGEND_TEXT_SIZE = 14
-private const val LEGEND_TEXT_LINE_HEIGHT = 17
-private const val BG_TITLE_SIZE = 20
-private const val BG_TITLE_LINE_HEIGHT = 26
 private const val BG_TITLE_LINES = 2
-private const val BG_YEARS_SIZE = 13
-private const val BG_YEARS_LINE_HEIGHT = 18
 private const val BG_TEXT_SHADOW_ALPHA = 0.55f
 private const val BG_TEXT_SHADOW_OFFSET_Y = 2f
 private const val BG_TEXT_SHADOW_BLUR = 6f
+
+/** The score star's edge as a share of its number's text size, so the row stays balanced. */
+private const val STAR_TEXT_RATIO = 0.9f
 private const val SCORE_TEXT_SIZE = 20
 private const val SCORE_LINE_EXTRA = 4
 private const val CELL_LINE_EXTRA = 5
-private const val SECONDARY_TEXT_SIZE = 14
-private const val SECONDARY_TEXT_LINE_HEIGHT = 17
-private const val TITLE_TEXT_SIZE = 24
-private const val TITLE_TEXT_LINE_HEIGHT = 29
 private const val TOP_SCORE_TEXT_SIZE = 17
-private const val TOP_TITLE_TEXT_SIZE = 26
-private const val TOP_TITLE_TEXT_LINE_HEIGHT = 31
-private const val BRAND_NAME_SIZE = 15
-private const val BRAND_NAME_LINE_HEIGHT = 19
 private const val BRAND_DOMAIN_SIZE = 13
 private const val BRAND_DOMAIN_LINE_HEIGHT = 16
 private const val HEADER_TEXT_SIZE = 14
 private const val HEADER_TEXT_LINE_HEIGHT = 17
 private const val DEFAULT_CELL_TEXT_SIZE = 23
 private const val SMALL_CELL_TEXT_SIZE = 21
-private const val LARGE_CELL_TEXT_SIZE = 27
+
+// 25, not 27: at 27 the digits nearly touch a 52dp cell's edges in the large preview.
+private const val LARGE_CELL_TEXT_SIZE = 25
 private const val YEAR_LENGTH = 4
 private const val YEAR_SEPARATOR = " - "

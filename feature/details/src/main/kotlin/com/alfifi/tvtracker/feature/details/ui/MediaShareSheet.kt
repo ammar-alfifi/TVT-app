@@ -119,6 +119,7 @@ import com.alfifi.tvtracker.core.ui.share.ShareImageWriter
 import com.alfifi.tvtracker.core.ui.share.copyToClipboard
 import com.alfifi.tvtracker.core.ui.share.shareImage
 import com.alfifi.tvtracker.core.ui.share.shareText
+import com.alfifi.tvtracker.core.ui.theme.ExportTheme
 import com.alfifi.tvtracker.core.ui.theme.PlexArabic
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
@@ -395,7 +396,6 @@ fun MediaShareSheet(
                 ratings = ratings,
                 chartLayout = chartLayout,
                 options = chartOptions,
-                palette = chartOptions.palette,
                 format = settings.format,
                 showPoster = showPoster,
                 imagesReady = imagesReady,
@@ -924,6 +924,7 @@ private fun ShareCardContent(
             ratings = ratings,
             layout = chartLayout,
             options = options,
+            palette = palette,
         )
     } else {
         ShareTitleCard(
@@ -939,9 +940,53 @@ private fun ShareCardContent(
     }
 }
 
-@Suppress("LongMethod", "CyclomaticComplexMethod")
+/**
+ * The preview and its capture, rendered under the export's variant of the app's theme
+ * family, so the exported image wears the app's own colours and type in that mode.
+ */
 @Composable
 private fun CardPreview(
+    details: MediaDetails,
+    state: DetailsUiState,
+    posterPainter: Painter,
+    backdropPainter: Painter?,
+    logoPainter: Painter?,
+    points: List<SeasonRatingPoint>,
+    ratings: Map<Int, Map<Int, Double>>,
+    chartLayout: ShareChartLayout?,
+    options: ShareChartOptions,
+    format: ShareFormat,
+    showPoster: Boolean,
+    imagesReady: Boolean,
+    previewKey: String,
+    graphicsLayer: GraphicsLayer,
+    modifier: Modifier = Modifier,
+) {
+    ExportTheme(dark = options.exportDark) {
+        CardPreviewThemed(
+            details = details,
+            state = state,
+            posterPainter = posterPainter,
+            backdropPainter = backdropPainter,
+            logoPainter = logoPainter,
+            points = points,
+            ratings = ratings,
+            chartLayout = chartLayout,
+            options = options,
+            palette = shareCardPalette(),
+            format = format,
+            showPoster = showPoster,
+            imagesReady = imagesReady,
+            previewKey = previewKey,
+            graphicsLayer = graphicsLayer,
+            modifier = modifier,
+        )
+    }
+}
+
+@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Composable
+private fun CardPreviewThemed(
     details: MediaDetails,
     state: DetailsUiState,
     posterPainter: Painter,
@@ -1320,7 +1365,7 @@ private fun ShareTitlePosterColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(TITLE_POSTER_HEIGHT)
-                    .clip(RoundedCornerShape(TITLE_POSTER_CORNER))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(Color.White.copy(alpha = TITLE_POSTER_PLACEHOLDER_ALPHA)),
             )
             Spacer(modifier = Modifier.height(TvSpacing.sm))
@@ -1366,10 +1411,7 @@ private fun ShareTitleBody(
         } else {
             Text(
                 text = details.title,
-                style = TextStyle(
-                    fontFamily = PlexArabic,
-                    fontSize = TITLE_TEXT_SIZE.sp,
-                    lineHeight = TITLE_TEXT_LINE_HEIGHT.sp,
+                style = MaterialTheme.typography.headlineMedium.copy(
                     fontWeight = FontWeight.Bold,
                     color = palette.primary,
                     textDirection = TextDirection.Content,
@@ -1382,10 +1424,7 @@ private fun ShareTitleBody(
                 Spacer(modifier = Modifier.height(TvSpacing.xxs))
                 Text(
                     text = originalTitle,
-                    style = TextStyle(
-                        fontFamily = PlexArabic,
-                        fontSize = ORIGINAL_TITLE_SIZE.sp,
-                        lineHeight = ORIGINAL_TITLE_LINE_HEIGHT.sp,
+                    style = MaterialTheme.typography.bodyLarge.copy(
                         color = palette.secondary,
                         textDirection = TextDirection.Content,
                     ),
@@ -1409,10 +1448,7 @@ private fun ShareTitleBody(
             Spacer(modifier = Modifier.height(TvSpacing.xs))
             Text(
                 text = meta,
-                style = TextStyle(
-                    fontFamily = PlexArabic,
-                    fontSize = META_TEXT_SIZE.sp,
-                    lineHeight = META_TEXT_LINE_HEIGHT.sp,
+                style = MaterialTheme.typography.bodyMedium.copy(
                     color = palette.secondary,
                     textDirection = TextDirection.Content,
                 ),
@@ -1425,7 +1461,7 @@ private fun ShareTitleBody(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(palette.primary.copy(alpha = DIVIDER_ALPHA)),
+                .background(palette.outline),
         )
         bodyText?.let { text ->
             Spacer(modifier = Modifier.height(TvSpacing.md))
@@ -1433,10 +1469,7 @@ private fun ShareTitleBody(
                 Column {
                     Text(
                         text = stringResource(R.string.details_share_review_heading),
-                        style = TextStyle(
-                            fontFamily = PlexArabic,
-                            fontSize = EYEBROW_TEXT_SIZE.sp,
-                            lineHeight = EYEBROW_TEXT_LINE_HEIGHT.sp,
+                        style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             color = palette.secondary,
                         ),
@@ -1445,10 +1478,7 @@ private fun ShareTitleBody(
                     Spacer(modifier = Modifier.height(TvSpacing.xxs))
                     Text(
                         text = text,
-                        style = TextStyle(
-                            fontFamily = PlexArabic,
-                            fontSize = QUOTE_TEXT_SIZE.sp,
-                            lineHeight = QUOTE_TEXT_LINE_HEIGHT.sp,
+                        style = MaterialTheme.typography.bodyLarge.copy(
                             color = palette.primary.copy(alpha = QUOTE_ALPHA),
                             textDirection = TextDirection.Content,
                         ),
@@ -1459,10 +1489,7 @@ private fun ShareTitleBody(
             } else {
                 Text(
                     text = text,
-                    style = TextStyle(
-                        fontFamily = PlexArabic,
-                        fontSize = OVERVIEW_TEXT_SIZE.sp,
-                        lineHeight = OVERVIEW_TEXT_LINE_HEIGHT.sp,
+                    style = MaterialTheme.typography.bodyLarge.copy(
                         color = palette.primary.copy(alpha = OVERVIEW_ALPHA),
                         textDirection = TextDirection.Content,
                     ),
@@ -1480,7 +1507,7 @@ private fun ShareTitleBody(
                 userRating?.let { score ->
                     SharePill(
                         icon = Icons.Filled.Star,
-                        iconTint = palette.primary,
+                        iconTint = palette.accent,
                         text = stringResource(
                             R.string.details_share_my_rating,
                             RatingFormat.oneDecimal(score),
@@ -1491,7 +1518,7 @@ private fun ShareTitleBody(
                 if (liked) {
                     SharePill(
                         icon = Icons.Filled.Favorite,
-                        iconTint = palette.primary,
+                        iconTint = palette.accent,
                         text = stringResource(R.string.details_share_liked),
                         palette = palette,
                     )
@@ -1499,7 +1526,7 @@ private fun ShareTitleBody(
                 if (watched) {
                     SharePill(
                         icon = Icons.Filled.Check,
-                        iconTint = palette.primary,
+                        iconTint = palette.accent,
                         text = stringResource(R.string.details_share_watched_badge),
                         palette = palette,
                     )
@@ -1529,8 +1556,8 @@ private fun ShareTitleBody(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(50)),
-                color = palette.primary,
-                trackColor = palette.primary.copy(alpha = PROGRESS_TRACK_ALPHA),
+                color = palette.accent,
+                trackColor = palette.accent.copy(alpha = PROGRESS_TRACK_ALPHA),
             )
         }
         if (facts.isNotEmpty()) {
@@ -1588,8 +1615,8 @@ private fun SharePill(
     Row(
         modifier = Modifier
             .clip(CircleShape)
-            .background(palette.primary.copy(alpha = PILL_ALPHA))
-            .border(1.dp, palette.primary.copy(alpha = PILL_BORDER_ALPHA), CircleShape)
+            .background(palette.container)
+            .border(1.dp, palette.outline, CircleShape)
             .padding(horizontal = TvSpacing.sm, vertical = PILL_PADDING_Y),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1602,10 +1629,7 @@ private fun SharePill(
         Spacer(modifier = Modifier.width(PILL_ICON_GAP))
         Text(
             text = text,
-            style = TextStyle(
-                fontFamily = PlexArabic,
-                fontSize = PILL_TEXT_SIZE.sp,
-                lineHeight = PILL_TEXT_LINE_HEIGHT.sp,
+            style = MaterialTheme.typography.labelLarge.copy(
                 fontWeight = FontWeight.SemiBold,
                 color = palette.primary,
             ),
@@ -1632,7 +1656,6 @@ private val TITLE_CARD_PADDING = 20.dp
 private val TITLE_COLUMN_GAP = 24.dp
 private val TITLE_POSTER_WIDTH = 168.dp
 private val TITLE_POSTER_HEIGHT = 252.dp
-private val TITLE_POSTER_CORNER = 12.dp
 private const val TITLE_POSTER_PLACEHOLDER_ALPHA = 0.08f
 private const val TITLE_SCORE_TEXT_SIZE = 20
 private val TITLE_HERO_BANNER_HEIGHT = 220.dp
@@ -1644,32 +1667,15 @@ private val TITLE_BACKGROUND_HEIGHT = 430.dp
 private val TITLE_BACKGROUND_OVERHEAD = 56.dp
 private const val TITLE_SCRIM_TOP_ALPHA = 0.30f
 private const val TITLE_SCRIM_BOTTOM_ALPHA = 0.88f
-private const val EYEBROW_TEXT_SIZE = 12
-private const val EYEBROW_TEXT_LINE_HEIGHT = 16
-private const val TITLE_TEXT_SIZE = 30
-private const val TITLE_TEXT_LINE_HEIGHT = 38
 private const val TITLE_LINES = 2
-private const val ORIGINAL_TITLE_SIZE = 15
-private const val ORIGINAL_TITLE_LINE_HEIGHT = 20
-private const val META_TEXT_SIZE = 14
-private const val META_TEXT_LINE_HEIGHT = 20
 private const val META_LINES = 2
-private const val DIVIDER_ALPHA = 0.10f
-private const val QUOTE_TEXT_SIZE = 16
-private const val QUOTE_TEXT_LINE_HEIGHT = 24
 private const val QUOTE_ALPHA = 0.92f
 private const val QUOTE_LINES = 6
-private const val OVERVIEW_TEXT_SIZE = 15
-private const val OVERVIEW_TEXT_LINE_HEIGHT = 24
 private const val OVERVIEW_ALPHA = 0.85f
 private const val OVERVIEW_LINES = 5
-private const val PILL_ALPHA = 0.06f
-private const val PILL_BORDER_ALPHA = 0.35f
 private val PILL_PADDING_Y = 6.dp
 private val PILL_ICON_SIZE = 13.dp
 private val PILL_ICON_GAP = 6.dp
-private const val PILL_TEXT_SIZE = 14
-private const val PILL_TEXT_LINE_HEIGHT = 18
 private const val PROGRESS_LABEL_SIZE = 13
 private const val PROGRESS_LABEL_LINE_HEIGHT = 17
 private const val FACT_GRID_COLUMNS = 2

@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.luminance
+import com.zaki.dynamic.core.LocalThemeController
 import com.zaki.dynamic.core.adapter.Material3Adapter
 import com.zaki.dynamic.core.themes.DefaultMaterial3Themes
 import com.zaki.dynamic.core.themes.palettes.OceanBluePalette
@@ -41,6 +42,35 @@ fun BaseTheme(
 
     adapter.MaterialTheme(
         theme = if (darkTheme) family.dark else family.light,
+        typography = AppTypography,
+        shapes = AppShapes,
+        content = content,
+    )
+}
+
+/**
+ * Applies one variant ([dark]) of the family the user picked in the live theme, for content
+ * that is rendered under a chosen mode rather than the app's current one — the share-card
+ * export, whose image theme is a setting of its own. Inside, `MaterialTheme.colorScheme`,
+ * typography and shapes are that variant's, so exported content follows the app's theme
+ * (its family and roles) in whichever mode it was asked for. Falls back to the ambient theme
+ * when no family resolves, so a stray composition outside the app never crashes.
+ */
+@Composable
+fun ExportTheme(dark: Boolean, content: @Composable () -> Unit) {
+    val controller = LocalThemeController.current.controller
+    val resolvedId = controller.state.value.resolved.id
+    val families = remember(controller) { controller.getAvailableThemeFamilies() }
+    val family = remember(families, resolvedId) {
+        families.firstOrNull { it.light.id == resolvedId || it.dark.id == resolvedId }
+    }
+    if (family == null) {
+        content()
+        return
+    }
+    val adapter = remember { Material3Adapter() }
+    adapter.MaterialTheme(
+        theme = if (dark) family.dark else family.light,
         typography = AppTypography,
         shapes = AppShapes,
         content = content,
