@@ -103,7 +103,7 @@ data class PinnedListDetailUiState(
         } else {
             base
         }
-        scoped.sortedWith(sort.comparator())
+        scoped.sortedWith(sort.comparator(kind))
     }
 
     /** The same rows as the rich list renderer wants them. */
@@ -169,12 +169,13 @@ internal fun LibraryEntry.toRow(position: Int, kind: PinnedListKind): ListItem =
     personalRating = userRating,
     customImagePath = null,
     position = position,
-    // Exactly one date travels per list, and it is the date that list is about: when it joined
-    // the watchlist, when it was watched, or when it was rated. Nothing is guessed at render time.
-    addedAt = createdAt.takeIf { it > 0 && kind == PinnedListKind.WATCHLIST } ?: 0,
+    // Exactly one date travels per list, and it is the date that list is about — the same
+    // [listDate] «الأحدث» sorts by, so nothing is guessed at render time and the printed dates
+    // always descend under that order.
+    addedAt = if (kind == PinnedListKind.WATCHLIST) listDate(kind) ?: 0 else 0,
     isLiked = isLiked,
     review = review,
-    watchedDate = watchedAt.takeIf { kind == PinnedListKind.WATCHED },
-    ratedAt = (ratedAt ?: updatedAt).takeIf { kind == PinnedListKind.RATED },
+    watchedDate = listDate(kind).takeIf { kind == PinnedListKind.WATCHED },
+    ratedAt = listDate(kind).takeIf { kind == PinnedListKind.RATED },
     meta = ListMeta(rating = imdbRating, stillPath = backdropPath),
 )

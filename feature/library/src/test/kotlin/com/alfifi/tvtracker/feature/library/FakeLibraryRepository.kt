@@ -295,6 +295,9 @@ internal fun libraryEntry(
     isLiked: Boolean = false,
     isInWatchlist: Boolean = false,
     isWatched: Boolean = false,
+    watchedAt: Long? = null,
+    createdAt: Long = 0,
+    ratedAt: Long? = null,
     updatedAt: Long = 1L,
 ) = LibraryEntry(
     mediaId = mediaId,
@@ -307,8 +310,10 @@ internal fun libraryEntry(
     isLiked = isLiked,
     isInWatchlist = isInWatchlist,
     isWatched = isWatched,
-    watchedAt = null,
+    watchedAt = watchedAt,
     updatedAt = updatedAt,
+    createdAt = createdAt,
+    ratedAt = ratedAt,
 )
 
 @Suppress("LongParameterList")

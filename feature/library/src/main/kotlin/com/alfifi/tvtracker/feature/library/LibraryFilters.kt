@@ -110,14 +110,31 @@ enum class PinnedSort {
 }
 
 /**
- * The comparator behind each [PinnedSort].
+ * The one date a pinned row shows — and the date [PinnedSort.RECENT] orders by.
+ *
+ * Exactly one date belongs to a pinned list: when the title joined the watchlist, when it was
+ * watched, or when it was rated. «الأحدث» sorts by that date, so the dates printed on the rows
+ * descend down the screen; it never sorts by [LibraryEntry.updatedAt], which is only when the row
+ * was last touched (a backlog film logged today with an old watch date must not jump to the top).
+ * Null when the list's own date was never recorded — sorting then falls back to the last touch.
+ */
+internal fun LibraryEntry.listDate(kind: PinnedListKind): Long? = when (kind) {
+    PinnedListKind.WATCHLIST -> createdAt.takeIf { it > 0 }
+    PinnedListKind.WATCHED -> watchedAt
+    PinnedListKind.RATED -> ratedAt ?: updatedAt
+    PinnedListKind.LIKED -> updatedAt
+}
+
+/**
+ * The comparator behind each [PinnedSort] on the pinned list [kind].
  *
  * Titles are compared with an Arabic collator instead of by code point, so letters that only differ
  * by a hamza (`أ` / `ا`) or a diacritic sort as one letter, the way a reader expects. Every order
  * falls back to the most recently touched row, which keeps equal-rated titles from jumping around.
  */
-fun PinnedSort.comparator(): Comparator<LibraryEntry> = when (this) {
-    PinnedSort.RECENT -> compareByDescending { it.updatedAt }
+fun PinnedSort.comparator(kind: PinnedListKind): Comparator<LibraryEntry> = when (this) {
+    PinnedSort.RECENT -> compareByDescending<LibraryEntry> { it.listDate(kind) ?: it.updatedAt }
+        .thenByDescending { it.updatedAt }
     PinnedSort.TITLE -> titleComparator()
     PinnedSort.HIGHEST -> compareByDescending<LibraryEntry> { it.userRating ?: 0.0 }
         .thenByDescending { it.updatedAt }
