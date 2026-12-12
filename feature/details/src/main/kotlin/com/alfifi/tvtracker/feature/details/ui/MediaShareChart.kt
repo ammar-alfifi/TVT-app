@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImagePainter
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.ui.theme.PlexArabic
@@ -156,6 +158,7 @@ internal fun ShareChartCard(
     details: MediaDetails,
     posterPainter: Painter,
     backdropPainter: Painter?,
+    logoPainter: Painter?,
     showPoster: Boolean,
     points: List<SeasonRatingPoint>,
     ratings: Map<Int, Map<Int, Double>>,
@@ -250,26 +253,37 @@ internal fun ShareChartCard(
                                 ) {
                                     ShareBrandRow(palette)
                                 }
-                                // No poster in this layout: the title rides the banner
-                                // as a logo block (title, years, score).
+                                // No poster in this layout: the work's logo rides the banner;
+                                // the text title stands in only when no logo is showing.
                                 Spacer(modifier = Modifier.height(TvSpacing.sm))
-                                Text(
-                                    text = details.title,
-                                    style = TextStyle(
-                                        fontFamily = PlexArabic,
-                                        fontSize = BG_TITLE_SIZE.sp,
-                                        lineHeight = BG_TITLE_LINE_HEIGHT.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = palette.primary,
-                                        shadow = Shadow(
-                                            color = Color.Black.copy(alpha = BG_TEXT_SHADOW_ALPHA),
-                                            offset = Offset(0f, BG_TEXT_SHADOW_OFFSET_Y),
-                                            blurRadius = BG_TEXT_SHADOW_BLUR,
+                                if (logoPainter?.isShowingImage() == true) {
+                                    Image(
+                                        painter = logoPainter,
+                                        contentDescription = details.title,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .height(BG_LOGO_HEIGHT)
+                                            .widthIn(max = BG_LOGO_MAX_WIDTH),
+                                    )
+                                } else {
+                                    Text(
+                                        text = details.title,
+                                        style = TextStyle(
+                                            fontFamily = PlexArabic,
+                                            fontSize = BG_TITLE_SIZE.sp,
+                                            lineHeight = BG_TITLE_LINE_HEIGHT.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.primary,
+                                            shadow = Shadow(
+                                                color = Color.Black.copy(alpha = BG_TEXT_SHADOW_ALPHA),
+                                                offset = Offset(0f, BG_TEXT_SHADOW_OFFSET_Y),
+                                                blurRadius = BG_TEXT_SHADOW_BLUR,
+                                            ),
                                         ),
-                                    ),
-                                    maxLines = BG_TITLE_LINES,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                        maxLines = BG_TITLE_LINES,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                                 shareYears(details)?.let { years ->
                                     Text(
                                         text = years,
@@ -626,6 +640,10 @@ internal fun ShareBrandRow(palette: ShareCardPalette) {
         )
     }
 }
+
+/** True when this painter is actually showing a loaded image (not loading, empty, or failed). */
+internal fun Painter.isShowingImage(): Boolean =
+    (this as? AsyncImagePainter)?.state is AsyncImagePainter.State.Success
 
 /** Star, score and vote count; [textSize] differs between the left column and the top header. */
 @Composable
@@ -1221,6 +1239,8 @@ private const val BRAND_ICON_TEXT_SIZE = 8
 private val TOP_CARD_MIN_WIDTH = 400.dp
 private val BACKGROUND_CARD_MIN_WIDTH = 640.dp
 private val BACKGROUND_MIN_HEIGHT = 360.dp
+private val BG_LOGO_HEIGHT = 44.dp
+private val BG_LOGO_MAX_WIDTH = 280.dp
 private val TOP_BANNER_HEIGHT = 100.dp
 private val TOP_POSTER_WIDTH = 80.dp
 private val TOP_POSTER_HEIGHT = 120.dp

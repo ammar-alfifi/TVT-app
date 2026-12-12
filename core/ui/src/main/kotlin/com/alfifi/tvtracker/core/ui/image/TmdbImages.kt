@@ -20,6 +20,9 @@ object TmdbImages {
     /** Wide cards are 96–196dp wide: their still and wordmark need no more than the w300 bucket. */
     const val CARD_ART_SIZE = STILL_SIZE
 
+    /** Exported share cards draw the title logo large, so they ask for the wide bucket. */
+    const val LOGO_LARGE_SIZE = "w780"
+
     /** Title art for headers — full resolution so it stays crisp at display size. */
     const val TITLE_LOGO_SIZE = "original"
 

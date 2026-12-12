@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -170,6 +172,10 @@ fun MediaShareSheet(
         backdropUrl,
         Size(BACKDROP_REQUEST_WIDTH_PX, BACKDROP_REQUEST_HEIGHT_PX)
     )
+    val logoUrl = remember(details.titleLogoPath) {
+        TmdbImages.titleLogo(details.titleLogoPath, TmdbImages.LOGO_LARGE_SIZE)
+    }
+    val logoPainter = rememberRemotePainter(logoUrl, Size(LOGO_REQUEST_WIDTH_PX, LOGO_REQUEST_HEIGHT_PX))
     val showPoster = posterUrl != null
     val settings = remember(details.mediaId, details.mediaType) { ShareSettings() }
 
@@ -246,7 +252,8 @@ fun MediaShareSheet(
     // image exits: a share must never ship a blank poster. The backdrop counts only where
     // the layout actually draws it (top banner, background); on the left it is never drawn.
     val imagesReady = posterPainter.settled(posterUrl) &&
-        (settings.posterLayout == SharePosterLayout.LEFT || backdropPainter.settled(backdropUrl))
+        (settings.posterLayout == SharePosterLayout.LEFT || backdropPainter.settled(backdropUrl)) &&
+        (settings.posterLayout != SharePosterLayout.BACKGROUND || logoPainter.settled(logoUrl))
 
     val typeLabel = stringResource(
         if (details.isSeries) {
@@ -383,6 +390,7 @@ fun MediaShareSheet(
                 state = state,
                 posterPainter = posterPainter,
                 backdropPainter = backdropPainter,
+                logoPainter = logoPainter,
                 points = selectedPoints,
                 ratings = ratings,
                 chartLayout = chartLayout,
@@ -647,7 +655,7 @@ private fun SeasonsSettings(
             title = stringResource(R.string.details_share_seasons_all),
             trailing = pluralStringResource(R.plurals.details_share_episodes_part, totalEpisodes, totalEpisodes),
             checked = selected == null,
-            onClick = { settings.selectedSeasons = null },
+            onClick = { settings.selectedSeasons = if (selected == null) emptySet() else null },
         )
         rows.forEach { (seasonNumber, count) ->
             SettingsCheckRow(
@@ -897,6 +905,7 @@ private fun ShareCardContent(
     state: DetailsUiState,
     posterPainter: Painter,
     backdropPainter: Painter?,
+    logoPainter: Painter?,
     points: List<SeasonRatingPoint>,
     ratings: Map<Int, Map<Int, Double>>,
     chartLayout: ShareChartLayout?,
@@ -909,6 +918,7 @@ private fun ShareCardContent(
             details = details,
             posterPainter = posterPainter,
             backdropPainter = backdropPainter,
+            logoPainter = logoPainter,
             showPoster = showPoster,
             points = points,
             ratings = ratings,
@@ -921,6 +931,7 @@ private fun ShareCardContent(
             state = state,
             posterPainter = posterPainter,
             backdropPainter = backdropPainter,
+            logoPainter = logoPainter,
             showPoster = showPoster,
             palette = palette,
             posterLayout = options.posterLayout,
@@ -935,6 +946,7 @@ private fun CardPreview(
     state: DetailsUiState,
     posterPainter: Painter,
     backdropPainter: Painter?,
+    logoPainter: Painter?,
     points: List<SeasonRatingPoint>,
     ratings: Map<Int, Map<Int, Double>>,
     chartLayout: ShareChartLayout?,
@@ -999,6 +1011,7 @@ private fun CardPreview(
                     state = state,
                     posterPainter = posterPainter,
                     backdropPainter = backdropPainter,
+                    logoPainter = logoPainter,
                     points = points,
                     ratings = ratings,
                     chartLayout = chartLayout,
@@ -1112,6 +1125,7 @@ private fun ShareTitleCard(
     state: DetailsUiState,
     posterPainter: Painter,
     backdropPainter: Painter?,
+    logoPainter: Painter?,
     showPoster: Boolean,
     palette: ShareCardPalette,
     posterLayout: SharePosterLayout,
@@ -1275,6 +1289,7 @@ private fun ShareTitleCard(
                                 progressFraction = progress,
                                 facts = facts,
                                 palette = palette,
+                                logoPainter = logoPainter,
                             )
                         }
                     }
@@ -1336,36 +1351,48 @@ private fun ShareTitleBody(
     progressFraction: Float?,
     facts: List<Pair<String, String>>,
     palette: ShareCardPalette,
+    logoPainter: Painter? = null,
 ) {
     Column {
-        Text(
-            text = details.title,
-            style = TextStyle(
-                fontFamily = PlexArabic,
-                fontSize = TITLE_TEXT_SIZE.sp,
-                lineHeight = TITLE_TEXT_LINE_HEIGHT.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.primary,
-                textDirection = TextDirection.Content,
-            ),
-            maxLines = TITLE_LINES,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val originalTitle = details.originalTitle?.trim()
-        if (!originalTitle.isNullOrEmpty() && originalTitle != details.title.trim()) {
-            Spacer(modifier = Modifier.height(TvSpacing.xxs))
+        if (logoPainter?.isShowingImage() == true) {
+            Image(
+                painter = logoPainter,
+                contentDescription = details.title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .height(TITLE_LOGO_HEIGHT)
+                    .widthIn(max = TITLE_LOGO_MAX_WIDTH),
+            )
+        } else {
             Text(
-                text = originalTitle,
+                text = details.title,
                 style = TextStyle(
                     fontFamily = PlexArabic,
-                    fontSize = ORIGINAL_TITLE_SIZE.sp,
-                    lineHeight = ORIGINAL_TITLE_LINE_HEIGHT.sp,
-                    color = palette.secondary,
+                    fontSize = TITLE_TEXT_SIZE.sp,
+                    lineHeight = TITLE_TEXT_LINE_HEIGHT.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.primary,
                     textDirection = TextDirection.Content,
                 ),
-                maxLines = 1,
+                maxLines = TITLE_LINES,
                 overflow = TextOverflow.Ellipsis,
             )
+            val originalTitle = details.originalTitle?.trim()
+            if (!originalTitle.isNullOrEmpty() && originalTitle != details.title.trim()) {
+                Spacer(modifier = Modifier.height(TvSpacing.xxs))
+                Text(
+                    text = originalTitle,
+                    style = TextStyle(
+                        fontFamily = PlexArabic,
+                        fontSize = ORIGINAL_TITLE_SIZE.sp,
+                        lineHeight = ORIGINAL_TITLE_LINE_HEIGHT.sp,
+                        color = palette.secondary,
+                        textDirection = TextDirection.Content,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         val type = stringResource(
             if (details.isSeries) {
@@ -1453,7 +1480,7 @@ private fun ShareTitleBody(
                 userRating?.let { score ->
                     SharePill(
                         icon = Icons.Filled.Star,
-                        iconTint = SHARE_STAR_COLOR,
+                        iconTint = palette.primary,
                         text = stringResource(
                             R.string.details_share_my_rating,
                             RatingFormat.oneDecimal(score),
@@ -1472,7 +1499,7 @@ private fun ShareTitleBody(
                 if (watched) {
                     SharePill(
                         icon = Icons.Filled.Check,
-                        iconTint = SHARE_STAR_COLOR,
+                        iconTint = palette.primary,
                         text = stringResource(R.string.details_share_watched_badge),
                         palette = palette,
                     )
@@ -1497,20 +1524,14 @@ private fun ShareTitleBody(
                 maxLines = 1,
             )
             Spacer(modifier = Modifier.height(TvSpacing.xxs))
-            Box(
+            LinearProgressIndicator(
+                progress = { progressFraction },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(PROGRESS_BAR_HEIGHT)
-                    .clip(CircleShape)
-                    .background(palette.primary.copy(alpha = PROGRESS_TRACK_ALPHA)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progressFraction)
-                        .fillMaxHeight()
-                        .background(SHARE_STAR_COLOR, CircleShape),
-                )
-            }
+                    .clip(RoundedCornerShape(50)),
+                color = palette.primary,
+                trackColor = palette.primary.copy(alpha = PROGRESS_TRACK_ALPHA),
+            )
         }
         if (facts.isNotEmpty()) {
             Spacer(modifier = Modifier.height(TvSpacing.md))
@@ -1568,6 +1589,7 @@ private fun SharePill(
         modifier = Modifier
             .clip(CircleShape)
             .background(palette.primary.copy(alpha = PILL_ALPHA))
+            .border(1.dp, palette.primary.copy(alpha = PILL_BORDER_ALPHA), CircleShape)
             .padding(horizontal = TvSpacing.sm, vertical = PILL_PADDING_Y),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1596,13 +1618,14 @@ private val SHEET_MAX_WIDTH = 560.dp
 private val BUSY_INDICATOR_SIZE = 18.dp
 private val PREVIEW_MAX_HEIGHT = 460.dp
 private const val CAPTURE_ATTEMPTS = 6
+private const val LOGO_REQUEST_WIDTH_PX = 780
+private const val LOGO_REQUEST_HEIGHT_PX = 260
 private const val POSTER_REQUEST_WIDTH_PX = 500
 private const val POSTER_REQUEST_HEIGHT_PX = 750
 private const val BACKDROP_REQUEST_WIDTH_PX = 1280
 private const val BACKDROP_REQUEST_HEIGHT_PX = 720
 private val FALLBACK_CHART_HEIGHT = 1000.dp
 private val FALLBACK_TITLE_HEIGHT = 480.dp
-private val PROGRESS_BAR_HEIGHT = 4.dp
 private const val CAST_LIMIT = 3
 private const val PROGRESS_TRACK_ALPHA = 0.18f
 private val TITLE_CARD_PADDING = 20.dp
@@ -1613,6 +1636,8 @@ private val TITLE_POSTER_CORNER = 12.dp
 private const val TITLE_POSTER_PLACEHOLDER_ALPHA = 0.08f
 private const val TITLE_SCORE_TEXT_SIZE = 20
 private val TITLE_HERO_BANNER_HEIGHT = 220.dp
+private val TITLE_LOGO_HEIGHT = 40.dp
+private val TITLE_LOGO_MAX_WIDTH = 240.dp
 private val TITLE_HERO_POSTER_WIDTH = 112.dp
 private val TITLE_HERO_POSTER_HEIGHT = 168.dp
 private val TITLE_BACKGROUND_HEIGHT = 430.dp
@@ -1638,7 +1663,8 @@ private const val OVERVIEW_TEXT_SIZE = 15
 private const val OVERVIEW_TEXT_LINE_HEIGHT = 24
 private const val OVERVIEW_ALPHA = 0.85f
 private const val OVERVIEW_LINES = 5
-private const val PILL_ALPHA = 0.10f
+private const val PILL_ALPHA = 0.06f
+private const val PILL_BORDER_ALPHA = 0.35f
 private val PILL_PADDING_Y = 6.dp
 private val PILL_ICON_SIZE = 13.dp
 private val PILL_ICON_GAP = 6.dp
