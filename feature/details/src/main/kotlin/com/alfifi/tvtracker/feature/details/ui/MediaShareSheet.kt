@@ -75,10 +75,13 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -93,6 +96,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -101,6 +106,7 @@ import androidx.core.content.ContextCompat
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
+import coil.size.Size
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
@@ -156,11 +162,14 @@ fun MediaShareSheet(
         details.posterPath,
         size = TmdbImages.POSTER_LARGE_SIZE,
     )
-    val posterPainter = rememberRemotePainter(posterUrl)
+    val posterPainter = rememberRemotePainter(posterUrl, Size(POSTER_REQUEST_WIDTH_PX, POSTER_REQUEST_HEIGHT_PX))
     val backdropUrl = remember(details.backdropPath) {
         TmdbImages.backdrop(details.backdropPath, TmdbImages.BACKDROP_LARGE_SIZE)
     }
-    val backdropPainter = rememberRemotePainter(backdropUrl)
+    val backdropPainter = rememberRemotePainter(
+        backdropUrl,
+        Size(BACKDROP_REQUEST_WIDTH_PX, BACKDROP_REQUEST_HEIGHT_PX)
+    )
     val showPoster = posterUrl != null
     val settings = remember(details.mediaId, details.mediaType) { ShareSettings() }
 
@@ -423,6 +432,7 @@ fun MediaShareSheet(
                 sourcePoints = sourcePoints,
                 publicAvailable = publicPoints.isNotEmpty(),
                 myAvailable = myPoints.isNotEmpty(),
+                showChartControls = effectiveChart,
             )
             Button(
                 onClick = { shareBitmap() },
@@ -517,6 +527,7 @@ private fun ShareSettingsSection(
     sourcePoints: List<SeasonRatingPoint>,
     publicAvailable: Boolean,
     myAvailable: Boolean,
+    showChartControls: Boolean,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -546,7 +557,7 @@ private fun ShareSettingsSection(
             onSelect = { settings.posterLayout = SharePosterLayout.entries[it] },
             modifier = Modifier.fillMaxWidth(),
         )
-        if (details.isSeries) {
+        if (showChartControls) {
             SettingsLabel(stringResource(R.string.details_share_chart_label))
             TvSegmentedControl(
                 labels = listOf(
@@ -554,7 +565,12 @@ private fun ShareSettingsSection(
                     stringResource(R.string.details_share_chart_wrapped),
                 ),
                 selectedIndex = settings.chartStyle.ordinal,
-                onSelect = { settings.chartStyle = ShareChartStyle.entries[it] },
+                onSelect = { index ->
+                    settings.chartStyle = ShareChartStyle.entries[index]
+                    if (settings.chartStyle == ShareChartStyle.WRAPPED) {
+                        settings.invertGrid = false
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             SettingsSwitchRow(
@@ -562,6 +578,7 @@ private fun ShareSettingsSection(
                 subtitle = stringResource(R.string.details_share_invert_subtitle),
                 checked = settings.invertGrid,
                 onCheckedChange = { settings.invertGrid = it },
+                enabled = settings.chartStyle == ShareChartStyle.GRID,
             )
         }
         if (details.isSeries && (publicAvailable || myAvailable)) {
@@ -598,6 +615,7 @@ private fun ShareSettingsSection(
             ),
             selectedIndex = settings.theme.ordinal,
             onSelect = { settings.theme = ShareImageTheme.entries[it] },
+            enabled = settings.posterLayout != SharePosterLayout.BACKGROUND,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -746,23 +764,33 @@ private fun SettingsSwitchRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
+    val titleColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(vertical = TvSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(text = title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        TvSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        TvSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange.takeIf { enabled },
+            enabled = enabled,
+        )
     }
 }
 
@@ -844,11 +872,12 @@ private fun shareScale(details: MediaDetails): String? = if (details.isSeries) {
 }
 
 @Composable
-private fun rememberRemotePainter(url: String?): AsyncImagePainter {
+private fun rememberRemotePainter(url: String?, size: Size): AsyncImagePainter {
     val context = LocalContext.current
-    val request = remember(url) {
+    val request = remember(url, size) {
         ImageRequest.Builder(context)
             .data(url)
+            .size(size)
             .crossfade(false)
             .build()
     }
@@ -936,8 +965,13 @@ private fun CardPreview(
     ) {
         val naturalWidth = naturalSize?.let { with(density) { it.width.toDp() } } ?: cardWidth
         val naturalHeight = naturalSize?.let { with(density) { it.height.toDp() } } ?: fallbackHeight
-        val widthScale = (maxWidth / naturalWidth).coerceAtMost(1f)
-        val heightScale = (PREVIEW_MAX_HEIGHT / naturalHeight).coerceAtMost(1f)
+        // A fixed format is shown at its canvas aspect; the bitmap itself is composited
+        // to that aspect at capture time (see toFitCanvas), so display and export agree.
+        val aspect = format.aspectRatio
+        val displayWidth = if (aspect == null) naturalWidth else cardWidth
+        val displayHeight = if (aspect == null) naturalHeight else cardWidth / aspect
+        val widthScale = (maxWidth / displayWidth).coerceAtMost(1f)
+        val heightScale = (PREVIEW_MAX_HEIGHT / displayHeight).coerceAtMost(1f)
         val scale = minOf(widthScale, heightScale)
         Box(
             modifier = Modifier
@@ -960,47 +994,21 @@ private fun CardPreview(
                         drawLayer(graphicsLayer)
                     },
             ) {
-                // A fixed format crops the natural card into its aspect canvas, top-aligned
-                // on a surface field, exactly as the source's formats frame the chart.
-                val aspect = format.aspectRatio
-                if (aspect == null) {
-                    ShareCardContent(
-                        details = details,
-                        state = state,
-                        posterPainter = posterPainter,
-                        backdropPainter = backdropPainter,
-                        points = points,
-                        ratings = ratings,
-                        chartLayout = chartLayout,
-                        options = options,
-                        palette = palette,
-                        showPoster = showPoster,
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .width(cardWidth)
-                            .aspectRatio(aspect)
-                            .clipToBounds()
-                            .background(palette.surface),
-                    ) {
-                        ShareCardContent(
-                            details = details,
-                            state = state,
-                            posterPainter = posterPainter,
-                            backdropPainter = backdropPainter,
-                            points = points,
-                            ratings = ratings,
-                            chartLayout = chartLayout,
-                            options = options,
-                            palette = palette,
-                            showPoster = showPoster,
-                        )
-                    }
-                }
+                ShareCardContent(
+                    details = details,
+                    state = state,
+                    posterPainter = posterPainter,
+                    backdropPainter = backdropPainter,
+                    points = points,
+                    ratings = ratings,
+                    chartLayout = chartLayout,
+                    options = options,
+                    palette = palette,
+                    showPoster = showPoster,
+                )
             }
         }
-        Box(modifier = Modifier.size(naturalWidth * scale, naturalHeight * scale)) {
+        Box(modifier = Modifier.size(displayWidth * scale, displayHeight * scale)) {
             val bitmap = previewBitmap
             if (bitmap == null) {
                 Box(
@@ -1038,11 +1046,52 @@ private fun CardPreview(
             withFrameNanos { }
             captured = runCatching { graphicsLayer.toImageBitmap() }.getOrNull()
             if (captured != null && captured?.width == target.width && captured?.height == target.height) {
-                previewBitmap = captured
+                previewBitmap = captured?.toFitCanvas(format, cardWidth, density, palette)
                 return@LaunchedEffect
             }
         }
-        previewBitmap = captured
+        previewBitmap = captured?.toFitCanvas(format, cardWidth, density, palette)
+    }
+}
+
+/**
+ * Composites a captured natural-size card into a fixed format's aspect canvas: the whole
+ * card scaled to fit (contain, never a crop), centered horizontally on the palette's own
+ * surface color, top-aligned. The original format keeps the capture untouched.
+ */
+private fun ImageBitmap.toFitCanvas(
+    format: ShareFormat,
+    cardWidth: Dp,
+    density: Density,
+    palette: ShareCardPalette,
+): ImageBitmap {
+    val aspect = format.aspectRatio ?: return this
+    val canvasWidth = with(density) { cardWidth.roundToPx() }
+    val canvasHeight = with(density) { (cardWidth / aspect).roundToPx() }
+    return if (canvasWidth <= 0 || canvasHeight <= 0) {
+        this
+    } else {
+        val out = android.graphics.Bitmap.createBitmap(
+            canvasWidth,
+            canvasHeight,
+            android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val canvas = android.graphics.Canvas(out)
+        canvas.drawColor(palette.surface.toArgb())
+        // The capture may be hardware-backed, which a software canvas refuses to draw.
+        val captured = asAndroidBitmap()
+        val source = if (captured.config == android.graphics.Bitmap.Config.HARDWARE) {
+            captured.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: captured
+        } else {
+            captured
+        }
+        val scale = minOf(canvasWidth.toFloat() / width, canvasHeight.toFloat() / height)
+        val drawWidth = width * scale
+        val drawHeight = height * scale
+        val left = (canvasWidth - drawWidth) / 2f
+        val paint = android.graphics.Paint().apply { isFilterBitmap = true }
+        canvas.drawBitmap(source, null, android.graphics.RectF(left, 0f, left + drawWidth, drawHeight), paint)
+        out.asImageBitmap()
     }
 }
 
@@ -1547,6 +1596,10 @@ private val SHEET_MAX_WIDTH = 560.dp
 private val BUSY_INDICATOR_SIZE = 18.dp
 private val PREVIEW_MAX_HEIGHT = 460.dp
 private const val CAPTURE_ATTEMPTS = 6
+private const val POSTER_REQUEST_WIDTH_PX = 500
+private const val POSTER_REQUEST_HEIGHT_PX = 750
+private const val BACKDROP_REQUEST_WIDTH_PX = 1280
+private const val BACKDROP_REQUEST_HEIGHT_PX = 720
 private val FALLBACK_CHART_HEIGHT = 1000.dp
 private val FALLBACK_TITLE_HEIGHT = 480.dp
 private val PROGRESS_BAR_HEIGHT = 4.dp

@@ -282,7 +282,7 @@ object ShareInsights {
             add(myRatingFormat.format(RatingFormat.oneDecimal(it)))
         }
         if (showImdbScore) {
-            details.imdbRating?.rating?.takeIf { it.isFinite() }?.let {
+            details.imdbRating?.rating?.takeIf { it.isFinite() && it > 0.0 }?.let {
                 add(imdbFormat.format(RatingFormat.oneDecimal(it)))
             }
         }

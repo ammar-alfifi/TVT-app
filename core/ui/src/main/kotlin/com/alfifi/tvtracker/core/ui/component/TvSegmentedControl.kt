@@ -33,6 +33,7 @@ fun TvSegmentedControl(
     modifier: Modifier = Modifier,
     icons: List<ImageVector?> = emptyList(),
     minTouchTarget: Boolean = false,
+    enabled: Boolean = true,
 ) {
     SingleChoiceSegmentedButtonRow(modifier = modifier) {
         labels.forEachIndexed { index, label ->
@@ -40,6 +41,7 @@ fun TvSegmentedControl(
             SegmentedButton(
                 selected = index == selectedIndex,
                 onClick = { onSelect(index) },
+                enabled = enabled,
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = labels.size),
                 // An explicit empty icon slot: this is what keeps Material from drawing its own
                 // checkmark inside the selected segment.

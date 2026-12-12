@@ -385,6 +385,27 @@ class DetailsInsightsTest {
     }
 
     @Test
+    fun `share text drops the imdb line when the stored rating is zero`() {
+        val details = detailsWithSeasons(summary(1)).copy(
+            imdbRating = ImdbRating(0.0, null, "imdb"),
+        )
+
+        val text = ShareInsights.shareText(
+            details = details,
+            link = "https://www.themoviedb.org/tv/1",
+            metaLine = "Series",
+            userRating = null,
+            review = null,
+            watched = false,
+            myRatingFormat = "My rating: %1\$s",
+            imdbFormat = "IMDb %1\$s",
+            watchedLabel = "Watched",
+        )
+
+        assertThat(text).isEqualTo("Show\nSeries\nhttps://www.themoviedb.org/tv/1")
+    }
+
+    @Test
     fun `card body text prefers the owner review then the tagline then the overview`() {
         assertThat(ShareInsights.cardBodyText("  Mine. ", "Tagline", "Overview"))
             .isEqualTo("Mine.")

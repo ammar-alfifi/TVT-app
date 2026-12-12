@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.settings
 
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.domain.model.BackupReceipt
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
@@ -31,6 +32,7 @@ import com.zaki.dynamic.core.provider.SystemThemeProvider
 import com.zaki.dynamic.core.registry.DefaultThemeRegistryFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -40,6 +42,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -115,6 +118,25 @@ class SettingsViewModelTest {
         localDataWiper = localDataWiper,
         context = context,
     ).also { started += it }
+
+    /**
+     * Polls DataStore snapshots until [predicate] holds.
+     *
+     * `preferences.preferences.first { … }` is NOT a safe way to await a view-model write: a
+     * collector that starts while the write is in flight reads the old value first, and its
+     * subscription can land after the update broadcast — missing the new value forever
+     * (proven against the real DataStore: writer finished in ~100 ms, collector still suspended
+     * after 60 s; a fresh snapshot collector saw the value immediately). A snapshot re-reads
+     * the committed state each time, so it cannot miss.
+     */
+    private suspend fun awaitPreferences(predicate: (AppPreferences) -> Boolean): AppPreferences {
+        var stored = preferences.preferences.first()
+        while (!predicate(stored)) {
+            withContext(Dispatchers.IO) { Thread.sleep(POLL_INTERVAL_MILLIS) }
+            stored = preferences.preferences.first()
+        }
+        return stored
+    }
 
     private suspend fun SettingsViewModel.awaitState(
         predicate: (SettingsUiState) -> Boolean,
@@ -322,11 +344,11 @@ class SettingsViewModelTest {
             assertThat(stored.posterLanguage).isEqualTo("ja")
 
             viewModel.setEpisodeRatingPrompt(false)
-            assertThat(preferences.preferences.first { !it.episodeRatingPrompt }.episodeRatingPrompt)
+            assertThat(awaitPreferences { !it.episodeRatingPrompt }.episodeRatingPrompt)
                 .isFalse()
 
             viewModel.setSpoilerProtection(true)
-            assertThat(preferences.preferences.first { it.spoilerProtection }.spoilerProtection)
+            assertThat(awaitPreferences { it.spoilerProtection }.spoilerProtection)
                 .isTrue()
         }
 
@@ -336,7 +358,7 @@ class SettingsViewModelTest {
 
         viewModel.setAppLanguage("en")
 
-        val stored = preferences.preferences.first { it.languageTag == "en" }
+        val stored = awaitPreferences { it.languageTag == "en" }
         assertThat(stored.languageTag).isEqualTo("en")
         assertThat(languageStore.updates.value).isEmpty()
     }
@@ -492,6 +514,7 @@ class SettingsViewModelTest {
     }
 
     private companion object {
+        const val POLL_INTERVAL_MILLIS = 50L
         const val TEST_THEME_ID = "test-theme"
         val SESSION = CloudSession(username = "ammar", passwordHash = "hash", syncCode = 175L)
     }

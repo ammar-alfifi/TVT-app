@@ -26,20 +26,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -204,6 +210,7 @@ internal fun ShareChartCard(
                         backdropPainter = backdropPainter,
                         showPoster = showPoster,
                         palette = palette,
+                        fadeBanner = true,
                     )
                     Column(modifier = Modifier.padding(SHARE_CARD_PADDING)) {
                         ShareLegend(palette)
@@ -221,35 +228,90 @@ internal fun ShareChartCard(
                         Spacer(modifier = Modifier.height(TvSpacing.sm))
                     }
                 }
-                SharePosterLayout.BACKGROUND -> Box {
-                    if (backdropPainter != null) {
-                        Image(
-                            painter = backdropPainter,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    Box(modifier = Modifier.fillMaxSize().background(shareScrim()))
-                    Column(modifier = Modifier.padding(SHARE_CARD_PADDING)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            ShareBrandRow(palette)
-                        }
-                        Spacer(modifier = Modifier.height(TvSpacing.xs))
-                        ShareLegend(palette)
-                        Spacer(modifier = Modifier.height(LEGEND_CHART_GAP))
-                        ChartBody(
-                            columns = columns,
-                            layout = layout,
-                            ratings = ratings,
-                            episodeNumbers = episodeNumbers,
-                            options = options,
-                            palette = palette,
-                        )
-                    }
+                SharePosterLayout.BACKGROUND -> {
+                    // The capture measures the card unbounded, where fillMaxSize falls
+                    // back to the image's intrinsic height. Measuring the content first
+                    // and fixing the photo to that exact size keeps it full-bleed.
+                    Layout(
+                        content = {
+                            if (backdropPainter != null) {
+                                Image(
+                                    painter = backdropPainter,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            Box(modifier = Modifier.fillMaxSize().background(shareScrim()))
+                            Column(modifier = Modifier.padding(SHARE_CARD_PADDING)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    ShareBrandRow(palette)
+                                }
+                                // No poster in this layout: the title rides the banner
+                                // as a logo block (title, years, score).
+                                Spacer(modifier = Modifier.height(TvSpacing.sm))
+                                Text(
+                                    text = details.title,
+                                    style = TextStyle(
+                                        fontFamily = PlexArabic,
+                                        fontSize = BG_TITLE_SIZE.sp,
+                                        lineHeight = BG_TITLE_LINE_HEIGHT.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.primary,
+                                        shadow = Shadow(
+                                            color = Color.Black.copy(alpha = BG_TEXT_SHADOW_ALPHA),
+                                            offset = Offset(0f, BG_TEXT_SHADOW_OFFSET_Y),
+                                            blurRadius = BG_TEXT_SHADOW_BLUR,
+                                        ),
+                                    ),
+                                    maxLines = BG_TITLE_LINES,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                shareYears(details)?.let { years ->
+                                    Text(
+                                        text = years,
+                                        style = TextStyle(
+                                            fontFamily = PlexArabic,
+                                            fontSize = BG_YEARS_SIZE.sp,
+                                            lineHeight = BG_YEARS_LINE_HEIGHT.sp,
+                                            color = palette.secondary,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                }
+                                ImdbScoreRow(details = details, palette = palette, textSize = SCORE_TEXT_SIZE)
+                                Spacer(modifier = Modifier.height(TvSpacing.sm))
+                                ShareLegend(palette)
+                                Spacer(modifier = Modifier.height(LEGEND_CHART_GAP))
+                                ChartBody(
+                                    columns = columns,
+                                    layout = layout,
+                                    ratings = ratings,
+                                    episodeNumbers = episodeNumbers,
+                                    options = options,
+                                    palette = palette,
+                                )
+                            }
+                        },
+                        measurePolicy = { measurables, constraints ->
+                            val width = constraints.maxWidth
+                            val contentIndex = measurables.lastIndex
+                            val content = measurables[contentIndex].measure(
+                                Constraints(maxWidth = width, maxHeight = Int.MAX_VALUE),
+                            )
+                            val height = maxOf(content.height, BACKGROUND_MIN_HEIGHT.roundToPx())
+                            val layers = (0 until contentIndex).map { index ->
+                                measurables[index].measure(Constraints.fixed(width, height))
+                            }
+                            layout(width, height) {
+                                layers.forEach { it.place(0, 0) }
+                                content.place(0, 0)
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -476,7 +538,7 @@ internal fun ShareSeriesLeftColumn(
             Spacer(modifier = Modifier.height(TvSpacing.sm))
         }
         Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
-            if (imdb != null) {
+            if (imdb != null && imdb.rating > 0.0) {
                 ImdbScoreRow(
                     details = details,
                     palette = palette,
@@ -573,7 +635,7 @@ internal fun ImdbScoreRow(
     textSize: Int,
     modifier: Modifier = Modifier,
 ) {
-    val imdb = details.imdbRating ?: return
+    val imdb = details.imdbRating?.takeIf { it.rating > 0.0 } ?: return
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
@@ -1158,6 +1220,7 @@ private const val BRAND_ICON_TEXT_SIZE = 8
 
 private val TOP_CARD_MIN_WIDTH = 400.dp
 private val BACKGROUND_CARD_MIN_WIDTH = 640.dp
+private val BACKGROUND_MIN_HEIGHT = 360.dp
 private val TOP_BANNER_HEIGHT = 100.dp
 private val TOP_POSTER_WIDTH = 80.dp
 private val TOP_POSTER_HEIGHT = 120.dp
@@ -1214,6 +1277,14 @@ private val LEGEND_ITEM_PADDING_X = 6.dp
 private val LEGEND_CHART_GAP = 20.dp
 private const val LEGEND_TEXT_SIZE = 14
 private const val LEGEND_TEXT_LINE_HEIGHT = 17
+private const val BG_TITLE_SIZE = 20
+private const val BG_TITLE_LINE_HEIGHT = 26
+private const val BG_TITLE_LINES = 2
+private const val BG_YEARS_SIZE = 13
+private const val BG_YEARS_LINE_HEIGHT = 18
+private const val BG_TEXT_SHADOW_ALPHA = 0.55f
+private const val BG_TEXT_SHADOW_OFFSET_Y = 2f
+private const val BG_TEXT_SHADOW_BLUR = 6f
 private const val SCORE_TEXT_SIZE = 20
 private const val SCORE_LINE_EXTRA = 4
 private const val CELL_LINE_EXTRA = 5
