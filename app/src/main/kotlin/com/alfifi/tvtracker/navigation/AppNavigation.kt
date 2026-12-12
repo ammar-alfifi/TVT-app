@@ -59,6 +59,7 @@ import com.alfifi.tvtracker.feature.library.ui.PinnedListDetailRoute
 import com.alfifi.tvtracker.feature.library.ui.SharedListRoute
 import com.alfifi.tvtracker.feature.library.ui.SmartListEditorRoute
 import com.alfifi.tvtracker.feature.notifications.ui.NotificationsRoute
+import com.alfifi.tvtracker.feature.profile.BadgeWatcherViewModel
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ui.BadgesRoute
 import com.alfifi.tvtracker.feature.profile.ui.ProfileRoute
@@ -74,6 +75,9 @@ fun AppNavigation(
     modifier: Modifier = Modifier,
     deepLinkRequest: DeepLinkRequest? = null,
     viewModel: OnboardingViewModel = hiltViewModel(),
+    // Created at the activity root, above every tab: the watcher checks badges after every
+    // stats change for the life of the process, whichever screen the user is on.
+    badgeWatcher: BadgeWatcherViewModel = hiltViewModel(),
 ) {
     val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
     // Hold off until the first DataStore read lands: the start keys depend on the tour flag.
@@ -111,6 +115,7 @@ fun AppNavigation(
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(badgeWatcher) { badgeWatcher.announceUnlocked(snackbarHostState, context) }
     var addToListTarget by remember { mutableStateOf<MediaSummary?>(null) }
 
     val openUrl: (String) -> Unit = remember(context) {

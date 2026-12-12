@@ -127,6 +127,7 @@
     <string name="badges_category_lists">Lists</string>
     <string name="badges_category_special">Special</string>
     <string name="badges_unlocked_message">New badge unlocked: %1$s</string>
+    <string name="badges_unlocked_many_message">%1$d new badges unlocked, latest: %2$s</string>
 
     <!-- Share -->
     <string name="share_title">Share profile</string>

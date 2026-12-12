@@ -138,6 +138,7 @@
     <string name="badges_category_lists">القوائم</string>
     <string name="badges_category_special">خاص</string>
     <string name="badges_unlocked_message">فُتحت شارة جديدة: %1$s</string>
+    <string name="badges_unlocked_many_message">فُتحت %1$d شارات جديدة، أحدثها: %2$s</string>
 
     <!-- Share -->
     <string name="share_title">مشاركة الملف الشخصي</string>

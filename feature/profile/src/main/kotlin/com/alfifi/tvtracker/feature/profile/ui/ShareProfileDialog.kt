@@ -191,18 +191,20 @@ private fun ScopeSelector(scope: ProfileShareScope, onScopeChange: (ProfileShare
             text = stringResource(R.string.share_scope_title),
             style = MaterialTheme.typography.labelLarge,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
-            FilterChip(
-                selected = scope == ProfileShareScope.FULL,
-                onClick = { onScopeChange(ProfileShareScope.FULL) },
-                label = { Text(text = stringResource(R.string.share_scope_full)) },
-            )
-            FilterChip(
-                selected = scope == ProfileShareScope.NO_LISTS,
-                onClick = { onScopeChange(ProfileShareScope.NO_LISTS) },
-                label = { Text(text = stringResource(R.string.share_scope_no_lists)) },
-            )
-        }
+        // Stacked full-width rows, not side-by-side chips: the two scope labels are long
+        // Arabic sentences, and a Row squeezes the second chip into a vertical tower.
+        FilterChip(
+            selected = scope == ProfileShareScope.FULL,
+            onClick = { onScopeChange(ProfileShareScope.FULL) },
+            label = { Text(text = stringResource(R.string.share_scope_full)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        FilterChip(
+            selected = scope == ProfileShareScope.NO_LISTS,
+            onClick = { onScopeChange(ProfileShareScope.NO_LISTS) },
+            label = { Text(text = stringResource(R.string.share_scope_no_lists)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
