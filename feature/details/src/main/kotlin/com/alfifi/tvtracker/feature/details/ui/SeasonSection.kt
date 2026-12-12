@@ -117,7 +117,6 @@ fun SeasonSection(
     revealedEpisodes: Set<Pair<Int, Int>> = emptySet(),
     onRevealEpisode: (Int, Int) -> Unit = { _, _ -> },
     onRevealSeason: (Int) -> Unit = {},
-    initialFocusEpisode: Int? = null,
 ) {
     val selectedIndex = seasons.indexOfFirst { it.seasonNumber == selectedSeason }.coerceAtLeast(0)
     var tab by rememberSaveable { mutableStateOf(SeasonTab.Episodes) }
@@ -125,21 +124,12 @@ fun SeasonSection(
     /** Ratings opens on the whole-series overview; picking a season zooms that season's curve. */
     var ratingsAll by rememberSaveable { mutableStateOf(true) }
 
-    /** Episode the matrix dived into — the list scrolls to it and flashes it once composed. */
-    var focusEpisode by rememberSaveable { mutableStateOf<Int?>(null) }
-
     /**
-     * The spoiler-safe dive lands once, on first composition: the next-up row is focused instead
-     * of hunted for. The flag is plain `remember` (never saveable) so returning from the ratings
-     * tab or a rotation does not steal the scroll a second time.
+     * Episode the user deliberately dived into (next-up card, ratings matrix, jump-by-number):
+     * the list scrolls to it and flashes it once composed. Opening the screen never sets this —
+     * the page stays where it opens, and only an explicit tap dives.
      */
-    var initialFocusApplied by remember { mutableStateOf(false) }
-    LaunchedEffect(initialFocusEpisode) {
-        if (initialFocusEpisode != null && !initialFocusApplied) {
-            initialFocusApplied = true
-            focusEpisode = initialFocusEpisode
-        }
-    }
+    var focusEpisode by rememberSaveable { mutableStateOf<Int?>(null) }
 
     val episodes = season?.episodes.orEmpty()
     val summary = seasons.firstOrNull { it.seasonNumber == selectedSeason }

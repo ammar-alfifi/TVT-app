@@ -300,7 +300,7 @@
     <string name="details_share_advanced_title">Advanced</string>
     <string name="details_share_advanced_subtitle">Season averages, rating size</string>
     <string name="details_share_avg_title">Season averages</string>
-    <string name="details_share_avg_subtitle">Average row under the grid</string>
+    <string name="details_share_avg_subtitle">Season averages inside the card</string>
     <string name="details_share_rating_size">Rating size</string>
     <string name="details_share_size_small">Small</string>
     <string name="details_share_size_default">Default</string>

@@ -9,6 +9,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +17,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -30,8 +34,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
@@ -66,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -80,15 +87,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -108,6 +111,7 @@ import com.alfifi.tvtracker.core.ui.share.ShareImageWriter
 import com.alfifi.tvtracker.core.ui.share.copyToClipboard
 import com.alfifi.tvtracker.core.ui.share.shareImage
 import com.alfifi.tvtracker.core.ui.share.shareText
+import com.alfifi.tvtracker.core.ui.theme.PlexArabic
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
@@ -652,7 +656,7 @@ private fun toggleSeason(settings: ShareSettings, seasonNumber: Int, all: Set<In
 /** The collapsible advanced pair: season averages and the rating size. */
 @Composable
 private fun AdvancedSettings(settings: ShareSettings) {
-    Column {
+    Column(modifier = Modifier.animateContentSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -915,12 +919,14 @@ private fun CardPreview(
     modifier: Modifier = Modifier,
 ) {
     val cardWidth = chartLayout?.cardWidth ?: SHARE_CARD_MIN_WIDTH
-    var previewBitmap by remember(previewKey) { mutableStateOf<ImageBitmap?>(null) }
+    // Unkeyed on purpose: the previous capture stays on screen while the next one lands,
+    // instead of flashing the placeholder at every settings change.
+    var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     // The card keeps its natural height (the sheet grammar sizes to content, as the source
     // does). It is measured in an invisible layer unbounded by the preview's own bounds —
     // feeding the measured size back into those bounds would shrink it toward zero — and the
     // preview scales that size into the sheet's width.
-    var naturalSize by remember(previewKey) { mutableStateOf<IntSize?>(null) }
+    var naturalSize by remember { mutableStateOf<IntSize?>(null) }
     val density = LocalDensity.current
     val fallbackHeight = if (chartLayout != null) FALLBACK_CHART_HEIGHT else FALLBACK_TITLE_HEIGHT
 
@@ -1041,12 +1047,14 @@ private fun CardPreview(
 }
 
 /**
- * Title card for movies and series without episode ratings, in the same SeriesGraph sheet
- * grammar as the chart card (measured from seriesgraph.com/share): the shared left column
- * (poster, star-and-score row, title, years, brand) and a right column carrying this app's
- * additions — the owner's verdict or the overview, their own rating, watch progress for a
- * series in progress, and the facts list. The source is TV-only (its movie routes 404), so a
- * movie's card is this sheet without a chart where a series' would have one.
+ * Title card for movies and series without a chart to draw (or with every season
+ * deselected): an editorial card of its own design. Left, a tall poster column — poster,
+ * score, and the brand pinned to the foot. The body column carries the title with its
+ * original title, a meta line (type, year, genres, scale), the owner's review under its
+ * label or the synopsis, verdict pills for their own rating, like and watched
+ * state, watch progress, and a two-column facts grid. On top, a faded backdrop hero with
+ * the poster overlapping it; as a background, the same body anchored to the foot of the
+ * photograph. Theme and format settings apply exactly as they do to the chart.
  */
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -1065,6 +1073,7 @@ private fun ShareTitleCard(
         details.tagline,
         details.overview,
     )
+    val ownReview = ShareInsights.isOwnReview(state.userState?.review)
     val people = DetailsInsights.headlinePeople(details)
     val peopleLabel = stringResource(
         if (details.isSeries) {
@@ -1074,22 +1083,9 @@ private fun ShareTitleCard(
         },
     )
     val cast = DetailsInsights.mainCast(details.cast).take(CAST_LIMIT)
-    val genres = details.genres.take(GENRE_LIMIT).joinToString(", ") { it.name }
-    val totalEpisodes = details.numberOfEpisodes
-    val runtimeMinutes = details.runtime
     val facts = buildList {
         if (people.isNotEmpty()) {
             add(peopleLabel to people.joinToString(", ") { it.name })
-        }
-        if (genres.isNotEmpty()) {
-            add(stringResource(R.string.details_share_fact_genre) to genres)
-        }
-        if (details.isSeries) {
-            if (totalEpisodes != null && totalEpisodes > 0) {
-                add(stringResource(R.string.details_share_fact_episodes) to totalEpisodes.toString())
-            }
-        } else if (runtimeMinutes != null && runtimeMinutes > 0) {
-            add(stringResource(R.string.details_share_fact_runtime) to formatDuration(runtimeMinutes))
         }
         if (cast.isNotEmpty()) {
             add(stringResource(R.string.details_share_cast) to cast.joinToString(", ") { it.name })
@@ -1097,18 +1093,16 @@ private fun ShareTitleCard(
         details.ageRating?.let { age ->
             add(stringResource(R.string.details_share_fact_age) to age.display)
         }
-        if (state.watched) {
-            add(stringResource(R.string.details_share_watched_badge) to null)
-        }
     }
+    val totalEpisodes = details.numberOfEpisodes
     val progress = if (details.isSeries) {
         ShareInsights.watchedFraction(state.watchedEpisodes, totalEpisodes)
     } else {
         null
     }
 
-    // The sheet grammar is left-to-right like the source's (poster column first); the Arabic
-    // runs inside it right-align themselves by their own direction.
+    // The card reads left to right like the sheet below it; the Arabic runs inside it
+    // right-align themselves by their own direction.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = modifier
@@ -1117,10 +1111,12 @@ private fun ShareTitleCard(
         ) {
             when (posterLayout) {
                 SharePosterLayout.LEFT -> Row(
-                    modifier = Modifier.padding(SHARE_CARD_PADDING),
-                    horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
+                    modifier = Modifier
+                        .padding(TITLE_CARD_PADDING)
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(TITLE_COLUMN_GAP),
                 ) {
-                    ShareSeriesLeftColumn(
+                    ShareTitlePosterColumn(
                         details = details,
                         posterPainter = posterPainter,
                         showPoster = showPoster,
@@ -1128,8 +1124,13 @@ private fun ShareTitleCard(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         ShareTitleBody(
+                            details = details,
                             bodyText = bodyText,
-                            state = state,
+                            ownReview = ownReview,
+                            userRating = state.userRating,
+                            liked = state.liked,
+                            watched = state.watched,
+                            watchedEpisodes = state.watchedEpisodes,
                             totalEpisodes = totalEpisodes,
                             progressFraction = progress,
                             facts = facts,
@@ -1144,47 +1145,89 @@ private fun ShareTitleCard(
                         backdropPainter = backdropPainter,
                         showPoster = showPoster,
                         palette = palette,
+                        bannerHeight = TITLE_HERO_BANNER_HEIGHT,
+                        posterWidth = TITLE_HERO_POSTER_WIDTH,
+                        posterHeight = TITLE_HERO_POSTER_HEIGHT,
+                        showTitleBlock = false,
+                        fadeBanner = true,
                     )
-                    Column(modifier = Modifier.padding(SHARE_CARD_PADDING)) {
+                    Column(modifier = Modifier.padding(TITLE_CARD_PADDING)) {
                         ShareTitleBody(
+                            details = details,
                             bodyText = bodyText,
-                            state = state,
+                            ownReview = ownReview,
+                            userRating = state.userRating,
+                            liked = state.liked,
+                            watched = state.watched,
+                            watchedEpisodes = state.watchedEpisodes,
                             totalEpisodes = totalEpisodes,
                             progressFraction = progress,
                             facts = facts,
                             palette = palette,
                         )
                         Spacer(modifier = Modifier.height(TvSpacing.md))
-                        ShareBrandBlock(palette, shareDomain(details))
+                        ShareBrandBlock(palette)
                         Spacer(modifier = Modifier.height(TvSpacing.sm))
                     }
                 }
-                SharePosterLayout.BACKGROUND -> Box {
-                    if (backdropPainter != null) {
-                        Image(
-                            painter = backdropPainter,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                SharePosterLayout.BACKGROUND -> {
+                    // The body anchors to the foot of the photograph. Its height must be
+                    // known before the box can size to it (a weight spacer inside an
+                    // unbounded measure collapses), so the body reports its own height
+                    // and the box grows to the taller of the floor and that measure.
+                    var bodyHeight by remember { mutableStateOf<IntSize?>(null) }
+                    val density = LocalDensity.current
+                    val measured = bodyHeight?.let { with(density) { it.height.toDp() } }
+                    val boxHeight = maxOf(
+                        TITLE_BACKGROUND_HEIGHT,
+                        (measured ?: 0.dp) + TITLE_BACKGROUND_OVERHEAD,
+                    )
+                    Box(modifier = Modifier.height(boxHeight)) {
+                        if (backdropPainter != null) {
+                            Image(
+                                painter = backdropPainter,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier.fillMaxSize().background(
+                                shareScrim(
+                                    topAlpha = TITLE_SCRIM_TOP_ALPHA,
+                                    bottomAlpha = TITLE_SCRIM_BOTTOM_ALPHA,
+                                ),
+                            ),
                         )
-                    }
-                    Box(modifier = Modifier.fillMaxSize().background(shareScrim()))
-                    Column(modifier = Modifier.padding(SHARE_CARD_PADDING)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(TITLE_CARD_PADDING),
                             horizontalArrangement = Arrangement.End,
                         ) {
                             ShareBrandRow(palette)
                         }
-                        Spacer(modifier = Modifier.height(TvSpacing.md))
-                        ShareTitleBody(
-                            bodyText = bodyText,
-                            state = state,
-                            totalEpisodes = totalEpisodes,
-                            progressFraction = progress,
-                            facts = facts,
-                            palette = palette,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(TITLE_CARD_PADDING)
+                                .onSizeChanged { bodyHeight = it },
+                        ) {
+                            ShareTitleBody(
+                                details = details,
+                                bodyText = bodyText,
+                                ownReview = ownReview,
+                                userRating = state.userRating,
+                                liked = state.liked,
+                                watched = state.watched,
+                                watchedEpisodes = state.watchedEpisodes,
+                                totalEpisodes = totalEpisodes,
+                                progressFraction = progress,
+                                facts = facts,
+                                palette = palette,
+                            )
+                        }
                     }
                 }
             }
@@ -1192,71 +1235,219 @@ private fun ShareTitleCard(
     }
 }
 
+/** The LEFT layout's poster column: poster, score, and the brand pinned to the foot. */
+@Composable
+private fun ShareTitlePosterColumn(
+    details: MediaDetails,
+    posterPainter: Painter,
+    showPoster: Boolean,
+    palette: ShareCardPalette,
+) {
+    Column(
+        modifier = Modifier
+            .width(TITLE_POSTER_WIDTH)
+            .fillMaxHeight(),
+    ) {
+        if (showPoster) {
+            Image(
+                painter = posterPainter,
+                contentDescription = details.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(TITLE_POSTER_HEIGHT)
+                    .clip(RoundedCornerShape(TITLE_POSTER_CORNER))
+                    .background(Color.White.copy(alpha = TITLE_POSTER_PLACEHOLDER_ALPHA)),
+            )
+            Spacer(modifier = Modifier.height(TvSpacing.sm))
+        }
+        ImdbScoreRow(details = details, palette = palette, textSize = TITLE_SCORE_TEXT_SIZE)
+        Spacer(modifier = Modifier.weight(1f))
+        ShareBrandBlock(palette)
+    }
+}
+
 /**
- * The title card's own column: the verdict or the overview, the owner's rating, watch
- * progress for a series in progress, and the facts list — this app's additions riding in
- * the sheet grammar whatever the poster layout.
+ * The title card's body, shared by every poster layout: title and original title,
+ * the meta line, a hairline, then the owner's review under its label (or the synopsis
+ * quieter), the verdict as pills, watch progress, and the facts grid.
  */
-@Suppress("LongMethod")
+@OptIn(ExperimentalLayoutApi::class)
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun ShareTitleBody(
+    details: MediaDetails,
     bodyText: String?,
-    state: DetailsUiState,
+    ownReview: Boolean,
+    userRating: Double?,
+    liked: Boolean,
+    watched: Boolean,
+    watchedEpisodes: Int,
     totalEpisodes: Int?,
     progressFraction: Float?,
-    facts: List<Pair<String, String?>>,
+    facts: List<Pair<String, String>>,
     palette: ShareCardPalette,
 ) {
     Column {
-        bodyText?.let { text ->
+        Text(
+            text = details.title,
+            style = TextStyle(
+                fontFamily = PlexArabic,
+                fontSize = TITLE_TEXT_SIZE.sp,
+                lineHeight = TITLE_TEXT_LINE_HEIGHT.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.primary,
+                textDirection = TextDirection.Content,
+            ),
+            maxLines = TITLE_LINES,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val originalTitle = details.originalTitle?.trim()
+        if (!originalTitle.isNullOrEmpty() && originalTitle != details.title.trim()) {
+            Spacer(modifier = Modifier.height(TvSpacing.xxs))
             Text(
-                text = text,
+                text = originalTitle,
                 style = TextStyle(
-                    fontSize = BODY_TEXT_SIZE.sp,
-                    lineHeight = BODY_TEXT_LINE_HEIGHT.sp,
-                    color = palette.primary.copy(alpha = BODY_ALPHA),
+                    fontFamily = PlexArabic,
+                    fontSize = ORIGINAL_TITLE_SIZE.sp,
+                    lineHeight = ORIGINAL_TITLE_LINE_HEIGHT.sp,
+                    color = palette.secondary,
                     textDirection = TextDirection.Content,
                 ),
-                maxLines = BODY_LINES,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        state.userRating?.let { userScore ->
-            if (bodyText != null) Spacer(modifier = Modifier.height(TvSpacing.md))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.Star,
-                    contentDescription = null,
-                    tint = SHARE_STAR_COLOR,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(modifier = Modifier.width(TvSpacing.xxs))
+        val type = stringResource(
+            if (details.isSeries) {
+                R.string.details_share_type_series
+            } else {
+                R.string.details_share_type_movie
+            },
+        )
+        val year = details.releaseDate?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() }
+        val genres = details.genres.take(GENRE_LIMIT).joinToString(BYLINE_SEPARATOR) { it.name }
+        val meta = listOfNotNull(type, year, genres.takeIf { it.isNotBlank() }, shareScale(details))
+            .joinToString(BYLINE_SEPARATOR)
+        if (meta.isNotBlank()) {
+            Spacer(modifier = Modifier.height(TvSpacing.xs))
+            Text(
+                text = meta,
+                style = TextStyle(
+                    fontFamily = PlexArabic,
+                    fontSize = META_TEXT_SIZE.sp,
+                    lineHeight = META_TEXT_LINE_HEIGHT.sp,
+                    color = palette.secondary,
+                    textDirection = TextDirection.Content,
+                ),
+                maxLines = META_LINES,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.height(TvSpacing.md))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(palette.primary.copy(alpha = DIVIDER_ALPHA)),
+        )
+        bodyText?.let { text ->
+            Spacer(modifier = Modifier.height(TvSpacing.md))
+            if (ownReview) {
+                Column {
+                    Text(
+                        text = stringResource(R.string.details_share_review_heading),
+                        style = TextStyle(
+                            fontFamily = PlexArabic,
+                            fontSize = EYEBROW_TEXT_SIZE.sp,
+                            lineHeight = EYEBROW_TEXT_LINE_HEIGHT.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.secondary,
+                        ),
+                        maxLines = 1,
+                    )
+                    Spacer(modifier = Modifier.height(TvSpacing.xxs))
+                    Text(
+                        text = text,
+                        style = TextStyle(
+                            fontFamily = PlexArabic,
+                            fontSize = QUOTE_TEXT_SIZE.sp,
+                            lineHeight = QUOTE_TEXT_LINE_HEIGHT.sp,
+                            color = palette.primary.copy(alpha = QUOTE_ALPHA),
+                            textDirection = TextDirection.Content,
+                        ),
+                        maxLines = QUOTE_LINES,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
                 Text(
-                    text = stringResource(
-                        R.string.details_share_my_rating,
-                        RatingFormat.oneDecimal(userScore),
-                    ),
+                    text = text,
                     style = TextStyle(
-                        fontSize = BODY_TEXT_SIZE.sp,
-                        lineHeight = BODY_TEXT_LINE_HEIGHT.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primary,
+                        fontFamily = PlexArabic,
+                        fontSize = OVERVIEW_TEXT_SIZE.sp,
+                        lineHeight = OVERVIEW_TEXT_LINE_HEIGHT.sp,
+                        color = palette.primary.copy(alpha = OVERVIEW_ALPHA),
+                        textDirection = TextDirection.Content,
                     ),
-                    maxLines = 1,
+                    maxLines = OVERVIEW_LINES,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (state.liked) {
-                    Spacer(modifier = Modifier.width(TvSpacing.xs))
-                    Icon(
-                        imageVector = Icons.Filled.Favorite,
-                        contentDescription = null,
-                        tint = palette.primary,
-                        modifier = Modifier.size(14.dp),
+            }
+        }
+        if (userRating != null || liked || watched) {
+            Spacer(modifier = Modifier.height(TvSpacing.md))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+            ) {
+                userRating?.let { score ->
+                    SharePill(
+                        icon = Icons.Filled.Star,
+                        iconTint = SHARE_STAR_COLOR,
+                        text = stringResource(
+                            R.string.details_share_my_rating,
+                            RatingFormat.oneDecimal(score),
+                        ),
+                        palette = palette,
+                    )
+                }
+                if (liked) {
+                    SharePill(
+                        icon = Icons.Filled.Favorite,
+                        iconTint = palette.primary,
+                        text = stringResource(R.string.details_share_liked),
+                        palette = palette,
+                    )
+                }
+                if (watched) {
+                    SharePill(
+                        icon = Icons.Filled.Check,
+                        iconTint = SHARE_STAR_COLOR,
+                        text = stringResource(R.string.details_share_watched_badge),
+                        palette = palette,
                     )
                 }
             }
         }
         if (progressFraction != null && totalEpisodes != null) {
-            Spacer(modifier = Modifier.height(TvSpacing.sm))
+            Spacer(modifier = Modifier.height(TvSpacing.md))
+            Text(
+                text = pluralStringResource(
+                    R.plurals.details_share_watched_part,
+                    watchedEpisodes,
+                    watchedEpisodes,
+                    totalEpisodes,
+                ),
+                style = TextStyle(
+                    fontFamily = PlexArabic,
+                    fontSize = PROGRESS_LABEL_SIZE.sp,
+                    lineHeight = PROGRESS_LABEL_LINE_HEIGHT.sp,
+                    color = palette.secondary,
+                ),
+                maxLines = 1,
+            )
+            Spacer(modifier = Modifier.height(TvSpacing.xxs))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1271,55 +1462,86 @@ private fun ShareTitleBody(
                         .background(SHARE_STAR_COLOR, CircleShape),
                 )
             }
-            Spacer(modifier = Modifier.height(TvSpacing.xxs))
-            Text(
-                text = pluralStringResource(
-                    R.plurals.details_share_watched_part,
-                    state.watchedEpisodes,
-                    state.watchedEpisodes,
-                    totalEpisodes,
-                ),
-                style = TextStyle(
-                    fontSize = FACT_TEXT_SIZE.sp,
-                    lineHeight = FACT_TEXT_LINE_HEIGHT.sp,
-                    color = palette.secondary,
-                ),
-                maxLines = 1,
-            )
         }
         if (facts.isNotEmpty()) {
             Spacer(modifier = Modifier.height(TvSpacing.md))
-            Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
-                facts.forEach { (label, value) ->
-                    Text(
-                        text = factLine(label, value, palette),
-                        style = TextStyle(
-                            fontSize = FACT_TEXT_SIZE.sp,
-                            lineHeight = FACT_TEXT_LINE_HEIGHT.sp,
-                            textDirection = TextDirection.Content,
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
+                facts.chunked(FACT_GRID_COLUMNS).forEach { rowFacts ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.md)) {
+                        rowFacts.forEach { (label, value) ->
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = label,
+                                    style = TextStyle(
+                                        fontFamily = PlexArabic,
+                                        fontSize = FACT_LABEL_SIZE.sp,
+                                        lineHeight = FACT_LABEL_LINE_HEIGHT.sp,
+                                        color = palette.secondary,
+                                        textDirection = TextDirection.Content,
+                                    ),
+                                    maxLines = 1,
+                                )
+                                Spacer(modifier = Modifier.height(FACT_LABEL_GAP))
+                                Text(
+                                    text = value,
+                                    style = TextStyle(
+                                        fontFamily = PlexArabic,
+                                        fontSize = FACT_VALUE_SIZE.sp,
+                                        lineHeight = FACT_VALUE_LINE_HEIGHT.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.primary,
+                                        textDirection = TextDirection.Content,
+                                    ),
+                                    maxLines = FACT_VALUE_LINES,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        repeat(FACT_GRID_COLUMNS - rowFacts.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/** A profile fact: the label in bold primary, its value a step quieter; a bare label stands alone. */
-private fun factLine(label: String, value: String?, palette: ShareCardPalette): AnnotatedString =
-    buildAnnotatedString {
-        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = palette.primary)) {
-            append(label)
-        }
-        if (value != null) {
-            append(": ")
-            withStyle(SpanStyle(color = palette.secondary)) {
-                append(value)
-            }
-        }
+/** One verdict chip: a soft pill with its icon and short label. */
+@Composable
+private fun SharePill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color,
+    text: String,
+    palette: ShareCardPalette,
+) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(palette.primary.copy(alpha = PILL_ALPHA))
+            .padding(horizontal = TvSpacing.sm, vertical = PILL_PADDING_Y),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(PILL_ICON_SIZE),
+        )
+        Spacer(modifier = Modifier.width(PILL_ICON_GAP))
+        Text(
+            text = text,
+            style = TextStyle(
+                fontFamily = PlexArabic,
+                fontSize = PILL_TEXT_SIZE.sp,
+                lineHeight = PILL_TEXT_LINE_HEIGHT.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.primary,
+            ),
+            maxLines = 1,
+        )
     }
+}
 
 private val SHEET_MAX_WIDTH = 560.dp
 private val BUSY_INDICATOR_SIZE = 18.dp
@@ -1329,13 +1551,55 @@ private val FALLBACK_CHART_HEIGHT = 1000.dp
 private val FALLBACK_TITLE_HEIGHT = 480.dp
 private val PROGRESS_BAR_HEIGHT = 4.dp
 private const val CAST_LIMIT = 3
-private const val BODY_LINES = 8
-private const val BODY_TEXT_SIZE = 15
-private const val BODY_TEXT_LINE_HEIGHT = 22
-private const val FACT_TEXT_SIZE = 14
-private const val FACT_TEXT_LINE_HEIGHT = 19
-private const val BODY_ALPHA = 0.95f
 private const val PROGRESS_TRACK_ALPHA = 0.18f
+private val TITLE_CARD_PADDING = 20.dp
+private val TITLE_COLUMN_GAP = 24.dp
+private val TITLE_POSTER_WIDTH = 168.dp
+private val TITLE_POSTER_HEIGHT = 252.dp
+private val TITLE_POSTER_CORNER = 12.dp
+private const val TITLE_POSTER_PLACEHOLDER_ALPHA = 0.08f
+private const val TITLE_SCORE_TEXT_SIZE = 20
+private val TITLE_HERO_BANNER_HEIGHT = 220.dp
+private val TITLE_HERO_POSTER_WIDTH = 112.dp
+private val TITLE_HERO_POSTER_HEIGHT = 168.dp
+private val TITLE_BACKGROUND_HEIGHT = 430.dp
+private val TITLE_BACKGROUND_OVERHEAD = 56.dp
+private const val TITLE_SCRIM_TOP_ALPHA = 0.30f
+private const val TITLE_SCRIM_BOTTOM_ALPHA = 0.88f
+private const val EYEBROW_TEXT_SIZE = 12
+private const val EYEBROW_TEXT_LINE_HEIGHT = 16
+private const val TITLE_TEXT_SIZE = 30
+private const val TITLE_TEXT_LINE_HEIGHT = 38
+private const val TITLE_LINES = 2
+private const val ORIGINAL_TITLE_SIZE = 15
+private const val ORIGINAL_TITLE_LINE_HEIGHT = 20
+private const val META_TEXT_SIZE = 14
+private const val META_TEXT_LINE_HEIGHT = 20
+private const val META_LINES = 2
+private const val DIVIDER_ALPHA = 0.10f
+private const val QUOTE_TEXT_SIZE = 16
+private const val QUOTE_TEXT_LINE_HEIGHT = 24
+private const val QUOTE_ALPHA = 0.92f
+private const val QUOTE_LINES = 6
+private const val OVERVIEW_TEXT_SIZE = 15
+private const val OVERVIEW_TEXT_LINE_HEIGHT = 24
+private const val OVERVIEW_ALPHA = 0.85f
+private const val OVERVIEW_LINES = 5
+private const val PILL_ALPHA = 0.10f
+private val PILL_PADDING_Y = 6.dp
+private val PILL_ICON_SIZE = 13.dp
+private val PILL_ICON_GAP = 6.dp
+private const val PILL_TEXT_SIZE = 14
+private const val PILL_TEXT_LINE_HEIGHT = 18
+private const val PROGRESS_LABEL_SIZE = 13
+private const val PROGRESS_LABEL_LINE_HEIGHT = 17
+private const val FACT_GRID_COLUMNS = 2
+private val FACT_LABEL_GAP = 2.dp
+private const val FACT_LABEL_SIZE = 11
+private const val FACT_LABEL_LINE_HEIGHT = 14
+private const val FACT_VALUE_SIZE = 15
+private const val FACT_VALUE_LINE_HEIGHT = 20
+private const val FACT_VALUE_LINES = 2
 private const val YEAR_LENGTH = 4
 private const val GENRE_LIMIT = 3
 private const val BYLINE_SEPARATOR = " · "

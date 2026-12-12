@@ -337,7 +337,7 @@
     <string name="details_share_advanced_title">متقدم</string>
     <string name="details_share_advanced_subtitle">متوسطات المواسم وحجم التقييم</string>
     <string name="details_share_avg_title">متوسطات المواسم</string>
-    <string name="details_share_avg_subtitle">صف المتوسط أسفل الشبكة</string>
+    <string name="details_share_avg_subtitle">متوسط كل موسم داخل البطاقة</string>
     <string name="details_share_rating_size">حجم التقييم</string>
     <string name="details_share_size_small">صغير</string>
     <string name="details_share_size_default">افتراضي</string>

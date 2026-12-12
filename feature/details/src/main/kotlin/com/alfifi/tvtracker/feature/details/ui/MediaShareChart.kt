@@ -46,10 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.ui.theme.PlexArabic
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
-import com.alfifi.tvtracker.feature.details.ShareInsights
 
 /** Where the artwork sits on the card — the source's Layout → Poster choice. */
 internal enum class SharePosterLayout {
@@ -217,7 +217,7 @@ internal fun ShareChartCard(
                             palette = palette,
                         )
                         Spacer(modifier = Modifier.height(TvSpacing.md))
-                        ShareBrandBlock(palette, shareDomain(details))
+                        ShareBrandBlock(palette)
                         Spacer(modifier = Modifier.height(TvSpacing.sm))
                     }
                 }
@@ -238,6 +238,8 @@ internal fun ShareChartCard(
                         ) {
                             ShareBrandRow(palette)
                         }
+                        Spacer(modifier = Modifier.height(TvSpacing.xs))
+                        ShareLegend(palette)
                         Spacer(modifier = Modifier.height(LEGEND_CHART_GAP))
                         ChartBody(
                             columns = columns,
@@ -254,10 +256,13 @@ internal fun ShareChartCard(
     }
 }
 
-internal fun shareScrim(): Brush = Brush.verticalGradient(
+internal fun shareScrim(
+    topAlpha: Float = SCRIM_TOP_ALPHA,
+    bottomAlpha: Float = SCRIM_BOTTOM_ALPHA,
+): Brush = Brush.verticalGradient(
     colors = listOf(
-        Color.Black.copy(alpha = SCRIM_TOP_ALPHA),
-        Color.Black.copy(alpha = SCRIM_BOTTOM_ALPHA),
+        Color.Black.copy(alpha = topAlpha),
+        Color.Black.copy(alpha = bottomAlpha),
     ),
 )
 
@@ -318,6 +323,7 @@ private fun ShareLegend(palette: ShareCardPalette) {
                 Text(
                     text = stringResource(band.labelRes),
                     style = TextStyle(
+                        fontFamily = PlexArabic,
                         fontSize = LEGEND_TEXT_SIZE.sp,
                         lineHeight = LEGEND_TEXT_LINE_HEIGHT.sp,
                         color = palette.primary,
@@ -331,7 +337,8 @@ private fun ShareLegend(palette: ShareCardPalette) {
 
 /**
  * The banner-and-poster header of the TOP layout: the backdrop cropped to a strip across
- * the top, the poster overlapping its lower edge, and the score, title and years beside it.
+ * the top, the poster overlapping its lower edge, and the score beside it. The title card
+ * calls it taller and faded into the surface, without its own title block.
  */
 @Suppress("LongMethod")
 @Composable
@@ -342,8 +349,15 @@ internal fun ShareTopHeader(
     showPoster: Boolean,
     palette: ShareCardPalette,
     modifier: Modifier = Modifier,
+    bannerHeight: Dp = TOP_BANNER_HEIGHT,
+    posterWidth: Dp = TOP_POSTER_WIDTH,
+    posterHeight: Dp = TOP_POSTER_HEIGHT,
+    titleTextSize: Int = TOP_TITLE_TEXT_SIZE,
+    showTitleBlock: Boolean = true,
+    fadeBanner: Boolean = false,
 ) {
-    Box(modifier = modifier.fillMaxWidth().height(TOP_HEADER_HEIGHT)) {
+    val posterTop = bannerHeight - posterHeight / TOP_OVERLAP_DIVISOR
+    Box(modifier = modifier.fillMaxWidth().height(posterTop + posterHeight)) {
         if (backdropPainter != null) {
             Image(
                 painter = backdropPainter,
@@ -351,22 +365,37 @@ internal fun ShareTopHeader(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(TOP_BANNER_HEIGHT),
+                    .height(bannerHeight),
             )
         } else {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(TOP_BANNER_HEIGHT)
+                    .height(bannerHeight)
                     .background(palette.secondary.copy(alpha = BANNER_PLACEHOLDER_ALPHA)),
+            )
+        }
+        if (fadeBanner) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(y = bannerHeight - TOP_FADE_HEIGHT)
+                    .fillMaxWidth()
+                    .height(TOP_FADE_HEIGHT)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, palette.surface),
+                        ),
+                    ),
             )
         }
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .offset(y = TOP_POSTER_TOP)
-                .padding(horizontal = SHARE_CARD_PADDING),
-            verticalAlignment = Alignment.Top,
+                .offset(y = posterTop)
+                .padding(horizontal = SHARE_CARD_PADDING)
+                .height(posterHeight),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showPoster) {
                 Image(
@@ -374,38 +403,42 @@ internal fun ShareTopHeader(
                     contentDescription = details.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .width(TOP_POSTER_WIDTH)
-                        .height(TOP_POSTER_HEIGHT)
+                        .width(posterWidth)
+                        .height(posterHeight)
                         .clip(RoundedCornerShape(POSTER_CORNER))
                         .background(Color.White.copy(alpha = POSTER_PLACEHOLDER_ALPHA)),
                 )
                 Spacer(modifier = Modifier.width(TvSpacing.sm))
             }
-            Column(modifier = Modifier.padding(top = TOP_TEXT_TOP_PADDING)) {
+            Column {
                 ImdbScoreRow(details = details, palette = palette, textSize = TOP_SCORE_TEXT_SIZE)
-                Text(
-                    text = details.title,
-                    style = TextStyle(
-                        fontSize = TOP_TITLE_TEXT_SIZE.sp,
-                        lineHeight = TOP_TITLE_TEXT_LINE_HEIGHT.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.primary,
-                        textDirection = TextDirection.Content,
-                    ),
-                    modifier = Modifier.padding(top = TOP_TEXT_GAP),
-                    maxLines = TOP_TITLE_LINES,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                shareYears(details).takeIf { it.isNotEmpty() }?.let { years ->
+                if (showTitleBlock) {
                     Text(
-                        text = years,
+                        text = details.title,
                         style = TextStyle(
-                            fontSize = SECONDARY_TEXT_SIZE.sp,
-                            lineHeight = SECONDARY_TEXT_LINE_HEIGHT.sp,
-                            color = palette.secondary,
+                            fontFamily = PlexArabic,
+                            fontSize = titleTextSize.sp,
+                            lineHeight = (titleTextSize + TOP_TITLE_LINE_EXTRA).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.primary,
+                            textDirection = TextDirection.Content,
                         ),
-                        maxLines = 1,
+                        modifier = Modifier.padding(top = TOP_TEXT_GAP),
+                        maxLines = TOP_TITLE_LINES,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    shareYears(details).takeIf { it.isNotEmpty() }?.let { years ->
+                        Text(
+                            text = years,
+                            style = TextStyle(
+                                fontFamily = PlexArabic,
+                                fontSize = SECONDARY_TEXT_SIZE.sp,
+                                lineHeight = SECONDARY_TEXT_LINE_HEIGHT.sp,
+                                color = palette.secondary,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -454,6 +487,7 @@ internal fun ShareSeriesLeftColumn(
             Text(
                 text = details.title,
                 style = TextStyle(
+                    fontFamily = PlexArabic,
                     fontSize = TITLE_TEXT_SIZE.sp,
                     lineHeight = TITLE_TEXT_LINE_HEIGHT.sp,
                     fontWeight = FontWeight.Bold,
@@ -466,6 +500,7 @@ internal fun ShareSeriesLeftColumn(
                 Text(
                     text = years,
                     style = TextStyle(
+                        fontFamily = PlexArabic,
                         fontSize = SECONDARY_TEXT_SIZE.sp,
                         lineHeight = SECONDARY_TEXT_LINE_HEIGHT.sp,
                         color = palette.secondary,
@@ -475,34 +510,22 @@ internal fun ShareSeriesLeftColumn(
             }
         }
         Spacer(modifier = Modifier.height(TvSpacing.md))
-        ShareBrandBlock(palette, shareDomain(details))
+        ShareBrandBlock(palette)
         Spacer(modifier = Modifier.height(TvSpacing.sm))
     }
 }
 
-/** The brand, centered as a block: tile and name over the link's host. */
+/** The brand, centered as a row: tile and name, with no host under it. */
 @Composable
 internal fun ShareBrandBlock(
     palette: ShareCardPalette,
-    domain: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = Arrangement.Center,
     ) {
         ShareBrandRow(palette)
-        Text(
-            text = domain,
-            style = TextStyle(
-                fontSize = BRAND_DOMAIN_SIZE.sp,
-                lineHeight = BRAND_DOMAIN_LINE_HEIGHT.sp,
-                color = palette.secondary,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -531,6 +554,7 @@ internal fun ShareBrandRow(palette: ShareCardPalette) {
         Text(
             text = stringResource(R.string.details_share_card_footer),
             style = TextStyle(
+                fontFamily = PlexArabic,
                 fontSize = BRAND_NAME_SIZE.sp,
                 lineHeight = BRAND_NAME_LINE_HEIGHT.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -543,7 +567,7 @@ internal fun ShareBrandRow(palette: ShareCardPalette) {
 
 /** Star, score and vote count; [textSize] differs between the left column and the top header. */
 @Composable
-private fun ImdbScoreRow(
+internal fun ImdbScoreRow(
     details: MediaDetails,
     palette: ShareCardPalette,
     textSize: Int,
@@ -568,6 +592,7 @@ private fun ImdbScoreRow(
                 RatingFormat.oneDecimal(imdb.rating)
             },
             style = TextStyle(
+                fontFamily = PlexArabic,
                 fontSize = textSize.sp,
                 lineHeight = (textSize + SCORE_LINE_EXTRA).sp,
                 fontWeight = FontWeight.SemiBold,
@@ -579,6 +604,7 @@ private fun ImdbScoreRow(
             Text(
                 text = "(${compactCount(votes)})",
                 style = TextStyle(
+                    fontFamily = PlexArabic,
                     fontSize = SECONDARY_TEXT_SIZE.sp,
                     lineHeight = SECONDARY_TEXT_LINE_HEIGHT.sp,
                     color = palette.secondary,
@@ -596,10 +622,6 @@ private fun shareYears(details: MediaDetails): String {
         ?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() && it != startYear }
     return listOfNotNull(startYear, endYear).joinToString(YEAR_SEPARATOR)
 }
-
-/** The host the shared link points at, shown under the brand name as the source shows its own. */
-internal fun shareDomain(details: MediaDetails): String =
-    ShareInsights.shareLink(details).substringAfter("https://www.").substringBefore("/")
 
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -641,6 +663,7 @@ private fun ChartGrid(
                     Text(
                         text = stringResource(R.string.details_season_code, point.seasonNumber),
                         style = TextStyle(
+                            fontFamily = PlexArabic,
                             fontSize = HEADER_TEXT_SIZE.sp,
                             lineHeight = HEADER_TEXT_LINE_HEIGHT.sp,
                             fontWeight = FontWeight.Medium,
@@ -669,6 +692,7 @@ private fun ChartGrid(
                     Text(
                         text = stringResource(R.string.details_episode_code, episode),
                         style = TextStyle(
+                            fontFamily = PlexArabic,
                             fontSize = HEADER_TEXT_SIZE.sp,
                             lineHeight = HEADER_TEXT_LINE_HEIGHT.sp,
                             fontWeight = FontWeight.Medium,
@@ -717,6 +741,7 @@ private fun ChartGrid(
                     Text(
                         text = stringResource(R.string.details_share_average_label),
                         style = TextStyle(
+                            fontFamily = PlexArabic,
                             fontSize = AVG_LABEL_SIZE.sp,
                             lineHeight = AVG_LABEL_LINE_HEIGHT.sp,
                             fontWeight = FontWeight.Medium,
@@ -776,6 +801,7 @@ private fun InvertedChartGrid(
                     Text(
                         text = stringResource(R.string.details_episode_code, episode),
                         style = TextStyle(
+                            fontFamily = PlexArabic,
                             fontSize = HEADER_TEXT_SIZE.sp,
                             lineHeight = HEADER_TEXT_LINE_HEIGHT.sp,
                             fontWeight = FontWeight.Medium,
@@ -795,6 +821,7 @@ private fun InvertedChartGrid(
                     Text(
                         text = stringResource(R.string.details_share_average_label),
                         style = TextStyle(
+                            fontFamily = PlexArabic,
                             fontSize = AVG_LABEL_SIZE.sp,
                             lineHeight = AVG_LABEL_LINE_HEIGHT.sp,
                             fontWeight = FontWeight.Medium,
@@ -820,6 +847,7 @@ private fun InvertedChartGrid(
                     Text(
                         text = stringResource(R.string.details_season_code, point.seasonNumber),
                         style = TextStyle(
+                            fontFamily = PlexArabic,
                             fontSize = HEADER_TEXT_SIZE.sp,
                             lineHeight = HEADER_TEXT_LINE_HEIGHT.sp,
                             fontWeight = FontWeight.Medium,
@@ -881,6 +909,7 @@ private fun RatingCell(value: Double, band: SiteBand, textSize: Int) {
         Text(
             text = RatingFormat.oneDecimal(value),
             style = TextStyle(
+                fontFamily = PlexArabic,
                 fontSize = textSize.sp,
                 lineHeight = (textSize + CELL_LINE_EXTRA).sp,
                 fontWeight = FontWeight.Bold,
@@ -897,6 +926,7 @@ private fun AverageValue(average: Double, palette: ShareCardPalette) {
     Text(
         text = RatingFormat.oneDecimal(average),
         style = TextStyle(
+            fontFamily = PlexArabic,
             fontSize = AVG_TEXT_SIZE.sp,
             lineHeight = AVG_TEXT_LINE_HEIGHT.sp,
             fontWeight = FontWeight.Bold,
@@ -939,6 +969,7 @@ private fun WrappedChart(
                         stringResource(R.string.details_share_season_block, point.seasonNumber)
                     },
                     style = TextStyle(
+                        fontFamily = PlexArabic,
                         fontSize = HEADER_TEXT_SIZE.sp,
                         lineHeight = HEADER_TEXT_LINE_HEIGHT.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -966,6 +997,7 @@ private fun WrappedChart(
                                     Text(
                                         text = stringResource(R.string.details_episode_code, number),
                                         style = TextStyle(
+                                            fontFamily = PlexArabic,
                                             fontSize = WRAPPED_LABEL_SIZE.sp,
                                             lineHeight = WRAPPED_LABEL_LINE_HEIGHT.sp,
                                             fontWeight = FontWeight.Medium,
@@ -979,6 +1011,7 @@ private fun WrappedChart(
                                     Text(
                                         text = RatingFormat.oneDecimal(value ?: 0.0),
                                         style = TextStyle(
+                                            fontFamily = PlexArabic,
                                             fontSize = cellTextSize.sp,
                                             lineHeight = (cellTextSize + CELL_LINE_EXTRA).sp,
                                             fontWeight = FontWeight.Bold,
@@ -1126,11 +1159,11 @@ private const val BRAND_ICON_TEXT_SIZE = 8
 private val TOP_CARD_MIN_WIDTH = 400.dp
 private val BACKGROUND_CARD_MIN_WIDTH = 640.dp
 private val TOP_BANNER_HEIGHT = 100.dp
-private val TOP_POSTER_TOP = 60.dp
 private val TOP_POSTER_WIDTH = 80.dp
 private val TOP_POSTER_HEIGHT = 120.dp
-private val TOP_HEADER_HEIGHT = TOP_POSTER_TOP + TOP_POSTER_HEIGHT
-private val TOP_TEXT_TOP_PADDING = 40.dp
+private val TOP_FADE_HEIGHT = 72.dp
+private const val TOP_OVERLAP_DIVISOR = 3
+private const val TOP_TITLE_LINE_EXTRA = 5
 private val TOP_TEXT_GAP = 2.dp
 private const val TOP_TITLE_LINES = 2
 private const val BANNER_PLACEHOLDER_ALPHA = 0.22f

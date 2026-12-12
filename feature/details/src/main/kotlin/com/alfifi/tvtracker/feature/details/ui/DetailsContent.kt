@@ -462,14 +462,6 @@ private fun LazyListScope.detailsSections(
                 revealedEpisodes = revealedEpisodes,
                 onRevealEpisode = onRevealEpisode,
                 onRevealSeason = onRevealSeason,
-                initialFocusEpisode = if (
-                    state.spoilerProtection &&
-                    state.nextUp?.seasonNumber == state.selectedSeason
-                ) {
-                    state.nextUp?.episodeNumber
-                } else {
-                    null
-                },
             )
         }
     }
