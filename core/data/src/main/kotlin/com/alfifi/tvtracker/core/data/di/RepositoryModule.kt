@@ -2,11 +2,11 @@ package com.alfifi.tvtracker.core.data.di
 
 import com.alfifi.tvtracker.core.data.notification.DataStoreNotificationSettings
 import com.alfifi.tvtracker.core.data.notification.MovieReleaseSource
+import com.alfifi.tvtracker.core.data.notification.NetworkShowSnapshotSource
 import com.alfifi.tvtracker.core.data.notification.NotificationSettingsStore
 import com.alfifi.tvtracker.core.data.notification.RoomMovieReleaseSource
 import com.alfifi.tvtracker.core.data.notification.RoomWatchedEpisodeSource
 import com.alfifi.tvtracker.core.data.notification.ShowSnapshotSource
-import com.alfifi.tvtracker.core.data.notification.TmdbShowSnapshotSource
 import com.alfifi.tvtracker.core.data.notification.WatchedEpisodeSource
 import com.alfifi.tvtracker.core.data.recommendation.DataStoreRecommendationFeedback
 import com.alfifi.tvtracker.core.data.recommendation.RecommendationFeedback
@@ -151,7 +151,7 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindShowSnapshotSource(impl: TmdbShowSnapshotSource): ShowSnapshotSource
+    abstract fun bindShowSnapshotSource(impl: NetworkShowSnapshotSource): ShowSnapshotSource
 
     @Binds
     @Singleton

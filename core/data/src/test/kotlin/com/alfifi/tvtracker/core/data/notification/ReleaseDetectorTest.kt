@@ -86,6 +86,30 @@ class ReleaseDetectorTest {
     }
 
     @Test
+    fun `a precise air instant is the release moment, not the date-only evening pin`() = runBlocking {
+        // TVmaze lends an instant (see PreciseAirDateTest); the detector must schedule exactly
+        // there instead of re-pinning it to 20:00 local the way a bare TMDB date is handled.
+        val stamp = "2026-01-12T09:00:00+00:00"
+        val stamped = EpisodeSnapshot(2, "S1E2", 1, 2, stamp)
+        val shows = object : ShowSnapshotSource {
+            override suspend fun show(mediaId: Long) = show
+            override suspend fun episodes(mediaId: Long, season: Int) = listOf(aired, stamped)
+        }
+        val log = object : WatchedEpisodeSource {
+            override suspend fun codes(showId: Long): Set<String> = emptySet()
+        }
+        val films = object : MovieReleaseSource {
+            override suspend fun watchlist(): List<MovieRelease> = emptyList()
+        }
+        val precise = ReleaseDetector(shows, log, films, clock)
+
+        val primed = precise.detect(listOf(follow), emptyMap()).cursors.associateBy { it.key }
+        val result = precise.detect(listOf(follow), primed)
+
+        assertEquals(Instant.parse(stamp).toEpochMilli(), result.candidates.single().occurredAt)
+    }
+
+    @Test
     fun `re-running a cycle re-offers the pending episode under one key`() = runBlocking {
         // ANIME_SUPPORT Card 8 regression: capping the scan to the newest seasons must not
         // affect ordinary-show detection, and the delivery-dedup identity (the event key)

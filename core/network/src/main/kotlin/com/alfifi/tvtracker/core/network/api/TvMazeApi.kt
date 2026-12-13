@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.network.api
 
 import com.alfifi.tvtracker.core.network.model.TvMazeCastDto
+import com.alfifi.tvtracker.core.network.model.TvMazeEpisodeDto
 import com.alfifi.tvtracker.core.network.model.TvMazeShowDto
 import retrofit2.http.GET
 import retrofit2.http.Path
@@ -22,4 +23,8 @@ interface TvMazeApi {
 
     @GET("tvmaze/shows/{id}/cast")
     suspend fun cast(@Path("id") id: Long): List<TvMazeCastDto>
+
+    /** Every episode of the show with its air instant — one read per show, never per episode. */
+    @GET("tvmaze/shows/{id}/episodes")
+    suspend fun episodes(@Path("id") id: Long): List<TvMazeEpisodeDto>
 }

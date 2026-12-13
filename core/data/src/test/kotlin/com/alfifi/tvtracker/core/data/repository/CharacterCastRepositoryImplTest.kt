@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.network.api.TvMazeApi
 import com.alfifi.tvtracker.core.network.model.TvMazeCastDto
 import com.alfifi.tvtracker.core.network.model.TvMazeCharacterDto
+import com.alfifi.tvtracker.core.network.model.TvMazeEpisodeDto
 import com.alfifi.tvtracker.core.network.model.TvMazeImageDto
 import com.alfifi.tvtracker.core.network.model.TvMazePersonDto
 import com.alfifi.tvtracker.core.network.model.TvMazeShowDto
@@ -315,6 +316,8 @@ class CharacterCastRepositoryImplTest {
             castCalls++
             return castByShow[id].orEmpty()
         }
+
+        override suspend fun episodes(id: Long): List<TvMazeEpisodeDto> = error("unused")
     }
 
     private companion object {

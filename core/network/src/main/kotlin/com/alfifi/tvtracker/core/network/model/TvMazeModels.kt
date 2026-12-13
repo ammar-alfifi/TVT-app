@@ -11,6 +11,18 @@ data class TvMazeShowDto(
     val url: String? = null,
 )
 
+/**
+ * One entry of `/tvmaze/shows/{id}/episodes`. [airstamp] is the episode's air moment as an ISO
+ * instant with its offset (the network's own zone for linear shows); [number] is null for
+ * specials, which have no episode number to lend a date to.
+ */
+@Serializable
+data class TvMazeEpisodeDto(
+    val season: Int? = null,
+    val number: Int? = null,
+    val airstamp: String? = null,
+)
+
 /** One entry of `/tvmaze/shows/{id}/cast`. */
 @Serializable
 data class TvMazeCastDto(
