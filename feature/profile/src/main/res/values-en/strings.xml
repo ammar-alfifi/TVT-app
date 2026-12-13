@@ -159,6 +159,17 @@
     <string name="share_qr_desc">QR code for the profile link</string>
     <string name="share_qr_caption">Scan to open the profile</string>
     <string name="share_card_footer">shownow.pages.dev</string>
+    <string name="share_card_brand">TVTracker</string>
+    <string name="share_sentence_both">Watched %1$d · Rated %2$d</string>
+    <plurals name="share_sentence_rated">
+        <item quantity="one">Rated 1 title</item>
+        <item quantity="other">Rated %1$d titles</item>
+    </plurals>
+    <plurals name="share_sentence_watched">
+        <item quantity="one">Watched 1 title</item>
+        <item quantity="other">Watched %1$d titles</item>
+    </plurals>
+    <string name="share_sentence_empty">Just getting started</string>
     <string name="share_manage_title">Manage cloud link</string>
     <string name="share_token_since">Active link created on %1$s</string>
     <string name="share_token_none">No active link for this scope yet</string>

@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -59,7 +58,6 @@ import com.alfifi.tvtracker.core.ui.share.copyToClipboard
 import com.alfifi.tvtracker.core.ui.share.shareImage
 import com.alfifi.tvtracker.core.ui.share.shareText
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
-import com.alfifi.tvtracker.core.ui.theme.isDarkPalette
 import com.alfifi.tvtracker.feature.profile.ProfileUiState
 import com.alfifi.tvtracker.feature.profile.R
 import kotlinx.coroutines.launch
@@ -98,45 +96,10 @@ internal fun ShareProfileDialog(
     var confirmation by remember { mutableStateOf<ShareLinkConfirmation?>(null) }
     val link = share?.link
     val actionsEnabled = link != null && !shareLoading && !shareBusy && !shareRevoked
-    val colorScheme = MaterialTheme.colorScheme
-    // Same tile ground as the profile stats card: in a dark palette primaryContainer is a
-    // light lilac that would glow on the exported card, so the accent stays in the pill.
-    val darkPalette = isDarkPalette()
-    val palette = remember(colorScheme, darkPalette) {
-        ShareImagePalette(
-            background = colorScheme.surfaceVariant.toArgb(),
-            onBackground = colorScheme.onSurfaceVariant.toArgb(),
-            primary = colorScheme.primary.toArgb(),
-            onPrimary = colorScheme.onPrimary.toArgb(),
-            avatarBackground = colorScheme.secondaryContainer.toArgb(),
-            avatarForeground = colorScheme.onSecondaryContainer.toArgb(),
-            tileBackground = (
-                if (darkPalette) colorScheme.surfaceContainerHigh else colorScheme.primaryContainer
-                ).toArgb(),
-        )
-    }
-    val badgeLabels = rememberShareBadgeLabels(state.unlockedIds)
-    val levelLine = pluralStringResource(
-        R.plurals.profile_level_points,
-        state.points,
-        levelLabel(state.level),
-        state.points,
-    )
-    val statTiles = listOf(
-        ShareStatTile(
-            value = state.stats.watched.toString(),
-            label = stringResource(R.string.profile_stat_watched),
-        ),
-        ShareStatTile(
-            value = state.stats.rated.toString(),
-            label = stringResource(R.string.profile_stat_rated),
-        ),
-        ShareStatTile(
-            value = state.stats.badges.toString(),
-            label = stringResource(R.string.profile_stat_badges),
-        ),
-    )
+    val accent = MaterialTheme.colorScheme.primary.toArgb()
+    val sentence = shareCardSentence(state)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val brand = stringResource(R.string.share_card_brand)
     val cardFooter = stringResource(R.string.share_card_footer)
     val displayName = profileName(state.displayName)
     // The strip across the card's top is the owner's own art — best-rated first, then recent —
@@ -163,25 +126,24 @@ internal fun ShareProfileDialog(
     }
     val cardBitmap = remember(
         displayName,
-        levelLine,
-        statTiles,
-        badgeLabels,
+        sentence,
+        brand,
+        cardFooter,
         variant,
-        palette,
+        accent,
         posters,
         avatarBitmap,
     ) {
         ProfileShareImageRenderer.render(
             name = displayName,
-            levelLine = levelLine,
-            stats = statTiles,
+            sentence = sentence,
             footer = cardFooter,
-            badges = badgeLabels,
+            brand = brand,
             posters = posters,
             avatar = avatarBitmap,
             variant = variant,
-            palette = palette,
             rtl = isRtl,
+            accent = accent,
         )
     }
     AlertDialog(
@@ -563,7 +525,7 @@ private suspend fun loadShareBitmap(context: Context, url: String): Bitmap? =
         (context.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap
     }.getOrNull()
 
-/** Posters across the exported card's top strip — four cells fill the rival cards' collage row. */
+/** Posters across the exported card's top band — four cells fill the rival cards' collage. */
 private const val SHARE_POSTER_COUNT = 4
 
 /** The banner glyph names the form on offer: live cloud, frozen snapshot, or revoked link. */
