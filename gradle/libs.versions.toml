@@ -57,6 +57,9 @@ accompanistPlaceholder = "0.34.0"
 coilCompose = "2.7.0"
 lottie = "6.6.2"
 kmpalette = "0.0.6"
+showcaseLayoutCompose = "1.3.0"
+# Hilt's javac processor must read the metadata version the showcase library was built with.
+kotlinMetadataJvm = "2.4.21"
 
 # Logging & Debug
 timber = "5.0.1"
@@ -173,6 +176,8 @@ coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coi
 lottie = { group = "com.airbnb.android", name = "lottie", version.ref = "lottie" }
 lottie-compose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottie" }
 kmpalette-theme-core = { module = "io.github.iammohdzaki.kmpalette:theme-core", version.ref = "kmpalette" }
+showcase-layout-compose = { group = "ly.com.tahaben", name = "showcase-layout-compose", version.ref = "showcaseLayoutCompose" }
+kotlin-metadata-jvm = { group = "org.jetbrains.kotlin", name = "kotlin-metadata-jvm", version.ref = "kotlinMetadataJvm" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 
 # Logging & Debug

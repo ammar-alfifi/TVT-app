@@ -57,11 +57,11 @@ internal fun ProfileLibrarySection.toPinnedListKey(): PinnedList = PinnedList(
 )
 
 /**
- * The initial back stack: a deep-link target sits on top of [Home] and skips the tour, otherwise
- * the first launch shows [Onboarding] above [Home] until [onboardingCompleted] is set.
+ * The initial back stack: a deep-link target sits on top of [Home]; otherwise the stack is just
+ * [Home]. The first-run tour is an overlay on the shell, not a destination, so it never enters
+ * the stack — its seen flag only decides whether the overlay starts.
  */
-internal fun startKeys(deepLinkUri: String?, onboardingCompleted: Boolean): Array<NavKey> {
+internal fun startKeys(deepLinkUri: String?): Array<NavKey> {
     val target = deepLinkTarget(deepLinkUri)
-    if (target != null) return arrayOf(Home, target)
-    return if (onboardingCompleted) arrayOf(Home) else arrayOf(Home, Onboarding)
+    return if (target != null) arrayOf(Home, target) else arrayOf(Home)
 }

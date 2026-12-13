@@ -33,8 +33,11 @@ data class AppPreferences(
      * it never enters the web payload or [com.alfifi.tvtracker.core.sync.SyncSettings] (D6).
      */
     val includeDonghuaInAnime: Boolean = false,
-    /** The intro tour shows once, on the first launch after install. */
-    val onboardingCompleted: Boolean = false,
+    /**
+     * The first-run spotlight tour has been finished or skipped — or the legacy slide tour was,
+     * which counts as seen too (see [isFirstRunTourSeen]).
+     */
+    val firstRunTourSeen: Boolean = false,
 ) {
     val followsSystemLanguage: Boolean get() = languageTag == SYSTEM_LANGUAGE
 
@@ -43,6 +46,14 @@ data class AppPreferences(
         const val SYSTEM_LANGUAGE = "system"
     }
 }
+
+/**
+ * Whether the first-run tour must stay hidden: seen under either tour generation. The legacy
+ * slide tour's flag is read only here, so everyone who finished or skipped it keeps that answer
+ * after the update, and only a brand-new install (both false) is offered the spotlight tour.
+ */
+internal fun isFirstRunTourSeen(legacyTourCompleted: Boolean, tourSeen: Boolean): Boolean =
+    legacyTourCompleted || tourSeen
 
 /** Read-only view of the stored preferences, for classes that only observe them. */
 interface AppPreferencesSource {
@@ -62,14 +73,15 @@ interface EpisodeRatingPromptSettings {
 }
 
 /**
- * The one flag behind the intro tour. It flips to true when the tour is finished or skipped and is
- * never reset.
+ * The one flag behind the first-run spotlight tour: it flips to true when the tour is finished or
+ * skipped, and a user who finished or skipped the legacy slide tour also counts as seen, so an
+ * update never replays a tour they already declined.
  */
-interface OnboardingSettings {
+interface FirstRunTourSettings {
 
-    suspend fun isOnboardingCompleted(): Boolean
+    suspend fun isFirstRunTourSeen(): Boolean
 
-    suspend fun setOnboardingCompleted(completed: Boolean)
+    suspend fun setFirstRunTourSeen()
 }
 
 /**
@@ -93,7 +105,7 @@ interface DonghuaInAnimeSettings {
 @Suppress("TooManyFunctions") // one accessor per settings interface this store serves
 class AppPreferencesStore @Inject constructor(
     @ApplicationContext private val context: Context,
-) : AppPreferencesSource, EpisodeRatingPromptSettings, OnboardingSettings, DonghuaInAnimeSettings {
+) : AppPreferencesSource, EpisodeRatingPromptSettings, FirstRunTourSettings, DonghuaInAnimeSettings {
 
     override val preferences: Flow<AppPreferences> = context.appSettingsDataStore.data
         .map { values ->
@@ -104,7 +116,10 @@ class AppPreferencesStore @Inject constructor(
                 episodeRatingPrompt = values[EPISODE_RATING_PROMPT] ?: true,
                 spoilerProtection = values[SPOILER_PROTECTION] ?: false,
                 includeDonghuaInAnime = values[INCLUDE_DONGHUA] ?: false,
-                onboardingCompleted = values[ONBOARDING_COMPLETED] ?: false,
+                firstRunTourSeen = isFirstRunTourSeen(
+                    legacyTourCompleted = values[LEGACY_ONBOARDING_COMPLETED] ?: false,
+                    tourSeen = values[FIRST_RUN_TOUR_SEEN] ?: false,
+                ),
             )
         }
         .retryWithDefault(default = AppPreferences())
@@ -128,14 +143,13 @@ class AppPreferencesStore @Inject constructor(
 
     suspend fun setSpoilerProtection(enabled: Boolean) = write(SPOILER_PROTECTION, enabled)
 
-    override suspend fun isOnboardingCompleted(): Boolean = preferences.first().onboardingCompleted
+    override suspend fun isFirstRunTourSeen(): Boolean = preferences.first().firstRunTourSeen
 
-    override suspend fun setOnboardingCompleted(completed: Boolean) =
-        write(ONBOARDING_COMPLETED, completed)
+    override suspend fun setFirstRunTourSeen() = write(FIRST_RUN_TOUR_SEEN, true)
 
     /**
      * Returns every app preference to its shipped default — used by "clear all data", which
-     * means a fresh-install state with nothing left behind, the tour flag included (the tour
+     * means a fresh-install state with nothing left behind, both tour flags included (the tour
      * shows again on next launch, like a first run). The KMPalette theme keys in this same
      * file are reset by the wipe's theme step, not here.
      */
@@ -147,7 +161,8 @@ class AppPreferencesStore @Inject constructor(
             values.remove(EPISODE_RATING_PROMPT)
             values.remove(SPOILER_PROTECTION)
             values.remove(INCLUDE_DONGHUA)
-            values.remove(ONBOARDING_COMPLETED)
+            values.remove(LEGACY_ONBOARDING_COMPLETED)
+            values.remove(FIRST_RUN_TOUR_SEEN)
             values.remove(Settings.NIGHT_MODE)
         }
     }
@@ -166,6 +181,7 @@ class AppPreferencesStore @Inject constructor(
         val EPISODE_RATING_PROMPT = booleanPreferencesKey("pref_episode_rating_prompt")
         val SPOILER_PROTECTION = booleanPreferencesKey("pref_spoiler_protection")
         val INCLUDE_DONGHUA = booleanPreferencesKey("pref_include_donghua_in_anime")
-        val ONBOARDING_COMPLETED = booleanPreferencesKey("pref_onboarding_completed")
+        val LEGACY_ONBOARDING_COMPLETED = booleanPreferencesKey("pref_onboarding_completed")
+        val FIRST_RUN_TOUR_SEEN = booleanPreferencesKey("pref_first_run_tour_seen")
     }
 }

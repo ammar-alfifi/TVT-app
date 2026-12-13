@@ -23,6 +23,9 @@ import com.alfifi.tvtracker.feature.explore.RecommendationActions
  * The section header is the drill-down: «عرض الكل» opens the full grid behind that section
  * ([onSeeAllSection]), and the search action opens the grid with the search overlay
  * ([onSearchClick]).
+ *
+ * [searchActionModifier] and [kindSwitchModifier] are the shell's first-run tour highlights,
+ * applied to the search action and the kind switch; empty everywhere else.
  */
 @Composable
 fun ExploreRoute(
@@ -31,6 +34,8 @@ fun ExploreRoute(
     onSeeAllSection: (ExploreSectionType, MediaKind, Boolean) -> Unit,
     onSearchClick: (MediaKind, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    searchActionModifier: Modifier = Modifier,
+    kindSwitchModifier: Modifier = Modifier,
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -67,5 +72,7 @@ fun ExploreRoute(
         onMediaLongClick = onAddToList,
         recommendationActions = recommendationActions,
         modifier = modifier,
+        searchActionModifier = searchActionModifier,
+        kindSwitchModifier = kindSwitchModifier,
     )
 }

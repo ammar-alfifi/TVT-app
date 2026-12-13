@@ -3,7 +3,7 @@ package com.alfifi.tvtracker.core.common.di
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
-import com.alfifi.tvtracker.core.common.preference.OnboardingSettings
+import com.alfifi.tvtracker.core.common.preference.FirstRunTourSettings
 import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSettings
 import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSource
 import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionStore
@@ -26,7 +26,7 @@ abstract class PreferencesModule {
     ): EpisodeRatingPromptSettings
 
     @Binds
-    abstract fun bindOnboardingSettings(store: AppPreferencesStore): OnboardingSettings
+    abstract fun bindFirstRunTourSettings(store: AppPreferencesStore): FirstRunTourSettings
 
     @Binds
     abstract fun bindSpoilerProtectionSource(store: SpoilerProtectionStore): SpoilerProtectionSource

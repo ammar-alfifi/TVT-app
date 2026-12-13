@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -26,6 +28,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -40,6 +44,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.alfifi.tvtracker.R
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -67,22 +72,34 @@ import com.alfifi.tvtracker.feature.profile.ui.SharedCloudProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.SharedProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.WatchLogRoute
 import com.alfifi.tvtracker.feature.settings.SettingsRoute
-import com.alfifi.tvtracker.onboarding.OnboardingRoute
-import com.alfifi.tvtracker.onboarding.OnboardingViewModel
+import com.alfifi.tvtracker.tour.FirstRunTourCard
+import com.alfifi.tvtracker.tour.FirstRunTourHandle
+import com.alfifi.tvtracker.tour.FirstRunTourTargets
+import com.alfifi.tvtracker.tour.FirstRunTourViewModel
+import com.alfifi.tvtracker.tour.FirstRunTourWelcomeCard
+import com.alfifi.tvtracker.tour.firstRunTourStep
+import kotlinx.coroutines.delay
+import ly.com.tahaben.showcase_layout_compose.model.Gravity
+import ly.com.tahaben.showcase_layout_compose.model.MsgAnimation
+import ly.com.tahaben.showcase_layout_compose.model.ShowcaseMsg
+import ly.com.tahaben.showcase_layout_compose.model.TargetShape
+import ly.com.tahaben.showcase_layout_compose.ui.ShowcaseLayoutDefaults
+import ly.com.tahaben.showcase_layout_compose.ui.TargetShowcaseLayout
 
 @Suppress("LongMethod", "CyclomaticComplexMethod") // the shell in one place
 @Composable
 fun AppNavigation(
     modifier: Modifier = Modifier,
     deepLinkRequest: DeepLinkRequest? = null,
-    viewModel: OnboardingViewModel = hiltViewModel(),
+    tourViewModel: FirstRunTourViewModel = hiltViewModel(),
     // Created at the activity root, above every tab: the watcher checks badges after every
     // stats change for the life of the process, whichever screen the user is on.
     badgeWatcher: BadgeWatcherViewModel = hiltViewModel(),
 ) {
-    val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
-    // Hold off until the first DataStore read lands: the start keys depend on the tour flag.
-    if (onboardingCompleted == null) {
+    val tourSeen by tourViewModel.tourSeen.collectAsStateWithLifecycle()
+    // Hold off until the first DataStore read lands: whether the tour starts depends on the flag,
+    // and flashing the home tab first would show the very screen the tour then covers.
+    if (tourSeen == null) {
         Box(modifier = modifier.fillMaxSize())
         return
     }
@@ -90,7 +107,7 @@ fun AppNavigation(
     // and its ViewModels while another tab is on screen. The home stack is the only one that can
     // start on a deep link; the other tabs start on their root.
     val homeStack = rememberNavBackStack(
-        *startKeys(deepLinkRequest?.uri, onboardingCompleted == true),
+        *startKeys(deepLinkRequest?.uri),
     )
     val libraryStack = rememberNavBackStack(Library)
     val profileStack = rememberNavBackStack(Profile)
@@ -113,6 +130,42 @@ fun AppNavigation(
     // composition: setting it to the value it already has is a no-op replay.
     LaunchedEffect(activeIndex) { activeTab = activeIndex }
     val activeStack = stacks[activeIndex]
+
+    // The first-run spotlight tour: an overlay on this shell, started once for a brand-new
+    // install (never over a deep-link destination, never off the home root) and on demand from
+    // Settings. Finishing or skipping either way ends in the same onFinish, which marks the
+    // tour seen — a skipped tour is not offered again.
+    val startsFromDeepLink = remember { deepLinkTarget(deepLinkRequest?.uri) != null }
+    var isShowcasing by rememberSaveable { mutableStateOf(false) }
+    var tourReplayRequested by rememberSaveable { mutableStateOf(false) }
+    val tourHandle = remember { FirstRunTourHandle() }
+    val tourTargets = remember { FirstRunTourTargets() }
+    val tourEligible = tourSeen == false && !startsFromDeepLink
+    // Starting is keyed on the tab and the home stack's depth: navigating away mid-delay cancels
+    // the start, and coming back re-keys it. The longer replay delay lets the showcase layout
+    // finish resetting its step counter after a tour that ended moments ago.
+    LaunchedEffect(tourEligible, tourReplayRequested, activeIndex, activeStack.size) {
+        if (isTourStartBlocked(tourEligible, tourReplayRequested, activeIndex, activeStack.size)) {
+            return@LaunchedEffect
+        }
+        delay(if (tourReplayRequested) TOUR_REPLAY_DELAY_MS else TOUR_START_DELAY_MS)
+        isShowcasing = true
+    }
+    // A deep link landing mid-tour pushes a destination the tour cannot highlight; end the tour
+    // through its own skip path so its state resets cleanly instead of stranding the overlay.
+    LaunchedEffect(activeIndex, activeStack.size) {
+        if (isShowcasing && (activeIndex != TAB_HOME || activeStack.size != 1)) {
+            tourHandle.scope?.skip()
+        }
+    }
+    BackHandler(enabled = isShowcasing) { tourHandle.scope?.skip() }
+    val replayTour: () -> Unit = remember(homeStack) {
+        {
+            while (homeStack.size > 1) homeStack.removeLastOrNull()
+            activeTab = TAB_HOME
+            tourReplayRequested = true
+        }
+    }
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -164,49 +217,139 @@ fun AppNavigation(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                // The bar belongs to a tab root. A pushed screen (a list, details, the account…)
-                // owns the whole height and, where it is not a root by nature, draws a back arrow.
-                if (activeStack.size <= 1) {
-                    TvBottomBar(
-                        current = tabKey(activeIndex),
-                        onSelect = { key ->
-                            val index = tabIndexOf(key) ?: return@TvBottomBar
-                            if (index == activeIndex) {
-                                // Re-selecting the current tab walks back to its root.
-                                while (activeStack.size > 1) activeStack.removeLastOrNull()
-                            } else {
-                                activeTab = index
-                            }
-                        },
-                    )
-                }
+        // The tour wraps the whole shell scaffold, bar included: only then can it dim the bottom
+        // bar and highlight its tabs. The two Explore targets are published into [tourTargets]
+        // because the Nav3 entry provider is built outside this content lambda (see its doc).
+        TargetShowcaseLayout(
+            isShowcasing = isShowcasing,
+            onFinish = {
+                isShowcasing = false
+                tourReplayRequested = false
+                tourViewModel.markSeen()
             },
-        ) { padding ->
-            // `padding` already reserves the status bar, so the insets it covers are consumed
-            // here: otherwise every screen's own TopAppBar adds the status-bar inset a second
-            // time and wastes ~68dp of height above its title.
-            val contentModifier = Modifier
-                .padding(padding)
-                .consumeWindowInsets(padding)
-            val actions = rememberNavActions(activeStack, openLibraryTab, openExploreTab)
-            val provider = remember(actions, openUrl, onAddToList) {
-                tvEntryProvider(
-                    actions = actions,
-                    openUrl = openUrl,
-                    onAddToList = onAddToList,
+            greeting = ShowcaseMsg(enterAnim = MsgAnimation.FadeInOut(WELCOME_FADE_MS)) {
+                FirstRunTourWelcomeCard(scope = this, handle = tourHandle)
+            },
+            targetShape = TargetShape.ROUNDED_RECTANGLE,
+            cornerRadius = TourCornerRadius,
+            animationDuration = TOUR_ANIMATION_MS,
+            colors = ShowcaseLayoutDefaults.colors(
+                overlayColor = MaterialTheme.colorScheme.scrim.copy(alpha = TOUR_OVERLAY_ALPHA),
+                pulseColor = MaterialTheme.colorScheme.primary,
+            ),
+        ) {
+            val searchTitle = stringResource(R.string.tour_search_title)
+            val searchBody = stringResource(R.string.tour_search_body)
+            val kindsTitle = stringResource(R.string.tour_kinds_title)
+            val kindsBody = stringResource(R.string.tour_kinds_body)
+            val libraryTitle = stringResource(R.string.tour_library_title)
+            val libraryBody = stringResource(R.string.tour_library_body)
+            val profileTitle = stringResource(R.string.tour_profile_title)
+            val profileBody = stringResource(R.string.tour_profile_body)
+            SideEffect {
+                tourTargets.searchAction = Modifier.showcase(
+                    index = STEP_SEARCH,
+                    message = firstRunTourStep(Gravity.Bottom) {
+                        FirstRunTourCard(
+                            step = STEP_SEARCH,
+                            total = TOUR_STEPS,
+                            title = searchTitle,
+                            body = searchBody,
+                            scope = this,
+                            handle = tourHandle,
+                        )
+                    },
+                )
+                tourTargets.kindSwitch = Modifier.showcase(
+                    index = STEP_KINDS,
+                    message = firstRunTourStep(Gravity.Bottom) {
+                        FirstRunTourCard(
+                            step = STEP_KINDS,
+                            total = TOUR_STEPS,
+                            title = kindsTitle,
+                            body = kindsBody,
+                            scope = this,
+                            handle = tourHandle,
+                        )
+                    },
                 )
             }
-            TabDisplay(
-                stack = activeStack,
-                actions = actions,
-                provider = provider,
-                decorators = tabDecorators[activeIndex],
-                modifier = contentModifier,
-            )
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                bottomBar = {
+                    // The bar belongs to a tab root. A pushed screen (a list, details, the account…)
+                    // owns the whole height and, where it is not a root by nature, draws a back arrow.
+                    if (activeStack.size <= 1) {
+                        TvBottomBar(
+                            current = tabKey(activeIndex),
+                            onSelect = { key ->
+                                val index = tabIndexOf(key) ?: return@TvBottomBar
+                                if (index == activeIndex) {
+                                    // Re-selecting the current tab walks back to its root.
+                                    while (activeStack.size > 1) activeStack.removeLastOrNull()
+                                } else {
+                                    activeTab = index
+                                }
+                            },
+                            libraryTabModifier = Modifier.showcase(
+                                index = STEP_LIBRARY,
+                                message = firstRunTourStep(Gravity.Top) {
+                                    FirstRunTourCard(
+                                        step = STEP_LIBRARY,
+                                        total = TOUR_STEPS,
+                                        title = libraryTitle,
+                                        body = libraryBody,
+                                        scope = this,
+                                        handle = tourHandle,
+                                    )
+                                },
+                            ),
+                            profileTabModifier = Modifier.showcase(
+                                index = STEP_PROFILE,
+                                message = firstRunTourStep(Gravity.Top) {
+                                    FirstRunTourCard(
+                                        step = STEP_PROFILE,
+                                        total = TOUR_STEPS,
+                                        title = profileTitle,
+                                        body = profileBody,
+                                        scope = this,
+                                        handle = tourHandle,
+                                    )
+                                },
+                            ),
+                        )
+                    }
+                },
+            ) { padding ->
+                // `padding` already reserves the status bar, so the insets it covers are consumed
+                // here: otherwise every screen's own TopAppBar adds the status-bar inset a second
+                // time and wastes ~68dp of height above its title.
+                val contentModifier = Modifier
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                val actions = rememberNavActions(
+                    activeStack,
+                    openLibraryTab,
+                    openExploreTab,
+                    tourTargets,
+                    replayTour,
+                )
+                val provider = remember(actions, openUrl, onAddToList) {
+                    tvEntryProvider(
+                        actions = actions,
+                        openUrl = openUrl,
+                        onAddToList = onAddToList,
+                    )
+                }
+                TabDisplay(
+                    stack = activeStack,
+                    actions = actions,
+                    provider = provider,
+                    decorators = tabDecorators[activeIndex],
+                    modifier = contentModifier,
+                )
+            }
         }
 
         val target = addToListTarget
@@ -271,9 +414,8 @@ private class NavActions(
     val openBadges: () -> Unit,
     val openCloud: () -> Unit,
     val openSettings: () -> Unit,
-    val openTour: () -> Unit,
-    val finishTour: () -> Unit,
-    val tourRestore: () -> Unit,
+    val replayTour: () -> Unit,
+    val tourTargets: FirstRunTourTargets,
     val openNotifications: () -> Unit,
     val openLibrary: (ProfileLibrarySection) -> Unit,
     val openPinnedList: (PinnedListKind) -> Unit,
@@ -290,7 +432,9 @@ private fun rememberNavActions(
     backStack: NavBackStack<NavKey>,
     onOpenLibraryTab: () -> Unit,
     onOpenExploreTab: () -> Unit,
-): NavActions = remember(backStack, onOpenLibraryTab, onOpenExploreTab) {
+    tourTargets: FirstRunTourTargets,
+    onReplayTour: () -> Unit,
+): NavActions = remember(backStack, onOpenLibraryTab, onOpenExploreTab, tourTargets, onReplayTour) {
     // One push rule for the whole graph: a second tap on the poster that is already open — or on
     // the title a «مشابه» rail shows — used to append an identical entry, so Back re-showed the
     // same screen and the user had to press it twice. The deep-link path already guarded itself.
@@ -304,12 +448,8 @@ private fun rememberNavActions(
         openBadges = { push(Badges) },
         openCloud = { push(CloudAccount) },
         openSettings = { push(Settings) },
-        openTour = { push(Onboarding) },
-        finishTour = { backStack.remove(Onboarding) },
-        tourRestore = {
-            backStack.remove(Onboarding)
-            push(CloudAccount)
-        },
+        replayTour = onReplayTour,
+        tourTargets = tourTargets,
         openNotifications = { push(Notifications) },
         openLibrary = { section -> push(section.toPinnedListKey()) },
         openPinnedList = { kind -> push(PinnedList(kind.key)) },
@@ -350,6 +490,8 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
                 actions.openGrid(section, kind, false, animeOnly)
             },
             onSearchClick = { kind, animeOnly -> actions.openGrid(null, kind, true, animeOnly) },
+            searchActionModifier = actions.tourTargets.searchAction,
+            kindSwitchModifier = actions.tourTargets.kindSwitch,
         )
     }
     entry<Library> {
@@ -387,12 +529,6 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
 ) {
     entry<Badges> {
         BadgesRoute(onBack = actions.onBack)
-    }
-    entry<Onboarding> {
-        OnboardingRoute(
-            onDone = actions.finishTour,
-            onRestoreFromCloud = actions.tourRestore,
-        )
     }
     entry<BrowseGrid> { key ->
         BrowseRoute(
@@ -481,7 +617,7 @@ private fun EntryProviderScope<NavKey>.accountEntries(actions: NavActions) {
             onBack = actions.onBack,
             onOpenNotifications = actions.openNotifications,
             onOpenCloudAccount = actions.openCloud,
-            onOpenTour = actions.openTour,
+            onOpenTour = actions.replayTour,
         )
     }
 }
@@ -506,3 +642,31 @@ private fun EntryProviderScope<NavKey>.editorEntries(actions: NavActions) {
 
 /** The default page cross-fade; removed by the “reduce motion” preference. */
 private const val PAGE_FADE_MILLIS = 150
+
+/**
+ * Whether the tour must not start now: neither due (first run or an explicit replay) or not on
+ * the home root it highlights. Kept out of the effect so the launch keys stay readable.
+ */
+private fun isTourStartBlocked(
+    tourEligible: Boolean,
+    tourReplayRequested: Boolean,
+    activeIndex: Int,
+    homeStackSize: Int,
+): Boolean = (!tourEligible && !tourReplayRequested) ||
+    activeIndex != TAB_HOME ||
+    homeStackSize != 1
+
+/** The spotlight tour's four steps, in registration order; the greeting is step 0. */
+private const val TOUR_STEPS = 4
+private const val STEP_SEARCH = 1
+private const val STEP_KINDS = 2
+private const val STEP_LIBRARY = 3
+private const val STEP_PROFILE = 4
+private const val TOUR_ANIMATION_MS = 700
+private const val WELCOME_FADE_MS = 400
+private const val TOUR_START_DELAY_MS = 700L
+private const val TOUR_REPLAY_DELAY_MS = 1_400L
+private const val TOUR_OVERLAY_ALPHA = 0.85f
+
+/** The smallest corner among the tour's targets (the kind switch's ends) minus a safety margin. */
+private val TourCornerRadius = 8.dp

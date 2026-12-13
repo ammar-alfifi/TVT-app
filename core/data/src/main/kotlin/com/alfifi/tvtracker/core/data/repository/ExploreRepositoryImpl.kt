@@ -400,14 +400,14 @@ class ExploreRepositoryImpl @Inject constructor(
      */
     private suspend fun sectionsOf(
         vararg builders: Pair<ExploreSectionType, suspend () -> List<MediaSummary>>,
-    ): Pair<List<ExploreSection>, Boolean> {
-        var complete = true
-        val sections = builders.map { (type, build) ->
-            val rows = bestEffort(build)
-            if (rows == null) complete = false
-            ExploreSection(type, rows.orEmpty())
-        }
-        return sections to complete
+    ): Pair<List<ExploreSection>, Boolean> = coroutineScope {
+        // Sections run concurrently: the feed is emitted whole, so building them one after
+        // another made the skeleton sit through every section's latency back to back.
+        val built = builders.map { (type, build) ->
+            async { type to bestEffort(build) }
+        }.awaitAll()
+        val sections = built.map { (type, rows) -> ExploreSection(type, rows.orEmpty()) }
+        sections to built.none { (_, rows) -> rows == null }
     }
 
     private suspend fun loadSections(
@@ -478,7 +478,7 @@ class ExploreRepositoryImpl @Inject constructor(
         var page = 1
         var accepted = 0
         while (page <= MAX_DISCOVER_PAGES && accepted < limit) {
-            val pageResults = queries.flatMap { (language, country) ->
+            val pageResults = queries.mapParallel(MAX_PARALLELISM) { (language, country) ->
                 bestEffort {
                     tmdbApi.discover(
                         kind = kind.raw,
@@ -492,7 +492,7 @@ class ExploreRepositoryImpl @Inject constructor(
                         firstAirDateGte = floor?.toString().takeIf { kind == MediaKind.SERIES },
                     ).results
                 }.orEmpty()
-            }
+            }.flatten()
             if (pageResults.isEmpty()) break
             merged += pageResults.filter { it.adult != true }
             accepted = merged
@@ -652,11 +652,26 @@ class ExploreRepositoryImpl @Inject constructor(
         by: RankBy,
         kind: MediaKind,
         donghua: Boolean,
-    ): List<MediaSummary> =
-        rankRepository.works(by = by, kind = kind, limit = MAX_RANK_SCAN)
-            .mapNotNull { entry -> titleArt.localize(entry, kind) }
-            .filterNot { it.isAnime(donghua) }
-            .take(MAX_ITEMS_PER_SECTION)
+    ): List<MediaSummary> {
+        val entries = rankRepository.works(by = by, kind = kind, limit = MAX_RANK_SCAN)
+        // Localized in parallel, in scan-sized chunks, until the row fills: localizing the
+        // whole scan one call at a time (60 network answers per ranked row, two ranked rows)
+        // held the first feed emission — and with it the frozen skeleton — for their sum.
+        val found = mutableListOf<MediaSummary>()
+        var scanned = 0
+        while (found.size < MAX_ITEMS_PER_SECTION && scanned < entries.size) {
+            val chunk = entries.subList(
+                scanned,
+                minOf(scanned + MAX_ITEMS_PER_SECTION, entries.size),
+            )
+            scanned += chunk.size
+            val cards = chunk.mapParallel(MAX_PARALLELISM) { entry ->
+                titleArt.localize(entry, kind)
+            }
+            cards.filterNotNull().filterNotTo(found) { it.isAnime(donghua) }
+        }
+        return found.take(MAX_ITEMS_PER_SECTION)
+    }
 
     /**
      * Maps the provider rows to the domain, applying the app's content rules: no adult titles,

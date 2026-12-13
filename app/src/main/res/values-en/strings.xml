@@ -6,14 +6,20 @@
     <string name="nav_library">My library</string>
     <string name="nav_profile">Profile</string>
 
-    <string name="onboarding_skip">Skip</string>
-    <string name="onboarding_next">Next</string>
-    <string name="onboarding_start">Start</string>
-    <string name="onboarding_restore">Restore a backup</string>
-    <string name="onboarding_slide1_title">All your titles in one place</string>
-    <string name="onboarding_slide1_body">Track movies and series, rate what you watch, and organize your watchlist.</string>
-    <string name="onboarding_slide2_title">My library and watch log</string>
-    <string name="onboarding_slide2_body">Keep up with what you are watching, and revisit your ratings in the watch log.</string>
-    <string name="onboarding_slide3_title">Start your way</string>
-    <string name="onboarding_slide3_body">Explore without an account, or restore your backup from your account.</string>
+    <string name="tour_skip">Skip</string>
+    <string name="tour_next">Next</string>
+    <string name="tour_back">Back</string>
+    <string name="tour_finish">End tour</string>
+    <string name="tour_start">Start the tour</string>
+    <string name="tour_step_of">%1$d of %2$d</string>
+    <string name="tour_welcome_title">A short tour of the app</string>
+    <string name="tour_welcome_body">We will cover search, adding titles and your library in under a minute. You can skip any time.</string>
+    <string name="tour_search_title">Search for any title</string>
+    <string name="tour_search_body">Search by name for a movie, series or anime, then open its page for details and ratings.</string>
+    <string name="tour_kinds_title">Movies, series and anime</string>
+    <string name="tour_kinds_body">Choose between movies, series and anime; the list changes with your choice.</string>
+    <string name="tour_library_title">Your titles live here</string>
+    <string name="tour_library_body">Long-press any poster to add the title to your list, then find everything you collected here in My library.</string>
+    <string name="tour_profile_title">Your profile and watch log</string>
+    <string name="tour_profile_body">Your watch log, ratings and settings live in Profile, and you can replay this tour from Settings any time.</string>
 </resources>

@@ -33,6 +33,8 @@ internal fun TvBottomBar(
     current: NavKey?,
     onSelect: (NavKey) -> Unit,
     modifier: Modifier = Modifier,
+    libraryTabModifier: Modifier = Modifier,
+    profileTabModifier: Modifier = Modifier,
 ) {
     val showLabels = LocalDensity.current.fontScale < LARGE_FONT_SCALE
     NavigationBar(modifier = modifier) {
@@ -49,6 +51,7 @@ internal fun TvBottomBar(
             label = stringResource(R.string.nav_library),
             showLabel = showLabels,
             onClick = { onSelect(Library) },
+            modifier = libraryTabModifier,
         ) { description ->
             Icon(imageVector = Icons.Filled.Bookmarks, contentDescription = description)
         }
@@ -57,6 +60,7 @@ internal fun TvBottomBar(
             label = stringResource(R.string.nav_profile),
             showLabel = showLabels,
             onClick = { onSelect(Profile) },
+            modifier = profileTabModifier,
         ) { description ->
             Icon(imageVector = Icons.Filled.Person, contentDescription = description)
         }
@@ -73,9 +77,11 @@ private fun androidx.compose.foundation.layout.RowScope.TvTab(
     label: String,
     showLabel: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     icon: @Composable (description: String?) -> Unit,
 ) {
     NavigationBarItem(
+        modifier = modifier,
         selected = selected,
         onClick = onClick,
         icon = { icon(if (showLabel) null else label) },

@@ -84,6 +84,8 @@ internal fun ExploreContent(
     onMediaLongClick: (MediaSummary) -> Unit,
     recommendationActions: RecommendationActions,
     modifier: Modifier = Modifier,
+    searchActionModifier: Modifier = Modifier,
+    kindSwitchModifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     val refreshFailedMessage = stringResource(R.string.explore_refresh_failed)
@@ -105,7 +107,7 @@ internal fun ExploreContent(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            ExploreTopBar(onSearchClick = onSearchClick)
+            ExploreTopBar(onSearchClick = onSearchClick, searchActionModifier = searchActionModifier)
         },
     ) { padding ->
         ExploreBody(
@@ -120,6 +122,7 @@ internal fun ExploreContent(
             onMediaClick = onMediaClick,
             onMediaLongClick = onMediaLongClick,
             recommendationActions = recommendationActions,
+            kindSwitchModifier = kindSwitchModifier,
         )
     }
 
@@ -133,6 +136,7 @@ internal fun ExploreContent(
 }
 
 /** Pull-to-refresh, the kind chips and the three feed states — the part that has nothing to announce. */
+@Suppress("ModifierNaming") // the shell's tour highlight for the kind switch, forwarded below
 @Composable
 private fun ExploreBody(
     state: ExploreUiState,
@@ -146,6 +150,7 @@ private fun ExploreBody(
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
     recommendationActions: RecommendationActions,
+    kindSwitchModifier: Modifier = Modifier,
 ) {
     PullToRefreshBox(
         isRefreshing = state.refreshing,
@@ -155,7 +160,11 @@ private fun ExploreBody(
             .fillMaxSize(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            ExploreSegmentSwitch(state = state, onKindSelect = onKindSelect)
+            ExploreSegmentSwitch(
+                state = state,
+                onKindSelect = onKindSelect,
+                kindSwitchModifier = kindSwitchModifier,
+            )
             when {
                 state.sections.isNotEmpty() -> ExploreFeed(
                     state = state,
@@ -197,10 +206,12 @@ private fun ExploreBody(
  * the anime presentation flag (the underlying kind stays Series, which the Anime feed spans).
  * Returning to Movies/Series restores the default anime-free feed exactly as before.
  */
+@Suppress("ModifierNaming") // the shell's tour highlight, appended after the switch's own modifiers
 @Composable
 private fun ExploreSegmentSwitch(
     state: ExploreUiState,
     onKindSelect: (MediaKind, Boolean) -> Unit,
+    kindSwitchModifier: Modifier = Modifier,
 ) {
     TvSegmentedControl(
         labels = listOf(
@@ -222,7 +233,8 @@ private fun ExploreSegmentSwitch(
         },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs)
+            .then(kindSwitchModifier),
     )
 }
 
@@ -365,6 +377,7 @@ private fun ExploreSkeletonFeed(
 private fun ExploreTopBar(
     onSearchClick: () -> Unit,
     modifier: Modifier = Modifier,
+    searchActionModifier: Modifier = Modifier,
 ) {
     TopAppBar(
         modifier = modifier,
@@ -376,7 +389,7 @@ private fun ExploreTopBar(
             )
         },
         actions = {
-            IconButton(onClick = onSearchClick) {
+            IconButton(onClick = onSearchClick, modifier = searchActionModifier) {
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = stringResource(R.string.explore_search),

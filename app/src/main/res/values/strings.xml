@@ -7,15 +7,21 @@
     <string name="nav_library">مكتبتي</string>
     <string name="nav_profile">الملف الشخصي</string>
 
-    <!-- Onboarding tour -->
-    <string name="onboarding_skip">تخطّي</string>
-    <string name="onboarding_next">التالي</string>
-    <string name="onboarding_start">ابدأ</string>
-    <string name="onboarding_restore">استعادة نسخة احتياطية</string>
-    <string name="onboarding_slide1_title">كل أعمالك في مكان واحد</string>
-    <string name="onboarding_slide1_body">تتبّع الأفلام والمسلسلات، وقيّم ما تشاهد، ونظّم قائمة الانتظار.</string>
-    <string name="onboarding_slide2_title">مكتبتي وسجل المشاهدة</string>
-    <string name="onboarding_slide2_body">تابع ما تشاهده الآن، وراجع تقييماتك في سجل المشاهدة.</string>
-    <string name="onboarding_slide3_title">ابدأ كما يناسبك</string>
-    <string name="onboarding_slide3_body">استكشف التطبيق بلا حساب، أو استعِد نسختك الاحتياطية من الحساب.</string>
+    <!-- First-run spotlight tour -->
+    <string name="tour_skip">تخطّي</string>
+    <string name="tour_next">التالي</string>
+    <string name="tour_back">رجوع</string>
+    <string name="tour_finish">إنهاء الجولة</string>
+    <string name="tour_start">ابدأ الجولة</string>
+    <string name="tour_step_of">%1$d من %2$d</string>
+    <string name="tour_welcome_title">جولة قصيرة في التطبيق</string>
+    <string name="tour_welcome_body">سنمرّ على البحث والإضافة والمكتبة في أقل من دقيقة. يمكنك التخطّي في أي وقت.</string>
+    <string name="tour_search_title">ابحث عن أي عمل</string>
+    <string name="tour_search_body">ابحث باسم الفيلم أو المسلسل أو الأنمي، ثم افتح صفحته للتفاصيل والتقييم.</string>
+    <string name="tour_kinds_title">أفلام ومسلسلات وأنمي</string>
+    <string name="tour_kinds_body">اختر بين الأفلام والمسلسلات والأنمي، وتتغيّر القائمة وفق اختيارك.</string>
+    <string name="tour_library_title">أعمالك تُحفظ هنا</string>
+    <string name="tour_library_body">طوّل الضغط على صورة أي عمل لإضافته إلى قائمتك، ثم تجد كل ما جمعته هنا في «مكتبتي».</string>
+    <string name="tour_profile_title">ملفك وسجل مشاهدتك</string>
+    <string name="tour_profile_body">تجد في «الملف الشخصي» سجل المشاهدة وتقييماتك وإعداداتك، ومنها يمكنك إعادة عرض الجولة متى شئت.</string>
 </resources>
