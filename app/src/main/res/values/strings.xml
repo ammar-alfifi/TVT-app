@@ -8,20 +8,20 @@
     <string name="nav_profile">الملف الشخصي</string>
 
     <!-- First-run spotlight tour -->
-    <string name="tour_skip">تخطّي</string>
+    <string name="tour_skip">تخطَّ</string>
     <string name="tour_next">التالي</string>
     <string name="tour_back">رجوع</string>
     <string name="tour_finish">إنهاء الجولة</string>
     <string name="tour_start">ابدأ الجولة</string>
-    <string name="tour_step_of">%1$d من %2$d</string>
+    <string name="tour_step_of">الخطوة %1$d من %2$d</string>
     <string name="tour_welcome_title">جولة قصيرة في التطبيق</string>
-    <string name="tour_welcome_body">سنمرّ على البحث وتسجيل المشاهدة والمكتبة في أقل من دقيقة. يمكنك التخطّي في أي وقت.</string>
+    <string name="tour_welcome_body">سنمرّ على البحث وتسجيل المشاهدة والمكتبة في أقل من دقيقة. يمكنك التخطّي متى شئت.</string>
     <string name="tour_search_title">ابحث عن أي عمل</string>
-    <string name="tour_search_body">ابحث باسم الفيلم أو المسلسل أو الأنمي، ثم افتح صفحته للتفاصيل والتقييم.</string>
+    <string name="tour_search_body">ابحث باسم أي فيلم أو مسلسل أو أنمي، ثم افتح صفحته للتفاصيل والتقييم.</string>
     <string name="tour_watch_title">سجّل ما تشاهده</string>
-    <string name="tour_watch_body">اضغط صورة أي عمل لفتح صفحته، وعلّم حلقاته وأفلامه كمشاهدة وقيّمها هناك.</string>
-    <string name="tour_library_title">أعمالك تُحفظ هنا</string>
-    <string name="tour_library_body">طوّل الضغط على صورة أي عمل لإضافته إلى قائمتك، ثم تجد كل ما جمعته هنا في «مكتبتي».</string>
+    <string name="tour_watch_body">اضغط صورة أي عمل لفتح صفحته، ثم علّم ما شاهدته كمشاهدة وقيّمه.</string>
+    <string name="tour_library_title">أعمالك المحفوظة هنا</string>
+    <string name="tour_library_body">اضغط على صورة أي عمل ضغطةً مطوّلةً لإضافته إلى قائمتك. وفي «مكتبتي» افتح بطاقة مسلسلك من «متابعة المشاهدة» لتسجيل حلقتك التالية وتقييمها.</string>
     <string name="tour_profile_title">ملفك وسجل مشاهدتك</string>
-    <string name="tour_profile_body">في «الملف الشخصي» سجل مشاهدتك وتقييماتك، ومن «الإعدادات» فعّل إشعارات الحلقات الجديدة وأعِد عرض الجولة متى شئت.</string>
+    <string name="tour_profile_body">في «الملف الشخصي» سجل مشاهدتك وتقييماتك، ومن «الإعدادات» فعّل إشعارات الإصدارات الجديدة وأعِد عرض الجولة متى شئت.</string>
 </resources>

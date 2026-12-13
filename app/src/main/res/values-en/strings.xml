@@ -11,15 +11,15 @@
     <string name="tour_back">Back</string>
     <string name="tour_finish">End tour</string>
     <string name="tour_start">Start the tour</string>
-    <string name="tour_step_of">%1$d of %2$d</string>
+    <string name="tour_step_of">Step %1$d of %2$d</string>
     <string name="tour_welcome_title">A short tour of the app</string>
-    <string name="tour_welcome_body">We will cover search, logging watches and your library in under a minute. You can skip any time.</string>
+    <string name="tour_welcome_body">We will cover search, logging watches and your library in under a minute. You can skip whenever you like.</string>
     <string name="tour_search_title">Search for any title</string>
-    <string name="tour_search_body">Search by name for a movie, series or anime, then open its page for details and ratings.</string>
+    <string name="tour_search_body">Search by name for any movie, series or anime, then open its page for details and ratings.</string>
     <string name="tour_watch_title">Log what you watch</string>
-    <string name="tour_watch_body">Tap any title\'s artwork to open its page, then mark its episodes and films as watched and rate them there.</string>
+    <string name="tour_watch_body">Tap any title\'s artwork to open its page, then mark what you watched as watched and rate it.</string>
     <string name="tour_library_title">Your titles live here</string>
-    <string name="tour_library_body">Long-press any poster to add the title to your list, then find everything you collected here in My library.</string>
+    <string name="tour_library_body">Long-press any poster to add the title to your list. In My library, open your show\'s card from Continue watching to log and rate your next episode.</string>
     <string name="tour_profile_title">Your profile and watch log</string>
-    <string name="tour_profile_body">Your watch log and ratings live in Profile. From Settings you can enable new-episode notifications and replay this tour any time.</string>
+    <string name="tour_profile_body">Your watch log and ratings live in Profile. From Settings you can enable release notifications and replay this tour any time.</string>
 </resources>

@@ -898,7 +898,7 @@ _clear_first_run() {
     fi
     # The tour keeps its "skip" label in both locales.
     local label
-    for label in "تخطّي" "Skip"; do
+    for label in "تخطَّ" "تخطّي" "Skip"; do
         if _visible "$label"; then
             say "onboarding detected, skipping"
             cmd_tap "$label" >/dev/null
