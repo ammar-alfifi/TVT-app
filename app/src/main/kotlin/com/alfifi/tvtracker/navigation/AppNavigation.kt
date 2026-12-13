@@ -83,8 +83,8 @@ import ly.com.tahaben.showcase_layout_compose.model.Gravity
 import ly.com.tahaben.showcase_layout_compose.model.MsgAnimation
 import ly.com.tahaben.showcase_layout_compose.model.ShowcaseMsg
 import ly.com.tahaben.showcase_layout_compose.model.TargetShape
+import ly.com.tahaben.showcase_layout_compose.ui.ShowcaseLayout
 import ly.com.tahaben.showcase_layout_compose.ui.ShowcaseLayoutDefaults
-import ly.com.tahaben.showcase_layout_compose.ui.TargetShowcaseLayout
 
 @Suppress("LongMethod", "CyclomaticComplexMethod") // the shell in one place
 @Composable
@@ -220,7 +220,7 @@ fun AppNavigation(
         // The tour wraps the whole shell scaffold, bar included: only then can it dim the bottom
         // bar and highlight its tabs. The two Explore targets are published into [tourTargets]
         // because the Nav3 entry provider is built outside this content lambda (see its doc).
-        TargetShowcaseLayout(
+        ShowcaseLayout(
             isShowcasing = isShowcasing,
             onFinish = {
                 isShowcasing = false
@@ -235,44 +235,69 @@ fun AppNavigation(
             animationDuration = TOUR_ANIMATION_MS,
             colors = ShowcaseLayoutDefaults.colors(
                 overlayColor = MaterialTheme.colorScheme.scrim.copy(alpha = TOUR_OVERLAY_ALPHA),
-                pulseColor = MaterialTheme.colorScheme.primary,
             ),
         ) {
             val searchTitle = stringResource(R.string.tour_search_title)
             val searchBody = stringResource(R.string.tour_search_body)
-            val kindsTitle = stringResource(R.string.tour_kinds_title)
-            val kindsBody = stringResource(R.string.tour_kinds_body)
+            val watchTitle = stringResource(R.string.tour_watch_title)
+            val watchBody = stringResource(R.string.tour_watch_body)
             val libraryTitle = stringResource(R.string.tour_library_title)
             val libraryBody = stringResource(R.string.tour_library_body)
             val profileTitle = stringResource(R.string.tour_profile_title)
             val profileBody = stringResource(R.string.tour_profile_body)
+            // Remembered messages: rebuilding them every recomposition republished fresh tour
+            // modifiers through the holder and invalidated the whole Explore entry each time.
+            val searchMessage = remember(searchTitle, searchBody) {
+                firstRunTourStep(Gravity.Bottom) {
+                    FirstRunTourCard(
+                        step = STEP_SEARCH,
+                        total = TOUR_STEPS,
+                        title = searchTitle,
+                        body = searchBody,
+                        scope = this,
+                        handle = tourHandle,
+                    )
+                }
+            }
+            val watchMessage = remember(watchTitle, watchBody) {
+                firstRunTourStep(Gravity.Bottom) {
+                    FirstRunTourCard(
+                        step = STEP_WATCH,
+                        total = TOUR_STEPS,
+                        title = watchTitle,
+                        body = watchBody,
+                        scope = this,
+                        handle = tourHandle,
+                    )
+                }
+            }
+            val libraryMessage = remember(libraryTitle, libraryBody) {
+                firstRunTourStep(Gravity.Top) {
+                    FirstRunTourCard(
+                        step = STEP_LIBRARY,
+                        total = TOUR_STEPS,
+                        title = libraryTitle,
+                        body = libraryBody,
+                        scope = this,
+                        handle = tourHandle,
+                    )
+                }
+            }
+            val profileMessage = remember(profileTitle, profileBody) {
+                firstRunTourStep(Gravity.Top) {
+                    FirstRunTourCard(
+                        step = STEP_PROFILE,
+                        total = TOUR_STEPS,
+                        title = profileTitle,
+                        body = profileBody,
+                        scope = this,
+                        handle = tourHandle,
+                    )
+                }
+            }
             SideEffect {
-                tourTargets.searchAction = Modifier.showcase(
-                    index = STEP_SEARCH,
-                    message = firstRunTourStep(Gravity.Bottom) {
-                        FirstRunTourCard(
-                            step = STEP_SEARCH,
-                            total = TOUR_STEPS,
-                            title = searchTitle,
-                            body = searchBody,
-                            scope = this,
-                            handle = tourHandle,
-                        )
-                    },
-                )
-                tourTargets.kindSwitch = Modifier.showcase(
-                    index = STEP_KINDS,
-                    message = firstRunTourStep(Gravity.Bottom) {
-                        FirstRunTourCard(
-                            step = STEP_KINDS,
-                            total = TOUR_STEPS,
-                            title = kindsTitle,
-                            body = kindsBody,
-                            scope = this,
-                            handle = tourHandle,
-                        )
-                    },
-                )
+                tourTargets.searchAction = Modifier.showcase(STEP_SEARCH, searchMessage)
+                tourTargets.hero = Modifier.showcase(STEP_WATCH, watchMessage)
             }
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
@@ -292,32 +317,8 @@ fun AppNavigation(
                                     activeTab = index
                                 }
                             },
-                            libraryTabModifier = Modifier.showcase(
-                                index = STEP_LIBRARY,
-                                message = firstRunTourStep(Gravity.Top) {
-                                    FirstRunTourCard(
-                                        step = STEP_LIBRARY,
-                                        total = TOUR_STEPS,
-                                        title = libraryTitle,
-                                        body = libraryBody,
-                                        scope = this,
-                                        handle = tourHandle,
-                                    )
-                                },
-                            ),
-                            profileTabModifier = Modifier.showcase(
-                                index = STEP_PROFILE,
-                                message = firstRunTourStep(Gravity.Top) {
-                                    FirstRunTourCard(
-                                        step = STEP_PROFILE,
-                                        total = TOUR_STEPS,
-                                        title = profileTitle,
-                                        body = profileBody,
-                                        scope = this,
-                                        handle = tourHandle,
-                                    )
-                                },
-                            ),
+                            libraryTabModifier = Modifier.showcase(STEP_LIBRARY, libraryMessage),
+                            profileTabModifier = Modifier.showcase(STEP_PROFILE, profileMessage),
                         )
                     }
                 },
@@ -491,7 +492,7 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
             },
             onSearchClick = { kind, animeOnly -> actions.openGrid(null, kind, true, animeOnly) },
             searchActionModifier = actions.tourTargets.searchAction,
-            kindSwitchModifier = actions.tourTargets.kindSwitch,
+            heroModifier = actions.tourTargets.hero,
         )
     }
     entry<Library> {
@@ -659,14 +660,14 @@ private fun isTourStartBlocked(
 /** The spotlight tour's four steps, in registration order; the greeting is step 0. */
 private const val TOUR_STEPS = 4
 private const val STEP_SEARCH = 1
-private const val STEP_KINDS = 2
+private const val STEP_WATCH = 2
 private const val STEP_LIBRARY = 3
 private const val STEP_PROFILE = 4
-private const val TOUR_ANIMATION_MS = 700
-private const val WELCOME_FADE_MS = 400
+private const val TOUR_ANIMATION_MS = 350
+private const val WELCOME_FADE_MS = 250
 private const val TOUR_START_DELAY_MS = 700L
 private const val TOUR_REPLAY_DELAY_MS = 1_400L
 private const val TOUR_OVERLAY_ALPHA = 0.85f
 
-/** The smallest corner among the tour's targets (the kind switch's ends) minus a safety margin. */
+/** A small radius that cannot clip any target: the round search action, the square hero, the tabs. */
 private val TourCornerRadius = 8.dp

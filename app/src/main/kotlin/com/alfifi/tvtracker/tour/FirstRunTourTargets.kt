@@ -16,5 +16,5 @@ import androidx.compose.ui.Modifier
  */
 internal class FirstRunTourTargets {
     var searchAction: Modifier by mutableStateOf(Modifier)
-    var kindSwitch: Modifier by mutableStateOf(Modifier)
+    var hero: Modifier by mutableStateOf(Modifier)
 }

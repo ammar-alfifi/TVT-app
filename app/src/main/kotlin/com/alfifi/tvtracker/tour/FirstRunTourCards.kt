@@ -29,9 +29,13 @@ import ly.com.tahaben.showcase_layout_compose.model.MsgAnimation
 import ly.com.tahaben.showcase_layout_compose.model.ShowcaseMsg
 import ly.com.tahaben.showcase_layout_compose.model.ShowcaseMsgScope
 
-/** Every tour step shares one look and one fade; only the card content differs. */
+/**
+ * Every tour step shares one look and one short fade; only the card content differs. The fades
+ * stay short on purpose: long step transitions read as lag between taps. No arrows — each card
+ * sits beside its target, and the library's arrows cross whatever lies between far targets.
+ */
 internal fun firstRunTourStep(
-    gravity: Gravity = Gravity.Auto,
+    gravity: Gravity,
     content: @Composable ShowcaseMsgScope.() -> Unit,
 ): ShowcaseMsg = ShowcaseMsg(
     gravity = gravity,
@@ -198,8 +202,8 @@ private fun TourStepDots(current: Int, total: Int) {
     }
 }
 
-private const val ENTER_FADE_MILLIS = 350
-private const val EXIT_FADE_MILLIS = 250
+private const val ENTER_FADE_MILLIS = 200
+private const val EXIT_FADE_MILLIS = 150
 private const val INACTIVE_DOT_ALPHA = 0.4f
 
 private val TourCardWidth = 300.dp

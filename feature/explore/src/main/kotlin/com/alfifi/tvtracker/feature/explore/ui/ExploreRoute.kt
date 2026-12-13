@@ -24,8 +24,8 @@ import com.alfifi.tvtracker.feature.explore.RecommendationActions
  * ([onSeeAllSection]), and the search action opens the grid with the search overlay
  * ([onSearchClick]).
  *
- * [searchActionModifier] and [kindSwitchModifier] are the shell's first-run tour highlights,
- * applied to the search action and the kind switch; empty everywhere else.
+ * [searchActionModifier] and [heroModifier] are the shell's first-run tour highlights, applied
+ * to the search action and the hero header; empty everywhere else.
  */
 @Composable
 fun ExploreRoute(
@@ -35,7 +35,7 @@ fun ExploreRoute(
     onSearchClick: (MediaKind, Boolean) -> Unit,
     modifier: Modifier = Modifier,
     searchActionModifier: Modifier = Modifier,
-    kindSwitchModifier: Modifier = Modifier,
+    heroModifier: Modifier = Modifier,
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -73,6 +73,6 @@ fun ExploreRoute(
         recommendationActions = recommendationActions,
         modifier = modifier,
         searchActionModifier = searchActionModifier,
-        kindSwitchModifier = kindSwitchModifier,
+        heroModifier = heroModifier,
     )
 }

@@ -85,7 +85,7 @@ internal fun ExploreContent(
     recommendationActions: RecommendationActions,
     modifier: Modifier = Modifier,
     searchActionModifier: Modifier = Modifier,
-    kindSwitchModifier: Modifier = Modifier,
+    heroModifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     val refreshFailedMessage = stringResource(R.string.explore_refresh_failed)
@@ -122,7 +122,7 @@ internal fun ExploreContent(
             onMediaClick = onMediaClick,
             onMediaLongClick = onMediaLongClick,
             recommendationActions = recommendationActions,
-            kindSwitchModifier = kindSwitchModifier,
+            heroModifier = heroModifier,
         )
     }
 
@@ -136,7 +136,7 @@ internal fun ExploreContent(
 }
 
 /** Pull-to-refresh, the kind chips and the three feed states — the part that has nothing to announce. */
-@Suppress("ModifierNaming") // the shell's tour highlight for the kind switch, forwarded below
+@Suppress("ModifierNaming") // the shell's tour highlight for the hero header, forwarded below
 @Composable
 private fun ExploreBody(
     state: ExploreUiState,
@@ -150,7 +150,7 @@ private fun ExploreBody(
     onMediaClick: (MediaSummary) -> Unit,
     onMediaLongClick: (MediaSummary) -> Unit,
     recommendationActions: RecommendationActions,
-    kindSwitchModifier: Modifier = Modifier,
+    heroModifier: Modifier = Modifier,
 ) {
     PullToRefreshBox(
         isRefreshing = state.refreshing,
@@ -160,11 +160,7 @@ private fun ExploreBody(
             .fillMaxSize(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            ExploreSegmentSwitch(
-                state = state,
-                onKindSelect = onKindSelect,
-                kindSwitchModifier = kindSwitchModifier,
-            )
+            ExploreSegmentSwitch(state = state, onKindSelect = onKindSelect)
             when {
                 state.sections.isNotEmpty() -> ExploreFeed(
                     state = state,
@@ -177,6 +173,7 @@ private fun ExploreBody(
                     onMediaLongClick = onMediaLongClick,
                     onShowReason = recommendationActions.onShowReason,
                     modifier = Modifier.weight(1f),
+                    heroModifier = heroModifier,
                 )
 
                 state.loading -> ExploreSkeletonFeed(
@@ -188,6 +185,7 @@ private fun ExploreBody(
                     onShowReason = recommendationActions.onShowReason,
                     onSeeAll = onSeeAllSection,
                     modifier = Modifier.weight(1f),
+                    heroModifier = heroModifier,
                 )
 
                 else -> ExploreErrorState(
@@ -206,12 +204,10 @@ private fun ExploreBody(
  * the anime presentation flag (the underlying kind stays Series, which the Anime feed spans).
  * Returning to Movies/Series restores the default anime-free feed exactly as before.
  */
-@Suppress("ModifierNaming") // the shell's tour highlight, appended after the switch's own modifiers
 @Composable
 private fun ExploreSegmentSwitch(
     state: ExploreUiState,
     onKindSelect: (MediaKind, Boolean) -> Unit,
-    kindSwitchModifier: Modifier = Modifier,
 ) {
     TvSegmentedControl(
         labels = listOf(
@@ -233,8 +229,7 @@ private fun ExploreSegmentSwitch(
         },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs)
-            .then(kindSwitchModifier),
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
     )
 }
 
@@ -280,6 +275,7 @@ private fun ExploreFeed(
     onMediaLongClick: (MediaSummary) -> Unit,
     onShowReason: (Recommendation) -> Unit,
     modifier: Modifier = Modifier,
+    heroModifier: Modifier = Modifier,
 ) {
     LazyColumn(
         modifier = modifier,
@@ -288,7 +284,7 @@ private fun ExploreFeed(
         contentPadding = PaddingValues(bottom = TvSpacing.xl),
     ) {
         item(key = HERO_KEY) {
-            ExploreHero(hero = state.hero, onMediaClick = onMediaClick)
+            ExploreHero(hero = state.hero, onMediaClick = onMediaClick, modifier = heroModifier)
         }
         item(key = RECOMMENDATIONS_KEY) {
             ForYouBlock(
@@ -329,6 +325,7 @@ private fun ExploreSkeletonFeed(
     onShowReason: (Recommendation) -> Unit,
     onSeeAll: (ExploreSectionType) -> Unit,
     modifier: Modifier = Modifier,
+    heroModifier: Modifier = Modifier,
 ) {
     val sweep = rememberShimmerSweep()
     LazyColumn(
@@ -337,7 +334,7 @@ private fun ExploreSkeletonFeed(
         contentPadding = PaddingValues(bottom = TvSpacing.xl),
     ) {
         item(key = HERO_KEY) {
-            ExploreHeroSkeleton(sweep = sweep)
+            ExploreHeroSkeleton(sweep = sweep, modifier = heroModifier)
         }
         item(key = RECOMMENDATIONS_KEY) {
             ForYouBlock(
