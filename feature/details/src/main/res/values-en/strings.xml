@@ -87,7 +87,6 @@
     <string name="details_episode_rating_value">Your rating: %1$s of 10</string>
     <string name="details_episode_rate">Rate this episode</string>
     <string name="details_rating_prompt_episode">Season %1$s · Episode %2$s</string>
-    <string name="details_trailer_play">Play video</string>
 
     <!-- Media viewer -->
     <string name="details_media">Photos and videos</string>
@@ -243,23 +242,11 @@
     <string name="details_share_type_movie">Movie</string>
     <string name="details_share_type_series">Series</string>
     <string name="details_share_watched_badge">Watched</string>
-    <string name="details_share_chart_rated">%1$s rated</string>
-    <string name="details_share_imdb_label">IMDb</string>
     <string name="details_share_imdb_score">IMDb %1$s</string>
     <string name="details_share_liked">Liked</string>
     <string name="details_share_cast">Starring</string>
-    <string name="details_share_episodes_average">Episode average</string>
-    <string name="details_share_best_season">Best season</string>
-    <string name="details_share_my_average">My average</string>
-    <string name="details_share_rated_episodes">Rated episodes</string>
-    <string name="details_share_synopsis_heading">Synopsis</string>
     <string name="details_share_review_heading">My review</string>
-    <string name="details_share_profile_heading">Profile</string>
-    <string name="details_share_fact_genre">Genre</string>
-    <string name="details_share_fact_episodes">Episodes</string>
-    <string name="details_share_fact_runtime">Runtime</string>
     <string name="details_share_fact_age">Age rating</string>
-    <string name="details_share_released">Released: %1$s</string>
     <string name="details_share_score_of_ten">%1$s/10</string>
     <string name="details_share_band_absolute">Absolute Cinema</string>
     <string name="details_share_band_awesome">Awesome</string>

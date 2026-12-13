@@ -4,8 +4,14 @@
     <string name="profile_share">Share profile</string>
     <string name="profile_edit">Edit profile</string>
     <string name="profile_avatar">Profile picture</string>
-    <string name="profile_level_points">%1$s · %2$d points</string>
-    <string name="profile_badges_progress">%1$d of %2$d badges</string>
+    <plurals name="profile_level_points">
+        <item quantity="one">%1$s · %2$d point</item>
+        <item quantity="other">%1$s · %2$d points</item>
+    </plurals>
+    <plurals name="profile_badges_progress">
+        <item quantity="one">%1$d of %2$d badge</item>
+        <item quantity="other">%1$d of %2$d badges</item>
+    </plurals>
     <plurals name="profile_badge_points">
         <item quantity="one">%1$d point</item>
         <item quantity="other">%1$d points</item>
@@ -127,7 +133,10 @@
     <string name="badges_category_lists">Lists</string>
     <string name="badges_category_special">Special</string>
     <string name="badges_unlocked_message">New badge unlocked: %1$s</string>
-    <string name="badges_unlocked_many_message">%1$d new badges unlocked, latest: %2$s</string>
+    <plurals name="badges_unlocked_many_message">
+        <item quantity="one">%1$d new badge unlocked, latest: %2$s</item>
+        <item quantity="other">%1$d new badges unlocked, latest: %2$s</item>
+    </plurals>
 
     <!-- Share -->
     <string name="share_title">Share profile</string>
@@ -136,7 +145,6 @@
     <string name="share_copy_link">Copy link</string>
     <string name="share_copied">Link copied.</string>
     <string name="share_failed">Could not share.</string>
-    <string name="share_note">A link that works offline in the app and shows a short card. Sign in to keep your own copy and share your ratings and lists.</string>
     <string name="share_note_cloud">The link opens your profile on any device: your ratings, the titles you liked, and your lists.</string>
     <string name="share_note_cloud_no_lists">The link opens your profile on any device: your ratings and the titles you liked, without your lists.</string>
     <string name="share_note_card">A snapshot card that does not update on its own. Sign in to share a live profile on any device.</string>
@@ -165,7 +173,6 @@
     <string name="share_rotated">Link renewed; the old one no longer works.</string>
     <string name="share_revoked">Link revoked.</string>
     <string name="share_manage_failed">Could not update the link. Try again.</string>
-    <string name="share_stats_line">Titles watched: %1$d · Ratings: %2$d · Badges: %3$d</string>
 
     <!-- Shared profile -->
     <string name="shared_title">Shared profile</string>

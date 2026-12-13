@@ -238,6 +238,32 @@ class RecommendationRankerTest {
     }
 
     @Test
+    fun `a candidate near the liked runtime outranks one a full tolerance away`() {
+        val signals = listOf(signal(10, liked = true, runtimeMinutes = 100))
+        val far = candidate(101, RecommendationSource.GENRE, runtimeMinutes = 220, imdbRating = 8.0)
+        val near = candidate(100, RecommendationSource.GENRE, runtimeMinutes = 100, imdbRating = 8.0)
+
+        val feed = RecommendationRanker.rank(signals, listOf(far, near), limit = 2, nowMillis = NOW)
+
+        assertThat(feed.items.map { it.media.mediaId }).containsExactly(100L, 101L).inOrder()
+    }
+
+    @Test
+    fun `signals without a runtime leave runtime unscored instead of crashing`() {
+        val signals = listOf(signal(10, liked = true, runtimeMinutes = null))
+        val candidates = listOf(
+            candidate(100, RecommendationSource.GENRE, runtimeMinutes = 90, imdbRating = 8.0),
+            candidate(101, RecommendationSource.GENRE, runtimeMinutes = 300, imdbRating = 8.0),
+        )
+
+        val feed = RecommendationRanker.rank(signals, candidates, limit = 2, nowMillis = NOW)
+
+        // No preferred runtime exists, so both score the neutral runtime term and the
+        // provider order decides — the first candidate stays first.
+        assertThat(feed.items.map { it.media.mediaId }).containsExactly(100L, 101L).inOrder()
+    }
+
+    @Test
     fun `recent taste outweighs the same taste from a year ago`() {
         val signals = listOf(
             signal(10, genres = listOf(28), liked = true, updatedAt = NOW - 365 * DAY),
@@ -361,13 +387,14 @@ class RecommendationRankerTest {
         episodeCompletion: Double = 0.0,
         episodeRating: Double? = null,
         abandoned: Boolean = false,
+        runtimeMinutes: Int? = 100,
     ) = RecommendationSignal(
         mediaId = id,
         mediaType = mediaType,
         title = "signal-$id",
         genreIds = genres,
         releaseDate = "2020-01-01",
-        runtimeMinutes = 100,
+        runtimeMinutes = runtimeMinutes,
         isLiked = liked,
         rating = rating,
         isWatched = watched,

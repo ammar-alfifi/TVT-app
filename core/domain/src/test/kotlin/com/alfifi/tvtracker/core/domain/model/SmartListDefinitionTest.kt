@@ -147,6 +147,29 @@ class SmartListDefinitionTest {
     }
 
     @Test
+    fun `year name parts cover the until-only, equal and reversed-range shapes`() {
+        fun parts(from: Int?, to: Int?) = SmartListDefinition(
+            scope = SmartListScope.SERIES,
+            conditions = SmartListConditions(yearFrom = from, yearTo = to),
+        ).nameParts()
+
+        assertThat(parts(from = null, to = 2010)).containsExactly(
+            SmartListNamePart.Series,
+            SmartListNamePart.YearUntil(2010),
+        ).inOrder()
+        assertThat(parts(from = 2005, to = 2005)).containsExactly(
+            SmartListNamePart.Series,
+            SmartListNamePart.Year(2005),
+        ).inOrder()
+        // A reversed pair is named low-to-high, the same order the migration normalises to.
+        assertThat(parts(from = 2016, to = 2000)).containsExactly(
+            SmartListNamePart.Series,
+            SmartListNamePart.YearRange(2000, 2016),
+        ).inOrder()
+        assertThat(parts(from = null, to = null)).containsExactly(SmartListNamePart.Series)
+    }
+
+    @Test
     fun `a genre rule lives inside one kind and cannot be stored outside it`() {
         val movies = SmartListDefinition(
             scope = SmartListScope.MOVIES,

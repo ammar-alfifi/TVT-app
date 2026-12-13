@@ -140,7 +140,7 @@ private fun exportLabels(export: CustomListExport, format: ExportFormat): Export
         items = pluralStringResource(R.plurals.library_export_items, export.items.size, export.items.size),
         snapshot = stringResource(R.string.library_export_snapshot).takeIf { export.isSnapshot },
         // The cap is a fact of the file, so the file says it instead of ending silently.
-        truncated = stringResource(R.string.library_export_truncated, export.items.size)
+        truncated = pluralStringResource(R.plurals.library_export_truncated, export.items.size, export.items.size)
             .takeIf { export.isTruncated },
     )
 }

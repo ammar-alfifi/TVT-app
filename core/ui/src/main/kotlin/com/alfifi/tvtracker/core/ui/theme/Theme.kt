@@ -3,6 +3,8 @@ package com.alfifi.tvtracker.core.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.luminance
 import com.zaki.dynamic.core.LocalThemeController
@@ -59,7 +61,10 @@ fun BaseTheme(
 @Composable
 fun ExportTheme(dark: Boolean, content: @Composable () -> Unit) {
     val controller = LocalThemeController.current.controller
-    val resolvedId = controller.state.value.resolved.id
+    // Subscribe, don't peek: `.value` in composition never recomposes when the picked
+    // family changes while the export surface is open.
+    val themeState by controller.state.collectAsState()
+    val resolvedId = themeState.resolved.id
     val families = remember(controller) { controller.getAvailableThemeFamilies() }
     val family = remember(families, resolvedId) {
         families.firstOrNull { it.light.id == resolvedId || it.dark.id == resolvedId }

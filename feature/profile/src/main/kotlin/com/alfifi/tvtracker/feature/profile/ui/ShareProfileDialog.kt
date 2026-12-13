@@ -1,6 +1,8 @@
 package com.alfifi.tvtracker.feature.profile.ui
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,17 +41,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import coil.imageLoader
+import coil.request.ImageRequest
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.model.PreparedProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
+import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.share.ShareImageWriter
 import com.alfifi.tvtracker.core.ui.share.copyToClipboard
 import com.alfifi.tvtracker.core.ui.share.shareImage
 import com.alfifi.tvtracker.core.ui.share.shareText
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
+import com.alfifi.tvtracker.core.ui.theme.isDarkPalette
 import com.alfifi.tvtracker.feature.profile.ProfileUiState
 import com.alfifi.tvtracker.feature.profile.R
 import kotlinx.coroutines.launch
@@ -89,34 +99,89 @@ internal fun ShareProfileDialog(
     val link = share?.link
     val actionsEnabled = link != null && !shareLoading && !shareBusy && !shareRevoked
     val colorScheme = MaterialTheme.colorScheme
-    val palette = remember(colorScheme) {
+    // Same tile ground as the profile stats card: in a dark palette primaryContainer is a
+    // light lilac that would glow on the exported card, so the accent stays in the pill.
+    val darkPalette = isDarkPalette()
+    val palette = remember(colorScheme, darkPalette) {
         ShareImagePalette(
             background = colorScheme.surfaceVariant.toArgb(),
             onBackground = colorScheme.onSurfaceVariant.toArgb(),
             primary = colorScheme.primary.toArgb(),
+            onPrimary = colorScheme.onPrimary.toArgb(),
             avatarBackground = colorScheme.secondaryContainer.toArgb(),
             avatarForeground = colorScheme.onSecondaryContainer.toArgb(),
+            tileBackground = (
+                if (darkPalette) colorScheme.surfaceContainerHigh else colorScheme.primaryContainer
+                ).toArgb(),
         )
     }
     val badgeLabels = rememberShareBadgeLabels(state.unlockedIds)
-    val levelLine = stringResource(R.string.profile_level_points, levelLabel(state.level), state.points)
-    val statsLine = stringResource(
-        R.string.share_stats_line,
-        state.stats.watched,
-        state.stats.rated,
-        state.stats.badges,
+    val levelLine = pluralStringResource(
+        R.plurals.profile_level_points,
+        state.points,
+        levelLabel(state.level),
+        state.points,
     )
+    val statTiles = listOf(
+        ShareStatTile(
+            value = state.stats.watched.toString(),
+            label = stringResource(R.string.profile_stat_watched),
+        ),
+        ShareStatTile(
+            value = state.stats.rated.toString(),
+            label = stringResource(R.string.profile_stat_rated),
+        ),
+        ShareStatTile(
+            value = state.stats.badges.toString(),
+            label = stringResource(R.string.profile_stat_badges),
+        ),
+    )
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val cardFooter = stringResource(R.string.share_card_footer)
     val displayName = profileName(state.displayName)
-    val cardBitmap = remember(displayName, levelLine, statsLine, badgeLabels, variant, palette) {
+    // The strip across the card's top is the owner's own art — best-rated first, then recent —
+    // the same collage rival trackers lead their share cards with. Posters are the w342 bucket
+    // the profile rails already cache, so the strip usually settles from memory, not network.
+    val posterUrls = remember(state.dashboard.topRated, state.dashboard.recentlyWatched) {
+        (state.dashboard.topRated.asSequence() + state.dashboard.recentlyWatched.asSequence())
+            .mapNotNull { media -> TmdbImages.poster(media.posterPath) }
+            .distinct()
+            .take(SHARE_POSTER_COUNT)
+            .toList()
+    }
+    var posters by remember(posterUrls) { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var postersReady by remember(posterUrls) { mutableStateOf(posterUrls.isEmpty()) }
+    LaunchedEffect(posterUrls) {
+        posters = posterUrls.mapNotNull { url -> loadShareBitmap(context, url) }
+        postersReady = true
+    }
+    var avatarBitmap by remember(state.profile.imageUrl) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(state.profile.imageUrl) {
+        avatarBitmap = state.profile.imageUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.let { url -> loadShareBitmap(context, url) }
+    }
+    val cardBitmap = remember(
+        displayName,
+        levelLine,
+        statTiles,
+        badgeLabels,
+        variant,
+        palette,
+        posters,
+        avatarBitmap,
+    ) {
         ProfileShareImageRenderer.render(
             name = displayName,
             levelLine = levelLine,
-            statsLine = statsLine,
+            stats = statTiles,
             footer = cardFooter,
             badges = badgeLabels,
+            posters = posters,
+            avatar = avatarBitmap,
             variant = variant,
             palette = palette,
+            rtl = isRtl,
         )
     }
     AlertDialog(
@@ -133,6 +198,7 @@ internal fun ShareProfileDialog(
                 cloudLinked = cloudLinked,
                 tokenStatus = tokenStatus,
                 actionsEnabled = actionsEnabled,
+                imageReady = postersReady,
                 variant = variant,
                 showQr = showQr,
                 bitmap = cardBitmap,
@@ -260,6 +326,7 @@ private fun VariantSelector(variant: ShareCardVariant, onVariantChange: (ShareCa
 @Composable
 private fun ShareActions(
     enabled: Boolean,
+    imageEnabled: Boolean,
     showQr: Boolean,
     onToggleQr: () -> Unit,
     onShareImage: () -> Unit,
@@ -270,10 +337,12 @@ private fun ShareActions(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
+        // The image exit waits for the poster strip: what the sender previewed is what the
+        // recipient gets, so a still-loading card is never handed out poster-less.
         ShareActionRow(
             icon = Icons.Filled.Image,
             text = stringResource(R.string.share_image),
-            enabled = enabled,
+            enabled = imageEnabled,
             onClick = onShareImage,
         )
         ShareActionRow(
@@ -386,6 +455,7 @@ private fun ShareDialogBody(
     cloudLinked: Boolean,
     tokenStatus: List<ProfileTokenInfo>,
     actionsEnabled: Boolean,
+    imageReady: Boolean,
     variant: ShareCardVariant,
     showQr: Boolean,
     bitmap: Bitmap,
@@ -422,6 +492,7 @@ private fun ShareDialogBody(
         )
         ShareActions(
             enabled = actionsEnabled,
+            imageEnabled = actionsEnabled && imageReady,
             showQr = showQr,
             onToggleQr = onToggleQr,
             onShareImage = onShareImage,
@@ -476,6 +547,24 @@ private fun SharePreviewSection(
         ShareProfileCard(bitmap = bitmap)
     }
 }
+
+/**
+ * Loads one strip/avatar bitmap for the exported card. Hardware bitmaps are refused (a software
+ * canvas cannot draw them) and a missing or offline image simply leaves its slot out — the
+ * card must never fail to share over a poster.
+ */
+private suspend fun loadShareBitmap(context: Context, url: String): Bitmap? =
+    runCatchingCancellable {
+        val request = ImageRequest.Builder(context)
+            .data(url)
+            .allowHardware(false)
+            .crossfade(false)
+            .build()
+        (context.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap
+    }.getOrNull()
+
+/** Posters across the exported card's top strip — four cells fill the rival cards' collage row. */
+private const val SHARE_POSTER_COUNT = 4
 
 /** The banner glyph names the form on offer: live cloud, frozen snapshot, or revoked link. */
 private fun bannerIcon(share: PreparedProfileShare?, shareRevoked: Boolean): ImageVector = when {

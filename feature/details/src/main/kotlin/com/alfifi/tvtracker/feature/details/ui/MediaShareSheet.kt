@@ -1433,7 +1433,10 @@ private fun ImageBitmap.toFitCanvas(
         canvas.drawColor(palette.surface.toArgb())
         // The capture may be hardware-backed, which a software canvas refuses to draw.
         val captured = asAndroidBitmap()
-        val source = if (captured.config == android.graphics.Bitmap.Config.HARDWARE) {
+        // HARDWARE only exists from API 26; reading the constant on API 24–25 throws.
+        val hardwareBacked = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            captured.config == android.graphics.Bitmap.Config.HARDWARE
+        val source = if (hardwareBacked) {
             captured.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: captured
         } else {
             captured

@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,7 +114,7 @@ internal fun ProfileTopBar(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stringResource(R.string.profile_level_points, levelLabel(level), points),
+                text = pluralStringResource(R.plurals.profile_level_points, points, levelLabel(level), points),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

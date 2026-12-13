@@ -16,7 +16,7 @@ fun genreLabel(id: Int, fallback: String): String {
 }
 
 /** Source names the cached payloads carry, mapped back to the canonical id. */
-private val GENRE_SOURCE_IDS: Map<String, Int> = mapOf(
+internal val GENRE_SOURCE_IDS: Map<String, Int> = mapOf(
     "أكشن" to 28, "Action" to 28,
     "مغامرة" to 12, "Adventure" to 12,
     "رسوم متحركة" to 16, "أنيميشن" to 16, "Animation" to 16,
@@ -36,6 +36,16 @@ private val GENRE_SOURCE_IDS: Map<String, Int> = mapOf(
     "إثارة" to 53, "تشويق" to 53, "Thriller" to 53,
     "حرب" to 10752, "حربي" to 10752, "War" to 10752,
     "غربي" to 37, "Western" to 37,
+    // Series-only genres (TMDB TV list): imported rows carry names without ids, and the
+    // name path is the only way back to the localized label for them.
+    "حركة ومغامرة" to 10759, "Action & Adventure" to 10759,
+    "أطفال" to 10762, "Kids" to 10762,
+    "أخبار" to 10763, "News" to 10763,
+    "واقع" to 10764, "Reality" to 10764,
+    "فانتازيا وخيال علمي" to 10765, "Sci-Fi & Fantasy" to 10765,
+    "أوبرا الصابون" to 10766, "Soap" to 10766,
+    "برامج حوارية" to 10767, "Talk" to 10767,
+    "حرب وسياسة" to 10768, "War & Politics" to 10768,
 )
 
 /** A stored genre name (payloads keep the source wording) resolved to the canonical label. */
@@ -45,7 +55,7 @@ fun genreLabel(name: String): String {
     return stringResource(GENRE_LABELS.getValue(id))
 }
 
-private val GENRE_LABELS: Map<Int, Int> = mapOf(
+internal val GENRE_LABELS: Map<Int, Int> = mapOf(
     28 to R.string.genre_28,
     12 to R.string.genre_12,
     16 to R.string.genre_16,

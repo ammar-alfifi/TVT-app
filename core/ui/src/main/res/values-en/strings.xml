@@ -2,12 +2,10 @@
 <resources>
     <!-- Navigation -->
     <!-- Common UI -->
-    <string name="try_again">Try again</string>
 
     <!-- Accessibility -->
     <string name="content_description_loading">Loading</string>
     <string name="rating_clear">Clear rating</string>
-    <string name="content_description_error_animation">Error</string>
     <string name="state_error_title">Could not load</string>
     <string name="state_error_fallback">Check your connection and try again</string>
     <string name="state_retry">Try again</string>

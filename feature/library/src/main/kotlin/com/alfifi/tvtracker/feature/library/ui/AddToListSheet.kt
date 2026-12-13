@@ -41,6 +41,7 @@ import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.AddToListFeedback
+import com.alfifi.tvtracker.feature.library.AddToListUiState
 import com.alfifi.tvtracker.feature.library.AddToListViewModel
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.delay
@@ -81,116 +82,144 @@ fun AddToListSheet(
         modifier = modifier,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(bottom = TvSpacing.md)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = TvSpacing.md, end = TvSpacing.xxs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.library_add_to_list_title, media.title),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.library_add_to_list_close),
-                    )
-                }
-            }
+            AddToListHeader(title = media.title, onDismiss = onDismiss)
 
-            when {
-                state.loading -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(TvSpacing.sm * 2),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        androidx.compose.material3.CircularProgressIndicator()
-                        Text(
-                            text = stringResource(R.string.library_add_to_list_loading),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = TvSpacing.xs),
-                        )
-                    }
-                }
+            AddToListBody(state = state, onToggle = viewModel::onToggleMembership)
 
-                state.lists.isEmpty() -> Text(
-                    text = stringResource(R.string.library_add_to_list_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(
-                        horizontal = TvSpacing.md,
-                        vertical = TvSpacing.xs,
-                    ),
-                )
-
-                else -> LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = LISTS_MAX_HEIGHT),
-                ) {
-                    items(state.lists, key = { list -> list.id }) { list ->
-                        ListToggleRow(
-                            list = list,
-                            isMember = list.id in state.memberListIds,
-                            onClick = { viewModel.onToggleMembership(list.id) },
-                        )
-                    }
-                }
-            }
-
-            feedback?.let { message ->
-                Text(
-                    text = when (message) {
-                        is AddToListFeedback.Added ->
-                            stringResource(R.string.library_add_to_list_added_named, message.listName)
-                        is AddToListFeedback.Removed ->
-                            stringResource(R.string.library_add_to_list_removed_named, message.listName)
-                        is AddToListFeedback.WriteFailed ->
-                            stringResource(R.string.library_pinned_write_failed)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    // A failure is not a confirmation: the module tints its error rows with the
-                    // theme's error role already (ListItems, RatedEpisodes), so this one matches.
-                    color = if (message is AddToListFeedback.WriteFailed) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
-                )
-            }
+            feedback?.let { message -> AddToListFeedbackText(message) }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = TvSpacing.xs))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = TvSpacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-            ) {
-                OutlinedTextField(
-                    value = state.newListName,
-                    onValueChange = viewModel::onNewListNameChange,
-                    label = { Text(text = stringResource(R.string.library_add_to_list_new)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
+            CreateListRow(
+                newListName = state.newListName,
+                canCreate = state.canCreate,
+                onNameChange = viewModel::onNewListNameChange,
+                onCreate = viewModel::onCreateAndAdd,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddToListHeader(title: String, onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = TvSpacing.md, end = TvSpacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.library_add_to_list_title, title),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onDismiss) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.library_add_to_list_close),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddToListBody(state: AddToListUiState, onToggle: (Long) -> Unit) {
+    when {
+        state.loading -> Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(TvSpacing.sm * 2),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.material3.CircularProgressIndicator()
+                Text(
+                    text = stringResource(R.string.library_add_to_list_loading),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = TvSpacing.xs),
                 )
-                Button(
-                    onClick = viewModel::onCreateAndAdd,
-                    enabled = state.canCreate,
-                    modifier = Modifier.heightIn(min = MinTouchTarget),
-                ) { Text(text = stringResource(R.string.library_add_to_list_create)) }
             }
         }
+
+        state.lists.isEmpty() -> Text(
+            text = stringResource(R.string.library_add_to_list_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(
+                horizontal = TvSpacing.md,
+                vertical = TvSpacing.xs,
+            ),
+        )
+
+        else -> LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = LISTS_MAX_HEIGHT),
+        ) {
+            items(state.lists, key = { list -> list.id }) { list ->
+                ListToggleRow(
+                    list = list,
+                    isMember = list.id in state.memberListIds,
+                    onClick = { onToggle(list.id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddToListFeedbackText(feedback: AddToListFeedback) {
+    Text(
+        text = when (feedback) {
+            is AddToListFeedback.Added ->
+                stringResource(R.string.library_add_to_list_added_named, feedback.listName)
+            is AddToListFeedback.Removed ->
+                stringResource(R.string.library_add_to_list_removed_named, feedback.listName)
+            is AddToListFeedback.WriteFailed ->
+                stringResource(R.string.library_pinned_write_failed)
+        },
+        style = MaterialTheme.typography.labelMedium,
+        // A failure is not a confirmation: the module tints its error rows with the
+        // theme's error role already (ListItems, RatedEpisodes), so this one matches.
+        color = if (feedback is AddToListFeedback.WriteFailed) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.primary
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
+    )
+}
+
+@Composable
+private fun CreateListRow(
+    newListName: String,
+    canCreate: Boolean,
+    onNameChange: (String) -> Unit,
+    onCreate: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = TvSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+    ) {
+        OutlinedTextField(
+            value = newListName,
+            onValueChange = onNameChange,
+            label = { Text(text = stringResource(R.string.library_add_to_list_new)) },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+        )
+        Button(
+            onClick = onCreate,
+            enabled = canCreate,
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+        ) { Text(text = stringResource(R.string.library_add_to_list_create)) }
     }
 }
 

@@ -2,9 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>LongMethod:ProfileComponents.kt:@Composable internal fun ProfileMediaCard( media: MediaSummary, onClick: () -> Unit, modifier: Modifier = Modifier, caption: String? = null, rating: Double? = null, bottomBadge: String? = null, stillPath: String? = null, logoPath: String? = null, )</ID>
-    <ID>LongMethod:ProfileScreen.kt:@Composable private fun ProfileStatsCard( state: ProfileUiState, modifier: Modifier = Modifier, )</ID>
-    <ID>LongMethod:ProfileScreen.kt:@Composable private fun ReviewCard( entry: LibraryEntry, logoPath: String?, onClick: () -> Unit, )</ID>
     <ID>TooManyFunctions:ProfileScreen.kt:com.alfifi.tvtracker.feature.profile.ui.ProfileScreen.kt</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -3,9 +3,9 @@
 تطبيق Android أصلي (Kotlin + Jetpack Compose + Material 3) لتتبّع الأفلام والمسلسلات وتقييمها،
 عربي RTL أولاً، أوفلاين أولاً — نسخة أصلية من [tvt-web](https://github.com/ammar-alfifi/tvt-web).
 
-**الحالة:** الشاشات الأساسية منفَّذة (استكشاف · تفاصيل · مكتبة وقوائم · ملف شخصي وشارات · إشعارات).
-المتبقي حتى v1.0 المنشورة: ربط الحساب بمستودع تيليغرام · الإعدادات · الجاهزية للنشر — في
-[`docs/PLAN.md`](docs/PLAN.md).
+**الحالة:** كل الشاشات منفَّذة (استكشاف · تفاصيل · مكتبة وقوائم · ملف شخصي وشارات · إشعارات ·
+حساب سحابي · إعدادات). المتبقي حتى v1.0 المنشورة: قياس Baseline Profile وبوابات rollout —
+في [`docs/PLAN.md`](docs/PLAN.md) §0.
 
 ---
 
@@ -17,17 +17,21 @@ core/
   common/            ← Result، DataStore، امتدادات
   domain/            ← نماذج المجال + واجهات المستودعات
   network/           ← Retrofit/OkHttp — الوسيط https://shownow.pages.dev/api
-  database/          ← Room (kيانات + DAOs + ترحيل)
-  data/              ← تنفيذ المستودعات + WebImport + الإثراء + الم碼َرات
+  database/          ← Room (كيانات + DAOs + ترحيل)
+  data/              ← تنفيذ المستودعات + WebImport + الإثراء
   ui/                ← نظام التصميم M3 (TvTrackerTheme) + المكوّنات المشتركة
   testing/           ← القواعد والـfixtures المشتركة
+  notifications/     ← محرك الإشعارات: الجدولة والتسليم والعمال
+  sync/              ← مزامنة الحساب السحابي (تيليغرام): النسخ والفهرس والجلسة
 feature/
-  browse/            ← استكشف
+  browse/            ← تصفّح وبحث وشخصيات
   details/           ← التفاصيل
   library/           ← مكتبتي: متابعة المشاهدة + القوائم المثبّتة (المشاهدة/تمت المشاهدة/التقييمات) والقوائم المخصّصة
   notifications/     ← الإشعارات
   profile/           ← حسابي والشارات
-  explore/           ← شاشة الاستكشاف (Monitored)
+  explore/           ← استكشاف و«مختار لك»
+  auth/              ← الحساب السحابي
+  settings/          ← الإعدادات
 ```
 
 ## أوامر
@@ -43,7 +47,7 @@ scripts/emu.sh notify         # إثبات وصول إشعار حقيقي (سط�
 scripts/emu.sh androidtest    # اختبارات الأجهزة (androidTest) على المحاكي
 ```
 
-> Requires JDK 17+ (`org.gradle.java.home` في `local.properties`) · Android SDK (`sdk.dir`).
+> Requires JDK 21 (`JAVA_HOME` — انظر `AGENTS.md`) · Android SDK (`sdk.dir` في `local.properties`).
 
 ### بناء الإصدار الموقّع
 

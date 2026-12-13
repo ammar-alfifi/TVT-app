@@ -2,7 +2,5 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>LongMethod:DatabaseMigrations.kt:&lt;no name provided>$override fun migrate(db: SupportSQLiteDatabase)</ID>
-    <ID>TooManyFunctions:PersonalDataDaos.kt:ListFolderDao</ID>
   </CurrentIssues>
 </SmellBaseline>

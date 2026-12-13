@@ -3,5 +3,4 @@
     <!-- Error message shown when device has no internet connection -->
     <!-- Error message shown when the network request takes too long -->
     <!-- Fallback error message when the error type is unknown -->
-    <string name="error_unknown">Something went wrong</string>
 </resources>

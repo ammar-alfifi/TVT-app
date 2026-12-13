@@ -221,7 +221,9 @@
     <string name="library_import_summary">القوائم: %1$d · المجلدات: %2$d · العناصر: %3$d</string>
     <string name="library_import_ratings">التقييمات: %1$d · العناصر ذات الصور: %2$d</string>
     <string name="library_import_titles">مكتبتك الشخصية: العناوين: %1$d · الأشخاص المتابَعون: %2$d · متابعاتك: %3$d</string>
-    <string name="library_import_already">قوائم مستوردة سابقاً: %1$d. سيُحدَّث محتواها دون تكرار</string>
+    <plurals name="library_import_already">
+        <item quantity="other">قوائم مستوردة سابقاً: %1$d. سيُحدَّث محتواها دون تكرار</item>
+    </plurals>
     <string name="library_import_names">القوائم: %1$s</string>
     <string name="library_import_mode_skip">تخطّي الموجود</string>
     <string name="library_import_mode_replace">استبدال الموجود</string>
@@ -230,10 +232,16 @@
     <string name="library_import_replace_confirm_text">سيُستبدل محتوى %1$d من القوائم المستوردة بالمحتوى الجديد.</string>
     <string name="library_import_report">قوائم جديدة: %1$d · مدمجة: %2$d · عناصر: %3$d · تقييمات: %4$d · صور: %5$d</string>
     <string name="library_import_report_titles">المكتبة الشخصية: العناوين: %1$d (منها %2$d ببيانات كاملة)</string>
-    <string name="library_import_report_unresolved">عناوين بلا بيانات بعد: %1$d. تُكتمل عند فتح صفحتها</string>
+    <plurals name="library_import_report_unresolved">
+        <item quantity="other">عناوين بلا بيانات بعد: %1$d. تُكتمل عند فتح صفحتها</item>
+    </plurals>
     <string name="library_import_report_extras">الأشخاص المتابَعون: %1$d · متابعاتك: %2$d</string>
-    <string name="library_import_pending">عناصر بانتظار تحميل التفاصيل: %1$d</string>
-    <string name="library_import_images_failed">صور تعذّر تنزيلها: %1$d وستُترك كرابط</string>
+    <plurals name="library_import_pending">
+        <item quantity="other">عناصر بانتظار تحميل التفاصيل: %1$d</item>
+    </plurals>
+    <plurals name="library_import_images_failed">
+        <item quantity="other">صور تعذّر تنزيلها: %1$d وستُترك كرابط</item>
+    </plurals>
     <string name="library_import_warnings">ملاحظات أثناء القراءة: %1$d</string>
     <string name="library_import_warnings_show">عرض الملاحظات</string>
     <string name="library_import_warnings_hide">إخفاء الملاحظات</string>
@@ -304,7 +312,9 @@
 
     <!-- Export -->
     <string name="library_export">تصدير</string>
-    <string name="library_export_truncated">القائمة أطول من الملف: يحمل أول %1$d من عناصرها.</string>
+    <plurals name="library_export_truncated">
+        <item quantity="other">القائمة أطول من الملف: يحمل أول %1$d من عناصرها.</item>
+    </plurals>
     <string name="library_export_snapshot">لقطة وقت التصدير: قد تتغير القائمة بعدها.</string>
     <string name="library_export_title">تصدير القائمة</string>
     <string name="library_export_json">ملف البيانات</string>
@@ -592,7 +602,9 @@
     <string name="library_pinned_remove_liked">سيبقى العمل في مكتبتك، لكنه لن يظهر في أعجبني.</string>
     <string name="library_pinned_removed">أُزيل «%1$s»</string>
     <string name="library_pinned_write_failed">تعذّر حفظ التغيير. حاول مجدداً.</string>
-    <string name="library_shared_list_count">قائمة مشتركة: الأعمال: %1$d</string>
+    <plurals name="library_shared_list_count">
+        <item quantity="other">قائمة مشتركة: الأعمال: %1$d</item>
+    </plurals>
 
     <!-- Default names of a smart list (language-free parts resolved here). -->
     <string name="smart_list_name_everything">كل الأعمال</string>

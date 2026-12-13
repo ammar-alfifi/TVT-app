@@ -150,7 +150,13 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
  */
 val MIGRATION_12_13 = object : Migration(12, 13) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        db.rebuildTable(
+        db.rebuildLists()
+        db.rebuildItems()
+        db.rebuildFolders()
+    }
+
+    private fun SupportSQLiteDatabase.rebuildLists() {
+        rebuildTable(
             table = "custom_lists",
             finalColumns = LIST_COLUMNS,
             createSql = "CREATE TABLE IF NOT EXISTS `custom_lists_new` (" +
@@ -174,7 +180,10 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
                     "ON `custom_lists` (`sourceId`)",
             ),
         )
-        db.rebuildTable(
+    }
+
+    private fun SupportSQLiteDatabase.rebuildItems() {
+        rebuildTable(
             table = "custom_list_items",
             finalColumns = ITEM_COLUMNS,
             createSql = "CREATE TABLE IF NOT EXISTS `custom_list_items_new` (" +
@@ -199,8 +208,11 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
                     "ON `custom_list_items` (`listId`, `position`)",
             ),
         )
-        if (db.hasTable("list_folders")) {
-            db.rebuildTable(
+    }
+
+    private fun SupportSQLiteDatabase.rebuildFolders() {
+        if (hasTable("list_folders")) {
+            rebuildTable(
                 table = "list_folders",
                 finalColumns = FOLDER_COLUMNS,
                 createSql = "CREATE TABLE IF NOT EXISTS `list_folders_new` (" +
@@ -227,20 +239,20 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
         } else {
             // A version-12 file that never had the folder table (only the unreleased shape is
             // known to do this): create it empty rather than failing the whole upgrade.
-            db.execSQL(
+            execSQL(
                 "CREATE TABLE IF NOT EXISTS `list_folders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT " +
                     "NOT NULL, `name` TEXT NOT NULL, `parentId` INTEGER, `sortOrder` INTEGER NOT NULL, " +
                     "`sourceId` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
             )
-            db.execSQL(
+            execSQL(
                 "CREATE INDEX IF NOT EXISTS `index_list_folders_sortOrder` " +
                     "ON `list_folders` (`sortOrder`)",
             )
-            db.execSQL(
+            execSQL(
                 "CREATE INDEX IF NOT EXISTS `index_list_folders_parentId` " +
                     "ON `list_folders` (`parentId`)",
             )
-            db.execSQL(
+            execSQL(
                 "CREATE UNIQUE INDEX IF NOT EXISTS `index_list_folders_sourceId` " +
                     "ON `list_folders` (`sourceId`)",
             )

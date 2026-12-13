@@ -349,6 +349,66 @@ private fun StatsPager(
     }
 }
 
+/** The tappable card title: tapping the header flips between this month and all time. */
+@Composable
+private fun StatsCardHeader(page: Int, onTogglePage: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onTogglePage() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (page == 0) {
+                Icons.Filled.CalendarMonth
+            } else {
+                Icons.Filled.History
+            },
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = stringResource(
+                if (page == 0) {
+                    R.string.profile_stats_this_month
+                } else {
+                    R.string.profile_stats_all_time
+                },
+            ),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/** The card's foot row: the period caption and the page dots that jump straight to a page. */
+@Composable
+private fun StatsCardFooter(
+    page: Int,
+    monthName: String,
+    year: String,
+    onSelectPage: (Int) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = if (page == 0) {
+                stringResource(R.string.profile_stats_month_year, monthName, year)
+            } else {
+                stringResource(R.string.profile_stats_since_start)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = LocalContentColor.current.copy(alpha = 0.75f),
+            modifier = Modifier.weight(1f),
+        )
+        PagerDots(
+            page = page,
+            pageCount = STATS_PAGE_COUNT,
+            onSelect = onSelectPage,
+        )
+    }
+}
+
 /** Trakt's two-page "this month / all time" card, recoloured with the M3 primary container. */
 @Composable
 private fun ProfileStatsCard(
@@ -391,60 +451,25 @@ private fun ProfileStatsCard(
             modifier = Modifier.padding(TvSpacing.md),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        scope.launch {
-                            pagerState.animateScrollToPage(
-                                if (pagerState.currentPage == 0) 1 else 0,
-                            )
-                        }
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = if (page == 0) {
-                        Icons.Filled.CalendarMonth
-                    } else {
-                        Icons.Filled.History
-                    },
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(
-                        if (page == 0) {
-                            R.string.profile_stats_this_month
-                        } else {
-                            R.string.profile_stats_all_time
-                        },
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            StatsCardHeader(
+                page = page,
+                onTogglePage = {
+                    scope.launch {
+                        pagerState.animateScrollToPage(
+                            if (pagerState.currentPage == 0) 1 else 0,
+                        )
+                    }
+                },
+            )
 
             StatsPager(state = state, pagerState = pagerState)
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (page == 0) {
-                        stringResource(R.string.profile_stats_month_year, monthName, year)
-                    } else {
-                        stringResource(R.string.profile_stats_since_start)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LocalContentColor.current.copy(alpha = 0.75f),
-                    modifier = Modifier.weight(1f),
-                )
-                PagerDots(
-                    page = page,
-                    pageCount = STATS_PAGE_COUNT,
-                    onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-                )
-            }
+            StatsCardFooter(
+                page = page,
+                monthName = monthName,
+                year = year,
+                onSelectPage = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+            )
         }
     }
 }
@@ -1169,7 +1194,7 @@ private fun AchievementsSection(
 ) {
     ProfileSection(
         title = stringResource(R.string.profile_achievements_title),
-        subtitle = stringResource(R.string.profile_badges_progress, unlockedCount, badgeTotal),
+        subtitle = pluralStringResource(R.plurals.profile_badges_progress, badgeTotal, unlockedCount, badgeTotal),
         actionLabel = stringResource(R.string.profile_achievements_open),
         onAction = onBadges,
     ) {

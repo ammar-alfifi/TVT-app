@@ -35,29 +35,31 @@ internal object WebImageKeys {
     fun primary(images: Map<String, String>, listSourceId: String, itemKey: String): String? =
         image(images, "$LIST_POSTER${listSourceId}_$itemKey")
             ?: image(images, "$LIST_POSTER_SHARED$itemKey")
-            ?: parseListItemKey(itemKey)?.let { ref ->
-                val id = mediaIdOf(ref)
-                when (ref) {
-                    is ListItemRef.Character, is ListItemRef.Person ->
-                        image(images, "$CHARACTER_POSTER$itemKey")
-                            ?: image(images, "$CHARACTER_POSTER$id")
-                            ?: image(images, "moviePoster_$id")
+            ?: parseListItemKey(itemKey)?.let { ref -> primaryForRef(images, ref, itemKey) }
 
-                    is ListItemRef.Movie ->
-                        image(images, "moviePoster_$id") ?: image(images, "seriesPoster_$id")
+    private fun primaryForRef(images: Map<String, String>, ref: ListItemRef, itemKey: String): String? {
+        val id = mediaIdOf(ref)
+        return when (ref) {
+            is ListItemRef.Character, is ListItemRef.Person ->
+                image(images, "$CHARACTER_POSTER$itemKey")
+                    ?: image(images, "$CHARACTER_POSTER$id")
+                    ?: image(images, "moviePoster_$id")
 
-                    is ListItemRef.Episode ->
-                        image(images, "seriesPoster_${id}_s${ref.seasonNumber}_e${ref.episodeNumber}")
-                            ?: image(images, "seriesPoster_${id}_s${ref.seasonNumber}")
-                            ?: image(images, "seriesPoster_$id")
+            is ListItemRef.Movie ->
+                image(images, "moviePoster_$id") ?: image(images, "seriesPoster_$id")
 
-                    is ListItemRef.Season ->
-                        image(images, "seriesPoster_${id}_s${ref.seasonNumber}")
-                            ?: image(images, "seriesPoster_$id")
+            is ListItemRef.Episode ->
+                image(images, "seriesPoster_${id}_s${ref.seasonNumber}_e${ref.episodeNumber}")
+                    ?: image(images, "seriesPoster_${id}_s${ref.seasonNumber}")
+                    ?: image(images, "seriesPoster_$id")
 
-                    is ListItemRef.Series -> image(images, "seriesPoster_$id")
-                }
-            }
+            is ListItemRef.Season ->
+                image(images, "seriesPoster_${id}_s${ref.seasonNumber}")
+                    ?: image(images, "seriesPoster_$id")
+
+            is ListItemRef.Series -> image(images, "seriesPoster_$id")
+        }
+    }
 
     fun secondary(images: Map<String, String>, listSourceId: String, itemKey: String): String? =
         image(images, "$LIST_SECONDARY${listSourceId}_$itemKey")

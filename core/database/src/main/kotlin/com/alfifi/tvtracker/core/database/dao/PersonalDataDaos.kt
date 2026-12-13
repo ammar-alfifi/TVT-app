@@ -590,12 +590,8 @@ interface BadgeDao {
     suspend fun insertAll(badges: List<BadgeEntity>)
 }
 
-/**
- * Folders of the lists hub (the web's `customTabs` rows with `type = 'folder'`). [parentId] makes
- * the tree arbitrarily deep, exactly as the web allows.
- */
-@Dao
-interface ListFolderDao {
+/** The read side of [ListFolderDao]: every way the folder tree is observed or looked up. */
+interface ListFolderQueries {
 
     @Query("SELECT * FROM list_folders ORDER BY sortOrder ASC")
     fun observeAll(): Flow<List<ListFolderEntity>>
@@ -612,6 +608,20 @@ interface ListFolderDao {
     @Query("SELECT COUNT(*) FROM list_folders")
     fun observeCount(): Flow<Int>
 
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM list_folders WHERE parentId IS NULL")
+    suspend fun maxRootSortOrder(): Int
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM list_folders WHERE parentId = :parentId")
+    suspend fun maxSortOrderIn(parentId: Long): Int
+}
+
+/**
+ * Folders of the lists hub (the web's `customTabs` rows with `type = 'folder'`). [parentId] makes
+ * the tree arbitrarily deep, exactly as the web allows.
+ */
+@Dao
+interface ListFolderDao : ListFolderQueries {
+
     @Upsert
     suspend fun upsert(entity: ListFolderEntity): Long
 
@@ -623,12 +633,6 @@ interface ListFolderDao {
 
     @Query("UPDATE list_folders SET sortOrder = :sortOrder WHERE id = :id")
     suspend fun updateSortOrder(id: Long, sortOrder: Int)
-
-    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM list_folders WHERE parentId IS NULL")
-    suspend fun maxRootSortOrder(): Int
-
-    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM list_folders WHERE parentId = :parentId")
-    suspend fun maxSortOrderIn(parentId: Long): Int
 
     @Query("DELETE FROM list_folders WHERE id = :id")
     suspend fun delete(id: Long)

@@ -358,12 +358,16 @@ object RecommendationRanker {
                     rawDecades.values.maxOfOrNull { abs(it) } ?: 0.0,
                     1.0,
                 )
-                val positive = signals.zip(affinities).filter { (signal, affinity) ->
-                    affinity > 0.0 && signal.runtimeMinutes != null
+                val positive = signals.zip(affinities).mapNotNull { (signal, affinity) ->
+                    if (affinity > 0.0) {
+                        signal.runtimeMinutes?.let { runtimeMinutes -> affinity to runtimeMinutes }
+                    } else {
+                        null
+                    }
                 }
-                val weight = positive.sumOf { (_, affinity) -> affinity }
+                val weight = positive.sumOf { (affinity, _) -> affinity }
                 val runtime = if (weight > 0.0) {
-                    positive.sumOf { (signal, affinity) -> signal.runtimeMinutes!! * affinity } / weight
+                    positive.sumOf { (affinity, runtimeMinutes) -> runtimeMinutes * affinity } / weight
                 } else {
                     null
                 }

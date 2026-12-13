@@ -168,7 +168,10 @@
     <string name="library_import_summary">%1$d lists · %2$d folders · %3$d items</string>
     <string name="library_import_ratings">%1$d ratings · %2$d items with posters</string>
     <string name="library_import_titles">Your library. Titles: %1$d · Followed people: %2$d · Followed titles: %3$d</string>
-    <string name="library_import_already">%1$d lists were imported before. Their contents will be updated, not duplicated</string>
+    <plurals name="library_import_already">
+        <item quantity="one">%1$d list was imported before. Its contents will be updated, not duplicated</item>
+        <item quantity="other">%1$d lists were imported before. Their contents will be updated, not duplicated</item>
+    </plurals>
     <string name="library_import_names">Lists: %1$s</string>
     <string name="library_import_mode_skip">Skip existing</string>
     <string name="library_import_mode_replace">Replace existing</string>
@@ -177,10 +180,19 @@
     <string name="library_import_replace_confirm_text">The contents of %1$d previously imported lists will be replaced.</string>
     <string name="library_import_report">%1$d new lists · %2$d merged · %3$d items · %4$d ratings · %5$d posters</string>
     <string name="library_import_report_titles">Personal library: %1$d titles (%2$d fully loaded)</string>
-    <string name="library_import_report_unresolved">%1$d titles have no metadata yet. They fill in when their page is opened</string>
+    <plurals name="library_import_report_unresolved">
+        <item quantity="one">%1$d title has no metadata yet. It fills in when its page is opened</item>
+        <item quantity="other">%1$d titles have no metadata yet. They fill in when their page is opened</item>
+    </plurals>
     <string name="library_import_report_extras">Followed people: %1$d · Followed titles: %2$d</string>
-    <string name="library_import_pending">%1$d items are still loading their details</string>
-    <string name="library_import_images_failed">%1$d posters could not be downloaded and stay as links</string>
+    <plurals name="library_import_pending">
+        <item quantity="one">%1$d item is still loading its details</item>
+        <item quantity="other">%1$d items are still loading their details</item>
+    </plurals>
+    <plurals name="library_import_images_failed">
+        <item quantity="one">%1$d poster could not be downloaded and stays as a link</item>
+        <item quantity="other">%1$d posters could not be downloaded and stay as links</item>
+    </plurals>
     <string name="library_import_warnings">Notes while reading: %1$d</string>
     <string name="library_import_warnings_show">Show notes</string>
     <string name="library_import_warnings_hide">Hide notes</string>
@@ -246,7 +258,10 @@
     <string name="library_list_search_close">Close search</string>
 
     <string name="library_export">Export</string>
-    <string name="library_export_truncated">The list is longer: this file holds the first %1$d items.</string>
+    <plurals name="library_export_truncated">
+        <item quantity="one">The list is longer: this file holds the first %1$d item.</item>
+        <item quantity="other">The list is longer: this file holds the first %1$d items.</item>
+    </plurals>
     <string name="library_export_snapshot">A snapshot at export time: the list may change afterwards.</string>
     <string name="library_export_title">Export list</string>
     <string name="library_export_json">Data file</string>
@@ -526,7 +541,10 @@
     <string name="library_pinned_remove_liked">The title stays in your library but leaves Liked.</string>
     <string name="library_pinned_removed">Removed “%1$s”</string>
     <string name="library_pinned_write_failed">Couldn’t save the change. Try again.</string>
-    <string name="library_shared_list_count">Shared list, %1$d works</string>
+    <plurals name="library_shared_list_count">
+        <item quantity="one">Shared list, %1$d work</item>
+        <item quantity="other">Shared list, %1$d works</item>
+    </plurals>
 
     <string name="smart_list_name_everything">Everything</string>
 

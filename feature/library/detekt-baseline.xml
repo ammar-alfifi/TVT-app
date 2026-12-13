@@ -2,20 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ComplexCondition:ListItems.kt:public == null &amp;&amp; rating == null &amp;&amp; !item.isLiked &amp;&amp; review == null</ID>
-    <ID>CyclomaticComplexMethod:ImportWebListDialog.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ImportWebListDialog( onDismiss: () -> Unit, viewModel: ImportWebListViewModel = hiltViewModel(), )</ID>
-    <ID>LongMethod:AddItemsSheet.kt:@Composable private fun AddItemsOptionList( state: AddItemsUiState, onSelectAll: () -> Unit, onToggle: (String) -> Unit, )</ID>
     <ID>LongMethod:AddItemsSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun AddItemsSheet( listId: Long, onDismiss: () -> Unit, modifier: Modifier = Modifier, viewModel: AddItemsViewModel = hiltViewModel(), episodesViewModel: AddEpisodesViewModel = hiltViewModel(), charactersViewModel: AddCharactersViewModel = hiltViewModel(), )</ID>
-    <ID>LongMethod:AddToListSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun AddToListSheet( media: MediaSummary, onDismiss: () -> Unit, modifier: Modifier = Modifier, viewModel: AddToListViewModel = hiltViewModel(), )</ID>
-    <ID>LongMethod:ExportListDialog.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable private fun ExportPreview( payload: String, format: ExportFormat, export: CustomListExport, hasWebPayload: Boolean, webFailed: Boolean, copied: Boolean, onFormatSelect: (ExportFormat) -> Unit, onCopy: () -> Unit, )</ID>
-    <ID>LongMethod:ImportWebListDialog.kt:@Composable internal fun ImportPreview( preview: WebImportPreview, mode: WebImportMode, onModeChange: (WebImportMode) -> Unit, )</ID>
-    <ID>LongMethod:ImportWebListDialog.kt:@Composable internal fun ImportReport(report: WebImportReport)</ID>
-    <ID>LongMethod:ImportWebListDialog.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ImportWebListDialog( onDismiss: () -> Unit, viewModel: ImportWebListViewModel = hiltViewModel(), )</ID>
-    <ID>LongMethod:SharedListRoute.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun SharedListRoute( payload: String, onBack: () -> Unit, modifier: Modifier = Modifier, viewModel: ImportWebListViewModel = hiltViewModel(), )</ID>
-    <ID>MatchingDeclarationName:LibraryUi.kt:LibrarySpacing</ID>
-    <ID>ReturnCount:AddEpisodesViewModel.kt:AddEpisodesViewModel$fun onAddSeason(number: Int)</ID>
-    <ID>ReturnCount:AddEpisodesViewModel.kt:AddEpisodesViewModel$fun onConfirm()</ID>
-    <ID>ReturnCount:AddEpisodesViewModel.kt:AddEpisodesViewModel$private fun ListItem.toShowOption(): EpisodeShowOption?</ID>
     <ID>TooManyFunctions:AddEpisodesViewModel.kt:AddEpisodesViewModel : ViewModel</ID>
   </CurrentIssues>
 </SmellBaseline>

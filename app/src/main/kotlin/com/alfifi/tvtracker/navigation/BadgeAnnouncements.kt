@@ -30,7 +30,7 @@ internal suspend fun BadgeWatcherViewModel.announceUnlocked(
         val message = if (burst == 1) {
             context.getString(ProfileR.string.badges_unlocked_message, latest)
         } else {
-            context.getString(ProfileR.string.badges_unlocked_many_message, burst, latest)
+            context.resources.getQuantityString(ProfileR.plurals.badges_unlocked_many_message, burst, burst, latest)
         }
         host.showSnackbar(message, duration = SnackbarDuration.Short)
     }

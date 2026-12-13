@@ -298,11 +298,15 @@ data class SmartListDefinition(
         val from = conditions.yearFrom
         val to = conditions.yearTo
         when {
-            from == null && to == null -> Unit
-            from == null -> add(SmartListNamePart.YearUntil(to!!))
-            to == null -> add(SmartListNamePart.YearFrom(from))
-            from == to -> add(SmartListNamePart.Year(from))
-            else -> add(SmartListNamePart.YearRange(minOf(from, to), maxOf(from, to)))
+            from != null && to != null -> add(
+                if (from == to) {
+                    SmartListNamePart.Year(from)
+                } else {
+                    SmartListNamePart.YearRange(minOf(from, to), maxOf(from, to))
+                },
+            )
+            from != null -> add(SmartListNamePart.YearFrom(from))
+            to != null -> add(SmartListNamePart.YearUntil(to))
         }
         if (conditions.genreIds.isNotEmpty()) {
             add(SmartListNamePart.Genres(conditions.genreIds.sorted()))
