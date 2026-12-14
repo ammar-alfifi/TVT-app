@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -266,7 +267,10 @@ private fun MediaViewer(
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                 when (val entry = entries[page]) {
                     is MediaEntry.Image -> ZoomableImage(item = entry.item)
-                    is MediaEntry.Video -> VideoPlayer(item = entry.item)
+                    is MediaEntry.Video -> VideoPlayer(
+                        item = entry.item,
+                        isCurrentPage = pagerState.currentPage == page,
+                    )
                 }
             }
 
@@ -388,12 +392,25 @@ private fun ZoomableImage(item: ImageItem, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Load gate for a video page's embed: the pager composes ±1 adjacent pages for swipe
+ * smoothness, so an off-screen page must neither load its autoplay embed nor start
+ * playback until it becomes the current page. A page whose embed already loaded is
+ * never reloaded, and a stale loaded key never blocks loading the current item.
+ */
+internal fun shouldLoadVideoEmbed(
+    isCurrentPage: Boolean,
+    alreadyLoadedKey: String?,
+    itemKey: String,
+): Boolean = isCurrentPage && alreadyLoadedKey != itemKey
+
 @Composable
-private fun VideoPlayer(item: VideoItem, modifier: Modifier = Modifier) {
+private fun VideoPlayer(item: VideoItem, isCurrentPage: Boolean, modifier: Modifier = Modifier) {
     val webViewHolder = remember { mutableStateOf<WebView?>(null) }
+    var loadedKey by remember(item.key) { mutableStateOf<String?>(null) }
     // A WebView is not a view that detaches quietly: left alive it keeps its renderer, its JS timers
     // and the autoplaying audio after the sheet closes, once per trailer opened in the session.
-    DisposableEffect(Unit) {
+    DisposableEffect(item.key) {
         onDispose {
             webViewHolder.value?.run {
                 stopLoading()
@@ -402,6 +419,15 @@ private fun VideoPlayer(item: VideoItem, modifier: Modifier = Modifier) {
             }
             webViewHolder.value = null
         }
+    }
+    fun loadIfCurrent(webView: WebView) {
+        if (shouldLoadVideoEmbed(isCurrentPage, loadedKey, item.key)) {
+            loadedKey = item.key
+            loadVideoEmbed(webView, item.key)
+        }
+    }
+    LaunchedEffect(item.key, isCurrentPage) {
+        webViewHolder.value?.let { loadIfCurrent(it) }
     }
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         AndroidView(
@@ -429,21 +455,25 @@ private fun VideoPlayer(item: VideoItem, modifier: Modifier = Modifier) {
                     webChromeClient = WebChromeClient()
                     webViewClient = WebViewClient()
                     webViewHolder.value = this
-                    // YouTube's embed player identifies its embedder by the page origin: no origin
-                    // → Error 153, origin claiming youtube.com → Error 152. Loading the iframe
-                    // from the app-id base document below gives it the identity YouTube wants.
-                    loadDataWithBaseURL(
-                        YOUTUBE_BASE_URL,
-                        youtubeEmbedHtml(item.key),
-                        "text/html",
-                        "utf-8",
-                        null,
-                    )
+                    // No load here: this factory also runs for composed-but-adjacent pages,
+                    // and the embed autoplays — loading now would play unseen video/audio.
+                    // The load is gated on the current page in `update` below.
                 }
+            },
+            update = { webView ->
+                webViewHolder.value = webView
+                loadIfCurrent(webView)
             },
             modifier = Modifier.fillMaxSize().aspectRatio(16f / 9f),
         )
     }
+}
+
+private fun loadVideoEmbed(webView: WebView, key: String) {
+    // YouTube's embed player identifies its embedder by the page origin: no origin
+    // → Error 153, origin claiming youtube.com → Error 152. Loading the iframe
+    // from the app-id base document below gives it the identity YouTube wants.
+    webView.loadDataWithBaseURL(YOUTUBE_BASE_URL, youtubeEmbedHtml(key), "text/html", "utf-8", null)
 }
 
 /** Minimal page whose only content is the YouTube embed — hosted on [YOUTUBE_BASE_URL]'s origin. */
