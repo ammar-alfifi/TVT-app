@@ -5,7 +5,14 @@ import com.alfifi.tvtracker.core.domain.model.personId
 import com.alfifi.tvtracker.core.domain.model.toSummary
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class SharedListPayloadTest {
 
     @Test
@@ -75,5 +82,19 @@ class SharedListPayloadTest {
 
         assertThat(row.toSummary()).isNull()
         assertThat(row.personId()).isNull()
+    }
+
+    @Test
+    @OptIn(ExperimentalEncodingApi::class)
+    fun `a url-safe unpadded link decodes to the same rows`() {
+        val json = """{"name":"قائمة","items":[{"k":"movie:603","t":"المصفوفة","p":"/f89.jpg","y":1999}]} """.trim()
+        val encoded = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+            .encode(json.encodeToByteArray())
+
+        val decoded = decodeSharedList("https://shownow.pages.dev/list?data=$encoded")
+
+        assertThat(decoded?.name).isEqualTo("قائمة")
+        assertThat(decoded?.rows?.map { it.key }).containsExactly("movie:603")
+        assertThat(decoded?.rows?.single()?.posterPath).isEqualTo("/f89.jpg")
     }
 }

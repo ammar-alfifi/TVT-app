@@ -23,7 +23,7 @@ fun SharedProfileRoute(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    SharedProfileContent(
+    SharedSnapshotScreen(
         state = state,
         onBack = onBack,
         modifier = modifier,

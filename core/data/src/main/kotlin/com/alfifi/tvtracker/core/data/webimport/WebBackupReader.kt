@@ -94,6 +94,12 @@ internal object WebImageKeys {
  */
 internal object WebBackupReader {
 
+    @OptIn(ExperimentalEncodingApi::class)
+    private val SHARE_LINK_DECODERS = listOf(
+        Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL),
+        Base64.Default.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL),
+    )
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -203,11 +209,12 @@ internal object WebBackupReader {
             .trim()
         // The link is percent-encoded so `+` survives the query string; the app can be handed
         // either form, so both are tried rather than rejecting a link the web itself accepts.
-        val decoded = runCatching {
-            Base64.decode(SharePayloadDecoding.percentDecoded(encoded)).decodeToString()
-        }.getOrNull() ?: runCatching {
-            Base64.decode(encoded).decodeToString()
-        }.getOrNull()
+        // Both alphabets with optional padding, the same leniency the snapshot codec applies:
+        // a link written URL-safe and unpadded (the web's own form) must decode here exactly as
+        // it decodes on the screen that draws it, or the list would render and then be declared
+        // invalid by the very import that is supposed to save it.
+        val decoded = listOf(SharePayloadDecoding.percentDecoded(encoded), encoded)
+            .firstNotNullOfOrNull { candidate -> decodeShareLink(candidate) }
         val root = decoded
             ?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
             ?: return null
@@ -257,6 +264,13 @@ internal object WebBackupReader {
             warnings = warnings,
         )
     }
+
+    /** Decodes one base64 candidate in either alphabet, padding optional, or null. */
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun decodeShareLink(candidate: String): String? =
+        SHARE_LINK_DECODERS.firstNotNullOfOrNull { decoder ->
+            runCatching { decoder.decode(candidate).decodeToString() }.getOrNull()
+        }
 
     /**
      * The app's own list export (`LibraryExportFormatter.toJson`) as the one-list [WebBackup] the

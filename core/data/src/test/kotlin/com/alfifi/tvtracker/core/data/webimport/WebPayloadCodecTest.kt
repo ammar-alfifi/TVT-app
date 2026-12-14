@@ -7,6 +7,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Test
 import java.util.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.io.encoding.Base64 as KotlinBase64
 
 /**
  * The payload contract, proven against golden files captured in the web's own storage shape.
@@ -136,6 +138,26 @@ class WebPayloadCodecTest {
         assertThat(share).isNotNull()
         assertThat(share!!.lists.single().itemKeys).containsExactly("movie:603")
         assertThat(share.raw).isEmpty()
+    }
+
+    @Test
+    @OptIn(ExperimentalEncodingApi::class)
+    fun `a url-safe unpadded share link decodes like the standard form`() {
+        val payload = buildJsonObject {
+            put("name", "مشتركة")
+            put("items", JsonArray(listOf(JsonPrimitive("movie:603"), JsonPrimitive("person:31"))))
+        }
+        val urlSafe = KotlinBase64.UrlSafe.withPadding(KotlinBase64.PaddingOption.ABSENT)
+            .encode(payload.toString().toByteArray(Charsets.UTF_8))
+        val standard = Base64.getEncoder().encodeToString(payload.toString().toByteArray(Charsets.UTF_8))
+
+        val fromUrlSafe = WebBackupReader.readShareLink("data=$urlSafe")
+        val fromStandard = WebBackupReader.readShareLink("data=$standard")
+
+        assertThat(fromUrlSafe?.lists?.single()?.itemKeys)
+            .containsExactly("movie:603", "person:31").inOrder()
+        assertThat(fromStandard?.lists?.single()?.itemKeys)
+            .containsExactly("movie:603", "person:31").inOrder()
     }
 
     private fun decode(name: String): WebBackup = decodeBody(fixture(name), name)

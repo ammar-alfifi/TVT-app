@@ -2,13 +2,28 @@
 
 package com.alfifi.tvtracker.feature.library.ui
 
-import android.util.Base64
 import com.alfifi.tvtracker.core.domain.model.SharePayloadDecoding
 import com.alfifi.tvtracker.core.domain.model.SharePayloadLimits
 import com.alfifi.tvtracker.core.domain.model.SharedContentItem
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+/** Both base64 alphabets with optional padding — the snapshot codec's leniency, shared. */
+@OptIn(ExperimentalEncodingApi::class)
+private val LIST_LINK_DECODERS = listOf(
+    Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL),
+    Base64.Default.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL),
+)
+
+/** Decodes one base64 candidate in either alphabet, padding optional, or null. */
+@OptIn(ExperimentalEncodingApi::class)
+private fun decodeListLink(candidate: String): String? =
+    LIST_LINK_DECODERS.firstNotNullOfOrNull { decoder ->
+        runCatching { decoder.decode(candidate).decodeToString() }.getOrNull()
+    }
 
 /** A list someone shared, readable without importing it. */
 internal data class SharedList(
@@ -31,9 +46,8 @@ internal fun decodeSharedList(payload: String): SharedList? {
     val encoded = payload.substringAfter("data=", payload).substringBefore('&').trim()
     val json = encoded.takeIf { it.isNotBlank() }
         ?.let { raw ->
-            listOf(raw, SharePayloadDecoding.percentDecoded(raw)).firstNotNullOfOrNull { candidate ->
-                runCatching { Base64.decode(candidate, Base64.DEFAULT).decodeToString() }.getOrNull()
-            }
+            listOf(raw, SharePayloadDecoding.percentDecoded(raw))
+                .firstNotNullOfOrNull { candidate -> decodeListLink(candidate) }
         }
         ?.let { text -> runCatching { JSONObject(text) }.getOrNull() }
 
