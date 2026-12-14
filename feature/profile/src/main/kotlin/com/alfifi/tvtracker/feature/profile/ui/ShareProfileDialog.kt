@@ -383,6 +383,13 @@ private fun LinkManagement(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        token?.expiresAtMillis?.takeIf { it > 0 }?.let { expiresAtMillis ->
+            Text(
+                text = stringResource(R.string.share_token_expires, formatShareDate(expiresAtMillis)),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
             TextButton(onClick = onRotate, enabled = !busy) {
                 Icon(imageVector = Icons.Filled.Refresh, contentDescription = null)

@@ -195,6 +195,8 @@ data class PublicProfileDocument(
 data class ProfileTokenInfo(
     val scope: ProfileShareScope,
     val createdAtMillis: Long = 0L,
+    /** When the link stops working (90 days after minting); 0 = expiry unknown. */
+    val expiresAtMillis: Long = 0L,
 )
 
 /**

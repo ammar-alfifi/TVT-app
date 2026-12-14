@@ -242,6 +242,8 @@ class CloudShareTokensTest {
             .containsExactlyElementsIn(listOf(ProfileShareScope.FULL, ProfileShareScope.NO_LISTS))
         assertThat(fresh.single { it.scope == ProfileShareScope.FULL }.createdAtMillis)
             .isEqualTo(mintedAt.toEpochMilli())
+        assertThat(fresh.single { it.scope == ProfileShareScope.FULL }.expiresAtMillis)
+            .isEqualTo(expiresAt.toEpochMilli())
         assertThat(CloudShareTokens.infos(bothShares, now = expiresAt.plusSeconds(1))).isEmpty()
     }
 }

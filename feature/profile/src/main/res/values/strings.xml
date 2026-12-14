@@ -180,6 +180,7 @@
     <string name="share_sentence_empty">أبدأ رحلتي للتو</string>
     <string name="share_manage_title">إدارة الرابط السحابي</string>
     <string name="share_token_since">الرابط النشط أُنشئ في %1$s</string>
+    <string name="share_token_expires">ينتهي الرابط في %1$s</string>
     <string name="share_token_none">لا يوجد رابط نشط لهذا النطاق بعد</string>
     <string name="share_token_active">يوجد رابط نشط لهذا النطاق</string>
     <string name="share_rotate">تجديد الرابط</string>

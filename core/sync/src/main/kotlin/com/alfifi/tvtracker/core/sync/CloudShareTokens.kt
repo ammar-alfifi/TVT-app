@@ -132,7 +132,11 @@ internal object CloudShareTokens {
                 ?.content
                 ?.let { raw -> runCatching { Instant.parse(raw).toEpochMilli() }.getOrDefault(0L) }
                 ?: 0L
-            ProfileTokenInfo(scope = scope, createdAtMillis = createdAt)
+            val expiresAt = (token["expiresAt"] as? JsonPrimitive)
+                ?.content
+                ?.let { raw -> runCatching { Instant.parse(raw).toEpochMilli() }.getOrDefault(0L) }
+                ?: 0L
+            ProfileTokenInfo(scope = scope, createdAtMillis = createdAt, expiresAtMillis = expiresAt)
         }
     }
 
