@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.sync
 
 import com.alfifi.tvtracker.core.domain.model.CloudSession
+import com.alfifi.tvtracker.core.network.HttpCacheEvictor
 import com.alfifi.tvtracker.core.testing.fake.FakeContext
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
@@ -122,6 +123,23 @@ class SessionStoreTest {
         assertThat(store.current()).isNull()
         assertThat(store.pendingPayload()).isNull()
         assertThat(store.lastBackupAt.first()).isEqualTo(1_234L)
+    }
+
+    @Test
+    fun `clear evicts the http cache and signs out`() = runTest {
+        val previousEvictor = HttpCacheEvictor.evictAll
+        var evictions = 0
+        HttpCacheEvictor.evictAll = { evictions++ }
+        try {
+            store.save(CloudSession("ammar", "hash-1", syncCode = 42))
+
+            store.clear()
+
+            assertThat(evictions).isEqualTo(1)
+            assertThat(store.current()).isNull()
+        } finally {
+            HttpCacheEvictor.evictAll = previousEvictor
+        }
     }
 
     @Test

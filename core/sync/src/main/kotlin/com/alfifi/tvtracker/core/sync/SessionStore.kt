@@ -12,14 +12,17 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.repository.SessionStorage
+import com.alfifi.tvtracker.core.network.HttpCacheEvictor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.security.KeyStore
@@ -191,7 +194,17 @@ class SessionStore @Inject constructor(
         return stored?.let { cipher.decrypt(it) }
     }
 
-    /** Clears the four session keys only — local lists, ratings and posters stay. */
+    /**
+     * Clears the four session keys only — local lists, ratings and posters stay.
+     *
+     * This is the persistence step of logout (CloudAccountRepositoryImpl.logout() calls
+     * [clear] via SessionStorage), so it also evicts the shared on-disk HTTP cache through
+     * [HttpCacheEvictor]: responses cached while signed in must not outlive the account that
+     * fetched them on this device. Eviction is best-effort — it does disk IO via OkHttp's
+     * Cache.evictAll(), so it runs on Dispatchers.IO (logout is called from the main
+     * dispatcher), and any failure is swallowed so logout never fails because the cache
+     * hiccuped. CancellationException still propagates.
+     */
     override suspend fun clear() {
         context.cloudSessionStore.edit { preferences ->
             preferences.remove(SYNC_CODE)
@@ -199,6 +212,15 @@ class SessionStore @Inject constructor(
             preferences.remove(PASSWORD_HASH)
             preferences.remove(PROFILE_IMAGE)
             preferences.remove(PENDING_RAW)
+        }
+        // Best-effort only: a cache hiccup must never fail logout/sign-out.
+        try {
+            withContext(Dispatchers.IO) {
+                HttpCacheEvictor.evictAll()
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
         }
     }
 
