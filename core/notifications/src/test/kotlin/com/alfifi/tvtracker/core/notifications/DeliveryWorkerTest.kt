@@ -18,7 +18,8 @@ import org.junit.Test
  * service, while a non-empty publish needs a NotificationManager (see the module report).
  * What is pinned here is the worker's own contract around that call: a disabled switch
  * claims and schedules nothing, only PENDING events re-arm the next delivery, a lost lease
- * posts nothing and marks nothing, and any failure asks WorkManager for a retry.
+ * posts nothing, marks nothing and re-arms only at lease expiry (never immediately, or the
+ * loser would spin against the winner's lease), and any failure asks WorkManager for a retry.
  */
 class DeliveryWorkerTest {
 
@@ -82,7 +83,7 @@ class DeliveryWorkerTest {
     }
 
     @Test
-    fun `losing the claim lease posts nothing and marks nothing, but still re-arms`() = runBlocking {
+    fun `losing the claim lease re-arms at lease expiry, not immediately`() = runBlocking {
         repository.now = NOW
         repository.claimResult = { emptyList() }
         repository.pending = listOf(pendingEpisode(id = 1, occurredAt = NOW - 1_000))
@@ -93,8 +94,43 @@ class DeliveryWorkerTest {
         assertEquals(listOf(listOf(1L)), repository.claimCalls)
         assertTrue(repository.deliveredCalls.isEmpty())
         assertTrue(repository.failedCalls.isEmpty())
-        // The event is still PENDING, so the next delivery is re-armed at its (past) due time.
-        assertEquals(listOf(NOW - 1_000), schedule.deliveries)
+        // The event is still PENDING and past due, but the winner holds the claim lease:
+        // re-arming at its past due time would rerun at once and spin until the lease ends.
+        assertEquals(listOf(NOW + DeliveryWorker.CLAIM_LEASE_MILLIS), schedule.deliveries)
+    }
+
+    @Test
+    fun `a lost claim coerces a future pending due before lease expiry up to lease expiry`() = runBlocking {
+        repository.now = NOW
+        repository.claimResult = { emptyList() }
+        repository.pending = listOf(
+            pendingEpisode(id = 1, occurredAt = NOW - 1_000),
+            pendingEpisode(id = 2, occurredAt = NOW + 60_000),
+        )
+
+        worker().doWork()
+
+        // Event 2 becomes due well before the winner's lease expires, but the next run
+        // before lease expiry would only lose the claim again — so it waits for expiry.
+        assertEquals(listOf(NOW + DeliveryWorker.CLAIM_LEASE_MILLIS), schedule.deliveries)
+    }
+
+    @Test
+    fun `a lost claim keeps a future pending due after lease expiry at its own due time`() = runBlocking {
+        repository.now = NOW
+        repository.claimResult = { emptyList() }
+        val afterLease = NOW + DeliveryWorker.CLAIM_LEASE_MILLIS + 60_000
+        // First read sees the due event this worker loses; by the re-arm read the winner has
+        // delivered it, leaving only an event due after the lease expires. max() then keeps
+        // that later due time instead of pulling the arm back to lease expiry.
+        repository.pendingSequence = listOf(
+            listOf(pendingEpisode(id = 1, occurredAt = NOW - 1_000)),
+            listOf(pendingEpisode(id = 2, occurredAt = afterLease)),
+        )
+
+        worker().doWork()
+
+        assertEquals(listOf(afterLease), schedule.deliveries)
     }
 
     @Test

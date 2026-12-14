@@ -131,6 +131,15 @@ class FakeNotificationRepository : NotificationRepository {
     val preferencesFlow = MutableStateFlow(NotificationPreferences())
 
     var pending: List<PendingNotification> = emptyList()
+
+    /**
+     * When set, [pendingForDelivery] hands these out in order (last one repeats): a worker
+     * that reads pending twice (select, then re-arm) can see the list change between reads,
+     * e.g. the claim winner delivering the lost events in between. Null keeps [pending].
+     */
+    var pendingSequence: List<List<PendingNotification>>? = null
+    private var pendingSequenceIndex = 0
+
     var pendingError: Throwable? = null
     var scanResult = NotificationScanSummary(discovered = 0, failed = 0, nextAirAt = null)
     var scanError: Throwable? = null
@@ -160,7 +169,10 @@ class FakeNotificationRepository : NotificationRepository {
 
     override suspend fun pendingForDelivery(): List<PendingNotification> {
         pendingError?.let { throw it }
-        return pending
+        val sequence = pendingSequence?.takeIf { it.isNotEmpty() } ?: return pending
+        val current = sequence[minOf(pendingSequenceIndex, sequence.lastIndex)]
+        pendingSequenceIndex++
+        return current
     }
 
     override suspend fun claim(ids: List<Long>, at: Long): List<Long> {

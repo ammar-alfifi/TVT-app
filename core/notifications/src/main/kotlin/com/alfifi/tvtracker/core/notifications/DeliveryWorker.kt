@@ -50,12 +50,24 @@ class DeliveryWorker @AssistedInject constructor(
         // launch-time reconcile retry FAILED instead, at most once per scan/start.
         // A disabled device must not re-arm either — its due events would spin the same way
         // (selectForDelivery returns nothing, but the reschedule used to arm them anyway).
+        // A lost claim race is the same spin in disguise: the winner holds the lease, so
+        // the loser's still-PENDING events are past due and re-arming them at min dueAt
+        // reruns immediately, loses again, and spins until the lease ends. Arm at the
+        // lease expiry instead (coerced up, never pulled earlier than the next due time).
         if (preferences.enabled) {
+            val lostClaim = selected.isNotEmpty() && claimed.isEmpty()
             repository.pendingForDelivery()
                 .filter { it.status == com.alfifi.tvtracker.core.domain.notification.DeliveryStatus.PENDING }
                 .map { preferences.dueAt(it.event.occurredAt) }
                 .minOrNull()
-                ?.let(schedule::scheduleDelivery)
+                ?.let { minDueAt ->
+                    val nextAt = if (lostClaim) {
+                        maxOf(minDueAt, now + CLAIM_LEASE_MILLIS)
+                    } else {
+                        minDueAt
+                    }
+                    schedule.scheduleDelivery(nextAt)
+                }
         }
         Result.success(workDataOf(KEY_POSTED to posted.size))
     }.getOrElse { error ->
@@ -65,6 +77,14 @@ class DeliveryWorker @AssistedInject constructor(
     }
 
     companion object {
+        /**
+         * Mirror of the canonical claim lease in core:data `NotificationStore.LEASE_MILLIS`
+         * (5 min; that constant stays canonical — keep this in sync with it). [PendingNotification]
+         * does not expose the winner's `lastAttemptAt`, so a lost claim can only derive its
+         * retry point locally: the claim time read at [doWork] start plus this lease.
+         */
+        const val CLAIM_LEASE_MILLIS = 5 * 60 * 1000L
+
         const val KEY_POSTED = "posted"
         const val DELIVERY_WORK = "tvt_delivery_now"
 
