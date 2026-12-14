@@ -733,7 +733,7 @@ class DetailsRepositoryImplTest {
     }
 }
 
-private class StubTmdbApi : TmdbApi {
+internal class StubTmdbApi : TmdbApi {
 
     override suspend fun reviews(
         kind: String,
@@ -882,7 +882,7 @@ private class StubTmdbApi : TmdbApi {
         com.alfifi.tvtracker.core.network.model.TmdbImagesDto()
 }
 
-private class StubImdbRatingApi : ImdbRatingApi {
+internal class StubImdbRatingApi : ImdbRatingApi {
 
     var response = ImdbRatingResponse(rating = 8.0, votes = 10, source = "stub")
     var error: Throwable? = null
@@ -895,7 +895,7 @@ private class StubImdbRatingApi : ImdbRatingApi {
     }
 }
 
-private class StubImdbParentsGuideApi : ImdbParentsGuideApi {
+internal class StubImdbParentsGuideApi : ImdbParentsGuideApi {
     var response = ImdbParentsGuideResponse(id = "tt0111161")
     var error: Throwable? = null
 
@@ -905,7 +905,7 @@ private class StubImdbParentsGuideApi : ImdbParentsGuideApi {
     }
 }
 
-private class FakeApiCacheDao : ApiCacheDao {
+internal class FakeApiCacheDao : ApiCacheDao {
 
     private val rows = mutableMapOf<String, ApiCacheEntity>()
 
@@ -922,7 +922,7 @@ private class FakeApiCacheDao : ApiCacheDao {
     override suspend fun clear() = rows.clear()
 }
 
-private class FakeDetailCacheDao : DetailCacheDao {
+internal class FakeDetailCacheDao : DetailCacheDao {
 
     val rows = mutableMapOf<String, DetailCacheEntity>()
 
@@ -948,7 +948,7 @@ private class FakeDetailCacheDao : DetailCacheDao {
     }
 }
 
-private class FakeUserMediaDao : UserMediaDao {
+internal class FakeUserMediaDao : UserMediaDao {
     override suspend fun watchedOrWatchlistMovieReleases(): List<UserMediaEntity> = emptyList()
 
     private val rows = mutableMapOf<String, UserMediaEntity>()
@@ -1096,7 +1096,7 @@ private class FakeUserMediaDao : UserMediaDao {
     override suspend fun insertReplace(entity: UserMediaEntity) = upsert(entity)
 }
 
-private class FakeEpisodeDao : EpisodeDao {
+internal class FakeEpisodeDao : EpisodeDao {
     override suspend fun tasteSummary(): List<EpisodeTasteProjection> = emptyList()
     override suspend fun missingArtwork(limit: Int, retryBefore: Long): List<EpisodeEntity> = emptyList()
 
@@ -1162,7 +1162,7 @@ private class FakeEpisodeDao : EpisodeDao {
     )
 }
 
-private class FakeFavoritePersonDao : FavoritePersonDao {
+internal class FakeFavoritePersonDao : FavoritePersonDao {
 
     private val rows = mutableMapOf<Long, FavoritePersonEntity>()
 
@@ -1188,7 +1188,7 @@ private class FakeFavoritePersonDao : FavoritePersonDao {
 }
 
 /** The numbering store as a test configures it; an unstubbed season answers empty. */
-private class NumberingDbApi : DbApi {
+internal class NumberingDbApi : DbApi {
     var seasonResponse: DbSeasonResponse? = null
     var seasonCalls = 0
 

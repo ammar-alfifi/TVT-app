@@ -82,10 +82,29 @@ class DetailsRepositoryImpl @Inject constructor(
      * seal + numbers query per season. Only sealed results are stored: an unsealed season is
      * never cached, because the background backfill may seal it at any moment and the next
      * open must see that. Entries are evicted when [season] re-resolves a season, the one
-     * path in this class that can replace a seal. ConcurrentHashMap: details opens race.
+     * path in this class that can replace a seal.
+     *
+     * Bounded LRU ([SEALED_CACHE_CAP] entries, access-ordered so hot shows stay resident):
+     * [cacheSealed] drops the eldest entry whenever a put exceeds the cap, so memory cannot
+     * grow without bound however many shows are opened. LRU over write-through invalidation
+     * because a seal can also be replaced by resolver callers outside this class sharing
+     * the DAO — no invalidation hook can see those; the cap still bounds the stale window
+     * to resident entries, and an evicted season simply re-reads Room once. The synchronized
+     * wrapper makes the access-ordered map safe for racing details opens; the size check
+     * and eldest removal run inside one synchronized block on the map itself.
      */
-    private val sealedSeasonCache =
-        java.util.concurrent.ConcurrentHashMap<SealedSeasonKey, CachedSeal>()
+    private val sealedSeasonCache: MutableMap<SealedSeasonKey, CachedSeal> =
+        java.util.Collections.synchronizedMap(LinkedHashMap(16, 0.75f, true))
+
+    /** Puts one sealed season, evicting eldest entries until the cap holds again. */
+    private fun cacheSealed(key: SealedSeasonKey, value: CachedSeal) {
+        synchronized(sealedSeasonCache) {
+            sealedSeasonCache[key] = value
+            while (sealedSeasonCache.size > SEALED_CACHE_CAP) {
+                sealedSeasonCache.remove(sealedSeasonCache.keys.first())
+            }
+        }
+    }
 
     override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> =
         detailCacheDao.observe(detailsCacheKey(mediaType, mediaId))
@@ -259,7 +278,7 @@ class DetailsRepositoryImpl @Inject constructor(
             }
             val numbers = seasonNumberingDao.numbers(mediaId, mediaType, summary.seasonNumber)
                 .map { it.episode }
-            sealedSeasonCache[key] = CachedSeal(count = seal.count, numbers = numbers)
+            cacheSealed(key, CachedSeal(count = seal.count, numbers = numbers))
             summary.copy(episodeCount = seal.count, numbers = numbers)
         }
         val regular = numbered.filter { it.seasonNumber >= 1 }
@@ -740,5 +759,12 @@ class DetailsRepositoryImpl @Inject constructor(
 
         /** Small on purpose: a details screen must not turn into a season crawler. */
         const val BACKFILL_LIMIT = 4
+
+        /**
+         * Cap for [sealedSeasonCache]: at ~tens of episode numbers per entry, 256 sealed
+         * seasons is a few hundred KB worst case — far beyond one details screen, small
+         * enough that the eldest eviction is never felt mid-visit.
+         */
+        const val SEALED_CACHE_CAP = 256
     }
 }
