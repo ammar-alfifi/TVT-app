@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 
 /**
  * The session's persistence contract, against a real preferences DataStore in a temporary
@@ -16,7 +17,11 @@ import org.junit.Test
  */
 class SessionStoreTest {
 
-    private val store = SessionStore(FakeContext())
+    // The preferencesDataStore delegate in SessionStore caches ONE store per process, built from
+    // the first Context it sees; sharing one FakeContext keeps the on-disk file these tests
+    // inspect the file that store actually writes. Isolation between tests is the @Before clear.
+    private val context = SHARED_CONTEXT
+    private val store = SessionStore(context)
 
     @Before
     fun signedOut() {
@@ -158,5 +163,80 @@ class SessionStoreTest {
         store.save(CloudSession("ammar", "hash-2", syncCode = 99))
 
         assertThat(store.lastBackupAt.first()).isEqualTo(1_234L)
+    }
+
+    @Test
+    fun `protected values are not plaintext in the datastore file after save`() = runTest {
+        val hashMarker = "LEGACYHASHMARKER9f8e7d6c5b4a39281706f5e4d3c2b1a0f"
+        val syncMarker = 9_876_543_210_987L
+        val pendingMarker = "PENDINGMARKER7a6b5c4d3e2f1908a7b6c5d4e3f2a1b0c"
+        val session = CloudSession("ammar", hashMarker, syncCode = syncMarker, profileImage = "img.png")
+
+        store.save(session)
+        store.savePendingPayload("""{"pending":"$pendingMarker"}""")
+
+        assertThat(store.current()).isEqualTo(session)
+        assertThat(store.pendingPayload()).isEqualTo("""{"pending":"$pendingMarker"}""")
+        val raw = rawDatastoreText()
+        assertThat(raw).doesNotContain(hashMarker)
+        assertThat(raw).doesNotContain(syncMarker.toString())
+        assertThat(raw).doesNotContain(pendingMarker)
+    }
+
+    @Test
+    fun `a legacy plaintext session is upgraded in place on first read`() = runTest {
+        val hashMarker = "OLDHASHMARKER1a2b3c4d5e6f708192a3b4c5d6e7f8091a"
+        val syncMarker = 8_765_432_109_876L
+        val pendingMarker = "OLDPENDINGMARKER0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+        val pending = """{"pending":"$pendingMarker"}"""
+        val session = CloudSession("ammar", hashMarker, syncCode = syncMarker, profileImage = "img.png")
+        store.seedLegacyPlaintextForTest(session, pending)
+
+        // Sanity: the seed really wrote plaintext, so the assertions below test the upgrade.
+        val seeded = rawDatastoreText()
+        assertThat(seeded).contains(hashMarker)
+        assertThat(seeded).contains(pendingMarker)
+
+        // A plain flow read (not current()) must already leave the file migrated.
+        assertThat(store.session.first()).isEqualTo(session)
+        assertThat(store.pendingPayload()).isEqualTo(pending)
+
+        val upgraded = rawDatastoreText()
+        assertThat(upgraded).doesNotContain(hashMarker)
+        assertThat(upgraded).doesNotContain(syncMarker.toString())
+        assertThat(upgraded).doesNotContain(pendingMarker)
+        // And the upgraded values still read back exactly.
+        assertThat(store.current()).isEqualTo(session)
+    }
+
+    @Test
+    fun `the pending payload marker is absent from the raw file after savePendingPayload`() = runTest {
+        val pendingMarker = "SAVEDPENDINGMARKERabcdef0123456789fedcba9876543"
+        val pending = """{"pending":"$pendingMarker"}"""
+
+        store.savePendingPayload(pending)
+
+        assertThat(store.pendingPayload()).isEqualTo(pending)
+        assertThat(rawDatastoreText()).doesNotContain(pendingMarker)
+    }
+
+    /**
+     * The DataStore file decoded byte-for-byte (ISO-8859-1 maps bytes 1:1), so a plaintext
+     * marker would show up verbatim if it were stored unencrypted.
+     */
+    private companion object {
+        val SHARED_CONTEXT = FakeContext()
+    }
+
+    private fun rawDatastoreText(): String {
+        val file = File(context.filesDir, "datastore/cloud_session.preferences_pb")
+        // DataStore flushes on its own IO dispatcher, which runTest's virtual clock does not
+        // block on: poll briefly (real time) until the flushed file is visible.
+        repeat(500) {
+            if (file.exists()) return file.readBytes().toString(Charsets.ISO_8859_1)
+            Thread.sleep(10)
+        }
+        assertThat(file.exists()).isTrue()
+        return file.readBytes().toString(Charsets.ISO_8859_1)
     }
 }
