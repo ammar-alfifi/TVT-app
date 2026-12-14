@@ -38,6 +38,7 @@ internal class FakeProfileRepository : ProfileRepository {
     var saveFailure: Throwable? = null
     var saveGate: CompletableDeferred<Unit>? = null
     var statsFailure: Throwable? = null
+
     /** Set to emit the current stats once and then fail, the way a stream dying mid-collection does. */
     var statsFailureAfterEmit: Throwable? = null
     var badgesFailure: Throwable? = null

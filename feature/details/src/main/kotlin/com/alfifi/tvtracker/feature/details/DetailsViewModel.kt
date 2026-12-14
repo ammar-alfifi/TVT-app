@@ -885,18 +885,22 @@ class DetailsViewModel @Inject constructor(
         alreadyRated: Boolean,
         marks: List<EpisodeMark> = emptyList(),
     ): Boolean {
-        if (alreadyRated) return false
-        // A failed settings read must not lose the watch write's confirmation either: treat
-        // it as «not enabled» so the caller records the write. Cancellation still propagates.
-        val promptEnabled = runCatchingCancellable {
-            ratingPromptSettings.isPromptEnabled()
-        }.getOrDefault(false)
-        if (!promptEnabled) return false
-        if (marks.isNotEmpty()) {
-            pendingAcknowledgment[ackKey(episode.seasonNumber, episode.episodeNumber)] = marks
+        if (!alreadyRated) {
+            // A failed settings read must not lose the watch write's confirmation either:
+            // treat it as «not enabled» so the caller records the write. Cancellation
+            // still propagates out of runCatchingCancellable.
+            val promptEnabled = runCatchingCancellable {
+                ratingPromptSettings.isPromptEnabled()
+            }.getOrDefault(false)
+            if (promptEnabled) {
+                if (marks.isNotEmpty()) {
+                    pendingAcknowledgment[ackKey(episode.seasonNumber, episode.episodeNumber)] = marks
+                }
+                updateState { it.copy(ratingSheetEpisode = episode) }
+                return true
+            }
         }
-        updateState { it.copy(ratingSheetEpisode = episode) }
-        return true
+        return false
     }
 
     /** Opens the episode's sheet from the row menu, whether or not the prompt is enabled. */

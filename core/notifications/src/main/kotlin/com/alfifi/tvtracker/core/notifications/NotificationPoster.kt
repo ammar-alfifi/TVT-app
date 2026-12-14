@@ -121,11 +121,14 @@ class NotificationPoster @Inject constructor(
     }
 
     /** Pre-O there are no channels to block on; on O+ the channel must exist and be live. */
-    private fun channelDeliverable(channelId: String): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-        val manager = context.getSystemService<NotificationManager>() ?: return false
-        return isChannelDeliverable(manager.getNotificationChannel(channelId)?.importance)
-    }
+    private fun channelDeliverable(channelId: String): Boolean =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            true
+        } else {
+            context.getSystemService<NotificationManager>()?.let { manager ->
+                isChannelDeliverable(manager.getNotificationChannel(channelId)?.importance)
+            } ?: false
+        }
 
     private fun contentIntent(event: NotificationEvent): PendingIntent {
         val uri = if (event.target.mediaId > 0) {
