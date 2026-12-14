@@ -27,9 +27,25 @@ fun CoilAsyncPoster(
         size = size,
     )
     TvRemoteImage(
-        url = if (ignoreCustomOverride) TmdbImages.poster(path, size) else resolvedUrl,
+        url = posterDisplayUrl(
+            resolvedUrl = resolvedUrl,
+            tmdbPosterUrl = TmdbImages.poster(path, size),
+            ignoreCustomOverride = ignoreCustomOverride,
+        ),
         contentDescription = contentDescription,
         modifier = modifier,
         onError = onError,
     )
 }
+
+/**
+ * The URL a poster surface loads: the resolved override normally, or the TMDB poster
+ * directly once the caller has tapped out the custom image as failed (so a broken
+ * custom image falls through to valid TMDB art instead of retrying the same URL).
+ * Extracted pure so the fallback path is unit-testable off-device.
+ */
+internal fun posterDisplayUrl(
+    resolvedUrl: String?,
+    tmdbPosterUrl: String?,
+    ignoreCustomOverride: Boolean,
+): String? = if (ignoreCustomOverride) tmdbPosterUrl else resolvedUrl
