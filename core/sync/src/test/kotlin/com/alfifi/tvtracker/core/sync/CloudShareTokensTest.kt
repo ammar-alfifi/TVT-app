@@ -7,10 +7,16 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Test
+import java.time.Instant
 
 class CloudShareTokensTest {
 
-    /** A token written before scopes existed: no `nolists` flag, so it is the full form. */
+    private val mintedAt: Instant = Instant.parse("2026-01-01T00:00:00Z")
+
+    /** mintedAt plus the 90-day TTL: 2026-01-01 + 90 days. */
+    private val expiresAt: Instant = Instant.parse("2026-04-01T00:00:00Z")
+
+    /** A token written before scopes or expiry existed: no `nolists`, no `expiresAt`. */
     private val legacy = buildJsonObject {
         put(
             "legacy-token",
@@ -22,16 +28,31 @@ class CloudShareTokensTest {
     }
 
     @Test
-    fun `a legacy token without nolists belongs to the full scope and is reused`() {
-        val (token, shares) = CloudShareTokens.withToken(legacy, ProfileShareScope.FULL, rotate = false)
+    fun `a legacy token belongs to the full scope but is expired so publishing mints fresh`() {
+        val (token, shares) = CloudShareTokens.withToken(
+            legacy,
+            ProfileShareScope.FULL,
+            rotate = false,
+            now = mintedAt,
+        )
 
-        assertThat(token).isEqualTo("legacy-token")
-        assertThat(shares).isEqualTo(legacy)
+        assertThat(token).isNotEqualTo("legacy-token")
+        assertThat(shares.keys).containsExactly(token)
+        val stored = shares.getValue(token) as JsonObject
+        assertThat((stored.getValue("createdAt") as JsonPrimitive).content)
+            .isEqualTo(mintedAt.toString())
+        assertThat((stored.getValue("expiresAt") as JsonPrimitive).content)
+            .isEqualTo(expiresAt.toString())
     }
 
     @Test
-    fun `the no-lists scope mints its own token and keeps the legacy one live`() {
-        val (token, shares) = CloudShareTokens.withToken(legacy, ProfileShareScope.NO_LISTS, rotate = false)
+    fun `the no-lists scope mints its own token and keeps the legacy entry in the map`() {
+        val (token, shares) = CloudShareTokens.withToken(
+            legacy,
+            ProfileShareScope.NO_LISTS,
+            rotate = false,
+            now = mintedAt,
+        )
 
         assertThat(token).isNotEqualTo("legacy-token")
         assertThat(shares.keys).containsExactly("legacy-token", token)
@@ -39,7 +60,12 @@ class CloudShareTokensTest {
 
     @Test
     fun `rotating the full scope retires the legacy token only`() {
-        val (token, shares) = CloudShareTokens.withToken(legacy, ProfileShareScope.FULL, rotate = true)
+        val (token, shares) = CloudShareTokens.withToken(
+            legacy,
+            ProfileShareScope.FULL,
+            rotate = true,
+            now = mintedAt,
+        )
 
         assertThat(token).isNotEqualTo("legacy-token")
         assertThat(shares.keys).containsExactly(token)
@@ -47,6 +73,8 @@ class CloudShareTokensTest {
         assertThat((stored.getValue("type") as JsonPrimitive).content).isEqualTo("profile")
         assertThat((stored.getValue("nolists") as JsonPrimitive).content).isEqualTo("false")
         assertThat(stored.getValue("createdAt")).isNotNull()
+        assertThat((stored.getValue("expiresAt") as JsonPrimitive).content)
+            .isEqualTo(expiresAt.toString())
     }
 
     @Test
@@ -56,10 +84,164 @@ class CloudShareTokensTest {
     }
 
     @Test
-    fun `status reads the legacy token as a dated full-scope link`() {
-        val infos = CloudShareTokens.infos(legacy)
+    fun `status excludes a legacy token without expiresAt`() {
+        assertThat(CloudShareTokens.infos(legacy, now = mintedAt)).isEmpty()
+    }
 
-        assertThat(infos.map { it.scope }).containsExactly(ProfileShareScope.FULL)
-        assertThat(infos.single().createdAtMillis).isGreaterThan(0L)
+    @Test
+    fun `a fresh token is accepted just before its expiry for both scopes`() {
+        val (fullToken, fullShares) = CloudShareTokens.withToken(
+            JsonObject(emptyMap()),
+            ProfileShareScope.FULL,
+            rotate = false,
+            now = mintedAt,
+        )
+        val (noListsToken, bothShares) = CloudShareTokens.withToken(
+            fullShares,
+            ProfileShareScope.NO_LISTS,
+            rotate = false,
+            now = mintedAt,
+        )
+        val justBefore = expiresAt.minusSeconds(1)
+
+        assertThat(CloudShareTokens.noListsOf(bothShares, fullToken, now = justBefore))
+            .isFalse()
+        assertThat(CloudShareTokens.noListsOf(bothShares, noListsToken, now = justBefore))
+            .isTrue()
+        assertThat(CloudShareTokens.noListsOf(bothShares, fullToken, now = mintedAt)).isFalse()
+    }
+
+    @Test
+    fun `a token at or past its expiry is rejected`() {
+        val (token, shares) = CloudShareTokens.withToken(
+            JsonObject(emptyMap()),
+            ProfileShareScope.FULL,
+            rotate = false,
+            now = mintedAt,
+        )
+
+        assertThat(CloudShareTokens.noListsOf(shares, token, now = expiresAt)).isNull()
+        assertThat(
+            CloudShareTokens.noListsOf(shares, token, now = expiresAt.plusSeconds(1)),
+        ).isNull()
+    }
+
+    @Test
+    fun `a token with no expiresAt or an unparsable expiresAt is rejected`() {
+        assertThat(CloudShareTokens.noListsOf(legacy, "legacy-token", now = mintedAt)).isNull()
+
+        val unparsable = buildJsonObject {
+            put(
+                "bad-token",
+                buildJsonObject {
+                    put("type", "profile")
+                    put("nolists", false)
+                    put("createdAt", "2026-01-01T00:00:00Z")
+                    put("expiresAt", "not-an-instant")
+                },
+            )
+        }
+        assertThat(CloudShareTokens.noListsOf(unparsable, "bad-token", now = mintedAt)).isNull()
+        assertThat(CloudShareTokens.infos(unparsable, now = mintedAt)).isEmpty()
+    }
+
+    @Test
+    fun `an expired token is not reused and its entry is replaced`() {
+        val (oldToken, minted) = CloudShareTokens.withToken(
+            JsonObject(emptyMap()),
+            ProfileShareScope.FULL,
+            rotate = false,
+            now = mintedAt,
+        )
+        val later = expiresAt.plusSeconds(1)
+        val (newToken, shares) = CloudShareTokens.withToken(
+            minted,
+            ProfileShareScope.FULL,
+            rotate = false,
+            now = later,
+        )
+
+        assertThat(newToken).isNotEqualTo(oldToken)
+        assertThat(shares.keys).containsExactly(newToken)
+        val stored = shares.getValue(newToken) as JsonObject
+        assertThat((stored.getValue("createdAt") as JsonPrimitive).content)
+            .isEqualTo(later.toString())
+        assertThat(
+            Instant.parse((stored.getValue("expiresAt") as JsonPrimitive).content),
+        ).isGreaterThan(later)
+        assertThat(CloudShareTokens.noListsOf(shares, newToken, now = later)).isFalse()
+        assertThat(CloudShareTokens.noListsOf(shares, oldToken, now = later)).isNull()
+    }
+
+    @Test
+    fun `a live token is reused as-is when not rotating`() {
+        val (token, minted) = CloudShareTokens.withToken(
+            JsonObject(emptyMap()),
+            ProfileShareScope.NO_LISTS,
+            rotate = false,
+            now = mintedAt,
+        )
+        val (again, shares) = CloudShareTokens.withToken(
+            minted,
+            ProfileShareScope.NO_LISTS,
+            rotate = false,
+            now = expiresAt.minusSeconds(1),
+        )
+
+        assertThat(again).isEqualTo(token)
+        assertThat(shares).isEqualTo(minted)
+    }
+
+    @Test
+    fun `rotating past expiry yields a live token and preserves the other scope`() {
+        val (fullToken, fullShares) = CloudShareTokens.withToken(
+            JsonObject(emptyMap()),
+            ProfileShareScope.FULL,
+            rotate = false,
+            now = mintedAt,
+        )
+        val (noListsToken, bothShares) = CloudShareTokens.withToken(
+            fullShares,
+            ProfileShareScope.NO_LISTS,
+            rotate = false,
+            now = mintedAt,
+        )
+        val later = expiresAt.plusSeconds(1)
+        val (newFullToken, shares) = CloudShareTokens.withToken(
+            bothShares,
+            ProfileShareScope.FULL,
+            rotate = true,
+            now = later,
+        )
+
+        assertThat(newFullToken).isNotEqualTo(fullToken)
+        assertThat(shares.keys).containsExactly(newFullToken, noListsToken)
+        assertThat(CloudShareTokens.noListsOf(shares, newFullToken, now = later)).isFalse()
+        assertThat(CloudShareTokens.noListsOf(shares, fullToken, now = later)).isNull()
+        // The other scope's entry is untouched here; it dies at fetch, not at rotation.
+        assertThat(CloudShareTokens.noListsOf(shares, noListsToken, now = later)).isNull()
+    }
+
+    @Test
+    fun `infos includes fresh tokens and excludes expired ones`() {
+        val (_, fullShares) = CloudShareTokens.withToken(
+            JsonObject(emptyMap()),
+            ProfileShareScope.FULL,
+            rotate = false,
+            now = mintedAt,
+        )
+        val (_, bothShares) = CloudShareTokens.withToken(
+            fullShares,
+            ProfileShareScope.NO_LISTS,
+            rotate = false,
+            now = mintedAt,
+        )
+
+        val fresh = CloudShareTokens.infos(bothShares, now = expiresAt.minusSeconds(1))
+        assertThat(fresh.map { it.scope })
+            .containsExactlyElementsIn(listOf(ProfileShareScope.FULL, ProfileShareScope.NO_LISTS))
+        assertThat(fresh.single { it.scope == ProfileShareScope.FULL }.createdAtMillis)
+            .isEqualTo(mintedAt.toEpochMilli())
+        assertThat(CloudShareTokens.infos(bothShares, now = expiresAt.plusSeconds(1))).isEmpty()
     }
 }

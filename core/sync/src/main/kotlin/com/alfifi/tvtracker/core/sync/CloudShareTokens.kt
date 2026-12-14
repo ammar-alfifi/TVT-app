@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -23,6 +24,16 @@ internal object CloudShareTokens {
 
     private const val SHARE_TYPE_PROFILE = "profile"
 
+    /**
+     * How long a minted profile share token stays live, in days. Profile links are handed to
+     * friends or followers and may sit in bios or group chats through a season; 90 days keeps
+     * them useful while bounding a leaked link's life to one quarter, and the existing rotate
+     * UI is one tap when a link lapses. A token is live only with a parseable `expiresAt`
+     * strictly after `now` — tokens minted before this bound existed carry no `expiresAt`
+     * and are therefore expired, however recent their `createdAt`.
+     */
+    const val TOKEN_TTL_DAYS: Long = 90
+
     /** Reads the token map out of a fetched document, or the typed failure behind the fetch. */
     fun sharesOf(fetched: CloudResult<String>): CloudResult<JsonObject> {
         val document = (fetched as? CloudResult.Success)?.value ?: return fetched.asFailure()
@@ -31,19 +42,24 @@ internal object CloudShareTokens {
     }
 
     /**
-     * The token for [scope] and the map to store: the existing token kept as-is, or — when there
-     * is none or [rotate] is set — a fresh token replacing only that scope's entry.
+     * The token for [scope] and the map to store: the existing live token kept as-is, or — when
+     * there is none live, it has expired, or [rotate] is set — a fresh token replacing every
+     * entry for that scope. Other scopes' entries are left untouched even if expired; they die
+     * at fetch time.
      */
     fun withToken(
         shares: JsonObject,
         scope: ProfileShareScope,
         rotate: Boolean,
+        now: Instant = Instant.now(),
     ): Pair<String, JsonObject> {
-        val existing = shares.entries.firstOrNull { (_, entry) -> isTokenFor(entry, scope) }?.key
+        val existing = shares.entries.firstOrNull { (_, entry) ->
+            isTokenFor(entry, scope) && isLive(entry, now)
+        }?.key
         if (!rotate && existing != null) return existing to shares
         val token = java.util.UUID.randomUUID().toString()
         val kept = shares.filterKeys { key -> key == token || !isTokenFor(shares.getValue(key), scope) }
-        return token to JsonObject(kept + (token to newToken(scope)))
+        return token to JsonObject(kept + (token to newToken(scope, now)))
     }
 
     /** The map with every token for [scope] removed; other scopes and list tokens untouched. */
@@ -51,18 +67,23 @@ internal object CloudShareTokens {
         JsonObject(shares.filterValues { entry -> !isTokenFor(entry, scope) })
 
     /**
-     * Whether the profile token [token] hides the lists, or `null` when the map holds no such
-     * profile token — the recipient-side check a shared link lives or dies by.
+     * Whether the live profile token [token] hides the lists, or `null` when the map holds no
+     * such live profile token (missing, wrong type, legacy without `expiresAt`, unparsable
+     * expiry, or expired) — the recipient-side check a shared link lives or dies by.
      */
-    fun noListsOf(shares: JsonObject, token: String): Boolean? {
+    fun noListsOf(shares: JsonObject, token: String, now: Instant = Instant.now()): Boolean? {
         val entry = shares[token] as? JsonObject
         val type = (entry?.get("type") as? JsonPrimitive)?.content
-        return if (entry == null || type != SHARE_TYPE_PROFILE) null else nolistsOf(entry)
+        return if (entry == null || type != SHARE_TYPE_PROFILE || !isLive(entry, now)) {
+            null
+        } else {
+            nolistsOf(entry)
+        }
     }
 
-    /** The live profile tokens, for the share sheet's status line. */
-    fun infos(shares: JsonObject): List<ProfileTokenInfo> =
-        shares.values.mapNotNull { entry -> infoOf(entry) }
+    /** The live profile tokens, for the share sheet's status line; expired ones are excluded. */
+    fun infos(shares: JsonObject, now: Instant = Instant.now()): List<ProfileTokenInfo> =
+        shares.values.mapNotNull { entry -> infoOf(entry, now) }
 
     /** The document's `_shareTokens`; the web stores it as an object, older copies as a string. */
     private fun sharesOf(document: String): JsonObject? {
@@ -93,10 +114,17 @@ internal object CloudShareTokens {
     private fun nolistsOf(token: JsonObject): Boolean =
         (token["nolists"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: false
 
-    private fun infoOf(entry: JsonElement): ProfileTokenInfo? {
+    /** True only with a parseable `expiresAt` strictly after [now]; legacy tokens have none. */
+    private fun isLive(entry: JsonElement, now: Instant): Boolean {
+        val raw = ((entry as? JsonObject)?.get("expiresAt") as? JsonPrimitive)?.content
+        val parsed = raw?.let { value -> runCatching { Instant.parse(value) }.getOrNull() }
+        return parsed?.isAfter(now) == true
+    }
+
+    private fun infoOf(entry: JsonElement, now: Instant): ProfileTokenInfo? {
         val token = entry as? JsonObject
         val type = (token?.get("type") as? JsonPrimitive)?.content
-        return if (token == null || type != SHARE_TYPE_PROFILE) {
+        return if (token == null || type != SHARE_TYPE_PROFILE || !isLive(token, now)) {
             null
         } else {
             val scope = if (nolistsOf(token)) ProfileShareScope.NO_LISTS else ProfileShareScope.FULL
@@ -108,9 +136,10 @@ internal object CloudShareTokens {
         }
     }
 
-    private fun newToken(scope: ProfileShareScope): JsonObject = buildJsonObject {
+    private fun newToken(scope: ProfileShareScope, now: Instant): JsonObject = buildJsonObject {
         put("type", SHARE_TYPE_PROFILE)
         put("nolists", scope.nolists)
-        put("createdAt", Instant.now().toString())
+        put("createdAt", now.toString())
+        put("expiresAt", now.plus(Duration.ofDays(TOKEN_TTL_DAYS)).toString())
     }
 }
