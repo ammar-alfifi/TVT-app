@@ -21,4 +21,6 @@
     <string name="notifications_check_done">انتهى الفحص</string>
     <string name="notifications_check_failed">تعذّر إكمال الفحص</string>
     <string name="notifications_prefs_failed">تعذّر حفظ الإعدادات.</string>
+    <string name="notifications_exact_alarm_rationale">التنبيهات الدقيقة غير مفعّلة؛ قد تصل الإشعارات متأخرة عن وقتها المختار.</string>
+    <string name="notifications_exact_alarm_action">السماح بالتنبيهات الدقيقة</string>
 </resources>

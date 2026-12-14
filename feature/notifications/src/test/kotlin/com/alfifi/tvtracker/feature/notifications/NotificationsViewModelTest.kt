@@ -179,6 +179,24 @@ class NotificationsViewModelTest {
     )
 
     @Test
+    fun `exact alarm state reflects the schedule at init and refreshes after a change`() = runTest {
+        schedule.exactPermitted = false
+        val viewModel = viewModel()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.exactAlarmsPermitted)
+
+        schedule.exactPermitted = true
+        viewModel.refreshExactAlarmState()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.exactAlarmsPermitted)
+
+        schedule.exactPermitted = false
+        viewModel.refreshExactAlarmState()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.exactAlarmsPermitted)
+    }
+
+    @Test
     fun `a manual check that fails is not reported as success`() = runTest {
         val viewModel = viewModel()
         advanceUntilIdle()
@@ -236,6 +254,9 @@ private class FakeSchedule : NotificationSchedule {
     val deliveries = mutableListOf<Long>()
     var checkResult: NotificationCheckResult = NotificationCheckResult.Success(0, 0)
     var checks = 0
+    var exactPermitted = true
+
+    override fun exactAlarmsPermitted(): Boolean = exactPermitted
 
     override fun sync(preferences: NotificationPreferences) {
         synced += preferences

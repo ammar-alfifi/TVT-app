@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.notifications
 
 import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A schedule that implements only the abstract members and relies on every default. */
@@ -25,5 +26,10 @@ class NotificationScheduleTest {
     @Test
     fun `the default scheduleDelivery is a no-op for implementations that do not override it`() {
         MinimalSchedule().scheduleDelivery(at = 123L)
+    }
+
+    @Test
+    fun `the default exactAlarmsPermitted is true for implementations that do not override it`() {
+        assertTrue(MinimalSchedule().exactAlarmsPermitted())
     }
 }

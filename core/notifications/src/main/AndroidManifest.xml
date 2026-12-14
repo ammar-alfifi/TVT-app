@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Exact-alarm backstop for notification delivery (core:notifications). Requested
+         contextually from the notifications screen; never USE_EXACT_ALARM. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <application>
+        <receiver
+            android:name=".DeliveryAlarmReceiver"
+            android:exported="false" />
+    </application>
+
+</manifest>

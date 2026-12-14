@@ -25,6 +25,7 @@ import javax.inject.Singleton
 @Singleton
 class WorkManagerNotificationSchedule @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val exactAlarmScheduler: ExactAlarmScheduler,
 ) : NotificationSchedule {
 
     override fun sync(preferences: NotificationPreferences) {
@@ -52,6 +53,7 @@ class WorkManagerNotificationSchedule @Inject constructor(
             // after the user had turned notifications off.
             cancelAllWorkByTag(DeliveryWorker.DELIVERY_TAG)
         }
+        exactAlarmScheduler.cancel()
         cancelLegacyWork()
     }
 
@@ -98,7 +100,20 @@ class WorkManagerNotificationSchedule @Inject constructor(
                 .setInitialDelay(delay, TimeUnit.MILLISECONDS)
                 .build(),
         )
+        // Dual-arm: the enqueue above stays the baseline; when exact alarms are permitted,
+        // ALSO arm the exact alarm for the same moment so Doze cannot slip the delivery.
+        // A SecurityException (permission revoked between the check and the call) leaves
+        // the already-enqueued WorkManager arm carrying delivery, as before.
+        if (deliveryTiming(exactAlarmScheduler.canSchedule()) == DeliveryTiming.EXACT) {
+            try {
+                exactAlarmScheduler.schedule(at)
+            } catch (_: SecurityException) {
+                // Fall back to the WorkManager arm enqueued above.
+            }
+        }
     }
+
+    override fun exactAlarmsPermitted(): Boolean = exactAlarmScheduler.canSchedule()
 
     private fun networkConstraints(): Constraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)

@@ -35,7 +35,9 @@ class NotificationsViewModel @Inject constructor(
     private val tester: NotificationTestSender,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(NotificationsUiState())
+    private val _uiState = MutableStateFlow(
+        NotificationsUiState(exactAlarmsPermitted = schedule.exactAlarmsPermitted()),
+    )
     val uiState: StateFlow<NotificationsUiState> = _uiState.asStateFlow()
 
     private val _messages = MutableSharedFlow<NotificationsMessage>(extraBufferCapacity = 1)
@@ -87,6 +89,15 @@ class NotificationsViewModel @Inject constructor(
                     }
                 }
         }
+    }
+
+    /**
+     * Re-reads the exact-alarm permission. The route calls this on resume — the user may
+     * have just granted it in system settings — so the reduced-precision notice tracks
+     * the system instead of the value captured when this screen was created.
+     */
+    fun refreshExactAlarmState() {
+        _uiState.update { it.copy(exactAlarmsPermitted = schedule.exactAlarmsPermitted()) }
     }
 
     fun onPermissionResult(granted: Boolean) {

@@ -20,4 +20,6 @@
     <string name="notifications_check_done">Check finished</string>
     <string name="notifications_check_failed">The check could not finish</string>
     <string name="notifications_prefs_failed">The settings could not be saved.</string>
+    <string name="notifications_exact_alarm_rationale">Exact alarms are not enabled; notifications may arrive later than the time you chose.</string>
+    <string name="notifications_exact_alarm_action">Allow exact alarms</string>
 </resources>

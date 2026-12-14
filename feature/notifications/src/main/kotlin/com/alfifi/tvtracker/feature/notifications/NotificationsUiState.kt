@@ -10,6 +10,8 @@ data class NotificationsUiState(
     val permissionGranted: Boolean = true,
     val busy: Boolean = false,
     val follows: Int = 0,
+    /** False only when the system refuses exact alarms; delivery falls back to WorkManager. */
+    val exactAlarmsPermitted: Boolean = true,
 )
 
 /** One-shot outcome of a button; the screen shows it and clears it. */

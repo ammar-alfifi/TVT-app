@@ -1,5 +1,10 @@
 package com.alfifi.tvtracker.feature.notifications.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -79,7 +84,11 @@ fun NotificationsRoute(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) permissionRefreshKey++
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permissionRefreshKey++
+                // The exact-alarm permission may have been granted in system settings.
+                viewModel.refreshExactAlarmState()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -116,6 +125,7 @@ fun NotificationsRoute(
                 if (enabled && !state.permissionGranted) launcher.launch(POST_NOTIFICATIONS)
             },
             onRequestPermission = { launcher.launch(POST_NOTIFICATIONS) },
+            onRequestExactAlarm = { openExactAlarmSettings(context) },
             onSelectTime = viewModel::setDeliveryTime,
             onSendTest = viewModel::sendTest,
             onCheckNow = viewModel::checkNow,
@@ -145,6 +155,7 @@ private fun NotificationsSettings(
     padding: androidx.compose.foundation.layout.PaddingValues,
     onEnableChange: (Boolean) -> Unit,
     onRequestPermission: () -> Unit,
+    onRequestExactAlarm: () -> Unit,
     onSelectTime: (DeliveryTime) -> Unit,
     onSendTest: () -> Unit,
     onCheckNow: () -> Unit,
@@ -179,6 +190,10 @@ private fun NotificationsSettings(
         }
         if (!state.permissionGranted) {
             item { PermissionBlock(onRequestPermission) }
+        }
+        // Reduced precision, said out loud: WorkManager still delivers, just not on the minute.
+        if (state.enabled && !state.exactAlarmsPermitted) {
+            item { ExactAlarmBlock(onRequestExactAlarm) }
         }
         item { HorizontalDivider() }
         item {
@@ -216,6 +231,19 @@ private fun PermissionBlock(onRequestPermission: () -> Unit) {
         )
         Button(onClick = onRequestPermission) {
             Text(stringResource(R.string.notifications_get_notified))
+        }
+    }
+}
+
+@Composable
+private fun ExactAlarmBlock(onRequestExactAlarm: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
+        Text(
+            text = stringResource(R.string.notifications_exact_alarm_rationale),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Button(onClick = onRequestExactAlarm) {
+            Text(stringResource(R.string.notifications_exact_alarm_action))
         }
     }
 }
@@ -275,6 +303,24 @@ private fun DeliveryTime.labelRes(): Int = when (this) {
     DeliveryTime.BEFORE_30 -> R.string.notifications_time_before_30
     DeliveryTime.BEFORE_60 -> R.string.notifications_time_before_60
     DeliveryTime.BEFORE_180 -> R.string.notifications_time_before_180
+}
+
+// `Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM`, spelled out for the same inlining reason
+// as NotificationPermissions' settings action: the constant is inlined from API 31, and
+// older releases simply cannot resolve the intent (caught below, app details fallback).
+private const val ACTION_REQUEST_SCHEDULE_EXACT_ALARM = "android.settings.REQUEST_SCHEDULE_EXACT_ALARM"
+
+private fun openExactAlarmSettings(context: Context) {
+    val packageUri = Uri.parse("package:" + context.packageName)
+    try {
+        context.startActivity(Intent(ACTION_REQUEST_SCHEDULE_EXACT_ALARM).setData(packageUri))
+    } catch (_: ActivityNotFoundException) {
+        try {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(packageUri))
+        } catch (_: ActivityNotFoundException) {
+            // No settings screen resolves on this device; the notice simply stays.
+        }
+    }
 }
 
 private const val POST_NOTIFICATIONS = android.Manifest.permission.POST_NOTIFICATIONS
