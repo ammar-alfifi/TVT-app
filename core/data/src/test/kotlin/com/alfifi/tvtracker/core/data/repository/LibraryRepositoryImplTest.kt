@@ -1554,6 +1554,7 @@ internal class StubSmartListRepository : SmartListRepository {
         sort: SmartListSort,
     ): SmartListCatalogResult = SmartListCatalogResult.Unsupported
 }
+
 /** Test convenience: a movie/series summary maps to its ref + snapshot, like the UI does. */
 private suspend fun LibraryRepository.addToList(listId: Long, media: MediaSummary) {
     val ref = if (media.mediaType == "tv") {
