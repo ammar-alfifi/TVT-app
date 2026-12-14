@@ -612,9 +612,17 @@ class CustomListDetailViewModelTest {
 
             viewModel.onSavePersonal(item, rating = 9.0, isLiked = true, review = "رأي", watchedDate = 500L)
             assertThat(viewModel.uiState.value.ratingTarget).isNull()
-            assertThat(events).containsExactly(CustomListWriteEvent.PersonalSaved)
+            val saved = CustomListWriteEvent.PersonalSaved(
+                itemKey = item.itemKey,
+                rating = null,
+                liked = false,
+                review = null,
+                watchedDate = null,
+                reviewed = false,
+            )
+            assertThat(events).containsExactly(saved)
 
-            viewModel.onUndoPersonal()
+            viewModel.onUndoPersonal(saved)
 
             val writes = repository.personalWrites
             assertThat(writes).hasSize(2)
@@ -624,6 +632,128 @@ class CustomListDetailViewModelTest {
             assertThat(writes.last().isLiked).isFalse()
             assertThat(writes.last().review).isNull()
             assertThat(writes.last().watchedDate).isNull()
+            collector.cancel()
+        }
+
+    @Test
+    fun `undoing the first of two sheet saves restores that row and leaves the second save intact`() =
+        runTest(testDispatcher) {
+            val itemA = libraryItem(1, position = 0).copy(
+                personalRating = 5.0,
+                isLiked = false,
+                review = "a-old",
+                watchedDate = 100L,
+                reviewed = true,
+            )
+            val itemB = libraryItem(2, position = 1).copy(
+                personalRating = 3.0,
+                isLiked = true,
+                review = "b-old",
+                watchedDate = 200L,
+            )
+            repository.listItems.value = mapOf(LIST_ID to listOf(itemA, itemB))
+            val viewModel = viewModel()
+            val events = mutableListOf<CustomListWriteEvent>()
+            val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+            viewModel.onSavePersonal(itemA, rating = 9.0, isLiked = true, review = "a-new", watchedDate = 500L)
+            viewModel.onSavePersonal(itemB, rating = 8.0, isLiked = false, review = "b-new", watchedDate = 600L)
+            advanceUntilIdle()
+
+            val savedA = CustomListWriteEvent.PersonalSaved(
+                itemKey = itemA.itemKey,
+                rating = 5.0,
+                liked = false,
+                review = "a-old",
+                watchedDate = 100L,
+                reviewed = true,
+            )
+            val savedB = CustomListWriteEvent.PersonalSaved(
+                itemKey = itemB.itemKey,
+                rating = 3.0,
+                liked = true,
+                review = "b-old",
+                watchedDate = 200L,
+                reviewed = false,
+            )
+            assertThat(events).containsExactly(savedA, savedB).inOrder()
+
+            // The undo tap on the first snackbar, shown while the second save already landed.
+            viewModel.onUndoPersonal(savedA)
+            advanceUntilIdle()
+
+            val writes = repository.personalWrites
+            assertThat(writes).hasSize(3)
+            val aWrites = writes.filter { it.itemKey == itemA.itemKey }
+            assertThat(aWrites.map { it.rating }).containsExactly(9.0, 5.0).inOrder()
+            assertThat(aWrites.last().isLiked).isFalse()
+            assertThat(aWrites.last().review).isEqualTo("a-old")
+            assertThat(aWrites.last().watchedDate).isEqualTo(100L)
+            assertThat(aWrites.last().reviewed).isTrue()
+            // B keeps exactly its saved values: no undo write ever touched it.
+            val bWrites = writes.filter { it.itemKey == itemB.itemKey }
+            assertThat(bWrites).hasSize(1)
+            assertThat(bWrites.single().rating).isEqualTo(8.0)
+            assertThat(bWrites.single().isLiked).isFalse()
+            assertThat(bWrites.single().review).isEqualTo("b-new")
+            assertThat(bWrites.single().watchedDate).isEqualTo(600L)
+            collector.cancel()
+        }
+
+    @Test
+    fun `undoing the second of two sheet saves restores that row and leaves the first save intact`() =
+        runTest(testDispatcher) {
+            val itemA = libraryItem(1, position = 0).copy(
+                personalRating = 5.0,
+                isLiked = false,
+                review = "a-old",
+                watchedDate = 100L,
+            )
+            val itemB = libraryItem(2, position = 1).copy(
+                personalRating = 3.0,
+                isLiked = true,
+                review = "b-old",
+                watchedDate = 200L,
+                reviewed = true,
+            )
+            repository.listItems.value = mapOf(LIST_ID to listOf(itemA, itemB))
+            val viewModel = viewModel()
+            val events = mutableListOf<CustomListWriteEvent>()
+            val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+            viewModel.onSavePersonal(itemA, rating = 9.0, isLiked = true, review = "a-new", watchedDate = 500L)
+            viewModel.onSavePersonal(itemB, rating = 8.0, isLiked = false, review = "b-new", watchedDate = 600L)
+            advanceUntilIdle()
+
+            val savedB = CustomListWriteEvent.PersonalSaved(
+                itemKey = itemB.itemKey,
+                rating = 3.0,
+                liked = true,
+                review = "b-old",
+                watchedDate = 200L,
+                reviewed = true,
+            )
+            assertThat(events).hasSize(2)
+            assertThat(events.last()).isEqualTo(savedB)
+
+            viewModel.onUndoPersonal(savedB)
+            advanceUntilIdle()
+
+            val writes = repository.personalWrites
+            assertThat(writes).hasSize(3)
+            val bWrites = writes.filter { it.itemKey == itemB.itemKey }
+            assertThat(bWrites.map { it.rating }).containsExactly(8.0, 3.0).inOrder()
+            assertThat(bWrites.last().isLiked).isTrue()
+            assertThat(bWrites.last().review).isEqualTo("b-old")
+            assertThat(bWrites.last().watchedDate).isEqualTo(200L)
+            assertThat(bWrites.last().reviewed).isTrue()
+            // A keeps exactly its saved values: undoing B never rewound A.
+            val aWrites = writes.filter { it.itemKey == itemA.itemKey }
+            assertThat(aWrites).hasSize(1)
+            assertThat(aWrites.single().rating).isEqualTo(9.0)
+            assertThat(aWrites.single().isLiked).isTrue()
+            assertThat(aWrites.single().review).isEqualTo("a-new")
+            assertThat(aWrites.single().watchedDate).isEqualTo(500L)
             collector.cancel()
         }
 

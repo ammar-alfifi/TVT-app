@@ -326,7 +326,7 @@ private fun PersonalWriteSnackbar(
     events: SharedFlow<CustomListWriteEvent>,
     snackbarHostState: SnackbarHostState,
     onUndoLike: (String, Boolean) -> Unit,
-    onUndoPersonal: () -> Unit,
+    onUndoPersonal: (CustomListWriteEvent.PersonalSaved) -> Unit,
     onUndoHide: (List<com.alfifi.tvtracker.core.domain.model.SmartListTarget>) -> Unit,
 ) {
     val undoLabel = stringResource(R.string.library_undo)
@@ -335,7 +335,7 @@ private fun PersonalWriteSnackbar(
         events.collect { event ->
             val undo = when (event) {
                 is CustomListWriteEvent.LikeSaved -> ({ onUndoLike(event.itemKey, event.previousLiked) })
-                is CustomListWriteEvent.PersonalSaved -> onUndoPersonal
+                is CustomListWriteEvent.PersonalSaved -> ({ onUndoPersonal(event) })
                 is CustomListWriteEvent.Hidden -> ({ onUndoHide(event.targets) })
                 is CustomListWriteEvent.RatingSaved -> null
             }

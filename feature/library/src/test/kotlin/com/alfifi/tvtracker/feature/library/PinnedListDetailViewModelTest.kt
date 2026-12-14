@@ -8,6 +8,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -140,10 +141,16 @@ class PinnedListDetailViewModelTest {
             viewModel.onRatingOpen(entry)
             viewModel.onSavePersonal(rating = 9.0, isLiked = true, review = "جديد")
 
-            assertThat(events).containsExactly(PinnedListWriteEvent.PersonalSaved)
+            val saved = PinnedListWriteEvent.PersonalSaved(
+                media = entry.toSummary(),
+                rating = 6.0,
+                liked = false,
+                review = "قديم",
+            )
+            assertThat(events).containsExactly(saved)
             assertThat(viewModel.uiState.value.entries.single().userRating).isEqualTo(9.0)
 
-            viewModel.onUndoPersonal()
+            viewModel.onUndoPersonal(saved)
 
             // The undo writes the captured snapshot back, not the values the flow now carries.
             assertThat(details.ratings.map { it.second }).containsExactly(9.0, 6.0).inOrder()
@@ -153,6 +160,102 @@ class PinnedListDetailViewModelTest {
             assertThat(restored.userRating).isEqualTo(6.0)
             assertThat(restored.isLiked).isFalse()
             assertThat(restored.review).isEqualTo("قديم")
+            collector.cancel()
+        }
+
+    @Test
+    fun `undoing the first of two sheet saves restores that row and leaves the second save intact`() =
+        runTest(testDispatcher) {
+            val entryA = libraryEntry(mediaId = 21, userRating = null, isLiked = false, review = null)
+            val entryB = libraryEntry(mediaId = 22, userRating = 3.0, isLiked = true, review = "b-old")
+            library.watchlist.value = listOf(entryA, entryB)
+            val viewModel = viewModel()
+            viewModel.bind(PinnedListKind.WATCHLIST)
+            val events = mutableListOf<PinnedListWriteEvent>()
+            val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+            viewModel.onRatingOpen(entryA)
+            viewModel.onSavePersonal(rating = 9.0, isLiked = true, review = "a-new")
+            viewModel.onRatingOpen(entryB)
+            viewModel.onSavePersonal(rating = 8.0, isLiked = false, review = "b-new")
+            advanceUntilIdle()
+
+            val savedA = PinnedListWriteEvent.PersonalSaved(
+                media = entryA.toSummary(),
+                rating = null,
+                liked = false,
+                review = null,
+            )
+            val savedB = PinnedListWriteEvent.PersonalSaved(
+                media = entryB.toSummary(),
+                rating = 3.0,
+                liked = true,
+                review = "b-old",
+            )
+            assertThat(events).containsExactly(savedA, savedB).inOrder()
+
+            // The undo tap on the first snackbar, shown while the second save already landed.
+            viewModel.onUndoPersonal(savedA)
+            advanceUntilIdle()
+
+            assertThat(details.ratings.filter { it.first.mediaId == 21L }.map { it.second })
+                .containsExactly(9.0, null).inOrder()
+            assertThat(details.likes.filter { it.first.mediaId == 21L }.map { it.second })
+                .containsExactly(true, false).inOrder()
+            assertThat(details.reviews.filter { it.first.mediaId == 21L }.map { it.second })
+                .containsExactly("a-new", null).inOrder()
+            // B keeps exactly its saved values: no undo write ever touched it.
+            assertThat(details.ratings.filter { it.first.mediaId == 22L }.map { it.second })
+                .containsExactly(8.0)
+            assertThat(details.likes.filter { it.first.mediaId == 22L }.map { it.second })
+                .containsExactly(false)
+            assertThat(details.reviews.filter { it.first.mediaId == 22L }.map { it.second })
+                .containsExactly("b-new")
+            collector.cancel()
+        }
+
+    @Test
+    fun `undoing the second of two sheet saves restores that row and leaves the first save intact`() =
+        runTest(testDispatcher) {
+            val entryA = libraryEntry(mediaId = 23, userRating = 5.0, isLiked = false, review = "a-old")
+            val entryB = libraryEntry(mediaId = 24, userRating = null, isLiked = true, review = null)
+            library.watchlist.value = listOf(entryA, entryB)
+            val viewModel = viewModel()
+            viewModel.bind(PinnedListKind.WATCHLIST)
+            val events = mutableListOf<PinnedListWriteEvent>()
+            val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+            viewModel.onRatingOpen(entryA)
+            viewModel.onSavePersonal(rating = 9.0, isLiked = true, review = "a-new")
+            viewModel.onRatingOpen(entryB)
+            viewModel.onSavePersonal(rating = 8.0, isLiked = false, review = "b-new")
+            advanceUntilIdle()
+
+            val savedB = PinnedListWriteEvent.PersonalSaved(
+                media = entryB.toSummary(),
+                rating = null,
+                liked = true,
+                review = null,
+            )
+            assertThat(events).hasSize(2)
+            assertThat(events.last()).isEqualTo(savedB)
+
+            viewModel.onUndoPersonal(savedB)
+            advanceUntilIdle()
+
+            assertThat(details.ratings.filter { it.first.mediaId == 24L }.map { it.second })
+                .containsExactly(8.0, null).inOrder()
+            assertThat(details.likes.filter { it.first.mediaId == 24L }.map { it.second })
+                .containsExactly(false, true).inOrder()
+            assertThat(details.reviews.filter { it.first.mediaId == 24L }.map { it.second })
+                .containsExactly("b-new", null).inOrder()
+            // A keeps exactly its saved values: undoing B never rewound A.
+            assertThat(details.ratings.filter { it.first.mediaId == 23L }.map { it.second })
+                .containsExactly(9.0)
+            assertThat(details.likes.filter { it.first.mediaId == 23L }.map { it.second })
+                .containsExactly(true)
+            assertThat(details.reviews.filter { it.first.mediaId == 23L }.map { it.second })
+                .containsExactly("a-new")
             collector.cancel()
         }
 

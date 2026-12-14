@@ -48,8 +48,21 @@ import javax.inject.Inject
 /** A personal write on a custom list, reported to the screen so it can offer «تراجع». */
 sealed interface CustomListWriteEvent {
 
-    /** A row's sheet was saved; the undo restores the four values it replaced, nulls included. */
-    data object PersonalSaved : CustomListWriteEvent
+    /**
+     * A row's sheet was saved; the undo restores the values it replaced, nulls included.
+     *
+     * The prior values travel with the event itself, like [LikeSaved]: rapid saves queue their
+     * snackbars, and a field-held «previous» would restore the *last* save's values when the
+     * user undoes the *first* one on screen.
+     */
+    data class PersonalSaved(
+        val itemKey: String,
+        val rating: Double?,
+        val liked: Boolean,
+        val review: String?,
+        val watchedDate: Long?,
+        val reviewed: Boolean,
+    ) : CustomListWriteEvent
 
     /** A row's like was flipped; the undo restores [previousLiked] on [itemKey]. */
     data class LikeSaved(val itemKey: String, val previousLiked: Boolean) : CustomListWriteEvent
@@ -94,9 +107,6 @@ class CustomListDetailViewModel @Inject constructor(
     private var enrichWorkJob: Job? = null
     private var enrichWindow: Int = -1
 
-    /** The sheet values a row had before the last save, kept for the snackbar's undo. */
-    private var lastPersonal: PreviousPersonal? = null
-
     /** The rows a removal took out, kept until the user undoes it or the window closes. */
     private var removedItems: List<ListItem> = emptyList()
 
@@ -121,8 +131,6 @@ class CustomListDetailViewModel @Inject constructor(
         // Nothing of the previous list may survive: its undo payload would otherwise be restored
         // into this one, and its selection and reorder picks would point at rows that are not here.
         removedItems = emptyList()
-        // A snackbar from the previous list must never undo a write on the new one.
-        lastPersonal = null
         catalog.reset()
         seasonBackdrops.clear()
         enrichJob?.cancel()
@@ -513,13 +521,16 @@ class CustomListDetailViewModel @Inject constructor(
         review: String?,
         watchedDate: Long?,
     ) {
-        // Captured before the write: the items flow re-emits the row after it.
-        val previous = PreviousPersonal(
-            item = item,
+        // Captured before the write: the items flow re-emits the row after it. The payload
+        // travels with the event, so this snackbar's undo restores this save's prior values
+        // even if a later save lands while it is still on screen.
+        val previous = CustomListWriteEvent.PersonalSaved(
+            itemKey = item.itemKey,
             rating = item.personalRating,
             liked = item.isLiked,
             review = item.review,
             watchedDate = item.watchedDate,
+            reviewed = item.reviewed,
         )
         viewModelScope.launch {
             if (hasSmartDefinition && !materialize(item)) return@launch
@@ -537,38 +548,33 @@ class CustomListDetailViewModel @Inject constructor(
             ) {
                 return@launch
             }
-            lastPersonal = previous
-            _writeEvents.emit(CustomListWriteEvent.PersonalSaved)
+            _writeEvents.emit(previous)
             _uiState.update { it.copy(ratingTarget = null) }
         }
     }
 
-    /** Puts the sheet's previous rating, like, review and watched date back — the snackbar's undo. */
-    fun onUndoPersonal() {
-        val previous = lastPersonal ?: return
-        lastPersonal = null
+    /**
+     * Puts the sheet's previous rating, like, review and watched date back — the snackbar's undo.
+     *
+     * The values come from the event itself, not a side field: rapid saves queue their
+     * snackbars, and a field-held «previous» would restore the *last* save's values when the
+     * user undoes the *first* one on screen.
+     */
+    fun onUndoPersonal(previous: CustomListWriteEvent.PersonalSaved) {
         viewModelScope.launch {
             writeOrFail {
                 repository.setItemPersonal(
                     listId = _uiState.value.listId,
-                    itemKey = previous.item.itemKey,
+                    itemKey = previous.itemKey,
                     rating = previous.rating,
                     isLiked = previous.liked,
                     review = previous.review,
                     watchedDate = previous.watchedDate,
-                    reviewed = previous.item.reviewed,
+                    reviewed = previous.reviewed,
                 )
             }
         }
     }
-
-    private class PreviousPersonal(
-        val item: ListItem,
-        val rating: Double?,
-        val liked: Boolean,
-        val review: String?,
-        val watchedDate: Long?,
-    )
 
     /**
      * Runs one write, reporting [CustomListFeedback.WriteFailed] instead of taking the screen down.

@@ -130,7 +130,7 @@ private fun PersonalWriteSnackbar(
     events: SharedFlow<PinnedListWriteEvent>,
     snackbarHostState: SnackbarHostState,
     onUndoLike: (Long, String, Boolean) -> Unit,
-    onUndoPersonal: () -> Unit,
+    onUndoPersonal: (PinnedListWriteEvent.PersonalSaved) -> Unit,
     onUndoEpisodePersonal: () -> Unit,
 ) {
     val undoLabel = stringResource(R.string.library_undo)
@@ -140,7 +140,7 @@ private fun PersonalWriteSnackbar(
             val undo = when (event) {
                 is PinnedListWriteEvent.LikeSaved ->
                     ({ onUndoLike(event.mediaId, event.mediaType, event.previousLiked) })
-                is PinnedListWriteEvent.PersonalSaved -> onUndoPersonal
+                is PinnedListWriteEvent.PersonalSaved -> ({ onUndoPersonal(event) })
                 is PinnedListWriteEvent.EpisodePersonalSaved -> onUndoEpisodePersonal
             }
             val result = snackbarHostState.showSnackbar(

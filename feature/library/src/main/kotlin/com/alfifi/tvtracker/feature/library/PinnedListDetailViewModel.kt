@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
@@ -37,8 +38,19 @@ sealed interface PinnedListWriteEvent {
         val previousLiked: Boolean,
     ) : PinnedListWriteEvent
 
-    /** A row's sheet was saved; the undo restores the three values it replaced. */
-    data object PersonalSaved : PinnedListWriteEvent
+    /**
+     * A row's sheet was saved; the undo restores the three values it replaced on [media].
+     *
+     * The prior values travel with the event itself, like [LikeSaved]: rapid saves queue their
+     * snackbars, and a field-held «previous» would restore the *last* save's values when the
+     * user undoes the *first* one on screen.
+     */
+    data class PersonalSaved(
+        val media: MediaSummary,
+        val rating: Double?,
+        val liked: Boolean,
+        val review: String?,
+    ) : PinnedListWriteEvent
 
     /** An episode's sheet was saved; the undo restores the three values it replaced. */
     data object EpisodePersonalSaved : PinnedListWriteEvent
@@ -84,9 +96,6 @@ class PinnedListDetailViewModel @Inject constructor(
     private val _writeEvents = MutableSharedFlow<PinnedListWriteEvent>(extraBufferCapacity = 1)
     val writeEvents: SharedFlow<PinnedListWriteEvent> = _writeEvents.asSharedFlow()
 
-    /** The sheet values a row had before the last save, kept for the snackbar's undo. */
-    private var lastPersonal: PreviousPersonal? = null
-
     /**
      * Per-stream failure flags: `loadError` is their union. One stream recovering must not
      * clear the other's failure (the episodes stream used to erase a titles failure and
@@ -97,13 +106,6 @@ class PinnedListDetailViewModel @Inject constructor(
 
     /** The sheet values an episode had before the last save, kept for the snackbar's undo. */
     private var lastEpisodePersonal: PreviousEpisodePersonal? = null
-
-    private class PreviousPersonal(
-        val entry: LibraryEntry,
-        val rating: Double?,
-        val liked: Boolean,
-        val review: String?,
-    )
 
     private class PreviousEpisodePersonal(
         val episode: RatedEpisode,
@@ -133,8 +135,6 @@ class PinnedListDetailViewModel @Inject constructor(
         if (boundKind == kind && boundCategory == category && streamJob?.isActive == true) return
         boundKind = kind
         boundCategory = category
-        // A snackbar from the previous list must never undo a write on the new one.
-        lastPersonal = null
         lastEpisodePersonal = null
         titlesFailed = false
         episodesFailed = false
@@ -276,13 +276,15 @@ class PinnedListDetailViewModel @Inject constructor(
      */
     fun onSavePersonal(rating: Double?, isLiked: Boolean, review: String?) {
         val target = _uiState.value.ratingTarget ?: return
-        val previous = PreviousPersonal(
-            entry = target,
+        val media = target.toSummary()
+        // The payload travels with the event, so this snackbar's undo restores this save's
+        // prior values even if a later save lands while it is still on screen.
+        val previous = PinnedListWriteEvent.PersonalSaved(
+            media = media,
             rating = target.userRating,
             liked = target.isLiked,
             review = target.review,
         )
-        val media = target.toSummary()
         viewModelScope.launch {
             // A failure keeps the sheet open and says so, so the user retries instead of reading
             // a «saved» that never reached Room.
@@ -290,20 +292,22 @@ class PinnedListDetailViewModel @Inject constructor(
                 details.setPersonal(media, rating, isLiked, review)
             }
             if (!saved) return@launch
-            lastPersonal = previous
-            _writeEvents.emit(PinnedListWriteEvent.PersonalSaved)
+            _writeEvents.emit(previous)
             _uiState.update { it.copy(ratingTarget = null) }
         }
     }
 
-    /** Puts the sheet's previous rating, like and review back — the snackbar's undo action. */
-    fun onUndoPersonal() {
-        val previous = lastPersonal ?: return
-        lastPersonal = null
+    /**
+     * Puts the sheet's previous rating, like and review back — the snackbar's undo action.
+     *
+     * The values come from the event itself, not a side field: rapid saves queue their
+     * snackbars, and a field-held «previous» would restore the *last* save's values when the
+     * user undoes the *first* one on screen.
+     */
+    fun onUndoPersonal(previous: PinnedListWriteEvent.PersonalSaved) {
         viewModelScope.launch {
             writeOrFail {
-                val media = previous.entry.toSummary()
-                details.setPersonal(media, previous.rating, previous.liked, previous.review)
+                details.setPersonal(previous.media, previous.rating, previous.liked, previous.review)
             }
         }
     }
