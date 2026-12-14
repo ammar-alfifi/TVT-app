@@ -15,7 +15,7 @@ import com.alfifi.tvtracker.feature.auth.CloudAccountRoute
  * feature) so the window policy lives with the single-activity host that owns it.
  */
 @Composable
-internal fun SecureCloudAccountEntry(onBack: () -> Unit) {
+internal fun SecureAuthEntry(onBack: () -> Unit) {
     val context = LocalContext.current
     DisposableEffect(context) {
         val activity = generateSequence(context) { (it as? ContextWrapper)?.baseContext }

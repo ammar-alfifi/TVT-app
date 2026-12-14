@@ -610,7 +610,7 @@ private fun EntryProviderScope<NavKey>.pinnedEntries(actions: NavActions) {
 /** The account and settings destinations, kept together because they are one journey. */
 private fun EntryProviderScope<NavKey>.accountEntries(actions: NavActions) {
     entry<CloudAccount> {
-        SecureCloudAccountEntry(onBack = actions.onBack)
+        SecureAuthEntry(onBack = actions.onBack)
     }
     entry<Settings> {
         SettingsRoute(
