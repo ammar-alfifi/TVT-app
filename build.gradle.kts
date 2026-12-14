@@ -4,9 +4,19 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.hilt) apply false
-    // Deliberately no versions/doctor/dependency-analysis/sonatype plugins here:
-    // they were declared `apply false` and wired into no module, which only
-    // implied a vulnerability gate that never ran. Removed in Phase 1 instead of
-    // being applied half-way; dependency freshness is covered by Dependabot.
+    // dependency-analysis must be applied at the root; it is report-only here (all
+    // severities warn, nothing wired into `check`). See docs/reviews/2026-12/
+    // under dependency-analysis for the promotion path to a blocking gate.
+    alias(libs.plugins.dependencyAnalysis)
+}
+
+dependencyAnalysis {
+    issues {
+        all {
+            onUnusedDependencies { severity("warn") }
+            onUsedTransitiveDependencies { severity("warn") }
+            onIncorrectConfiguration { severity("warn") }
+        }
+    }
 }
 
