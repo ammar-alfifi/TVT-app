@@ -11,6 +11,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
@@ -67,6 +68,7 @@ class SharedFakesTest {
 
         val hanging = FakeRankRepository().apply { hang = true }
         val deferred = async { hanging.refresh(RankBy.RATING, 500) }
+        runCurrent() // let refresh enter its hang before cancelling, or the body never runs
         deferred.cancel()
         val cancelled = try {
             deferred.await()
