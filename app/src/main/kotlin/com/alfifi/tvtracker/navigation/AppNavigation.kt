@@ -49,7 +49,6 @@ import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.title
-import com.alfifi.tvtracker.feature.auth.CloudAccountRoute
 import com.alfifi.tvtracker.feature.browse.ui.BrowseRoute
 import com.alfifi.tvtracker.feature.browse.ui.person.PersonRoute
 import com.alfifi.tvtracker.feature.details.ui.DetailsRoute
@@ -611,7 +610,7 @@ private fun EntryProviderScope<NavKey>.pinnedEntries(actions: NavActions) {
 /** The account and settings destinations, kept together because they are one journey. */
 private fun EntryProviderScope<NavKey>.accountEntries(actions: NavActions) {
     entry<CloudAccount> {
-        CloudAccountRoute(onBack = actions.onBack)
+        SecureCloudAccountEntry(onBack = actions.onBack)
     }
     entry<Settings> {
         SettingsRoute(
