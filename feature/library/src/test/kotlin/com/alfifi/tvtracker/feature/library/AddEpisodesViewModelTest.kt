@@ -25,6 +25,7 @@ import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -277,6 +278,58 @@ class AddEpisodesViewModelTest {
 
         fun releaseAddToList() {
             addToListGate.complete(Unit)
+        }
+    }
+
+    // Regression: bind tracks its existing-keys load, so a second bind cancels the first load
+    // instead of letting list A's keys land in list B's sheet (the search/load jobs already did).
+    @Test
+    fun `a second bind cancels the first existing-keys load`() = runTest(testDispatcher) {
+        val gated = GatedExistingKeysRepository(library)
+        val viewModel = AddEpisodesViewModel(
+            library = gated,
+            browse = FakeEpisodesBrowseRepository(),
+            details = details,
+            context = ApplicationProvider.getApplicationContext(),
+        )
+
+        viewModel.bind(7L)
+        advanceUntilIdle()
+        assertThat(gated.startedLoads).isEqualTo(1)
+        assertThat(gated.cancelledLoads).isEqualTo(0)
+
+        viewModel.bind(8L)
+        advanceUntilIdle()
+        assertThat(gated.startedLoads).isEqualTo(2)
+        assertThat(gated.cancelledLoads).isEqualTo(1)
+
+        gated.release()
+        advanceUntilIdle()
+        assertThat(gated.cancelledLoads).isEqualTo(1)
+    }
+
+    /** Delegates to the shared fake but holds the existing-keys load open until released. */
+    private class GatedExistingKeysRepository(
+        private val delegate: FakeLibraryRepository,
+    ) : LibraryRepository by delegate {
+
+        var startedLoads = 0
+        var cancelledLoads = 0
+        private val gate = CompletableDeferred<Unit>()
+
+        override suspend fun existingItemKeys(listId: Long): Set<String> {
+            startedLoads++
+            try {
+                gate.await()
+            } catch (error: CancellationException) {
+                cancelledLoads++
+                throw error
+            }
+            return delegate.existingItemKeys(listId)
+        }
+
+        fun release() {
+            gate.complete(Unit)
         }
     }
 

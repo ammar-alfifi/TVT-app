@@ -54,6 +54,7 @@ class AddEpisodesViewModel @Inject constructor(
     private var loadJob: Job? = null
     private var confirmJob: Job? = null
     private var addSeasonJob: Job? = null
+    private var existingKeysJob: Job? = null
 
     /**
      * Called every time the sheet opens for [listId]. The state is reset so a reopened sheet starts
@@ -66,8 +67,12 @@ class AddEpisodesViewModel @Inject constructor(
         confirmJob = null
         addSeasonJob?.cancel()
         addSeasonJob = null
+        // Tracked like the search/load jobs above: a second bind must cancel the first
+        // load, or a slow existing-keys answer for the previous list lands in this sheet.
+        // (onCleared needs no explicit cancel: viewModelScope is cancelled with the VM.)
+        existingKeysJob?.cancel()
         _uiState.value = AddEpisodesUiState(listId = listId)
-        viewModelScope.launch {
+        existingKeysJob = viewModelScope.launch {
             existingKeys = runCatchingCancellable { library.existingItemKeys(listId) }.getOrDefault(emptySet())
         }
         if (boundListId == listId && listJob?.isActive == true) return
