@@ -15,7 +15,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -110,8 +112,19 @@ class MainActivity : AppCompatActivity() {
                 dataStoreManager.setThemeMode(mode)
             }
 
-            val posterOverrides by customPosters.overrides
-                .collectAsStateWithLifecycle(initialValue = emptyMap())
+            // ONE stable snapshot map for the whole composition: the flow's snapshots are copied
+            // into it in place (entries assigned, stale keys removed), so the instance handed to
+            // LocalPosterOverrides never changes identity. Readers subscribe per key, so writing
+            // title A's override recomposes only A's cards — collecting the flow as state here
+            // and providing each new Map would invalidate every poster card on every write.
+            val posterOverrides = remember { mutableStateMapOf<String, String>() }
+            LaunchedEffect(customPosters) {
+                customPosters.overrides.collect { latest ->
+                    // Copy the stale keys first: removing while iterating the live key set is unsafe.
+                    posterOverrides.keys.filter { it !in latest }.forEach { posterOverrides.remove(it) }
+                    posterOverrides.putAll(latest)
+                }
+            }
 
             val preferences by appPreferences.preferences
                 .collectAsStateWithLifecycle(initialValue = AppPreferences())
