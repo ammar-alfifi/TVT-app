@@ -1,5 +1,7 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.testing.fake.FakeContentFilterSettings
+import com.alfifi.tvtracker.core.testing.fake.FakeRatingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first

@@ -35,6 +35,8 @@ import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
+import com.alfifi.tvtracker.core.testing.fake.FakeRankRepository
+import com.alfifi.tvtracker.core.testing.fake.FakeRatingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -934,21 +936,3 @@ private data class DiscoverRequest(
     val withOriginalLanguage: String? = null,
     val withOriginCountry: String? = null,
 )
-
-private class FakeRankRepository(
-    private val ranking: List<GlobalRankEntry> = emptyList(),
-) : RankRepository {
-
-    /** `(by, minImdbVotes)` of every `ranking` lookup the mediator made. */
-    val rankingRequests = mutableListOf<Pair<RankBy, Int>>()
-
-    override suspend fun ranking(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry> {
-        rankingRequests += by to minImdbVotes
-        return ranking
-    }
-
-    override suspend fun refresh(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry>? = ranking
-
-    override suspend fun works(by: RankBy, kind: MediaKind, limit: Int): List<GlobalRankEntry> =
-        ranking.take(limit)
-}

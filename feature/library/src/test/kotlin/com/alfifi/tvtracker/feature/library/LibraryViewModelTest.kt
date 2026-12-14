@@ -1,10 +1,10 @@
 package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
-import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSource
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
+import com.alfifi.tvtracker.core.testing.fake.FakeAppPreferencesSource
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -186,13 +186,6 @@ private fun continueWatchingShow(
     lastEpisode = watchedEpisodes,
     lastWatchedAt = 100L,
 )
-
-private class FakeAppPreferencesSource : AppPreferencesSource {
-
-    val values = MutableStateFlow(AppPreferences())
-
-    override val preferences: Flow<AppPreferences> = values
-}
 
 private class FakeSpoilerProtectionSource : SpoilerProtectionSource {
 

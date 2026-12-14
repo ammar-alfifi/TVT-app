@@ -2,7 +2,6 @@ package com.alfifi.tvtracker.feature.details
 
 import app.cash.turbine.test
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
-import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.common.preference.EpisodeRatingPromptSettings
 import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSettings
 import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSource
@@ -11,10 +10,8 @@ import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.ExternalIds
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
-import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
-import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
@@ -24,18 +21,18 @@ import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.model.customPosterKey
-import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.ImageChoicesRepository
-import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
+import com.alfifi.tvtracker.core.testing.fake.FakeAppPreferencesSource
+import com.alfifi.tvtracker.core.testing.fake.FakeContentFilterSettings
+import com.alfifi.tvtracker.core.testing.fake.FakeRatingsRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -1715,68 +1712,6 @@ private class FakeDetailsRepository : DetailsRepository {
     override suspend fun parentsGuide(imdbId: String): ParentsGuide? = null
 }
 
-private class FakeContentFilterSettings : ContentFilterSettings {
-    private val state = MutableStateFlow(true)
-    override val hideAdult: StateFlow<Boolean> = state
-    override suspend fun setHideAdult(value: Boolean) {
-        state.value = value
-    }
-}
-
-private class FakeRatingsRepository : RatingsRepository {
-
-    val requestedSeasons = mutableListOf<Int>()
-
-    /** The expected episode count handed down with every request (عد6: never null in production). */
-    val expectedCounts = mutableListOf<Int?>()
-    var episodeRatingsBySeason: Map<Int, Map<Int, RatingValue>> = emptyMap()
-
-    /** What Room already holds, published before the network answer. */
-    var cachedBySeason: Map<Int, Map<Int, RatingValue>> = emptyMap()
-
-    /** Seasons whose answer never arrives, to prove the matrix does not wait on one of them. */
-    var hangSeasons: Set<Int> = emptySet()
-
-    /** Seasons the network cannot answer at all. */
-    var failSeasons: Set<Int> = emptySet()
-
-    /** Seasons whose request throws, to prove the failure is announced instead of dropped. */
-    var errorSeasons: Set<Int> = emptySet()
-
-    override suspend fun enrichBrowse(label: String, items: List<MediaSummary>) = Unit
-    override suspend fun resolveBrowse(items: List<MediaSummary>): Map<MediaRef, RatingValue?> = emptyMap()
-    override suspend fun enrichLibrary(entries: List<LibraryEntry>) = Unit
-    override fun enrichBrowseInBackground(label: String, items: List<MediaSummary>) = Unit
-    override fun enrichLibraryInBackground(entries: List<LibraryEntry>) = Unit
-    override suspend fun rememberTitle(
-        mediaType: String,
-        mediaId: Long,
-        imdbId: String?,
-        rating: RatingValue?,
-    ) = Unit
-
-    override suspend fun imdbIdFor(mediaType: String, mediaId: Long): String? = null
-    override suspend fun cachedImdbIds(items: List<MediaSummary>): Map<MediaRef, String> = emptyMap()
-    override suspend fun ratingFor(imdbId: String, mediaType: String?): RatingValue? = null
-
-    override suspend fun episodeRatings(
-        showImdbId: String,
-        season: Int,
-        mediaId: Long?,
-        expectedEpisodeCount: Int?,
-    ): Map<Int, RatingValue> {
-        requestedSeasons += season
-        expectedCounts += expectedEpisodeCount
-        if (season in hangSeasons) awaitCancellation()
-        if (season in errorSeasons) throw IOException("network down")
-        if (season in failSeasons) return emptyMap()
-        return episodeRatingsBySeason[season].orEmpty()
-    }
-
-    override suspend fun cachedEpisodeRatings(showImdbId: String, season: Int): Map<Int, RatingValue> =
-        cachedBySeason[season].orEmpty()
-}
-
 private class FakeCustomPosterRepository : CustomPosterRepository {
 
     val state = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -1844,14 +1779,6 @@ private class FakeEpisodeRatingPromptSettings : EpisodeRatingPromptSettings {
     override suspend fun setPromptEnabled(enabled: Boolean) {
         this.enabled = enabled
     }
-}
-
-/** The observable preferences stream, with the spoiler choice each test needs. */
-private class FakeAppPreferencesSource : AppPreferencesSource {
-
-    val values = MutableStateFlow(AppPreferences())
-
-    override val preferences: Flow<AppPreferences> = values
 }
 
 /** The per-series spoiler choices, written by the actions sheet path and observed by the VM. */

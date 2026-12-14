@@ -50,6 +50,7 @@ import com.alfifi.tvtracker.core.network.model.TmdbSeasonSummaryDto
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
+import com.alfifi.tvtracker.core.testing.fake.FakeRatingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

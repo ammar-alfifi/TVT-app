@@ -43,15 +43,15 @@ import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListStats
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
-import com.alfifi.tvtracker.core.domain.repository.ContentFilterSettings
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
+import com.alfifi.tvtracker.core.testing.fake.FakeContentFilterSettings
+import com.alfifi.tvtracker.core.testing.fake.FakeRatingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -1554,13 +1554,6 @@ internal class StubSmartListRepository : SmartListRepository {
         sort: SmartListSort,
     ): SmartListCatalogResult = SmartListCatalogResult.Unsupported
 }
-internal class FakeContentFilterSettings : ContentFilterSettings {
-    override val hideAdult: StateFlow<Boolean> = MutableStateFlow(true)
-    override suspend fun setHideAdult(value: Boolean) {
-        (hideAdult as MutableStateFlow).value = value
-    }
-}
-
 /** Test convenience: a movie/series summary maps to its ref + snapshot, like the UI does. */
 private suspend fun LibraryRepository.addToList(listId: Long, media: MediaSummary) {
     val ref = if (media.mediaType == "tv") {

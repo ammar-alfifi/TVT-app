@@ -11,12 +11,12 @@ import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
 import com.alfifi.tvtracker.core.domain.recommendation.RecommendationFeed
 import com.alfifi.tvtracker.core.domain.recommendation.RecommendationReason
 import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
+import com.alfifi.tvtracker.core.testing.fake.FakeAppPreferencesSource
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -413,10 +413,6 @@ private class RecordingTree : Timber.Tree() {
     override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
         messages += message
     }
-}
-
-private class FakeAppPreferencesSource : AppPreferencesSource {
-    override val preferences: Flow<AppPreferences> = MutableStateFlow(AppPreferences())
 }
 
 private const val STREAM_BUFFER = 8

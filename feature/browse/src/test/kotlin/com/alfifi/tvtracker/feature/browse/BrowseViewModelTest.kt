@@ -2,12 +2,9 @@ package com.alfifi.tvtracker.feature.browse
 
 import androidx.paging.PagingData
 import app.cash.turbine.test
-import com.alfifi.tvtracker.core.common.preference.AppPreferences
-import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.Genre
-import com.alfifi.tvtracker.core.domain.model.GlobalRankEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PersonDetail
@@ -17,12 +14,11 @@ import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
-import com.alfifi.tvtracker.core.domain.repository.RankRepository
+import com.alfifi.tvtracker.core.testing.fake.FakeAppPreferencesSource
+import com.alfifi.tvtracker.core.testing.fake.FakeRankRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.alfifi.tvtracker.feature.browse.data.BrowsePreferences
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -208,40 +204,6 @@ class BrowseViewModelTest {
     }
 }
 
-private class FakeRankRepository : RankRepository {
-
-    /** `(by, minImdbVotes)` of every `refresh` call the ViewModel made. */
-    val refreshes = mutableListOf<Pair<RankBy, Int>>()
-
-    /** When set, `refresh` throws it after recording the call. */
-    var failure: Throwable? = null
-
-    /** When true, `refresh` suspends until cancelled, so an in-flight refresh can be staged. */
-    var hang: Boolean = false
-
-    /** How many hanging refreshes were cancelled mid-flight. */
-    var cancelledRefreshes: Int = 0
-
-    override suspend fun ranking(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry> = emptyList()
-
-    override suspend fun refresh(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry>? {
-        refreshes += by to minImdbVotes
-        failure?.let { throw it }
-        if (hang) {
-            try {
-                CompletableDeferred<Unit>().await()
-            } catch (error: CancellationException) {
-                cancelledRefreshes += 1
-                throw error
-            }
-        }
-        return emptyList()
-    }
-
-    override suspend fun works(by: RankBy, kind: MediaKind, limit: Int): List<GlobalRankEntry> =
-        emptyList()
-}
-
 private class FakeBrowsePreferences : BrowsePreferences {
 
     val saved = mutableListOf<BrowseFilters>()
@@ -304,9 +266,4 @@ private class FakeBrowseRepository : BrowseRepository {
             placeOfBirth = null,
             credits = emptyList(),
         )
-}
-
-/** The stored preferences; only the title language matters on this screen. */
-private class FakeAppPreferencesSource : AppPreferencesSource {
-    override val preferences: Flow<AppPreferences> = MutableStateFlow(AppPreferences())
 }
