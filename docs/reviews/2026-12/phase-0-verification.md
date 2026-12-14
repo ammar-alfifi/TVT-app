@@ -22,3 +22,88 @@ on-device/server behaviour decides impact; **NOT REPRODUCED** = code path absent
 - No code was changed in Phase 0. Items whose fixes touch forbidden paths
   (database FK/migrations for #1; Telegram download path for #2) are deferred
   to Phase 2 recommendations in the final report, per the hard limits.
+
+---
+
+## إغلاق المرحلة 1 (Phase 1 closing — appended, report not rewritten)
+
+### Full gate — documented green run
+
+Owner clarification received: the "run once" rule governs *discovery*, not *closure*; a documented
+green run after fixing own failures is required for delivery. The canonical gate was therefore
+re-run once after the two Detekt fixes (narrowing the helper into its own file; wrapping test
+arguments), with no scope expansion:
+
+```
+LC_ALL=C.UTF-8 JAVA_HOME=$HOME/.local/share/jdk/current ANDROID_HOME=$HOME/Android/Sdk \
+  ./gradlew detekt testDebugUnitTest :app:assembleDebug
+...
+BUILD SUCCESSFUL in 2m 24s
+563 actionable tasks: 287 executed, 33 from cache, 243 up-to-date
+```
+
+For the record: the first gate run of Phase 1 failed only on those two Detekt findings in files
+this phase touched (`:app:detekt` TooManyFunctions after adding the navigation wrapper;
+`:core:data:detekt` ArgumentListWrapping in the new ratings test). Both fixes were verified
+locally (`:app:detekt :core:data:detekt` + affected tests, BUILD SUCCESSFUL) before this run.
+No failure in untouched code appeared in either run.
+
+Recorded decisions attached to this closing:
+
+- **1.5 (CI JDK/locale):** aligning CI to JDK 21 + `LC_ALL=C.UTF-8` is a *deliberate concession*
+  to the AGENTS KSP trap (without the locale, KSP emits Arabic-Indic digits and `TvDatabase_Impl`
+  fails to compile) — not a courtesy to CI. `AGENTS.md` remains the legal reference; CI changed,
+  the docs did not. (The original `chore(build)` commit message states the alignment; this entry
+  and the closing commit record the reason explicitly, as requested.)
+- **1.6 (coverage thresholds):** thresholds were **not** lowered or changed — `:core:data` stays
+  `0.90` (webimport scope) and `:core:sync` stays `0.80`. The wiring `check -> verifyCoverage`
+  already existed (verified by `--dry-run` task graph); the defect was that CI never ran `check`,
+  so CI now runs `verifyCoverage` for both modules.
+- **1.7 (dependency-analysis debt, declared now):** removal of the four `apply false` plugins was
+  accepted with a time-box. **Debt declared in this document from 2026-12-14:** activate
+  `dependency-analysis` in report-only (non-blocking) mode within at most two cycles, or the debt
+  remains openly declared here until it is activated. No activation in this closing run.
+- **1.10 (versionCode history):** verified already documented — `app/build.gradle.kts` carries the
+  full drift history comment (10019 shipped as 1.0.7 through 10055 as 1.0.43, current 10056), so
+  no edit was needed; README now states the manual monotonic policy instead of the false formula.
+- **1.12 (architectural debt, declared):** screenshot/recording blocking lives on the navigation
+  wrapper `SecureAuthEntry` (app navigation), not on the auth screen itself. Any future entry path
+  to the cloud account destination that bypasses this wrapper silently loses the protection.
+  Registered in the wrapper's KDoc and here so it cannot be forgotten when a second path is added.
+
+### Emulator evidence (AVD tvt35, via `scripts/emu.sh`, debug APK from the gate build)
+
+Artifacts committed under `docs/reviews/2026-12/evidence/`.
+
+**1.12 — FLAG_SECURE on the auth screen: device-confirmed.**
+Flow: `launch tvt://settings` → swipe → `tap "Open account"` → `texts` shows the auth screen
+(`"Password"`, `"Show password"`, `"Create account"`), i.e. the screen composed normally.
+Its screenshot (`evidence/phase1-auth-secure.png`) is nevertheless blank: sampled at reduced
+resolution, **6468/6480 pixels (99.8%) are near-black**, versus **0/6480** for the settings-step
+control screenshot (`evidence/phase1-settings-control.png`, 137KB, same session). That is the
+platform enforcing `FLAG_SECURE` on screenshots/recording, lifted for the rest of the app.
+
+**1.2 — Wide/substitute poster tiers render TMDB art: device-confirmed for the tiers,
+unit-confirmed for the failed-custom branch (declared deviation).**
+`evidence/phase1-wide-home.png` (home after `restart`; `texts`: `Trending this week`, `For you`,
+`Trending now`) and `evidence/phase1-wide-details.png` (deep link `tvt://details?type=tv&id=1399`)
+show TMDB poster/backdrop art rendering in the wide surfaces with no placeholder regression.
+Deviation, stated plainly: the *failed-custom-image* branch itself was not triggered on device,
+because no UI path manufactures a broken custom image — the change-poster sheet offers valid
+remote choices, and the device picker copies a working file into app storage. Triggering it would
+require corrupting app-private storage outside `emu.sh`. That branch is covered by
+`WideArtLayerTest` together with the separate failure flags in code; the device evidence proves
+the surrounding tiers still render.
+
+Harness deviations during verification (both recovered, neither an app defect): the first
+`launch` without a URI kept the details back-stack, producing a duplicate screenshot (re-done via
+`restart`); one `check "Explore"` failed for the same nav-state reason before that. Emulator was
+stopped after evidence capture (`emu.sh stop`).
+
+### Deviations summary
+
+- Gate re-run after own fixes, per owner clarification above (first run: Detekt-only failures in
+  touched files; this run: green, quoted above).
+- 1.2 device evidence is tier-level, not failed-custom-triggered (declared above).
+- Nothing outside the Phase 1 list was fixed; forbidden paths remained untouched
+  (`git diff main..HEAD` checked against every forbidden pattern — clean).
