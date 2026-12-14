@@ -9,6 +9,9 @@ import com.zaki.dynamic.core.model.ThemeId
 /** The extra family added in front of KMPalette's nine defaults. */
 internal const val SYSTEM_THEME_ID = "system"
 
+/** The brand family a fresh install starts on (see `AppModule.DEFAULT_THEME_FAMILY_ID`). */
+internal const val BRAND_THEME_ID = "ocean_blue"
+
 @Composable
 internal fun themeFamilyName(family: ThemeFamily): String = when (family.id.value) {
     SYSTEM_THEME_ID -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -17,7 +20,7 @@ internal fun themeFamilyName(family: ThemeFamily): String = when (family.id.valu
         stringResource(R.string.theme_name_system_legacy)
     }
 
-    "ocean_blue" -> stringResource(R.string.theme_name_ocean_blue)
+    BRAND_THEME_ID -> stringResource(R.string.theme_name_ocean_blue)
     "tree_brown" -> stringResource(R.string.theme_name_tree_brown)
     "leaf_green" -> stringResource(R.string.theme_name_leaf_green)
     "red_flame" -> stringResource(R.string.theme_name_red_flame)

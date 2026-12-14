@@ -17,7 +17,7 @@ class DataStoreThemeStore @Inject constructor(
 ) : ThemeStore {
 
     override suspend fun load(): ThemeSelection? {
-        dataStore.ensureSystemThemeDefault()
+        dataStore.ensureDefaultThemeSelection()
         val stored = dataStore.storedThemeSelection.first()
         val mode = stored.mode
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }

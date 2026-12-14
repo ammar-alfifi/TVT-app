@@ -67,15 +67,19 @@ class DataStoreManager @Inject constructor(
     }
 
     /**
-     * The system wallpaper palette did not exist in the previous picker. Reset the old library
-     * choice once so existing installs start on the promised default; later choices are preserved.
+     * Reset the old library choice once so existing installs start on the app default — no
+     * explicit palette, mode follows the system — instead of a palette from a picker that no
+     * longer exists. Later choices are preserved.
+     *
+     * The flag's persisted key string must never change: renaming it would re-run this reset
+     * on every install and wipe explicit choices (System included).
      */
-    suspend fun ensureSystemThemeDefault() {
+    suspend fun ensureDefaultThemeSelection() {
         appContext.appSettingsDataStore.edit { preferences ->
-            if (preferences[SYSTEM_DEFAULT_MIGRATED] != true) {
+            if (preferences[DEFAULT_THEME_MIGRATED] != true) {
                 preferences[KMPALETTE_MODE] = "SYSTEM"
                 preferences[KMPALETTE_THEME_ID] = ""
-                preferences[SYSTEM_DEFAULT_MIGRATED] = true
+                preferences[DEFAULT_THEME_MIGRATED] = true
             }
         }
     }
@@ -83,6 +87,9 @@ class DataStoreManager @Inject constructor(
     private companion object {
         val KMPALETTE_MODE = stringPreferencesKey("pref_kmpalette_mode")
         val KMPALETTE_THEME_ID = stringPreferencesKey("pref_kmpalette_theme_id")
-        val SYSTEM_DEFAULT_MIGRATED = booleanPreferencesKey("pref_kmpalette_system_default")
+
+        // Key string kept verbatim from when the default was the System palette — see the
+        // warning on `ensureDefaultThemeSelection`.
+        val DEFAULT_THEME_MIGRATED = booleanPreferencesKey("pref_kmpalette_system_default")
     }
 }

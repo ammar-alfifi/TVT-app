@@ -72,7 +72,11 @@ class AppModule {
         },
         store = store,
         system = PlatformSystemThemeProvider(),
-        defaultThemeId = ThemeId(SYSTEM_THEME_ID),
+        // Brand default: installs that never picked a palette (explicit id empty — see
+        // `ensureDefaultThemeSelection`) resolve here, so first-run colour is the app's own
+        // Ocean Blue rather than the device wallpaper. An explicit pick — System included —
+        // is stored and always wins over this default.
+        defaultThemeId = ThemeId(DEFAULT_THEME_FAMILY_ID),
     )
 
     private fun systemThemeFamily(context: Context): ThemeFamily =
@@ -89,10 +93,14 @@ class AppModule {
         displayName = "System",
         lightScheme = dynamicLightColorScheme(context),
         darkScheme = dynamicDarkColorScheme(context),
-        meta = mapOf("default" to "true", "system" to "true"),
+        meta = mapOf("system" to "true"),
     )
 
-    /** Older Android releases have no wallpaper palette; keep the option with the app default. */
+    /**
+     * Older Android releases have no wallpaper palette, so the System row falls back to a copy
+     * of the brand palette (the default) under System ids: still selectable, but on those
+     * releases it looks identical to the default row.
+     */
     private fun fallbackSystemThemeFamily(): ThemeFamily {
         val families = DefaultMaterial3Themes.getFamilies()
         val ocean = families.firstOrNull { it.id.value == OceanBluePalette.FAMILY_ID }
@@ -126,3 +134,10 @@ class AppModule {
 }
 
 private const val SYSTEM_THEME_ID = "system"
+
+/**
+ * The brand family new installs start on: Ocean Blue, whose light primary is the launcher
+ * icon's blue. Pinned by `DefaultThemeTest` so the default cannot silently drift back to a
+ * wallpaper-derived palette.
+ */
+internal val DEFAULT_THEME_FAMILY_ID = OceanBluePalette.FAMILY_ID

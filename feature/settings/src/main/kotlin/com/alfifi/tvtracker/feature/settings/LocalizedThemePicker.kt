@@ -275,7 +275,7 @@ private fun FamilyLabel(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (family.id.value == SYSTEM_THEME_ID) {
+        if (family.id.value == BRAND_THEME_ID) {
             Text(
                 text = stringResource(R.string.theme_default_badge),
                 style = MaterialTheme.typography.bodySmall,
