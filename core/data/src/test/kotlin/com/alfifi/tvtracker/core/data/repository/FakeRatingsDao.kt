@@ -40,8 +40,13 @@ class FakeRatingsDao : RatingsDao {
 
     override suspend fun ratingOf(imdbId: String): ImdbRatingEntity? = ratings[imdbId]
 
-    override suspend fun ratingsOf(imdbIds: List<String>): List<ImdbRatingEntity> =
-        imdbIds.mapNotNull { ratings[it] }
+    /** Every `ratingsOf` call size, so chunking above SQLite's variable ceiling is provable. */
+    val ratingsOfCallSizes = mutableListOf<Int>()
+
+    override suspend fun ratingsOf(imdbIds: List<String>): List<ImdbRatingEntity> {
+        ratingsOfCallSizes += imdbIds.size
+        return imdbIds.mapNotNull { ratings[it] }
+    }
 
     override suspend fun putRatings(entities: List<ImdbRatingEntity>) {
         entities.forEach { ratings[it.imdbId] = it }

@@ -279,7 +279,12 @@ class RatingsRepositoryImpl @Inject constructor(
      */
     private suspend fun loadRatings(typeById: Map<String, String>, fresh: Long): Map<String, ImdbRatingEntity> {
         val knownIds = typeById.keys.toList()
-        val cached = ratingsDao.ratingsOf(knownIds).associateBy { it.imdbId }
+        // Chunked like BrowseRepositoryImpl.cachedImdbVotesFor: a whole-library `IN (:ids)`
+        // would exceed SQLite's 999-variable ceiling and Room would throw, silently
+        // dropping every cached rating for large libraries.
+        val cached = knownIds.chunked(MAX_LOOKUP_IDS)
+            .flatMap { ratingsDao.ratingsOf(it) }
+            .associateBy { it.imdbId }
         // Missing, or older than the published version.json timestamp.
         val stale = knownIds.filter { (cached[it]?.fetchedAt ?: 0L) < fresh }
         val fromDb = fetchDbRatings(stale)
@@ -860,6 +865,9 @@ class RatingsRepositoryImpl @Inject constructor(
 
         /** The stats store accepts at most fifty ids per `/titles` request. */
         const val MAX_DB_BATCH = 50
+
+        /** Keeps every local `IN (:ids)` lookup well under SQLite's 999-variable ceiling. */
+        const val MAX_LOOKUP_IDS = 500
 
         /** Valid IMDb title ids the store accepts: `tt` followed by at least five digits. */
         val TITLE_ID = Regex("tt\\d{5,}")

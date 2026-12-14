@@ -97,6 +97,44 @@ class RatingsRepositoryImplTest {
     }
 
     @Test
+    fun `a library larger than the SQLite variable ceiling is enriched in chunks`() = runTest {
+        // 1500 ids > SQLite's 999 host-variable ceiling: one unchunked `IN (:ids)` query
+        // would throw in Room and the enrichment would silently drop every rating.
+        val count = 1500
+        val entries = (1..count).map { n ->
+            val imdbId = "tt" + n.toString().padStart(7, '0')
+            ratingsDao.seedExternalId(
+                ExternalIdEntity(
+                    mediaId = n.toLong(),
+                    mediaType = MOVIE,
+                    imdbId = imdbId,
+                    fetchedAt = NOW,
+                ),
+            )
+            ratingsDao.seed(
+                ImdbRatingEntity(
+                    imdbId = imdbId,
+                    rating = 8.0,
+                    votes = 100,
+                    source = RatingSource.IMDB.raw,
+                    fetchedAt = NOW,
+                ),
+            )
+            libraryEntry(n.toLong())
+        }
+
+        repository().enrichLibrary(entries)
+
+        assertThat(ratingsDao.ratingsOfCallSizes).isNotEmpty()
+        assertThat(ratingsDao.ratingsOfCallSizes.max()).isAtMost(500)
+        assertThat(ratingsDao.ratingsOfCallSizes.sum()).isEqualTo(count)
+        val updates = ratingsDao.writeStates.count { it.first == "updateUserMediaRating" }
+        assertThat(updates).isEqualTo(count)
+        assertThat(cinemetaApi.calls).isEqualTo(0)
+        assertThat(shardApi.shardCalls).isEqualTo(0)
+    }
+
+    @Test
     fun `a folder miss is filled by Cinemeta before the live proxy`() = runTest {
         tmdbApi.imdbId = IMDB_ID
         shardApi.shards["61"] = emptyMap() // shard present but no entry for this id
