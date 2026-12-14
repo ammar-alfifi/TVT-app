@@ -47,6 +47,7 @@ class AddItemsViewModel @Inject constructor(
     private var searchJob: Job? = null
     private var existingKeysJob: Job? = null
     private var confirmJob: Job? = null
+    private var pasteJob: Job? = null
 
     /** Called when the sheet opens for a list. */
     fun bind(listId: Long) {
@@ -56,6 +57,8 @@ class AddItemsViewModel @Inject constructor(
         searchJob = null
         confirmJob?.cancel()
         confirmJob = null
+        pasteJob?.cancel()
+        pasteJob = null
         existingKeysJob?.cancel()
         _uiState.value = AddItemsUiState(listId = listId)
         existingKeysJob = viewModelScope.launch {
@@ -90,12 +93,16 @@ class AddItemsViewModel @Inject constructor(
 
     /** Parses the pasted text (item key or TMDB link) and adds it with its real name and poster. */
     fun onPasteSubmit() {
+        // Single-flight, same pattern as onConfirm: a second rapid paste must not issue a
+        // second write (storage dedupes the row, but the stale completion would clear the
+        // paste box the user may already be typing the next key into).
+        if (pasteJob?.isActive == true) return
         val ref = parsePastedRef(_uiState.value.paste)
         if (ref == null) {
             _uiState.update { it.copy(error = true) }
             return
         }
-        viewModelScope.launch {
+        pasteJob = viewModelScope.launch {
             _uiState.update { it.copy(loading = true) }
             try {
                 // The key alone is not a title: resolve it through the same resolver the importer uses,

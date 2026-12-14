@@ -164,7 +164,30 @@ class AddItemsViewModelTest {
         assertThat(viewModel.uiState.value.selected).isEmpty()
     }
 
-    /** Delegates to the shared fake but holds addItems open until the test releases the gate. */
+    // Regression: two rapid pastes while the first write is in flight issue exactly one addToList call.
+    @Test
+    fun `two rapid pastes issue exactly one addToList call`() = runTest(testDispatcher) {
+        val gated = GatedLibraryRepository(library)
+        gated.gateAddToList = true
+        val viewModel = viewModel(repository = gated)
+        viewModel.bind(7L)
+        runCurrent()
+        viewModel.onPasteChange("tv:1396")
+
+        viewModel.onPasteSubmit()
+        runCurrent()
+        viewModel.onPasteSubmit()
+        runCurrent()
+        assertThat(gated.addToListCalls).isEqualTo(1)
+
+        gated.releaseAddToList()
+        runCurrent()
+
+        assertThat(gated.addToListCalls).isEqualTo(1)
+        assertThat(library.added).containsExactly(7L to "tv:1396")
+    }
+
+    /** Delegates to the shared fake but holds writes open until the test releases the gate. */
     private class GatedLibraryRepository(
         private val delegate: FakeLibraryRepository,
     ) : LibraryRepository by delegate {
@@ -172,6 +195,10 @@ class AddItemsViewModelTest {
         var gateAddItems = false
         var addItemsCalls = 0
         private val addItemsGate = CompletableDeferred<Unit>()
+
+        var gateAddToList = false
+        var addToListCalls = 0
+        private val addToListGate = CompletableDeferred<Unit>()
 
         override suspend fun addItems(
             listId: Long,
@@ -185,6 +212,16 @@ class AddItemsViewModelTest {
 
         fun releaseAddItems() {
             addItemsGate.complete(Unit)
+        }
+
+        override suspend fun addToList(listId: Long, ref: ListItemRef, snapshot: ListItemSnapshot) {
+            addToListCalls++
+            if (gateAddToList) addToListGate.await()
+            delegate.addToList(listId, ref, snapshot)
+        }
+
+        fun releaseAddToList() {
+            addToListGate.complete(Unit)
         }
     }
 
