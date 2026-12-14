@@ -107,3 +107,26 @@ stopped after evidence capture (`emu.sh stop`).
 - 1.2 device evidence is tier-level, not failed-custom-triggered (declared above).
 - Nothing outside the Phase 1 list was fixed; forbidden paths remained untouched
   (`git diff main..HEAD` checked against every forbidden pattern — clean).
+
+### مؤجل بتحقق جهاز — فرع الصورة المخصصة الفاشلة (Item 1.2, deferred device verification)
+
+- **الحالة:** مؤجل بتحقق جهاز، وليس مغلقًا على الجهاز. إغلاق المرحلة 1 قبل هذا البند مشروط
+  بتسجيله هنا حتى لا يتحول التأجيل إلى نسيان.
+- **السبب التقني:** لا توجد أي واجهة في التطبيق تُصنّع رابط صورة مخصصة مكسورًا — ورقة
+  «Change image» تعرض اختيارات بعيدة صالحة، والاختيار من الجهاز ينسخ ملفًا عاملًا إلى تخزين
+  التطبيق الخاص (فلا ينكسر بحذف الأصل)، ومسح الصورة المخصصة يعيد الأصلي صراحة. إطلاق فرع
+  الفشل على الجهاز يتطلب إفساد النسخة الخاصة بالتطبيق أو حقن Override مكسور في DataStore،
+  وكلاهما خارج أدوات `scripts/emu.sh` المتاحة وأقرب إلى زرع بيانات اختبار من ممارسة مستخدم.
+- **التغطية الحالية بالاختبارات (المسار الكامل للسقوط، لا منطق العلامات فقط):**
+  - `WideArtLayerTest` — ‏`a failed custom poster does not hide the TMDB poster` (استبعاد المخصصة
+    بعد فشلها يُبقي طبقة البوستر بـTMDB) و`when both posters failed nothing is left but the placeholder`.
+  - `CustomPosterResolutionTest` — ‏`when the custom override is ignored the TMDB poster is what gets loaded`
+    (أُضيف عند هذا الإغلاق بعد مراجعة أظهرت أن التغطية قبلها غير مباشرة: يثبت أن URL العرض
+    الفعلي الذي يمرره `CoilAsyncPoster` إلى `TvRemoteImage` عبر `posterDisplayUrl` يصبح رابط
+    TMDB عند تجاوز المخصصة، ولا يعيد محاولة الرابط المكسور).
+  - على الجهاز أُثبت فقط أن طبقات العرض العريضة ترسم فن TMDB (`evidence/phase1-wide-home.png`،
+    ‏`evidence/phase1-wide-details.png`) — انظر قسم الإغلاق أعلاه.
+- **بند المرحلة 2 الصريح:** إغلاق هذا الفرع على المحاكي في بطاقة المرحلة 2 — بالطريقة الآمنة
+  التي يختارها منفّذ تلك البطاقة (مثلًا زرع Override مخصص مكسور في بيانات اختبار معزولة،
+  أو علم Debug مؤقت لا يُشحن في Release)، مع دليل `dump`/لقطة يُرفق في `docs/reviews/2026-12/`.
+  القرار في الكيفية للمنفّذ؛ الالتزام بالإغلاق مسجل هنا ولا يُنسى. لا يُنفَّذ في الدورة الحالية.
