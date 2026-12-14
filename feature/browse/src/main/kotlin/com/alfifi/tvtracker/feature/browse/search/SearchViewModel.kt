@@ -72,7 +72,12 @@ class SearchViewModel @Inject constructor(
                 // the search itself re-reads the setting below and never dies with the collector.
             }
         }
-        viewModelScope.launch { mutableHistory.value = preferences.searchHistory.first() }
+        // Guarded: a corrupt/unreadable history store must not escape viewModelScope and
+        // crash the screen; history simply stays at its default (empty) value.
+        viewModelScope.launch {
+            runCatchingCancellable { preferences.searchHistory.first() }
+                .onSuccess { mutableHistory.value = it }
+        }
         viewModelScope.launch {
             queryFlow
                 .debounce(DEBOUNCE_MILLIS)
@@ -112,7 +117,12 @@ class SearchViewModel @Inject constructor(
     fun onSubmit() {
         val term = mutableState.value.query.trim()
         if (term.length < MIN_QUERY_LENGTH) return
-        viewModelScope.launch { mutableHistory.value = preferences.addSearchTerm(term) }
+        // Guarded like the initial read: a failed write keeps the previous history and must
+        // never crash — a later successful submit still records its term.
+        viewModelScope.launch {
+            runCatchingCancellable { preferences.addSearchTerm(term) }
+                .onSuccess { mutableHistory.value = it }
+        }
     }
 
     fun onHistorySelected(term: String) {

@@ -21,6 +21,8 @@ import com.alfifi.tvtracker.core.domain.repository.RankRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.alfifi.tvtracker.feature.browse.data.BrowsePreferences
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +33,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BrowseViewModelTest {
@@ -149,6 +152,53 @@ class BrowseViewModelTest {
         }
 
     @Test
+    fun `identical in-flight ranking refreshes coalesce and a new key cancels the old one`() =
+        runTest(testDispatcher) {
+            ranks.hang = true
+            val viewModel = viewModel()
+            assertThat(ranks.refreshes)
+                .containsExactly(RankBy.VOTES to BrowseFilters().minImdbVotes)
+
+            // Same (rankBy, minImdbVotes) while active: no duplicate launch, no cancellation.
+            viewModel.onFiltersApplied(BrowseFilters())
+            assertThat(ranks.refreshes).hasSize(1)
+            assertThat(ranks.cancelledRefreshes).isEqualTo(0)
+
+            // A different key cancels the in-flight refresh before launching its own.
+            viewModel.onFiltersApplied(BrowseFilters(minImdbVotes = 500))
+            assertThat(ranks.refreshes).containsExactly(
+                RankBy.VOTES to BrowseFilters().minImdbVotes,
+                RankBy.VOTES to 500,
+            )
+            assertThat(ranks.cancelledRefreshes).isEqualTo(1)
+
+            // The replacement is itself deduped while active.
+            viewModel.onFiltersApplied(BrowseFilters(minImdbVotes = 500))
+            assertThat(ranks.refreshes).hasSize(2)
+        }
+
+    @Test
+    fun `a throwing ranking refresh does not crash and does not block later refreshes`() =
+        runTest(testDispatcher) {
+            ranks.failure = IOException("offline")
+            val viewModel = viewModel()
+            assertThat(ranks.refreshes).hasSize(1)
+
+            viewModel.onFiltersApplied(BrowseFilters(sort = SortOption.RATING, minImdbVotes = 500))
+            assertThat(ranks.refreshes.last()).isEqualTo(RankBy.RATING to 500)
+
+            ranks.failure = null
+            viewModel.onFiltersApplied(BrowseFilters())
+            assertThat(ranks.refreshes.last())
+                .isEqualTo(RankBy.VOTES to BrowseFilters().minImdbVotes)
+
+            // The completed job no longer dedupes: the identical refresh launches again.
+            val before = ranks.refreshes.size
+            viewModel.onFiltersApplied(BrowseFilters())
+            assertThat(ranks.refreshes).hasSize(before + 1)
+        }
+
+    @Test
     fun `date-sorted feeds never consult the global ranking`() = runTest(testDispatcher) {
         preferences.initial = BrowseFilters(sort = SortOption.NEWEST)
 
@@ -163,10 +213,28 @@ private class FakeRankRepository : RankRepository {
     /** `(by, minImdbVotes)` of every `refresh` call the ViewModel made. */
     val refreshes = mutableListOf<Pair<RankBy, Int>>()
 
+    /** When set, `refresh` throws it after recording the call. */
+    var failure: Throwable? = null
+
+    /** When true, `refresh` suspends until cancelled, so an in-flight refresh can be staged. */
+    var hang: Boolean = false
+
+    /** How many hanging refreshes were cancelled mid-flight. */
+    var cancelledRefreshes: Int = 0
+
     override suspend fun ranking(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry> = emptyList()
 
     override suspend fun refresh(by: RankBy, minImdbVotes: Int): List<GlobalRankEntry>? {
         refreshes += by to minImdbVotes
+        failure?.let { throw it }
+        if (hang) {
+            try {
+                CompletableDeferred<Unit>().await()
+            } catch (error: CancellationException) {
+                cancelledRefreshes += 1
+                throw error
+            }
+        }
         return emptyList()
     }
 

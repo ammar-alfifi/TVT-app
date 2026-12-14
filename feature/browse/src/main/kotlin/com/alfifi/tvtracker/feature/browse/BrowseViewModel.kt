@@ -13,6 +13,7 @@ import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.RankBy
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.domain.model.browseQuery
 import com.alfifi.tvtracker.core.domain.model.rankBy
@@ -295,15 +296,31 @@ class BrowseViewModel @Inject constructor(
         refreshRanking(updated)
     }
 
+    /** The single in-flight ranking refresh, if any; tracked so filter changes coalesce it. */
+    private var rankingJob: kotlinx.coroutines.Job? = null
+
+    /** The `(rankBy, minImdbVotes)` the in-flight [rankingJob] is refreshing, for dedupe. */
+    private var rankingKey: Pair<RankBy, Int>? = null
+
     /**
      * Best-effort `/top` refresh for the ranking-sorted feeds; fire-and-forget so the paging stream
      * never waits on the statistics store (the cached/seeded ranking already orders the feed).
+     *
+     * One job at a time: an identical refresh already in flight is not duplicated, and a different
+     * one cancels its predecessor before launching. The body runs under [runCatchingCancellable],
+     * so a statistics-store failure can never crash the screen — it is retried by the next filter
+     * change (the completed job is no longer active, so the dedupe above lets it through).
      */
-    @Suppress("TooGenericExceptionCaught") // fire-and-forget ranking refresh
     private fun refreshRanking(current: BrowseFilters) {
         val rankBy = current.sort.rankBy ?: return
-        viewModelScope.launch {
-            rankRepository.refresh(by = rankBy, minImdbVotes = current.minImdbVotes)
+        val key = rankBy to current.minImdbVotes
+        if (rankingJob?.isActive == true && rankingKey == key) return
+        rankingJob?.cancel()
+        rankingKey = key
+        rankingJob = viewModelScope.launch {
+            runCatchingCancellable {
+                rankRepository.refresh(by = rankBy, minImdbVotes = current.minImdbVotes)
+            }
         }
     }
 

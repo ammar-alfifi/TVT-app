@@ -16,6 +16,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -165,6 +166,46 @@ class SearchViewModelTest {
         assertThat(viewModel.state.value.results.map { it.id }).containsExactly(3L)
     }
 
+    @Test
+    fun `a throwing history stream leaves history empty and a later submit still records`() =
+        runTest(testDispatcher) {
+            preferences.historyFailure = IOException("corrupt history")
+            val viewModel = viewModel()
+            runCurrent()
+
+            assertThat(viewModel.history.value).isEmpty()
+
+            preferences.historyFailure = null
+            viewModel.onQueryChange("breaking")
+            viewModel.onSubmit()
+            runCurrent()
+
+            assertThat(viewModel.history.value).containsExactly("breaking")
+        }
+
+    @Test
+    fun `a throwing addSearchTerm keeps the previous history and a later submit still works`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            runCurrent()
+
+            viewModel.onQueryChange("bre")
+            viewModel.onSubmit()
+            runCurrent()
+            assertThat(viewModel.history.value).containsExactly("bre")
+
+            preferences.addFailure = IOException("disk full")
+            viewModel.onQueryChange("breaking")
+            viewModel.onSubmit()
+            runCurrent()
+            assertThat(viewModel.history.value).containsExactly("bre")
+
+            preferences.addFailure = null
+            viewModel.onSubmit()
+            runCurrent()
+            assertThat(viewModel.history.value).containsExactly("breaking", "bre")
+        }
+
     private fun media(id: Long): SearchResult = SearchResult.Media(
         MediaSummary(
             mediaId = id,
@@ -212,14 +253,25 @@ private class FakeSearchPreferences : BrowsePreferences {
     private val filtersFlow = MutableStateFlow(BrowseFilters())
     private val historyFlow = MutableStateFlow(emptyList<String>())
 
+    /** When set, collecting [searchHistory] throws it (a corrupt DataStore shape). */
+    var historyFailure: Throwable? = null
+
+    /** When set, [addSearchTerm] throws it without recording anything. */
+    var addFailure: Throwable? = null
+
     override val filters: Flow<BrowseFilters> = filtersFlow
-    override val searchHistory: Flow<List<String>> = historyFlow
+    override val searchHistory: Flow<List<String>>
+        get() = flow {
+            historyFailure?.let { throw it }
+            emit(historyFlow.value)
+        }
 
     override suspend fun save(filters: BrowseFilters) {
         filtersFlow.value = filters
     }
 
     override suspend fun addSearchTerm(term: String): List<String> {
+        addFailure?.let { throw it }
         val updated = listOf(term) + historyFlow.value
         historyFlow.value = updated
         return updated
