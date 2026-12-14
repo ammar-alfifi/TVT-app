@@ -38,6 +38,8 @@ internal class FakeProfileRepository : ProfileRepository {
     var saveFailure: Throwable? = null
     var saveGate: CompletableDeferred<Unit>? = null
     var statsFailure: Throwable? = null
+    /** Set to emit the current stats once and then fail, the way a stream dying mid-collection does. */
+    var statsFailureAfterEmit: Throwable? = null
     var badgesFailure: Throwable? = null
     var dashboardFailure: Throwable? = null
     var link = "https://shownow.pages.dev/profile?data=payload"
@@ -58,6 +60,11 @@ internal class FakeProfileRepository : ProfileRepository {
 
     override fun observeStats(): Flow<ProfileStats> = flow {
         statsFailure?.let { throw it }
+        val afterEmit = statsFailureAfterEmit
+        if (afterEmit != null) {
+            emit(stats.value)
+            throw afterEmit
+        }
         emitAll(stats)
     }
 

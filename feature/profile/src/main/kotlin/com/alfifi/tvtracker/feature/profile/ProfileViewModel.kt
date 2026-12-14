@@ -50,33 +50,43 @@ class ProfileViewModel @Inject constructor(
     private fun observeStreams() {
         viewModelScope.launch {
             reload.flatMapLatest { profiles.observeProfile().catch { onStreamError(it) } }
-                .collect { value -> _uiState.update { it.copy(profile = value) } }
+                .collect { value -> _uiState.update { it.copy(profile = value, hasLoadedData = true) } }
         }
         viewModelScope.launch {
             reload.flatMapLatest { profiles.observeStats().catch { onStreamError(it) } }
-                .collect { value -> _uiState.update { it.copy(stats = value) } }
+                .collect { value -> _uiState.update { it.copy(stats = value, hasLoadedData = true) } }
         }
         viewModelScope.launch {
             reload.flatMapLatest { profiles.observeBadges().catch { onStreamError(it) } }
-                .collect { value -> _uiState.update { it.copy(badges = value) } }
+                .collect { value -> _uiState.update { it.copy(badges = value, hasLoadedData = true) } }
         }
         viewModelScope.launch {
             reload.flatMapLatest { accounts.session.catch { onStreamError(it) } }
                 .collect { session ->
                     _uiState.update {
-                        it.copy(cloudUsername = session?.username, cloudProfileImage = session?.profileImage)
+                        it.copy(
+                            cloudUsername = session?.username,
+                            cloudProfileImage = session?.profileImage,
+                            hasLoadedData = true,
+                        )
                     }
                 }
         }
         viewModelScope.launch {
             reload.flatMapLatest { profiles.observeDashboard().catch { onStreamError(it) } }
                 .collect { value ->
-                    _uiState.update { it.copy(dashboard = value, dashboardLoaded = true) }
+                    _uiState.update {
+                        it.copy(dashboard = value, dashboardLoaded = true, hasLoadedData = true)
+                    }
                 }
         }
     }
 
-    /** Cancellation is the scope going away, not a load failure — let it through untouched. */
+    /**
+     * Cancellation is the scope going away, not a load failure — let it through untouched.
+     * Loaded values are never cleared here: [ProfileUiState.hasLoadedData] distinguishes a
+     * banner over the loaded tab from the full-screen failure when nothing has loaded yet.
+     */
     private fun onStreamError(error: Throwable) {
         if (error is CancellationException) throw error
         _uiState.update { it.copy(failed = true) }

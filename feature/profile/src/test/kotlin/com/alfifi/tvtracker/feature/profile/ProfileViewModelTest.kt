@@ -255,6 +255,55 @@ class ProfileViewModelTest {
         }
 
     @Test
+    fun `a stats stream failing after emitting keeps the loaded profile and other sections`() =
+        runTest(testDispatcher) {
+            accounts.session.value = CloudSession(username = "أمّار", passwordHash = "hash", syncCode = 1L)
+            profiles.profile.value = UserProfile(imageUrl = "https://i")
+            profiles.stats.value = ProfileStats(watched = 5, rated = 3, badges = 2)
+            profiles.badges.value = listOf(unlockedBadge("watch_first_movie"))
+            profiles.dashboard.value = ProfileDashboard(watchMinutes = 150)
+            profiles.statsFailureAfterEmit = IllegalStateException("stats read failed mid-stream")
+            val viewModel = viewModel()
+
+            val state = viewModel.uiState.value
+            // The loaded tab is retained: only the dead stats section freezes at its last value.
+            assertThat(state.profile.imageUrl).isEqualTo("https://i")
+            assertThat(state.stats.watched).isEqualTo(5)
+            assertThat(state.unlockedIds).containsExactly("watch_first_movie")
+            assertThat(state.dashboard.watchHours).isEqualTo(2.5)
+            assertThat(state.displayName).isEqualTo("أمّار")
+            assertThat(state.hasLoadedData).isTrue()
+            assertThat(state.failed).isTrue()
+            // The screen's full-wipe condition is `failed && !hasLoadedData`; it must not hold here.
+            assertThat(state.failed && !state.hasLoadedData).isFalse()
+
+            // Retry re-subscribes the dead stream and picks the value it now emits.
+            profiles.statsFailureAfterEmit = null
+            profiles.stats.value = ProfileStats(watched = 7, rated = 3, badges = 2)
+            viewModel.onRetry()
+
+            val retried = viewModel.uiState.value
+            assertThat(retried.failed).isFalse()
+            assertThat(retried.stats.watched).isEqualTo(7)
+            assertThat(retried.profile.imageUrl).isEqualTo("https://i")
+        }
+
+    @Test
+    fun `a failure before any stream emits still reports the full-screen failure`() =
+        runTest(testDispatcher) {
+            profiles.profileFailure = IllegalStateException("profile read failed")
+            profiles.statsFailure = IllegalStateException("stats read failed")
+            profiles.badgesFailure = IllegalStateException("badges read failed")
+            profiles.dashboardFailure = IllegalStateException("dashboard read failed")
+            accounts.sessionFailure = IllegalStateException("session read failed")
+
+            val state = viewModel().uiState.value
+
+            assertThat(state.failed).isTrue()
+            assertThat(state.hasLoadedData).isFalse()
+        }
+
+    @Test
     fun `retry after fixing the stream restores values and clears the failure`() =
         runTest(testDispatcher) {
             profiles.dashboardFailure = IllegalStateException("dashboard read failed")

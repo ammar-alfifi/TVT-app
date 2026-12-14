@@ -27,6 +27,11 @@ data class ProfileUiState(
     val cloudProfileImage: String? = null,
     /** Set when a profile stream fails, so the screen shows a failure instead of a skeleton or zeroes. */
     val failed: Boolean = false,
+    /**
+     * True once any stream has emitted. A failure after this point keeps the loaded tab behind a
+     * banner; the full-screen failed state is only for a failure with nothing loaded yet.
+     */
+    val hasLoadedData: Boolean = false,
     /** Avatar write in flight; the editor stays open and disables duplicate saves. */
     val profileSaving: Boolean = false,
     /** The local avatar write failed; the cloud value must not be overwritten. */

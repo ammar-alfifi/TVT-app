@@ -150,7 +150,7 @@ internal fun ProfileScreen(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        if (state.failed) {
+        if (state.failed && !state.hasLoadedData) {
             ProfileFailedState(
                 onRetry = onRetry,
                 modifier = Modifier
@@ -165,6 +165,11 @@ internal fun ProfileScreen(
                 contentPadding = PaddingValues(top = TvSpacing.xs, bottom = TvSpacing.xl),
                 verticalArrangement = Arrangement.spacedBy(26.dp),
             ) {
+                if (state.failed) {
+                    item(key = "partial-failure") {
+                        ProfilePartialFailureBanner(onRetry = onRetry)
+                    }
+                }
                 identityItems(
                     state = state,
                     sections = sections,
@@ -180,6 +185,28 @@ internal fun ProfileScreen(
                     actions = actions,
                 )
             }
+        }
+    }
+}
+
+/**
+ * Non-destructive failure surface for a stream that died after data loaded: the loaded tab stays
+ * on screen behind this row, and retry re-subscribes every stream.
+ */
+@Composable
+private fun ProfilePartialFailureBanner(onRetry: () -> Unit) {
+    Row(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.profile_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onRetry) {
+            Text(text = stringResource(R.string.profile_retry))
         }
     }
 }
