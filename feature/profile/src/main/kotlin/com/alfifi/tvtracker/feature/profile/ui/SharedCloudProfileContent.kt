@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -28,9 +32,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SharedCloudList
 import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
-import com.alfifi.tvtracker.core.ui.component.TvCard
+import com.alfifi.tvtracker.core.domain.model.SharedContentItem
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -39,8 +44,10 @@ import com.alfifi.tvtracker.feature.profile.SharedCloudProfileUiState
 
 /**
  * Read-only rendering of a live cloud profile — the counterpart of the web's shared-profile
- * page. Counters and (unless the token hides them) list names; nothing here can be edited,
- * imported or followed up, because the token that opened it grants reading and nothing else.
+ * page. The counters up top, then the shelves the token allows as openable posters: what
+ * the owner liked, what they rated, their watchlist, and each of their lists with its
+ * titles. Nothing here can be edited or followed up, because the token that opened it
+ * grants reading and nothing else.
  */
 @Composable
 internal fun SharedCloudProfileContent(
@@ -48,6 +55,8 @@ internal fun SharedCloudProfileContent(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onMediaClick: (MediaSummary) -> Unit = {},
+    onPersonClick: (Long) -> Unit = {},
 ) {
     SharedProfileScaffold(onBack = onBack, modifier = modifier) { padding ->
         when {
@@ -65,7 +74,11 @@ internal fun SharedCloudProfileContent(
                 icon = Icons.Filled.LinkOff,
                 modifier = Modifier.padding(padding),
             )
-            else -> CloudProfileBody(profile = state.profile, modifier = Modifier.padding(padding))
+            else -> CloudProfileBody(
+                profile = state.profile,
+                onOpenItem = { item -> openSharedItem(item, onMediaClick, onPersonClick) },
+                modifier = Modifier.padding(padding),
+            )
         }
     }
 }
@@ -88,23 +101,28 @@ private fun CloudLoading(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CloudProfileBody(profile: SharedCloudProfile, modifier: Modifier = Modifier) {
+private fun CloudProfileBody(
+    profile: SharedCloudProfile,
+    onOpenItem: (SharedContentItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = TvSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.md),
     ) {
         item {
             SharedLinkNote(text = stringResource(R.string.shared_cloud_live_note))
-            SharedProfileHero(name = profile.username, subtitle = null)
+            SharedProfileHero(name = profile.username, subtitle = null, imageUrl = profile.imageUrl)
             SharedStatsStrip(stats = cloudStats(profile))
         }
+        cloudShelves(profile = profile, onOpenItem = onOpenItem)
         item {
             Text(
                 text = stringResource(R.string.shared_cloud_lists),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = TvSpacing.md),
             )
         }
         when {
@@ -113,7 +131,7 @@ private fun CloudProfileBody(profile: SharedCloudProfile, modifier: Modifier = M
                     text = stringResource(R.string.shared_cloud_lists_hidden),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+                    modifier = Modifier.padding(horizontal = TvSpacing.md),
                 )
             }
             profile.lists.isEmpty() -> item {
@@ -121,11 +139,91 @@ private fun CloudProfileBody(profile: SharedCloudProfile, modifier: Modifier = M
                     text = stringResource(R.string.shared_cloud_lists_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+                    modifier = Modifier.padding(horizontal = TvSpacing.md),
                 )
             }
             else -> itemsIndexed(profile.lists, key = { index, _ -> index }) { _, list ->
-                CloudListRow(list = list)
+                CloudListSection(list = list, onOpenItem = onOpenItem)
+            }
+        }
+    }
+}
+
+/** The liked, rated and watchlist shelves, each present only when the owner has titles there. */
+private fun LazyListScope.cloudShelves(
+    profile: SharedCloudProfile,
+    onOpenItem: (SharedContentItem) -> Unit,
+) {
+    if (profile.likedItems.isNotEmpty()) {
+        item {
+            SharedPosterSection(
+                items = profile.likedItems,
+                onOpenItem = onOpenItem,
+                title = stringResource(R.string.profile_stat_liked),
+            )
+        }
+    }
+    if (profile.ratedItems.isNotEmpty()) {
+        item {
+            SharedPosterSection(
+                items = profile.ratedItems,
+                onOpenItem = onOpenItem,
+                title = stringResource(R.string.profile_stat_rated),
+            )
+        }
+    }
+    if (profile.watchlistItems.isNotEmpty()) {
+        item {
+            SharedPosterSection(
+                items = profile.watchlistItems,
+                onOpenItem = onOpenItem,
+                title = stringResource(R.string.profile_stat_watchlist),
+            )
+        }
+    }
+}
+
+/** One of the owner's lists: its name and count, then its titles as a poster rail. */
+@Composable
+private fun CloudListSection(list: SharedCloudList, onOpenItem: (SharedContentItem) -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = TvSpacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+        ) {
+            Text(
+                text = list.name,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = pluralStringResource(
+                    R.plurals.shared_cloud_list_items,
+                    list.itemCount,
+                    list.itemCount,
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (list.items.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = TvSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            ) {
+                items(list.items, key = { item -> item.key }) { item ->
+                    SharedPosterCard(
+                        item = item,
+                        onOpenItem = onOpenItem,
+                        modifier = Modifier.width(LIST_POSTER_WIDTH),
+                    )
+                }
             }
         }
     }
@@ -156,32 +254,4 @@ private fun cloudStats(profile: SharedCloudProfile): List<SharedStatItem> {
     return stats
 }
 
-@Composable
-private fun CloudListRow(list: SharedCloudList) {
-    TvCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
-    ) {
-        Row(
-            modifier = Modifier.padding(TvSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-        ) {
-            Text(
-                text = list.name,
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = pluralStringResource(
-                    R.plurals.shared_cloud_list_items,
-                    list.itemCount,
-                    list.itemCount,
-                ),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
+private val LIST_POSTER_WIDTH = 104.dp

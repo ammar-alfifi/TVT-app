@@ -137,6 +137,52 @@ data class ProfileStats(
     val badges: Int = 0,
 )
 
+/**
+ * One title a shared profile (or a shared list) lets the recipient open: the item key it
+ * carries (`movie:603`, `tv:1396:s2:e4`, `person:31`) plus the display snapshot its source
+ * knew — a title, a TMDB poster path and a year, each null when the source had none. The
+ * details screen a tap lands on re-fetches everything, so a missing snapshot only costs
+ * the poster tile its art, never the destination.
+ */
+data class SharedContentItem(
+    val key: String,
+    val title: String? = null,
+    val posterPath: String? = null,
+    val year: Int? = null,
+)
+
+/**
+ * The work this item points at, for opening its details page — season and episode items
+ * open their series, as list items do everywhere; person and character items have no
+ * title page and return null (see [SharedContentItem.personId]).
+ */
+fun SharedContentItem.toSummary(): MediaSummary? {
+    val (mediaId, mediaType) = when (val ref = parseListItemKey(key)) {
+        is ListItemRef.Movie -> ref.mediaId to "movie"
+        is ListItemRef.Series -> ref.mediaId to "tv"
+        is ListItemRef.Season -> ref.showId to "tv"
+        is ListItemRef.Episode -> ref.showId to "tv"
+        else -> return null
+    }
+    return MediaSummary(
+        mediaId = mediaId,
+        mediaType = mediaType,
+        title = title ?: key,
+        originalTitle = null,
+        posterPath = posterPath,
+        backdropPath = null,
+        overview = null,
+        releaseDate = year?.toString(),
+    )
+}
+
+/** The person item points at (a person or character row), or null for a work row. */
+fun SharedContentItem.personId(): Long? = when (val ref = parseListItemKey(key)) {
+    is ListItemRef.Person -> ref.personId
+    is ListItemRef.Character -> ref.personId
+    else -> null
+}
+
 /** Compact snapshot embedded in a self-contained share link. */
 data class ProfileShare(
     val name: String,
@@ -150,6 +196,17 @@ data class ProfileShare(
      * Zero for links written before snapshots carried a date.
      */
     val createdAtMillis: Long = 0L,
+    /**
+     * The owner's avatar as a TMDB path, when the link can carry one — a picked local
+     * picture or a data URI never travels in a snapshot link (it would burst the size
+     * ceiling a QR code imposes), so those snapshots simply keep the initial tile.
+     */
+    val imageUrl: String? = null,
+    /**
+     * Titles the recipient can open from the card — liked first, then the rest of what
+     * the owner rated — frozen with the snapshot like every other number on it.
+     */
+    val highlights: List<SharedContentItem> = emptyList(),
 )
 
 /**
@@ -174,12 +231,24 @@ data class SharedCloudProfile(
     val watchlistCount: Int,
     val lists: List<SharedCloudList>,
     val listsHidden: Boolean,
+    /** The owner's avatar as the document carries it (a data URI or a TMDB path), if any. */
+    val imageUrl: String? = null,
+    /** Titles the owner liked, best rated first; keys only until enriched for display. */
+    val likedItems: List<SharedContentItem> = emptyList(),
+    /** Titles the owner rated without liking, best rated first. */
+    val ratedItems: List<SharedContentItem> = emptyList(),
+    /** Titles on the owner's watchlist. */
+    val watchlistItems: List<SharedContentItem> = emptyList(),
 )
 
-/** One list in a shared cloud profile: its name and how many titles it holds. */
+/**
+ * One list in a shared cloud profile: its name, how many titles it holds in total, and
+ * the first of them as openable items — the recipient browses the list, not just its name.
+ */
 data class SharedCloudList(
     val name: String,
     val itemCount: Int,
+    val items: List<SharedContentItem> = emptyList(),
 )
 
 /**

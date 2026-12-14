@@ -1,26 +1,19 @@
+@file:Suppress("MatchingDeclarationName") // payload file, named for what it reads, not its one model.
+
 package com.alfifi.tvtracker.feature.library.ui
 
 import android.util.Base64
-import com.alfifi.tvtracker.core.domain.model.ListItemRef
-import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SharePayloadDecoding
 import com.alfifi.tvtracker.core.domain.model.SharePayloadLimits
+import com.alfifi.tvtracker.core.domain.model.SharedContentItem
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One row of a shared list as the link carries it: key plus what the card draws. */
-internal data class SharedListRow(
-    val key: String,
-    val title: String,
-    val poster: String?,
-    val year: Int?,
-)
-
 /** A list someone shared, readable without importing it. */
 internal data class SharedList(
     val name: String,
-    val rows: List<SharedListRow>,
+    val rows: List<SharedContentItem>,
 )
 
 /**
@@ -47,14 +40,14 @@ internal fun decodeSharedList(payload: String): SharedList? {
     val rows = json?.optJSONArray("items").orEmpty().mapNotNull { element ->
         when (element) {
             is String -> element.takeIf { it.isNotBlank() }?.let { key ->
-                SharedListRow(key = key, title = key.substringAfter(':'), poster = null, year = null)
+                SharedContentItem(key = key, title = key.substringAfter(':'), posterPath = null, year = null)
             }
 
             is JSONObject -> element.optString("k").takeIf { it.isNotBlank() }?.let { key ->
-                SharedListRow(
+                SharedContentItem(
                     key = key,
                     title = element.optString("t").ifBlank { key.substringAfter(':') },
-                    poster = sanitizedPoster(element.optString("p").takeIf { it.isNotBlank() }),
+                    posterPath = sanitizedPoster(element.optString("p").takeIf { it.isNotBlank() }),
                     year = element.optInt("y", 0).takeIf { it > 0 },
                 )
             }
@@ -86,39 +79,6 @@ internal fun sanitizedPoster(raw: String?): String? {
             ?.let { "/$it" }
         else -> null
     }
-}
-
-/**
- * The work a row points at, for opening its details page — built from the row's own title,
- * poster and year, never trusted as more than a snapshot: the details screen re-fetches
- * everything from TMDB. Season/episode rows open their series, as list items do everywhere;
- * person and character rows have no title page and return null (see [personId]).
- */
-internal fun SharedListRow.toSummary(): MediaSummary? {
-    val (mediaId, mediaType) = when (val ref = parseListItemKey(key)) {
-        is ListItemRef.Movie -> ref.mediaId to "movie"
-        is ListItemRef.Series -> ref.mediaId to "tv"
-        is ListItemRef.Season -> ref.showId to "tv"
-        is ListItemRef.Episode -> ref.showId to "tv"
-        else -> return null
-    }
-    return MediaSummary(
-        mediaId = mediaId,
-        mediaType = mediaType,
-        title = title,
-        originalTitle = null,
-        posterPath = poster,
-        backdropPath = null,
-        overview = null,
-        releaseDate = year?.toString(),
-    )
-}
-
-/** The person a person/character row points at, or null for a work row. */
-internal fun SharedListRow.personId(): Long? = when (val ref = parseListItemKey(key)) {
-    is ListItemRef.Person -> ref.personId
-    is ListItemRef.Character -> ref.personId
-    else -> null
 }
 
 private fun JSONArray?.orEmpty(): List<Any> =

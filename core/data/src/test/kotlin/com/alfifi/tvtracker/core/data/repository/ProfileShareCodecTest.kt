@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
+import com.alfifi.tvtracker.core.domain.model.SharedContentItem
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import kotlin.io.encoding.Base64
@@ -37,6 +38,64 @@ class ProfileShareCodecTest {
         val decoded = ProfileShareCodec.decode(payload)
 
         assertThat(decoded?.createdAtMillis).isEqualTo(0L)
+    }
+
+    @Test
+    fun `avatar and highlights round trip with the snapshot`() {
+        val share = sampleShare().copy(
+            imageUrl = "/avatar.jpg",
+            highlights = listOf(
+                SharedContentItem(key = "movie:603", title = "المصفوفة", posterPath = "/f89.jpg", year = 1999),
+                SharedContentItem(key = "person:31", title = "توم هانكس"),
+            ),
+        )
+
+        val decoded = ProfileShareCodec.decode(ProfileShareCodec.encode(share))
+
+        assertThat(decoded).isEqualTo(share)
+    }
+
+    @Test
+    fun `a local or foreign avatar never travels in a snapshot link`() {
+        // A picked picture is a file on the sender's device and a data URI would burst the
+        // link ceiling; another host would make the recipient fetch from the sender.
+        listOf(
+            "file:///data/user/0/avatar.jpg",
+            "data:image/jpeg;base64,AAAA",
+            "https://attacker.example/avatar.jpg",
+            "//attacker.example/avatar.jpg",
+        ).forEach { hostile ->
+            val decoded = ProfileShareCodec.decode(
+                ProfileShareCodec.encode(sampleShare().copy(imageUrl = hostile)),
+            )
+            assertThat(decoded?.imageUrl).isNull()
+        }
+        // A TMDB CDN url is carried as the path it names.
+        val cdn = ProfileShareCodec.decode(
+            ProfileShareCodec.encode(
+                sampleShare().copy(imageUrl = "https://image.tmdb.org/t/p/w185/avatar.jpg"),
+            ),
+        )
+        assertThat(cdn?.imageUrl).isEqualTo("/avatar.jpg")
+    }
+
+    @Test
+    fun `highlights are held to the key grammar, deduped and capped`() {
+        val flooded = (1..40).map { id ->
+            SharedContentItem(key = "movie:$id", title = "عمل $id", posterPath = "https://evil.example/p$id.jpg")
+        } + listOf(
+            SharedContentItem(key = "movie:abc", title = "تالف"),
+            SharedContentItem(key = "movie:1", title = "مكرر", posterPath = "/dup.jpg"),
+        )
+
+        val decoded = ProfileShareCodec.decode(
+            ProfileShareCodec.encode(sampleShare().copy(highlights = flooded)),
+        )
+
+        assertThat(decoded?.highlights).hasSize(24)
+        assertThat(decoded?.highlights?.first()?.posterPath).isNull()
+        assertThat(decoded?.highlights?.map { it.key }).doesNotContain("movie:abc")
+        assertThat(decoded?.highlights?.count { it.key == "movie:1" }).isEqualTo(1)
     }
 
     @Test

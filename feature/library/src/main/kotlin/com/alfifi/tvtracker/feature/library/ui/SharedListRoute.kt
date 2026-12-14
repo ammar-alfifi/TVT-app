@@ -35,6 +35,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
+import com.alfifi.tvtracker.core.domain.model.personId
+import com.alfifi.tvtracker.core.domain.model.toSummary
 import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.ImportWebListUiState
@@ -214,9 +216,9 @@ private fun SharedListGrid(
                 media = summary ?: MediaSummary(
                     mediaId = personId ?: 0L,
                     mediaType = "person",
-                    title = row.title,
+                    title = row.title ?: row.key,
                     originalTitle = null,
-                    posterPath = row.poster,
+                    posterPath = row.posterPath,
                     backdropPath = null,
                     overview = null,
                     releaseDate = row.year?.toString(),

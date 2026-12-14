@@ -197,6 +197,7 @@
         <item quantity="other">%1$d items</item>
     </plurals>
     <string name="shared_badges_title">Unlocked badges</string>
+    <string name="shared_highlights">Selected titles</string>
     <string name="shared_no_badges">No badges yet.</string>
     <string name="shared_snapshot_note">A snapshot card taken on %1$s; it does not update on its own.</string>
     <string name="shared_snapshot_note_undated">An older snapshot card without a creation date.</string>

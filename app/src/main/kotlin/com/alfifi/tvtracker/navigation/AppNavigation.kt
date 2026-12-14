@@ -60,15 +60,12 @@ import com.alfifi.tvtracker.feature.library.ui.CustomListDetailRoute
 import com.alfifi.tvtracker.feature.library.ui.LibraryRoute
 import com.alfifi.tvtracker.feature.library.ui.ListEditorRoute
 import com.alfifi.tvtracker.feature.library.ui.PinnedListDetailRoute
-import com.alfifi.tvtracker.feature.library.ui.SharedListRoute
 import com.alfifi.tvtracker.feature.library.ui.SmartListEditorRoute
 import com.alfifi.tvtracker.feature.notifications.ui.NotificationsRoute
 import com.alfifi.tvtracker.feature.profile.BadgeWatcherViewModel
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ui.BadgesRoute
 import com.alfifi.tvtracker.feature.profile.ui.ProfileRoute
-import com.alfifi.tvtracker.feature.profile.ui.SharedCloudProfileRoute
-import com.alfifi.tvtracker.feature.profile.ui.SharedProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.WatchLogRoute
 import com.alfifi.tvtracker.feature.settings.SettingsRoute
 import com.alfifi.tvtracker.tour.FirstRunTourCard
@@ -431,7 +428,7 @@ private class TabViewModelStoreOwner : ViewModelStoreOwner {
 }
 
 /** Navigation callbacks bundled so the graph builder stays a short, readable call. */
-private class NavActions(
+internal class NavActions(
     val openMedia: (MediaSummary) -> Unit,
     val openPerson: (Long) -> Unit,
     val openList: (Long) -> Unit,
@@ -567,18 +564,7 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
             onBack = actions.onBack,
         )
     }
-    entry<SharedProfile> { key ->
-        SharedProfileRoute(payload = key.data, onBack = actions.onBack)
-    }
-    entry<SharedCloudProfile> { key -> SharedCloudProfileRoute(key.username, key.token, actions.onBack) }
-    entry<SharedList> { key ->
-        SharedListRoute(
-            payload = key.data,
-            onBack = actions.onBack,
-            onMediaClick = actions.openMedia,
-            onPersonClick = actions.openPerson,
-        )
-    }
+    sharedProfileEntries(actions)
     editorEntries(actions)
     entry<CustomListDetail> { key ->
         CustomListDetailRoute(

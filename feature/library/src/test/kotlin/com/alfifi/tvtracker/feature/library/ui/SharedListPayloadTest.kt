@@ -1,5 +1,8 @@
 package com.alfifi.tvtracker.feature.library.ui
 
+import com.alfifi.tvtracker.core.domain.model.SharedContentItem
+import com.alfifi.tvtracker.core.domain.model.personId
+import com.alfifi.tvtracker.core.domain.model.toSummary
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -33,7 +36,7 @@ class SharedListPayloadTest {
 
     @Test
     fun `a movie row opens its details summary`() {
-        val row = SharedListRow(key = "movie:603", title = "المصفوفة", poster = "/f89.jpg", year = 1999)
+        val row = SharedContentItem(key = "movie:603", title = "المصفوفة", posterPath = "/f89.jpg", year = 1999)
 
         val summary = row.toSummary()
 
@@ -47,8 +50,8 @@ class SharedListPayloadTest {
 
     @Test
     fun `season and episode rows open their series`() {
-        val season = SharedListRow(key = "tv:1396:s2", title = "مسلسل", poster = null, year = null)
-        val episode = SharedListRow(key = "tv:1396:s2:e4", title = "مسلسل", poster = null, year = null)
+        val season = SharedContentItem(key = "tv:1396:s2", title = "مسلسل")
+        val episode = SharedContentItem(key = "tv:1396:s2:e4", title = "مسلسل")
 
         assertThat(season.toSummary()?.mediaId).isEqualTo(1396L)
         assertThat(season.toSummary()?.mediaType).isEqualTo("tv")
@@ -58,8 +61,8 @@ class SharedListPayloadTest {
 
     @Test
     fun `person and character rows point at the person, not a title page`() {
-        val person = SharedListRow(key = "person:31", title = "ممثل", poster = null, year = null)
-        val character = SharedListRow(key = "character:31:603", title = "ممثل", poster = null, year = null)
+        val person = SharedContentItem(key = "person:31", title = "ممثل")
+        val character = SharedContentItem(key = "character:31:603", title = "ممثل")
 
         assertThat(person.toSummary()).isNull()
         assertThat(person.personId()).isEqualTo(31L)
@@ -68,7 +71,7 @@ class SharedListPayloadTest {
 
     @Test
     fun `a malformed key opens nothing`() {
-        val row = SharedListRow(key = "movie:abc", title = "وهمي", poster = null, year = null)
+        val row = SharedContentItem(key = "movie:abc", title = "وهمي")
 
         assertThat(row.toSummary()).isNull()
         assertThat(row.personId()).isNull()

@@ -209,6 +209,7 @@
         <item quantity="other">%1$d عنصر</item>
     </plurals>
     <string name="shared_badges_title">الشارات المفتوحة</string>
+    <string name="shared_highlights">عناوين مختارة</string>
     <string name="shared_no_badges">لا شارات بعد.</string>
     <string name="shared_snapshot_note">بطاقة لقطة أُنشئت في %1$s ولا تتحدث بنفسها.</string>
     <string name="shared_snapshot_note_undated">بطاقة لقطة قديمة بلا تاريخ إنشاء.</string>

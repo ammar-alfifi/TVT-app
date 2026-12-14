@@ -25,11 +25,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
+import com.alfifi.tvtracker.core.domain.model.SharedContentItem
+import com.alfifi.tvtracker.core.domain.model.personId
+import com.alfifi.tvtracker.core.domain.model.toSummary
 import com.alfifi.tvtracker.core.ui.component.TvBadgeCard
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -45,15 +47,35 @@ internal fun SharedProfileContent(
     state: SharedProfileUiState,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onMediaClick: (MediaSummary) -> Unit = {},
+    onPersonClick: (Long) -> Unit = {},
 ) {
     SharedProfileScaffold(onBack = onBack, modifier = modifier) { padding ->
         val share = state.share
         if (share == null) {
             SharedInvalidState(onBack = onBack, modifier = Modifier.padding(padding))
         } else {
-            SharedProfileBody(share = share, modifier = Modifier.padding(padding))
+            SharedProfileBody(
+                share = share,
+                onOpenItem = { item -> openSharedItem(item, onMediaClick, onPersonClick) },
+                modifier = Modifier.padding(padding),
+            )
         }
     }
+}
+
+/** A tap on a browsable title opens what it names, exactly as in a list grid. */
+internal fun openSharedItem(
+    item: SharedContentItem,
+    onMediaClick: (MediaSummary) -> Unit,
+    onPersonClick: (Long) -> Unit,
+) {
+    val summary = item.toSummary()
+    if (summary != null) {
+        onMediaClick(summary)
+        return
+    }
+    item.personId()?.let(onPersonClick)
 }
 
 /** A link that opens nothing still needs a way out: say why, then offer the way back. */
@@ -70,7 +92,11 @@ private fun SharedInvalidState(onBack: () -> Unit, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun SharedProfileBody(share: ProfileShare, modifier: Modifier = Modifier) {
+private fun SharedProfileBody(
+    share: ProfileShare,
+    onOpenItem: (SharedContentItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val badges = remember(share.badgeIds) {
         val unlockedIds = share.badgeIds.toSet()
         BadgesCatalog.all.filter { badge -> badge.id in unlockedIds }
@@ -88,6 +114,7 @@ private fun SharedProfileBody(share: ProfileShare, modifier: Modifier = Modifier
         item {
             SharedProfileHero(
                 name = share.name,
+                imageUrl = share.imageUrl,
                 subtitle = pluralStringResource(
                     R.plurals.profile_level_points,
                     share.points,
@@ -98,6 +125,15 @@ private fun SharedProfileBody(share: ProfileShare, modifier: Modifier = Modifier
         }
         item {
             SharedStatsStrip(stats = snapshotStats(share))
+        }
+        if (share.highlights.isNotEmpty()) {
+            item {
+                SharedPosterSection(
+                    items = share.highlights,
+                    onOpenItem = onOpenItem,
+                    title = stringResource(R.string.shared_highlights),
+                )
+            }
         }
         item {
             Text(
@@ -126,7 +162,7 @@ private fun SharedProfileBody(share: ProfileShare, modifier: Modifier = Modifier
 @Composable
 private fun SharedBadges(badges: List<BadgeDefinition>) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val columns = columnsFor(maxWidth)
+        val columns = sharedColumnsFor(maxWidth)
         Column(
             modifier = Modifier.padding(horizontal = TvSpacing.md),
             verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
@@ -177,15 +213,3 @@ private fun snapshotStats(share: ProfileShare): List<SharedStatItem> = listOf(
         stringResource(R.string.profile_stat_badges),
     ),
 )
-
-private fun columnsFor(width: Dp): Int = when {
-    width < MEDIUM_WIDTH -> SHARED_COLUMNS_COMPACT
-    width < EXPANDED_WIDTH -> SHARED_COLUMNS_MEDIUM
-    else -> SHARED_COLUMNS_EXPANDED
-}
-
-private val MEDIUM_WIDTH = 600.dp
-private val EXPANDED_WIDTH = 840.dp
-private const val SHARED_COLUMNS_COMPACT = 2
-private const val SHARED_COLUMNS_MEDIUM = 3
-private const val SHARED_COLUMNS_EXPANDED = 4

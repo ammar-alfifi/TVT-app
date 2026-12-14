@@ -225,6 +225,30 @@ class ProfileRepositoryImplTest {
     }
 
     @Test
+    fun `a snapshot freezes the avatar and the openable titles`() = runTest {
+        headerStore.profileFlow.value = UserProfile(imageUrl = "/me.jpg")
+        userMediaDao.allRows.value = listOf(
+            trackedRow(mediaId = 603L, userRating = 8.0).copy(
+                isLiked = true,
+                posterPath = "/f89.jpg",
+                releaseDate = "1999-03-31",
+            ),
+            trackedRow(mediaId = 1396L, mediaType = "tv", userRating = 9.0),
+            trackedRow(mediaId = 999L),
+        )
+
+        val prepared = repository.prepareShare("أمّار", ProfileShareScope.FULL)
+        val decoded = repository.decodeShareLink(prepared.link)
+
+        assertThat(prepared.isCloud).isFalse()
+        assertThat(decoded?.imageUrl).isEqualTo("/me.jpg")
+        assertThat(decoded?.highlights?.map { it.key })
+            .containsExactly("movie:603", "tv:1396")
+        assertThat(decoded?.highlights?.first()?.posterPath).isEqualTo("/f89.jpg")
+        assertThat(decoded?.highlights?.first()?.year).isEqualTo(1999)
+    }
+
+    @Test
     fun `a shared cloud document renders counters and its lists`() = runTest {
         cloudBackup.publicDocument = PublicProfileDocument(sharedDocumentPayload(), noLists = false)
 
@@ -238,6 +262,13 @@ class ProfileRepositoryImplTest {
         assertThat(profile.listsHidden).isFalse()
         assertThat(profile.lists.map { it.name }).containsExactly("قائمتي")
         assertThat(profile.lists.single().itemCount).isEqualTo(2)
+        // The shelves the recipient can open, not just their counters.
+        assertThat(profile.imageUrl).isEqualTo("data:image/jpeg;base64,AAAA")
+        assertThat(profile.likedItems.map { it.key }).containsExactly("tv:1396")
+        assertThat(profile.ratedItems.map { it.key }).containsExactly("movie:603")
+        assertThat(profile.watchlistItems.map { it.key }).containsExactly("movie:603")
+        assertThat(profile.lists.single().items.map { it.key })
+            .containsExactly("tv:1396", "movie:603")
         assertThat(cloudBackup.fetchedUsername).isEqualTo("ammar")
         assertThat(cloudBackup.fetchedToken).isEqualTo("token-1")
     }
@@ -299,7 +330,10 @@ class ProfileRepositoryImplTest {
         ),
         titles = sharedTitleRows(),
         raw = mapOf(
-            "_profile" to buildJsonObject { put("username", JsonPrimitive("ammar")) },
+            "_profile" to buildJsonObject {
+                put("username", JsonPrimitive("ammar"))
+                put("profileImage", JsonPrimitive("data:image/jpeg;base64,AAAA"))
+            },
         ),
     )
 

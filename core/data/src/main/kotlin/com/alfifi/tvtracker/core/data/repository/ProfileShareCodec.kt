@@ -7,6 +7,8 @@ import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.SharePayloadDecoding
 import com.alfifi.tvtracker.core.domain.model.SharePayloadLimits
+import com.alfifi.tvtracker.core.domain.model.SharedContentItem
+import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
@@ -75,7 +77,8 @@ object ProfileShareCodec {
     /**
      * Compact wire form of [ProfileShare]. Version 2 adds [t] — when the snapshot was taken —
      * because a frozen card must name its age; version 1 links already handed out decode with
-     * `t` at its zero default and stay readable.
+     * `t` at its zero default and stay readable. [a] and [i] ride along without a version
+     * bump: older readers ignore unknown keys and simply show the older, plainer card.
      */
     @Serializable
     private data class ProfileSharePayload(
@@ -92,6 +95,17 @@ object ProfileShareCodec {
         val b: List<String> = emptyList(),
         val v: Int = 1,
         val t: Long = 0L,
+        val a: String? = null,
+        val i: List<SharedItemPayload> = emptyList(),
+    )
+
+    /** One highlight title on the wire: key plus the snapshot the card draws. */
+    @Serializable
+    private data class SharedItemPayload(
+        val k: String,
+        val t: String? = null,
+        val p: String? = null,
+        val y: Int? = null,
     )
 
     private fun ProfileShare.toPayload() = ProfileSharePayload(
@@ -108,6 +122,10 @@ object ProfileShareCodec {
         b = badgeIds,
         v = SNAPSHOT_VERSION,
         t = createdAtMillis,
+        a = imageUrl,
+        i = highlights.map { item ->
+            SharedItemPayload(k = item.key, t = item.title, p = item.posterPath, y = item.year)
+        },
     )
 
     /**
@@ -138,8 +156,31 @@ object ProfileShareCodec {
             ),
             badgeIds = badgeIds.toList(),
             createdAtMillis = createdAtMillis.coerceAtLeast(0),
+            imageUrl = sanitizedShareImage(imageUrl),
+            highlights = normalizedHighlights(highlights),
         )
     }
+
+    /**
+     * Highlight titles the recipient may open, held to the same grammar the importer uses:
+     * a key that names no known work is dropped, duplicates keep the first, the list is
+     * capped so a crafted payload cannot turn the card into an endless grid, and a poster
+     * that is not a TMDB path becomes no poster — opening the card must never fetch from a
+     * sender-chosen host.
+     */
+    private fun normalizedHighlights(items: List<SharedContentItem>): List<SharedContentItem> =
+        items.asSequence()
+            .filter { item -> parseListItemKey(item.key) != null }
+            .distinctBy { item -> item.key }
+            .take(MAX_HIGHLIGHTS)
+            .map { item ->
+                item.copy(
+                    title = item.title?.takeIf { it.isNotBlank() },
+                    posterPath = sanitizedShareImage(item.posterPath),
+                    year = item.year?.takeIf { year -> year > 0 },
+                )
+            }
+            .toList()
 
     private fun ProfileSharePayload.toDomain() = ProfileShare(
         name = n,
@@ -156,7 +197,33 @@ object ProfileShareCodec {
         ),
         badgeIds = b,
         createdAtMillis = t,
+        imageUrl = a,
+        highlights = i.map { item ->
+            SharedContentItem(key = item.k, title = item.t, posterPath = item.p, year = item.y)
+        },
     )
 
     private const val SNAPSHOT_VERSION = 2
+    private const val MAX_HIGHLIGHTS = 24
 }
+
+/**
+ * The image a share may carry: a TMDB-relative path, or a TMDB CDN URL reduced to its path.
+ * A picked local picture (`file://`), a data URI (far past the link ceiling) and any other
+ * host are dropped — the recipient's device never fetches from a sender-chosen origin, and
+ * the card falls back to the owner's initial.
+ */
+internal fun sanitizedShareImage(raw: String?): String? {
+    val value = raw?.trim().orEmpty()
+    return when {
+        value.isEmpty() -> null
+        value.startsWith("/") && !value.startsWith("//") && !value.contains("://") -> value
+        value.startsWith(TMDB_CDN_PREFIX) -> value.removePrefix(TMDB_CDN_PREFIX)
+            .substringAfter('/', "")
+            .takeIf { it.isNotBlank() }
+            ?.let { "/$it" }
+        else -> null
+    }
+}
+
+private const val TMDB_CDN_PREFIX = "https://image.tmdb.org/t/p/"

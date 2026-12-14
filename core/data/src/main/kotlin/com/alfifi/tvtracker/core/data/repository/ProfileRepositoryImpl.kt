@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.data.mapper.titleLogoPath
 import com.alfifi.tvtracker.core.data.mapper.toUnlockedBadge
 import com.alfifi.tvtracker.core.data.webimport.WebBackup
 import com.alfifi.tvtracker.core.data.webimport.WebBackupReader
+import com.alfifi.tvtracker.core.data.webimport.WebPayloadSupport
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
@@ -37,9 +38,11 @@ import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.SharedCloudList
 import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
+import com.alfifi.tvtracker.core.domain.model.SharedContentItem
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.model.libraryKey
+import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import com.alfifi.tvtracker.core.domain.repository.SessionStorage
@@ -458,6 +461,7 @@ class ProfileRepositoryImpl @Inject constructor(
             val profile = backup.raw[KEY_PROFILE] as? JsonObject
             val displayName = (profile?.get("username") as? JsonPrimitive)
                 ?.content?.takeIf { it.isNotBlank() } ?: username
+            val (likedItems, ratedItems) = backup.personalItems()
             CloudResult.Success(
                 SharedCloudProfile(
                     username = displayName,
@@ -468,10 +472,30 @@ class ProfileRepositoryImpl @Inject constructor(
                         emptyList()
                     } else {
                         backup.lists.map { list ->
-                            SharedCloudList(name = list.name, itemCount = list.itemKeys.size)
+                            SharedCloudList(
+                                name = list.name,
+                                itemCount = list.itemKeys.size,
+                                items = list.itemKeys
+                                    .filter { key -> parseListItemKey(key) != null }
+                                    .take(MAX_SHARED_LIST_ITEMS)
+                                    .map { key ->
+                                        SharedContentItem(
+                                            key = key,
+                                            posterPath = sanitizedShareImage(
+                                                backup.primaryImage(list.sourceId, key),
+                                            ),
+                                        )
+                                    },
+                            )
                         }
                     },
                     listsHidden = document.noLists,
+                    imageUrl = sanitizedCloudAvatar(
+                        text?.let { payload -> WebPayloadSupport.cloudProfile(payload)?.imageUrl },
+                    ),
+                    likedItems = likedItems,
+                    ratedItems = ratedItems,
+                    watchlistItems = backup.watchlistItems(),
                 ),
             )
         }
@@ -497,6 +521,44 @@ class ProfileRepositoryImpl @Inject constructor(
         globalPersonal.forEach { (itemKey, personal) -> if (personal.rating != null) keys += itemKey }
         return keys.size
     }
+
+    /**
+     * The titles a recipient can open, gathered from all three personal stores at once:
+     * liked first (best rated on top), then the rest of what carries a rating. Keys are
+     * held to the item grammar here so a hand-cooked document cannot put unopenable rows
+     * on the shared page; display data (title, poster, year) is the caller's enrichment,
+     * not the document's — the web document stores keys, and titles live on TMDB.
+     */
+    private fun WebBackup.personalItems(): Pair<List<SharedContentItem>, List<SharedContentItem>> {
+        val ratings = mutableMapOf<String, Double>()
+        val liked = mutableSetOf<String>()
+        fun offer(key: String, rating: Double?, isLiked: Boolean) {
+            if (parseListItemKey(key) == null) return
+            rating?.let { ratings[key] = maxOf(ratings[key] ?: it, it) }
+            if (isLiked) liked += key
+        }
+        titlePersonal.forEach { (key, personal) -> offer(key, personal.rating, personal.liked) }
+        globalPersonal.forEach { (key, personal) -> offer(key, personal.rating, personal.liked) }
+        listPersonal.forEach { (compound, personal) ->
+            offer(compound.substringAfter("|"), personal.rating, personal.liked)
+        }
+        val likedItems = liked
+            .sortedByDescending { key -> ratings[key] ?: -1.0 }
+            .take(MAX_SHARED_LIKED_ITEMS)
+            .map { key -> SharedContentItem(key = key) }
+        val ratedItems = ratings.keys
+            .filter { key -> key !in liked }
+            .sortedByDescending { key -> ratings[key] }
+            .take(MAX_SHARED_RATED_ITEMS)
+            .map { key -> SharedContentItem(key = key) }
+        return likedItems to ratedItems
+    }
+
+    private fun WebBackup.watchlistItems(): List<SharedContentItem> =
+        (watchlistMovieIds.map { id -> "movie:$id" } + watchlistSeriesIds.map { id -> "tv:$id" })
+            .filter { key -> parseListItemKey(key) != null }
+            .take(MAX_SHARED_WATCHLIST_ITEMS)
+            .map { key -> SharedContentItem(key = key) }
 
     /** Distinct titles liked in either personal store. */
     private fun WebBackup.countLiked(): Int {
@@ -534,7 +596,34 @@ class ProfileRepositoryImpl @Inject constructor(
             stats = observeStats().first(),
             badgeIds = unlockedIds,
             createdAtMillis = System.currentTimeMillis(),
+            // Only an image the link can carry survives the codec; a picked local
+            // picture stays home and the card keeps the owner's initial.
+            imageUrl = profileStore.profile.first().imageUrl,
+            highlights = snapshotHighlights(),
         )
+    }
+
+    /**
+     * The titles frozen into the card: what the owner liked first, then the rest of what
+     * they rated — display data included, because a snapshot link has no enrichment fetch
+     * behind it. One read of the tracking rows serves both shelves.
+     */
+    private suspend fun snapshotHighlights(): List<SharedContentItem> {
+        val rows = userMediaDao.observeAllRows().first()
+        val liked = rows.filter { row -> row.isLiked }
+            .sortedByDescending { row -> row.updatedAt }
+            .take(MAX_SHARED_LIKED_ITEMS)
+        val rated = rows.filter { row -> row.userRating != null && !row.isLiked }
+            .sortedByDescending { row -> row.userRating }
+            .take(MAX_SHARED_RATED_ITEMS)
+        return (liked + rated).map { row ->
+            SharedContentItem(
+                key = libraryKey(row.mediaType, row.mediaId),
+                title = row.title,
+                posterPath = row.posterPath,
+                year = row.releaseDate?.take(4)?.toIntOrNull(),
+            )
+        }
     }
 
     /**
@@ -546,9 +635,33 @@ class ProfileRepositoryImpl @Inject constructor(
      */
     private fun zone(): ZoneId = ZoneId.systemDefault()
 
+    /**
+     * The avatar a cloud document may show on the recipient's device: the owner's picked
+     * picture travels inside the document as a data URI (the same value the account tab
+     * mirrors into the header store), and a TMDB path travels as a path. Anything that
+     * would make the recipient fetch from a sender-chosen host is dropped.
+     */
+    private fun sanitizedCloudAvatar(raw: String?): String? {
+        val value = raw?.trim().orEmpty()
+        return when {
+            value.isEmpty() -> null
+            value.startsWith("data:image/") -> value.takeIf { it.length <= MAX_CLOUD_AVATAR_CHARS }
+            else -> sanitizedShareImage(value)
+        }
+    }
+
     private companion object {
         /** The web's `old_school` criterion: released before 1990. */
         const val CLASSIC_MOVIE_BEFORE = "1990-01-01"
+
+        /** How many titles of each shelf a shared profile puts on screen. */
+        const val MAX_SHARED_LIKED_ITEMS = 18
+        const val MAX_SHARED_RATED_ITEMS = 12
+        const val MAX_SHARED_WATCHLIST_ITEMS = 12
+        const val MAX_SHARED_LIST_ITEMS = 12
+
+        /** Picked pictures are capped at 2MB on the way in; a data URI past this is not one. */
+        const val MAX_CLOUD_AVATAR_CHARS = 3_000_000
         const val MAX_GENRES = 6
         const val MAX_PEOPLE = 6
         const val HIGHLIGHTS = 10
