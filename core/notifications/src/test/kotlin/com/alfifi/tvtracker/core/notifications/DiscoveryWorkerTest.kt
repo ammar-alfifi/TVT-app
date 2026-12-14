@@ -59,6 +59,33 @@ class DiscoveryWorkerTest {
     }
 
     @Test
+    fun `a forced check-now while disabled does not scan`() = runBlocking {
+        repository.preferencesFlow.value = NotificationPreferences(enabled = false)
+        repository.pending = listOf(pendingEpisode(id = 1, occurredAt = NOW + 3_600_000))
+
+        val result = worker(force = true).doWork()
+
+        val success = result as ListenableWorker.Result.Success
+        assertEquals(0, success.outputData.getInt(DiscoveryWorker.KEY_DISCOVERED, -1))
+        assertEquals(0, success.outputData.getInt(DiscoveryWorker.KEY_FAILED, -1))
+        assertTrue(repository.scanForces.isEmpty())
+        assertTrue(schedule.synced.isEmpty())
+        assertTrue(schedule.deliveries.isEmpty())
+    }
+
+    @Test
+    fun `a periodic run while disabled does not scan`() = runBlocking {
+        repository.preferencesFlow.value = NotificationPreferences(enabled = false)
+        repository.pending = listOf(pendingEpisode(id = 1, occurredAt = NOW + 3_600_000))
+
+        worker().doWork()
+
+        assertTrue(repository.scanForces.isEmpty())
+        assertTrue(schedule.synced.isEmpty())
+        assertTrue(schedule.deliveries.isEmpty())
+    }
+
+    @Test
     fun `switching notifications off during the scan arms nothing`() = runBlocking {
         repository.preferencesFlow.value = NotificationPreferences(enabled = true)
         repository.pending = listOf(pendingEpisode(id = 1, occurredAt = NOW + 3_600_000))

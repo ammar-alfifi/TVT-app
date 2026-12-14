@@ -26,26 +26,36 @@ class DiscoveryWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result = runCatching {
         NotificationChannels.ensure(applicationContext)
-        val scan = repository.scan(force = inputData.getBoolean(KEY_FORCE, false))
-        // The scan takes network time; the user may have turned notifications off meanwhile.
-        // Re-read before arming anything, or this worker resurrects the periodic schedule
-        // (and a delivery) with the stale snapshot it started from.
-        val preferencesNow = repository.observePreferences().first()
-        schedule.sync(preferencesNow)
-        if (preferencesNow.enabled) {
-            // No future-only filter: an overdue PENDING/FAILED event is due now (its delay
-            // clamps to zero in the scheduler), and this scan is the bounded retry point.
-            repository.pendingForDelivery()
-                .map { preferencesNow.dueAt(it.event.occurredAt) }
-                .minOrNull()
-                ?.let(schedule::scheduleDelivery)
+        // The master switch gates the scan itself, not just what it arms: scanning while
+        // OFF spent network and inserted events that would then deliver as a stale batch
+        // the moment the user turned notifications back on. This covers forced check-now
+        // runs too — every enqueued run re-reads preferences before touching the network.
+        val preferences = repository.observePreferences().first()
+        if (!preferences.enabled) {
+            Result.success(workDataOf(KEY_DISCOVERED to 0, KEY_FAILED to 0))
+        } else {
+            val scan = repository.scan(force = inputData.getBoolean(KEY_FORCE, false))
+            // The scan takes network time; the user may have turned notifications off
+            // meanwhile. Re-read before arming anything, or this worker resurrects the
+            // periodic schedule (and a delivery) with the stale snapshot it started from.
+            val preferencesNow = repository.observePreferences().first()
+            schedule.sync(preferencesNow)
+            if (preferencesNow.enabled) {
+                // No future-only filter: an overdue PENDING/FAILED event is due now (its
+                // delay clamps to zero in the scheduler), and this scan is the bounded
+                // retry point.
+                repository.pendingForDelivery()
+                    .map { preferencesNow.dueAt(it.event.occurredAt) }
+                    .minOrNull()
+                    ?.let(schedule::scheduleDelivery)
+            }
+            Result.success(
+                workDataOf(
+                    KEY_DISCOVERED to scan.discovered,
+                    KEY_FAILED to scan.failed,
+                ),
+            )
         }
-        Result.success(
-            workDataOf(
-                KEY_DISCOVERED to scan.discovered,
-                KEY_FAILED to scan.failed,
-            ),
-        )
     }.getOrElse { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Discovery failed")

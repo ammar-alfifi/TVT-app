@@ -120,7 +120,10 @@ class NotificationsViewModel @Inject constructor(
     }
 
     fun checkNow() {
-        if (_uiState.value.busy) return
+        // The master switch gates a manual check too: while OFF (or still loading, when the
+        // stored pair has not arrived yet) there is nothing to schedule. DiscoveryWorker
+        // re-checks before scanning, so a queued run cannot bypass this either.
+        if (_uiState.value.busy || _uiState.value.loading || !_uiState.value.enabled) return
         _uiState.update { it.copy(busy = true) }
         viewModelScope.launch {
             val result = try {

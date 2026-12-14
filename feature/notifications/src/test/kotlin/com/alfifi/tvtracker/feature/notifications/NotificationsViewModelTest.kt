@@ -78,6 +78,17 @@ class NotificationsViewModelTest {
     }
 
     @Test
+    fun `a manual check while notifications are off does not call the schedule`() = runTest {
+        fake.preferences.value = NotificationPreferences(enabled = false)
+        val viewModel = viewModel()
+        advanceUntilIdle()
+        viewModel.checkNow()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.busy)
+        assertEquals(0, schedule.checks)
+    }
+
+    @Test
     fun `a manual check that fails is not reported as success`() = runTest {
         val viewModel = viewModel()
         advanceUntilIdle()

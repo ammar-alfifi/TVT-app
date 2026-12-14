@@ -1,12 +1,15 @@
 package com.alfifi.tvtracker.core.notifications
 
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.getSystemService
 import com.alfifi.tvtracker.core.domain.AppLinks
 import com.alfifi.tvtracker.core.domain.notification.EventPayload
 import com.alfifi.tvtracker.core.domain.notification.NotificationEvent
@@ -15,6 +18,14 @@ import com.alfifi.tvtracker.core.domain.notification.PendingNotification
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/**
+ * Whether a channel with this importance can actually deliver. A missing channel (null)
+ * drops silently on O+, and IMPORTANCE_NONE (user-blocked) drops silently too — while
+ * `notify()` still returns normally in both cases, so it must never pose as success.
+ */
+internal fun isChannelDeliverable(importance: Int?): Boolean =
+    importance != null && importance != NotificationManager.IMPORTANCE_NONE
 
 /** One posted group: its events, the Android id it holds and the channel it went to. */
 data class PostedNotification(
@@ -90,6 +101,10 @@ class NotificationPoster @Inject constructor(
         val first = group.first().event
         val copy = renderer.copy(group.map { it.event })
         val channel = renderer.channel(first.kind)
+        // notify() returns normally even when the system drops the post (missing or
+        // user-blocked channel), so resolve deliverability first and let the caller
+        // record this group as failed instead of delivered.
+        if (!channelDeliverable(channel)) return null
         val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(copy.title)
@@ -103,6 +118,13 @@ class NotificationPoster @Inject constructor(
             .build()
         val posted = runCatching { manager.notify(androidId, notification) }.isSuccess
         return if (posted) channel else null
+    }
+
+    /** Pre-O there are no channels to block on; on O+ the channel must exist and be live. */
+    private fun channelDeliverable(channelId: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val manager = context.getSystemService<NotificationManager>() ?: return false
+        return isChannelDeliverable(manager.getNotificationChannel(channelId)?.importance)
     }
 
     private fun contentIntent(event: NotificationEvent): PendingIntent {

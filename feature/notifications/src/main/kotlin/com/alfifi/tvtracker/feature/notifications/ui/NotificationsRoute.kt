@@ -203,7 +203,7 @@ private fun NotificationsSettings(
             )
         }
         item { HorizontalDivider() }
-        item { ActionButtons(state.busy, onSendTest, onCheckNow) }
+        item { ActionButtons(state.busy, state.enabled, onSendTest, onCheckNow) }
     }
 }
 
@@ -248,12 +248,23 @@ private fun DeliveryTimeRow(
 }
 
 @Composable
-private fun ActionButtons(busy: Boolean, onSendTest: () -> Unit, onCheckNow: () -> Unit) {
+private fun ActionButtons(
+    busy: Boolean,
+    enabled: Boolean,
+    onSendTest: () -> Unit,
+    onCheckNow: () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
+        // The test button is an explicit one-off the user asked for now, so it bypasses
+        // the master switch; check-now scans for real releases and stays gated by it.
         Button(onClick = onSendTest, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.notifications_send_test))
         }
-        Button(onClick = onCheckNow, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = onCheckNow,
+            enabled = !busy && enabled,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Text(stringResource(R.string.notifications_check_now))
         }
     }
