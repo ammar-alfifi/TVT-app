@@ -67,17 +67,17 @@ class TelegramErrorsTest {
     }
 
     @Test
-    fun `the rate limit wait is capped at a minute`() {
+    fun `the rate limit wait is honored literally beyond a minute`() {
         val wait = TelegramErrors.waitMillis(
-            CloudResult.Failure(CloudFailure.RATE_LIMITED, retryAfterSeconds = 120),
+            CloudResult.Failure(CloudFailure.RATE_LIMITED, retryAfterSeconds = 180),
             attempt = 2,
         )
 
-        assertThat(wait).isEqualTo(60_000L)
+        assertThat(wait).isEqualTo(180_000L)
     }
 
     @Test
-    fun `a zero or missing wait becomes the one-second floor`() {
+    fun `a zero, missing, or negative wait becomes the one-second floor`() {
         val zero = TelegramErrors.waitMillis(
             CloudResult.Failure(CloudFailure.RATE_LIMITED, retryAfterSeconds = 0),
             attempt = 0,
@@ -86,9 +86,14 @@ class TelegramErrorsTest {
             CloudResult.Failure(CloudFailure.RATE_LIMITED, retryAfterSeconds = null),
             attempt = 0,
         )
+        val negative = TelegramErrors.waitMillis(
+            CloudResult.Failure(CloudFailure.RATE_LIMITED, retryAfterSeconds = -5),
+            attempt = 0,
+        )
 
         assertThat(zero).isEqualTo(1_000L)
         assertThat(missing).isEqualTo(1_000L)
+        assertThat(negative).isEqualTo(1_000L)
     }
 
     @Test

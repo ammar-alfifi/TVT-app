@@ -18,7 +18,6 @@ internal object TelegramErrors {
 
     const val MAX_ATTEMPTS: Int = 3
 
-    private const val MAX_RETRY_WAIT_SECONDS = 60
     private const val BACKOFF_STEP_MILLIS = 1_000L
 
     val RETRYABLE_CODES = setOf(429, 500, 502, 503, 504)
@@ -38,9 +37,15 @@ internal object TelegramErrors {
         else -> CloudResult.Failure(CloudFailure.NOT_FOUND, description)
     }
 
+    /**
+     * Delay before the next attempt. For `429`, the stated `retry_after` is honored literally
+     * and in full: Telegram escalates blocks when the wait is ignored or shortened. Only a
+     * floor applies — a zero, missing, or negative wait becomes one second, never less. Any
+     * other failure backs off linearly with the attempt.
+     */
     fun waitMillis(failure: CloudResult.Failure, attempt: Int): Long = when (failure.reason) {
         CloudFailure.RATE_LIMITED ->
-            (failure.retryAfterSeconds ?: 1).coerceIn(1, MAX_RETRY_WAIT_SECONDS) * 1_000L
+            (failure.retryAfterSeconds ?: 1).coerceAtLeast(1) * 1_000L
 
         else -> (attempt + 1) * BACKOFF_STEP_MILLIS
     }

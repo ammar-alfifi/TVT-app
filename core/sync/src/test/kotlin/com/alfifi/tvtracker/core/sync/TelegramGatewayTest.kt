@@ -55,14 +55,14 @@ class TelegramGatewayTest {
     }
 
     @Test
-    fun `the rate limit wait is capped at a minute`() = runTest {
+    fun `the rate limit wait is honored literally beyond a minute`() = runTest {
         val api = FakeTelegramApi()
         val gateway = TelegramGateway(api, api)
-        api.rateLimitOnce = 120
+        api.rateLimitOnce = 180
 
         gateway.upload("backup.json", "payload".toByteArray(), "MY_CAP")
 
-        assertThat(testScheduler.currentTime).isEqualTo(60_000L)
+        assertThat(testScheduler.currentTime).isEqualTo(180_000L)
     }
 
     @Test
