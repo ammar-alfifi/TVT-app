@@ -6,6 +6,13 @@ plugins {
 
 android {
     namespace = "com.alfifi.tvtracker.feature.library"
+
+    testOptions {
+        unitTests {
+            // Robolectric (AddEpisodesViewModelTest) reads the merged resources for plurals.
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -34,4 +41,7 @@ dependencies {
     implementation(libs.coil.compose)
 
     testImplementation(project(":core:testing"))
+    testImplementation(libs.androidx.paging.runtime.ktx)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.test.core)
 }

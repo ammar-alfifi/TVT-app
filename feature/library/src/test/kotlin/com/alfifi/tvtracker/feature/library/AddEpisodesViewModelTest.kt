@@ -1,7 +1,7 @@
 package com.alfifi.tvtracker.feature.library
 
-import android.content.res.Resources
 import androidx.paging.PagingData
+import androidx.test.core.app.ApplicationProvider
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
@@ -20,7 +20,6 @@ import com.alfifi.tvtracker.core.domain.model.UserMediaState
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
-import com.alfifi.tvtracker.core.testing.fake.FakeContext
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,6 +31,9 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * The episode picker end-to-end (show -> season -> episodes -> confirm) at the ViewModel seam.
@@ -39,9 +41,13 @@ import org.junit.Test
  * Season and episode names are non-blank on purpose: the ViewModel only asks the `Context` for a
  * default title when the listing leaves one blank, and `Context.getString` is final over the
  * stubbed JVM `Resources` (see AndroidNotificationRendererTest). The one string it always asks
- * for on a successful confirm is the added-count plural, answered by [QuantityFakeResources].
+ * for on a successful confirm is the added-count plural, answered by Robolectric's real
+ * merged resources (this class runs under Robolectric for exactly that reason; the stubbed
+ * JVM `Resources` is final and cannot be subclassed or faked).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class AddEpisodesViewModelTest {
 
     private val testDispatcher = UnconfinedTestDispatcher()
@@ -57,7 +63,7 @@ class AddEpisodesViewModelTest {
             library = library,
             browse = FakeEpisodesBrowseRepository(),
             details = details,
-            context = QuantityFakeContext(),
+            context = ApplicationProvider.getApplicationContext(),
         )
         viewModel.bind(LIST_ID)
         testDispatcher.scheduler.advanceUntilIdle()
@@ -309,28 +315,3 @@ class AddEpisodesViewModelTest {
     }
 }
 
-/**
- * A [FakeContext] whose `Resources` answer the plural lookup with the quantity itself.
- *
- * The JVM `Resources` constructor is stubbed, so the instance is allocated without running it —
- * the same reflection the web-import tests use for `WebImageStore`. Only the quantity overload
- * is overridden; every other lookup stays on the throwing stub, so an unexpected string request
- * still fails loudly instead of returning a plausible default.
- */
-private class QuantityFakeContext : FakeContext() {
-
-    override fun getResources(): Resources = quantityResources()
-}
-
-private class QuantityFakeResources : Resources(null, null, null) {
-
-    override fun getQuantityString(id: Int, quantity: Int, vararg formatArgs: Any?): String =
-        "added:$quantity"
-}
-
-private fun quantityResources(): Resources {
-    val unsafeClass = Class.forName("sun.misc.Unsafe")
-    val theUnsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
-    val allocate = unsafeClass.getMethod("allocateInstance", Class::class.java)
-    return allocate.invoke(theUnsafe, QuantityFakeResources::class.java) as Resources
-}
