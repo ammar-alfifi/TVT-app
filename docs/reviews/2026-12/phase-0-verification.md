@@ -229,3 +229,9 @@ Currently produces a signal only when invoked manually (./gradlew analyzeDebugDe
 `testDebugUnitTest` في البوابة العادية — وهو نفسه من التقط فشل المرحلة 3 على لفظ
 «التنبيهات». إضافة اختبار ثانٍ كانت ستكرر الحارس القانوني الواحد، فاكتُفي بالموجود ووثّق
 هنا، وقبوله متحقق بتشغيله في بوابة الاكتشاف لهذه الدورة.
+
+## Phase 8a — scope clarification
+
+- My Phase 8a card asked for expiry enforcement at Android fetch/reuse/status time. That was implemented as specified. The web client was not in that card's scope; it accepts any token regardless of expiry (js/database.js:457, :470).
+- Item 2 above narrows the exposure window from "until next upload after expiry" but does not eliminate it. Full closure requires a coordinated change in tvt-web.
+- This is a scope clarification of the owner's card, not an implementation defect in Phase 8a.

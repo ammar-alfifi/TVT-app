@@ -229,12 +229,70 @@ class CloudBackupRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Final wire hygiene applied to every uploaded document (Phase 8e), in one place so the
+     * scheduled backup and the publish/revoke uploads cannot drift apart:
+     *
+     * - the duplicated top-level `cloud_password_hash` is removed (the web never writes it and
+     *   its login reads `_profile.passwordHash` only — see [extraKeys]);
+     * - profile share tokens whose `expiresAt` is missing, unparsable or past are dropped.
+     *   Non-profile entries are preserved untouched. When every token is dropped the map is
+     *   emitted as an empty object `{}`: the web parses that cleanly (`database.js:449-456`
+     *   takes the object branch with an empty map, and the lookup at `:457` then fails as
+     *   invalid-link, exactly like a revoked token).
+     *
+     * Residual gap, deliberately documented rather than hidden: a token that expires *after*
+     * the last upload stays web-valid until the next upload trims it, because tvt-web's
+     * `fetchPublicData` checks only that the token key exists (`database.js:457`) and never
+     * reads `expiresAt`. Trimming at write time narrows that window from "forever" to "until
+     * the next backup"; closing it fully needs tvt-web to reject expired tokens at fetch
+     * time — a coordinated Android + tvt-web change. On this client the 90-day expiry is
+     * already enforced at fetch, reuse and status time (CloudShareTokens).
+     */
+    private fun sanitizeForUpload(payload: String): String {
+        val root = runCatching { telegramJson.parseToJsonElement(payload) as? JsonObject }.getOrNull()
+            ?: return payload
+        val cleaned = root.toMutableMap()
+        var changed = cleaned.remove("cloud_password_hash") != null
+        val shares = sharesObjectOf(root[CloudShareTokens.SHARES_KEY])
+        if (shares != null) {
+            val kept = shares.filterValues { entry -> !isExpiredProfileToken(entry) }
+            if (kept.size != shares.size) {
+                cleaned[CloudShareTokens.SHARES_KEY] = JsonObject(kept)
+                changed = true
+            }
+        }
+        return if (changed) JsonObject(cleaned).toString() else payload
+    }
+
+    /** The `_shareTokens` map as an object, whether stored as one or as a JSON string. */
+    private fun sharesObjectOf(raw: JsonElement?): JsonObject? = when (raw) {
+        null -> null
+        is JsonObject -> raw
+        is JsonPrimitive -> if (raw.isString) {
+            runCatching { telegramJson.parseToJsonElement(raw.content) as? JsonObject }.getOrNull()
+        } else {
+            null
+        }
+
+        else -> null
+    }
+
+    /** True for a profile token Android already treats as dead: no/unparsable/past `expiresAt`. */
+    private fun isExpiredProfileToken(entry: JsonElement): Boolean {
+        val token = entry as? JsonObject ?: return false
+        if ((token["type"] as? JsonPrimitive)?.content != "profile") return false
+        val expiresAt = (token["expiresAt"] as? JsonPrimitive)?.content
+            ?.let { raw -> runCatching { Instant.parse(raw) }.getOrNull() }
+        return expiresAt == null || !expiresAt.isAfter(Instant.now())
+    }
+
     private suspend fun upload(
         session: CloudSession,
         payload: String,
     ): CloudResult<BackupReceipt> {
         val stamp = System.currentTimeMillis()
-        val bytes = payload.toByteArray(Charsets.UTF_8)
+        val bytes = sanitizeForUpload(payload).toByteArray(Charsets.UTF_8)
         val upload = gateway.upload(
             fileName = "backup_${session.username.replace(UNSAFE_USERNAME_CHARS, "_")}_$stamp.json",
             bytes = bytes,
@@ -341,7 +399,13 @@ class CloudBackupRepositoryImpl @Inject constructor(
             includeProfileImage = includeImage,
         )
         extra["cloud_username"] = JsonPrimitive(session.username)
-        extra["cloud_password_hash"] = JsonPrimitive(session.passwordHash)
+        // No top-level `cloud_password_hash` on the wire (Phase 8e): the web never writes it
+        // (database.js:86 excludes it, :668 filters it from the payload), its login reads
+        // `_profile.passwordHash` only (:566), and its restore copying it (:788) is redundant
+        // with the value login already stored locally (:570). `_profile.passwordHash` above
+        // remains the single authoritative copy both clients verify against. Removing also
+        // strips any copy a legacy pending document seeded into `extra`.
+        extra.remove("cloud_password_hash")
         if (includeImage) {
             extra["cloud_profile_image"] = JsonPrimitive(image.orEmpty())
         } else {
