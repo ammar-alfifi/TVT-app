@@ -280,3 +280,35 @@ so CASCADE would only guard raw-SQL and import-order mistakes, while
 the version bump (35→36) forces a migration on every user. Revisit
 only if an orphan is ever observed in the wild or the owner decides
 the schema invariant is worth the bump.
+
+## Audit correction — web restore overwrote its SHA-256 with Android's PBKDF2 hash (Phase 8e finding)
+
+Found while fetching the web source (8b/8e): web `login()` stores the hash it
+derived from the typed password — unsalted SHA-256 (`database.js:570`) — and
+then `restore()` copies every document key except `_profile` and
+`telegram_sync_code` into `localStorage` (`database.js:787-790`), including
+Android's duplicated top-level `cloud_password_hash`. An Android-written
+backup therefore overwrote the web session's SHA-256 value with Android's
+PBKDF2 string, and the next web `backup()` wrote that PBKDF2 string back into
+`_profile.passwordHash` (`database.js:679`) — a pre-existing cross-format
+contamination. Removing the duplicate on the Android wire (8e item 1) closes
+this side effect; web login itself never needed the duplicate (`:566` reads
+`_profile.passwordHash` only).
+
+## Audit correction — missing 10.json/11.json exports: KSP ignored annotationProcessorOptions (Phase 8f)
+
+The v10 and v11 builds passed `room.schemaLocation` through
+`annotationProcessorOptions`, which KSP ignores, so no schema JSON was ever
+exported for them (commit `06694c22`). Both files were recovered as genuine
+Room exports by building the historical v10/v11 commits unmodified with the
+schema location supplied by an external init script. This is distinct from
+the `LC_ALL` KSP trap recorded in Phase 1 (Arabic-Indic digits in generated
+code): that one breaks compilation, this one silently skips schema export.
+
+## Audit correction — no 26.json exists by design: 25 jumped straight to 27 (Phase 8f)
+
+No device ever held a version-26 database: `TvDatabase` jumped 25 to 27 in
+the release that introduced both migrations, so no `26.json` was ever
+exported (`98bece31`). The migration KDoc states this and a dedicated test
+runs `createDatabase(25)` through both migrations validated at 27. Absence
+of `26.json` is therefore not export drift and must not be "recovered".
