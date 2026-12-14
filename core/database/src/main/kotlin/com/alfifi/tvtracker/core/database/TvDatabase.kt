@@ -46,6 +46,10 @@ import com.alfifi.tvtracker.core.database.entity.SmartListResultEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListStatsEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 
+// The v10/v11 schema JSON files were generated from historical commits 90163590 (v10) and
+// 261db6d8 (v11), whose builds passed room.schemaLocation via annotationProcessorOptions that
+// KSP ignores — so they are Room exports of those exact trees, recovered for migration tests,
+// not hand-written files. Versions 12+ are exported directly by the current build.
 @Suppress("TooManyFunctions") // Room databases legitimately expose one accessor per DAO.
 @Database(
     entities = [
