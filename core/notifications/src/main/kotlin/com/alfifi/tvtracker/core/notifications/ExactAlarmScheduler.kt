@@ -31,14 +31,13 @@ class ExactAlarmScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
 
-    fun canSchedule(): Boolean {
-        // Exact alarms need no permission before Android 12 (API 31).
+    // Exact alarms need no permission before Android 12 (API 31).
+    fun canSchedule(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return false
-            return alarmManager.canScheduleExactAlarms()
+            context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() ?: false
+        } else {
+            true
         }
-        return true
-    }
 
     fun schedule(at: Long) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
