@@ -41,6 +41,9 @@ class CloudSectionRestoreConfirmTest {
     private val cancelLabel: String
         get() = context.getString(R.string.settings_cancel)
 
+    private val confirmWarningLabel: String
+        get() = context.getString(R.string.settings_restore_confirm_body)
+
     private class RecordingActions {
         var restoreCalls = 0
         var backupCalls = 0
@@ -122,6 +125,20 @@ class CloudSectionRestoreConfirmTest {
 
         assertEquals(0, recording.restoreCalls)
         composeRule.onNodeWithText(confirmTitleLabel).assertDoesNotExist()
+    }
+
+    // Regression (Phase 7a omission): if a refactor drops the warning text but keeps the
+    // dialog, the other tests still pass — pin the warning body itself inside the dialog.
+    @Test
+    fun `confirmation dialog shows the local-changes warning text`() {
+        val recording = RecordingActions()
+        setCloudSection(recording)
+
+        composeRule.onNodeWithText(restoreLabel).performClick()
+
+        composeRule.onNodeWithText(confirmTitleLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(confirmWarningLabel, substring = true).assertIsDisplayed()
+        assertEquals(0, recording.restoreCalls)
     }
 
     @Test
