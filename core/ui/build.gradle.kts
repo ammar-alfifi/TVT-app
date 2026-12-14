@@ -46,4 +46,7 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.robolectric)
+    // Declares ComponentActivity in the merged debug manifest Robolectric launches from;
+    // without it createComposeRule cannot resolve the activity (Robolectric PR 4736).
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
