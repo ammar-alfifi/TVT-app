@@ -235,3 +235,48 @@ Currently produces a signal only when invoked manually (./gradlew analyzeDebugDe
 - My Phase 8a card asked for expiry enforcement at Android fetch/reuse/status time. That was implemented as specified. The web client was not in that card's scope; it accepts any token regardless of expiry (js/database.js:457, :470).
 - Item 2 above narrows the exposure window from "until next upload after expiry" but does not eliminate it. Full closure requires a coordinated change in tvt-web.
 - This is a scope clarification of the owner's card, not an implementation defect in Phase 8a.
+
+## Audit correction — UNIQUE INDEX creation sites
+
+Refused in Phase 8f after verifying every `CREATE UNIQUE INDEX` site
+against the migration code and the exported schemas: no shipped
+migration creates a unique index over data that can contain
+duplicates. In `11→12` the new `sourceId` columns are seeded `NULL`
+for every pre-existing list (SQLite admits multiple NULLs under a
+unique index) and `list_folders` is a fresh empty table. In `12→13`
+the shipped v12 schema already carried the unique `sourceId` indices
+(`12.json`), while the never-released narrower v12 shape documented
+in the migration had no `sourceId` column at all, so the rebuild
+falls back to `NULL` there too. `16→17` creates `notification_inbox`
+empty. `25→26` recreates the `custom_lists.sourceId` unique index
+over data copied verbatim from v25, whose schema already enforced
+that same uniqueness (`25.json`). `26→27` builds only fresh tables
+and copies from `notification_inbox`, whose `eventKey` was already
+unique, with delivery keys derived from its primary key. `30→31`
+recreates the events unique index over rows whose `eventKey` was
+already unique since `26→27`, joined on the deliveries primary key
+so no fan-out can duplicate a key. The audit premise — an existing
+migration that would fail on duplicate pre-existing rows — does not
+hold for any site; no migration code was changed for this item.
+
+## Deferred — custom_list_items FK: refused in Phase 8f, revisit only by owner decision
+
+`custom_list_items` has no foreign key to `custom_lists` while its
+smart-list siblings (`smart_list_definitions`, `smart_list_exclusions`,
+`smart_list_results`, `smart_list_stats`) all declare `ON DELETE
+CASCADE` — verified in the entity (`CustomListEntity.kt`) and in
+`35.json`. The fix was refused, not implemented. Rebuilding the table
+to add the FK would drop the `smart_list_rev_custom_list_items_*`
+triggers that `SmartListDerivedSchema` installs on the table (and
+recreates on every open); per the card's rule, an existing trigger
+reference blocks the rebuild until the owner explicitly waives it and
+the recreation is pinned by test. Orphan items cannot satisfy a new
+FK, so the rebuild would also need an owner-approved answer for them
+(delete unreachable rows — data loss, never silent — or re-point,
+which invents user data). The practical benefit is small today:
+`LibraryRepositoryImpl.deleteList` already deletes the items, the
+definition and the exclusions explicitly before deleting the list,
+so CASCADE would only guard raw-SQL and import-order mistakes, while
+the version bump (35→36) forces a migration on every user. Revisit
+only if an orphan is ever observed in the wild or the owner decides
+the schema invariant is worth the bump.
