@@ -189,6 +189,8 @@ stopped after evidence capture (`emu.sh stop`).
 
 ### dependency-analysis — activated
 
+Currently produces a signal only when invoked manually (./gradlew analyzeDebugDependencies); it is not wired to any CI gate yet.
+
 - **ما فُعّل:** إضافة `com.autonomousapps.dependency-analysis` (1.32.0) إلى الكتالوج وتطبيقها
   على **مشروع الجذر** (الإضافة ترفض التطبيق على المشاريع الفرعية — اكتُشف عند أول محاولة)،
   مع ضبط كل مسائل التحليل (`onUnusedDependencies` و`onUsedTransitiveDependencies`
