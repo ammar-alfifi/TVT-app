@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.notifications
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.notification.DeliveryTime
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -47,6 +49,14 @@ class NotificationsViewModel @Inject constructor(
      */
     private val desired = MutableStateFlow<NotificationPreferences?>(null)
     private val writeMutex = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * The last permission value the route actually reported, kept apart from [NotificationsUiState]
+     * whose default is granted (so the banner never flashes before the first report). A first
+     * report of granted therefore still counts as the false-to-true transition it is in practice:
+     * permission may have been granted in system settings before this screen was ever opened.
+     */
+    private var lastPermissionGranted: Boolean? = null
 
     init {
         viewModelScope.launch {
@@ -80,7 +90,31 @@ class NotificationsViewModel @Inject constructor(
     }
 
     fun onPermissionResult(granted: Boolean) {
+        val wasGranted = lastPermissionGranted
+        lastPermissionGranted = granted
         _uiState.update { it.copy(permissionGranted = granted) }
+        if (granted && wasGranted != true) reconcileAfterPermissionGrant()
+    }
+
+    /**
+     * Mirrors the one-per-process reconcile in TvTrackerApplication: re-sync the work and re-arm
+     * the earliest pending delivery, so events left overdue while permission was denied fire now
+     * instead of waiting for the periodic scan. Sync also runs while the master switch is off
+     * (which cancels the work); only the arming is gated on it. Never crashes the screen.
+     */
+    private fun reconcileAfterPermissionGrant() {
+        viewModelScope.launch {
+            runCatchingCancellable {
+                val preferences = desired.value ?: repository.observePreferences().first()
+                schedule.sync(preferences)
+                if (preferences.enabled) {
+                    repository.pendingForDelivery()
+                        .map { preferences.dueAt(it.event.occurredAt) }
+                        .minOrNull()
+                        ?.let(schedule::scheduleDelivery)
+                }
+            }
+        }
     }
 
     fun setEnabled(enabled: Boolean) {
