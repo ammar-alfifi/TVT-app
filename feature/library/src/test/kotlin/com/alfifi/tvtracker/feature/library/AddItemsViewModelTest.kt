@@ -3,14 +3,18 @@ package com.alfifi.tvtracker.feature.library
 import androidx.paging.PagingData
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
 import com.alfifi.tvtracker.core.domain.model.Genre
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PersonDetail
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
+import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -33,8 +37,8 @@ class AddItemsViewModelTest {
     private val library = FakeLibraryRepository()
     private val browse = FakeAddItemsBrowseRepository()
 
-    private fun viewModel() = AddItemsViewModel(
-        library = library,
+    private fun viewModel(repository: LibraryRepository = library) = AddItemsViewModel(
+        library = repository,
         browse = browse,
         enrichment = FakeListEnrichmentRepository(),
     )
@@ -129,6 +133,59 @@ class AddItemsViewModelTest {
         viewModel.onSelectAll()
 
         assertThat(viewModel.uiState.value.selected).containsExactly("movie:1")
+    }
+
+    // Regression: two rapid confirms while the first write is in flight issue exactly one addItems call.
+    @Test
+    fun `two rapid confirms issue exactly one addItems call`() = runTest(testDispatcher) {
+        val gated = GatedLibraryRepository(library)
+        gated.gateAddItems = true
+        browse.hits["br"] = listOf(SearchResult.Media(mediaSummary(mediaId = 1)))
+        val viewModel = viewModel(repository = gated)
+        viewModel.bind(7L)
+        runCurrent()
+        viewModel.onQueryChange("br")
+        advanceTimeBy(400)
+        runCurrent()
+        viewModel.onToggle("movie:1")
+
+        viewModel.onConfirm()
+        runCurrent()
+        viewModel.onConfirm()
+        runCurrent()
+        assertThat(gated.addItemsCalls).isEqualTo(1)
+
+        gated.releaseAddItems()
+        runCurrent()
+
+        assertThat(gated.addItemsCalls).isEqualTo(1)
+        assertThat(library.addedItems.map { it.second.first.itemKey }).containsExactly("movie:1")
+        assertThat(viewModel.uiState.value.options).isEmpty()
+        assertThat(viewModel.uiState.value.selected).isEmpty()
+    }
+
+    /** Delegates to the shared fake but holds addItems open until the test releases the gate. */
+    private class GatedLibraryRepository(
+        private val delegate: FakeLibraryRepository,
+    ) : LibraryRepository by delegate {
+
+        var gateAddItems = false
+        var addItemsCalls = 0
+        private val addItemsGate = CompletableDeferred<Unit>()
+
+        override suspend fun addItems(
+            listId: Long,
+            items: List<Pair<ListItemRef, ListItemSnapshot>>,
+            afterKey: String?,
+        ) {
+            addItemsCalls++
+            if (gateAddItems) addItemsGate.await()
+            delegate.addItems(listId, items, afterKey)
+        }
+
+        fun releaseAddItems() {
+            addItemsGate.complete(Unit)
+        }
     }
 
     /** Answers from its own hit map and records every query, so a debounced search is observable. */

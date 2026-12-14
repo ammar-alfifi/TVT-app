@@ -52,6 +52,8 @@ class AddEpisodesViewModel @Inject constructor(
     private var listJob: Job? = null
     private var searchJob: Job? = null
     private var loadJob: Job? = null
+    private var confirmJob: Job? = null
+    private var addSeasonJob: Job? = null
 
     /**
      * Called every time the sheet opens for [listId]. The state is reset so a reopened sheet starts
@@ -60,6 +62,10 @@ class AddEpisodesViewModel @Inject constructor(
     fun bind(listId: Long) {
         searchJob?.cancel()
         loadJob?.cancel()
+        confirmJob?.cancel()
+        confirmJob = null
+        addSeasonJob?.cancel()
+        addSeasonJob = null
         _uiState.value = AddEpisodesUiState(listId = listId)
         viewModelScope.launch {
             existingKeys = runCatchingCancellable { library.existingItemKeys(listId) }.getOrDefault(emptySet())
@@ -155,11 +161,15 @@ class AddEpisodesViewModel @Inject constructor(
 
     /** One tap adds the whole season as a single list item. */
     fun onAddSeason(number: Int) {
+        // Single-flight: the repository dedupes by item key in a transaction, so a second tap
+        // could never create a duplicate row — but it must not issue a second repository call,
+        // nor let a stale completion overwrite the state the first add just produced.
+        if (addSeasonJob?.isActive == true) return
         val state = _uiState.value
         val show = state.show
         val season = state.seasons.firstOrNull { it.number == number }
         if (show == null || season == null || season.added) return
-        viewModelScope.launch {
+        addSeasonJob = viewModelScope.launch {
             val ref = ListItemRef.Season(show.mediaId, number)
             val snapshot = ListItemSnapshot(
                 title = season.title,
@@ -213,12 +223,16 @@ class AddEpisodesViewModel @Inject constructor(
 
     /** Adds the selected episodes in one batch and keeps the sheet open on the same season. */
     fun onConfirm() {
+        // Single-flight (see onAddSeason): a second rapid confirm must not issue a second
+        // repository call, and a stale second completion must not overwrite post-confirm state
+        // (it maps episodes from the selection captured by its own call).
+        if (confirmJob?.isActive == true) return
         val state = _uiState.value
         val show = state.show
         val season = state.season
         val chosen = state.episodes.filter { it.number in state.selected && !it.added }
         if (show == null || season == null || chosen.isEmpty()) return
-        viewModelScope.launch {
+        confirmJob = viewModelScope.launch {
             val items = chosen.map { episode ->
                 ListItemRef.Episode(show.mediaId, season.number, episode.number) to ListItemSnapshot(
                     title = episode.title,

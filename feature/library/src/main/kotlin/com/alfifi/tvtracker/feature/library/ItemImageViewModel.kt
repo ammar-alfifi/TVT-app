@@ -48,6 +48,10 @@ class ItemImageViewModel @Inject constructor(
         _uiState.value = UiState(loading = true)
         job = viewModelScope.launch {
             val result = runCatchingCancellable { repository.choices(item) }
+            // Key-scoped publish guard: cancelling the prior job is not enough on its own,
+            // because a fetch that ignores cancellation (or finishes just as a newer load
+            // starts) would otherwise overwrite the newer item's choices/loading state.
+            if (loadedKey != item.key) return@launch
             _uiState.value = UiState(
                 loading = false,
                 choices = result.getOrDefault(emptyList()),

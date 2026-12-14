@@ -46,6 +46,7 @@ class AddItemsViewModel @Inject constructor(
     /** The in-flight search; a new keystroke cancels it so an older answer cannot land last. */
     private var searchJob: Job? = null
     private var existingKeysJob: Job? = null
+    private var confirmJob: Job? = null
 
     /** Called when the sheet opens for a list. */
     fun bind(listId: Long) {
@@ -53,6 +54,8 @@ class AddItemsViewModel @Inject constructor(
         // loading=false would paint over the new sheet) — the sibling pickers cancel here too.
         searchJob?.cancel()
         searchJob = null
+        confirmJob?.cancel()
+        confirmJob = null
         existingKeysJob?.cancel()
         _uiState.value = AddItemsUiState(listId = listId)
         existingKeysJob = viewModelScope.launch {
@@ -129,10 +132,14 @@ class AddItemsViewModel @Inject constructor(
     }
 
     fun onConfirm() {
+        // Single-flight: the repository dedupes by item key in a transaction, so a second tap
+        // could never create duplicate rows — but it must not issue a second repository call,
+        // nor let a stale second completion reset the state this confirm just produced.
+        if (confirmJob?.isActive == true) return
         val state = _uiState.value
         val chosen = state.options.filter { it.ref.itemKey in state.selected }
         if (chosen.isEmpty()) return
-        viewModelScope.launch {
+        confirmJob = viewModelScope.launch {
             try {
                 library.addItems(
                     listId = state.listId,

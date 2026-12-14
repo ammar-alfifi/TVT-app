@@ -10,9 +10,11 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
 
@@ -85,6 +87,31 @@ class ItemImageViewModelTest {
             .containsExactly("https://example.test/b.jpg")
     }
 
+    // Regression: a fetch that ignores cancellation for item A must not overwrite item B's choices.
+    @Test
+    fun `a cancellation-ignoring fetch for the prior item never overwrites the new item`() =
+        runTest(testDispatcher) {
+            fake.ignoreCancellation = true
+            val viewModel = viewModel()
+
+            viewModel.load(item(key = "movie:1"))
+            runCurrent()
+            viewModel.load(item(key = "movie:2"))
+            runCurrent()
+            fake.complete("movie:2", listOf(ImageChoice(url = "https://example.test/b.jpg")))
+            runCurrent()
+            assertThat(viewModel.uiState.value.choices.map { it.url })
+                .containsExactly("https://example.test/b.jpg")
+
+            fake.complete("movie:1", listOf(ImageChoice(url = "https://example.test/a.jpg")))
+            runCurrent()
+
+            val state = viewModel.uiState.value
+            assertThat(state.loading).isFalse()
+            assertThat(state.failed).isFalse()
+            assertThat(state.choices.map { it.url }).containsExactly("https://example.test/b.jpg")
+        }
+
     private fun item(key: String) = ListItem(
         itemKey = key,
         itemType = ListItemType.MOVIE,
@@ -105,9 +132,12 @@ class ItemImageViewModelTest {
         val cancelled = mutableListOf<String>()
         var callCount = 0
 
+        var ignoreCancellation = false
+
         override suspend fun choices(item: ListItem): List<ImageChoice> {
             callCount++
             val gate = gates.getOrPut(item.key) { CompletableDeferred() }
+            if (ignoreCancellation) return withContext(NonCancellable) { gate.await() }
             return try {
                 gate.await()
             } catch (error: CancellationException) {
