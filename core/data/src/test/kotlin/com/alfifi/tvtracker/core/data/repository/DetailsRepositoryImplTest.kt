@@ -15,6 +15,7 @@ import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.ApiCacheEntity
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
+import com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
 import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
 import com.alfifi.tvtracker.core.database.entity.SeasonNumberingEntity
@@ -284,6 +285,56 @@ class DetailsRepositoryImplTest {
 
         // Season 0 is never part of the total; season 1 is the seal's 8, season 2 TMDB's 10.
         assertThat(result?.numberOfEpisodes).isEqualTo(18)
+    }
+
+    @Test
+    fun `sealed counts are queried once per season and then served from the in-memory cache`() = runTest {
+        // A 20-season show with every season sealed at 8 episodes: before the cache, every
+        // details() call paid one seal + one numbers query per season (20 + 20).
+        tmdbApi.details = TmdbDetailsResponse(
+            id = MEDIA_ID,
+            name = "Show",
+            numberOfEpisodes = 200,
+            seasons = (1..20).map { season ->
+                TmdbSeasonSummaryDto(id = season.toLong(), seasonNumber = season, episodeCount = 10)
+            },
+        )
+        for (season in 1..20) {
+            seasonNumberingDao.seals[Triple(MEDIA_ID, "tv", season)] = SeasonNumberingEntity(
+                showId = MEDIA_ID,
+                mediaType = "tv",
+                season = season,
+                showImdbId = "tt0903747",
+                source = "db",
+                count = 8,
+                state = "sealed",
+                digest = "d$season",
+                alignment = 1,
+                sealedAt = 1L,
+                recheckAt = Long.MAX_VALUE,
+            )
+            seasonNumberingDao.spines[Triple(MEDIA_ID, "tv", season)] =
+                (1..8).map { EpisodeNumberEntity(MEDIA_ID, "tv", season, it) }
+        }
+
+        val sealBeforeFirst = seasonNumberingDao.sealCalls
+        val numbersBeforeFirst = seasonNumberingDao.numbersCalls
+        val first = repository.refreshDetails("tv", MEDIA_ID)
+        val firstSealQueries = seasonNumberingDao.sealCalls - sealBeforeFirst
+        val firstNumbersQueries = seasonNumberingDao.numbersCalls - numbersBeforeFirst
+        val sealBeforeSecond = seasonNumberingDao.sealCalls
+        val numbersBeforeSecond = seasonNumberingDao.numbersCalls
+        val second = repository.refreshDetails("tv", MEDIA_ID)
+
+        assertThat(firstSealQueries).isEqualTo(20)
+        assertThat(firstNumbersQueries).isEqualTo(20)
+        assertThat(seasonNumberingDao.sealCalls - sealBeforeSecond).isEqualTo(0)
+        assertThat(seasonNumberingDao.numbersCalls - numbersBeforeSecond).isEqualTo(0)
+        // The cached answer is the same answer: sealed counts and the recomputed total.
+        assertThat(first?.numberOfEpisodes).isEqualTo(160)
+        assertThat(second?.numberOfEpisodes).isEqualTo(160)
+        assertThat(second?.seasons?.map { it.episodeCount }).containsExactlyElementsIn(List(20) { 8 })
+        assertThat(second?.seasons?.first()?.numbers).containsExactly(1, 2, 3, 4, 5, 6, 7, 8).inOrder()
     }
 
     @Test

@@ -77,6 +77,16 @@ class DetailsRepositoryImpl @Inject constructor(
     /** Seasons with a background resolve in flight, so repeated emissions do not duplicate it. */
     private val backfillInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    /**
+     * Sealed seasons already read from Room, so a repeated details open does not re-pay one
+     * seal + numbers query per season. Only sealed results are stored: an unsealed season is
+     * never cached, because the background backfill may seal it at any moment and the next
+     * open must see that. Entries are evicted when [season] re-resolves a season, the one
+     * path in this class that can replace a seal. ConcurrentHashMap: details opens race.
+     */
+    private val sealedSeasonCache =
+        java.util.concurrent.ConcurrentHashMap<SealedSeasonKey, CachedSeal>()
+
     override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> =
         detailCacheDao.observe(detailsCacheKey(mediaType, mediaId))
             .map { entity -> entity?.decodeDetails(mediaType)?.withSealedCounts() }
@@ -165,6 +175,9 @@ class DetailsRepositoryImpl @Inject constructor(
             season = seasonNumber,
             listing = listing,
         )
+        // The resolve may have replaced this season's seal; the cached count is stale from
+        // here on, so the next details open re-reads it (once) from Room.
+        sealedSeasonCache.remove(SealedSeasonKey(mediaId, TV, seasonNumber))
         return SeasonDetails(
             seasonNumber = response.seasonNumber,
             name = response.name,
@@ -234,17 +247,20 @@ class DetailsRepositoryImpl @Inject constructor(
         val unsealed = mutableListOf<Int>()
         val numbered = seasons.map { summary ->
             if (summary.seasonNumber < 1) return@map summary
+            val key = SealedSeasonKey(mediaId, mediaType, summary.seasonNumber)
+            sealedSeasonCache[key]?.let { cached ->
+                return@map summary.copy(episodeCount = cached.count, numbers = cached.numbers)
+            }
             val seal = seasonNumberingDao.seal(mediaId, mediaType, summary.seasonNumber)
                 ?.takeIf { it.sealedAt != null }
             if (seal == null) {
                 unsealed += summary.seasonNumber
                 return@map summary
             }
-            summary.copy(
-                episodeCount = seal.count,
-                numbers = seasonNumberingDao.numbers(mediaId, mediaType, summary.seasonNumber)
-                    .map { it.episode },
-            )
+            val numbers = seasonNumberingDao.numbers(mediaId, mediaType, summary.seasonNumber)
+                .map { it.episode }
+            sealedSeasonCache[key] = CachedSeal(count = seal.count, numbers = numbers)
+            summary.copy(episodeCount = seal.count, numbers = numbers)
         }
         val regular = numbered.filter { it.seasonNumber >= 1 }
         backfillNumbering(mediaId, mediaType, unsealed)
@@ -701,6 +717,10 @@ class DetailsRepositoryImpl @Inject constructor(
     private fun now(): Long = System.currentTimeMillis()
 
     private data class CachedSeason(val response: TmdbSeasonResponse, val fetchedAt: Long)
+
+    private data class SealedSeasonKey(val mediaId: Long, val mediaType: String, val seasonNumber: Int)
+
+    private data class CachedSeal(val count: Int, val numbers: List<Int>)
 
     private fun UserMediaEntity.toDomain(): UserMediaState = UserMediaState(
         mediaId = mediaId,

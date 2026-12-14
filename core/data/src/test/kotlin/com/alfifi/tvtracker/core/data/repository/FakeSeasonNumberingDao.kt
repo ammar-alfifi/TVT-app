@@ -18,10 +18,20 @@ class FakeSeasonNumberingDao : SeasonNumberingDao {
     var writes = 0
         private set
 
+    /** Every [seal] read, so a caller's per-season query count can be measured. */
+    var sealCalls = 0
+        private set
+
+    /** Every [numbers] read, so a caller's per-season query count can be measured. */
+    var numbersCalls = 0
+        private set
+
     private fun key(showId: Long, mediaType: String, season: Int) = Triple(showId, mediaType, season)
 
-    override suspend fun seal(showId: Long, mediaType: String, season: Int): SeasonNumberingEntity? =
-        seals[key(showId, mediaType, season)]
+    override suspend fun seal(showId: Long, mediaType: String, season: Int): SeasonNumberingEntity? {
+        sealCalls++
+        return seals[key(showId, mediaType, season)]
+    }
 
     override suspend fun upsertSeal(entity: SeasonNumberingEntity) {
         writes++
@@ -32,8 +42,10 @@ class FakeSeasonNumberingDao : SeasonNumberingDao {
         seals.remove(key(showId, mediaType, season))
     }
 
-    override suspend fun numbers(showId: Long, mediaType: String, season: Int): List<EpisodeNumberEntity> =
-        spines[key(showId, mediaType, season)].orEmpty().sortedBy { it.episode }
+    override suspend fun numbers(showId: Long, mediaType: String, season: Int): List<EpisodeNumberEntity> {
+        numbersCalls++
+        return spines[key(showId, mediaType, season)].orEmpty().sortedBy { it.episode }
+    }
 
     override suspend fun deleteNumbers(showId: Long, mediaType: String, season: Int) {
         writes++
