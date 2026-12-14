@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.ui.R
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import kotlin.math.roundToInt
 
 /**
@@ -95,9 +96,9 @@ fun RatingFeedbackSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = SHEET_SIDE_PADDING)
-                .padding(bottom = SHEET_SIDE_PADDING),
-            verticalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING),
+                .padding(horizontal = TvSpacing.lg)
+                .padding(bottom = TvSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.md),
         ) {
             SheetHeader(title = title, subtitle = subtitle)
             // Every control writes through the one snap, so the draft can never sit off the
@@ -177,7 +178,7 @@ private fun RatingSection(
     onRatingChange: (Float) -> Unit,
     onToggleLike: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING)) {
+    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.md)) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             // The width the beside row needs grows with the text scale: «أعجبني» at a large
             // font is wider, and a fixed threshold let it squeeze into the leftover space
@@ -189,7 +190,7 @@ private fun RatingSection(
             if (besideStars) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING),
+                    horizontalArrangement = Arrangement.spacedBy(TvSpacing.md),
                 ) {
                     RatingControl(
                         rating = rating,
@@ -199,7 +200,7 @@ private fun RatingSection(
                     LikeToggle(liked = liked, onToggle = onToggleLike)
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING)) {
+                Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.md)) {
                     LikeToggle(liked = liked, onToggle = onToggleLike)
                     RatingControl(rating = rating, onRatingChange = onRatingChange)
                 }
@@ -237,13 +238,13 @@ private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
     val likedState = stringResource(R.string.rating_sheet_like_state_on)
     val notLikedState = stringResource(R.string.rating_sheet_like_state_off)
     Row(
-        modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET),
+        modifier = Modifier.heightIn(min = TvSpacing.touchTarget),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(
             onClick = onToggle,
             modifier = Modifier
-                .heightIn(min = MIN_TOUCH_TARGET)
+                .heightIn(min = TvSpacing.touchTarget)
                 .semantics {
                     contentDescription = description
                     stateDescription = if (liked) likedState else notLikedState
@@ -269,7 +270,7 @@ private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
                 },
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(start = SHEET_ITEM_SPACING),
+                modifier = Modifier.padding(start = TvSpacing.md),
             )
         }
     }
@@ -285,7 +286,7 @@ private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
 private fun RatingControl(
     rating: Float,
     onRatingChange: (Float) -> Unit,
-    starSize: Dp = MIN_TOUCH_TARGET,
+    starSize: Dp = TvSpacing.touchTarget,
 ) {
     val valueDescription = ratingValueText(rating)
     RatingStars(
@@ -320,14 +321,14 @@ private fun RatingStepper(rating: Float, onRatingChange: (Float) -> Unit) {
     val max = RatingScale.MAX.toFloat()
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(STEPPER_SPACING),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         // A tonal container: a bare glyph reads as a caption, not as a button.
         IconButton(
             onClick = { onRatingChange((rating - step).coerceAtLeast(0f)) },
             enabled = rating > 0f,
             colors = IconButtonDefaults.filledTonalIconButtonColors(),
-            modifier = Modifier.size(MIN_TOUCH_TARGET),
+            modifier = Modifier.size(TvSpacing.touchTarget),
         ) {
             Icon(
                 imageVector = Icons.Filled.Remove,
@@ -343,7 +344,7 @@ private fun RatingStepper(rating: Float, onRatingChange: (Float) -> Unit) {
             onClick = { onRatingChange((rating + step).coerceAtMost(max)) },
             enabled = rating < max,
             colors = IconButtonDefaults.filledTonalIconButtonColors(),
-            modifier = Modifier.size(MIN_TOUCH_TARGET),
+            modifier = Modifier.size(TvSpacing.touchTarget),
         ) {
             Icon(
                 imageVector = Icons.Filled.Add,
@@ -378,18 +379,18 @@ private fun ReviewField(review: String, onValueChange: (String) -> Unit) {
 private fun SheetActions(canClear: Boolean, onClear: () -> Unit, onSave: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SHEET_ITEM_SPACING),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(
             onClick = onClear,
             enabled = canClear,
-            modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET),
+            modifier = Modifier.heightIn(min = TvSpacing.touchTarget),
         ) { Text(text = stringResource(R.string.rating_sheet_clear)) }
         Box(modifier = Modifier.weight(1f))
         Button(
             onClick = onSave,
-            modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET),
+            modifier = Modifier.heightIn(min = TvSpacing.touchTarget),
         ) { Text(text = stringResource(R.string.rating_sheet_save)) }
     }
 }
@@ -414,10 +415,6 @@ private fun ClearRatingDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
 }
 
 private const val MAX_REVIEW = 500
-private val MIN_TOUCH_TARGET = 48.dp
-private val SHEET_SIDE_PADDING = 24.dp
-private val SHEET_ITEM_SPACING = 16.dp
-private val STEPPER_SPACING = 8.dp
 
 // «أعجبني» stands beside the stars only above this content width (five 44dp stars + the labelled
 // toggle + spacing), scaled by the font scale, and only while scaled text fits beside them.

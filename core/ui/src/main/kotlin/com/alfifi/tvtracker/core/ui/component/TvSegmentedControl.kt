@@ -12,7 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 
 /**
  * The app's one segmented control: a single-choice row of equal segments.
@@ -55,7 +55,7 @@ fun TvSegmentedControl(
                 // call-site compatibility).
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .heightIn(min = MIN_TOUCH_TARGET),
+                    .heightIn(min = TvSpacing.touchTarget),
                 label = {
                     Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
@@ -63,5 +63,3 @@ fun TvSegmentedControl(
         }
     }
 }
-
-private val MIN_TOUCH_TARGET = 48.dp

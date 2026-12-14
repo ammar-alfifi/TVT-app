@@ -32,6 +32,9 @@ object TvSpacing {
     /** The outer rhythm: the first block under a top bar, the last one above a FAB. */
     val xl = 32.dp
 
+    /** Smallest interactive target that stays comfortably tappable (48dp a11y floor). */
+    val touchTarget = 48.dp
+
     /**
      * Bottom content inset for a screen that has a floating action button: the last row must be able
      * to scroll fully above the button, otherwise its own actions sit under it.

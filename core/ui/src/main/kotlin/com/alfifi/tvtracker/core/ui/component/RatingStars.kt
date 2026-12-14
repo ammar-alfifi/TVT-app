@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.ui.R
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 
 /**
  * Five stars for the app's 0–10 personal rating, at the scale's 0.1-step precision.
@@ -127,7 +128,7 @@ fun RatingStars(
                 // with size(starSize). The glyph itself keeps the caller's starSize.
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .size(starSize.coerceAtLeast(MIN_TOUCH_TARGET)),
+                    .size(starSize.coerceAtLeast(TvSpacing.touchTarget)),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
@@ -253,7 +254,6 @@ internal fun starFillWidth(fraction: Float): Float = when {
 
 /** 0..10 at 0.1 steps: 100 intervals, so one TalkBack increase/decrease is one tenth. */
 private const val ADJUSTABLE_STEPS = 100
-private val MIN_TOUCH_TARGET = 48.dp
 private const val STAR_COUNT = 5
 private const val HALF = 0.5f
 private const val ICON_RATIO = 0.82f

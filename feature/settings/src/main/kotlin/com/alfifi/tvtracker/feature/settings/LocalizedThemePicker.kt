@@ -139,7 +139,7 @@ private fun ThemePickerList(
                 text = stringResource(R.string.theme_mode_label),
                 style = MaterialTheme.typography.titleMedium,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(TvSpacing.sm))
             ChoiceRow(
                 options = listOf(
                     stringResource(R.string.theme_mode_system) to ThemeMode.SYSTEM,
@@ -149,7 +149,7 @@ private fun ThemePickerList(
                 selected = state.selection.mode,
                 onSelect = { mode -> applyMode(controller, state, families, mode) },
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(TvSpacing.sm))
             Text(
                 text = stringResource(R.string.theme_palettes_label),
                 style = MaterialTheme.typography.titleMedium,
