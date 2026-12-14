@@ -78,6 +78,8 @@ class ImportWebListViewModelTest {
 
         viewModel.onPayloadLoaded("garbage", WebImportSource.BACKUP_FILE)
         runCurrent()
+        importer.completeInspect("garbage")
+        runCurrent()
 
         val state = viewModel.uiState.value
         assertThat(state.busy).isFalse()
