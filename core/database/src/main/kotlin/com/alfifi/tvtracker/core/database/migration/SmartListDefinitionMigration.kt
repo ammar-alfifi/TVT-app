@@ -175,10 +175,15 @@ val MIGRATION_25_26 = object : Migration(25, 26) {
         return unknownScope || unknownStatus || futureRule
     }
 
+    /**
+     * Orphan exclusions cannot satisfy the new FK and are unreachable by any read path.
+     * Filtering them prevents migration failure.
+     */
     private fun readExclusions(db: SupportSQLiteDatabase): List<ExclusionRow> {
         val rows = mutableListOf<ExclusionRow>()
         db.query(
-            "SELECT `listId`, `mediaType`, `mediaId`, `createdAt` FROM `custom_list_exclusions`",
+            "SELECT `listId`, `mediaType`, `mediaId`, `createdAt` FROM `custom_list_exclusions` " +
+                "WHERE `listId` IN (SELECT `id` FROM `custom_lists`)",
         ).use { cursor ->
             val list = cursor.getColumnIndexOrThrow("listId")
             val type = cursor.getColumnIndexOrThrow("mediaType")

@@ -141,6 +141,44 @@ class SmartListDefinitionMigrationTest {
         }
     }
 
+    /**
+     * An exclusion whose list is gone cannot satisfy the new FK, and no read path can
+     * reach it (every read filters by an existing list) — so the migration filters it
+     * out instead of failing the whole upgrade on a database that cannot open.
+     */
+    @Test
+    fun orphanExclusionIsFilteredAndValidRowsSurvive() {
+        helper.createDatabase(TEST_DB, 25).use { db ->
+            db.execSQL(
+                "INSERT INTO `custom_lists` (`id`, `name`, `createdAt`, `sortOrder`, " +
+                    "`viewMode`, `coverMode`, `sortMode`, `typeFilter`, `updatedAt`) " +
+                    "VALUES (71, 'صالحة', 1, 1, 'cards', 'auto', 'manual', 'all', 2)",
+            )
+            db.execSQL(
+                "INSERT INTO `custom_list_exclusions` (`listId`, `mediaType`, `mediaId`, `createdAt`) " +
+                    "VALUES (71, 'movie', 941, 7), (999, 'tv', 1399, 8)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(
+            TEST_DB,
+            27,
+            true,
+            MIGRATION_25_26,
+            MIGRATION_26_27,
+        ).use { db ->
+            db.query("SELECT COUNT(*) FROM `custom_lists` WHERE `id` = 71").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(1, cursor.getInt(0))
+            }
+            db.query("SELECT `targetKey` FROM `smart_list_exclusions`").use { cursor ->
+                val keys = mutableListOf<String>()
+                while (cursor.moveToNext()) keys += cursor.getString(0)
+                assertEquals(listOf("movie:941"), keys)
+            }
+        }
+    }
+
     private companion object {
         const val TEST_DB = "migration-smart-lists.db"
         const val TRIVIA = 41L
