@@ -22,4 +22,8 @@ dependencies {
     implementation(libs.timber)
 
     testImplementation(project(":core:testing"))
+    // Robolectric so the blocked-channel delivery path can run against a real (shadowed)
+    // NotificationManager instead of only the pure isChannelDeliverable decision.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.test.core)
 }
