@@ -149,6 +149,8 @@ data class SharedContentItem(
     val title: String? = null,
     val posterPath: String? = null,
     val year: Int? = null,
+    /** The owner's own rating where the source knew one — the badge the lists cards draw. */
+    val rating: Double? = null,
 )
 
 /**
@@ -167,13 +169,55 @@ fun SharedContentItem.toSummary(): MediaSummary? {
     return MediaSummary(
         mediaId = mediaId,
         mediaType = mediaType,
-        title = title ?: key,
+        // An unenriched cloud item has no title yet; an empty line beats showing the raw
+        // storage key (`movie:603`) that no reader of this screen should ever see.
+        title = title.orEmpty(),
         originalTitle = null,
         posterPath = posterPath,
         backdropPath = null,
         overview = null,
         releaseDate = year?.toString(),
     )
+}
+
+/**
+ * The library entry this item draws as: exactly the model every lists grid hands to its
+ * card, so a shared title and a shelved title are the same card — poster, owner's rating
+ * badge and title, nothing else. Person rows borrow the card shape with the person id.
+ */
+fun SharedContentItem.toLibraryEntry(): LibraryEntry {
+    val summary = toSummary()
+    return if (summary != null) {
+        LibraryEntry(
+            mediaId = summary.mediaId,
+            mediaType = summary.mediaType,
+            title = summary.title,
+            posterPath = summary.posterPath,
+            backdropPath = null,
+            userRating = rating,
+            review = null,
+            isLiked = false,
+            isInWatchlist = false,
+            isWatched = false,
+            watchedAt = null,
+            updatedAt = 0L,
+        )
+    } else {
+        LibraryEntry(
+            mediaId = personId() ?: 0L,
+            mediaType = "person",
+            title = title.orEmpty(),
+            posterPath = posterPath,
+            backdropPath = null,
+            userRating = rating,
+            review = null,
+            isLiked = false,
+            isInWatchlist = false,
+            isWatched = false,
+            watchedAt = null,
+            updatedAt = 0L,
+        )
+    }
 }
 
 /** The person item points at (a person or character row), or null for a work row. */

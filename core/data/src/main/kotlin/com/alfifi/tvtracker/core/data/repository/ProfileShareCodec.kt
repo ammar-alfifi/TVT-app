@@ -106,6 +106,7 @@ object ProfileShareCodec {
         val t: String? = null,
         val p: String? = null,
         val y: Int? = null,
+        val r: Double? = null,
     )
 
     private fun ProfileShare.toPayload() = ProfileSharePayload(
@@ -124,7 +125,13 @@ object ProfileShareCodec {
         t = createdAtMillis,
         a = imageUrl,
         i = highlights.map { item ->
-            SharedItemPayload(k = item.key, t = item.title, p = item.posterPath, y = item.year)
+            SharedItemPayload(
+                k = item.key,
+                t = item.title,
+                p = item.posterPath,
+                y = item.year,
+                r = item.rating,
+            )
         },
     )
 
@@ -156,7 +163,7 @@ object ProfileShareCodec {
             ),
             badgeIds = badgeIds.toList(),
             createdAtMillis = createdAtMillis.coerceAtLeast(0),
-            imageUrl = sanitizedShareImage(imageUrl),
+            imageUrl = sanitizedShareAvatar(imageUrl),
             highlights = normalizedHighlights(highlights),
         )
     }
@@ -178,6 +185,7 @@ object ProfileShareCodec {
                     title = item.title?.takeIf { it.isNotBlank() },
                     posterPath = sanitizedShareImage(item.posterPath),
                     year = item.year?.takeIf { year -> year > 0 },
+                    rating = item.rating?.takeIf { rating -> rating in 0.0..10.0 },
                 )
             }
             .toList()
@@ -199,7 +207,13 @@ object ProfileShareCodec {
         createdAtMillis = t,
         imageUrl = a,
         highlights = i.map { item ->
-            SharedContentItem(key = item.k, title = item.t, posterPath = item.p, year = item.y)
+            SharedContentItem(
+                key = item.k,
+                title = item.t,
+                posterPath = item.p,
+                year = item.y,
+                rating = item.r,
+            )
         },
     )
 
@@ -227,3 +241,24 @@ internal fun sanitizedShareImage(raw: String?): String? {
 }
 
 private const val TMDB_CDN_PREFIX = "https://image.tmdb.org/t/p/"
+
+/**
+ * The avatar a snapshot may carry, beside the poster rule: a downsized picked picture
+ * travels as a bounded data URI (the recipient decodes it locally — Coil cannot fetch
+ * one, which is why the header store converts them to files on the owner's device),
+ * and an owner-hosted https portrait (the web's ImgBB form) travels as itself. A local
+ * file path never travels: it names a file on the sender's device, not the recipient's.
+ */
+internal fun sanitizedShareAvatar(raw: String?): String? {
+    val value = raw?.trim().orEmpty()
+    return when {
+        value.isEmpty() -> null
+        value.startsWith(TMDB_CDN_PREFIX) -> sanitizedShareImage(value)
+        value.startsWith("data:image/") -> value.takeIf { it.length <= MAX_SNAPSHOT_AVATAR_CHARS }
+        value.startsWith("https://") -> value
+        else -> sanitizedShareImage(value)
+    }
+}
+
+/** A downsized avatar JPEG is a few tens of KB; past this the payload stops being a link. */
+internal const val MAX_SNAPSHOT_AVATAR_CHARS = 90_000

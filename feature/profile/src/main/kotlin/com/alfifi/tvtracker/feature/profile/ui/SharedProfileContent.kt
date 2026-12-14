@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
@@ -20,11 +23,11 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -101,72 +104,109 @@ private fun SharedProfileBody(
         val unlockedIds = share.badgeIds.toSet()
         BadgesCatalog.all.filter { badge -> badge.id in unlockedIds }
     }
-    // One scrolling column: the note, hero and stats scroll away with the badges instead
-    // of the header being pinned above a nested grid for every screen height.
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(bottom = TvSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-    ) {
-        item {
-            SharedLinkNote(text = snapshotNote(share))
-        }
-        item {
-            SharedProfileHero(
-                name = share.name,
-                imageUrl = share.imageUrl,
-                subtitle = pluralStringResource(
-                    R.plurals.profile_level_points,
-                    share.points,
-                    levelLabel(share.level),
-                    share.points,
-                ),
-            )
-        }
-        item {
-            SharedStatsStrip(stats = snapshotStats(share))
-        }
-        if (share.highlights.isNotEmpty()) {
-            item {
-                SharedPosterSection(
-                    items = share.highlights,
-                    onOpenItem = onOpenItem,
-                    title = stringResource(R.string.shared_highlights),
+    val profileLabel = stringResource(R.string.shared_nav_profile)
+    val highlightsLabel = stringResource(R.string.shared_highlights)
+    val badgesLabel = stringResource(R.string.shared_badges_title)
+    val sections = remember(share, profileLabel, highlightsLabel, badgesLabel) {
+        snapshotSections(
+            highlightsCount = share.highlights.size,
+            profileLabel = profileLabel,
+            highlightsLabel = highlightsLabel,
+            badgesLabel = badgesLabel,
+        )
+    }
+    // One adaptive grid under a sticky section rail, the way every browsable collection
+    // in the app is drawn: the note, hero and stats are full-width rows above the titles,
+    // everything scrolls as one page, and the rail jumps between its shelves.
+    SharedSectionGrid(sections = sections, modifier = modifier) { gridState ->
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Adaptive(minSize = SHARED_POSTER_MIN_WIDTH),
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = TvSpacing.md, end = TvSpacing.md, bottom = TvSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SharedLinkNote(text = snapshotNote(share))
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SharedProfileHero(
+                    name = share.name,
+                    subtitle = pluralStringResource(
+                        R.plurals.profile_level_points,
+                        share.points,
+                        levelLabel(share.level),
+                        share.points,
+                    ),
+                    imageUrl = share.imageUrl,
                 )
             }
-        }
-        item {
-            Text(
-                text = stringResource(R.string.shared_badges_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = TvSpacing.md),
-            )
-        }
-        item {
-            if (badges.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.shared_no_badges),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = TvSpacing.md),
-                )
-            } else {
-                SharedBadges(badges = badges)
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SharedStatsStrip(stats = snapshotStats(share))
             }
+            snapshotHighlights(share = share, onOpenItem = onOpenItem)
+            snapshotBadges(badges = badges)
         }
     }
 }
 
-/** Badge rows at the old grid's column counts, drawn inside the scrolling column. */
+/** The frozen browsable titles: a heading, then their lists-identical cards. */
+private fun androidx.compose.foundation.lazy.grid.LazyGridScope.snapshotHighlights(
+    share: ProfileShare,
+    onOpenItem: (SharedContentItem) -> Unit,
+) {
+    if (share.highlights.isEmpty()) return
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        SharedSectionTitle(text = stringResource(R.string.shared_highlights))
+    }
+    items(share.highlights, key = { item -> item.key }) { item ->
+        SharedPosterCard(item = item, onOpenItem = onOpenItem)
+    }
+}
+
+/** Rail stops for the snapshot page, counted in grid items from the top. */
+private fun snapshotSections(
+    highlightsCount: Int,
+    profileLabel: String,
+    highlightsLabel: String,
+    badgesLabel: String,
+): List<SharedSection> = buildList {
+    add(SharedSection(key = "profile", label = profileLabel, firstItemIndex = 0))
+    var index = 3
+    if (highlightsCount > 0) {
+        add(SharedSection("highlights", highlightsLabel, index))
+        index += 1 + highlightsCount
+    }
+    add(SharedSection("badges", badgesLabel, index))
+}
+
+/** The badges heading and the unlocked badges (or the honest empty line). */
+private fun androidx.compose.foundation.lazy.grid.LazyGridScope.snapshotBadges(
+    badges: List<BadgeDefinition>,
+) {
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        SharedSectionTitle(text = stringResource(R.string.shared_badges_title))
+    }
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        if (badges.isEmpty()) {
+            Text(
+                text = stringResource(R.string.shared_no_badges),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            SharedBadges(badges = badges)
+        }
+    }
+}
+
+/** Badge rows at the badges screen's column counts, inside one full-width grid cell. */
 @Composable
 private fun SharedBadges(badges: List<BadgeDefinition>) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val columns = sharedColumnsFor(maxWidth)
-        Column(
-            modifier = Modifier.padding(horizontal = TvSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
             badges.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
                     row.forEach { badge ->

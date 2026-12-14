@@ -246,6 +246,7 @@ class ProfileRepositoryImplTest {
             .containsExactly("movie:603", "tv:1396")
         assertThat(decoded?.highlights?.first()?.posterPath).isEqualTo("/f89.jpg")
         assertThat(decoded?.highlights?.first()?.year).isEqualTo(1999)
+        assertThat(decoded?.highlights?.first()?.rating).isEqualTo(8.0)
     }
 
     @Test
@@ -265,7 +266,10 @@ class ProfileRepositoryImplTest {
         // The shelves the recipient can open, not just their counters.
         assertThat(profile.imageUrl).isEqualTo("data:image/jpeg;base64,AAAA")
         assertThat(profile.likedItems.map { it.key }).containsExactly("tv:1396")
+        // The owner's best score across the stores rides along for the card badge.
+        assertThat(profile.likedItems.single().rating).isEqualTo(9.0)
         assertThat(profile.ratedItems.map { it.key }).containsExactly("movie:603")
+        assertThat(profile.ratedItems.single().rating).isEqualTo(7.0)
         assertThat(profile.watchlistItems.map { it.key }).containsExactly("movie:603")
         assertThat(profile.lists.single().items.map { it.key })
             .containsExactly("tv:1396", "movie:603")

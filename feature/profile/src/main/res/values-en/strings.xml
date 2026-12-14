@@ -188,6 +188,7 @@
 
     <!-- Shared profile -->
     <string name="shared_title">Shared profile</string>
+    <string name="shared_nav_profile">Profile</string>
     <string name="shared_invalid">This link is invalid or corrupted.</string>
     <string name="shared_invalid_desc">The link may have expired, been revoked, or been damaged. Ask the profile owner for a new link, then open it again.</string>
     <string name="shared_loading">Loading the shared profile</string>

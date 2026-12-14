@@ -2,21 +2,27 @@
 
 package com.alfifi.tvtracker.feature.profile.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,13 +31,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,16 +49,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
-import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SharedContentItem
-import com.alfifi.tvtracker.core.domain.model.personId
-import com.alfifi.tvtracker.core.domain.model.toSummary
-import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
+import com.alfifi.tvtracker.core.domain.model.toLibraryEntry
+import com.alfifi.tvtracker.core.ui.component.TvLibraryCard
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvStatCard
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One stat tile of a shared profile, in display order. */
 internal data class SharedStatItem(
@@ -99,9 +110,7 @@ internal fun SharedLinkNote(text: String, modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = MaterialTheme.shapes.small,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Text(
             text = text,
@@ -128,7 +137,7 @@ internal fun SharedProfileHero(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = TvSpacing.md, vertical = 10.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
@@ -183,9 +192,7 @@ internal fun SharedProfileHero(
 @Composable
 internal fun SharedStatsStrip(stats: List<SharedStatItem>, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         statRows(stats).forEach { row ->
@@ -221,89 +228,183 @@ private fun statRows(stats: List<SharedStatItem>): List<List<SharedStatItem>> {
 }
 
 /**
- * The owner's picture over the initial tile. A TMDB path is completed to its CDN URL;
- * a data URI (a picked cloud avatar) loads as-is. A failed load removes the picture
- * and leaves the initial — never a broken-image glyph.
+ * The owner's picture over the initial tile. A TMDB path is completed to its CDN URL
+ * and an https portrait loads as-is — but a data URI (a picked picture, in a cloud
+ * document or downsized into a snapshot) is decoded here, on a background thread and
+ * downsampled to avatar size, because Coil cannot fetch one (the header store works
+ * around the same fact by writing local files). Any failure removes the picture and
+ * leaves the initial — never a broken-image glyph.
  */
 @Composable
 private fun SharedAvatarImage(imageUrl: String?) {
-    var failed by remember(imageUrl) { mutableStateOf(false) }
-    val url = imageUrl?.takeIf { it.isNotBlank() && !failed } ?: return
-    TvRemoteImage(
-        url = if (url.startsWith("/")) TmdbImages.profile(url) else url,
+    val url = imageUrl?.trim().orEmpty()
+    when {
+        url.isEmpty() -> Unit
+        url.startsWith("data:image/") -> DataUriAvatar(url)
+        else -> RemoteAvatar(url)
+    }
+}
+
+/** A picked picture, decoded locally because Coil cannot fetch a data URI. */
+@Composable
+private fun DataUriAvatar(url: String) {
+    val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, url) {
+        value = withContext(Dispatchers.IO) { decodeAvatarDataUri(url) }
+    }
+    val decoded = bitmap ?: return
+    Image(
+        bitmap = decoded.asImageBitmap(),
         contentDescription = null,
         modifier = Modifier.size(AVATAR_IMAGE),
-        onError = { failed = true },
+    )
+}
+
+/** A remote portrait (TMDB path completed to its CDN URL, or an https address as-is). */
+@Composable
+private fun RemoteAvatar(url: String) {
+    var failed by remember(url) { mutableStateOf(false) }
+    if (!failed) {
+        TvRemoteImage(
+            url = if (url.startsWith("/")) TmdbImages.profile(url) else url,
+            contentDescription = null,
+            modifier = Modifier.size(AVATAR_IMAGE),
+            onError = { failed = true },
+        )
+    }
+}
+
+/** Decodes a bounded avatar data URI at avatar size; null when the bytes are not a picture. */
+private fun decodeAvatarDataUri(dataUri: String): android.graphics.Bitmap? = runCatching {
+    val bytes = android.util.Base64.decode(dataUri.substringAfter(","), android.util.Base64.DEFAULT)
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / sample > AVATAR_DECODE_DIMENSION ||
+        bounds.outHeight / sample > AVATAR_DECODE_DIMENSION
+    ) {
+        sample *= 2
+    }
+    android.graphics.BitmapFactory.decodeByteArray(
+        bytes,
+        0,
+        bytes.size,
+        android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
+    )
+}.getOrNull()
+
+/** A shelf heading in the account tab's voice: one line, never wrapped. */
+@Composable
+internal fun SharedSectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.fillMaxWidth(),
     )
 }
 
 /**
- * One browsable shelf of a shared profile: an optional heading and its titles as
- * poster cards that open what they name — the same cards every other grid in the app
- * opens from, at the same column counts as the badges below them.
+ * One shared title drawn with the lists' own card — poster, the owner's rating badge
+ * when the source knew it, and the title: the identical card a pinned list draws, so a
+ * title looks the same here as it does in the recipient's own shelves. Person rows
+ * borrow the shape and open the person.
  */
-@Composable
-internal fun SharedPosterSection(
-    items: List<SharedContentItem>,
-    onOpenItem: (SharedContentItem) -> Unit,
-    modifier: Modifier = Modifier,
-    title: String? = null,
-) {
-    if (items.isEmpty()) return
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = TvSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-    ) {
-        if (!title.isNullOrBlank()) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val columns = sharedColumnsFor(maxWidth)
-            Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
-                items.chunked(columns).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
-                        row.forEach { item ->
-                            SharedPosterCard(item = item, onOpenItem = onOpenItem, modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A poster card for one shared title; a person row borrows the card shape and opens the person. */
 @Composable
 internal fun SharedPosterCard(
     item: SharedContentItem,
     onOpenItem: (SharedContentItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TvMediaPosterCard(
-        media = item.displaySummary(),
+    TvLibraryCard(
+        entry = item.toLibraryEntry(),
         onClick = { onOpenItem(item) },
         modifier = modifier,
     )
 }
 
-/** The summary a shared title draws in a poster card, person rows included. */
-internal fun SharedContentItem.displaySummary(): MediaSummary =
-    toSummary() ?: MediaSummary(
-        mediaId = personId() ?: 0L,
-        mediaType = "person",
-        title = title ?: key,
-        originalTitle = null,
-        posterPath = posterPath,
-        backdropPath = null,
-        overview = null,
-        releaseDate = year?.toString(),
-    )
+/** One stop on the shared page's section rail: its label and the grid item it jumps to. */
+internal data class SharedSection(
+    val key: String,
+    val label: String,
+    val firstItemIndex: Int,
+)
+
+/**
+ * The section whose heading currently tops the grid — the last section whose first
+ * item is at or above the first visible row.
+ */
+internal fun sharedSectionIndexFor(firstVisibleItem: Int, sections: List<SharedSection>): Int {
+    var selected = 0
+    sections.forEachIndexed { index, section ->
+        if (firstVisibleItem >= section.firstItemIndex) selected = index
+    }
+    return selected
+}
+
+/**
+ * The sticky section rail under the top bar, in the pinned lists' chip voice: tap a
+ * section and the page scrolls to it; scroll the page and the rail follows. It stays
+ * pinned (outside the grid) so navigating long shelves never means scrolling back up.
+ */
+@Composable
+internal fun SharedSectionNav(
+    sections: List<SharedSection>,
+    selectedIndex: Int,
+    onSelect: (SharedSection) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (sections.size <= 1) return
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = TvSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+    ) {
+        itemsIndexed(sections, key = { _, section -> section.key }) { index, section ->
+            FilterChip(
+                selected = index == selectedIndex,
+                onClick = { onSelect(section) },
+                label = {
+                    Text(
+                        text = section.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
+    }
+}
+
+/**
+ * The shared page's frame below the top bar: the sticky section rail over one scrolling
+ * grid. The rail reads the grid's first visible item to stay in sync, and a tap scrolls
+ * the grid to that section's heading — the pinned lists' chips-over-grid pattern.
+ */
+@Composable
+internal fun SharedSectionGrid(
+    sections: List<SharedSection>,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.(LazyGridState) -> Unit,
+) {
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val selectedIndex by remember(gridState, sections) {
+        derivedStateOf { sharedSectionIndexFor(gridState.firstVisibleItemIndex, sections) }
+    }
+    Column(modifier = modifier) {
+        SharedSectionNav(
+            sections = sections,
+            selectedIndex = selectedIndex,
+            onSelect = { section ->
+                scope.launch { gridState.animateScrollToItem(section.firstItemIndex) }
+            },
+        )
+        content(gridState)
+    }
+}
 
 /** Column counts at the shared screens' breakpoints, for badges and posters alike. */
 internal fun sharedColumnsFor(width: Dp): Int = when {
@@ -313,6 +414,10 @@ internal fun sharedColumnsFor(width: Dp): Int = when {
 }
 
 private val AVATAR_IMAGE = 60.dp
+private const val AVATAR_DECODE_DIMENSION = 256
+
+/** The poster cell size every many-title grid in the app shares (the pinned lists'). */
+internal val SHARED_POSTER_MIN_WIDTH = 104.dp
 private val MEDIUM_WIDTH = 600.dp
 private val EXPANDED_WIDTH = 840.dp
 private const val SHARED_COLUMNS_COMPACT = 2

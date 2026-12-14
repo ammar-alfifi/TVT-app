@@ -45,7 +45,13 @@ class ProfileShareCodecTest {
         val share = sampleShare().copy(
             imageUrl = "/avatar.jpg",
             highlights = listOf(
-                SharedContentItem(key = "movie:603", title = "المصفوفة", posterPath = "/f89.jpg", year = 1999),
+                SharedContentItem(
+                    key = "movie:603",
+                    title = "المصفوفة",
+                    posterPath = "/f89.jpg",
+                    year = 1999,
+                    rating = 8.0,
+                ),
                 SharedContentItem(key = "person:31", title = "توم هانكس"),
             ),
         )
@@ -56,20 +62,39 @@ class ProfileShareCodecTest {
     }
 
     @Test
-    fun `a local or foreign avatar never travels in a snapshot link`() {
-        // A picked picture is a file on the sender's device and a data URI would burst the
-        // link ceiling; another host would make the recipient fetch from the sender.
+    fun `only a portable avatar travels in a snapshot link`() {
+        // A picked picture downsized by the snapshot builder arrives as a bounded data
+        // URI and round-trips; a local file path names the sender's device, never the
+        // recipient's, so it is dropped. An owner-hosted https portrait (the web's
+        // ImgBB form) travels as itself — the owner published the link with it.
+        val dataUri = "data:image/jpeg;base64,AAAA"
+        val decodedData = ProfileShareCodec.decode(
+            ProfileShareCodec.encode(sampleShare().copy(imageUrl = dataUri)),
+        )
+        assertThat(decodedData?.imageUrl).isEqualTo(dataUri)
+
+        val oversized = "data:image/jpeg;base64," + "A".repeat(MAX_SNAPSHOT_AVATAR_CHARS)
+        val decodedOversized = ProfileShareCodec.decode(
+            ProfileShareCodec.encode(sampleShare().copy(imageUrl = oversized)),
+        )
+        assertThat(decodedOversized?.imageUrl).isNull()
+
         listOf(
             "file:///data/user/0/avatar.jpg",
-            "data:image/jpeg;base64,AAAA",
-            "https://attacker.example/avatar.jpg",
+            "content://media/external/images/avatar",
             "//attacker.example/avatar.jpg",
+            "http://insecure.example/avatar.jpg",
         ).forEach { hostile ->
             val decoded = ProfileShareCodec.decode(
                 ProfileShareCodec.encode(sampleShare().copy(imageUrl = hostile)),
             )
             assertThat(decoded?.imageUrl).isNull()
         }
+
+        val hosted = ProfileShareCodec.decode(
+            ProfileShareCodec.encode(sampleShare().copy(imageUrl = "https://i.ibb.co/avatar.jpg")),
+        )
+        assertThat(hosted?.imageUrl).isEqualTo("https://i.ibb.co/avatar.jpg")
         // A TMDB CDN url is carried as the path it names.
         val cdn = ProfileShareCodec.decode(
             ProfileShareCodec.encode(
@@ -94,6 +119,15 @@ class ProfileShareCodecTest {
 
         assertThat(decoded?.highlights).hasSize(24)
         assertThat(decoded?.highlights?.first()?.posterPath).isNull()
+        // Ratings outside the app's 10-point scale never reach the card.
+        val absurd = ProfileShareCodec.decode(
+            ProfileShareCodec.encode(
+                sampleShare().copy(
+                    highlights = listOf(SharedContentItem(key = "movie:1", rating = 42.0)),
+                ),
+            ),
+        )
+        assertThat(absurd?.highlights?.single()?.rating).isNull()
         assertThat(decoded?.highlights?.map { it.key }).doesNotContain("movie:abc")
         assertThat(decoded?.highlights?.count { it.key == "movie:1" }).isEqualTo(1)
     }

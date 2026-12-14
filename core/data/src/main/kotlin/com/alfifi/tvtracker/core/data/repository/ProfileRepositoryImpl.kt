@@ -1,5 +1,7 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.data.mapper.titleLogoPath
@@ -54,6 +56,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -461,7 +464,7 @@ class ProfileRepositoryImpl @Inject constructor(
             val profile = backup.raw[KEY_PROFILE] as? JsonObject
             val displayName = (profile?.get("username") as? JsonPrimitive)
                 ?.content?.takeIf { it.isNotBlank() } ?: username
-            val (likedItems, ratedItems) = backup.personalItems()
+            val (likedItems, ratedItems, ratings) = backup.personalItems()
             CloudResult.Success(
                 SharedCloudProfile(
                     username = displayName,
@@ -477,6 +480,7 @@ class ProfileRepositoryImpl @Inject constructor(
                                 itemCount = list.itemKeys.size,
                                 items = list.itemKeys
                                     .filter { key -> parseListItemKey(key) != null }
+                                    .distinct()
                                     .take(MAX_SHARED_LIST_ITEMS)
                                     .map { key ->
                                         SharedContentItem(
@@ -484,6 +488,8 @@ class ProfileRepositoryImpl @Inject constructor(
                                             posterPath = sanitizedShareImage(
                                                 backup.primaryImage(list.sourceId, key),
                                             ),
+                                            rating = backup.personalFor(list.sourceId, key)?.rating
+                                                ?: ratings[key],
                                         )
                                     },
                             )
@@ -495,7 +501,7 @@ class ProfileRepositoryImpl @Inject constructor(
                     ),
                     likedItems = likedItems,
                     ratedItems = ratedItems,
-                    watchlistItems = backup.watchlistItems(),
+                    watchlistItems = backup.watchlistItems(ratings),
                 ),
             )
         }
@@ -529,7 +535,11 @@ class ProfileRepositoryImpl @Inject constructor(
      * on the shared page; display data (title, poster, year) is the caller's enrichment,
      * not the document's — the web document stores keys, and titles live on TMDB.
      */
-    private fun WebBackup.personalItems(): Pair<List<SharedContentItem>, List<SharedContentItem>> {
+    private fun WebBackup.personalItems(): Triple<
+        List<SharedContentItem>,
+        List<SharedContentItem>,
+        Map<String, Double>,
+        > {
         val ratings = mutableMapOf<String, Double>()
         val liked = mutableSetOf<String>()
         fun offer(key: String, rating: Double?, isLiked: Boolean) {
@@ -545,20 +555,22 @@ class ProfileRepositoryImpl @Inject constructor(
         val likedItems = liked
             .sortedByDescending { key -> ratings[key] ?: -1.0 }
             .take(MAX_SHARED_LIKED_ITEMS)
-            .map { key -> SharedContentItem(key = key) }
+            .map { key -> SharedContentItem(key = key, rating = ratings[key]) }
         val ratedItems = ratings.keys
             .filter { key -> key !in liked }
             .sortedByDescending { key -> ratings[key] }
             .take(MAX_SHARED_RATED_ITEMS)
-            .map { key -> SharedContentItem(key = key) }
-        return likedItems to ratedItems
+            .map { key -> SharedContentItem(key = key, rating = ratings[key]) }
+        return Triple(likedItems, ratedItems, ratings)
     }
 
-    private fun WebBackup.watchlistItems(): List<SharedContentItem> =
+    private fun WebBackup.watchlistItems(
+        ratings: Map<String, Double>,
+    ): List<SharedContentItem> =
         (watchlistMovieIds.map { id -> "movie:$id" } + watchlistSeriesIds.map { id -> "tv:$id" })
             .filter { key -> parseListItemKey(key) != null }
             .take(MAX_SHARED_WATCHLIST_ITEMS)
-            .map { key -> SharedContentItem(key = key) }
+            .map { key -> SharedContentItem(key = key, rating = ratings[key]) }
 
     /** Distinct titles liked in either personal store. */
     private fun WebBackup.countLiked(): Int {
@@ -596,9 +608,9 @@ class ProfileRepositoryImpl @Inject constructor(
             stats = observeStats().first(),
             badgeIds = unlockedIds,
             createdAtMillis = System.currentTimeMillis(),
-            // Only an image the link can carry survives the codec; a picked local
-            // picture stays home and the card keeps the owner's initial.
-            imageUrl = profileStore.profile.first().imageUrl,
+            // A picked picture travels downsized (see snapshotAvatar); a remote
+            // portrait (the web's ImgBB form) travels as itself through the codec.
+            imageUrl = snapshotAvatar(profileStore.profile.first().imageUrl),
             highlights = snapshotHighlights(),
         )
     }
@@ -622,6 +634,7 @@ class ProfileRepositoryImpl @Inject constructor(
                 title = row.title,
                 posterPath = row.posterPath,
                 year = row.releaseDate?.take(4)?.toIntOrNull(),
+                rating = row.userRating,
             )
         }
     }
@@ -636,19 +649,75 @@ class ProfileRepositoryImpl @Inject constructor(
     private fun zone(): ZoneId = ZoneId.systemDefault()
 
     /**
-     * The avatar a cloud document may show on the recipient's device: the owner's picked
-     * picture travels inside the document as a data URI (the same value the account tab
-     * mirrors into the header store), and a TMDB path travels as a path. Anything that
-     * would make the recipient fetch from a sender-chosen host is dropped.
+     * The avatar a cloud document may show on the recipient's device, in the web's own
+     * forms: a picked picture as a data URI (the same value the account tab mirrors
+     * into the header store), an ImgBB-style https portrait as itself — the owner
+     * published this link knowing their portrait is on it — and a TMDB path as a path.
+     * Local schemes never travel: they name the owner's device, not an image.
      */
     private fun sanitizedCloudAvatar(raw: String?): String? {
         val value = raw?.trim().orEmpty()
         return when {
             value.isEmpty() -> null
             value.startsWith("data:image/") -> value.takeIf { it.length <= MAX_CLOUD_AVATAR_CHARS }
+            value.startsWith("https://") -> value
             else -> sanitizedShareImage(value)
         }
     }
+
+    /**
+     * The avatar frozen into a snapshot link. A picked picture lives in a local file
+     * (Coil fetches `file://` only on the owner's device), so it is downsized to a
+     * bounded JPEG data URI the recipient decodes locally; anything already portable
+     * (a path, an https portrait, a small data URI) passes through to the codec, which
+     * keeps the final word on what may travel. Every failure degrades to no picture —
+     * the card then keeps the owner's initial, never a broken link.
+     */
+    private suspend fun snapshotAvatar(raw: String?): String? {
+        val value = raw?.trim().orEmpty()
+        val bytes = when {
+            value.isEmpty() -> null
+            value.startsWith("file://") -> runCatching {
+                java.io.File(android.net.Uri.parse(value).path.orEmpty()).readBytes()
+            }.getOrNull()
+            value.startsWith("data:image/") -> runCatching {
+                android.util.Base64.decode(value.substringAfter(","), android.util.Base64.DEFAULT)
+            }.getOrNull()
+            else -> return value
+        }
+        val usable = bytes?.takeIf { it.isNotEmpty() && it.size <= MAX_AVATAR_SOURCE_BYTES }
+        return if (usable == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) { downscaledAvatarDataUri(usable) }
+        }
+    }
+
+    /** Downsizing to a link-sized JPEG; null when the bytes are not a decodable picture. */
+    private fun downscaledAvatarDataUri(bytes: ByteArray): String? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > AVATAR_MAX_DIMENSION ||
+            bounds.outHeight / sample > AVATAR_MAX_DIMENSION
+        ) {
+            sample *= 2
+        }
+        val bitmap = BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample },
+        ) ?: return null
+        val out = java.io.ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, AVATAR_JPEG_QUALITY, out)
+        bitmap.recycle()
+        "data:image/jpeg;base64," + android.util.Base64.encodeToString(
+            out.toByteArray(),
+            android.util.Base64.NO_WRAP,
+        )
+    }.getOrNull()?.takeIf { it.length <= MAX_SNAPSHOT_AVATAR_CHARS }
 
     private companion object {
         /** The web's `old_school` criterion: released before 1990. */
@@ -662,6 +731,11 @@ class ProfileRepositoryImpl @Inject constructor(
 
         /** Picked pictures are capped at 2MB on the way in; a data URI past this is not one. */
         const val MAX_CLOUD_AVATAR_CHARS = 3_000_000
+
+        /** Snapshot avatars freeze at this size — a portrait, not a photograph. */
+        const val AVATAR_MAX_DIMENSION = 256
+        const val AVATAR_JPEG_QUALITY = 72
+        const val MAX_AVATAR_SOURCE_BYTES = 3 * 1024 * 1024
         const val MAX_GENRES = 6
         const val MAX_PEOPLE = 6
         const val HIGHLIGHTS = 10

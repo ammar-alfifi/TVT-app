@@ -196,6 +196,7 @@
 
     <!-- Shared profile -->
     <string name="shared_title">ملف شخصي مشترك</string>
+    <string name="shared_nav_profile">الملف</string>
     <string name="shared_invalid">الرابط غير صالح أو تالف.</string>
     <string name="shared_invalid_desc">قد يكون الرابط منتهياً أو أُلغي أو تالفاً. اطلب رابطاً جديداً من صاحب الملف، ثم جرّب فتحه مرة أخرى.</string>
     <string name="shared_loading">جارٍ تحميل الملف المشترك</string>
