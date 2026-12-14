@@ -23,7 +23,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -640,7 +642,13 @@ class DetailsViewModel @Inject constructor(
      */
     private suspend fun completeIfAllWatched(details: MediaDetails) {
         if (_uiState.value.watched) return
-        repository.completeIfAllEpisodesWatched(details.toSummary(), details.numberOfEpisodes)
+        // Best-effort follow-up to a write that already succeeded: the caller still has to
+        // confirm (or prompt for) that write, so a failure here must never escape and lose
+        // the confirmation — or take the screen's scope down with it. Real cancellation
+        // still propagates via [runCatchingCancellable].
+        runCatchingCancellable {
+            repository.completeIfAllEpisodesWatched(details.toSummary(), details.numberOfEpisodes)
+        }
     }
 
     /** Copies the picked image locally, then makes it this title's poster everywhere. */
@@ -877,7 +885,13 @@ class DetailsViewModel @Inject constructor(
         alreadyRated: Boolean,
         marks: List<EpisodeMark> = emptyList(),
     ): Boolean {
-        if (alreadyRated || !ratingPromptSettings.isPromptEnabled()) return false
+        if (alreadyRated) return false
+        // A failed settings read must not lose the watch write's confirmation either: treat
+        // it as «not enabled» so the caller records the write. Cancellation still propagates.
+        val promptEnabled = runCatchingCancellable {
+            ratingPromptSettings.isPromptEnabled()
+        }.getOrDefault(false)
+        if (!promptEnabled) return false
         if (marks.isNotEmpty()) {
             pendingAcknowledgment[ackKey(episode.seasonNumber, episode.episodeNumber)] = marks
         }
@@ -1478,11 +1492,22 @@ class DetailsViewModel @Inject constructor(
         if (cached.isNotEmpty() && _uiState.value.episodeRatings[seasonNumber] == null) {
             publishRatings(mediaId, seasonNumber, cached)
         }
-        val fresh = runCatchingCancellable {
-            withTimeout(RATINGS_TIMEOUT_MS) {
-                ratings.episodeRatings(imdbId, seasonNumber, mediaId, expectedEpisodeCount)
-            }
-        }.getOrNull()
+        // A timeout is a failed answer, not a cancellation of this screen: withTimeout
+        // throws TimeoutCancellationException, which runCatchingCancellable would otherwise
+        // rethrow (it is a CancellationException) and skip the failure announcement below —
+        // and, in the matrix's coroutineScope, cancel every other season with it. Catch it
+        // specifically and fall through to the null/failure path; a genuinely cancelled
+        // scope (no longer active) still propagates.
+        val fresh = try {
+            runCatchingCancellable {
+                withTimeout(RATINGS_TIMEOUT_MS) {
+                    ratings.episodeRatings(imdbId, seasonNumber, mediaId, expectedEpisodeCount)
+                }
+            }.getOrNull()
+        } catch (error: TimeoutCancellationException) {
+            if (!currentCoroutineContext().isActive) throw error
+            null
+        }
         if (fresh == null) {
             // The failure is announced, and the guard entry stays: the concurrent matrix asked for
             // the same seasons and must not send this one out twice. The sheet's retry button is

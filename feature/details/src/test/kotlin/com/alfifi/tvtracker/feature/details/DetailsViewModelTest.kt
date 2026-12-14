@@ -620,6 +620,51 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun `a failing series-completion check still confirms the episode write`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            ratingPrompts.enabled = false
+            repository.failCompleteIfAllWatched = true
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.episodeEvents.test {
+                viewModel.onToggleEpisodeWatch(episodeTwo())
+                val changed = awaitItem() as DetailsViewModel.EpisodeEvent.Changed
+                assertThat(changed.episode).isEqualTo(2)
+                assertThat(changed.watched).isTrue()
+                assertThat(changed.write).isNotNull()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            // The write itself landed; only the best-effort completion follow-up failed.
+            assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 2, true))
+            assertThat(viewModel.uiState.value.ratingSheetEpisode).isNull()
+        }
+
+    @Test
+    fun `a failing prompt-settings read still confirms the episode write`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails()
+            ratingPrompts.failReads = true
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.episodeEvents.test {
+                viewModel.onToggleEpisodeWatch(episodeTwo())
+                val changed = awaitItem() as DetailsViewModel.EpisodeEvent.Changed
+                assertThat(changed.episode).isEqualTo(2)
+                assertThat(changed.watched).isTrue()
+                assertThat(changed.write).isNotNull()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(repository.episodeWatchedCalls).containsExactly(Triple(1, 2, true))
+            // The unreadable setting counts as «not enabled»: no sheet, the snackbar answered.
+            assertThat(viewModel.uiState.value.ratingSheetEpisode).isNull()
+        }
+
+    @Test
     fun `no prompt when the user turned it off`() = runTest(testDispatcher) {
         repository.refreshResult = seriesDetails()
         ratingPrompts.enabled = false
@@ -1051,6 +1096,35 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun `a ratings request that exceeds the timeout is announced as a retryable failure`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails().copy(
+                externalIds = ExternalIds(imdbId = "tt0903747"),
+            )
+            // Season 1's answer never arrives: only the timeout can end its request.
+            ratings.hangSeasons = setOf(1)
+            ratings.episodeRatingsBySeason = mapOf(
+                1 to mapOf(1 to RatingValue(value = 8.6, source = RatingSource.IMDB)),
+                2 to mapOf(1 to RatingValue(value = 9.2, source = RatingSource.IMDB)),
+            )
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+            advanceUntilIdle()
+
+            // A timeout surfaces as the season's failure, not as a cancelled load: the
+            // other season painted and season 1 can be asked for again.
+            assertThat(viewModel.uiState.value.episodeRatingsFailedSeasons).containsExactly(1)
+            assertThat(viewModel.uiState.value.episodeRatings[2]?.get(1)?.value).isEqualTo(9.2)
+
+            ratings.hangSeasons = emptySet()
+            viewModel.onRetryEpisodeRatings()
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.episodeRatingsFailedSeasons).isEmpty()
+            assertThat(viewModel.uiState.value.episodeRatings[1]?.get(1)?.value).isEqualTo(8.6)
+        }
+
+    @Test
     fun `a failed episode-ratings request is announced instead of staying silent`() =
         runTest(testDispatcher) {
             repository.refreshResult = seriesDetails().copy(
@@ -1422,6 +1496,9 @@ private class FakeDetailsRepository : DetailsRepository {
     /** Makes every watchlist write fail, the way a broken database would. */
     var failWatchlist = false
 
+    /** Makes the series-completion follow-up fail, the way a broken database would. */
+    var failCompleteIfAllWatched = false
+
     val watchlistCalls = mutableListOf<Pair<Long, Boolean>>()
     val watchedCalls = mutableListOf<Pair<Long, Boolean>>()
     val watchedAtCalls = mutableListOf<Long?>()
@@ -1590,6 +1667,14 @@ private class FakeDetailsRepository : DetailsRepository {
     private val watchedEpisodes = mutableMapOf<Pair<Int, Int>, Boolean>()
     private var seeded = false
 
+    override suspend fun completeIfAllEpisodesWatched(media: MediaSummary, totalEpisodes: Int?) {
+        if (failCompleteIfAllWatched) throw IOException("completion check failed")
+        val total = totalEpisodes?.takeIf { it > 0 } ?: return
+        if (watchedEpisodeCount(media.mediaId) >= total) {
+            setWatched(media, watched = true)
+        }
+    }
+
     override suspend fun watchedEpisodeCount(showId: Long): Int {
         seed()
         return watchedEpisodes.values.count { it }
@@ -1748,7 +1833,13 @@ private class FakeEpisodeRatingPromptSettings : EpisodeRatingPromptSettings {
 
     var enabled = true
 
-    override suspend fun isPromptEnabled(): Boolean = enabled
+    /** Makes the settings read itself fail, the way a broken preference store would. */
+    var failReads = false
+
+    override suspend fun isPromptEnabled(): Boolean {
+        if (failReads) throw IOException("prompt setting unreadable")
+        return enabled
+    }
 
     override suspend fun setPromptEnabled(enabled: Boolean) {
         this.enabled = enabled
