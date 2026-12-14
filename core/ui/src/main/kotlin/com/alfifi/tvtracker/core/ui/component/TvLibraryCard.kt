@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -48,9 +49,15 @@ fun TvLibraryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // One merged semantics unit (poster, rating badge and title as a single TalkBack stop), with
+    // the poster art itself cleared so its title description does not repeat the title text.
+    // The root is clipped to the poster shape so the ripple is bounded by it; as with the poster
+    // card that also clips the title area to the 12dp radius at the bottom corners.
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .semantics(mergeDescendants = true) {}
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
@@ -68,7 +75,7 @@ fun TvLibraryCard(
                 title = entry.title,
                 posterPath = entry.posterPath,
                 backdropPath = entry.backdropPath,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().clearAndSetSemantics {},
                 mediaType = entry.mediaType,
                 mediaId = entry.mediaId,
             )

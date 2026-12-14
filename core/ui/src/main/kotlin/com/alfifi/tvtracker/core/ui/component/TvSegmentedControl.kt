@@ -7,6 +7,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
  * its label alone, never with a placeholder glyph.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("UnusedParameter") // minTouchTarget retained for call-site compatibility; height is always floored at 48dp.
 @Composable
 fun TvSegmentedControl(
     labels: List<String>,
@@ -46,7 +48,14 @@ fun TvSegmentedControl(
                 // An explicit empty icon slot: this is what keeps Material from drawing its own
                 // checkmark inside the selected segment.
                 icon = { if (icon != null) Icon(imageVector = icon, contentDescription = null) },
-                modifier = if (minTouchTarget) Modifier.heightIn(min = MIN_TOUCH_TARGET) else Modifier,
+                // minimumInteractiveComponentSize alone does not enlarge this button's measured
+                // bounds (verified in tests: the semantics node stayed at M3's ~40dp), so the
+                // 48dp floor is applied as heightIn as well; the segment is therefore 48dp tall
+                // visually whether or not minTouchTarget is set (the parameter is retained for
+                // call-site compatibility).
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = MIN_TOUCH_TARGET),
                 label = {
                     Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },

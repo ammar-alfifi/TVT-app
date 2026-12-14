@@ -17,6 +17,7 @@
 
     <!-- Library card state -->
     <string name="card_rating_desc">Your rating %1$s out of 10</string>
+    <string name="card_long_press_actions">Additional actions</string>
 
     <!-- Content kind switch -->
     <string name="kind_movies">Movies</string>
@@ -61,6 +62,8 @@
     <!-- Personal feedback sheet (title, episode or list item) -->
     <string name="rating_sheet_liked">Liked</string>
     <string name="rating_sheet_like_toggle">Add to or remove from Liked</string>
+    <string name="rating_sheet_like_state_on">In Liked</string>
+    <string name="rating_sheet_like_state_off">Not in Liked</string>
     <string name="rating_sheet_value">Your rating: %1$s of 10</string>
     <string name="rating_sheet_none">No rating</string>
     <string name="rating_sheet_increase">Increase by 0.1 point</string>

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -29,7 +30,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.AccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -76,13 +82,18 @@ fun RatingStars(
     // and slider are the fine adjustment around it.
     val valueAt: (Float) -> Double = { x -> stripValue(x, rowWidth, current) }
 
+    // Screen-reader adjustment: TalkBack steps this node with ACTION_SET_PROGRESS, which lands
+    // here as `SetProgress` with an absolute value — snapped onto the same 0.1 grid the finger
+    // uses. It never produces the tap-again `null` clear: clearing stays with the clear button
+    // (and, in the sheet, its own confirmed exit). (The resolved Compose BOM has no
+    // `Modifier.adjustable`/`SemanticsActions.Increase`; `progressBarRangeInfo` + `SetProgress`
+    // is the successor mechanism the accessibility delegate maps TalkBack increments onto.)
     Row(
-        modifier = modifier.then(
-            if (contentDescription != null) {
-                Modifier.semantics { this.contentDescription = contentDescription }
-            } else {
-                Modifier
-            },
+        modifier = modifier.ratingAdjustableSemantics(
+            currentValue = (current ?: 0.0).toFloat(),
+            contentDescription = contentDescription,
+            enabled = enabled,
+            onValueChange = { value -> RatingScale.normalize(value.toDouble())?.let(select) },
         ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(STAR_GAP),
@@ -108,7 +119,16 @@ fun RatingStars(
                 },
         )
         if (showClear && current != null) {
-            IconButton(onClick = { select(null) }, modifier = Modifier.size(starSize)) {
+            IconButton(
+                onClick = { select(null) },
+                // The button node (not just its glyph) is floored at 48dp: a caller passing a
+                // smaller starSize would otherwise shrink the touch target below 48dp, and
+                // minimumInteractiveComponentSize alone measured 24dp in tests when combined
+                // with size(starSize). The glyph itself keeps the caller's starSize.
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(starSize.coerceAtLeast(MIN_TOUCH_TARGET)),
+            ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
                     contentDescription = clearContentDescription,
@@ -117,6 +137,36 @@ fun RatingStars(
                 )
             }
         }
+    }
+}
+
+/**
+ * The adjustable semantics for [RatingStars]: range info on the 0..10 tenth-step grid plus the
+ * `SetProgress` action TalkBack steps with (absolute values, normalized by the caller). When
+ * disabled the node carries `disabled()` and no set-progress action.
+ */
+private fun Modifier.ratingAdjustableSemantics(
+    currentValue: Float,
+    contentDescription: String?,
+    enabled: Boolean,
+    onValueChange: (Float) -> Unit,
+): Modifier = semantics {
+    if (contentDescription != null) this.contentDescription = contentDescription
+    progressBarRangeInfo = ProgressBarRangeInfo(
+        current = currentValue,
+        range = 0f..RatingScale.MAX.toFloat(),
+        steps = ADJUSTABLE_STEPS,
+    )
+    if (enabled) {
+        set(
+            SemanticsActions.SetProgress,
+            AccessibilityAction(label = null) { value: Float ->
+                onValueChange(value)
+                true
+            },
+        )
+    } else {
+        disabled()
     }
 }
 
@@ -201,6 +251,9 @@ internal fun starFillWidth(fraction: Float): Float = when {
     else -> HALF + (fraction - HALF) * FILL_COMPRESSION
 }
 
+/** 0..10 at 0.1 steps: 100 intervals, so one TalkBack increase/decrease is one tenth. */
+private const val ADJUSTABLE_STEPS = 100
+private val MIN_TOUCH_TARGET = 48.dp
 private const val STAR_COUNT = 5
 private const val HALF = 0.5f
 private const val ICON_RATIO = 0.82f

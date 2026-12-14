@@ -236,6 +236,8 @@ private fun RatingSlider(rating: Float, onRatingChange: (Float) -> Unit) {
 @Composable
 private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
     val description = stringResource(R.string.rating_sheet_like_toggle)
+    val likedState = stringResource(R.string.rating_sheet_like_state_on)
+    val notLikedState = stringResource(R.string.rating_sheet_like_state_off)
     Row(
         modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET),
         verticalAlignment = Alignment.CenterVertically,
@@ -246,7 +248,7 @@ private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
                 .heightIn(min = MIN_TOUCH_TARGET)
                 .semantics {
                     contentDescription = description
-                    stateDescription = if (liked) "true" else "false"
+                    stateDescription = if (liked) likedState else notLikedState
                     selected = liked
                 },
         ) {

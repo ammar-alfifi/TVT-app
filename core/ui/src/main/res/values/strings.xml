@@ -17,6 +17,7 @@
 
     <!-- Library card state -->
     <string name="card_rating_desc">تقييمك %1$s من 10</string>
+    <string name="card_long_press_actions">إجراءات إضافية</string>
 
     <!-- Content kind switch -->
     <string name="kind_movies">أفلام</string>
@@ -61,6 +62,8 @@
     <!-- Personal feedback sheet (title, episode or list item) -->
     <string name="rating_sheet_liked">أعجبني</string>
     <string name="rating_sheet_like_toggle">إضافة إلى أعجبني أو إزالته</string>
+    <string name="rating_sheet_like_state_on">مضاف إلى أعجبني</string>
+    <string name="rating_sheet_like_state_off">غير مضاف إلى أعجبني</string>
     <string name="rating_sheet_value">تقييمك: %1$s من 10</string>
     <string name="rating_sheet_none">بلا تقييم</string>
     <string name="rating_sheet_increase">زيادة 0.1 نقطة</string>
