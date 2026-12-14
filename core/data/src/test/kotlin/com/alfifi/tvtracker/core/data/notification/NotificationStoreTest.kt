@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.domain.notification.DeliveryStatus
 import com.alfifi.tvtracker.core.domain.notification.EventKey
 import com.alfifi.tvtracker.core.domain.notification.EventPayload
 import com.alfifi.tvtracker.core.domain.notification.EventTarget
+import com.alfifi.tvtracker.core.domain.notification.NOTIFICATION_CLAIM_LEASE_MILLIS
 import com.alfifi.tvtracker.core.domain.notification.NotificationCandidate
 import com.alfifi.tvtracker.core.domain.notification.NotificationKind
 import kotlinx.coroutines.runBlocking
@@ -153,9 +154,9 @@ class NotificationStoreTest {
         // A racing worker with the same stamp loses: the lease column now holds this attempt.
         assertEquals(emptyList<Long>(), store.claim(listOf(id), at = t0))
         // Strictly inside the 5-minute lease window the claim is still refused…
-        assertEquals(emptyList<Long>(), store.claim(listOf(id), at = t0 + LEASE_MILLIS))
+        assertEquals(emptyList<Long>(), store.claim(listOf(id), at = t0 + NOTIFICATION_CLAIM_LEASE_MILLIS))
         // …and only once the lease is strictly past does the event become claimable again.
-        assertEquals(listOf(id), store.claim(listOf(id), at = t0 + LEASE_MILLIS + 1))
+        assertEquals(listOf(id), store.claim(listOf(id), at = t0 + NOTIFICATION_CLAIM_LEASE_MILLIS + 1))
     }
 
     @Test
@@ -338,7 +339,6 @@ class NotificationStoreTest {
     }
 
     private companion object {
-        const val LEASE_MILLIS = 5 * 60 * 1000L
         const val DAY_MILLIS = 24 * 60 * 60 * 1000L
         const val RETENTION_MILLIS = 30L * DAY_MILLIS
     }

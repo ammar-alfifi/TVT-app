@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.alfifi.tvtracker.core.domain.notification.DeliveryPolicy
+import com.alfifi.tvtracker.core.domain.notification.NOTIFICATION_CLAIM_LEASE_MILLIS
 import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -62,7 +63,7 @@ class DeliveryWorker @AssistedInject constructor(
                 .minOrNull()
                 ?.let { minDueAt ->
                     val nextAt = if (lostClaim) {
-                        maxOf(minDueAt, now + CLAIM_LEASE_MILLIS)
+                        maxOf(minDueAt, now + NOTIFICATION_CLAIM_LEASE_MILLIS)
                     } else {
                         minDueAt
                     }
@@ -77,14 +78,6 @@ class DeliveryWorker @AssistedInject constructor(
     }
 
     companion object {
-        /**
-         * Mirror of the canonical claim lease in core:data `NotificationStore.LEASE_MILLIS`
-         * (5 min; that constant stays canonical — keep this in sync with it). [PendingNotification]
-         * does not expose the winner's `lastAttemptAt`, so a lost claim can only derive its
-         * retry point locally: the claim time read at [doWork] start plus this lease.
-         */
-        const val CLAIM_LEASE_MILLIS = 5 * 60 * 1000L
-
         const val KEY_POSTED = "posted"
         const val DELIVERY_WORK = "tvt_delivery_now"
 

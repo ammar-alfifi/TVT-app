@@ -43,4 +43,11 @@ enum class DeliveryStatus { PENDING, POSTED, FAILED }
 const val SCAN_INTERVAL_HOURS = 6
 const val EVENT_RETENTION_DAYS = 30L
 
+/**
+ * How long a delivery claim lease holds an event for its claiming worker. The single
+ * canonical definition: the store's claim gate and the delivery worker's lost-claim
+ * retry both derive from it, so the two can never drift apart.
+ */
+const val NOTIFICATION_CLAIM_LEASE_MILLIS = 5 * 60 * 1000L
+
 private const val MILLIS_PER_MINUTE = 60_000L

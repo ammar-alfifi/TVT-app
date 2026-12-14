@@ -11,6 +11,7 @@ import com.alfifi.tvtracker.core.domain.notification.EventKey
 import com.alfifi.tvtracker.core.domain.notification.EventPayload
 import com.alfifi.tvtracker.core.domain.notification.EventStatus
 import com.alfifi.tvtracker.core.domain.notification.EventTarget
+import com.alfifi.tvtracker.core.domain.notification.NOTIFICATION_CLAIM_LEASE_MILLIS
 import com.alfifi.tvtracker.core.domain.notification.NotificationCandidate
 import com.alfifi.tvtracker.core.domain.notification.NotificationEvent
 import com.alfifi.tvtracker.core.domain.notification.NotificationKind
@@ -91,7 +92,7 @@ class NotificationStore @Inject constructor(
         val claimed = mutableListOf<Long>()
         transactions.run {
             ids.forEach { id ->
-                if (dao.claim(listOf(id), at, at - LEASE_MILLIS) == 1) claimed += id
+                if (dao.claim(listOf(id), at, at - NOTIFICATION_CLAIM_LEASE_MILLIS) == 1) claimed += id
             }
         }
         return claimed
@@ -195,7 +196,6 @@ class NotificationStore @Inject constructor(
     private companion object {
         const val MAX_ANDROID_ID = 2_000_000_000
         const val ID_ATTEMPTS = 16
-        const val LEASE_MILLIS = 5 * 60 * 1000L
         const val DAY_MILLIS = 24 * 60 * 60 * 1000L
         const val ERROR_LIMIT = 300
     }

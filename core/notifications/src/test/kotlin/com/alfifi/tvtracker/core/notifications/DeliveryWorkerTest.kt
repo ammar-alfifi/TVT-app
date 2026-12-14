@@ -3,6 +3,7 @@ package com.alfifi.tvtracker.core.notifications
 import androidx.work.ListenableWorker
 import com.alfifi.tvtracker.core.domain.notification.DeliveryStatus
 import com.alfifi.tvtracker.core.domain.notification.DeliveryTime
+import com.alfifi.tvtracker.core.domain.notification.NOTIFICATION_CLAIM_LEASE_MILLIS
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.testing.fake.FakeContext
 import kotlinx.coroutines.CancellationException
@@ -96,7 +97,7 @@ class DeliveryWorkerTest {
         assertTrue(repository.failedCalls.isEmpty())
         // The event is still PENDING and past due, but the winner holds the claim lease:
         // re-arming at its past due time would rerun at once and spin until the lease ends.
-        assertEquals(listOf(NOW + DeliveryWorker.CLAIM_LEASE_MILLIS), schedule.deliveries)
+        assertEquals(listOf(NOW + NOTIFICATION_CLAIM_LEASE_MILLIS), schedule.deliveries)
     }
 
     @Test
@@ -112,14 +113,14 @@ class DeliveryWorkerTest {
 
         // Event 2 becomes due well before the winner's lease expires, but the next run
         // before lease expiry would only lose the claim again — so it waits for expiry.
-        assertEquals(listOf(NOW + DeliveryWorker.CLAIM_LEASE_MILLIS), schedule.deliveries)
+        assertEquals(listOf(NOW + NOTIFICATION_CLAIM_LEASE_MILLIS), schedule.deliveries)
     }
 
     @Test
     fun `a lost claim keeps a future pending due after lease expiry at its own due time`() = runBlocking {
         repository.now = NOW
         repository.claimResult = { emptyList() }
-        val afterLease = NOW + DeliveryWorker.CLAIM_LEASE_MILLIS + 60_000
+        val afterLease = NOW + NOTIFICATION_CLAIM_LEASE_MILLIS + 60_000
         // First read sees the due event this worker loses; by the re-arm read the winner has
         // delivered it, leaving only an event due after the lease expires. max() then keeps
         // that later due time instead of pulling the arm back to lease expiry.
