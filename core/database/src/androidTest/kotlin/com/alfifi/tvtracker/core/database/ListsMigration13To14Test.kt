@@ -52,8 +52,8 @@ class ListsMigration13To14Test {
         helper.createDatabase(TEST_DB, 13).use { db ->
             db.execSQL(
                 "INSERT INTO `custom_lists` (`id`, `name`, `createdAt`, `sortOrder`, " +
-                    "`viewMode`, `coverMode`, `sortMode`, `typeFilter`, `updatedAt`) " +
-                    "VALUES (1, 'قائمتي', 10, 0, 'cards', 'auto', 'manual', 'all', 20)",
+                    "`viewMode`, `coverMode`, `updatedAt`) " +
+                    "VALUES (1, 'قائمتي', 10, 0, 'cards', 'auto', 20)",
             )
             db.execSQL(
                 "INSERT INTO `custom_list_items` (`listId`, `itemKey`, `itemType`, `position`, " +
