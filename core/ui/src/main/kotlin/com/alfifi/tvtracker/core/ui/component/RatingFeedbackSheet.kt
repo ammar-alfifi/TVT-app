@@ -39,9 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -279,7 +277,9 @@ private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
 
 /**
  * The one rating control of the sheet: the shared five-star run, no tap-to-clear (clearing has
- * its own confirmed exit) and the accessibility step actions.
+ * its own confirmed exit). Screen-reader adjustment comes from [RatingStars]' own
+ * progress-range semantics (`SetProgress` on the 0.1 grid); this control adds no custom
+ * increase/decrease actions on top — they duplicated that native path.
  */
 @Composable
 private fun RatingControl(
@@ -287,11 +287,7 @@ private fun RatingControl(
     onRatingChange: (Float) -> Unit,
     starSize: Dp = MIN_TOUCH_TARGET,
 ) {
-    val scale = RatingScale.WEB_SCALE
-    val step = RatingScale.stepFor(scale).toFloat()
     val valueDescription = ratingValueText(rating)
-    val increase = stringResource(R.string.rating_sheet_increase)
-    val decrease = stringResource(R.string.rating_sheet_decrease)
     RatingStars(
         rating = rating.toDouble(),
         // A tap on the active value maps to null ("clear"); the sheet has an explicit exit for
@@ -300,18 +296,6 @@ private fun RatingControl(
         starSize = starSize,
         showClear = false,
         contentDescription = valueDescription,
-        modifier = Modifier.semantics {
-            customActions = listOf(
-                CustomAccessibilityAction(increase) {
-                    onRatingChange((rating + step).coerceAtMost(RatingScale.MAX.toFloat()))
-                    true
-                },
-                CustomAccessibilityAction(decrease) {
-                    onRatingChange((rating - step).coerceAtLeast(0f))
-                    true
-                },
-            )
-        },
     )
 }
 

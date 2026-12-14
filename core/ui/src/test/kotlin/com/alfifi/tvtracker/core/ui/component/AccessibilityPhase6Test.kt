@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -142,6 +143,53 @@ class AccessibilityPhase6Test {
             node.config[SemanticsProperties.StateDescription],
         )
         assertEquals(true, node.config[SemanticsProperties.Selected])
+    }
+
+    // Regression: the sheet must not re-add custom increase/decrease actions on top of
+    // RatingStars' native range semantics — adjustment there goes through SetProgress only
+    // (the custom actions duplicated the TalkBack range path and drifted from its grid).
+    @Test
+    fun `sheet stars adjust via SetProgress with no custom actions`() {
+        composeRule.setContent {
+            RatingFeedbackSheet(
+                initialRating = 4.0,
+                initialLiked = false,
+                initialReview = null,
+                stateKey = "stars-test",
+                onDismiss = {},
+                onSave = { _, _, _ -> },
+            )
+        }
+        val valueAtFour = appContext().getString(R.string.rating_sheet_value, "4.0")
+        // Stars and the sheet's slider share the value description; the stars node is the
+        // one whose range has 100 steps (the slider's is 99 by its own steps computation).
+        val all = composeRule.onAllNodesWithContentDescription(valueAtFour).fetchSemanticsNodes()
+        val starsIndex = all.indexOfFirst { semanticsNode ->
+            semanticsNode.config[SemanticsProperties.ProgressBarRangeInfo].steps == 100
+        }
+        assertTrue("stars node among $all", starsIndex >= 0)
+        val node = composeRule.onAllNodesWithContentDescription(valueAtFour)[starsIndex]
+        node.assertIsDisplayed()
+        val config = node.fetchSemanticsNode().config
+        val info = config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(4.0f, info.current)
+        assertEquals(0f..10f, info.range)
+        // The sheet's old custom increase/decrease actions are gone from the stars node
+        // (the stepper buttons keep the same strings as plain content descriptions).
+        val customActions = try {
+            config[SemanticsActions.CustomActions]
+        } catch (_: Exception) {
+            null
+        }
+        assertEquals(null, customActions)
+
+        node.performSemanticsAction(SemanticsActions.SetProgress) { action -> action(4.1f) }
+
+        val valueAtFourPointOne = appContext().getString(R.string.rating_sheet_value, "4.1")
+        assertTrue(
+            composeRule.onAllNodesWithContentDescription(valueAtFourPointOne)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
     }
 
     // -- P: RatingStars adjustable ---------------------------------------------
