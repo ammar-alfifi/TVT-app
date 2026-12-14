@@ -78,6 +78,17 @@ internal class BrowseRemoteMediator(
     private val clock: Clock,
 ) : RemoteMediator<Int, BrowseItemEntity>() {
 
+    /**
+     * Ranking scan progress for this mediator's Pager lifecycle: the entries kept so far, how
+     * far the universe has been scanned, and the universe those two belong to. One mediator
+     * serves one Pager (see BrowseRepositoryImpl.browsePaging), so APPEND loads arrive on
+     * this same instance and continue from [rankingScanned] instead of rescanning from 0.
+     * A REFRESH, or a universe that no longer equals [rankingUniverse], resets the scan.
+     */
+    private var rankingKept = mutableListOf<Pair<GlobalRankEntry, MediaSummary?>>()
+    private var rankingScanned = 0
+    private var rankingUniverse: List<GlobalRankEntry>? = null
+
     override suspend fun initialize(): InitializeAction =
         if (browseDao.count(filters.label) == 0) {
             InitializeAction.LAUNCH_INITIAL_REFRESH
@@ -107,6 +118,7 @@ internal class BrowseRemoteMediator(
             kind = filters.kind,
             limit = RANKING_LIMIT,
         )
+        if (loadType == LoadType.REFRESH) resetRankingScan()
         val baseIndex = (page - BrowsePaging.FIRST_PAGE) * BrowsePaging.PAGE_SIZE
         val target = baseIndex + BrowsePaging.PAGE_SIZE
         val (kept, scanned) = scanRankingKept(universe, target)
@@ -168,14 +180,13 @@ internal class BrowseRemoteMediator(
         universe: List<GlobalRankEntry>,
         target: Int,
     ): Pair<List<Pair<GlobalRankEntry, MediaSummary?>>, Int> {
-        val kept = mutableListOf<Pair<GlobalRankEntry, MediaSummary?>>()
-        var scanned = 0
-        while (kept.size < target && scanned < universe.size) {
-            val chunk = universe.subList(
-                scanned,
-                minOf(scanned + RANKING_SCAN_CHUNK, universe.size),
-            )
-            scanned += chunk.size
+        // A different universe (the seed refreshed between pages) invalidates the progress:
+        // the kept entries were localized and filtered against the old list.
+        if (rankingUniverse != universe) resetRankingScan()
+        rankingUniverse = universe
+        while (rankingKept.size < target && rankingScanned < universe.size) {
+            val chunkEnd = minOf(rankingScanned + RANKING_SCAN_CHUNK, universe.size)
+            val chunk = universe.subList(rankingScanned, chunkEnd)
             // The very resolver the explore row uses. Without it the grid served the raw seed:
             // the IMDb chart carries an English title and no artwork at all, so the drill-down
             // showed blank posters under English names while the row above it showed Arabic covers.
@@ -185,11 +196,20 @@ internal class BrowseRemoteMediator(
             chunk.forEachIndexed { index, entry ->
                 val card = cards[index]
                 if (passesAnimeScope(card) && passesRankingFilters(entry, card)) {
-                    kept += entry to card
+                    rankingKept += entry to card
                 }
             }
+            // Advance only once the chunk is fully processed, so a cancelled load retries
+            // the same chunk instead of skipping entries it never localized.
+            rankingScanned = chunkEnd
         }
-        return kept to scanned
+        return rankingKept.toList() to rankingScanned
+    }
+
+    private fun resetRankingScan() {
+        rankingKept = mutableListOf()
+        rankingScanned = 0
+        rankingUniverse = null
     }
 
     private suspend fun append(): MediatorResult {

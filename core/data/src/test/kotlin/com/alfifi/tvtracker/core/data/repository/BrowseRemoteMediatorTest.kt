@@ -442,6 +442,49 @@ class BrowseRemoteMediatorTest {
         assertThat(row.posterPath).isEqualTo("/seed.jpg")
     }
 
+    @Test
+    fun `ranking appends continue the scan instead of relocalizing earlier entries`() = runTest {
+        // Localization always misses in this fake (see FakeTmdbApi.titleArtFailure), so every
+        // TitleArtLocalizer.localize call reaches the API exactly once and titleArtCalls counts
+        // localize invocations. A fresh scan per page cost 40 + 40 + 80 = 160 calls over pages
+        // 1..3 (each chunk rescanned from index 0); continuing the scan costs 40 + 0 + 40 = 80
+        // — every scanned entry localized exactly once.
+        api.titleArtFailure = true
+        val entries = (1..120).map { index ->
+            GlobalRankEntry(
+                imdbId = "tt%07d".format(index),
+                rank = index,
+                rating = 8.0,
+                votes = 1_000,
+                tmdbId = 1_000L + index,
+                title = "Title $index",
+                year = 2000,
+            )
+        }
+        val rated = BrowseFilters(kind = MediaKind.MOVIE, mode = BrowseMode.IMDB_RATED)
+        val rankingMediator = newMediator(
+            FakeRatingsRepository(),
+            filters = rated,
+            ranks = FakeRankRepository(ranking = entries),
+        )
+
+        rankingMediator.load(LoadType.REFRESH, state())
+        val afterRefresh = api.titleArtCalls
+        rankingMediator.load(LoadType.APPEND, state())
+        val afterSecondPage = api.titleArtCalls
+        rankingMediator.load(LoadType.APPEND, state())
+
+        assertThat(afterRefresh).isEqualTo(40)
+        // Page 2 needs no new scan: page 1's chunk already kept 40 rows.
+        assertThat(afterSecondPage - afterRefresh).isEqualTo(0)
+        // Page 3 localizes only the next chunk; total equals the single-pass scan of 80 entries.
+        assertThat(api.titleArtCalls).isEqualTo(80)
+        val stored = browseDao.items.sortedBy { it.orderIndex }
+        assertThat(stored).hasSize(60)
+        assertThat(stored.map { it.orderIndex }).containsExactlyElementsIn(0 until 60).inOrder()
+        assertThat(stored.map { it.mediaId }.distinct()).hasSize(60)
+    }
+
     /** Two ranked entries with localized genres: 1994 drama, 1972 drama+crime. */
     private fun rankingPair(): FakeRankRepository {
         api.artwork[278L] = TmdbDetailsResponse(
@@ -773,6 +816,13 @@ private class FakeTmdbApi : TmdbApi {
     var failure: Throwable? = null
     var watchProvidersResult = TmdbWatchProvidersResponse()
 
+    /** Every titleArt lookup; with [titleArtFailure] it equals the localize() call count. */
+    var titleArtCalls = 0
+        private set
+
+    /** When set, titleArt always fails, so the localizer's artwork cache never fills. */
+    var titleArtFailure = false
+
     private fun respond(page: Int): TmdbPagedResponse {
         failure?.let { throw it }
         calls += page
@@ -887,7 +937,11 @@ private class FakeTmdbApi : TmdbApi {
         language: String,
         appendToResponse: String,
         includeImageLanguage: String,
-    ): TmdbDetailsResponse = artwork[id] ?: TmdbDetailsResponse(id = id)
+    ): TmdbDetailsResponse {
+        titleArtCalls++
+        if (titleArtFailure) throw IOException("artwork unavailable")
+        return artwork[id] ?: TmdbDetailsResponse(id = id)
+    }
 
     override suspend fun season(id: Long, season: Int, language: String): TmdbSeasonResponse =
         TmdbSeasonResponse(seasonNumber = season)
