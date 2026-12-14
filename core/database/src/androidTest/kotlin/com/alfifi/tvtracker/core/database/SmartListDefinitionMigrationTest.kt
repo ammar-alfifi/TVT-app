@@ -179,6 +179,42 @@ class SmartListDefinitionMigrationTest {
         }
     }
 
+    /**
+     * No device ever held a version-26 database (`TvDatabase` jumped 25 → 27), so there is no
+     * `26.json` to validate against: the shipped path is both migrations in one sequence,
+     * validated at 27. This pins that sequence so a future edit to either migration cannot
+     * silently assume an intermediate schema file exists.
+     */
+    @Test
+    fun v25Reaches27ThroughBothMigrationsWithoutAVersion26Schema() {
+        helper.createDatabase(TEST_DB, 25).use { db ->
+            db.execSQL(
+                "INSERT INTO `custom_lists` (`id`, `name`, `createdAt`, `sortOrder`, " +
+                    "`viewMode`, `coverMode`, `sortMode`, `typeFilter`, `updatedAt`, `rulesJson`) " +
+                    "VALUES (81, 'تسلسل', 1, 1, 'cards', 'auto', 'manual', 'all', 2, " +
+                    "'{\"mediaType\":\"movie\",\"status\":\"ANY\"}')",
+            )
+        }
+
+        helper.runMigrationsAndValidate(
+            TEST_DB,
+            27,
+            true,
+            MIGRATION_25_26,
+            MIGRATION_26_27,
+        ).use { db ->
+            db.query("SELECT COUNT(*) FROM `smart_list_definitions` WHERE `listId` = 81")
+                .use { cursor ->
+                    cursor.moveToFirst()
+                    assertEquals(1, cursor.getInt(0))
+                }
+            db.query("SELECT COUNT(*) FROM `notification_events`").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(0, cursor.getInt(0))
+            }
+        }
+    }
+
     private companion object {
         const val TEST_DB = "migration-smart-lists.db"
         const val TRIVIA = 41L

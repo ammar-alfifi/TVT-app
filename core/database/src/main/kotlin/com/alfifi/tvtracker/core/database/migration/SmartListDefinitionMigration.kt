@@ -16,6 +16,11 @@ import org.json.JSONObject
  * rebuild the parent without the old column, then create the new child tables and insert. A bad
  * payload is never guessed into a manual list or into «كل الأعمال» — its original text is kept and
  * the row is marked for repair.
+ *
+ * There is no version-26 database and no `26.json`: `TvDatabase` jumped straight from 25 to 27 in
+ * the release that introduced this migration and [MIGRATION_26_27], so a device on 25 runs both in
+ * one open (25 → 26 → 27) and no file ever sat at version 26. The shipped path is therefore
+ * 25 → 27, which the migration tests exercise as one sequence.
  */
 @Suppress("LongMethod") // one atomic schema change: splitting the phases would invite a partial write.
 val MIGRATION_25_26 = object : Migration(25, 26) {
