@@ -65,6 +65,8 @@
     <string name="settings_backup_now">حفظ الآن</string>
     <string name="settings_restore">استعادة</string>
     <string name="settings_restore_hint">الاستعادة تستبدل القوائم والعناصر الحالية بمحتوى النسخة.</string>
+    <string name="settings_restore_confirm_title">تأكيد الاستعادة</string>
+    <string name="settings_restore_confirm_body">ستُستبدل بيانات هذا الجهاز بنسخة السحابة الحالية. أي تغييرات لم تُرفع بعد ستُفقد.</string>
     <string name="settings_sign_out">تسجيل الخروج</string>
 
     <!-- Data -->

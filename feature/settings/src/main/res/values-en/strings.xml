@@ -65,6 +65,8 @@
     <string name="settings_backup_now">Back up now</string>
     <string name="settings_restore">Restore</string>
     <string name="settings_restore_hint">Restore replaces your current lists and items with the backup\'s content.</string>
+    <string name="settings_restore_confirm_title">Confirm restore</string>
+    <string name="settings_restore_confirm_body">The data on this device will be replaced with the current cloud copy. Changes that have not been backed up yet will be lost.</string>
     <string name="settings_sign_out">Sign out</string>
 
     <!-- Data -->
