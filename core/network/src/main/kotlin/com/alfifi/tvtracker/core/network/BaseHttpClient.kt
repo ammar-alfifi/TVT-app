@@ -1,13 +1,11 @@
 package com.alfifi.tvtracker.core.network
 
 import android.content.Context
-import com.alfifi.tvtracker.core.network.BuildConfig.DEBUG
 import com.chuckerteam.chucker.api.ChuckerCollector
 import com.chuckerteam.chucker.api.ChuckerInterceptor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.Cache
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -33,14 +31,11 @@ class BaseHttpClient @Inject constructor(
 
     val okHttpClient = OkHttpClient()
         .newBuilder()
-        .addInterceptor(
-            HttpLoggingInterceptor().apply {
-                // Chucker already captures full bodies in debug, so the interceptor only needs the
-                // cheap BASIC level — BODY re-serialises every payload and slows scrolling.
-                level =
-                    if (DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
-            }
-        )
+        // Debug-only: the logging-interceptor artifact is a debugImplementation, and the
+        // release source set supplies a pass-through with the same call site. Chucker
+        // already captures full bodies in debug, so BASIC (with query values redacted
+        // by the debug factory) is enough — BODY would re-serialise every payload.
+        .addInterceptor(debugHttpLoggingInterceptor())
         .addInterceptor(chuckerInterceptor)
         .addInterceptor(TmdbLanguageInterceptor())
         .cache(Cache(File(appContext.cacheDir, HTTP_CACHE_DIR), HTTP_CACHE_SIZE_BYTES))

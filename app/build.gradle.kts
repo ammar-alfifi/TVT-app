@@ -162,7 +162,8 @@ dependencies {
     annotationProcessor(libs.kotlin.metadata.jvm)
 
     implementation(libs.retrofit)
-    implementation(libs.okhttp.logging.interceptor)
+    // No okhttp-logging-interceptor here: BaseHttpClient (core:network) owns it as a
+    // debugImplementation; the app module never referenced the class directly.
 
     implementation(libs.timber)
     implementation(libs.google.material)

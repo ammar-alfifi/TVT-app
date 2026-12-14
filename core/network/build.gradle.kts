@@ -34,7 +34,8 @@ android {
 dependencies {
     api(libs.retrofit.converter.kotlinx.serialization)
     implementation(libs.retrofit)
-    implementation(libs.okhttp.logging.interceptor)
+    // Debug source set only (see src/debug DebugHttpLogging.kt); release uses a pass-through.
+    debugImplementation(libs.okhttp.logging.interceptor)
     debugImplementation(libs.chucker)
     releaseImplementation(libs.chucker.no.op)
 

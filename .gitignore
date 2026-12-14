@@ -32,6 +32,8 @@ bin/
 gen/
 out/
 release/
+# Except Android variant source sets, which live in src/release (core:network debug logging)
+!core/network/src/release/
 
 # Gradle files
 .gradle/
