@@ -438,10 +438,16 @@ class PinnedListDetailViewModelTest {
             viewModel.onEpisodeRatingOpen(episode)
             viewModel.onSaveEpisodePersonal(rating = 9.5, isLiked = true, review = "جديدة")
 
-            assertThat(events).containsExactly(PinnedListWriteEvent.EpisodePersonalSaved)
+            val saved = PinnedListWriteEvent.EpisodePersonalSaved(
+                episode = episode,
+                rating = null,
+                liked = false,
+                review = null,
+            )
+            assertThat(events).containsExactly(saved)
             assertThat(viewModel.uiState.value.ratingTargetEpisode).isNull()
 
-            viewModel.onUndoEpisodePersonal()
+            viewModel.onUndoEpisodePersonal(saved)
 
             // The undo puts the exact snapshot back through the same write: unrated, unliked,
             // no review.
@@ -451,6 +457,118 @@ class PinnedListDetailViewModelTest {
             assertThat(writes.last().rating).isNull()
             assertThat(writes.last().isLiked).isFalse()
             assertThat(writes.last().review).isNull()
+            collector.cancel()
+        }
+
+    @Test
+    fun `undoing the first of two episode saves restores it and leaves the second intact`() =
+        runTest(testDispatcher) {
+            val episodeA = ratedEpisode(
+                season = 1,
+                episode = 1,
+                rating = 4.0,
+                isLiked = true,
+                review = "a-old",
+            )
+            val episodeB = ratedEpisode(
+                season = 1,
+                episode = 2,
+                rating = null,
+                isLiked = false,
+                review = null,
+            )
+            library.ratedEpisodes.value = listOf(episodeA, episodeB)
+            val viewModel = viewModel()
+            viewModel.bind(PinnedListKind.RATED, RatedCategory.EPISODES)
+            val events = mutableListOf<PinnedListWriteEvent>()
+            val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+            viewModel.onEpisodeRatingOpen(episodeA)
+            viewModel.onSaveEpisodePersonal(rating = 9.0, isLiked = false, review = "a-new")
+            viewModel.onEpisodeRatingOpen(episodeB)
+            viewModel.onSaveEpisodePersonal(rating = 8.0, isLiked = true, review = "b-new")
+            advanceUntilIdle()
+
+            val savedA = PinnedListWriteEvent.EpisodePersonalSaved(
+                episode = episodeA,
+                rating = 4.0,
+                liked = true,
+                review = "a-old",
+            )
+            val savedB = PinnedListWriteEvent.EpisodePersonalSaved(
+                episode = episodeB,
+                rating = null,
+                liked = false,
+                review = null,
+            )
+            assertThat(events).containsExactly(savedA, savedB).inOrder()
+
+            // The undo tap on the first snackbar, shown while the second save already landed.
+            viewModel.onUndoEpisodePersonal(savedA)
+            advanceUntilIdle()
+
+            val writesA = details.episodeFeedback.filter { it.episode == 1 }
+            assertThat(writesA.map { it.rating }).containsExactly(9.0, 4.0).inOrder()
+            assertThat(writesA.map { it.isLiked }).containsExactly(false, true).inOrder()
+            assertThat(writesA.map { it.review }).containsExactly("a-new", "a-old").inOrder()
+            // B keeps exactly its saved values: no undo write ever touched it.
+            val writesB = details.episodeFeedback.filter { it.episode == 2 }
+            assertThat(writesB.map { it.rating }).containsExactly(8.0)
+            assertThat(writesB.map { it.isLiked }).containsExactly(true)
+            assertThat(writesB.map { it.review }).containsExactly("b-new")
+            collector.cancel()
+        }
+
+    @Test
+    fun `undoing the second of two episode saves restores it and leaves the first intact`() =
+        runTest(testDispatcher) {
+            val episodeA = ratedEpisode(
+                season = 1,
+                episode = 1,
+                rating = null,
+                isLiked = false,
+                review = null,
+            )
+            val episodeB = ratedEpisode(
+                season = 1,
+                episode = 2,
+                rating = 3.0,
+                isLiked = true,
+                review = "b-old",
+            )
+            library.ratedEpisodes.value = listOf(episodeA, episodeB)
+            val viewModel = viewModel()
+            viewModel.bind(PinnedListKind.RATED, RatedCategory.EPISODES)
+            val events = mutableListOf<PinnedListWriteEvent>()
+            val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+            viewModel.onEpisodeRatingOpen(episodeA)
+            viewModel.onSaveEpisodePersonal(rating = 9.0, isLiked = true, review = "a-new")
+            viewModel.onEpisodeRatingOpen(episodeB)
+            viewModel.onSaveEpisodePersonal(rating = 8.0, isLiked = false, review = "b-new")
+            advanceUntilIdle()
+
+            val savedB = PinnedListWriteEvent.EpisodePersonalSaved(
+                episode = episodeB,
+                rating = 3.0,
+                liked = true,
+                review = "b-old",
+            )
+            assertThat(events).hasSize(2)
+            assertThat(events.last()).isEqualTo(savedB)
+
+            viewModel.onUndoEpisodePersonal(savedB)
+            advanceUntilIdle()
+
+            val writesB = details.episodeFeedback.filter { it.episode == 2 }
+            assertThat(writesB.map { it.rating }).containsExactly(8.0, 3.0).inOrder()
+            assertThat(writesB.map { it.isLiked }).containsExactly(false, true).inOrder()
+            assertThat(writesB.map { it.review }).containsExactly("b-new", "b-old").inOrder()
+            // A keeps exactly its saved values: undoing B never rewound A.
+            val writesA = details.episodeFeedback.filter { it.episode == 1 }
+            assertThat(writesA.map { it.rating }).containsExactly(9.0)
+            assertThat(writesA.map { it.isLiked }).containsExactly(true)
+            assertThat(writesA.map { it.review }).containsExactly("a-new")
             collector.cancel()
         }
 
