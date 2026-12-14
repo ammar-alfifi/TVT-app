@@ -446,6 +446,117 @@ class CloudSyncTest {
     }
 
     @Test
+    fun `a concurrent index rotation is merged, not overwritten`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+        val oldSyncCode = fixture.storage.current()!!.syncCode
+
+        // A second device rotates the index between our read and our pin-check: its index
+        // (message 900_001) carries another username and a different ammar sync code (900_002).
+        fixture.api.onIndexUpload = {
+            fixture.api.onIndexUpload = null
+            val concurrentBody = WebIndexCodec.encode(
+                mapOf(
+                    "ammar" to listOf(900_002L, oldSyncCode),
+                    "other" to listOf(900_003L),
+                ),
+            )
+            fixture.api.documents[900_001L] = FakeTelegramApi.Stored(
+                900_001L,
+                "index.json",
+                "CLOUD_INDEX",
+                concurrentBody,
+            )
+            fixture.api.files["file-900001"] = concurrentBody
+            fixture.api.documents[900_002L] = FakeTelegramApi.Stored(
+                900_002L,
+                "backup_900002.json",
+                "concurrent",
+                "{}",
+            )
+            fixture.api.pinnedMessageId = 900_001L
+        }
+
+        val result = fixture.backups.backupNow()
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val receipt = (result as CloudResult.Success).value
+        // The one-shot hook disarmed itself, so the retry's index write was not interfered with.
+        assertThat(fixture.api.onIndexUpload).isNull()
+        val pinnedId = fixture.api.pinnedMessageId
+        assertThat(pinnedId).isNotNull()
+        val entries = WebIndexCodec.decode(fixture.api.documents.getValue(pinnedId!!).body)
+        // Same-username merge: our new id is prepended and the concurrent device's id is kept
+        // within HISTORY; the other username's entry is carried over, not overwritten.
+        assertThat(entries.getValue("ammar"))
+            .containsExactly(receipt.messageId, 900_002L)
+            .inOrder()
+        assertThat(entries.getValue("other")).containsExactly(900_003L)
+        assertThat(fixture.storage.current()!!.syncCode).isEqualTo(receipt.messageId)
+        assertThat(receipt.messageId).isNotEqualTo(oldSyncCode)
+    }
+
+    @Test
+    fun `persistent index contention fails explicitly and keeps the old sync code`() = runTest {
+        val fixture = Fixture()
+        fixture.accounts.register("ammar", "Secret123")
+        val oldSyncCode = fixture.storage.current()!!.syncCode
+        val documentsBefore = fixture.api.documents.keys.toSet()
+        var contention = 0
+        // Every index upload is answered by a fresh concurrent rotation (ids spaced far above
+        // anything allocateId can reach between attempts, so a hook seed never overwrites the
+        // index document it is meant to shadow).
+        fixture.api.onIndexUpload = {
+            contention += 1
+            val indexId = 910_000L + contention * 10_000L
+            val concurrentCode = 980_000L + contention * 10_000L
+            val body = WebIndexCodec.encode(
+                mapOf(
+                    "ammar" to listOf(concurrentCode),
+                    "other" to listOf(concurrentCode + 1L),
+                ),
+            )
+            fixture.api.documents[indexId] = FakeTelegramApi.Stored(
+                indexId,
+                "index.json",
+                "CLOUD_INDEX",
+                body,
+            )
+            fixture.api.files["file-$indexId"] = body
+            fixture.api.documents[concurrentCode] = FakeTelegramApi.Stored(
+                concurrentCode,
+                "backup_$concurrentCode.json",
+                "concurrent",
+                "{}",
+            )
+            fixture.api.pinnedMessageId = indexId
+        }
+
+        val result = fixture.backups.backupNow()
+        fixture.api.onIndexUpload = null
+
+        assertThat(result).isInstanceOf(CloudResult.Failure::class.java)
+        val failure = result as CloudResult.Failure
+        assertThat(failure.reason).isEqualTo(CloudFailure.SERVER)
+        assertThat(failure.message).isEqualTo(INDEX_CHANGED_MESSAGE)
+        assertThat(contention).isEqualTo(3)
+        assertThat(fixture.storage.current()!!.syncCode).isEqualTo(oldSyncCode)
+        // The uploaded backup document was deleted, as was each refused index upload: the only
+        // new documents are the concurrent device's own seeds.
+        val newIds = fixture.api.documents.keys - documentsBefore
+        assertThat(newIds).isNotEmpty()
+        assertThat(newIds.all { it >= 910_000L }).isTrue()
+        // Ours was never pinned over the concurrent rotation: the last concurrent index stands.
+        val pinnedId = fixture.api.pinnedMessageId
+        assertThat(pinnedId)
+            .isEqualTo(910_000L + 3 * 10_000L)
+        val entries = WebIndexCodec.decode(fixture.api.documents.getValue(pinnedId!!).body)
+        assertThat(entries.getValue("ammar"))
+            .containsExactly(980_000L + 3 * 10_000L)
+        assertThat(entries.getValue("other")).isNotEmpty()
+    }
+
+    @Test
     fun `restore in flight makes a backup refuse instead of overwriting`() = runTest {
         val fixture = Fixture()
         fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 1))

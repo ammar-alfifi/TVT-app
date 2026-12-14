@@ -38,6 +38,14 @@ class FakeTelegramApi : TelegramApi, TelegramFileApi {
     /** A pinned index whose file cannot be looked up: a definite 404, so no retry is attempted. */
     var failFileLookup: Boolean = false
 
+    /**
+     * Invoked in [sendDocument] after an index document is stored, when its caption is
+     * [INDEX_CAPTION]. A test arms it to simulate a concurrent device pinning a different index
+     * between our read and our pin-check (manipulating [documents]/[files]/[pinnedMessageId]
+     * directly). Inert by default, so existing tests are unaffected.
+     */
+    var onIndexUpload: (() -> Unit)? = null
+
     /** Scripted envelopes for the next `getChat` calls, consumed in order before the normal answer. */
     val scriptedChatResponses = mutableListOf<TelegramResponse<TelegramChat>>()
 
@@ -80,6 +88,9 @@ class FakeTelegramApi : TelegramApi, TelegramFileApi {
         }
         documents[id] = Stored(id = id, fileName = fileName, caption = captionText, body = text)
         files["file-$id"] = text
+        if (captionText == INDEX_CAPTION) {
+            onIndexUpload?.invoke()
+        }
         return ok(TelegramMessage(id, TelegramDocument("file-$id", fileName)))
     }
 

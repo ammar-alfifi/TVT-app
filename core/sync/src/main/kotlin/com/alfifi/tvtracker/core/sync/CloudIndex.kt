@@ -6,6 +6,14 @@ import com.alfifi.tvtracker.core.domain.model.CloudResult
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Reason carried by the conflict failure [CloudIndex.write] returns when the pinned index changed
+ * since the caller read it. Distinct from every other [CloudFailure.SERVER] failure so the caller
+ * can recognise a *retryable* concurrent rotation specifically and merge on a fresh snapshot.
+ */
+internal const val INDEX_CHANGED_MESSAGE =
+    "cloud index changed since it was read; refusing to overwrite a concurrent rotation"
+
 /** The pinned `index.json` document plus the id of the message that carries it. */
 data class CloudIndexSnapshot(
     val messageId: Long?,
@@ -41,10 +49,37 @@ class CloudIndex @Inject constructor(private val gateway: TelegramGateway) {
         return CloudResult.Success(CloudIndexSnapshot(pinned.messageId, entries))
     }
 
+    /**
+     * Uploads [entries] as the new index and pins it — unless the pinned index is no longer the
+     * one the caller based [entries] on ([previousMessageId]; `null` means "expect no index yet").
+     *
+     * Telegram pin has no compare-and-swap, so the check happens here, immediately before pinning:
+     * upload ours, re-read the channel, and only pin if the pinned message is still
+     * [previousMessageId]. On mismatch the just-uploaded index is deleted and *not* pinned, and a
+     * distinguishable conflict failure ([INDEX_CHANGED_MESSAGE], reason [CloudFailure.SERVER]) is
+     * returned so the caller can merge onto the fresh snapshot and retry. If the re-read itself
+     * fails, the upload is likewise deleted and that failure returned: never pin on unknown state.
+     *
+     * The residual race between this check and the pin is milliseconds wide and Telegram offers
+     * nothing atomic to close it; it is narrowed to that window here and closed by the caller's
+     * bounded merge-and-retry loop plus the post-pin previous-deletion guard below. This method
+     * therefore never silently clobbers a concurrent rotation it can see, but it does not claim
+     * atomicity Telegram does not offer.
+     */
     suspend fun write(entries: Map<String, List<Long>>, previousMessageId: Long?): CloudResult<Long> {
         val body = WebIndexCodec.encode(entries)
         val upload = gateway.upload(INDEX_FILE_NAME, body.toByteArray(), INDEX_CAPTION)
         val message = (upload as? CloudResult.Success)?.value ?: return upload.asFailure()
+        val currentRead = read()
+        val current = (currentRead as? CloudResult.Success)?.value
+        if (current == null) {
+            gateway.deleteLogged(message.messageId)
+            return currentRead.asFailure()
+        }
+        if (current.messageId != previousMessageId) {
+            gateway.deleteLogged(message.messageId)
+            return CloudResult.Failure(CloudFailure.SERVER, INDEX_CHANGED_MESSAGE)
+        }
         val pinned = gateway.pin(message.messageId)
         if (pinned is CloudResult.Failure) {
             gateway.deleteLogged(message.messageId)

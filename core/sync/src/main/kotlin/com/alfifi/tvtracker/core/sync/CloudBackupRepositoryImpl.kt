@@ -242,15 +242,15 @@ class CloudBackupRepositoryImpl @Inject constructor(
         )
         val message = (upload as? CloudResult.Success)?.value ?: return upload.asFailure()
 
-        val indexRead = index.read()
-        val snapshot = (indexRead as? CloudResult.Success)?.value
-        if (snapshot == null) {
-            gateway.deleteLogged(message.messageId)
-            return indexRead.asFailure()
-        }
-        val (rotated, dropped) = WebIndexCodec.rotate(snapshot.entries, session.username, message.messageId)
-        return when (val written = index.write(rotated, snapshot.messageId)) {
+        // The backup document is uploaded once, above; index retries below rewrite only the
+        // index, never the document. NOTE: registration (CloudAccountRepositoryImpl, out of
+        // scope here) calls CloudIndex.write directly and inherits the fail-safe half of this
+        // protocol automatically — write() now refuses to clobber a concurrent rotation and
+        // returns the conflict failure instead of pinning stale entries. Only this caller adds
+        // the merge-and-retry loop on top.
+        return when (val written = writeIndexWithRetry(session.username, message.messageId)) {
             is CloudResult.Success -> {
+                val dropped = written.value
                 sessions.updateSyncCodeFor(session.username, message.messageId)
                 if (sessions.current()?.username == session.username) {
                     sessions.markBackedUp(stamp)
@@ -274,6 +274,50 @@ class CloudBackupRepositoryImpl @Inject constructor(
                 written
             }
         }
+    }
+
+    /**
+     * Rotates the pinned index onto [messageId], merging onto a concurrent device's newer index
+     * if one lands mid-write instead of overwriting it.
+     *
+     * [CloudIndex.write] detects the conflict (its pre-pin re-read no longer matches the snapshot
+     * we based our rotation on) and refuses to pin, returning [INDEX_CHANGED_MESSAGE]. The loop
+     * then re-reads the *latest* entries and rotates onto them: other usernames are carried over
+     * untouched, and our message id is prepended to our own history (kept within
+     * [WebIndexCodec.HISTORY], so both devices' ids survive and the longest-standing one is
+     * collected exactly as in the single-device path).
+     *
+     * Boundary: [MAX_INDEX_ATTEMPTS] attempts cover a concurrent rotation landing mid-write.
+     * Persistent contention beyond that fails explicitly with the conflict failure — the caller
+     * deletes the backup document, the session sync code stays on the old code, and the pinned
+     * index remains the concurrent device's version, never ours-clobbered. Any other failure
+     * (unreadable index, failed pin, ...) is returned at once, exactly as before this loop.
+     *
+     * @return success carrying the dropped message id (to garbage-collect) of the winning attempt.
+     */
+    private suspend fun writeIndexWithRetry(
+        username: String,
+        messageId: Long,
+    ): CloudResult<Long?> {
+        var attempt = 0
+        while (attempt < MAX_INDEX_ATTEMPTS) {
+            attempt += 1
+            val indexRead = index.read()
+            val snapshot = (indexRead as? CloudResult.Success)?.value
+                ?: return indexRead.asFailure()
+            val (rotated, dropped) = WebIndexCodec.rotate(snapshot.entries, username, messageId)
+            when (val written = index.write(rotated, snapshot.messageId)) {
+                is CloudResult.Success -> return CloudResult.Success(dropped)
+                is CloudResult.Failure -> {
+                    if (written.message != INDEX_CHANGED_MESSAGE || attempt >= MAX_INDEX_ATTEMPTS) {
+                        return written
+                    }
+                    // Conflict with attempts left: loop and merge onto the fresh snapshot.
+                }
+            }
+        }
+        // Unreachable: the final attempt always returns above. Kept so the loop has a total answer.
+        return CloudResult.Failure(CloudFailure.SERVER, INDEX_CHANGED_MESSAGE)
     }
 
     /**
@@ -356,6 +400,12 @@ class CloudBackupRepositoryImpl @Inject constructor(
 
         /** The web's 0-10 scale; the app only ever stores ratings out of ten. */
         const val WEB_RATING_SCALE = 10
+
+        /**
+         * Index-write attempts per backup (the document itself is uploaded once). Three cover a
+         * concurrent rotation landing mid-write; contention beyond that fails explicitly.
+         */
+        const val MAX_INDEX_ATTEMPTS = 3
 
         /** Compiled once: `upload` runs on every backup instead of rebuilding the pattern. */
         val UNSAFE_USERNAME_CHARS = Regex("[^A-Za-z0-9_-]")
