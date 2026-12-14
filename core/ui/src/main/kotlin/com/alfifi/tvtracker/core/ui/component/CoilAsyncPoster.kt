@@ -17,15 +17,17 @@ fun CoilAsyncPoster(
     mediaType: String? = null,
     mediaId: Long? = null,
     size: String = TmdbImages.POSTER_SIZE,
+    ignoreCustomOverride: Boolean = false,
     onError: (() -> Unit)? = null,
 ) {
+    val resolvedUrl = rememberPosterUrl(
+        mediaType = mediaType,
+        mediaId = mediaId,
+        posterPath = path,
+        size = size,
+    )
     TvRemoteImage(
-        url = rememberPosterUrl(
-            mediaType = mediaType,
-            mediaId = mediaId,
-            posterPath = path,
-            size = size,
-        ),
+        url = if (ignoreCustomOverride) TmdbImages.poster(path, size) else resolvedUrl,
         contentDescription = contentDescription,
         modifier = modifier,
         onError = onError,

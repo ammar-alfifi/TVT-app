@@ -66,6 +66,33 @@ class WideArtLayerTest {
     }
 
     @Test
+    fun `a failed custom poster does not hide the TMDB poster`() {
+        // WideImageWithFallback excludes each source by its own failure flag: with the
+        // custom image excluded after a load error, the TMDB poster alone must still
+        // select the poster tier (previously one shared flag hid both).
+        val layer = wideArtLayer(
+            stillPath = null,
+            backdropPath = null,
+            posterPath = "/tmdb.jpg",
+            customPosterUrl = null,
+        )
+
+        assertEquals(WideArtLayer.POSTER, layer)
+    }
+
+    @Test
+    fun `when both posters failed nothing is left but the placeholder`() {
+        val layer = wideArtLayer(
+            stillPath = null,
+            backdropPath = null,
+            posterPath = null,
+            customPosterUrl = null,
+        )
+
+        assertEquals(WideArtLayer.PLACEHOLDER, layer)
+    }
+
+    @Test
     fun `nothing to draw falls back to the placeholder`() {
         val layer = wideArtLayer(
             stillPath = null,

@@ -154,13 +154,16 @@ fun WideImageWithFallback(
     val customPoster = currentCustomPosterUrl(mediaType, mediaId)
     var stillFailed by remember(stillPath) { mutableStateOf(false) }
     var backdropFailed by remember(backdropPath) { mutableStateOf(false) }
-    var posterFailed by remember(posterPath, customPoster) { mutableStateOf(false) }
+    // Separate failure flags, as in PosterWithFallback: a failed custom image must
+    // fall through to the TMDB poster instead of hiding both behind one flag.
+    var customFailed by remember(customPoster) { mutableStateOf(false) }
+    var posterFailed by remember(posterPath) { mutableStateOf(false) }
     when (
         wideArtLayer(
             stillPath.takeUnless { stillFailed },
             backdropPath.takeUnless { backdropFailed },
             posterPath.takeUnless { posterFailed },
-            customPoster.takeUnless { posterFailed },
+            customPoster.takeUnless { customFailed },
         )
     ) {
         WideArtLayer.STILL -> TvRemoteImage(
@@ -205,7 +208,12 @@ fun WideImageWithFallback(
             modifier = modifier,
             mediaType = mediaType,
             mediaId = mediaId,
-            onError = { posterFailed = true },
+            // After the custom image failed, load the TMDB poster directly instead of
+            // resolving (and re-failing on) the same broken override.
+            ignoreCustomOverride = customFailed,
+            onError = {
+                if (customPoster != null && !customFailed) customFailed = true else posterFailed = true
+            },
         )
 
         WideArtLayer.PLACEHOLDER -> PosterPlaceholder(title = title, modifier = modifier)
