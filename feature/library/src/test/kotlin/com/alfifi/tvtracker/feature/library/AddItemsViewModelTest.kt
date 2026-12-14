@@ -1,0 +1,156 @@
+package com.alfifi.tvtracker.feature.library
+
+import androidx.paging.PagingData
+import com.alfifi.tvtracker.core.domain.model.BrowseFilters
+import com.alfifi.tvtracker.core.domain.model.Genre
+import com.alfifi.tvtracker.core.domain.model.MediaKind
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.PersonDetail
+import com.alfifi.tvtracker.core.domain.model.SearchResult
+import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
+import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+
+/** Rebinding the add sheet: the previous list's keys and search must never land on the new sheet. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class AddItemsViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @get:Rule
+    val dispatcherRule = TestDispatcherRule(testDispatcher)
+
+    private val library = FakeLibraryRepository()
+    private val browse = FakeAddItemsBrowseRepository()
+
+    private fun viewModel() = AddItemsViewModel(
+        library = library,
+        browse = browse,
+        enrichment = FakeListEnrichmentRepository(),
+    )
+
+    // Regression: a stale existing-keys load for list A must not overwrite list B's session.
+    @Test
+    fun `bind cancels the prior existing-keys load so list A keys never mark list B items`() =
+        runTest(testDispatcher) {
+            library.listItems.value = mapOf(
+                1L to listOf(libraryItem(mediaId = 1, position = 0)),
+                2L to listOf(libraryItem(mediaId = 2, position = 0)),
+            )
+            browse.hits["br"] = listOf(
+                SearchResult.Media(mediaSummary(mediaId = 1)),
+                SearchResult.Media(mediaSummary(mediaId = 2)),
+            )
+            val viewModel = viewModel()
+
+            viewModel.bind(1L)
+            viewModel.bind(2L)
+            runCurrent()
+
+            viewModel.onQueryChange("br")
+            advanceTimeBy(400)
+            runCurrent()
+
+            val options = viewModel.uiState.value.options.associateBy { it.ref.itemKey }
+            assertThat(options.getValue("movie:1").alreadyAdded).isFalse()
+            assertThat(options.getValue("movie:2").alreadyAdded).isTrue()
+        }
+
+    // Regression: a search still debouncing for the previous sheet must not fire on the new one.
+    @Test
+    fun `bind cancels a debouncing search from the previous sheet`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.bind(1L)
+        runCurrent()
+        viewModel.onQueryChange("br")
+
+        viewModel.bind(2L)
+        advanceTimeBy(400)
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertThat(state.listId).isEqualTo(2L)
+        assertThat(state.query).isEmpty()
+        assertThat(browse.queries).isEmpty()
+    }
+
+    // Regression: search -> select -> confirm records the chosen keys and resets the sheet.
+    @Test
+    fun `confirm adds the chosen items and resets to a fresh sheet for the same list`() =
+        runTest(testDispatcher) {
+            browse.hits["br"] = listOf(
+                SearchResult.Media(mediaSummary(mediaId = 1)),
+                SearchResult.Media(mediaSummary(mediaId = 2)),
+            )
+            val viewModel = viewModel()
+            viewModel.bind(7L)
+            runCurrent()
+            viewModel.onQueryChange("br")
+            advanceTimeBy(400)
+            runCurrent()
+
+            viewModel.onToggle("movie:2")
+            viewModel.onConfirm()
+            runCurrent()
+
+            assertThat(library.addedItems.map { it.second.first.itemKey }).containsExactly("movie:2")
+            assertThat(library.addedItems.map { it.first }).containsExactly(7L)
+            val state = viewModel.uiState.value
+            assertThat(state.listId).isEqualTo(7L)
+            assertThat(state.options).isEmpty()
+            assertThat(state.selected).isEmpty()
+        }
+
+    // Regression: select-all must skip items already in the list instead of re-adding them.
+    @Test
+    fun `select all picks only items not already in the list`() = runTest(testDispatcher) {
+        library.listItems.value = mapOf(7L to listOf(libraryItem(mediaId = 2, position = 0)))
+        browse.hits["br"] = listOf(
+            SearchResult.Media(mediaSummary(mediaId = 1)),
+            SearchResult.Media(mediaSummary(mediaId = 2)),
+        )
+        val viewModel = viewModel()
+        viewModel.bind(7L)
+        runCurrent()
+        viewModel.onQueryChange("br")
+        advanceTimeBy(400)
+        runCurrent()
+
+        viewModel.onSelectAll()
+
+        assertThat(viewModel.uiState.value.selected).containsExactly("movie:1")
+    }
+
+    /** Answers from its own hit map and records every query, so a debounced search is observable. */
+    private class FakeAddItemsBrowseRepository : BrowseRepository {
+
+        val hits = mutableMapOf<String, List<SearchResult>>()
+        val queries = mutableListOf<String>()
+
+        override suspend fun search(query: String): List<SearchResult> {
+            queries += query
+            return hits[query].orEmpty()
+        }
+
+        override fun browsePaging(filters: BrowseFilters): Flow<PagingData<MediaSummary>> =
+            flowOf(PagingData.empty())
+
+        override suspend fun refresh(filters: BrowseFilters) = Unit
+
+        override suspend fun genres(kind: MediaKind): List<Genre> = emptyList()
+
+        override suspend fun watchProviders(kind: MediaKind, region: String): List<WatchProvider> = emptyList()
+
+        override suspend fun personDetail(personId: Long): PersonDetail = error("unused")
+    }
+}
