@@ -24,7 +24,16 @@ dependencyResolutionManagement {
             }
         }
         mavenCentral()
-        maven("https://jitpack.io")
+        // JitPack is restricted to the three groups this build actually consumes
+        // (grep of gradle/libs.versions.toml): chucker, KMPalette and the showcase
+        // layout. Anything else must come from google()/mavenCentral() above.
+        maven("https://jitpack.io") {
+            content {
+                includeGroupByRegex("com\\.github\\.chuckerteam\\.chucker")
+                includeGroupByRegex("io\\.github\\.iammohdzaki\\.kmpalette")
+                includeGroupByRegex("ly\\.com\\.tahaben")
+            }
+        }
     }
 }
 

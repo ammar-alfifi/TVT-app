@@ -67,7 +67,9 @@ keyPassword=…
 ./gradlew :app:bundleRelease   # app/build/outputs/bundle/release/app-release.aab
 ```
 
-`versionCode` يُشتق من `versionName` بقاعدة `MAJOR*10000 + MINOR*100 + PATCH`، و`mapping.txt`
+`versionCode` يُرفع يدويًا بشكلٍ رتيبٍ مع كل إصدار (حاليًا `10056` لـ`1.0.44`) ولا
+يُشتقّ من `versionName` — القاعدة القديمة `MAJOR*10000 + MINOR*100 + PATCH` لم تعد تنطبق
+منذ انحرافها عن الإصدارات المنشورة؛ انظر تعليق السياسة في `app/build.gradle.kts`. و`mapping.txt`
 يُنشر مع كل إصدار من `app/build/outputs/mapping/release/`. نصوص المتجر وبيانات السلامة
 في `docs/play/`.
 
