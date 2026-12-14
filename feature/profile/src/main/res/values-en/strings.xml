@@ -189,6 +189,13 @@
     <!-- Shared profile -->
     <string name="shared_title">Shared profile</string>
     <string name="shared_invalid">This link is invalid or corrupted.</string>
+    <string name="shared_invalid_desc">The link may have expired, been revoked, or been damaged. Ask the profile owner for a new link, then open it again.</string>
+    <string name="shared_loading">Loading the shared profile</string>
+    <string name="shared_cloud_error">Couldn\'t load the shared profile. Check your connection and try again.</string>
+    <plurals name="shared_cloud_list_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="shared_badges_title">Unlocked badges</string>
     <string name="shared_no_badges">No badges yet.</string>
     <string name="shared_snapshot_note">A snapshot card taken on %1$s; it does not update on its own.</string>

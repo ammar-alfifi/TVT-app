@@ -199,6 +199,7 @@
     <string name="library_import_invalid">This is not a valid backup.</string>
     <string name="library_import_failed">The import could not be saved. Try again.</string>
     <string name="library_shared_list_invalid">This link does not contain a valid list.</string>
+    <string name="library_shared_list_empty">This shared list is empty.</string>
     <string name="library_import_read_error">The file could not be read.</string>
     <string name="library_import_file_too_large">The file is larger than the 32 MB limit and was not read in full.</string>
     <string name="library_import_busy_check">Checking the backup…</string>

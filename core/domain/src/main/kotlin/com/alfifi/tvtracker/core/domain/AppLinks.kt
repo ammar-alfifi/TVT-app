@@ -15,9 +15,9 @@ object AppLinks {
     const val WEB_HOST = "shownow.pages.dev"
     const val BASE_URL = "https://" + WEB_HOST
 
-    /** `…/details?type=movie|tv&id=NN`; `notificationId` marks a link that came from a notification. */
-    fun details(mediaType: String, mediaId: Long, notificationId: Long? = null): String =
-        BASE_URL + "/details?type=" + encode(mediaType) + "&id=" + mediaId + notificationSuffix(notificationId)
+    /** `…/details?type=movie|tv&id=NN`. */
+    fun details(mediaType: String, mediaId: Long): String =
+        BASE_URL + "/details?type=" + encode(mediaType) + "&id=" + mediaId
 
     /** `…/person?id=NN` — the person's works, redirected to the web's `browse.html?personId=NN`. */
     fun person(personId: Long): String = BASE_URL + "/person?id=" + personId
@@ -48,19 +48,8 @@ object AppLinks {
         .replace("/", "%2F")
         .replace("=", "%3D")
 
-    /** The inbox, optionally focused on one row. */
-    fun notifications(notificationId: Long? = null): String =
-        BASE_URL + "/notifications" + querySuffix(notificationId)
-
-    private fun notificationSuffix(notificationId: Long?): String = when (notificationId) {
-        null -> ""
-        else -> "&notif_id=" + notificationId
-    }
-
-    private fun querySuffix(notificationId: Long?): String = when (notificationId) {
-        null -> ""
-        else -> "?notif_id=" + notificationId
-    }
+    /** The inbox. */
+    fun notifications(): String = BASE_URL + "/notifications"
 
     /** Percent-encodes a query value; the usernames here are Arabic, so `+` becomes `%20`. */
     private fun encode(value: String): String =

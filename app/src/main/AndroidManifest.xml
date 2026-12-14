@@ -133,6 +133,70 @@
                     android:host="shownow.pages.dev"
                     android:path="/profile.html"
                     android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/person.html"
+                    android:scheme="https" />
+                <!-- Links copied through chat apps often gain a trailing slash; Android matches
+                     paths exactly, so every spelling above is listed with one too. The parser in
+                     DeepLinks.kt normalizes both away, and ManifestContractTest keeps the two
+                     tables equal. -->
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/details/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/person/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/profile/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/list/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/notifications/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/settings/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/details.html/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/browse.html/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/list.html/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/notifications.html/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/settings.html/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/index.html/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/profile.html/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/person.html/"
+                    android:scheme="https" />
             </intent-filter>
         </activity>
 

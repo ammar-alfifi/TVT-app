@@ -11,11 +11,11 @@ import org.junit.Test
 class AppLinksTest {
 
     @Test
-    fun `details link carries the type, the id and an optional notification`() {
+    fun `details link carries the type and the id`() {
         assertThat(AppLinks.details(mediaType = "tv", mediaId = 1399))
             .isEqualTo("https://shownow.pages.dev/details?type=tv&id=1399")
-        assertThat(AppLinks.details(mediaType = "movie", mediaId = 278, notificationId = 7))
-            .isEqualTo("https://shownow.pages.dev/details?type=movie&id=278&notif_id=7")
+        assertThat(AppLinks.details(mediaType = "movie", mediaId = 278))
+            .isEqualTo("https://shownow.pages.dev/details?type=movie&id=278")
     }
 
     @Test
@@ -25,7 +25,5 @@ class AppLinksTest {
         assertThat(AppLinks.list("abc")).isEqualTo("https://shownow.pages.dev/list?data=abc")
         assertThat(AppLinks.notifications())
             .isEqualTo("https://shownow.pages.dev/notifications")
-        assertThat(AppLinks.notifications(notificationId = 7))
-            .isEqualTo("https://shownow.pages.dev/notifications?notif_id=7")
     }
 }

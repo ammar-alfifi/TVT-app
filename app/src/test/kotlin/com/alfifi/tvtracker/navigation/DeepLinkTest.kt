@@ -130,6 +130,56 @@ class DeepLinkTest {
     }
 
     @Test
+    fun `a trailing slash and letter case never change the destination`() {
+        // Links copied through chat apps arrive rewritten: a slash at the end, a shouty scheme.
+        assertThat(deepLinkTarget("https://shownow.pages.dev/details/?type=tv&id=1399"))
+            .isEqualTo(Details(mediaType = "tv", mediaId = 1399))
+        assertThat(deepLinkTarget("https://shownow.pages.dev/list.html/?data=abc"))
+            .isEqualTo(SharedList("abc"))
+        assertThat(deepLinkTarget("HTTPS://SHOWNow.Pages.Dev/Details?type=tv&id=1399"))
+            .isEqualTo(Details(mediaType = "tv", mediaId = 1399))
+    }
+
+    @Test
+    fun `the root path may arrive empty and person has an html spelling like every page`() {
+        assertThat(deepLinkTarget("https://shownow.pages.dev?cloudProfile=a&token=b"))
+            .isEqualTo(SharedCloudProfile(username = "a", token = "b"))
+        assertThat(deepLinkTarget("https://shownow.pages.dev/person.html?id=31"))
+            .isEqualTo(PersonDetails(31))
+        assertThat(deepLinkTarget("https://shownow.pages.dev/person.html/?id=31"))
+            .isEqualTo(PersonDetails(31))
+    }
+
+    @Test
+    fun `our broken links are invalid, foreign and homepage links are ignored`() {
+        // The shell answers Invalid with a message and Ignored with silence, so the two must
+        // never be conflated: a bare homepage is a legitimate page, a half cloud link is not.
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/?cloudProfile=ammar"))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.INCOMPLETE_CLOUD_PROFILE))
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/?token=t1"))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.INCOMPLETE_CLOUD_PROFILE))
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/"))
+            .isEqualTo(DeepLinkOutcome.Ignored)
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/index.html"))
+            .isEqualTo(DeepLinkOutcome.Ignored)
+        assertThat(deepLinkOutcome("https://example.com/details?id=1"))
+            .isEqualTo(DeepLinkOutcome.Ignored)
+        assertThat(deepLinkOutcome(null)).isEqualTo(DeepLinkOutcome.Ignored)
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/details?type=anime&id=1"))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.UNRECOGNIZED))
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/list?data="))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.UNRECOGNIZED))
+    }
+
+    @Test
+    fun `an oversized link is invalid for its size, not silently ignored`() {
+        val huge = "A".repeat(300 * 1024)
+
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/list?data=$huge"))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.TOO_LARGE))
+    }
+
+    @Test
     fun `rejects a missing or malformed id`() {
         assertThat(deepLinkTarget("tvt://details?type=tv")).isNull()
         assertThat(deepLinkTarget("tvt://details?id=abc")).isNull()

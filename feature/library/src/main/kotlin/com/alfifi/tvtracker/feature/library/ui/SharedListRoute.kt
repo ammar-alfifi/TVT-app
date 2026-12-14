@@ -3,7 +3,6 @@ package com.alfifi.tvtracker.feature.library.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -12,7 +11,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -21,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -28,19 +27,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
-import com.alfifi.tvtracker.core.ui.component.TvCard
-import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
-import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.ImportWebListUiState
 import com.alfifi.tvtracker.feature.library.ImportWebListViewModel
@@ -52,7 +47,9 @@ import com.alfifi.tvtracker.feature.library.R
  *
  * The link is untrusted input, so nothing is written on its own: the list opens read-only, exactly
  * like the web page, and «حفظ في مكتبتي» is what copies it into the user's library. A bad link
- * still gets an explicit failure with a way out, never an empty screen.
+ * still gets an explicit failure with a way out, never an empty screen. A poster tap opens the
+ * title it names — the same details page every other grid opens — with the row's own snapshot
+ * discarded there in favour of fresh TMDB data.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,6 +57,8 @@ fun SharedListRoute(
     payload: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onMediaClick: (MediaSummary) -> Unit = {},
+    onPersonClick: (Long) -> Unit = {},
     viewModel: ImportWebListViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(payload) { viewModel.onPayloadLoaded(payload, WebImportSource.SHARE_LINK) }
@@ -89,30 +88,36 @@ fun SharedListRoute(
                 },
             )
         },
+        bottomBar = {
+            // The one deliberate write on this screen: pinned where it is always reachable,
+            // never buried after the last poster of a two-hundred-title list.
+            if (shared != null && !state.invalid) {
+                SharedListBottomBar(state = state, onSave = viewModel::onConfirm, onBack = onBack)
+            }
+        },
     ) { padding ->
         when {
             // Checked before the grid: a payload that decodes locally but fails to inspect left the
             // grid drawn with a permanently disabled «حفظ» and no message at all.
-            state.invalid -> Column(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .padding(TvSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-            ) {
-                ImportMessage(text = stringResource(R.string.library_shared_list_invalid))
-                // Retrying the same static payload can never succeed; the way out is back.
-                Button(
-                    onClick = onBack,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
-                ) { Text(text = stringResource(R.string.library_import_close)) }
-            }
+            state.invalid -> SharedListMessage(
+                text = stringResource(R.string.library_shared_list_invalid),
+                onBack = onBack,
+                modifier = Modifier.padding(padding),
+            )
+
+            // A readable payload whose list carries no rows: the local reader refuses empty
+            // lists, so without this branch the screen waited forever while checking a payload
+            // that had already been accepted.
+            shared == null && state.preview != null -> SharedListMessage(
+                text = stringResource(R.string.library_shared_list_empty),
+                onBack = onBack,
+                modifier = Modifier.padding(padding),
+            )
 
             shared != null -> SharedListGrid(
                 list = shared,
-                state = state,
-                onSave = viewModel::onConfirm,
-                onBack = onBack,
+                onMediaClick = onMediaClick,
+                onPersonClick = onPersonClick,
                 modifier = Modifier.padding(padding),
             )
 
@@ -124,17 +129,71 @@ fun SharedListRoute(
     }
 }
 
+/** A payload with nothing to show: the message, and the way out is back. */
+@Composable
+private fun SharedListMessage(text: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(TvSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+    ) {
+        // Retrying the same static payload can never succeed; the way out is back.
+        ImportMessage(text = text)
+        Button(
+            onClick = onBack,
+            modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+        ) { Text(text = stringResource(R.string.library_import_close)) }
+    }
+}
+
+/**
+ * The pinned action strip: saving is the only thing that writes, so it is always on
+ * screen while the list is browsed; after a save the report takes its place above the
+ * way back, where the recipient reads what actually landed in their library.
+ */
+@Composable
+private fun SharedListBottomBar(
+    state: ImportWebListUiState,
+    onSave: () -> Unit,
+    onBack: () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = TvSpacing.md, vertical = TvSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        ) {
+            val report = state.report
+            if (report != null) {
+                ImportReport(report = report)
+                Button(
+                    onClick = onBack,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+                ) { Text(text = stringResource(R.string.library_import_close)) }
+            } else {
+                // Saving is the only thing that writes: the list is readable without it.
+                Button(
+                    onClick = onSave,
+                    enabled = !state.busy && state.preview != null,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+                ) { Text(text = stringResource(R.string.library_import_confirm)) }
+            }
+        }
+    }
+}
+
 /** The shared list itself: posters and titles, no personal state, one deliberate save action. */
 @Composable
 private fun SharedListGrid(
     list: SharedList,
-    state: ImportWebListUiState,
-    onSave: () -> Unit,
-    onBack: () -> Unit,
+    onMediaClick: (MediaSummary) -> Unit,
+    onPersonClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Adaptive(minSize = POSTER_MIN_WIDTH),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(TvSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
@@ -148,63 +207,27 @@ private fun SharedListGrid(
                 modifier = Modifier.padding(bottom = TvSpacing.xs),
             )
         }
-        items(list.rows, key = { it.key }) { row -> SharedListCard(row = row) }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(
-                modifier = Modifier.padding(top = TvSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-            ) {
-                val report = state.report
-                if (report != null) {
-                    ImportReport(report = report)
-                    Button(
-                        onClick = onBack,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
-                    ) { Text(text = stringResource(R.string.library_import_close)) }
-                } else {
-                    // Saving is the only thing that writes: the list is readable without it.
-                    Button(
-                        onClick = onSave,
-                        enabled = !state.busy && state.preview != null,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
-                    ) { Text(text = stringResource(R.string.library_import_confirm)) }
-                }
-            }
+        items(list.rows, key = { it.key }) { row ->
+            val summary = row.toSummary()
+            val personId = row.personId()
+            TvMediaPosterCard(
+                media = summary ?: MediaSummary(
+                    mediaId = personId ?: 0L,
+                    mediaType = "person",
+                    title = row.title,
+                    originalTitle = null,
+                    posterPath = row.poster,
+                    backdropPath = null,
+                    overview = null,
+                    releaseDate = row.year?.toString(),
+                ),
+                onClick = {
+                    // A tap opens what the row names; the payload's snapshot is left behind.
+                    if (summary != null) onMediaClick(summary) else personId?.let(onPersonClick)
+                },
+            )
         }
     }
 }
 
-@Composable
-private fun SharedListCard(row: SharedListRow) {
-    TvCard(shape = RoundedCornerShape(10.dp)) {
-        Column {
-            TvRemoteImage(
-                url = TmdbImages.poster(row.poster),
-                contentDescription = row.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(POSTER_ASPECT)
-                    .clip(RoundedCornerShape(10.dp)),
-            )
-            Text(
-                text = row.title,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-            )
-            row.year?.let { year ->
-                Text(
-                    text = year.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 6.dp, bottom = 6.dp),
-                )
-            }
-        }
-    }
-}
-
-private const val POSTER_ASPECT = 2f / 3f
+private val POSTER_MIN_WIDTH = 104.dp

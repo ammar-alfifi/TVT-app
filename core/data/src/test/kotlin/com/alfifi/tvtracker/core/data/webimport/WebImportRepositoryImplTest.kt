@@ -251,6 +251,39 @@ class WebImportRepositoryImplTest {
     }
 
     @Test
+    fun `a share link imports the list only, never the sender personal state`() = runTest {
+        // The same payload a backup would restore whole: opened from a stranger's link it
+        // must land as titles in a list — the sender's rating, like, review and watched
+        // date stay theirs, however the payload was cooked.
+        val payload =
+            """
+                {
+                  "personalRatingScale": "10",
+                  "customTabs": ${quoted(
+                """[{"id":"$LIST_A","type":"list","tabName":"قائمة","parentId":null,"viewType":"cards","createdAt":1}]"""
+            )},
+                  "customTabItems_$LIST_A": ${quoted("""["movie:603","tv:1396"]""")},
+                  "personalRating_${LIST_A}_movie:603": ${quoted(
+                """{"rating":8,"reviewed":true,"liked":true,"review":"رائع","watchedDate":1700000000000}"""
+            )}
+                }
+            """.trimIndent()
+
+        val report = repository.import(payload, WebImportSource.SHARE_LINK, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        assertThat(report.listsCreated).isEqualTo(1)
+        assertThat(report.itemsImported).isEqualTo(2)
+        assertThat(report.ratingsImported).isEqualTo(0)
+        assertThat(report.titlesImported).isEqualTo(0)
+        assertThat(userMediaDao.upserted).isEmpty()
+        val imported = listDao.items.value.single { it.itemKey == "movie:603" }
+        assertThat(imported.personalRating).isNull()
+        assertThat(imported.isLiked).isFalse()
+        assertThat(imported.review).isNull()
+    }
+
+    @Test
     fun `a list description travels with the payload and is never overwritten`() = runTest {
         // The web keeps it in `details.summary`; the app's own export writes it at the root and the
         // reader moves it there. Both used to be dropped on the way into the row.

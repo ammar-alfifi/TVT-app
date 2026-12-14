@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.data.webimport
 
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.RatingScale
+import com.alfifi.tvtracker.core.domain.model.SharePayloadDecoding
 import com.alfifi.tvtracker.core.domain.model.SharePayloadLimits
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import kotlinx.serialization.json.Json
@@ -92,15 +93,6 @@ internal object WebImageKeys {
  * [WebBackup.warnings], because a partial import that says what it dropped beats a crash.
  */
 internal object WebBackupReader {
-
-    /** `%2B`/`%2F`/`%3D` are the three characters base64 needs back before decoding. */
-    private fun String.percentDecoded(): String = this
-        .replace("%2B", "+")
-        .replace("%2F", "/")
-        .replace("%3D", "=")
-        .replace("%2b", "+")
-        .replace("%2f", "/")
-        .replace("%3d", "=")
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -212,7 +204,7 @@ internal object WebBackupReader {
         // The link is percent-encoded so `+` survives the query string; the app can be handed
         // either form, so both are tried rather than rejecting a link the web itself accepts.
         val decoded = runCatching {
-            Base64.decode(encoded.percentDecoded()).decodeToString()
+            Base64.decode(SharePayloadDecoding.percentDecoded(encoded)).decodeToString()
         }.getOrNull() ?: runCatching {
             Base64.decode(encoded).decodeToString()
         }.getOrNull()

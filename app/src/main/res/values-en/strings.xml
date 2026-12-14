@@ -22,4 +22,9 @@
     <string name="tour_library_body">Long-press any poster to add the title to your list. In My library, open your show\'s card from Continue watching to log and rate your next episode.</string>
     <string name="tour_profile_title">Your profile and watch log</string>
     <string name="tour_profile_body">Your watch log and ratings live in Profile. From Settings you can enable release notifications and replay this tour any time.</string>
+
+    <!-- Incoming share links that could not be opened -->
+    <string name="deep_link_invalid">This link could not be opened in the app.</string>
+    <string name="deep_link_too_large">This link is too large.</string>
+    <string name="deep_link_incomplete_cloud_profile">This profile link is incomplete.</string>
 </resources>

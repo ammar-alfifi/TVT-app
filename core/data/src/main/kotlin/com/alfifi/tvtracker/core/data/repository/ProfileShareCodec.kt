@@ -5,6 +5,8 @@ import com.alfifi.tvtracker.core.domain.badges.BadgeLevels
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
+import com.alfifi.tvtracker.core.domain.model.SharePayloadDecoding
+import com.alfifi.tvtracker.core.domain.model.SharePayloadLimits
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
@@ -50,12 +52,16 @@ object ProfileShareCodec {
         )
 
     /** Accepts either a full link or a bare payload; returns `null` on anything malformed. */
+    @Suppress("ReturnCount") // size guard, empty guard, then the decode attempt.
     fun decode(data: String): ProfileShare? {
+        // The codec guards itself, not only its callers: a share payload is base64 of a snapshot
+        // a few hundred bytes long, so anything near the router's ceiling is not ours to decode.
+        if (data.length > SharePayloadLimits.MAX_CHARS) return null
         val raw = data.substringAfter("data=", data).substringBefore('&').trim()
         if (raw.isEmpty()) return null
         // `+`/`/`/`=` inside a query string arrive percent-encoded from another client; the link
         // builders in this app already write them that way (AppLinks.list), so both forms are read.
-        return listOf(raw, raw.percentDecoded()).distinct().firstNotNullOfOrNull { candidate ->
+        return listOf(raw, SharePayloadDecoding.percentDecoded(raw)).distinct().firstNotNullOfOrNull { candidate ->
             decoders.firstNotNullOfOrNull { decoder ->
                 runCatching {
                     json.decodeFromString<ProfileSharePayload>(decoder.decode(candidate).decodeToString())
@@ -65,15 +71,6 @@ object ProfileShareCodec {
             }
         }
     }
-
-    /** `%2B`/`%2F`/`%3D` are the three characters base64 needs back before decoding. */
-    private fun String.percentDecoded(): String = this
-        .replace("%2B", "+")
-        .replace("%2F", "/")
-        .replace("%3D", "=")
-        .replace("%2b", "+")
-        .replace("%2f", "/")
-        .replace("%3d", "=")
 
     /**
      * Compact wire form of [ProfileShare]. Version 2 adds [t] — when the snapshot was taken —

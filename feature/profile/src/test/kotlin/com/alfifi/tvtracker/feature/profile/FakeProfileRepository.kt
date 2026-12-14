@@ -52,6 +52,7 @@ internal class FakeProfileRepository : ProfileRepository {
         CloudResult.Failure(com.alfifi.tvtracker.core.domain.model.CloudFailure.NOT_FOUND)
     var fetchedCloudUsername: String? = null
     var fetchedCloudToken: String? = null
+    var fetchCloudCount = 0
     var decoded: ProfileShare? = null
 
     override fun observeProfile(): Flow<UserProfile> = flow {
@@ -120,6 +121,7 @@ internal class FakeProfileRepository : ProfileRepository {
     ): CloudResult<SharedCloudProfile> {
         fetchedCloudUsername = username
         fetchedCloudToken = token
+        fetchCloudCount += 1
         return sharedCloud
     }
 }

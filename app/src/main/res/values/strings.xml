@@ -24,4 +24,9 @@
     <string name="tour_library_body">اضغط على صورة أي عمل ضغطةً مطوّلةً لإضافته إلى قائمتك. وفي «مكتبتي» افتح بطاقة مسلسلك من «متابعة المشاهدة» لتسجيل حلقتك التالية وتقييمها.</string>
     <string name="tour_profile_title">ملفك وسجل مشاهدتك</string>
     <string name="tour_profile_body">في «الملف الشخصي» سجل مشاهدتك وتقييماتك، ومن «الإعدادات» فعّل إشعارات الإصدارات الجديدة وأعِد عرض الجولة متى شئت.</string>
+
+    <!-- Incoming share links that could not be opened -->
+    <string name="deep_link_invalid">تعذّر فتح هذا الرابط في التطبيق.</string>
+    <string name="deep_link_too_large">هذا الرابط كبير جداً.</string>
+    <string name="deep_link_incomplete_cloud_profile">رابط الملف الشخصي هذا ناقص.</string>
 </resources>

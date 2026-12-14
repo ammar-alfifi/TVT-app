@@ -105,7 +105,14 @@ class WebImportRepositoryImpl @Inject constructor(
         source: WebImportSource,
         mode: WebImportMode,
     ): WebImportReport? {
-        val (backup, plan, cloudProfile) = prepare(payload) ?: return null
+        val (backup, prepared, cloudProfile) = prepare(payload) ?: return null
+        // A share link is another user's list, however the payload was cooked: saving it copies
+        // the list and nothing else — never the sender's ratings, likes, reviews, episode
+        // progress, favorite people, subscriptions or pictures, and never their cloud avatar.
+        // The guard lives here, at the write, because the caller-chosen source is the only
+        // signal that distinguishes "restore my own backup" from "open a stranger's link".
+        val shareLink = source == WebImportSource.SHARE_LINK
+        val plan = if (shareLink) prepared.asShareLink() else prepared
 
         val counters = Counters()
         val imageJobs = mutableListOf<ImageJob>()
@@ -127,13 +134,15 @@ class WebImportRepositoryImpl @Inject constructor(
             importSubscriptions(plan, counters)
         }
         val imageFailures = storeImages(imageJobs, counters)
-        importTitlePosters(backup.images)
+        if (!shareLink) importTitlePosters(backup.images)
         enrichTitles(plan, counters)
         enrichEpisodes(plan.episodes)
         enrichShows(plan.episodes)
-        cloudProfile?.let { profile ->
-            runCatchingCancellable {
-                profileHeaderStore.syncCloud(profile.imageUrl)
+        if (!shareLink) {
+            cloudProfile?.let { profile ->
+                runCatchingCancellable {
+                    profileHeaderStore.syncCloud(profile.imageUrl)
+                }
             }
         }
 
@@ -658,6 +667,33 @@ class WebImportRepositoryImpl @Inject constructor(
             watchedDate = watchedDate,
             reviewed = reviewed,
         )
+
+    /**
+     * The same plan with everything personal about the sender removed: one list and its
+     * titles, with no ratings, likes, reviews, watched dates, custom pictures, title rows,
+     * episode progress, favorite people or subscriptions for the importer to inherit.
+     */
+    private fun WebImportPlan.asShareLink(): WebImportPlan = copy(
+        lists = lists.map { list ->
+            list.copy(
+                items = list.items.map { item ->
+                    item.copy(
+                        personalRating = null,
+                        isLiked = false,
+                        review = null,
+                        watchedDate = null,
+                        reviewed = false,
+                        primaryImageSource = null,
+                        secondaryImageSource = null,
+                    )
+                },
+            )
+        },
+        userMedia = emptyList(),
+        favoritePeople = emptyList(),
+        subscriptions = emptyList(),
+        episodes = emptyList(),
+    )
 
     private fun sourceOf(backup: WebBackup): WebImportSource =
         if (backup.folders.isNotEmpty() || backup.lists.size > 1) {

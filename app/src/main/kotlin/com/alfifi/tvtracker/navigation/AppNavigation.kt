@@ -198,16 +198,42 @@ fun AppNavigation(
     val openLibraryTab: () -> Unit = remember { { activeTab = TAB_LIBRARY } }
     val openExploreTab: () -> Unit = remember { { activeTab = TAB_HOME } }
 
-    // A link that arrives while the app is alive (singleTop + onNewIntent) pushes its destination
-    // onto the tab the user is in. The token makes the same link work a second time.
-    var handledToken by rememberSaveable { mutableLongStateOf(deepLinkRequest?.token ?: 0L) }
+    // Incoming links — the cold start's intent and every later one (singleTop + onNewIntent) —
+    // go through one door: the destination lands on the home stack exactly as `startKeys` built
+    // it cold, whatever tab was showing; the library is the one target that owns its own tab.
+    // The token makes the same link work a second time, and starting one below it lets the cold
+    // link be answered (a notice for a broken one) exactly once. A link this app cannot open is
+    // reported in Arabic instead of being swallowed in silence.
+    val invalidLinkMessage = stringResource(R.string.deep_link_invalid)
+    val largeLinkMessage = stringResource(R.string.deep_link_too_large)
+    val incompleteCloudLinkMessage = stringResource(R.string.deep_link_incomplete_cloud_profile)
+    val routeLinkTarget: (NavKey) -> Unit = { target ->
+        if (target == Library) {
+            if (homeStack.lastOrNull() == Library) homeStack.removeLastOrNull()
+            activeTab = TAB_LIBRARY
+        } else {
+            if (homeStack.lastOrNull() != target) homeStack.add(target)
+            activeTab = TAB_HOME
+        }
+    }
+    var handledToken by rememberSaveable {
+        mutableLongStateOf((deepLinkRequest?.token ?: 0L) - 1L)
+    }
     LaunchedEffect(deepLinkRequest?.token) {
         val request = deepLinkRequest ?: return@LaunchedEffect
         if (request.token <= handledToken) return@LaunchedEffect
         handledToken = request.token
-        val target = deepLinkTarget(request.uri) ?: return@LaunchedEffect
-        val stack = stacks[activeIndex]
-        if (stack.lastOrNull() != target) stack.add(target)
+        when (val outcome = deepLinkOutcome(request.uri)) {
+            is DeepLinkOutcome.Target -> routeLinkTarget(outcome.key)
+            is DeepLinkOutcome.Invalid -> snackbarHostState.showSnackbar(
+                when (outcome.reason) {
+                    InvalidReason.TOO_LARGE -> largeLinkMessage
+                    InvalidReason.INCOMPLETE_CLOUD_PROFILE -> incompleteCloudLinkMessage
+                    InvalidReason.UNRECOGNIZED -> invalidLinkMessage
+                },
+            )
+            DeepLinkOutcome.Ignored -> Unit
+        }
     }
 
     // Back on a tab root returns to Explore; back on the Explore root leaves the app.
@@ -546,7 +572,12 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
     }
     entry<SharedCloudProfile> { key -> SharedCloudProfileRoute(key.username, key.token, actions.onBack) }
     entry<SharedList> { key ->
-        SharedListRoute(payload = key.data, onBack = actions.onBack)
+        SharedListRoute(
+            payload = key.data,
+            onBack = actions.onBack,
+            onMediaClick = actions.openMedia,
+            onPersonClick = actions.openPerson,
+        )
     }
     editorEntries(actions)
     entry<CustomListDetail> { key ->

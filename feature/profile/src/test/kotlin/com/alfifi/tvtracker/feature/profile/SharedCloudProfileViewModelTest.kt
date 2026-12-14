@@ -48,6 +48,45 @@ class SharedCloudProfileViewModelTest {
     }
 
     @Test
+    fun `a network failure is retryable, not invalid`() = runTest(testDispatcher) {
+        profiles.sharedCloud = CloudResult.Failure(CloudFailure.NETWORK)
+
+        viewModel.load("ammar", "token-1")
+
+        val state = viewModel.uiState.value
+        assertThat(state.loading).isFalse()
+        assertThat(state.retryable).isTrue()
+        assertThat(state.invalid).isFalse()
+        assertThat(state.profile).isNull()
+    }
+
+    @Test
+    fun `retry refetches with the same credentials after a healable failure`() = runTest(testDispatcher) {
+        profiles.sharedCloud = CloudResult.Failure(CloudFailure.SERVER)
+        viewModel.load("ammar", "token-1")
+        assertThat(viewModel.uiState.value.retryable).isTrue()
+
+        profiles.sharedCloud = CloudResult.Success(
+            SharedCloudProfile(
+                username = "ammar",
+                ratedCount = 1,
+                likedCount = 0,
+                watchlistCount = 0,
+                lists = emptyList(),
+                listsHidden = true,
+            ),
+        )
+        viewModel.retry()
+
+        val state = viewModel.uiState.value
+        assertThat(profiles.fetchCloudCount).isEqualTo(2)
+        assertThat(profiles.fetchedCloudUsername).isEqualTo("ammar")
+        assertThat(profiles.fetchedCloudToken).isEqualTo("token-1")
+        assertThat(state.retryable).isFalse()
+        assertThat(state.profile?.username).isEqualTo("ammar")
+    }
+
+    @Test
     fun `a refused token lands on the invalid state`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS)
 

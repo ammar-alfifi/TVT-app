@@ -21,5 +21,10 @@ fun SharedCloudProfileRoute(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    SharedCloudProfileContent(state = state, onBack = onBack, modifier = modifier)
+    SharedCloudProfileContent(
+        state = state,
+        onBack = onBack,
+        onRetry = viewModel::retry,
+        modifier = modifier,
+    )
 }

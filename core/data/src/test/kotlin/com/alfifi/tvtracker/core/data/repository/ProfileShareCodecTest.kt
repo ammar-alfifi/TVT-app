@@ -141,6 +141,15 @@ class ProfileShareCodecTest {
     }
 
     @Test
+    fun `an otherwise valid but oversized payload is refused by size before decoding`() {
+        // The codec guards itself, so a snapshot padded past the share ceiling cannot round-trip
+        // even though the same payload at a legal size decodes fine (see the cases above).
+        val huge = ProfileShareCodec.encode(sampleShare().copy(name = "x".repeat(300 * 1024)))
+
+        assertThat(ProfileShareCodec.decode(huge)).isNull()
+    }
+
+    @Test
     fun `malformed payloads decode to null`() {
         assertThat(ProfileShareCodec.decode("")).isNull()
         assertThat(ProfileShareCodec.decode("   ")).isNull()
