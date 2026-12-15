@@ -25,7 +25,8 @@ class PublicProfileViewModelTest {
 
     private val profiles = FakeProfileRepository()
     private val details = FakeDetailsRepository()
-    private val viewModel = PublicProfileViewModel(profiles, details)
+    private val browse = FakeBrowseRepository()
+    private val viewModel = PublicProfileViewModel(profiles, details, browse)
 
     private val PublicProfileUiState.loadedOrNull: PublicProfileView?
         get() = (this as? PublicProfileUiState.Loaded)?.profile
@@ -346,6 +347,75 @@ class PublicProfileViewModelTest {
         val state = viewModel.uiState.value as PublicProfileUiState.Loaded
         assertThat(state.refreshing).isFalse()
         assertThat(state.profile.stats.firstOrNull()?.value).isEqualTo(4)
+    }
+
+    @Test
+    fun `loading the same live link twice fetches once`() = runTest(testDispatcher) {
+        profiles.sharedCloud = CloudResult.Success(
+            SharedCloudProfile(
+                username = "ammar",
+                ratedCount = 1,
+                likedCount = 0,
+                watchlistCount = 0,
+                lists = emptyList(),
+                listsHidden = true,
+            ),
+        )
+
+        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("ammar", "token-1")
+
+        assertThat(profiles.fetchCloudCount).isEqualTo(1)
+        assertThat(viewModel.uiState.value.loadedOrNull?.name).isEqualTo("ammar")
+    }
+
+    @Test
+    fun `loading the same snapshot twice keeps the loaded profile`() {
+        profiles.decoded = ProfileShare(
+            name = "أمّار",
+            points = 0,
+            level = "beginner",
+            stats = ProfileStats(watched = 1),
+            badgeIds = emptyList(),
+        )
+        viewModel.loadSnapshot("payload-1")
+        profiles.decoded = null
+
+        viewModel.loadSnapshot("payload-1")
+
+        assertThat(viewModel.uiState.value.loadedOrNull?.name).isEqualTo("أمّار")
+    }
+
+    @Test
+    fun `person items enrich with their name and portrait`() = runTest(testDispatcher) {
+        profiles.sharedCloud = CloudResult.Success(
+            SharedCloudProfile(
+                username = "ammar",
+                ratedCount = 0,
+                likedCount = 1,
+                watchlistCount = 0,
+                lists = listOf(
+                    SharedCloudList(
+                        name = "قائمتي",
+                        itemCount = 1,
+                        items = listOf(SharedContentItem(key = "character:31:1399")),
+                    ),
+                ),
+                listsHidden = false,
+                likedItems = listOf(SharedContentItem(key = "person:31")),
+            ),
+        )
+        browse.put(31, "توم هانكس", "/tom.jpg")
+
+        viewModel.loadLive("ammar", "token-1")
+
+        val profile = viewModel.uiState.value.loadedOrNull
+        val liked = profile?.titles("liked")?.single()
+        assertThat(liked?.title).isEqualTo("توم هانكس")
+        assertThat(liked?.posterPath).isEqualTo("/tom.jpg")
+        val listed = profile?.sections?.filterIsInstance<PublicProfileSection.Lists>()
+            ?.single()?.lists?.single()?.items?.single()
+        assertThat(listed?.title).isEqualTo("توم هانكس")
     }
 
     @Test

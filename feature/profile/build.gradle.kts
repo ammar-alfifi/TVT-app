@@ -35,4 +35,6 @@ dependencies {
     implementation(libs.zxing.core)
 
     testImplementation(project(":core:testing"))
+    // The fake browse repository names PagingData in its signature; the app already ships paging.
+    testImplementation(libs.androidx.paging.runtime.ktx)
 }

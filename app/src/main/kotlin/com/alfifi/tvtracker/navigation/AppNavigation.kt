@@ -64,6 +64,7 @@ import com.alfifi.tvtracker.feature.library.ui.SmartListEditorRoute
 import com.alfifi.tvtracker.feature.notifications.ui.NotificationsRoute
 import com.alfifi.tvtracker.feature.profile.BadgeWatcherViewModel
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
+import com.alfifi.tvtracker.feature.profile.PublicProfileViewModel
 import com.alfifi.tvtracker.feature.profile.ui.BadgesRoute
 import com.alfifi.tvtracker.feature.profile.ui.ProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.WatchLogRoute
@@ -91,6 +92,9 @@ fun AppNavigation(
     // Created at the activity root, above every tab: the watcher checks badges after every
     // stats change for the life of the process, whichever screen the user is on.
     badgeWatcher: BadgeWatcherViewModel = hiltViewModel(),
+    // One instance for the public profile and all its section screens: opening a section and
+    // coming back must reuse the loaded profile (and its enrichment), never refetch it.
+    publicProfileViewModel: PublicProfileViewModel = hiltViewModel(),
 ) {
     val tourSeen by tourViewModel.tourSeen.collectAsStateWithLifecycle()
     // Hold off until the first DataStore read lands: whether the tour starts depends on the flag,
@@ -358,11 +362,12 @@ fun AppNavigation(
                     tourTargets,
                     replayTour,
                 )
-                val provider = remember(actions, openUrl, onAddToList) {
+                val provider = remember(actions, openUrl, onAddToList, publicProfileViewModel) {
                     tvEntryProvider(
                         actions = actions,
                         openUrl = openUrl,
                         onAddToList = onAddToList,
+                        publicProfileViewModel = publicProfileViewModel,
                     )
                 }
                 TabDisplay(
@@ -498,9 +503,15 @@ private fun tvEntryProvider(
     actions: NavActions,
     openUrl: (String) -> Unit,
     onAddToList: (MediaSummary) -> Unit,
+    publicProfileViewModel: PublicProfileViewModel,
 ): (NavKey) -> NavEntry<NavKey> = entryProvider {
     topLevelEntries(actions = actions, onAddToList = onAddToList)
-    pushedEntries(actions = actions, openUrl = openUrl, onAddToList = onAddToList)
+    pushedEntries(
+        actions = actions,
+        openUrl = openUrl,
+        onAddToList = onAddToList,
+        publicProfileViewModel = publicProfileViewModel,
+    )
 }
 
 /** The three bottom-navigation roots. */
@@ -552,6 +563,7 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
     actions: NavActions,
     openUrl: (String) -> Unit,
     onAddToList: (MediaSummary) -> Unit,
+    publicProfileViewModel: PublicProfileViewModel,
 ) {
     entry<Badges> {
         BadgesRoute(onBack = actions.onBack)
@@ -567,7 +579,7 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
             onBack = actions.onBack,
         )
     }
-    publicProfileEntries(actions)
+    publicProfileEntries(actions, publicProfileViewModel)
     editorEntries(actions)
     entry<CustomListDetail> { key ->
         CustomListDetailRoute(

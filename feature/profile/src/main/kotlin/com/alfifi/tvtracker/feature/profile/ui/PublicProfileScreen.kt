@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,8 +58,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -140,12 +143,11 @@ internal fun PublicProfileScreen(
         topBar = {
             TopAppBar(
                 title = {
+                    // The bar stays nameless until the owner's own name has scrolled into it:
+                    // a generic «ملف عامّ» flashed for the first second of every load and told
+                    // the visitor nothing the header below does not say better.
                     Text(
-                        text = when {
-                            loaded == null -> stringResource(R.string.public_profile_title)
-                            showTitle -> loaded.profile.name
-                            else -> ""
-                        },
+                        text = if (loaded != null && showTitle) loaded.profile.name else "",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1061,15 +1063,16 @@ internal fun PublicProfileSectionScreen(
     onMediaClick: (MediaSummary) -> Unit = {},
     onPersonClick: (Long) -> Unit = {},
 ) {
+    var selectedKey by remember(sectionKey) { mutableStateOf(sectionKey) }
     val loaded = state as? PublicProfileUiState.Loaded
-    val section = loaded?.profile?.sections?.let { sections -> findPublicSection(sections, sectionKey) }
+    val section = loaded?.profile?.sections?.let { sections -> findPublicSection(sections, selectedKey) }
     Scaffold(
         modifier = modifier,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        text = section?.sectionTitle() ?: stringResource(R.string.public_profile_title),
+                        text = section?.sectionTitle().orEmpty(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1096,6 +1099,8 @@ internal fun PublicProfileSectionScreen(
                 PublicSectionBody(
                     profile = state.profile,
                     section = section,
+                    selectedKey = selectedKey,
+                    onSelectSection = { selectedKey = it },
                     refreshing = state.refreshing,
                     onRefresh = onRefresh,
                     onOpenItem = { item -> openPublicItem(item, onMediaClick, onPersonClick) },
@@ -1121,6 +1126,8 @@ private fun PublicProfileSection.sectionTitle(): String = when (this) {
 private fun PublicSectionBody(
     profile: PublicProfileView,
     section: PublicProfileSection,
+    selectedKey: String,
+    onSelectSection: (String) -> Unit,
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onOpenItem: (SharedContentItem) -> Unit,
@@ -1131,6 +1138,11 @@ private fun PublicSectionBody(
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = TvSpacing.md),
             color = MaterialTheme.colorScheme.outlineVariant,
+        )
+        PublicSectionSwitcher(
+            sections = profile.sections,
+            selectedKey = selectedKey,
+            onSelectSection = onSelectSection,
         )
         val content: @Composable () -> Unit = {
             PublicSectionContent(
@@ -1148,6 +1160,38 @@ private fun PublicSectionBody(
             ) { content() }
         } else {
             Box(modifier = Modifier.weight(1f)) { content() }
+        }
+    }
+}
+
+/**
+ * The shelf switcher under the header: hop between the owner's shelves without going back
+ * to the overview and hunting for the next heading. Hidden when there is only one shelf.
+ */
+@Composable
+private fun PublicSectionSwitcher(
+    sections: List<PublicProfileSection>,
+    selectedKey: String,
+    onSelectSection: (String) -> Unit,
+) {
+    if (sections.size <= 1) return
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+    ) {
+        items(sections, key = { candidate -> sectionKeyOf(candidate) }) { candidate ->
+            FilterChip(
+                selected = sectionKeyOf(candidate) == selectedKey,
+                onClick = { onSelectSection(sectionKeyOf(candidate)) },
+                label = {
+                    Text(
+                        text = candidate.sectionTitle(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
         }
     }
 }

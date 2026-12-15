@@ -7,11 +7,13 @@ import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.SharedCloudList
 import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
 import com.alfifi.tvtracker.core.domain.model.SharedContentItem
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
+import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -138,7 +140,17 @@ data class PublicProfileView(
 class PublicProfileViewModel @Inject constructor(
     private val profiles: ProfileRepository,
     private val details: DetailsRepository,
+    private val browse: BrowseRepository,
 ) : ViewModel() {
+
+    /**
+     * The source the current state was loaded (or is loading) from. One ViewModel instance
+     * backs the overview and every section screen (the app creates it once, above the tabs),
+     * and navigation re-enters a route's `LaunchedEffect` on every return — so a load for the
+     * source already on screen is a no-op instead of a fresh skeleton over loaded rows.
+     */
+    private var activeSnapshotPayload: String? = null
+    private var activeLiveLink: Pair<String, String>? = null
 
     private val _uiState = MutableStateFlow<PublicProfileUiState>(PublicProfileUiState.Loading)
     val uiState: StateFlow<PublicProfileUiState> = _uiState.asStateFlow()
@@ -152,6 +164,9 @@ class PublicProfileViewModel @Inject constructor(
 
     /** Opens the frozen snapshot a `…/profile?data=` link carries. Decoding is synchronous. */
     fun loadSnapshot(payload: String) {
+        if (payload == activeSnapshotPayload && _uiState.value is PublicProfileUiState.Loaded) return
+        activeSnapshotPayload = payload
+        activeLiveLink = null
         cancelLive()
         val share = profiles.decodeShareLink(payload)
         _uiState.value = if (share == null) {
@@ -163,6 +178,15 @@ class PublicProfileViewModel @Inject constructor(
 
     /** Fetches the live profile a `?cloudProfile=…&token=…` link points at. */
     fun loadLive(username: String, token: String) {
+        val link = username to token
+        val standing = _uiState.value
+        if (link == activeLiveLink &&
+            (standing is PublicProfileUiState.Loaded || standing is PublicProfileUiState.Loading)
+        ) {
+            return
+        }
+        activeLiveLink = link
+        activeSnapshotPayload = null
         lastUsername = username
         lastToken = token
         cancelLive()
@@ -230,6 +254,7 @@ class PublicProfileViewModel @Inject constructor(
     fun retry() {
         val username = lastUsername ?: return
         val token = lastToken ?: return
+        activeLiveLink = null
         loadLive(username, token)
     }
 
@@ -246,8 +271,9 @@ class PublicProfileViewModel @Inject constructor(
      */
     private suspend fun enrich(profile: SharedCloudProfile) {
         var current = profile
+        val personChunks = enrichmentPersonIds(profile).chunked(ENRICH_CONCURRENCY)
         val chunks = enrichmentTargets(profile).chunked(ENRICH_CONCURRENCY)
-        if (chunks.isEmpty()) {
+        if (chunks.isEmpty() && personChunks.isEmpty()) {
             _uiState.value = PublicProfileUiState.Loaded(profile.toPublicView())
             return
         }
@@ -258,10 +284,30 @@ class PublicProfileViewModel @Inject constructor(
             fetchedByWork.forEach { (work, fetched) ->
                 if (fetched != null) current = current.enriched(work, fetched)
             }
+            val moreComing = index < chunks.lastIndex || personChunks.isNotEmpty()
             _uiState.value = PublicProfileUiState.Loaded(
-                current.toPublicView(pendingEnrichment = index < chunks.lastIndex),
+                current.toPublicView(pendingEnrichment = moreComing),
             )
         }
+        personChunks.forEachIndexed { index, chunk ->
+            val fetchedByPerson = coroutineScope {
+                chunk.map { personId -> async { personId to fetchPerson(personId) } }.awaitAll()
+            }
+            fetchedByPerson.forEach { (personId, fetched) ->
+                if (fetched != null) current = current.enriched(personId, fetched)
+            }
+            _uiState.value = PublicProfileUiState.Loaded(
+                current.toPublicView(pendingEnrichment = index < personChunks.lastIndex),
+            )
+        }
+    }
+
+    private suspend fun fetchPerson(personId: Long): PersonSummary? = try {
+        browse.personDetail(personId).person
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
     }
 
     private suspend fun fetchWork(work: Pair<String, Long>): MediaDetails? = try {
@@ -271,61 +317,108 @@ class PublicProfileViewModel @Inject constructor(
     } catch (_: Exception) {
         null
     }
+}
 
-    /** The distinct works behind every shelf and list item, in shelf order. */
-    private fun enrichmentTargets(profile: SharedCloudProfile): List<Pair<String, Long>> {
-        val shelves = profile.likedItems + profile.ratedItems + profile.watchlistItems +
-            profile.lists.flatMap { list -> list.items }
-        return shelves
-            .mapNotNull { item -> parseListItemKey(item.key)?.workRef() }
-            .distinct()
-            .take(MAX_ENRICHED_WORKS)
-    }
+private fun SharedCloudProfile.enriched(
+    work: Pair<String, Long>,
+    fetched: MediaDetails,
+): SharedCloudProfile = copy(
+    likedItems = likedItems.enriched(work, fetched),
+    ratedItems = ratedItems.enriched(work, fetched),
+    watchlistItems = watchlistItems.enriched(work, fetched),
+    lists = lists.map { list ->
+        list.copy(items = list.items.enriched(work, fetched))
+    },
+)
 
-    private fun SharedCloudProfile.enriched(
-        work: Pair<String, Long>,
-        fetched: MediaDetails,
-    ): SharedCloudProfile = copy(
-        likedItems = likedItems.enriched(work, fetched),
-        ratedItems = ratedItems.enriched(work, fetched),
-        watchlistItems = watchlistItems.enriched(work, fetched),
-        lists = lists.map { list ->
-            list.copy(items = list.items.enriched(work, fetched))
-        },
-    )
-
-    private fun List<SharedContentItem>.enriched(
-        work: Pair<String, Long>,
-        fetched: MediaDetails,
-    ): List<SharedContentItem> {
-        val year = fetched.releaseDate?.take(4)?.toIntOrNull()
-        return map { item ->
-            if (parseListItemKey(item.key)?.workRef() == work) {
-                item.copy(
-                    title = fetched.title.takeIf { it.isNotBlank() } ?: item.title,
-                    posterPath = fetched.posterPath ?: item.posterPath,
-                    backdropPath = fetched.backdropPath ?: item.backdropPath,
-                    year = year ?: item.year,
-                    imdbRating = fetched.imdbRating?.rating ?: item.imdbRating,
-                    genreIds = fetched.genres.map { genre -> genre.id }
-                        .ifEmpty { item.genreIds },
-                    ageRating = fetched.ageRating?.display ?: item.ageRating,
-                    runtimeMinutes = fetched.runtime ?: item.runtimeMinutes,
-                )
-            } else {
-                item
-            }
+private fun List<SharedContentItem>.enriched(
+    work: Pair<String, Long>,
+    fetched: MediaDetails,
+): List<SharedContentItem> {
+    val year = fetched.releaseDate?.take(4)?.toIntOrNull()
+    return map { item ->
+        if (parseListItemKey(item.key)?.workRef() == work) {
+            item.copy(
+                title = fetched.title.takeIf { it.isNotBlank() } ?: item.title,
+                posterPath = fetched.posterPath ?: item.posterPath,
+                backdropPath = fetched.backdropPath ?: item.backdropPath,
+                year = year ?: item.year,
+                imdbRating = fetched.imdbRating?.rating ?: item.imdbRating,
+                genreIds = fetched.genres.map { genre -> genre.id }
+                    .ifEmpty { item.genreIds },
+                ageRating = fetched.ageRating?.display ?: item.ageRating,
+                runtimeMinutes = fetched.runtime ?: item.runtimeMinutes,
+            )
+        } else {
+            item
         }
     }
+}
 
-    /** The (type, id) a work row opens on TMDB; season/episode rows open their series. */
-    private fun ListItemRef.workRef(): Pair<String, Long>? = when (this) {
-        is ListItemRef.Movie -> "movie" to mediaId
-        is ListItemRef.Series -> "tv" to mediaId
-        is ListItemRef.Season -> "tv" to showId
-        is ListItemRef.Episode -> "tv" to showId
+/** The (type, id) a work row opens on TMDB; season/episode rows open their series. */
+private fun ListItemRef.workRef(): Pair<String, Long>? = when (this) {
+    is ListItemRef.Movie -> "movie" to mediaId
+    is ListItemRef.Series -> "tv" to mediaId
+    is ListItemRef.Season -> "tv" to showId
+    is ListItemRef.Episode -> "tv" to showId
+    else -> null
+}
+
+/** The distinct people behind every person/character item, in shelf order. */
+private fun enrichmentPersonIds(profile: SharedCloudProfile): List<Long> {
+    val shelves = profile.likedItems + profile.ratedItems + profile.watchlistItems +
+        profile.lists.flatMap { list -> list.items }
+    return shelves
+        .mapNotNull { item ->
+            when (val ref = parseListItemKey(item.key)) {
+                is ListItemRef.Person -> ref.personId
+                is ListItemRef.Character -> ref.personId
+                else -> null
+            }
+        }
+        .distinct()
+        .take(MAX_ENRICHED_WORKS)
+}
+
+private fun SharedCloudProfile.enriched(
+    personId: Long,
+    fetched: PersonSummary,
+): SharedCloudProfile = copy(
+    likedItems = likedItems.enrichedPerson(personId, fetched),
+    ratedItems = ratedItems.enrichedPerson(personId, fetched),
+    watchlistItems = watchlistItems.enrichedPerson(personId, fetched),
+    lists = lists.map { list ->
+        list.copy(items = list.items.enrichedPerson(personId, fetched))
+    },
+)
+
+private fun List<SharedContentItem>.enrichedPerson(
+    personId: Long,
+    fetched: PersonSummary,
+): List<SharedContentItem> = map { item ->
+    val refPersonId = when (val ref = parseListItemKey(item.key)) {
+        is ListItemRef.Person -> ref.personId
+        is ListItemRef.Character -> ref.personId
         else -> null
     }
+    if (refPersonId == personId) {
+        item.copy(
+            title = fetched.name.takeIf { it.isNotBlank() } ?: item.title,
+            posterPath = fetched.profilePath ?: item.posterPath,
+        )
+    } else {
+        item
+    }
+}
+
+/** The distinct works behind every shelf and list item, in shelf order. */
+private fun enrichmentTargets(profile: SharedCloudProfile): List<Pair<String, Long>> {
+    val shelves = profile.likedItems + profile.ratedItems + profile.watchlistItems +
+        profile.lists.flatMap { list -> list.items }
+    return shelves
+        .mapNotNull { item -> parseListItemKey(item.key)?.workRef() }
+        .distinct()
+        .take(MAX_ENRICHED_WORKS)
 }
 
 /** The frozen card as the screen shows it: its counters in the account header's order. */
