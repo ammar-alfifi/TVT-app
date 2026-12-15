@@ -4,6 +4,7 @@ package com.alfifi.tvtracker.feature.profile.ui
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,22 +17,21 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -51,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -78,21 +79,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SharedCloudList
 import com.alfifi.tvtracker.core.domain.model.SharedContentItem
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.personId
-import com.alfifi.tvtracker.core.domain.model.toLibraryEntry
 import com.alfifi.tvtracker.core.domain.model.toSummary
 import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.TvBadgeCard
 import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
-import com.alfifi.tvtracker.core.ui.component.TvLibraryCard
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
+import com.alfifi.tvtracker.core.ui.component.TvWideMediaRow
+import com.alfifi.tvtracker.core.ui.component.TvWideMediaRowData
+import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.PublicProfileProvenance
 import com.alfifi.tvtracker.feature.profile.PublicProfileSection
@@ -106,9 +109,9 @@ import kotlinx.coroutines.withContext
 /**
  * «ملف عامّ» — someone else's profile, opened read-only from the link they shared: the
  * person page's scroll-aware title, the account tab's identity block, and then the shelves
- * drawn with the lists' own poster cards in the canonical adaptive grid (the same card a
- * shared list hands its titles to), gathered behind one tab row so a sparse snapshot does
- * not read as one endless scroll. A title tap opens its real details page.
+ * drawn with the lists' own wide row (the same core row a custom list draws), gathered
+ * behind one tab row so a sparse snapshot does not read as one endless scroll. A title
+ * tap opens its real details page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,7 +125,7 @@ internal fun PublicProfileScreen(
     onPersonClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val listState = rememberLazyGridState()
+    val listState = rememberLazyListState()
     // The hero repeats the owner's name; the bar only takes it once the hero has scrolled away,
     // the person page's own bargain. Before anything loads the bar names the screen itself.
     val showTitle by remember(listState) {
@@ -175,7 +178,7 @@ internal fun PublicProfileScreen(
 @Composable
 private fun PublicProfileBody(
     state: PublicProfileUiState,
-    listState: LazyGridState,
+    listState: LazyListState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
@@ -251,7 +254,7 @@ private fun PublicRetryBox(onRetry: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 private fun PublicProfileContent(
     profile: PublicProfileView,
-    listState: LazyGridState,
+    listState: LazyListState,
     onOpenSection: (String) -> Unit,
     onOpenItem: (SharedContentItem) -> Unit,
     modifier: Modifier = Modifier,
@@ -262,22 +265,20 @@ private fun PublicProfileContent(
     } else {
         profile.sections.filter { section -> sectionKeyOf(section) == selectedTab }
     }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = PUBLIC_POSTER_MIN_WIDTH),
+    LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PublicContentPadding,
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
-        item(key = "identity", span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "identity") {
             PublicIdentityHeader(profile = profile)
         }
-        item(key = "stats", span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "stats") {
             PublicStatsCard(stats = profile.stats, onSectionClick = onOpenSection)
         }
         if (profile.sections.size > 1) {
-            item(key = "tabs", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "tabs") {
                 PublicOverviewTabs(
                     sections = profile.sections,
                     selectedKey = selectedTab,
@@ -289,6 +290,7 @@ private fun PublicProfileContent(
             publicSectionItems(
                 section = section,
                 showHeading = selectedTab == null,
+                pending = profile.pendingEnrichment,
                 onOpenSection = onOpenSection,
                 onOpenItem = onOpenItem,
             )
@@ -324,17 +326,19 @@ private fun PublicOverviewTabs(
     }
 }
 
-/** One shelf in the grid: its heading (overview only), then whatever the shelf carries. */
-private fun LazyGridScope.publicSectionItems(
+/** One shelf of the scroll: its sticky heading (overview only), then whatever it carries. */
+@OptIn(ExperimentalFoundationApi::class)
+private fun LazyListScope.publicSectionItems(
     section: PublicProfileSection,
     showHeading: Boolean,
+    pending: Boolean,
     onOpenSection: (String) -> Unit,
     onOpenItem: (SharedContentItem) -> Unit,
 ) {
     when (section) {
         is PublicProfileSection.Titles -> {
             if (showHeading) {
-                item(key = "heading:${section.key}", span = { GridItemSpan(maxLineSpan) }) {
+                stickyHeader(key = "heading:${section.key}") {
                     PublicSectionHeading(
                         title = stringResource(section.headingRes),
                         count = section.items.size,
@@ -342,12 +346,14 @@ private fun LazyGridScope.publicSectionItems(
                     )
                 }
             }
-            publicTitleItems(section.key, section.items, onOpenItem)
+            items(section.items, key = { item -> "${section.key}:${item.key}" }) { item ->
+                PublicWideRow(item = item, pending = pending, onOpenItem = onOpenItem)
+            }
         }
 
         is PublicProfileSection.Badges -> {
             if (showHeading) {
-                item(key = "heading:badges", span = { GridItemSpan(maxLineSpan) }) {
+                stickyHeader(key = "heading:badges") {
                     PublicSectionHeading(
                         title = stringResource(R.string.public_profile_badges_title),
                         count = section.badgeIds.size,
@@ -355,14 +361,14 @@ private fun LazyGridScope.publicSectionItems(
                     )
                 }
             }
-            item(key = "badges", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "badges") {
                 PublicBadgesRail(badgeIds = section.badgeIds)
             }
         }
 
         is PublicProfileSection.Lists -> {
             if (showHeading) {
-                item(key = "heading:lists", span = { GridItemSpan(maxLineSpan) }) {
+                stickyHeader(key = "heading:lists") {
                     PublicSectionHeading(
                         title = stringResource(R.string.public_profile_lists),
                         count = section.lists.size,
@@ -374,13 +380,14 @@ private fun LazyGridScope.publicSectionItems(
                 publicListItems(
                     list = list,
                     listIndex = index,
+                    pending = pending,
                     onOpenItem = onOpenItem,
                 )
             }
         }
 
         PublicProfileSection.ListsHidden -> {
-            item(key = "lists-hidden", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "lists-hidden") {
                 PublicListsHiddenLine()
             }
         }
@@ -388,26 +395,66 @@ private fun LazyGridScope.publicSectionItems(
 }
 
 /**
- * One shelf's titles as the lists draw them: the library poster card, nothing else of our
- * own — so a shared title and a shelved title are the same card everywhere.
+ * One shared title as the lists draw it: the wide row the custom lists use, fed from the
+ * snapshot's own fields — nothing of our own in the drawing, so a shared title and a
+ * shelved title are the same row everywhere.
  */
-private fun LazyGridScope.publicTitleItems(
-    sectionKey: String,
-    items: List<SharedContentItem>,
+@Composable
+private fun PublicWideRow(
+    item: SharedContentItem,
+    pending: Boolean,
     onOpenItem: (SharedContentItem) -> Unit,
 ) {
-    items(items, key = { item -> "$sectionKey:${item.key}" }) { item ->
-        TvLibraryCard(entry = item.toLibraryEntry(), onClick = { onOpenItem(item) })
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        TvWideMediaRow(
+            data = TvWideMediaRowData(
+                title = item.title.orEmpty(),
+                subtitle = item.genreIds.firstOrNull()
+                    ?.let { genreId -> genreLabel(genreId, "") }
+                    ?.takeIf { it.isNotBlank() },
+                metaText = publicItemMetaText(item),
+                posterPath = item.posterPath,
+                backdropPath = item.backdropPath,
+                mediaType = item.toSummary()?.mediaType ?: item.personId()?.let { "person" },
+                mediaId = item.toSummary()?.mediaId ?: item.personId(),
+                publicRating = item.imdbRating,
+                personalRating = item.rating,
+            ),
+            onClick = { onOpenItem(item) },
+            pending = pending,
+            imdbDescription = item.imdbRating?.takeIf { it > 0.0 }?.let { rating ->
+                stringResource(R.string.public_profile_imdb_desc, RatingFormat.oneDecimal(rating))
+            },
+        )
     }
 }
 
-/** One owner's list inside the grid: its name and count over its poster cards. */
-private fun LazyGridScope.publicListItems(
+/** Age rating, length and year — one quiet metadata line, missing pieces dropped. */
+@Composable
+private fun publicItemMetaText(item: SharedContentItem): String? {
+    val pieces = buildList {
+        item.ageRating?.takeIf { it.isNotBlank() }?.let(::add)
+        item.runtimeMinutes?.takeIf { it > 0 }?.let {
+            add(stringResource(R.string.public_profile_row_minutes, it.toString()))
+        }
+        item.year?.let { add(it.toString()) }
+    }
+    return pieces.joinToString(ROW_META_SEPARATOR).takeIf { pieces.isNotEmpty() }
+}
+
+/** One owner's list inside the scroll: its name and count over its wide rows. */
+private fun LazyListScope.publicListItems(
     list: SharedCloudList,
     listIndex: Int,
+    pending: Boolean,
     onOpenItem: (SharedContentItem) -> Unit,
 ) {
-    item(key = "list-heading:$listIndex", span = { GridItemSpan(maxLineSpan) }) {
+    item(key = "list-heading:$listIndex") {
         Column(modifier = Modifier.padding(top = TvSpacing.md, bottom = TvSpacing.xxs)) {
             Text(
                 text = list.name,
@@ -427,7 +474,9 @@ private fun LazyGridScope.publicListItems(
             )
         }
     }
-    publicTitleItems("list$listIndex", list.items, onOpenItem)
+    items(list.items, key = { item -> "list$listIndex:${item.key}" }) { item ->
+        PublicWideRow(item = item, pending = pending, onOpenItem = onOpenItem)
+    }
 }
 
 /**
@@ -826,20 +875,18 @@ private fun decodeDataUri(dataUri: String): android.graphics.Bitmap? {
 
 /**
  * The loading skeleton at the loaded screen's own dimensions — avatar, name bars, the stats
- * card and a first screen of poster cells — so nothing jumps when the profile lands.
+ * card and a first screen of wide rows — so nothing jumps when the profile lands.
  */
 @Composable
 private fun PublicProfileSkeleton(modifier: Modifier = Modifier) {
     val loadingDescription = stringResource(R.string.public_profile_loading)
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = PUBLIC_POSTER_MIN_WIDTH),
+    LazyColumn(
         modifier = modifier.fillMaxSize().semantics { contentDescription = loadingDescription },
         contentPadding = PublicContentPadding,
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         userScrollEnabled = false,
     ) {
-        item(key = "skeleton-identity", span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "skeleton-identity") {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = TvSpacing.md),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -860,7 +907,7 @@ private fun PublicProfileSkeleton(modifier: Modifier = Modifier) {
                 )
             }
         }
-        item(key = "skeleton-stats", span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "skeleton-stats") {
             ShimmerBox(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -872,8 +919,8 @@ private fun PublicProfileSkeleton(modifier: Modifier = Modifier) {
             ShimmerBox(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(POSTER_RATIO)
-                    .clip(MaterialTheme.shapes.medium),
+                    .height(ROW_MIN_HEIGHT)
+                    .clip(MaterialTheme.shapes.large),
             )
         }
     }
@@ -1016,6 +1063,7 @@ private fun PublicSectionBody(
         val content: @Composable () -> Unit = {
             PublicSectionContent(
                 section = section,
+                pending = profile.pendingEnrichment,
                 onOpenItem = onOpenItem,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -1064,22 +1112,23 @@ private fun PublicSectionSwitcher(
     }
 }
 
-/** The shelf itself: poster cards, the badges grid, or the owner's lists under their names. */
+/** The shelf itself: wide rows, the badges grid, or the owner's lists under their names. */
 @Composable
 private fun PublicSectionContent(
     section: PublicProfileSection,
+    pending: Boolean,
     onOpenItem: (SharedContentItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (section) {
-        is PublicProfileSection.Titles -> LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = PUBLIC_POSTER_MIN_WIDTH),
+        is PublicProfileSection.Titles -> LazyColumn(
             modifier = modifier,
             contentPadding = PaddingValues(TvSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
-            publicTitleItems(section.key, section.items, onOpenItem)
+            items(section.items, key = { item -> item.key }) { item ->
+                PublicWideRow(item = item, pending = pending, onOpenItem = onOpenItem)
+            }
         }
 
         is PublicProfileSection.Badges -> BoxWithConstraints(modifier = modifier) {
@@ -1096,17 +1145,16 @@ private fun PublicSectionContent(
             }
         }
 
-        is PublicProfileSection.Lists -> LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = PUBLIC_POSTER_MIN_WIDTH),
+        is PublicProfileSection.Lists -> LazyColumn(
             modifier = modifier,
             contentPadding = PaddingValues(TvSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             section.lists.forEachIndexed { index, list ->
                 publicListItems(
                     list = list,
                     listIndex = index,
+                    pending = pending,
                     onOpenItem = onOpenItem,
                 )
             }
@@ -1151,19 +1199,17 @@ private fun PublicSectionHeader(profile: PublicProfileView) {
     }
 }
 
-/** The section screen's loading face: the pinned header's outline over a first screen of posters. */
+/** The section screen's loading face: the pinned header's outline over a first screen of rows. */
 @Composable
 private fun PublicSectionSkeleton(modifier: Modifier = Modifier) {
     val loadingDescription = stringResource(R.string.public_profile_loading)
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = PUBLIC_POSTER_MIN_WIDTH),
+    LazyColumn(
         modifier = modifier.fillMaxSize().semantics { contentDescription = loadingDescription },
         contentPadding = PaddingValues(TvSpacing.md),
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         userScrollEnabled = false,
     ) {
-        item(key = "skeleton-header", span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "skeleton-header") {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
@@ -1187,8 +1233,8 @@ private fun PublicSectionSkeleton(modifier: Modifier = Modifier) {
             ShimmerBox(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(POSTER_RATIO)
-                    .clip(MaterialTheme.shapes.medium),
+                    .height(ROW_MIN_HEIGHT)
+                    .clip(MaterialTheme.shapes.large),
             )
         }
     }
@@ -1208,11 +1254,12 @@ private val PublicContentPadding = PaddingValues(
     bottom = TvSpacing.xl,
 )
 
-/** The lists grid's poster cell: at least 104dp wide at 2:3 — the shared list's own measure. */
-private val PUBLIC_POSTER_MIN_WIDTH = 104.dp
-private const val POSTER_RATIO = 2f / 3f
 private val STAT_MEDALLION_SIZE = 36.dp
 private val STAT_DIVIDER_HEIGHT = 44.dp
+
+/** The wide row's minimum height — the skeleton rows stand at the loaded rows' own height. */
+private val ROW_MIN_HEIGHT = 144.dp
+private const val ROW_META_SEPARATOR = " · "
 
 private val SECTION_HEADER_AVATAR_SIZE = 56.dp
 private val BADGE_MEDIUM_WIDTH = 600.dp
@@ -1235,7 +1282,7 @@ private const val SECTION_KEY_LISTS = "lists"
 private const val FOUR_STATS = 4
 private const val TWO_PER_ROW = 2
 private const val THREE_PER_ROW = 3
-private const val SKELETON_ROW_COUNT = 9
+private const val SKELETON_ROW_COUNT = 4
 
 private const val DATA_URI_PREFIX = "data:image/"
 private const val AVATAR_MAX_DIMENSION = 256

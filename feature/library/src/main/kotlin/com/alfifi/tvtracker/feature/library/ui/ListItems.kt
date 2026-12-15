@@ -5,14 +5,8 @@ package com.alfifi.tvtracker.feature.library.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -41,12 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.ListItem
@@ -54,11 +45,8 @@ import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
 import com.alfifi.tvtracker.core.ui.component.PosterPlaceholder
-import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
-import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
-import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /**
  * The title to draw for a row.
@@ -428,109 +416,6 @@ private fun MenuLikeItem(item: ListItem, onLike: () -> Unit, onDismiss: () -> Un
 }
 
 /**
- * The score stack: the IMDb score takes its own line, and the user's own marks (the heart and the
- * five stars) sit on the line under it, with the review beneath them.
- *
- * [showRating] is the list's «تقييمي» switch. The review is not behind a switch — it is the one
- * detail the user wrote, so the row always shows it, with the heart that explains it.
- */
-@Composable
-internal fun PersonalRatingLine(
-    item: ListItem,
-    modifier: Modifier = Modifier,
-    publicRating: Double? = null,
-) {
-    val rating = item.personalRating?.takeIf { it > 0.0 }
-    val public = publicRating?.takeIf { it > 0.0 }
-    val review = item.review?.takeIf { it.isNotBlank() }
-    val nothingToShow = public == null && rating == null && !item.isLiked && review == null
-    if (nothingToShow) return
-
-    val description = rating?.let {
-        stringResource(R.string.library_rating_value_desc, RatingFormat.oneDecimal(it), SCALE_MAX.toString())
-    }
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (description != null) {
-                    Modifier.semantics { contentDescription = description }
-                } else {
-                    Modifier
-                },
-            ),
-    ) {
-        if (public != null) PublicScore(public)
-        if (item.isLiked || rating != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-            ) {
-                if (item.isLiked) {
-                    Icon(
-                        imageVector = Icons.Filled.Favorite,
-                        contentDescription = stringResource(R.string.library_meta_liked_desc),
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-                if (rating != null) PersonalStars(rating)
-            }
-        }
-        review?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-/**
- * The item's public score, labelled by the IMDb wordmark rather than a star: the star already means
- * the user's own five-star rating on the same line, so the score needed a mark of its own.
- */
-@Composable
-private fun PublicScore(rating: Double) {
-    val text = RatingFormat.oneDecimal(rating)
-    val description = stringResource(R.string.library_row_rating_desc, text)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-        modifier = Modifier.semantics { contentDescription = description },
-    ) {
-        Image(
-            painter = painterResource(CoreUiR.drawable.ic_imdb),
-            contentDescription = null,
-            modifier = Modifier
-                .height(11.dp)
-                .aspectRatio(IMDB_LOGO_RATIO),
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
-}
-
-/** The shared five-star run: same glyphs, fill direction and RTL order as the details control. */
-@Composable
-private fun PersonalStars(rating: Double) {
-    StarRatingDisplay(
-        rating = rating,
-        starSize = 14.dp,
-        modifier = Modifier.clearAndSetSemantics { },
-    )
-}
-
-private const val IMDB_LOGO_RATIO = 575f / 289.83f
-
-/**
  * One image loader for both views: a stored TMDB path goes through the poster helper, while an
  * imported web poster (a local `file://` copy or a raw URL) is handed to the generic loader as-is.
  * A missing poster shows the title placeholder instead of a blank rectangle.
@@ -574,4 +459,4 @@ internal fun isDirectImage(path: String): Boolean =
         path.startsWith("http://") ||
         path.startsWith("https://")
 
-private const val SCALE_MAX = 10
+internal const val SCALE_MAX = 10

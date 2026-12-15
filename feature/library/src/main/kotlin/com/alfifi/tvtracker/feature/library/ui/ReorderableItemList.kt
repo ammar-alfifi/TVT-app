@@ -3,7 +3,6 @@
 package com.alfifi.tvtracker.feature.library.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -11,18 +10,10 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -32,7 +23,6 @@ import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -43,26 +33,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.format.formatShortDate
 import com.alfifi.tvtracker.core.domain.model.ListItem
-import com.alfifi.tvtracker.core.ui.component.ArtBackdrop
+import com.alfifi.tvtracker.core.ui.component.TvWideMediaRow
+import com.alfifi.tvtracker.core.ui.component.TvWideMediaRowData
 import com.alfifi.tvtracker.core.ui.component.genreLabel
-import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.android.awaitFrame
@@ -332,33 +319,27 @@ private fun ListItemRow(
             .zIndex(if (isDragging) 1f else 0f)
             .graphicsLayer { translationY = offsetY },
     ) {
-        Box {
-            RowBackdrop(item = item)
-            Row(
-                verticalAlignment = Alignment.Top,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // The content fixes the row height; every poster then fills that exact height.
-                    .heightIn(min = ROW_MIN_HEIGHT)
-                    .height(IntrinsicSize.Min)
-                    .semantics {
-                        if (modes.selectionMode) selected = item.key in modes.selectedKeys
-                    }
-                    .combinedClickable(
-                        onClick = actions.onClick,
-                        onLongClick = actions.onLongClick,
-                        role = if (modes.selectionMode) Role.Checkbox else Role.Button,
-                    ),
-            ) {
-                RowPoster(
-                    item = item,
-                    modes = modes,
-                    onToggleSelection = actions.onToggleSelection,
-                    modifier = Modifier
-                        .width(ROW_POSTER_WIDTH + POSTER_MARGIN)
-                        .height(POSTER_HEIGHT),
-                )
-                RowInfo(
+        TvWideMediaRow(
+            data = item.toWideRowData(modes.dateLabelRes),
+            onClick = actions.onClick,
+            onLongClick = actions.onLongClick,
+            selected = if (modes.selectionMode) item.key in modes.selectedKeys else null,
+            customImage = { path, imageModifier ->
+                ListItemImage(path, item.displayTitle(), imageModifier)
+            },
+            posterOverlay = if (modes.selectionMode) {
+                {
+                    SelectionCheckbox(
+                        checked = item.key in modes.selectedKeys,
+                        onCheckedChange = actions.onToggleSelection,
+                        modifier = Modifier.align(Alignment.TopStart),
+                    )
+                }
+            } else {
+                null
+            },
+            trailing = {
+                ListItemTrailing(
                     item = item,
                     modes = modes,
                     actions = actions,
@@ -367,88 +348,26 @@ private fun ListItemRow(
                     dragState = dragState,
                     onDragStart = onDragStart,
                     onDragStop = onDragStop,
-                    modifier = Modifier.weight(1f),
                 )
-            }
-        }
+            },
+            likedDescription = stringResource(R.string.library_meta_liked_desc),
+            ratingDescription = item.personalRating?.takeIf { it > 0.0 }?.let { rating ->
+                stringResource(
+                    R.string.library_rating_value_desc,
+                    RatingFormat.oneDecimal(rating),
+                    SCALE_MAX.toString(),
+                )
+            },
+            imdbDescription = item.meta?.rating?.takeIf { it > 0.0 }?.let { rating ->
+                stringResource(R.string.library_row_rating_desc, RatingFormat.oneDecimal(rating))
+            },
+        )
     }
 }
 
-/**
- * The wide still behind a row, from the app's one art-backed card: only landscape art belongs here.
- * A title without one keeps the row's own surface, because a poster is the wrong shape and a
- * blurred copy of it reads as a mistake rather than as art.
- */
+/** The row's trailing affordance by mode: nothing when picking, the drag handle when reordering. */
 @Composable
-private fun BoxScope.RowBackdrop(item: ListItem) {
-    ArtBackdrop(path = item.meta?.stillPath, url = TmdbImages::backdrop)
-}
-
-/**
- * The poster at the row's start (right, in Arabic), flush with the row edges and as tall as the
- * content: the primary image on top (60%) and, when the item has a second image, the secondary
- * below it (40%). No side margin — the image is the edge; the row shape clips its outer corners.
- */
-@Composable
-private fun RowPoster(
-    item: ListItem,
-    modes: ListModes,
-    onToggleSelection: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val split = item.showsSecondaryPoster
-    Column(
-        verticalArrangement = Arrangement.spacedBy(POSTER_GAP),
-        modifier = modifier.padding(
-            start = POSTER_MARGIN,
-            top = POSTER_MARGIN,
-            bottom = POSTER_MARGIN,
-        ),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(if (split) PRIMARY_SHARE else 1f)
-                .clip(MaterialTheme.shapes.medium),
-        ) {
-            ListItemImage(
-                path = item.effectiveImagePath,
-                contentDescription = item.displayTitle(),
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (modes.selectionMode) {
-                SelectionCheckbox(
-                    checked = item.key in modes.selectedKeys,
-                    onCheckedChange = onToggleSelection,
-                    modifier = Modifier.align(Alignment.TopStart),
-                )
-            }
-        }
-        if (split) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(SECONDARY_SHARE)
-                    .clip(MaterialTheme.shapes.medium),
-            ) {
-                ListItemImage(
-                    path = item.secondaryImagePath,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-    }
-}
-
-/**
- * The row's content: identity, genre, the metadata line and the user's own ratings/review.
- *
- * Everything the list can show is on this strip; there is no second expansion. The three switches
- * only drop the optional pieces, while the review stays because it is the user's own note.
- */
-@Composable
-private fun RowInfo(
+private fun ListItemTrailing(
     item: ListItem,
     modes: ListModes,
     actions: ItemActions,
@@ -457,104 +376,68 @@ private fun RowInfo(
     dragState: DraggableState,
     onDragStart: () -> Unit,
     onDragStop: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val trailing: @Composable () -> Unit = {
-        when {
-            modes.selectionMode -> Unit
-            // A smart list's row: everything personal is editable, but the rules own removal and
-            // the order — so the menu keeps its rating, like, images and cover, drops the move and
-            // the delete, and gains «إخفاء من القائمة».
-            modes.smart -> ItemMenuButton(
-                item = item,
-                onRate = actions.onRate,
-                onLike = actions.onLike,
-                onEditImages = actions.onEditImages,
-                onToggleCover = actions.onToggleCover,
-                isCover = actions.isCover,
-                onHide = actions.onHide,
-            )
-            modes.reorderMode -> DragHandle(
-                dragState = dragState,
-                onDragStart = onDragStart,
-                onDragStop = onDragStop,
-                onMoveUp = onMoveUp,
-                onMoveDown = onMoveDown,
-            )
-            else -> ItemMenuButton(
-                item = item,
-                onRate = actions.onRate,
-                onLike = actions.onLike,
-                onEditImages = actions.onEditImages,
-                onRemove = actions.onRemove,
-                onMoveUp = onMoveUp,
-                onMoveDown = onMoveDown,
-                onToggleCover = actions.onToggleCover,
-                isCover = actions.isCover,
-            )
-        }
+    when {
+        modes.selectionMode -> Unit
+        // A smart list's row: everything personal is editable, but the rules own removal and
+        // the order — so the menu keeps its rating, like, images and cover, drops the move and
+        // the delete, and gains «إخفاء من القائمة».
+        modes.smart -> ItemMenuButton(
+            item = item,
+            onRate = actions.onRate,
+            onLike = actions.onLike,
+            onEditImages = actions.onEditImages,
+            onToggleCover = actions.onToggleCover,
+            isCover = actions.isCover,
+            onHide = actions.onHide,
+        )
+        modes.reorderMode -> DragHandle(
+            dragState = dragState,
+            onDragStart = onDragStart,
+            onDragStop = onDragStop,
+            onMoveUp = onMoveUp,
+            onMoveDown = onMoveDown,
+        )
+        else -> ItemMenuButton(
+            item = item,
+            onRate = actions.onRate,
+            onLike = actions.onLike,
+            onEditImages = actions.onEditImages,
+            onRemove = actions.onRemove,
+            onMoveUp = onMoveUp,
+            onMoveDown = onMoveDown,
+            onToggleCover = actions.onToggleCover,
+            isCover = actions.isCover,
+        )
     }
-    RowSummary(
-        item = item,
-        modes = modes,
-        trailing = trailing,
-        modifier = modifier.padding(
-            start = TvSpacing.sm,
-            end = TvSpacing.xxs,
-            top = TvSpacing.xxs,
-            bottom = TvSpacing.xs,
-        ),
-    )
 }
 
-/** The strip: title, genre, the age/length/year line, the public score and the user's review. */
+/** The shared wide row's data for one list item: identity, art and scores, nothing more. */
 @Composable
-private fun RowSummary(
-    item: ListItem,
-    modes: ListModes,
-    trailing: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = item.displayTitle(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            trailing()
-        }
-        RowSubtitle(item = item)
-        RowMeta(item = item)
-        PersonalRatingLine(
-            item = item,
-            publicRating = item.meta?.rating,
-            modifier = Modifier.padding(top = TvSpacing.xxs),
-        )
-        modes.dateLabelRes?.let { labelRes -> RowDate(item = item, labelRes = labelRes) }
-    }
-}
+private fun ListItem.toWideRowData(dateLabelRes: Int?): TvWideMediaRowData = TvWideMediaRowData(
+    title = displayTitle(),
+    subtitle = listItemSubtitle(this),
+    metaText = listItemMetaText(this),
+    dateText = listItemDateText(this, dateLabelRes),
+    review = review,
+    posterPath = effectiveImagePath,
+    secondaryPosterPath = if (showsSecondaryPoster) secondaryImagePath else null,
+    backdropPath = meta?.stillPath,
+    publicRating = meta?.rating,
+    personalRating = personalRating,
+    isLiked = isLiked,
+)
 
 /**
  * The one date the list is about, under the score stack: when it was added, watched or rated.
- *
  * The mapping never guesses — a pinned row carries exactly one of the three stamps (see
  * `LibraryEntry.toRow`), so the label the screen passed always matches the date it reads.
  */
 @Composable
-private fun RowDate(item: ListItem, labelRes: Int, modifier: Modifier = Modifier) {
-    val stamp = item.watchedDate ?: item.ratedAt ?: item.addedAt.takeIf { it > 0 } ?: return
-    Text(
-        text = stringResource(labelRes, formatListDate(stamp)),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier.padding(top = TvSpacing.xxs),
-    )
+private fun listItemDateText(item: ListItem, labelRes: Int?): String? {
+    val label = labelRes ?: return null
+    val stamp = item.watchedDate ?: item.ratedAt ?: item.addedAt.takeIf { it > 0 }
+    return stamp?.let { stamp -> stringResource(label, formatListDate(stamp)) }
 }
 
 /** `dd/MM/yyyy`, Western digits and isolated LTR so RTL does not reorder the groups. */
@@ -566,7 +449,7 @@ internal fun formatListDate(timestamp: Long): String = formatShortDate(timestamp
  * person with the department TMDB reports.
  */
 @Composable
-private fun RowSubtitle(item: ListItem, modifier: Modifier = Modifier) {
+private fun listItemSubtitle(item: ListItem): String? {
     val work = item.workTitle?.takeIf { it.isNotBlank() }
     // Prefer the id: it names the genre in the app's language. A payload that only carried names
     // (an imported row) still reads through the name table.
@@ -578,27 +461,19 @@ private fun RowSubtitle(item: ListItem, modifier: Modifier = Modifier) {
             ?.let { genreLabel(it) }
     val network = item.meta?.network?.takeIf { it.isNotBlank() }
     val subtitle = item.subtitle?.takeIf { it.isNotBlank() }
-    val text = when {
+    return when {
         work != null && genre != null -> "$work · $genre"
         work != null -> work
         genre != null -> genre
         network != null -> network
         subtitle != null -> subtitle
-        else -> return
+        else -> null
     }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier.padding(top = 1.dp),
-    )
 }
 
 /** Age rating, episode/film length and year — one quiet metadata line under the identity. */
 @Composable
-private fun RowMeta(item: ListItem, modifier: Modifier = Modifier) {
+private fun listItemMetaText(item: ListItem): String? {
     val meta = item.meta
     val pieces = buildList {
         meta?.ageRating?.takeIf { it.isNotBlank() }?.let(::add)
@@ -607,15 +482,7 @@ private fun RowMeta(item: ListItem, modifier: Modifier = Modifier) {
         }
         meta?.year?.let { add(it.toString()) }
     }
-    if (pieces.isEmpty()) return
-    Text(
-        text = pieces.joinToString(ROW_META_SEPARATOR),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier.fillMaxWidth().padding(top = 2.dp),
-    )
+    return pieces.joinToString(ROW_META_SEPARATOR).takeIf { pieces.isNotEmpty() }
 }
 
 /** A picked row keeps the primary frame; a drop target only changes the surface tone. */
@@ -678,17 +545,7 @@ private fun DragHandle(
     }
 }
 
-private val ROW_MIN_HEIGHT = 144.dp
-private val ROW_POSTER_WIDTH = 100.dp
-private val POSTER_MARGIN = 4.dp
-private val POSTER_GAP = 2.dp
-private val POSTER_HEIGHT = ROW_POSTER_WIDTH / ROW_POSTER_RATIO + POSTER_MARGIN * 2 + POSTER_GAP
-private const val PRIMARY_SHARE = 0.6f
-private const val SECONDARY_SHARE = 0.4f
 private val ELEVATION = 4.dp
-
-/** `.list-item .series-poster-wrapper { aspect-ratio: 2/3 }`. */
-private const val ROW_POSTER_RATIO = 2f / 3f
 
 /** The metadata values the strip joins with a middle dot, exactly like the reference row. */
 private const val ROW_META_SEPARATOR = " · "
