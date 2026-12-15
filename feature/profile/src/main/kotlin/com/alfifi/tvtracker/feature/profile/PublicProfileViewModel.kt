@@ -50,8 +50,14 @@ sealed interface PublicProfileUiState {
     /** The fetch failed for a reason that can heal on its own (network, server, rate limit). */
     data object Retryable : PublicProfileUiState
 
-    /** The profile, mapped to what the screen draws. */
-    data class Loaded(val profile: PublicProfileView) : PublicProfileUiState
+    /**
+     * The profile, mapped to what the screen draws. [refreshing] is a pull-to-refresh already
+     * in flight over a profile that stays on screen — the loaded rows never blank out to reload.
+     */
+    data class Loaded(
+        val profile: PublicProfileView,
+        val refreshing: Boolean = false,
+    ) : PublicProfileUiState
 }
 
 /** What the frozen snapshot knows about its age; the live profile simply says it is live. */
@@ -63,8 +69,17 @@ sealed interface PublicProfileProvenance {
     data object Live : PublicProfileProvenance
 }
 
-/** One number in the profile's stats card: a value and the caption that names it. */
-data class PublicProfileStat(@param:StringRes val labelRes: Int, val value: Int)
+/**
+ * One number in the profile's stats card: a value and the caption that names it.
+ * [sectionKey] names the shelf the number counts, when the profile has one — tapping the
+ * stat opens that shelf on its own screen; a stat without a shelf (watched on a snapshot,
+ * or lists a token hides) is inert.
+ */
+data class PublicProfileStat(
+    @param:StringRes val labelRes: Int,
+    val value: Int,
+    val sectionKey: String? = null,
+)
 
 /**
  * One part of the profile below the stats card. A shelf exists only when the owner has
@@ -104,6 +119,12 @@ data class PublicProfileView(
     val provenance: PublicProfileProvenance,
     val stats: List<PublicProfileStat>,
     val sections: List<PublicProfileSection>,
+    /**
+     * True while the live profile's TMDB enrichment is still landing: rows whose display data
+     * has not arrived yet draw a shimmer instead of an empty placeholder. Always false for a
+     * snapshot, which arrives complete.
+     */
+    val pendingEnrichment: Boolean = false,
 )
 
 /**
@@ -157,7 +178,9 @@ class PublicProfileViewModel @Inject constructor(
             }
             when (result) {
                 is CloudResult.Success -> {
-                    _uiState.value = PublicProfileUiState.Loaded(result.value.toPublicView())
+                    _uiState.value = PublicProfileUiState.Loaded(
+                        result.value.toPublicView(pendingEnrichment = true),
+                    )
                     enrich(result.value)
                 }
                 is CloudResult.Failure ->
@@ -166,6 +189,39 @@ class PublicProfileViewModel @Inject constructor(
                     } else {
                         PublicProfileUiState.Invalid
                     }
+            }
+        }
+    }
+
+    /**
+     * Pull-to-refresh over a profile already on screen: the loaded rows stay put behind the
+     * refreshing indicator, and a failed re-fetch quietly keeps them — the remedy for a stale
+     * live document, never a blank screen. A snapshot has no credentials to refresh with and
+     * ignores this, as does any state that is not already loaded.
+     */
+    fun refreshLive() {
+        val current = _uiState.value as? PublicProfileUiState.Loaded
+        val link = lastUsername?.let { username -> lastToken?.let { token -> username to token } }
+        if (current == null || current.refreshing || link == null) return
+        _uiState.value = current.copy(refreshing = true)
+        cancelLive()
+        liveJob = viewModelScope.launch {
+            val result = try {
+                profiles.fetchSharedCloudProfile(link.first, link.second)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+            val fresh = (result as? CloudResult.Success)?.value
+            if (fresh != null) {
+                _uiState.value = PublicProfileUiState.Loaded(
+                    fresh.toPublicView(pendingEnrichment = true),
+                )
+                enrich(fresh)
+            } else {
+                val standing = _uiState.value as? PublicProfileUiState.Loaded
+                _uiState.value = (standing ?: current).copy(refreshing = false)
             }
         }
     }
@@ -190,14 +246,21 @@ class PublicProfileViewModel @Inject constructor(
      */
     private suspend fun enrich(profile: SharedCloudProfile) {
         var current = profile
-        for (chunk in enrichmentTargets(profile).chunked(ENRICH_CONCURRENCY)) {
+        val chunks = enrichmentTargets(profile).chunked(ENRICH_CONCURRENCY)
+        if (chunks.isEmpty()) {
+            _uiState.value = PublicProfileUiState.Loaded(profile.toPublicView())
+            return
+        }
+        chunks.forEachIndexed { index, chunk ->
             val fetchedByWork = coroutineScope {
                 chunk.map { work -> async { work to fetchWork(work) } }.awaitAll()
             }
             fetchedByWork.forEach { (work, fetched) ->
                 if (fetched != null) current = current.enriched(work, fetched)
             }
-            _uiState.value = PublicProfileUiState.Loaded(current.toPublicView())
+            _uiState.value = PublicProfileUiState.Loaded(
+                current.toPublicView(pendingEnrichment = index < chunks.lastIndex),
+            )
         }
     }
 
@@ -274,10 +337,22 @@ private fun ProfileShare.toPublicView(): PublicProfileView = PublicProfileView(
     provenance = PublicProfileProvenance.Snapshot(createdAtMillis),
     stats = listOf(
         PublicProfileStat(R.string.profile_stat_watched, stats.watched),
-        PublicProfileStat(R.string.profile_stat_rated, stats.rated),
+        PublicProfileStat(
+            R.string.profile_stat_rated,
+            stats.rated,
+            SECTION_HIGHLIGHTS.takeIf { highlights.isNotEmpty() },
+        ),
         PublicProfileStat(R.string.profile_stat_watchlist, stats.watchlist),
-        PublicProfileStat(R.string.profile_stat_liked, stats.liked),
-        PublicProfileStat(R.string.profile_stat_badges, stats.badges),
+        PublicProfileStat(
+            R.string.profile_stat_liked,
+            stats.liked,
+            SECTION_HIGHLIGHTS.takeIf { highlights.isNotEmpty() },
+        ),
+        PublicProfileStat(
+            R.string.profile_stat_badges,
+            stats.badges,
+            SECTION_BADGES.takeIf { badgeIds.isNotEmpty() },
+        ),
     ),
     sections = buildList {
         if (highlights.isNotEmpty()) {
@@ -296,17 +371,24 @@ private fun ProfileShare.toPublicView(): PublicProfileView = PublicProfileView(
 )
 
 /** The live document as the screen shows it: one shelf per non-empty shelf of the owner. */
-private fun SharedCloudProfile.toPublicView(): PublicProfileView = PublicProfileView(
+private fun SharedCloudProfile.toPublicView(
+    pendingEnrichment: Boolean = false,
+): PublicProfileView = PublicProfileView(
     name = username,
     imageUrl = imageUrl,
     levelId = null,
     points = 0,
     provenance = PublicProfileProvenance.Live,
+    pendingEnrichment = pendingEnrichment,
     stats = listOf(
-        PublicProfileStat(R.string.profile_stat_rated, ratedCount),
-        PublicProfileStat(R.string.profile_stat_liked, likedCount),
-        PublicProfileStat(R.string.profile_stat_watchlist, watchlistCount),
-        PublicProfileStat(R.string.public_profile_lists, lists.size),
+        PublicProfileStat(R.string.profile_stat_rated, ratedCount, SECTION_RATED),
+        PublicProfileStat(R.string.profile_stat_liked, likedCount, SECTION_LIKED),
+        PublicProfileStat(R.string.profile_stat_watchlist, watchlistCount, SECTION_WATCHLIST),
+        PublicProfileStat(
+            R.string.public_profile_lists,
+            lists.size,
+            SECTION_LISTS.takeIf { !listsHidden && lists.isNotEmpty() },
+        ),
     ),
     sections = buildList {
         if (likedItems.isNotEmpty()) {
@@ -386,6 +468,8 @@ private val RETRYABLE_FAILURES = setOf(
 )
 
 private const val SECTION_HIGHLIGHTS = "highlights"
+private const val SECTION_BADGES = "badges"
+private const val SECTION_LISTS = "lists"
 private const val SECTION_LIKED = "liked"
 private const val SECTION_RATED = "rated"
 private const val SECTION_WATCHLIST = "watchlist"

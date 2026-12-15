@@ -17,6 +17,7 @@ fun PublicProfileRoute(
     modifier: Modifier = Modifier,
     onMediaClick: (MediaSummary) -> Unit = {},
     onPersonClick: (Long) -> Unit = {},
+    onOpenSection: (String) -> Unit = {},
     viewModel: PublicProfileViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(payload) { viewModel.loadSnapshot(payload) }
@@ -27,6 +28,8 @@ fun PublicProfileRoute(
         state = state,
         onBack = onBack,
         onRetry = viewModel::retry,
+        onRefresh = viewModel::refreshLive,
+        onOpenSection = onOpenSection,
         modifier = modifier,
         onMediaClick = onMediaClick,
         onPersonClick = onPersonClick,

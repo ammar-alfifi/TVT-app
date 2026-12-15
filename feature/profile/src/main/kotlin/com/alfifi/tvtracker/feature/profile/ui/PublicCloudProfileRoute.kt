@@ -18,6 +18,7 @@ fun PublicCloudProfileRoute(
     modifier: Modifier = Modifier,
     onMediaClick: (MediaSummary) -> Unit = {},
     onPersonClick: (Long) -> Unit = {},
+    onOpenSection: (String) -> Unit = {},
     viewModel: PublicProfileViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(username, token) { viewModel.loadLive(username, token) }
@@ -28,6 +29,8 @@ fun PublicCloudProfileRoute(
         state = state,
         onBack = onBack,
         onRetry = viewModel::retry,
+        onRefresh = viewModel::refreshLive,
+        onOpenSection = onOpenSection,
         modifier = modifier,
         onMediaClick = onMediaClick,
         onPersonClick = onPersonClick,

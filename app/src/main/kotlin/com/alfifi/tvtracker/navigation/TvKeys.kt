@@ -105,3 +105,19 @@ data class PublicProfile(val data: String) : TvKey
 /** A live public profile behind `?cloudProfile=…&token=…`, fetched read-only. */
 @Serializable
 data class PublicCloudProfile(val username: String, val token: String) : TvKey
+
+/**
+ * One shelf of a snapshot public profile on its own screen, under the owner's header.
+ * Carries the same snapshot payload as [PublicProfile] plus the shelf's key — the section
+ * screen re-derives the shelf from the payload instead of hauling the titles through saved state.
+ */
+@Serializable
+data class PublicProfileSection(val data: String, val sectionKey: String) : TvKey
+
+/** One shelf of a live public profile on its own screen, under the owner's header. */
+@Serializable
+data class PublicCloudProfileSection(
+    val username: String,
+    val token: String,
+    val sectionKey: String,
+) : TvKey

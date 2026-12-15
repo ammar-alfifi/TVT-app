@@ -55,9 +55,31 @@ class PublicProfileViewModelTest {
         assertThat(profile?.provenance)
             .isEqualTo(PublicProfileProvenance.Snapshot(createdAtMillis = 0L))
         assertThat(profile?.stats?.map { it.value }).containsExactly(3, 0, 0, 0, 0).inOrder()
+        assertThat(profile?.stats?.map { it.sectionKey })
+            .containsExactly(null, "highlights", null, "highlights", "badges")
+            .inOrder()
+        assertThat(profile?.pendingEnrichment).isFalse()
         assertThat(profile?.titles("highlights")?.single()?.title).isEqualTo("المصفوفة")
         assertThat(profile?.sections?.filterIsInstance<PublicProfileSection.Badges>())
             .containsExactly(PublicProfileSection.Badges(listOf("first_like")))
+    }
+
+    @Test
+    fun `a snapshot with no shelves leaves every stat inert`() {
+        profiles.decoded = ProfileShare(
+            name = "أمّار",
+            points = 0,
+            level = "beginner",
+            stats = ProfileStats(watched = 5, rated = 2, liked = 1),
+            badgeIds = emptyList(),
+        )
+
+        viewModel.loadSnapshot("https://shownow.pages.dev/profile?data=abc")
+
+        val profile = viewModel.uiState.value.loadedOrNull
+        assertThat(profile?.sections).isEmpty()
+        assertThat(profile?.stats?.map { it.sectionKey }).containsExactly(null, null, null, null, null)
+            .inOrder()
     }
 
     @Test
@@ -90,6 +112,10 @@ class PublicProfileViewModelTest {
         assertThat(profile?.levelId).isNull()
         assertThat(profile?.provenance).isEqualTo(PublicProfileProvenance.Live)
         assertThat(profile?.stats?.map { it.value }).containsExactly(3, 1, 2, 1).inOrder()
+        assertThat(profile?.stats?.map { it.sectionKey })
+            .containsExactly("rated", "liked", "watchlist", "lists")
+            .inOrder()
+        assertThat(profile?.pendingEnrichment).isFalse()
         assertThat(profile?.titles("liked")?.single()?.key).isEqualTo("movie:603")
         assertThat(
             profile?.sections?.filterIsInstance<PublicProfileSection.Lists>()
@@ -229,6 +255,7 @@ class PublicProfileViewModelTest {
         assertThat(profile?.titles("liked")?.single()?.key).isEqualTo("movie:999999")
         assertThat(profile?.titles("liked")?.single()?.title).isNull()
         assertThat(profile?.sections).contains(PublicProfileSection.ListsHidden)
+        assertThat(profile?.stats?.lastOrNull()?.sectionKey).isNull()
     }
 
     @Test
@@ -263,6 +290,62 @@ class PublicProfileViewModelTest {
         assertThat(profiles.fetchedCloudUsername).isEqualTo("ammar")
         assertThat(profiles.fetchedCloudToken).isEqualTo("token-1")
         assertThat(viewModel.uiState.value.loadedOrNull?.name).isEqualTo("ammar")
+    }
+
+    @Test
+    fun `refreshLive replaces the profile without blanking it`() = runTest(testDispatcher) {
+        profiles.sharedCloud = CloudResult.Success(
+            SharedCloudProfile(
+                username = "ammar",
+                ratedCount = 1,
+                likedCount = 0,
+                watchlistCount = 0,
+                lists = emptyList(),
+                listsHidden = true,
+            ),
+        )
+        viewModel.loadLive("ammar", "token-1")
+        assertThat(viewModel.uiState.value.loadedOrNull?.stats?.firstOrNull()?.value).isEqualTo(1)
+
+        profiles.sharedCloud = CloudResult.Success(
+            SharedCloudProfile(
+                username = "ammar",
+                ratedCount = 7,
+                likedCount = 0,
+                watchlistCount = 0,
+                lists = emptyList(),
+                listsHidden = true,
+            ),
+        )
+        viewModel.refreshLive()
+
+        val state = viewModel.uiState.value as PublicProfileUiState.Loaded
+        assertThat(state.refreshing).isFalse()
+        assertThat(state.profile.stats.firstOrNull()?.value).isEqualTo(7)
+        assertThat(state.profile.pendingEnrichment).isFalse()
+        assertThat(profiles.fetchCloudCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `a failed refresh keeps the standing profile`() = runTest(testDispatcher) {
+        profiles.sharedCloud = CloudResult.Success(
+            SharedCloudProfile(
+                username = "ammar",
+                ratedCount = 4,
+                likedCount = 0,
+                watchlistCount = 0,
+                lists = emptyList(),
+                listsHidden = true,
+            ),
+        )
+        viewModel.loadLive("ammar", "token-1")
+
+        profiles.sharedCloud = CloudResult.Failure(CloudFailure.NETWORK)
+        viewModel.refreshLive()
+
+        val state = viewModel.uiState.value as PublicProfileUiState.Loaded
+        assertThat(state.refreshing).isFalse()
+        assertThat(state.profile.stats.firstOrNull()?.value).isEqualTo(4)
     }
 
     @Test

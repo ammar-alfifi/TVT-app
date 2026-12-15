@@ -448,6 +448,8 @@ internal class NavActions(
     val openLibraryTab: () -> Unit,
     val openExploreTab: () -> Unit,
     val onBack: () -> Unit,
+    /** The one push rule, exposed for entries that must open a destination built from their own key. */
+    val pushKey: (NavKey) -> Unit,
 )
 
 @Composable
@@ -488,6 +490,7 @@ private fun rememberNavActions(
         onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
         openLibraryTab = onOpenLibraryTab,
         openExploreTab = onOpenExploreTab,
+        pushKey = push,
     )
 }
 

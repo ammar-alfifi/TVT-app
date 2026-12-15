@@ -4,12 +4,14 @@ package com.alfifi.tvtracker.feature.profile.ui
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +29,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,13 +44,16 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -69,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
+import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SharedCloudList
 import com.alfifi.tvtracker.core.domain.model.SharedContentItem
@@ -78,6 +87,7 @@ import com.alfifi.tvtracker.core.domain.model.toSummary
 import com.alfifi.tvtracker.core.ui.component.ArtBackdrop
 import com.alfifi.tvtracker.core.ui.component.PosterWithFallback
 import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.TvBadgeCard
 import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
@@ -110,6 +120,8 @@ internal fun PublicProfileScreen(
     state: PublicProfileUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenSection: (String) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onPersonClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -154,6 +166,8 @@ internal fun PublicProfileScreen(
             listState = listState,
             onBack = onBack,
             onRetry = onRetry,
+            onRefresh = onRefresh,
+            onOpenSection = onOpenSection,
             onMediaClick = onMediaClick,
             onPersonClick = onPersonClick,
             modifier = Modifier.padding(padding),
@@ -162,46 +176,75 @@ internal fun PublicProfileScreen(
 }
 
 /** The four faces of the screen: skeleton, dead link, healable failure, and the profile. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PublicProfileBody(
     state: PublicProfileUiState,
     listState: LazyListState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenSection: (String) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onPersonClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (state) {
         PublicProfileUiState.Loading -> PublicProfileSkeleton(modifier = modifier)
-        PublicProfileUiState.Invalid -> Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            TvStateSection(
-                title = stringResource(R.string.public_profile_invalid),
-                description = stringResource(R.string.public_profile_invalid_desc),
-                actionLabel = stringResource(R.string.public_profile_back),
-                onAction = onBack,
-                icon = Icons.Filled.LinkOff,
-            )
-        }
+        PublicProfileUiState.Invalid -> PublicInvalidBox(onBack = onBack, modifier = modifier)
+        PublicProfileUiState.Retryable -> PublicRetryBox(onRetry = onRetry, modifier = modifier)
 
-        PublicProfileUiState.Retryable -> Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            TvErrorSection(
-                message = stringResource(R.string.public_profile_error),
-                onRetry = onRetry,
-            )
+        is PublicProfileUiState.Loaded -> {
+            val content: @Composable () -> Unit = {
+                PublicProfileContent(
+                    profile = state.profile,
+                    listState = listState,
+                    onOpenSection = onOpenSection,
+                    onOpenItem = { item -> openPublicItem(item, onMediaClick, onPersonClick) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            // A live document can be pulled fresh; a frozen snapshot would only pretend to.
+            if (state.profile.provenance is PublicProfileProvenance.Live) {
+                PullToRefreshBox(
+                    isRefreshing = state.refreshing,
+                    onRefresh = onRefresh,
+                    modifier = modifier,
+                ) { content() }
+            } else {
+                Box(modifier = modifier) { content() }
+            }
         }
+    }
+}
 
-        is PublicProfileUiState.Loaded -> PublicProfileContent(
-            profile = state.profile,
-            listState = listState,
-            onOpenItem = { item -> openPublicItem(item, onMediaClick, onPersonClick) },
-            modifier = modifier,
+/** The dead-link face, shared by the overview and the section screen: reason, then a way back. */
+@Composable
+private fun PublicInvalidBox(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        TvStateSection(
+            title = stringResource(R.string.public_profile_invalid),
+            description = stringResource(R.string.public_profile_invalid_desc),
+            actionLabel = stringResource(R.string.public_profile_back),
+            onAction = onBack,
+            icon = Icons.Filled.LinkOff,
+        )
+    }
+}
+
+/** The healable-failure face: say so in the user's words and offer the one remedy. */
+@Composable
+private fun PublicRetryBox(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        TvErrorSection(
+            message = stringResource(R.string.public_profile_error),
+            onRetry = onRetry,
         )
     }
 }
@@ -211,6 +254,7 @@ private fun PublicProfileBody(
 private fun PublicProfileContent(
     profile: PublicProfileView,
     listState: LazyListState,
+    onOpenSection: (String) -> Unit,
     onOpenItem: (SharedContentItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -224,32 +268,48 @@ private fun PublicProfileContent(
             PublicIdentityHeader(profile = profile)
         }
         item(key = "stats") {
-            PublicStatsCard(stats = profile.stats)
+            PublicStatsCard(stats = profile.stats, onSectionClick = onOpenSection)
         }
         profile.sections.forEach { section ->
-            publicSectionItems(section = section, onOpenItem = onOpenItem)
+            publicSectionItems(
+                section = section,
+                pending = profile.pendingEnrichment,
+                onOpenSection = onOpenSection,
+                onOpenItem = onOpenItem,
+            )
         }
     }
 }
 
-/** One section of the scroll: its heading, then whatever the section carries. */
+/** One section of the scroll: its sticky heading, then whatever the section carries. */
+@OptIn(ExperimentalFoundationApi::class)
 private fun LazyListScope.publicSectionItems(
     section: PublicProfileSection,
+    pending: Boolean,
+    onOpenSection: (String) -> Unit,
     onOpenItem: (SharedContentItem) -> Unit,
 ) {
     when (section) {
         is PublicProfileSection.Titles -> {
-            item(key = "heading:${section.key}") {
-                PublicSectionHeading(title = stringResource(section.headingRes))
+            stickyHeader(key = "heading:${section.key}") {
+                PublicSectionHeading(
+                    title = stringResource(section.headingRes),
+                    count = section.items.size,
+                    onOpen = { onOpenSection(section.key) },
+                )
             }
             items(section.items, key = { item -> "${section.key}:${item.key}" }) { item ->
-                PublicMediaRow(item = item, onOpenItem = onOpenItem)
+                PublicMediaRow(item = item, pending = pending, onOpenItem = onOpenItem)
             }
         }
 
         is PublicProfileSection.Badges -> {
-            item(key = "heading:badges") {
-                PublicSectionHeading(title = stringResource(R.string.public_profile_badges_title))
+            stickyHeader(key = "heading:badges") {
+                PublicSectionHeading(
+                    title = stringResource(R.string.public_profile_badges_title),
+                    count = section.badgeIds.size,
+                    onOpen = { onOpenSection(SECTION_KEY_BADGES) },
+                )
             }
             item(key = "badges") {
                 PublicBadgesRail(badgeIds = section.badgeIds)
@@ -257,11 +317,20 @@ private fun LazyListScope.publicSectionItems(
         }
 
         is PublicProfileSection.Lists -> {
-            item(key = "heading:lists") {
-                PublicSectionHeading(title = stringResource(R.string.public_profile_lists))
+            stickyHeader(key = "heading:lists") {
+                PublicSectionHeading(
+                    title = stringResource(R.string.public_profile_lists),
+                    count = section.lists.size,
+                    onOpen = { onOpenSection(SECTION_KEY_LISTS) },
+                )
             }
             section.lists.forEachIndexed { index, list ->
-                publicListItems(list = list, listIndex = index, onOpenItem = onOpenItem)
+                publicListItems(
+                    list = list,
+                    listIndex = index,
+                    pending = pending,
+                    onOpenItem = onOpenItem,
+                )
             }
         }
 
@@ -277,6 +346,7 @@ private fun LazyListScope.publicSectionItems(
 private fun LazyListScope.publicListItems(
     list: SharedCloudList,
     listIndex: Int,
+    pending: Boolean,
     onOpenItem: (SharedContentItem) -> Unit,
 ) {
     item(key = "list-heading:$listIndex") {
@@ -300,7 +370,7 @@ private fun LazyListScope.publicListItems(
         }
     }
     items(list.items, key = { item -> "list$listIndex:${item.key}" }) { item ->
-        PublicMediaRow(item = item, onOpenItem = onOpenItem)
+        PublicMediaRow(item = item, pending = pending, onOpenItem = onOpenItem)
     }
 }
 
@@ -313,8 +383,12 @@ private fun LazyListScope.publicListItems(
 @Composable
 private fun PublicMediaRow(
     item: SharedContentItem,
+    pending: Boolean,
     onOpenItem: (SharedContentItem) -> Unit,
 ) {
+    // Still waiting on the enrichment fetch: the row already stands at its final height, so
+    // only its contents shimmer — no «؟» tile, no jump when the real art lands.
+    val awaitingTitle = pending && item.title.isNullOrBlank()
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -333,7 +407,7 @@ private fun PublicMediaRow(
                     .heightIn(min = ROW_MIN_HEIGHT)
                     .height(IntrinsicSize.Min),
             ) {
-                PublicRowPoster(item = item)
+                PublicRowPoster(item = item, shimmer = awaitingTitle)
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -344,9 +418,13 @@ private fun PublicMediaRow(
                             bottom = TvSpacing.xs,
                         ),
                 ) {
-                    PublicRowTitle(item = item)
-                    PublicRowMeta(item = item)
-                    PublicRowScores(item = item)
+                    if (awaitingTitle) {
+                        PublicRowShimmer()
+                    } else {
+                        PublicRowTitle(item = item)
+                        PublicRowMeta(item = item)
+                        PublicRowScores(item = item)
+                    }
                 }
             }
         }
@@ -358,7 +436,7 @@ private fun PublicMediaRow(
  * row's own radius — the lists row's poster, with the unified fallback chain behind it.
  */
 @Composable
-private fun PublicRowPoster(item: SharedContentItem) {
+private fun PublicRowPoster(item: SharedContentItem, shimmer: Boolean) {
     val summary = item.toSummary()
     val person = item.personId()
     Box(
@@ -376,6 +454,10 @@ private fun PublicRowPoster(item: SharedContentItem) {
                 .fillMaxSize()
                 .clip(MaterialTheme.shapes.medium),
         ) {
+            if (shimmer && item.posterPath.isNullOrBlank()) {
+                ShimmerBox(modifier = Modifier.fillMaxSize())
+                return@Box
+            }
             PosterWithFallback(
                 title = item.title.orEmpty(),
                 posterPath = item.posterPath,
@@ -385,6 +467,31 @@ private fun PublicRowPoster(item: SharedContentItem) {
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+}
+
+/** The shimmer stand-in for a title whose enrichment has not landed yet, at the lines' widths. */
+@Composable
+private fun PublicRowShimmer() {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        modifier = Modifier.padding(top = TvSpacing.xs),
+    ) {
+        ShimmerBox(
+            modifier = Modifier
+                .size(width = ROW_SHIMMER_TITLE_WIDTH, height = ROW_SHIMMER_BAR_HEIGHT)
+                .clip(MaterialTheme.shapes.medium),
+        )
+        ShimmerBox(
+            modifier = Modifier
+                .size(width = ROW_SHIMMER_META_WIDTH, height = ROW_SHIMMER_BAR_HEIGHT)
+                .clip(MaterialTheme.shapes.medium),
+        )
+        ShimmerBox(
+            modifier = Modifier
+                .size(width = ROW_SHIMMER_SCORE_WIDTH, height = ROW_SHIMMER_BAR_HEIGHT)
+                .clip(MaterialTheme.shapes.medium),
+        )
     }
 }
 
@@ -492,15 +599,42 @@ private fun PublicRowScores(item: SharedContentItem) {
     }
 }
 
-/** The section heading voice of the account tab: bold title over breathing room. */
+/**
+ * The section heading voice of the account tab: bold title, its count at the far edge, and
+ * breathing room above. The background is the page's own, so the heading can stick to the
+ * top while its rows scroll beneath without a seam.
+ */
 @Composable
-private fun PublicSectionHeading(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = TvSpacing.lg, bottom = TvSpacing.xs),
-    )
+private fun PublicSectionHeading(title: String, count: Int, onOpen: (() -> Unit)? = null) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = TvSpacing.lg, bottom = TvSpacing.xs),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (onOpen != null) {
+                TextButton(onClick = onOpen) {
+                    Text(text = stringResource(R.string.profile_see_all))
+                }
+            }
+        }
+    }
 }
 
 /** The honest line where the link's token hides the owner's lists. */
@@ -617,7 +751,10 @@ private fun PublicProvenanceLine(provenance: PublicProfileProvenance) {
  * No per-stat tiles competing for attention — the numbers are one strip, not five boxes.
  */
 @Composable
-private fun PublicStatsCard(stats: List<PublicProfileStat>) {
+private fun PublicStatsCard(
+    stats: List<PublicProfileStat>,
+    onSectionClick: (String) -> Unit,
+) {
     val perRow = statsPerRow(stats.size)
     TvCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -630,7 +767,11 @@ private fun PublicStatsCard(stats: List<PublicProfileStat>) {
                     horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
                 ) {
                     rowStats.forEach { stat ->
-                        PublicStatCell(stat = stat, modifier = Modifier.weight(1f))
+                        PublicStatCell(
+                            stat = stat,
+                            onClick = stat.sectionKey?.let { key -> { onSectionClick(key) } },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                     repeat(perRow - rowStats.size) {
                         Spacer(modifier = Modifier.weight(1f))
@@ -644,11 +785,23 @@ private fun PublicStatsCard(stats: List<PublicProfileStat>) {
 /** Three counters to a row; four balance as two by two rather than a lonely last cell. */
 private fun statsPerRow(count: Int): Int = if (count == FOUR_STATS) TWO_PER_ROW else THREE_PER_ROW
 
-/** One counter: the value large, its caption small and muted under it. */
+/**
+ * One counter: the value large, its caption small and muted under it. A counter that names
+ * a shelf below opens that shelf on its own screen — the ripple is its only affordance, as
+ * on other tappable numbers in the app.
+ */
 @Composable
-private fun PublicStatCell(stat: PublicProfileStat, modifier: Modifier = Modifier) {
+private fun PublicStatCell(
+    stat: PublicProfileStat,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = modifier,
+        modifier = if (onClick != null) {
+            modifier.clickable(onClick = onClick)
+        } else {
+            modifier
+        },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
@@ -672,10 +825,7 @@ private fun PublicStatCell(stat: PublicProfileStat, modifier: Modifier = Modifie
 /** The snapshot's unlocked badges as the achievements rail draws them: compact tiles in a row. */
 @Composable
 private fun PublicBadgesRail(badgeIds: List<String>) {
-    val unlocked = remember(badgeIds) {
-        val ids = badgeIds.toSet()
-        BadgesCatalog.all.filter { badge -> badge.id in ids }
-    }
+    val unlocked = remember(badgeIds) { unlockedBadges(badgeIds) }
     if (unlocked.isEmpty()) return
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
@@ -699,30 +849,39 @@ private fun PublicBadgesRail(badgeIds: List<String>) {
  * loader cannot fetch those) and downsampled; anything undecodable falls back to the tile.
  */
 @Composable
-private fun PublicProfileAvatar(name: String, imageUrl: String?) {
+private fun PublicProfileAvatar(
+    name: String,
+    imageUrl: String?,
+    size: androidx.compose.ui.unit.Dp = AVATAR_SIZE,
+) {
     val ring = Modifier.border(AVATAR_RING, MaterialTheme.colorScheme.primary, CircleShape)
     when {
-        imageUrl.isNullOrBlank() -> AvatarInitial(name = name, modifier = ring)
+        imageUrl.isNullOrBlank() -> AvatarInitial(name = name, modifier = ring, size = size)
         imageUrl.startsWith(DATA_URI_PREFIX) -> DataUriAvatar(
             dataUri = imageUrl,
             name = name,
             modifier = ring,
+            size = size,
         )
 
         else -> TvRemoteImage(
             url = imageUrl,
             contentDescription = null,
-            modifier = Modifier.size(AVATAR_SIZE).clip(CircleShape).then(ring),
+            modifier = Modifier.size(size).clip(CircleShape).then(ring),
         )
     }
 }
 
 /** The fallback tile: the name's first letter, or a person glyph for an empty name. */
 @Composable
-private fun AvatarInitial(name: String, modifier: Modifier = Modifier) {
+private fun AvatarInitial(
+    name: String,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = AVATAR_SIZE,
+) {
     Box(
         modifier = modifier
-            .size(AVATAR_SIZE)
+            .size(size)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
@@ -746,7 +905,12 @@ private fun AvatarInitial(name: String, modifier: Modifier = Modifier) {
 
 /** A `data:image/…` avatar, decoded on a background thread into a bounded size. */
 @Composable
-private fun DataUriAvatar(dataUri: String, name: String, modifier: Modifier = Modifier) {
+private fun DataUriAvatar(
+    dataUri: String,
+    name: String,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = AVATAR_SIZE,
+) {
     val bitmap by produceState<ImageBitmap?>(initialValue = null, dataUri) {
         val decoded = withContext(Dispatchers.IO) { decodeDataUri(dataUri) }
         value = decoded?.asImageBitmap()
@@ -757,10 +921,10 @@ private fun DataUriAvatar(dataUri: String, name: String, modifier: Modifier = Mo
             bitmap = image,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(AVATAR_SIZE).clip(CircleShape).then(modifier),
+            modifier = Modifier.size(size).clip(CircleShape).then(modifier),
         )
     } else {
-        AvatarInitial(name = name, modifier = modifier)
+        AvatarInitial(name = name, modifier = modifier, size = size)
     }
 }
 
@@ -858,6 +1022,275 @@ private fun openPublicItem(
     }
 }
 
+/** The catalog entries a snapshot had unlocked, in catalog order. */
+internal fun unlockedBadges(badgeIds: List<String>): List<BadgeDefinition> {
+    val ids = badgeIds.toSet()
+    return BadgesCatalog.all.filter { badge -> badge.id in ids }
+}
+
+/**
+ * The shelf a section key names — the same key a stat carries and a heading opens — or null
+ * when this profile has no such shelf (a snapshot without highlights, a token hiding lists).
+ */
+internal fun findPublicSection(
+    sections: List<PublicProfileSection>,
+    sectionKey: String,
+): PublicProfileSection? = sections.firstOrNull { section -> sectionKeyOf(section) == sectionKey }
+
+private fun sectionKeyOf(section: PublicProfileSection): String = when (section) {
+    is PublicProfileSection.Titles -> section.key
+    is PublicProfileSection.Badges -> SECTION_KEY_BADGES
+    is PublicProfileSection.Lists -> SECTION_KEY_LISTS
+    PublicProfileSection.ListsHidden -> SECTION_KEY_LISTS
+}
+
+/**
+ * One shelf of the public profile on its own screen: the owner's header stays pinned above
+ * it — avatar, name and provenance, compact — while the shelf's rows scroll beneath. The
+ * bar's title names the shelf; back returns to the whole profile.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PublicProfileSectionScreen(
+    state: PublicProfileUiState,
+    sectionKey: String,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    onRefresh: () -> Unit = {},
+    onMediaClick: (MediaSummary) -> Unit = {},
+    onPersonClick: (Long) -> Unit = {},
+) {
+    val loaded = state as? PublicProfileUiState.Loaded
+    val section = loaded?.profile?.sections?.let { sections -> findPublicSection(sections, sectionKey) }
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = section?.sectionTitle() ?: stringResource(R.string.public_profile_title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.public_profile_back),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        val contentModifier = Modifier.padding(padding)
+        when (state) {
+            PublicProfileUiState.Loading -> PublicSectionSkeleton(modifier = contentModifier)
+            PublicProfileUiState.Invalid -> PublicInvalidBox(onBack = onBack, modifier = contentModifier)
+            PublicProfileUiState.Retryable -> PublicRetryBox(onRetry = onRetry, modifier = contentModifier)
+            is PublicProfileUiState.Loaded -> if (section == null) {
+                PublicInvalidBox(onBack = onBack, modifier = contentModifier)
+            } else {
+                PublicSectionBody(
+                    profile = state.profile,
+                    section = section,
+                    refreshing = state.refreshing,
+                    onRefresh = onRefresh,
+                    onOpenItem = { item -> openPublicItem(item, onMediaClick, onPersonClick) },
+                    modifier = contentModifier,
+                )
+            }
+        }
+    }
+}
+
+/** The heading a section's bar carries. */
+@Composable
+private fun PublicProfileSection.sectionTitle(): String = when (this) {
+    is PublicProfileSection.Titles -> stringResource(headingRes)
+    is PublicProfileSection.Badges -> stringResource(R.string.public_profile_badges_title)
+    is PublicProfileSection.Lists -> stringResource(R.string.public_profile_lists)
+    PublicProfileSection.ListsHidden -> stringResource(R.string.public_profile_lists)
+}
+
+/** The pinned header and the shelf under it; a live profile pulls to refresh here too. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PublicSectionBody(
+    profile: PublicProfileView,
+    section: PublicProfileSection,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    onOpenItem: (SharedContentItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        PublicSectionHeader(profile = profile)
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = TvSpacing.md),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+        val content: @Composable () -> Unit = {
+            PublicSectionContent(
+                profile = profile,
+                section = section,
+                onOpenItem = onOpenItem,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (profile.provenance is PublicProfileProvenance.Live) {
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = onRefresh,
+                modifier = Modifier.weight(1f),
+            ) { content() }
+        } else {
+            Box(modifier = Modifier.weight(1f)) { content() }
+        }
+    }
+}
+
+/** The shelf itself: wide rows, the badges grid, or the owner's lists under their names. */
+@Composable
+private fun PublicSectionContent(
+    profile: PublicProfileView,
+    section: PublicProfileSection,
+    onOpenItem: (SharedContentItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (section) {
+        is PublicProfileSection.Titles -> LazyColumn(
+            modifier = modifier,
+            contentPadding = PaddingValues(TvSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+        ) {
+            items(section.items, key = { item -> item.key }) { item ->
+                PublicMediaRow(
+                    item = item,
+                    pending = profile.pendingEnrichment,
+                    onOpenItem = onOpenItem,
+                )
+            }
+        }
+
+        is PublicProfileSection.Badges -> BoxWithConstraints(modifier = modifier) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(badgeColumnsFor(maxWidth)),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(TvSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            ) {
+                items(unlockedBadges(section.badgeIds), key = { badge -> badge.id }) { badge ->
+                    TvBadgeCard(badge = badge, unlockedAt = null, unlocked = true)
+                }
+            }
+        }
+
+        is PublicProfileSection.Lists -> LazyColumn(
+            modifier = modifier,
+            contentPadding = PaddingValues(TvSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+        ) {
+            section.lists.forEachIndexed { index, list ->
+                publicListItems(
+                    list = list,
+                    listIndex = index,
+                    pending = profile.pendingEnrichment,
+                    onOpenItem = onOpenItem,
+                )
+            }
+        }
+
+        PublicProfileSection.ListsHidden -> Box(
+            modifier = modifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            PublicListsHiddenLine()
+        }
+    }
+}
+
+/**
+ * The owner's header, kept above the shelf: the ringed avatar at section size, the name,
+ * and the provenance caption — who this shelf belongs to never scrolls away.
+ */
+@Composable
+private fun PublicSectionHeader(profile: PublicProfileView) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+    ) {
+        PublicProfileAvatar(name = profile.name, imageUrl = profile.imageUrl, size = SECTION_HEADER_AVATAR_SIZE)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+        ) {
+            Text(
+                text = profile.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            PublicProvenanceLine(provenance = profile.provenance)
+        }
+    }
+}
+
+/** The section screen's loading face: the pinned header's outline over a first screen of rows. */
+@Composable
+private fun PublicSectionSkeleton(modifier: Modifier = Modifier) {
+    val loadingDescription = stringResource(R.string.public_profile_loading)
+    LazyColumn(
+        modifier = modifier.fillMaxSize().semantics { contentDescription = loadingDescription },
+        contentPadding = PaddingValues(TvSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+        userScrollEnabled = false,
+    ) {
+        item(key = "skeleton-header") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            ) {
+                ShimmerBox(modifier = Modifier.size(SECTION_HEADER_AVATAR_SIZE).clip(CircleShape))
+                Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
+                    ShimmerBox(
+                        modifier = Modifier
+                            .size(width = SKELETON_NAME_WIDTH, height = SKELETON_BAR_HEIGHT)
+                            .clip(MaterialTheme.shapes.medium),
+                    )
+                    ShimmerBox(
+                        modifier = Modifier
+                            .size(width = SKELETON_SUBTITLE_WIDTH, height = SKELETON_BAR_HEIGHT)
+                            .clip(MaterialTheme.shapes.medium),
+                    )
+                }
+            }
+        }
+        items(count = SKELETON_ROW_COUNT) {
+            ShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ROW_POSTER_HEIGHT)
+                    .clip(MaterialTheme.shapes.large),
+            )
+        }
+    }
+}
+
+/** Badges per row at the badges screen's breakpoints. */
+private fun badgeColumnsFor(width: androidx.compose.ui.unit.Dp): Int = when {
+    width < BADGE_MEDIUM_WIDTH -> BADGE_COLUMNS_COMPACT
+    width < BADGE_EXPANDED_WIDTH -> BADGE_COLUMNS_MEDIUM
+    else -> BADGE_COLUMNS_EXPANDED
+}
+
 private val PublicContentPadding = PaddingValues(
     start = TvSpacing.md,
     top = TvSpacing.xs,
@@ -876,6 +1309,13 @@ private const val IMDB_LOGO_RATIO = 575f / 289.83f
 private val IMDB_LOGO_HEIGHT = 11.dp
 private val OWNER_STAR_SIZE = 14.dp
 
+private val SECTION_HEADER_AVATAR_SIZE = 56.dp
+private val BADGE_MEDIUM_WIDTH = 600.dp
+private val BADGE_EXPANDED_WIDTH = 840.dp
+private const val BADGE_COLUMNS_COMPACT = 2
+private const val BADGE_COLUMNS_MEDIUM = 3
+private const val BADGE_COLUMNS_EXPANDED = 4
+
 private val AVATAR_SIZE = 88.dp
 private val AVATAR_RING = 2.dp
 private val ICON_SIZE = 18.dp
@@ -885,6 +1325,13 @@ private val SKELETON_SUBTITLE_WIDTH = 112.dp
 private val SKELETON_BAR_HEIGHT = 18.dp
 private val SKELETON_STATS_HEIGHT = 104.dp
 
+private val ROW_SHIMMER_TITLE_WIDTH = 170.dp
+private val ROW_SHIMMER_META_WIDTH = 120.dp
+private val ROW_SHIMMER_SCORE_WIDTH = 84.dp
+private val ROW_SHIMMER_BAR_HEIGHT = 14.dp
+
+private const val SECTION_KEY_BADGES = "badges"
+private const val SECTION_KEY_LISTS = "lists"
 private const val FOUR_STATS = 4
 private const val TWO_PER_ROW = 2
 private const val THREE_PER_ROW = 3
