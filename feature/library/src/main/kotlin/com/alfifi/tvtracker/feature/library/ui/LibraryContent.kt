@@ -59,6 +59,7 @@ import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.ui.component.ListItemImage
 import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.LibraryUiState

@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.ui.component.ListItemImage
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.ItemImageViewModel

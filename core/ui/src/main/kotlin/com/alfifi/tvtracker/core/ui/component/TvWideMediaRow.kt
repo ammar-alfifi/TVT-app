@@ -46,9 +46,9 @@ import com.alfifi.tvtracker.core.ui.theme.TvSpacing
  * metadata line and the score stack. This is the one implementation — the custom-list row
  * and the shared-profile row are this component with different data and chrome around it.
  *
- * [customImage] replaces the TMDB poster resolution for callers whose paths are local files
- * or web URLs (the lists' stored images); the layout around it stays this row's.
- * [posterOverlay] sits over the primary poster (the lists' selection checkbox).
+ * Posters resolve through [ListItemImage] everywhere, so a title draws the same here as it
+ * does in the lists. [posterOverlay] sits over the primary poster (the lists' selection
+ * checkbox).
  * [selected] non-null puts the row in checkbox semantics for a selection mode.
  * [pending] with a blank title draws the shimmer info column at its final height (a shared
  * profile still enriching its titles), so nothing jumps when the real lines land.
@@ -62,7 +62,6 @@ fun TvWideMediaRow(
     onLongClick: (() -> Unit)? = null,
     selected: Boolean? = null,
     pending: Boolean = false,
-    customImage: (@Composable (path: String?, modifier: Modifier) -> Unit)? = null,
     posterOverlay: (@Composable BoxScope.() -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
     likedDescription: String? = null,
@@ -99,7 +98,7 @@ fun TvWideMediaRow(
                     },
                 ),
         ) {
-            WideRowPoster(data = data, customImage = customImage, posterOverlay = posterOverlay)
+            WideRowPoster(data = data, posterOverlay = posterOverlay)
             WideRowInfo(
                 data = data,
                 pending = pending,
@@ -117,7 +116,6 @@ fun TvWideMediaRow(
 @Composable
 private fun WideRowPoster(
     data: TvWideMediaRowData,
-    customImage: (@Composable (path: String?, modifier: Modifier) -> Unit)?,
     posterOverlay: (@Composable BoxScope.() -> Unit)?,
 ) {
     val split = !data.secondaryPosterPath.isNullOrBlank()
@@ -134,10 +132,9 @@ private fun WideRowPoster(
                 .weight(if (split) PRIMARY_SHARE else 1f)
                 .clip(MaterialTheme.shapes.medium),
         ) {
-            WideRowImage(
-                data = data,
+            ListItemImage(
                 path = data.posterPath,
-                customImage = customImage,
+                contentDescription = data.title,
                 modifier = Modifier.fillMaxSize(),
             )
             posterOverlay?.invoke(this)
@@ -149,36 +146,13 @@ private fun WideRowPoster(
                     .weight(SECONDARY_SHARE)
                     .clip(MaterialTheme.shapes.medium),
             ) {
-                WideRowImage(
-                    data = data,
+                ListItemImage(
                     path = data.secondaryPosterPath,
-                    customImage = customImage,
+                    contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
-    }
-}
-
-/** The poster's image: the caller's resolver when given, else the TMDB fallback chain. */
-@Composable
-private fun WideRowImage(
-    data: TvWideMediaRowData,
-    path: String?,
-    customImage: (@Composable (path: String?, modifier: Modifier) -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    if (customImage != null) {
-        customImage(path, modifier)
-    } else {
-        PosterWithFallback(
-            title = data.title,
-            posterPath = path,
-            backdropPath = data.backdropPath,
-            mediaType = data.mediaType,
-            mediaId = data.mediaId,
-            modifier = modifier,
-        )
     }
 }
 

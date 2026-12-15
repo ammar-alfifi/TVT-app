@@ -78,6 +78,7 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
+import com.alfifi.tvtracker.core.ui.component.ListItemImage
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing

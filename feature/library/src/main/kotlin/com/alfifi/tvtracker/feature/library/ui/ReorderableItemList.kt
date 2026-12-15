@@ -324,9 +324,6 @@ private fun ListItemRow(
             onClick = actions.onClick,
             onLongClick = actions.onLongClick,
             selected = if (modes.selectionMode) item.key in modes.selectedKeys else null,
-            customImage = { path, imageModifier ->
-                ListItemImage(path, item.displayTitle(), imageModifier)
-            },
             posterOverlay = if (modes.selectionMode) {
                 {
                     SelectionCheckbox(

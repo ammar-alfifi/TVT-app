@@ -4,9 +4,7 @@ package com.alfifi.tvtracker.feature.library.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -32,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -43,9 +40,6 @@ import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
-import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
-import com.alfifi.tvtracker.core.ui.component.PosterPlaceholder
-import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.feature.library.R
 
 /**
@@ -413,42 +407,6 @@ private fun MenuLikeItem(item: ListItem, onLike: () -> Unit, onDismiss: () -> Un
             onLike()
         },
     )
-}
-
-/**
- * One image loader for both views: a stored TMDB path goes through the poster helper, while an
- * imported web poster (a local `file://` copy or a raw URL) is handed to the generic loader as-is.
- * A missing poster shows the title placeholder instead of a blank rectangle.
- */
-@Composable
-internal fun ListItemImage(
-    path: String?,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-) {
-    when {
-        path.isNullOrBlank() -> Box(
-            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
-        ) {
-            PosterPlaceholder(
-                title = contentDescription.orEmpty(),
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        isDirectImage(path) -> TvRemoteImage(
-            url = path,
-            contentDescription = contentDescription,
-            modifier = modifier,
-        )
-
-        else -> CoilAsyncPoster(
-            path = path,
-            contentDescription = contentDescription,
-            modifier = modifier,
-        )
-    }
 }
 
 /** True when the stored path is already a loadable URL rather than a TMDB `poster_path`. */

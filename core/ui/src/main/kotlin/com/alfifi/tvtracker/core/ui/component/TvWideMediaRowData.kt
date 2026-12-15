@@ -15,8 +15,6 @@ data class TvWideMediaRowData(
     val posterPath: String? = null,
     val secondaryPosterPath: String? = null,
     val backdropPath: String? = null,
-    val mediaType: String? = null,
-    val mediaId: Long? = null,
     val publicRating: Double? = null,
     val personalRating: Double? = null,
     val isLiked: Boolean = false,

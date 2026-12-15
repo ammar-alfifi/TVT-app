@@ -420,8 +420,6 @@ private fun PublicWideRow(
                 metaText = publicItemMetaText(item),
                 posterPath = item.posterPath,
                 backdropPath = item.backdropPath,
-                mediaType = item.toSummary()?.mediaType ?: item.personId()?.let { "person" },
-                mediaId = item.toSummary()?.mediaId ?: item.personId(),
                 publicRating = item.imdbRating,
                 personalRating = item.rating,
             ),
