@@ -2,8 +2,10 @@ package com.alfifi.tvtracker.feature.profile
 
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
+import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SharedCloudList
 import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
 import com.alfifi.tvtracker.core.domain.model.SharedContentItem
@@ -198,20 +200,26 @@ class PublicProfileViewModelTest {
 
         val profile = viewModel.uiState.value.loadedOrNull
         val liked = profile?.titles("liked")?.single()
-        assertThat(liked?.posterPath).isEqualTo("/stargate.jpg")
-        assertThat(liked?.backdropPath).isEqualTo("/stargate-wide.jpg")
+        // A season row keeps its own identity: the work lends it context and shared fields,
+        // while its name and poster wait for the season itself (absent here, so they stay null).
+        assertThat(liked?.title).isNull()
+        assertThat(liked?.posterPath).isNull()
+        assertThat(liked?.backdropPath).isNull()
+        assertThat(liked?.workTitle).isEqualTo("بوابة النجوم")
         assertThat(liked?.imdbRating).isEqualTo(8.6)
         assertThat(liked?.genreIds).containsExactly(10765)
         assertThat(liked?.ageRating).isEqualTo("+16")
         assertThat(liked?.runtimeMinutes).isEqualTo(44)
         val listed = profile?.sections?.filterIsInstance<PublicProfileSection.Lists>()
             ?.single()?.lists?.single()?.items
-        assertThat(listed).hasSize(1)
-        assertThat(listed?.single()?.title).isEqualTo("بوابة النجوم")
+        assertThat(listed).hasSize(2)
+        assertThat(listed?.first()?.title).isEqualTo("بوابة النجوم")
+        assertThat(listed?.get(1)?.title).isNull()
+        assertThat(listed?.get(1)?.workTitle).isEqualTo("بوابة النجوم")
     }
 
     @Test
-    fun `a series and its seasons draw as one card with the best owner rating`() = runTest(testDispatcher) {
+    fun `episodes and seasons draw as their own rows with their own ratings`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
                 username = "ammar",
@@ -231,9 +239,93 @@ class PublicProfileViewModelTest {
         viewModel.loadLive("ammar", "token-1")
 
         val liked = viewModel.uiState.value.loadedOrNull?.titles("liked")
-        assertThat(liked).hasSize(1)
-        assertThat(liked?.single()?.key).isEqualTo("tv:1396:s1:e1")
-        assertThat(liked?.single()?.rating).isEqualTo(9.5)
+        assertThat(liked?.map { it.key }).containsExactly(
+            "tv:1396",
+            "tv:1396:s1:e1",
+            "tv:1396:s2",
+        ).inOrder()
+        assertThat(liked?.map { it.rating }).containsExactly(
+            8.0,
+            9.5,
+            7.0,
+        ).inOrder()
+    }
+
+    /** Season 5 of the seeded work with its final episode, for the season-enrichment test. */
+    private fun seedSeason5() {
+        details.putSeason(
+            1396,
+            5,
+            SeasonDetails(
+                seasonNumber = 5,
+                name = "الموسم الخامس",
+                overview = null,
+                posterPath = "/season5.jpg",
+                episodes = listOf(
+                    EpisodeItem(
+                        episodeId = 1,
+                        seasonNumber = 5,
+                        episodeNumber = 14,
+                        name = "الحلقة الأخيرة",
+                        overview = null,
+                        stillPath = "/still14.jpg",
+                        airDate = "2011-10-09",
+                        runtime = 47,
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `episode and season items enrich from their season`() = runTest(testDispatcher) {
+        profiles.sharedCloud = CloudResult.Success(
+            SharedCloudProfile(
+                username = "ammar",
+                ratedCount = 0,
+                likedCount = 1,
+                watchlistCount = 0,
+                lists = listOf(
+                    SharedCloudList(
+                        name = "قائمتي",
+                        itemCount = 2,
+                        items = listOf(
+                            SharedContentItem(key = "tv:1396:s5:e14", rating = 10.0),
+                            SharedContentItem(key = "tv:1396:s5", rating = 9.0),
+                        ),
+                    ),
+                ),
+                listsHidden = false,
+                likedItems = listOf(SharedContentItem(key = "tv:1396:s5:e14", rating = 10.0)),
+            ),
+        )
+        details.put(
+            "tv",
+            1396,
+            "بوابة النجوم",
+            "/stargate.jpg",
+            "1997-07-27",
+            imdbRating = 8.6,
+        )
+        seedSeason5()
+
+        viewModel.loadLive("ammar", "token-1")
+
+        val profile = viewModel.uiState.value.loadedOrNull
+        val episode = profile?.titles("liked")?.single()
+        assertThat(episode?.title).isEqualTo("الحلقة الأخيرة")
+        assertThat(episode?.posterPath).isEqualTo("/still14.jpg")
+        assertThat(episode?.year).isEqualTo(2011)
+        assertThat(episode?.runtimeMinutes).isEqualTo(47)
+        assertThat(episode?.workTitle).isEqualTo("بوابة النجوم")
+        assertThat(episode?.imdbRating).isEqualTo(8.6)
+        val listed = profile?.sections?.filterIsInstance<PublicProfileSection.Lists>()
+            ?.single()?.lists?.single()?.items
+        val season = listed?.get(1)
+        assertThat(season?.title).isEqualTo("الموسم الخامس")
+        assertThat(season?.posterPath).isEqualTo("/season5.jpg")
+        assertThat(season?.year).isEqualTo(2011)
+        assertThat(season?.workTitle).isEqualTo("بوابة النجوم")
     }
 
     @Test
@@ -406,6 +498,7 @@ class PublicProfileViewModelTest {
             ),
         )
         browse.put(31, "توم هانكس", "/tom.jpg")
+        details.put("tv", 1399, "صراع العروش", "/got.jpg", "2011-04-17")
 
         viewModel.loadLive("ammar", "token-1")
 
@@ -416,6 +509,7 @@ class PublicProfileViewModelTest {
         val listed = profile?.sections?.filterIsInstance<PublicProfileSection.Lists>()
             ?.single()?.lists?.single()?.items?.single()
         assertThat(listed?.title).isEqualTo("توم هانكس")
+        assertThat(listed?.workTitle).isEqualTo("صراع العروش")
     }
 
     @Test

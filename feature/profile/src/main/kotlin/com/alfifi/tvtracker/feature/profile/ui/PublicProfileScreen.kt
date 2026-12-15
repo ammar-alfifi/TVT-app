@@ -81,10 +81,12 @@ import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
 import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SharedCloudList
 import com.alfifi.tvtracker.core.domain.model.SharedContentItem
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
+import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.domain.model.personId
 import com.alfifi.tvtracker.core.domain.model.toSummary
 import com.alfifi.tvtracker.core.ui.component.ShimmerBox
@@ -411,12 +413,18 @@ private fun PublicWideRow(
         shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val genre = item.genreIds.firstOrNull()
+            ?.let { genreId -> genreLabel(genreId, "") }
+            ?.takeIf { it.isNotBlank() }
+        val subtitle = listOfNotNull(item.workTitle?.takeIf { it.isNotBlank() }, genre)
+            .joinToString(" · ")
+            .takeIf { it.isNotBlank() }
+        val displayTitle = item.title?.takeIf { it.isNotBlank() }
+            ?: if (pending) "" else publicItemFallbackTitle(item)
         TvWideMediaRow(
             data = TvWideMediaRowData(
-                title = item.title.orEmpty(),
-                subtitle = item.genreIds.firstOrNull()
-                    ?.let { genreId -> genreLabel(genreId, "") }
-                    ?.takeIf { it.isNotBlank() },
+                title = displayTitle,
+                subtitle = subtitle,
                 metaText = publicItemMetaText(item),
                 posterPath = item.posterPath,
                 backdropPath = item.backdropPath,
@@ -430,6 +438,22 @@ private fun PublicWideRow(
             },
         )
     }
+}
+
+/** The label an untitled episode or season draws until (or unless) enrichment names it. */
+@Composable
+private fun publicItemFallbackTitle(item: SharedContentItem): String = when (
+    val ref = parseListItemKey(item.key)
+) {
+    is ListItemRef.Episode -> stringResource(
+        R.string.public_profile_episode_fallback,
+        ref.episodeNumber,
+    )
+    is ListItemRef.Season -> stringResource(
+        R.string.public_profile_season_fallback,
+        ref.seasonNumber,
+    )
+    else -> item.title.orEmpty()
 }
 
 /** Age rating, length and year — one quiet metadata line, missing pieces dropped. */

@@ -53,10 +53,17 @@ internal class FakeDetailsRepository : DetailsRepository {
         force: Boolean,
     ): MediaDetails? = detailsByRef["$mediaType:$mediaId"]
 
+    /** `(mediaId, seasonNumber)` → the season a refresh answers with. */
+    val seasonsByRef = mutableMapOf<Pair<Long, Int>, SeasonDetails>()
+
+    fun putSeason(mediaId: Long, seasonNumber: Int, season: SeasonDetails) {
+        seasonsByRef[mediaId to seasonNumber] = season
+    }
+
     override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> = emptyFlow()
 
     override suspend fun season(mediaId: Long, seasonNumber: Int, force: Boolean): SeasonDetails =
-        SeasonDetails(
+        seasonsByRef[mediaId to seasonNumber] ?: SeasonDetails(
             seasonNumber = seasonNumber,
             name = null,
             overview = null,

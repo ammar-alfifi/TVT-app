@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
+import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SharedCloudList
 import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
 import com.alfifi.tvtracker.core.domain.model.SharedContentItem
@@ -264,43 +265,95 @@ class PublicProfileViewModel @Inject constructor(
     }
 
     /**
-     * Fills in the display data of every shelf item from TMDB — once per work, a handful at a
-     * time, landing on screen chunk by chunk. Fetching per work (not per item key) is what keeps
-     * a series and its seasons from costing one fetch each and leaving the owner's lists queues
-     * of «؟» tiles behind a small cap: the same details answer every key of the work.
+     * Fills in the display data of every shelf item from TMDB, landing on screen chunk by chunk:
+     * works first (their shared fields — IMDb, genres and, for a season or episode, the work's
+     * title its subtitle carries), then each season once for its own name, poster and its
+     * episodes' titles and stills, then people, then the works behind characters for their
+     * context line. Fetching works and seasons once each keeps a whole series near one fetch
+     * per season instead of one per item key, behind the same small cap.
      */
     private suspend fun enrich(profile: SharedCloudProfile) {
-        var current = profile
-        val personChunks = enrichmentPersonIds(profile).chunked(ENRICH_CONCURRENCY)
-        val chunks = enrichmentTargets(profile).chunked(ENRICH_CONCURRENCY)
-        if (chunks.isEmpty() && personChunks.isEmpty()) {
+        val workTargets = enrichmentTargets(profile)
+        val seasonTargets = enrichmentSeasonTargets(profile)
+        val personIds = enrichmentPersonIds(profile)
+        val characterWorks = enrichmentCharacterWorks(profile)
+        val worksEmpty = workTargets.isEmpty() && seasonTargets.isEmpty()
+        val peopleEmpty = personIds.isEmpty() && characterWorks.isEmpty()
+        if (worksEmpty && peopleEmpty) {
             _uiState.value = PublicProfileUiState.Loaded(profile.toPublicView())
             return
         }
-        chunks.forEachIndexed { index, chunk ->
-            val fetchedByWork = coroutineScope {
-                chunk.map { work -> async { work to fetchWork(work) } }.awaitAll()
-            }
-            fetchedByWork.forEach { (work, fetched) ->
-                if (fetched != null) current = current.enriched(work, fetched)
-            }
-            val moreComing = index < chunks.lastIndex || personChunks.isNotEmpty()
-            _uiState.value = PublicProfileUiState.Loaded(
-                current.toPublicView(pendingEnrichment = moreComing),
-            )
-        }
-        personChunks.forEachIndexed { index, chunk ->
-            val fetchedByPerson = coroutineScope {
-                chunk.map { personId -> async { personId to fetchPerson(personId) } }.awaitAll()
-            }
-            fetchedByPerson.forEach { (personId, fetched) ->
-                if (fetched != null) current = current.enriched(personId, fetched)
-            }
-            _uiState.value = PublicProfileUiState.Loaded(
-                current.toPublicView(pendingEnrichment = index < personChunks.lastIndex),
-            )
-        }
+        var current = profile
+        current = enrichPhase(
+            targets = workTargets,
+            fetch = { target -> fetchWork(target)?.let { target to it } },
+            apply = { acc, pair -> acc.enriched(pair.first, pair.second) },
+            current = current,
+            moreComingAfter =
+            seasonTargets.isNotEmpty() || personIds.isNotEmpty() || characterWorks.isNotEmpty(),
+        )
+        current = enrichPhase(
+            targets = seasonTargets,
+            fetch = { target -> fetchSeason(target)?.let { target to it } },
+            apply = { acc, pair -> acc.enriched(pair.first, pair.second) },
+            current = current,
+            moreComingAfter = personIds.isNotEmpty() || characterWorks.isNotEmpty(),
+        )
+        current = enrichPhase(
+            targets = personIds,
+            fetch = { target -> fetchPerson(target)?.let { target to it } },
+            apply = { acc, pair -> acc.enriched(pair.first, pair.second) },
+            current = current,
+            moreComingAfter = characterWorks.isNotEmpty(),
+        )
+        enrichPhase(
+            targets = characterWorks,
+            fetch = { target -> fetchCharacterWork(target)?.let { target to it } },
+            apply = { acc, pair -> acc.enrichedCharacterWork(pair.first.first, pair.second) },
+            current = current,
+            moreComingAfter = false,
+        )
     }
+
+    /** One enrichment phase: fetch a handful at a time, apply, and publish after each chunk. */
+    private suspend fun <Target, Result> enrichPhase(
+        targets: List<Target>,
+        fetch: suspend (Target) -> Pair<Target, Result>?,
+        apply: (SharedCloudProfile, Pair<Target, Result>) -> SharedCloudProfile,
+        current: SharedCloudProfile,
+        moreComingAfter: Boolean,
+    ): SharedCloudProfile {
+        var result = current
+        val chunks = targets.chunked(ENRICH_CONCURRENCY)
+        chunks.forEachIndexed { index, chunk ->
+            val fetched = coroutineScope {
+                chunk.map { target -> async { fetch(target) } }.awaitAll()
+            }
+            fetched.forEach { pair -> if (pair != null) result = apply(result, pair) }
+            _uiState.value = PublicProfileUiState.Loaded(
+                result.toPublicView(
+                    pendingEnrichment = index < chunks.lastIndex || moreComingAfter,
+                ),
+            )
+        }
+        return result
+    }
+
+    private suspend fun fetchSeason(pair: Pair<Long, Int>): SeasonDetails? = try {
+        details.season(pair.first, pair.second)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+
+    /** The work behind a character item: its key's kind when known, else TV first, then movie. */
+    private suspend fun fetchCharacterWork(target: Pair<Long, Boolean>): MediaDetails? =
+        if (target.second) {
+            fetchWork("movie" to target.first)
+        } else {
+            fetchWork("tv" to target.first) ?: fetchWork("movie" to target.first)
+        }
 
     private suspend fun fetchPerson(personId: Long): PersonSummary? = try {
         browse.personDetail(personId).person
@@ -337,20 +390,15 @@ private fun List<SharedContentItem>.enriched(
 ): List<SharedContentItem> {
     val year = fetched.releaseDate?.take(4)?.toIntOrNull()
     return map { item ->
-        if (parseListItemKey(item.key)?.workRef() == work) {
-            item.copy(
-                title = fetched.title.takeIf { it.isNotBlank() } ?: item.title,
-                posterPath = fetched.posterPath ?: item.posterPath,
-                backdropPath = fetched.backdropPath ?: item.backdropPath,
-                year = year ?: item.year,
-                imdbRating = fetched.imdbRating?.rating ?: item.imdbRating,
-                genreIds = fetched.genres.map { genre -> genre.id }
-                    .ifEmpty { item.genreIds },
-                ageRating = fetched.ageRating?.display ?: item.ageRating,
-                runtimeMinutes = fetched.runtime ?: item.runtimeMinutes,
-            )
-        } else {
+        val ref = parseListItemKey(item.key)
+        if (ref?.workRef() != work) {
             item
+        } else if (ref is ListItemRef.Season || ref is ListItemRef.Episode) {
+            // A season or episode keeps its own identity (filled by the season phase); the work
+            // only lends it the context its subtitle carries and the shared score fields.
+            item.contextFilledByWork(fetched)
+        } else {
+            item.filledByWork(fetched, year)
         }
     }
 }
@@ -453,7 +501,7 @@ private fun ProfileShare.toPublicView(): PublicProfileView = PublicProfileView(
                 PublicProfileSection.Titles(
                     key = SECTION_HIGHLIGHTS,
                     headingRes = R.string.public_profile_highlights,
-                    items = highlights.distinctByWork(),
+                    items = highlights,
                 ),
             )
         }
@@ -489,7 +537,7 @@ private fun SharedCloudProfile.toPublicView(
                 PublicProfileSection.Titles(
                     key = SECTION_LIKED,
                     headingRes = R.string.profile_stat_liked,
-                    items = likedItems.distinctByWork(),
+                    items = likedItems,
                 ),
             )
         }
@@ -498,7 +546,7 @@ private fun SharedCloudProfile.toPublicView(
                 PublicProfileSection.Titles(
                     key = SECTION_RATED,
                     headingRes = R.string.profile_stat_rated,
-                    items = ratedItems.distinctByWork(),
+                    items = ratedItems,
                 ),
             )
         }
@@ -507,7 +555,7 @@ private fun SharedCloudProfile.toPublicView(
                 PublicProfileSection.Titles(
                     key = SECTION_WATCHLIST,
                     headingRes = R.string.profile_stat_watchlist,
-                    items = watchlistItems.distinctByWork(),
+                    items = watchlistItems,
                 ),
             )
         }
@@ -515,40 +563,12 @@ private fun SharedCloudProfile.toPublicView(
             listsHidden -> add(PublicProfileSection.ListsHidden)
             lists.isNotEmpty() -> add(
                 PublicProfileSection.Lists(
-                    lists.map { list -> list.copy(items = list.items.distinctByWork()) },
+                    lists,
                 ),
             )
         }
     },
 )
-
-/**
- * One card per work: a series and its seasons/episodes are one title to the visitor, and
- * drawing the same poster twice in a row reads as a defect whatever the keys say. The best
- * owner rating stands for the work; the first occurrence keeps the place.
- */
-private fun List<SharedContentItem>.distinctByWork(): List<SharedContentItem> {
-    val bestByWork = LinkedHashMap<String, SharedContentItem>()
-    forEach { item ->
-        val workKey = item.workKey()
-        val current = bestByWork[workKey]
-        if (current == null || (item.rating ?: UNRATED) > (current.rating ?: UNRATED)) {
-            bestByWork[workKey] = item
-        }
-    }
-    return bestByWork.values.toList()
-}
-
-/** The work an item opens, so a series and its seasons share one identity on screen. */
-private fun SharedContentItem.workKey(): String = when (val ref = parseListItemKey(key)) {
-    is ListItemRef.Movie -> "movie:${ref.mediaId}"
-    is ListItemRef.Series -> "tv:${ref.mediaId}"
-    is ListItemRef.Season -> "tv:${ref.showId}"
-    is ListItemRef.Episode -> "tv:${ref.showId}"
-    is ListItemRef.Person -> "person:${ref.personId}"
-    is ListItemRef.Character -> "person:${ref.personId}"
-    else -> key
-}
 
 private val CloudFailure.isRetryable: Boolean
     get() = this in RETRYABLE_FAILURES
@@ -567,6 +587,5 @@ private const val SECTION_LIKED = "liked"
 private const val SECTION_RATED = "rated"
 private const val SECTION_WATCHLIST = "watchlist"
 
-private const val UNRATED = -1.0
-private const val MAX_ENRICHED_WORKS = 120
+internal const val MAX_ENRICHED_WORKS = 120
 private const val ENRICH_CONCURRENCY = 6

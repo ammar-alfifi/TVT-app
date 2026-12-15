@@ -161,6 +161,11 @@ data class SharedContentItem(
     val ageRating: String? = null,
     /** Runtime in minutes where the source knew one. */
     val runtimeMinutes: Int? = null,
+    /**
+     * The work a season, episode or character item belongs to, for its subtitle line —
+     * filled by enrichment from the work's own details; null for plain works.
+     */
+    val workTitle: String? = null,
 )
 
 /**
