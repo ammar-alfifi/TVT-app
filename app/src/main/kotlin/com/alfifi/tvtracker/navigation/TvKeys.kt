@@ -98,10 +98,10 @@ data object Badges : TvKey
 @Serializable
 data class SharedList(val data: String) : TvKey
 
-/** A read-only profile decoded from `…/profile?data=…`. */
+/** A public profile («ملف عامّ») decoded from the frozen snapshot in `…/profile?data=…`. */
 @Serializable
-data class SharedProfile(val data: String) : TvKey
+data class PublicProfile(val data: String) : TvKey
 
-/** A live cloud profile behind `?cloudProfile=…&token=…`, fetched read-only. */
+/** A live public profile behind `?cloudProfile=…&token=…`, fetched read-only. */
 @Serializable
-data class SharedCloudProfile(val username: String, val token: String) : TvKey
+data class PublicCloudProfile(val username: String, val token: String) : TvKey

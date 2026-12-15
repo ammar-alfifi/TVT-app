@@ -188,7 +188,7 @@ private fun detailsTarget(params: Map<String, String>): NavKey? {
 }
 
 private fun profileTarget(params: Map<String, String>): NavKey? =
-    params[PARAM_DATA]?.takeIf { it.isNotBlank() }?.let(::SharedProfile)
+    params[PARAM_DATA]?.takeIf { it.isNotBlank() }?.let(::PublicProfile)
 
 /**
  * `?cloudProfile=<name>&token=<uuid>` — both halves or nothing: a name without its token (or
@@ -201,7 +201,7 @@ private fun cloudProfileTarget(params: Map<String, String>): NavKey? {
     return if (username == null || token == null) {
         null
     } else {
-        SharedCloudProfile(username = percentDecoded(username), token = percentDecoded(token))
+        PublicCloudProfile(username = percentDecoded(username), token = percentDecoded(token))
     }
 }
 

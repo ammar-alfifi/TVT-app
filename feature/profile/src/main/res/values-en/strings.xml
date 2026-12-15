@@ -186,27 +186,26 @@
     <string name="share_revoked">Link revoked.</string>
     <string name="share_manage_failed">Could not update the link. Try again.</string>
 
-    <!-- Shared profile -->
-    <string name="shared_title">Shared profile</string>
-    <string name="shared_back">Back</string>
-    <string name="shared_nav_profile">Profile</string>
-    <string name="shared_invalid">This link is invalid or corrupted.</string>
-    <string name="shared_invalid_desc">The link may have expired, been revoked, or been damaged. Ask the profile owner for a new link, then open it again.</string>
-    <string name="shared_loading">Loading the shared profile</string>
-    <string name="shared_cloud_error">Couldn\'t load the shared profile. Check your connection and try again.</string>
-    <plurals name="shared_cloud_list_items">
+    <!-- Public profile -->
+    <string name="public_profile_title">Public profile</string>
+    <string name="public_profile_back">Back</string>
+    <string name="public_profile_invalid">This link is invalid or corrupted.</string>
+    <string name="public_profile_invalid_desc">The link may have expired, been revoked, or been damaged. Ask the profile owner for a new link, then open it again.</string>
+    <string name="public_profile_loading">Loading the public profile</string>
+    <string name="public_profile_error">Couldn\'t load the public profile. Check your connection and try again.</string>
+    <plurals name="public_profile_list_items">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
-    <string name="shared_badges_title">Unlocked badges</string>
-    <string name="shared_highlights">Selected titles</string>
-    <string name="shared_no_badges">No badges yet.</string>
-    <string name="shared_snapshot_note">A snapshot card taken on %1$s; it does not update on its own.</string>
-    <string name="shared_snapshot_note_undated">An older snapshot card without a creation date.</string>
-    <string name="shared_cloud_live_note">A live profile from the owner backup; it may change as their data changes.</string>
-    <string name="shared_cloud_lists">Lists</string>
-    <string name="shared_cloud_lists_hidden">This link does not show lists.</string>
-    <string name="shared_cloud_lists_empty">No lists yet.</string>
+    <string name="public_profile_badges_title">Unlocked badges</string>
+    <string name="public_profile_highlights">Selected titles</string>
+    <string name="public_profile_snapshot_note">A snapshot taken on %1$s; it does not update on its own.</string>
+    <string name="public_profile_snapshot_note_undated">An older snapshot without a creation date.</string>
+    <string name="public_profile_live_note">A live profile from the owner backup; it may change as their data changes.</string>
+    <string name="public_profile_lists">Lists</string>
+    <string name="public_profile_lists_hidden">This link does not show lists.</string>
+    <string name="public_profile_row_minutes">%1$s min</string>
+    <string name="public_profile_imdb_desc">IMDb rating %1$s</string>
     <string name="profile_cloud_title">Backup</string>
     <string name="profile_cloud_linked">Linked as %1$s</string>
     <string name="profile_cloud_unlinked">Not linked. Back up to Telegram</string>

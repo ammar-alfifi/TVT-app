@@ -37,7 +37,7 @@ class DeepLinkTest {
     @Test
     fun `parses a web shared profile link`() {
         assertThat(deepLinkTarget("https://shownow.pages.dev/profile?data=abc"))
-            .isEqualTo(SharedProfile("abc"))
+            .isEqualTo(PublicProfile("abc"))
     }
 
     @Test
@@ -56,7 +56,7 @@ class DeepLinkTest {
         assertThat(deepLinkTarget("tvt://details?type=tv&id=1399"))
             .isEqualTo(Details(mediaType = "tv", mediaId = 1399))
         assertThat(deepLinkTarget("tvt://person?id=31")).isEqualTo(PersonDetails(31))
-        assertThat(deepLinkTarget("tvt://profile?data=abc")).isEqualTo(SharedProfile("abc"))
+        assertThat(deepLinkTarget("tvt://profile?data=abc")).isEqualTo(PublicProfile("abc"))
         assertThat(deepLinkTarget("tvt://list?data=abc")).isEqualTo(SharedList("abc"))
         assertThat(deepLinkTarget("tvt://notifications")).isEqualTo(Notifications)
     }
@@ -102,13 +102,13 @@ class DeepLinkTest {
     fun `cloud profile links open the shared cloud profile in the app`() {
         // The app's own form lives at the root; the web build writes profile.html/index.html.
         assertThat(deepLinkTarget("https://shownow.pages.dev/?cloudProfile=ammar&token=t1"))
-            .isEqualTo(SharedCloudProfile(username = "ammar", token = "t1"))
+            .isEqualTo(PublicCloudProfile(username = "ammar", token = "t1"))
         assertThat(deepLinkTarget("https://shownow.pages.dev/profile.html?cloudProfile=a&token=b"))
-            .isEqualTo(SharedCloudProfile(username = "a", token = "b"))
+            .isEqualTo(PublicCloudProfile(username = "a", token = "b"))
         assertThat(deepLinkTarget("https://shownow.pages.dev/index.html?cloudProfile=a&token=b"))
-            .isEqualTo(SharedCloudProfile(username = "a", token = "b"))
+            .isEqualTo(PublicCloudProfile(username = "a", token = "b"))
         assertThat(deepLinkTarget("tvt://profile?cloudProfile=a&token=b"))
-            .isEqualTo(SharedCloudProfile(username = "a", token = "b"))
+            .isEqualTo(PublicCloudProfile(username = "a", token = "b"))
     }
 
     @Test
@@ -119,7 +119,7 @@ class DeepLinkTest {
         // Arabic account names arrive percent-encoded from both clients.
         assertThat(
             deepLinkTarget("https://shownow.pages.dev/?cloudProfile=%D8%B9%D9%85%D8%A7%D8%B1&token=t1"),
-        ).isEqualTo(SharedCloudProfile(username = "عمار", token = "t1"))
+        ).isEqualTo(PublicCloudProfile(username = "عمار", token = "t1"))
     }
 
     @Test
@@ -143,7 +143,7 @@ class DeepLinkTest {
     @Test
     fun `the root path may arrive empty and person has an html spelling like every page`() {
         assertThat(deepLinkTarget("https://shownow.pages.dev?cloudProfile=a&token=b"))
-            .isEqualTo(SharedCloudProfile(username = "a", token = "b"))
+            .isEqualTo(PublicCloudProfile(username = "a", token = "b"))
         assertThat(deepLinkTarget("https://shownow.pages.dev/person.html?id=31"))
             .isEqualTo(PersonDetails(31))
         assertThat(deepLinkTarget("https://shownow.pages.dev/person.html/?id=31"))

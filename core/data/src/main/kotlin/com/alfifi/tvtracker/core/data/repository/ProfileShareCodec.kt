@@ -99,7 +99,11 @@ object ProfileShareCodec {
         val i: List<SharedItemPayload> = emptyList(),
     )
 
-    /** One highlight title on the wire: key plus the snapshot the card draws. */
+    /**
+     * One highlight title on the wire: key plus the snapshot the wide row draws. The display
+     * fields past [r] arrived with the wide row; older links simply omit them and decode with
+     * the same defaults, so a pre-wide-row link still renders its titles, plainer.
+     */
     @Serializable
     private data class SharedItemPayload(
         val k: String,
@@ -107,6 +111,11 @@ object ProfileShareCodec {
         val p: String? = null,
         val y: Int? = null,
         val r: Double? = null,
+        val bk: String? = null,
+        val ir: Double? = null,
+        val gi: List<Int> = emptyList(),
+        val ag: String? = null,
+        val rt: Int? = null,
     )
 
     private fun ProfileShare.toPayload() = ProfileSharePayload(
@@ -131,6 +140,11 @@ object ProfileShareCodec {
                 p = item.posterPath,
                 y = item.year,
                 r = item.rating,
+                bk = item.backdropPath,
+                ir = item.imdbRating,
+                gi = item.genreIds,
+                ag = item.ageRating,
+                rt = item.runtimeMinutes,
             )
         },
     )
@@ -186,6 +200,11 @@ object ProfileShareCodec {
                     posterPath = sanitizedShareImage(item.posterPath),
                     year = item.year?.takeIf { year -> year > 0 },
                     rating = item.rating?.takeIf { rating -> rating in 0.0..10.0 },
+                    backdropPath = sanitizedShareImage(item.backdropPath),
+                    imdbRating = item.imdbRating?.takeIf { score -> score in 0.0..10.0 },
+                    genreIds = item.genreIds.filter { id -> id > 0 }.take(MAX_GENRE_IDS),
+                    ageRating = item.ageRating?.takeIf { it.isNotBlank() }?.take(MAX_AGE_RATING_CHARS),
+                    runtimeMinutes = item.runtimeMinutes?.takeIf { minutes -> minutes > 0 },
                 )
             }
             .toList()
@@ -213,12 +232,19 @@ object ProfileShareCodec {
                 posterPath = item.p,
                 year = item.y,
                 rating = item.r,
+                backdropPath = item.bk,
+                imdbRating = item.ir,
+                genreIds = item.gi,
+                ageRating = item.ag,
+                runtimeMinutes = item.rt,
             )
         },
     )
 
     private const val SNAPSHOT_VERSION = 2
     private const val MAX_HIGHLIGHTS = 24
+    private const val MAX_GENRE_IDS = 3
+    private const val MAX_AGE_RATING_CHARS = 8
 }
 
 /**

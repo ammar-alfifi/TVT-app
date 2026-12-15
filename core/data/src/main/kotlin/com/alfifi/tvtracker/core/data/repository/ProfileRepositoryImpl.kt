@@ -635,6 +635,10 @@ class ProfileRepositoryImpl @Inject constructor(
                 posterPath = row.posterPath,
                 year = row.releaseDate?.take(4)?.toIntOrNull(),
                 rating = row.userRating,
+                backdropPath = row.backdropPath,
+                imdbRating = row.imdbRating,
+                genreIds = row.genres?.split(',')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
+                runtimeMinutes = row.runtimeMinutes,
             )
         }
     }

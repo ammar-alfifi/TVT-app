@@ -7,25 +7,27 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.feature.profile.SharedProfileViewModel
+import com.alfifi.tvtracker.feature.profile.PublicProfileViewModel
 
-/** Public entry point of the read-only shared profile, opened from a `…/profile?data=` link. */
+/** Public entry point of the public profile, opened from a `?cloudProfile=…` live link. */
 @Composable
-fun SharedProfileRoute(
-    payload: String,
+fun PublicCloudProfileRoute(
+    username: String,
+    token: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onMediaClick: (MediaSummary) -> Unit = {},
     onPersonClick: (Long) -> Unit = {},
-    viewModel: SharedProfileViewModel = hiltViewModel(),
+    viewModel: PublicProfileViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(payload) { viewModel.load(payload) }
+    LaunchedEffect(username, token) { viewModel.loadLive(username, token) }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    SharedSnapshotScreen(
+    PublicProfileScreen(
         state = state,
         onBack = onBack,
+        onRetry = viewModel::retry,
         modifier = modifier,
         onMediaClick = onMediaClick,
         onPersonClick = onPersonClick,

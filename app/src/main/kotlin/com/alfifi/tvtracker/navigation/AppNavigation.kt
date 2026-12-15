@@ -564,7 +564,7 @@ private fun EntryProviderScope<NavKey>.pushedEntries(
             onBack = actions.onBack,
         )
     }
-    sharedProfileEntries(actions)
+    publicProfileEntries(actions)
     editorEntries(actions)
     entry<CustomListDetail> { key ->
         CustomListDetailRoute(

@@ -1,7 +1,10 @@
 package com.alfifi.tvtracker.feature.profile
 
+import com.alfifi.tvtracker.core.domain.model.AgeRating
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
+import com.alfifi.tvtracker.core.domain.model.Genre
+import com.alfifi.tvtracker.core.domain.model.ImdbRating
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
@@ -18,13 +21,29 @@ internal class FakeDetailsRepository : DetailsRepository {
     /** `"$mediaType:$mediaId"` → the details a refresh answers with. */
     val detailsByRef = mutableMapOf<String, MediaDetails>()
 
-    fun put(mediaType: String, mediaId: Long, title: String, posterPath: String?, releaseDate: String?) {
+    fun put(
+        mediaType: String,
+        mediaId: Long,
+        title: String,
+        posterPath: String?,
+        releaseDate: String?,
+        backdropPath: String? = null,
+        imdbRating: Double? = null,
+        genreIds: List<Int> = emptyList(),
+        ageRating: String? = null,
+        runtimeMinutes: Int? = null,
+    ) {
         detailsByRef["$mediaType:$mediaId"] = sampleDetails(
             mediaId = mediaId,
             mediaType = mediaType,
             title = title,
             posterPath = posterPath,
             releaseDate = releaseDate,
+            backdropPath = backdropPath,
+            imdbRating = imdbRating,
+            genreIds = genreIds,
+            ageRating = ageRating,
+            runtimeMinutes = runtimeMinutes,
         )
     }
 
@@ -109,6 +128,11 @@ internal fun sampleDetails(
     title: String,
     posterPath: String?,
     releaseDate: String?,
+    backdropPath: String? = null,
+    imdbRating: Double? = null,
+    genreIds: List<Int> = emptyList(),
+    ageRating: String? = null,
+    runtimeMinutes: Int? = null,
 ): MediaDetails = MediaDetails(
     mediaId = mediaId,
     mediaType = mediaType,
@@ -117,14 +141,17 @@ internal fun sampleDetails(
     tagline = null,
     overview = null,
     posterPath = posterPath,
-    backdropPath = null,
+    backdropPath = backdropPath,
     releaseDate = releaseDate,
-    runtime = null,
+    runtime = runtimeMinutes,
     status = null,
     homepage = null,
-    genres = emptyList(),
+    genres = genreIds.map { genreId -> Genre(id = genreId, name = "genre-$genreId") },
     externalIds = null,
-    imdbRating = null,
+    imdbRating = imdbRating?.let { score -> ImdbRating(rating = score, votes = null, source = null) },
+    ageRating = ageRating?.let { display ->
+        AgeRating(certification = display, display = display, isMature = false)
+    },
     numberOfSeasons = null,
     numberOfEpisodes = null,
     seasons = emptyList(),

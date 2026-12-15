@@ -149,8 +149,18 @@ data class SharedContentItem(
     val title: String? = null,
     val posterPath: String? = null,
     val year: Int? = null,
-    /** The owner's own rating where the source knew one — the badge the lists cards draw. */
+    /** The owner's own rating where the source knew one — the line the wide row draws under the score. */
     val rating: Double? = null,
+    /** The work's landscape art behind the wide row, when the source knew it. */
+    val backdropPath: String? = null,
+    /** The public IMDb score where the source knew one — the wide row's labelled score line. */
+    val imdbRating: Double? = null,
+    /** TMDB genre ids, resolved to labels by the UI in the app's language. */
+    val genreIds: List<Int> = emptyList(),
+    /** Localized age classification («+16») where the source knew one. */
+    val ageRating: String? = null,
+    /** Runtime in minutes where the source knew one. */
+    val runtimeMinutes: Int? = null,
 )
 
 /**
@@ -193,8 +203,10 @@ fun SharedContentItem.toLibraryEntry(): LibraryEntry {
             mediaType = summary.mediaType,
             title = summary.title,
             posterPath = summary.posterPath,
-            backdropPath = null,
+            backdropPath = backdropPath,
             userRating = rating,
+            imdbRating = imdbRating,
+            genreIds = genreIds,
             review = null,
             isLiked = false,
             isInWatchlist = false,

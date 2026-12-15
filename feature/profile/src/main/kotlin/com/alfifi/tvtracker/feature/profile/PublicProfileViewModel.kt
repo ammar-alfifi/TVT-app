@@ -1,0 +1,395 @@
+package com.alfifi.tvtracker.feature.profile
+
+import androidx.annotation.StringRes
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.domain.model.CloudFailure
+import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.ProfileShare
+import com.alfifi.tvtracker.core.domain.model.SharedCloudList
+import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
+import com.alfifi.tvtracker.core.domain.model.SharedContentItem
+import com.alfifi.tvtracker.core.domain.model.parseListItemKey
+import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * State of the public-profile screen («ملف عامّ»): someone else's profile, opened read-only
+ * from the link they shared. One state for both link kinds — the frozen snapshot card a
+ * `…/profile?data=` link carries, and the live cloud profile behind
+ * `?cloudProfile=…&token=…` — because the screen is one surface; only [PublicProfileView]
+ * differs, in its numbers and its shelves.
+ *
+ * The cloud credentials that opened the link are kept in the ViewModel only and never enter
+ * the state, so no composable, semantics tree or saved state can leak the token. Likewise
+ * [Retryable] says only that a retry may heal the failure: terminal failures (a refused
+ * token, a missing account) stay in [Invalid] and never distinguish themselves in the UI,
+ * so the screen cannot be used to probe whether an account exists.
+ */
+sealed interface PublicProfileUiState {
+
+    /** Nothing lawful to show yet: a fetch in flight, or a load not started. */
+    data object Loading : PublicProfileUiState
+
+    /** The link is broken, revoked or refused — the honest dead end, with a way back. */
+    data object Invalid : PublicProfileUiState
+
+    /** The fetch failed for a reason that can heal on its own (network, server, rate limit). */
+    data object Retryable : PublicProfileUiState
+
+    /** The profile, mapped to what the screen draws. */
+    data class Loaded(val profile: PublicProfileView) : PublicProfileUiState
+}
+
+/** What the frozen snapshot knows about its age; the live profile simply says it is live. */
+sealed interface PublicProfileProvenance {
+    /** A snapshot card, taken at [createdAtMillis] (zero for links written before snapshots were dated). */
+    data class Snapshot(val createdAtMillis: Long) : PublicProfileProvenance
+
+    /** The owner's live document, fetched behind the link's token. */
+    data object Live : PublicProfileProvenance
+}
+
+/** One number in the profile's stats card: a value and the caption that names it. */
+data class PublicProfileStat(@param:StringRes val labelRes: Int, val value: Int)
+
+/**
+ * One part of the profile below the stats card. A shelf exists only when the owner has
+ * something in it — an absent shelf is no shelf at all, never an empty box — so the screen
+ * reads top to bottom as identity, numbers, then whatever there is to open.
+ */
+sealed interface PublicProfileSection {
+
+    /** A shelf of openable titles under one heading (the snapshot's highlights, a cloud shelf). */
+    data class Titles(
+        /** Stable identity within the screen; also prefixes every item key in the shared grid. */
+        val key: String,
+        @param:StringRes val headingRes: Int,
+        val items: List<SharedContentItem>,
+    ) : PublicProfileSection
+
+    /** The badges the snapshot had unlocked, drawn as the achievements rail draws them. */
+    data class Badges(val badgeIds: List<String>) : PublicProfileSection
+
+    /** The owner's own lists, each under its name with its titles. */
+    data class Lists(val lists: List<SharedCloudList>) : PublicProfileSection
+
+    /** The link's token hides the lists: one quiet line says so instead of a void. */
+    data object ListsHidden : PublicProfileSection
+}
+
+/**
+ * The display form of a public profile: identity, provenance, counters and shelves, already
+ * in the order the screen shows them. [levelId]/[points] are the snapshot's own subtitle
+ * data (points derived from its badges at decode time); a live profile carries neither.
+ */
+data class PublicProfileView(
+    val name: String,
+    val imageUrl: String?,
+    val levelId: String?,
+    val points: Int,
+    val provenance: PublicProfileProvenance,
+    val stats: List<PublicProfileStat>,
+    val sections: List<PublicProfileSection>,
+)
+
+/**
+ * Loads the public profile a share link points at — snapshot or live — and, for the live
+ * kind, fills its shelves with display data: the document carries item keys only, so each
+ * title's name, poster and year come from TMDB through the details repository — one by one,
+ * in the background, each landing on screen as it arrives. A fetch that fails leaves the
+ * key card standing (still openable); nothing here can fail the profile itself.
+ */
+@HiltViewModel
+class PublicProfileViewModel @Inject constructor(
+    private val profiles: ProfileRepository,
+    private val details: DetailsRepository,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow<PublicProfileUiState>(PublicProfileUiState.Loading)
+    val uiState: StateFlow<PublicProfileUiState> = _uiState.asStateFlow()
+
+    // Kept inside the ViewModel only: the token that opened the link is never put in the
+    // UiState, so no composable, semantics tree or saved state can leak it.
+    private var lastUsername: String? = null
+    private var lastToken: String? = null
+
+    private var liveJob: Job? = null
+
+    /** Opens the frozen snapshot a `…/profile?data=` link carries. Decoding is synchronous. */
+    fun loadSnapshot(payload: String) {
+        cancelLive()
+        val share = profiles.decodeShareLink(payload)
+        _uiState.value = if (share == null) {
+            PublicProfileUiState.Invalid
+        } else {
+            PublicProfileUiState.Loaded(share.toPublicView())
+        }
+    }
+
+    /** Fetches the live profile a `?cloudProfile=…&token=…` link points at. */
+    fun loadLive(username: String, token: String) {
+        lastUsername = username
+        lastToken = token
+        cancelLive()
+        _uiState.value = PublicProfileUiState.Loading
+        liveJob = viewModelScope.launch {
+            val result = try {
+                profiles.fetchSharedCloudProfile(username, token)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.value = PublicProfileUiState.Retryable
+                return@launch
+            }
+            when (result) {
+                is CloudResult.Success -> {
+                    _uiState.value = PublicProfileUiState.Loaded(result.value.toPublicView())
+                    enrich(result.value)
+                }
+                is CloudResult.Failure ->
+                    _uiState.value = if (result.reason.isRetryable) {
+                        PublicProfileUiState.Retryable
+                    } else {
+                        PublicProfileUiState.Invalid
+                    }
+            }
+        }
+    }
+
+    /** Re-runs the last live fetch with the same credentials — the remedy for a healed network. */
+    fun retry() {
+        val username = lastUsername ?: return
+        val token = lastToken ?: return
+        loadLive(username, token)
+    }
+
+    private fun cancelLive() {
+        liveJob?.cancel()
+        liveJob = null
+    }
+
+    /**
+     * Fills in the display data of every shelf item from TMDB — once per work, a handful at a
+     * time, landing on screen chunk by chunk. Fetching per work (not per item key) is what keeps
+     * a series and its seasons from costing one fetch each and leaving the owner's lists queues
+     * of «؟» tiles behind a small cap: the same details answer every key of the work.
+     */
+    private suspend fun enrich(profile: SharedCloudProfile) {
+        var current = profile
+        for (chunk in enrichmentTargets(profile).chunked(ENRICH_CONCURRENCY)) {
+            val fetchedByWork = coroutineScope {
+                chunk.map { work -> async { work to fetchWork(work) } }.awaitAll()
+            }
+            fetchedByWork.forEach { (work, fetched) ->
+                if (fetched != null) current = current.enriched(work, fetched)
+            }
+            _uiState.value = PublicProfileUiState.Loaded(current.toPublicView())
+        }
+    }
+
+    private suspend fun fetchWork(work: Pair<String, Long>): MediaDetails? = try {
+        details.refreshDetails(mediaType = work.first, mediaId = work.second)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+
+    /** The distinct works behind every shelf and list item, in shelf order. */
+    private fun enrichmentTargets(profile: SharedCloudProfile): List<Pair<String, Long>> {
+        val shelves = profile.likedItems + profile.ratedItems + profile.watchlistItems +
+            profile.lists.flatMap { list -> list.items }
+        return shelves
+            .mapNotNull { item -> parseListItemKey(item.key)?.workRef() }
+            .distinct()
+            .take(MAX_ENRICHED_WORKS)
+    }
+
+    private fun SharedCloudProfile.enriched(
+        work: Pair<String, Long>,
+        fetched: MediaDetails,
+    ): SharedCloudProfile = copy(
+        likedItems = likedItems.enriched(work, fetched),
+        ratedItems = ratedItems.enriched(work, fetched),
+        watchlistItems = watchlistItems.enriched(work, fetched),
+        lists = lists.map { list ->
+            list.copy(items = list.items.enriched(work, fetched))
+        },
+    )
+
+    private fun List<SharedContentItem>.enriched(
+        work: Pair<String, Long>,
+        fetched: MediaDetails,
+    ): List<SharedContentItem> {
+        val year = fetched.releaseDate?.take(4)?.toIntOrNull()
+        return map { item ->
+            if (parseListItemKey(item.key)?.workRef() == work) {
+                item.copy(
+                    title = fetched.title.takeIf { it.isNotBlank() } ?: item.title,
+                    posterPath = fetched.posterPath ?: item.posterPath,
+                    backdropPath = fetched.backdropPath ?: item.backdropPath,
+                    year = year ?: item.year,
+                    imdbRating = fetched.imdbRating?.rating ?: item.imdbRating,
+                    genreIds = fetched.genres.map { genre -> genre.id }
+                        .ifEmpty { item.genreIds },
+                    ageRating = fetched.ageRating?.display ?: item.ageRating,
+                    runtimeMinutes = fetched.runtime ?: item.runtimeMinutes,
+                )
+            } else {
+                item
+            }
+        }
+    }
+
+    /** The (type, id) a work row opens on TMDB; season/episode rows open their series. */
+    private fun ListItemRef.workRef(): Pair<String, Long>? = when (this) {
+        is ListItemRef.Movie -> "movie" to mediaId
+        is ListItemRef.Series -> "tv" to mediaId
+        is ListItemRef.Season -> "tv" to showId
+        is ListItemRef.Episode -> "tv" to showId
+        else -> null
+    }
+}
+
+/** The frozen card as the screen shows it: its counters in the account header's order. */
+private fun ProfileShare.toPublicView(): PublicProfileView = PublicProfileView(
+    name = name,
+    imageUrl = imageUrl,
+    levelId = level,
+    points = points,
+    provenance = PublicProfileProvenance.Snapshot(createdAtMillis),
+    stats = listOf(
+        PublicProfileStat(R.string.profile_stat_watched, stats.watched),
+        PublicProfileStat(R.string.profile_stat_rated, stats.rated),
+        PublicProfileStat(R.string.profile_stat_watchlist, stats.watchlist),
+        PublicProfileStat(R.string.profile_stat_liked, stats.liked),
+        PublicProfileStat(R.string.profile_stat_badges, stats.badges),
+    ),
+    sections = buildList {
+        if (highlights.isNotEmpty()) {
+            add(
+                PublicProfileSection.Titles(
+                    key = SECTION_HIGHLIGHTS,
+                    headingRes = R.string.public_profile_highlights,
+                    items = highlights.distinctByWork(),
+                ),
+            )
+        }
+        if (badgeIds.isNotEmpty()) {
+            add(PublicProfileSection.Badges(badgeIds))
+        }
+    },
+)
+
+/** The live document as the screen shows it: one shelf per non-empty shelf of the owner. */
+private fun SharedCloudProfile.toPublicView(): PublicProfileView = PublicProfileView(
+    name = username,
+    imageUrl = imageUrl,
+    levelId = null,
+    points = 0,
+    provenance = PublicProfileProvenance.Live,
+    stats = listOf(
+        PublicProfileStat(R.string.profile_stat_rated, ratedCount),
+        PublicProfileStat(R.string.profile_stat_liked, likedCount),
+        PublicProfileStat(R.string.profile_stat_watchlist, watchlistCount),
+        PublicProfileStat(R.string.public_profile_lists, lists.size),
+    ),
+    sections = buildList {
+        if (likedItems.isNotEmpty()) {
+            add(
+                PublicProfileSection.Titles(
+                    key = SECTION_LIKED,
+                    headingRes = R.string.profile_stat_liked,
+                    items = likedItems.distinctByWork(),
+                ),
+            )
+        }
+        if (ratedItems.isNotEmpty()) {
+            add(
+                PublicProfileSection.Titles(
+                    key = SECTION_RATED,
+                    headingRes = R.string.profile_stat_rated,
+                    items = ratedItems.distinctByWork(),
+                ),
+            )
+        }
+        if (watchlistItems.isNotEmpty()) {
+            add(
+                PublicProfileSection.Titles(
+                    key = SECTION_WATCHLIST,
+                    headingRes = R.string.profile_stat_watchlist,
+                    items = watchlistItems.distinctByWork(),
+                ),
+            )
+        }
+        when {
+            listsHidden -> add(PublicProfileSection.ListsHidden)
+            lists.isNotEmpty() -> add(
+                PublicProfileSection.Lists(
+                    lists.map { list -> list.copy(items = list.items.distinctByWork()) },
+                ),
+            )
+        }
+    },
+)
+
+/**
+ * One card per work: a series and its seasons/episodes are one title to the visitor, and
+ * drawing the same poster twice in a row reads as a defect whatever the keys say. The best
+ * owner rating stands for the work; the first occurrence keeps the place.
+ */
+private fun List<SharedContentItem>.distinctByWork(): List<SharedContentItem> {
+    val bestByWork = LinkedHashMap<String, SharedContentItem>()
+    forEach { item ->
+        val workKey = item.workKey()
+        val current = bestByWork[workKey]
+        if (current == null || (item.rating ?: UNRATED) > (current.rating ?: UNRATED)) {
+            bestByWork[workKey] = item
+        }
+    }
+    return bestByWork.values.toList()
+}
+
+/** The work an item opens, so a series and its seasons share one identity on screen. */
+private fun SharedContentItem.workKey(): String = when (val ref = parseListItemKey(key)) {
+    is ListItemRef.Movie -> "movie:${ref.mediaId}"
+    is ListItemRef.Series -> "tv:${ref.mediaId}"
+    is ListItemRef.Season -> "tv:${ref.showId}"
+    is ListItemRef.Episode -> "tv:${ref.showId}"
+    is ListItemRef.Person -> "person:${ref.personId}"
+    is ListItemRef.Character -> "person:${ref.personId}"
+    else -> key
+}
+
+private val CloudFailure.isRetryable: Boolean
+    get() = this in RETRYABLE_FAILURES
+
+private val RETRYABLE_FAILURES = setOf(
+    CloudFailure.NETWORK,
+    CloudFailure.SERVER,
+    CloudFailure.RATE_LIMITED,
+    CloudFailure.RESTORE_IN_PROGRESS,
+)
+
+private const val SECTION_HIGHLIGHTS = "highlights"
+private const val SECTION_LIKED = "liked"
+private const val SECTION_RATED = "rated"
+private const val SECTION_WATCHLIST = "watchlist"
+
+private const val UNRATED = -1.0
+private const val MAX_ENRICHED_WORKS = 120
+private const val ENRICH_CONCURRENCY = 6
