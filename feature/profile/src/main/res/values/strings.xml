@@ -196,6 +196,7 @@
 
     <!-- Public profile -->
     <string name="public_profile_back">رجوع</string>
+    <string name="public_profile_tab_all">الكل</string>
     <string name="public_profile_invalid">الرابط غير صالح أو تالف.</string>
     <string name="public_profile_invalid_desc">قد يكون الرابط منتهياً أو أُلغي أو تالفاً. اطلب رابطاً جديداً من صاحب الملف، ثم جرّب فتحه مرة أخرى.</string>
     <string name="public_profile_loading">جارٍ تحميل الملف العامّ</string>
