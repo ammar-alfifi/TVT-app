@@ -17,12 +17,16 @@ import java.time.Instant
  * whether the lists stay hidden. Pure map work, kept apart from the upload pipeline so the
  * token rules (scope matching, rotation, revocation) read in one place.
  */
+@Suppress("TooManyFunctions") // one token map: profile scopes and list tokens share the rules
 internal object CloudShareTokens {
 
     /** The web's share-token map, keyed by the token the public link carries. */
     const val SHARES_KEY = "_shareTokens"
 
     private const val SHARE_TYPE_PROFILE = "profile"
+
+    /** A token revealing one named list only — the list share link's grant. */
+    private const val SHARE_TYPE_LIST = "list"
 
     /**
      * How long a minted profile share token stays live, in days. Profile links are handed to
@@ -78,6 +82,46 @@ internal object CloudShareTokens {
             null
         } else {
             nolistsOf(entry)
+        }
+    }
+
+    /**
+     * The token (+updated map) for one owner's list: the list's live token kept as-is, or a
+     * fresh one replacing every entry for that list when there is none live or [rotate] is set.
+     * Profile tokens and other lists' tokens stay untouched.
+     */
+    fun withListToken(
+        shares: JsonObject,
+        listName: String,
+        rotate: Boolean,
+        now: Instant = Instant.now(),
+    ): Pair<String, JsonObject> {
+        val existing = shares.entries.firstOrNull { (_, entry) ->
+            isListTokenFor(entry, listName) && isLive(entry, now)
+        }?.key
+        if (!rotate && existing != null) return existing to shares
+        val token = java.util.UUID.randomUUID().toString()
+        val kept = shares.filterKeys { key ->
+            key == token || !isListTokenFor(shares.getValue(key), listName)
+        }
+        return token to JsonObject(kept + (token to newListToken(listName, now)))
+    }
+
+    /** The map with every token for the list named [listName] removed. */
+    fun withoutList(shares: JsonObject, listName: String): JsonObject =
+        JsonObject(shares.filterValues { entry -> !isListTokenFor(entry, listName) })
+
+    /**
+     * The list a live list token [token] reveals, or `null` when it is no such live token —
+     * the recipient-side check a list link lives or dies by, mirroring [noListsOf].
+     */
+    fun listNameOf(shares: JsonObject, token: String, now: Instant = Instant.now()): String? {
+        val entry = shares[token] as? JsonObject
+        val type = entry?.let { (it["type"] as? JsonPrimitive)?.content }
+        return if (type != SHARE_TYPE_LIST || entry == null || !isLive(entry, now)) {
+            null
+        } else {
+            (entry["listName"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
         }
     }
 
@@ -138,6 +182,21 @@ internal object CloudShareTokens {
                 ?: 0L
             ProfileTokenInfo(scope = scope, createdAtMillis = createdAt, expiresAtMillis = expiresAt)
         }
+    }
+
+    /** True when [entry] is a list token for the list named [listName]. */
+    private fun isListTokenFor(entry: JsonElement, listName: String): Boolean {
+        val token = entry as? JsonObject ?: return false
+        val type = (token["type"] as? JsonPrimitive)?.content == SHARE_TYPE_LIST
+        val name = (token["listName"] as? JsonPrimitive)?.content
+        return type && name == listName
+    }
+
+    private fun newListToken(listName: String, now: Instant): JsonObject = buildJsonObject {
+        put("type", SHARE_TYPE_LIST)
+        put("listName", listName)
+        put("createdAt", now.toString())
+        put("expiresAt", now.plus(Duration.ofDays(TOKEN_TTL_DAYS)).toString())
     }
 
     private fun newToken(scope: ProfileShareScope, now: Instant): JsonObject = buildJsonObject {

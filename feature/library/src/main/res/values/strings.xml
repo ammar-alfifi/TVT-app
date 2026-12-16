@@ -10,7 +10,6 @@
 
     <!-- Screen-level actions -->
     <string name="library_library_options">خيارات المكتبة</string>
-    <string name="library_action_import_lists">استيراد قوائم</string>
     <string name="library_action_export_all">تصدير كل القوائم</string>
     <string name="library_action_export_all_web">تصدير كل القوائم كنسخة مشتركة</string>
     <string name="library_export_all_empty">لا قوائم لتصديرها.</string>
@@ -203,59 +202,6 @@
     <string name="library_hub_breadcrumb_root">القوائم</string>
     <string name="library_hub_breadcrumb_desc">انتقل إلى %1$s</string>
 
-    <!-- Web import -->
-    <string name="library_import_title">استيراد قائمة</string>
-    <string name="library_shared_list_title">قائمة مشتركة</string>
-    <string name="library_import_intro">اختر نسخة احتياطية نزّلتها من قائمة مشتركة، أو الصق رابط مشاركة قائمة.</string>
-    <string name="library_import_pick_file">اختيار نسخة</string>
-    <string name="library_import_pick_file_desc">فتح تطبيق الملفات لاختيار النسخة</string>
-    <string name="library_import_paste_label">أو الصق محتوى النسخة أو رابط المشاركة</string>
-    <string name="library_import_check">معاينة</string>
-    <string name="library_import_confirm">استيراد</string>
-    <string name="library_import_done">اكتمل الاستيراد</string>
-    <string name="library_import_close">إغلاق</string>
-    <string name="library_import_step_source">المصدر</string>
-    <string name="library_import_step_preview">المراجعة</string>
-    <string name="library_import_step_report">النتيجة</string>
-    <string name="library_import_step_of">الخطوة %1$d من %2$d</string>
-    <string name="library_import_summary">القوائم: %1$d · المجلدات: %2$d · العناصر: %3$d</string>
-    <string name="library_import_ratings">التقييمات: %1$d · العناصر ذات الصور: %2$d</string>
-    <string name="library_import_titles">مكتبتك الشخصية: العناوين: %1$d · الأشخاص المتابَعون: %2$d · متابعاتك: %3$d</string>
-    <plurals name="library_import_already">
-        <item quantity="other">قوائم مستوردة سابقاً: %1$d. سيُحدَّث محتواها دون تكرار</item>
-    </plurals>
-    <string name="library_import_names">القوائم: %1$s</string>
-    <string name="library_import_mode_skip">تخطّي الموجود</string>
-    <string name="library_import_mode_replace">استبدال الموجود</string>
-    <string name="library_import_replace_warning">سيُستبدل محتوى القوائم المستوردة سابقاً.</string>
-    <string name="library_import_replace_confirm_title">استبدال القوائم الموجودة؟</string>
-    <string name="library_import_replace_confirm_text">سيُستبدل محتوى %1$d من القوائم المستوردة بالمحتوى الجديد.</string>
-    <string name="library_import_report">قوائم جديدة: %1$d · مدمجة: %2$d · عناصر: %3$d · تقييمات: %4$d · صور: %5$d</string>
-    <string name="library_import_report_titles">المكتبة الشخصية: العناوين: %1$d (منها %2$d ببيانات كاملة)</string>
-    <plurals name="library_import_report_unresolved">
-        <item quantity="other">عناوين بلا بيانات بعد: %1$d. تُكتمل عند فتح صفحتها</item>
-    </plurals>
-    <string name="library_import_report_extras">الأشخاص المتابَعون: %1$d · متابعاتك: %2$d</string>
-    <plurals name="library_import_pending">
-        <item quantity="other">عناصر بانتظار تحميل التفاصيل: %1$d</item>
-    </plurals>
-    <plurals name="library_import_images_failed">
-        <item quantity="other">صور تعذّر تنزيلها: %1$d وستُترك كرابط</item>
-    </plurals>
-    <string name="library_import_warnings">ملاحظات أثناء القراءة: %1$d</string>
-    <string name="library_import_warnings_show">عرض الملاحظات</string>
-    <string name="library_import_warnings_hide">إخفاء الملاحظات</string>
-    <string name="library_import_invalid">هذه ليست نسخة احتياطية صالحة.</string>
-    <string name="library_import_failed">تعذّر حفظ الاستيراد. أعد المحاولة.</string>
-    <string name="library_shared_list_invalid">هذا الرابط لا يحتوي قائمة صالحة.</string>
-    <string name="library_shared_list_empty">هذه القائمة المشتركة فارغة.</string>
-    <string name="library_import_read_error">تعذّرت قراءة الملف.</string>
-    <string name="library_import_file_too_large">الملف أكبر من الحد المسموح (32 م.ب)؛ لم يُقرأ كاملاً.</string>
-    <string name="library_import_busy_check">جارٍ فحص النسخة</string>
-    <string name="library_import_busy_import">جارٍ الاستيراد</string>
-    <string name="library_import_preview_empty">لا شيء يمكن استيراده من هذه النسخة.</string>
-    <string name="library_import_retry">إعادة المحاولة</string>
-
     <plurals name="library_enrich_pending">
         <item quantity="zero">جارٍ تحميل التفاصيل: %1$d</item>
         <item quantity="one">جارٍ تحميل التفاصيل: %1$d</item>
@@ -320,7 +266,9 @@
     <string name="library_export_title">تصدير القائمة</string>
     <string name="library_export_json">ملف البيانات</string>
     <string name="library_export_web">نسخة مشتركة</string>
-    <string name="library_export_link">رابط</string>
+    <string name="library_export_link">رابط حي</string>
+    <string name="library_export_revoke_link">إيقاف الرابط الحي</string>
+    <string name="library_import_close">إغلاق</string>
     <string name="library_export_text">نص</string>
     <string name="library_export_share">مشاركة</string>
     <string name="library_export_copy">نسخ</string>
@@ -591,7 +539,6 @@
     <string name="library_smart_all_hidden_desc">أخفيت كل ما تطابقه الشروط. أعِد المخفي لتعود القائمة.</string>
     <string name="library_smart_restore_all">استعادة الكل</string>
     <string name="library_list_separator">"، "</string>
-    <string name="library_import_note_line">• %1$s</string>
 
     <!-- Pinned lists -->
     <string name="library_pinned_view_rows">عرض صفوف</string>

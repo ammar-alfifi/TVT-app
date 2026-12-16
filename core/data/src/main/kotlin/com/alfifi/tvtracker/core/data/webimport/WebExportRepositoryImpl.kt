@@ -1,6 +1,5 @@
 package com.alfifi.tvtracker.core.data.webimport
 
-import android.util.Base64
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
@@ -21,8 +20,6 @@ import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import kotlinx.coroutines.flow.first
-import org.json.JSONArray
-import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -111,40 +108,6 @@ class WebExportRepositoryImpl @Inject constructor(
                 hidden = smartListDao.observeTargets(definition.listId).first(),
             )
         }
-    }
-
-    override suspend fun shareLinkPayload(listId: Long): String? {
-        val summary = customListDao.observeSummaries().first().firstOrNull { it.id == listId }
-            ?: return null
-        val rows = customListDao.itemsOf(listId)
-        // The app's list view needs a title and a poster per row; keys alone made the link open
-        // into a bare set of counts. Four short fields per item keep the link under ~2KB.
-        val items = JSONArray().apply {
-            rows.forEach { row ->
-                put(
-                    JSONObject().apply {
-                        put("k", row.itemKey)
-                        row.title.takeIf { it.isNotBlank() }?.let { put("t", it) }
-                        row.imagePath?.takeIf { it.isNotBlank() }?.let { put("p", it) }
-                        row.metaJson
-                            ?.let { raw -> runCatching { JSONObject(raw).optInt("year", 0) }.getOrNull() }
-                            ?.takeIf { it > 0 }
-                            ?.let { put("y", it) }
-                    },
-                )
-            }
-        }
-        val document = JSONObject().apply {
-            put("id", summary.id)
-            put("name", summary.name)
-            summary.contentType?.let { put("contentType", it) }
-            put("viewType", summary.viewMode)
-            put("items", items)
-            summary.description?.takeIf { it.isNotBlank() }?.let { text ->
-                put("details", JSONObject().put("summary", text))
-            }
-        }
-        return Base64.encodeToString(document.toString().toByteArray(), Base64.NO_WRAP)
     }
 
     override suspend fun exportList(listId: Long): String? {

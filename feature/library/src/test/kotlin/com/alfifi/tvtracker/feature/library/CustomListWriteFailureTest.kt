@@ -39,6 +39,7 @@ class CustomListWriteFailureTest {
             FakeWebExportRepository(),
             FakeMediaDetailsRepository(),
             FakeContext(),
+            FakeCloudBackupRepository(),
         )
         viewModel.load(LIST_ID)
         return viewModel

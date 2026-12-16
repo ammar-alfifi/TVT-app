@@ -15,13 +15,4 @@ interface WebExportRepository {
 
     /** A web backup containing one list, for sharing a single list back to the web. */
     suspend fun exportList(listId: Long): String?
-
-    /**
-     * The short `?data=` payload the web's `list.html` reads: name, type and the item keys only.
-     *
-     * A whole backup document was being pasted into the URL, which made a twenty-item list a
-     * multi-kilobyte link that chat apps truncated. The web page rebuilds everything else from its
-     * own store, so the keys are the whole of what it needs.
-     */
-    suspend fun shareLinkPayload(listId: Long): String?
 }

@@ -62,6 +62,7 @@ class CustomListDetailViewModelTest {
             FakeWebExportRepository(),
             details,
             FakeContext(),
+            FakeCloudBackupRepository(),
         )
         viewModel.load(LIST_ID)
         return viewModel

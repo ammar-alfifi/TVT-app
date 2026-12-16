@@ -235,6 +235,7 @@ private fun ListDetailScreen(
         onRestoreEveryTarget = viewModel::onRestoreEveryTarget,
         onAddItems = onAddItems,
         onExport = viewModel::onExport,
+        onRevokeLiveLink = viewModel::onRevokeLiveLink,
         onEdit = onEdit,
         onSortModeChange = viewModel::onSortModeChange,
         onTypeFilterChange = viewModel::onTypeFilterChange,

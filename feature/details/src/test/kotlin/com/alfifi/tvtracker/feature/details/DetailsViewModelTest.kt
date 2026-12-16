@@ -1347,6 +1347,46 @@ class DetailsViewModelTest {
         }
 
     @Test
+    fun `unwatched specials do not keep protection on a finished regular run`() =
+        runTest(testDispatcher) {
+            // Specials (season 0) exist and are unwatched; the sealed total is the regular
+            // seasons only (2 + 2 here, matching the fake's loaded spines), so finishing the
+            // regular run finishes the series for protection too.
+            repository.refreshResult = seriesDetails().copy(
+                numberOfEpisodes = 4,
+                seasons = listOf(
+                    seasonSummary(number = 0, episodes = 2),
+                    seasonSummary(number = 1, episodes = 2),
+                    seasonSummary(number = 2, episodes = 2),
+                ),
+            )
+            appPreferences.values.value = AppPreferences(spoilerProtection = true)
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            // One regular episode left: protection is on, specials or not.
+            repository.episodeStates.value = listOf(
+                watchedState(1, 1),
+                watchedState(1, 2),
+                watchedState(2, 1),
+            )
+            assertThat(viewModel.uiState.value.spoilerProtection).isTrue()
+            assertThat(viewModel.uiState.value.spoilerVisualProtection).isTrue()
+
+            // The regular run completes while the specials stay unwatched: both scopes off.
+            repository.episodeStates.value = listOf(
+                watchedState(1, 1),
+                watchedState(1, 2),
+                watchedState(2, 1),
+                watchedState(2, 2),
+            )
+            assertThat(viewModel.uiState.value.watchedEpisodes).isEqualTo(4)
+            assertThat(viewModel.uiState.value.nextUp).isNull()
+            assertThat(viewModel.uiState.value.spoilerProtection).isFalse()
+            assertThat(viewModel.uiState.value.spoilerVisualProtection).isFalse()
+        }
+
+    @Test
     fun `a per-series choice outranks the global preference both ways`() =
         runTest(testDispatcher) {
             repository.refreshResult = seriesDetails()

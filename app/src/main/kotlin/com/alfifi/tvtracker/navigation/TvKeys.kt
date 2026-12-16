@@ -94,10 +94,6 @@ data object CloudAccount : TvKey
 @Serializable
 data object Badges : TvKey
 
-/** A web list arriving through `…/list?data=…`: preview, then import. */
-@Serializable
-data class SharedList(val data: String) : TvKey
-
 /** A public profile («ملف عامّ») decoded from the frozen snapshot in `…/profile?data=…`. */
 @Serializable
 data class PublicProfile(val data: String) : TvKey

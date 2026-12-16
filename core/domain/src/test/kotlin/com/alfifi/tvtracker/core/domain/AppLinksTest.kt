@@ -22,7 +22,6 @@ class AppLinksTest {
     fun `other links use the paths the web build serves`() {
         assertThat(AppLinks.person(31)).isEqualTo("https://shownow.pages.dev/person?id=31")
         assertThat(AppLinks.profile("abc")).isEqualTo("https://shownow.pages.dev/profile?data=abc")
-        assertThat(AppLinks.list("abc")).isEqualTo("https://shownow.pages.dev/list?data=abc")
         assertThat(AppLinks.notifications())
             .isEqualTo("https://shownow.pages.dev/notifications")
     }

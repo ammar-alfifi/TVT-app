@@ -37,10 +37,14 @@ import com.alfifi.tvtracker.core.domain.model.ListField
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
-import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.UserProfile
+import com.alfifi.tvtracker.core.domain.model.WebImportMode
+import com.alfifi.tvtracker.core.domain.model.WebImportPreview
+import com.alfifi.tvtracker.core.domain.model.WebImportReport
+import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.SessionStorage
+import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import com.alfifi.tvtracker.core.network.model.TmdbCastDto
 import com.alfifi.tvtracker.core.network.model.TmdbCreditsDto
 import com.alfifi.tvtracker.core.network.model.TmdbCrewDto
@@ -75,6 +79,8 @@ class ProfileRepositoryImplTest {
     private val sessionStore = ProfileSessionStub()
     private val cloudBackup = ProfileCloudBackup()
 
+    private val webImport = RecordingWebImport()
+
     private val repository = ProfileRepositoryImpl(
         userMediaDao = userMediaDao,
         episodeDao = episodeDao,
@@ -86,6 +92,7 @@ class ProfileRepositoryImplTest {
         profileStore = headerStore,
         sessions = sessionStore,
         cloudBackup = cloudBackup,
+        webImport = webImport,
         json = Json { ignoreUnknownKeys = true },
         appPreferences = object : com.alfifi.tvtracker.core.common.preference.AppPreferencesSource {
             override val preferences = kotlinx.coroutines.flow.flowOf(
@@ -292,6 +299,95 @@ class ProfileRepositoryImplTest {
         assertThat(profile.lists).isEmpty()
         assertThat(profile.ratedCount).isGreaterThan(0)
     }
+
+    @Test
+    fun `a list token reveals only its list and no wider counters`() = runTest {
+        cloudBackup.publicDocument = PublicProfileDocument(
+            sharedDocumentPayload(),
+            noLists = false,
+            listName = "قائمتي",
+        )
+
+        val profile = (repository.fetchSharedCloudProfile("ammar", "token-1") as CloudResult.Success).value
+
+        assertThat(profile.lists.map { it.name }).containsExactly("قائمتي")
+        assertThat(profile.lists.single().items.map { it.key }).containsExactly("tv:1396", "movie:603")
+        assertThat(profile.ratedCount).isEqualTo(0)
+        assertThat(profile.likedCount).isEqualTo(0)
+        assertThat(profile.likedItems).isEmpty()
+        assertThat(profile.ratedItems).isEmpty()
+    }
+
+    @Test
+    fun `importing through a list link applies only that list`() = runTest {
+        cloudBackup.publicDocument = PublicProfileDocument(
+            twoListDocumentPayload(),
+            noLists = false,
+            listName = "قائمة ب",
+        )
+
+        val report = repository.importSharedCloudList("ammar", "token-1", "قائمة ب")
+
+        assertThat(report).isNotNull()
+        assertThat(webImport.payload).contains("customTabItems_shared-b")
+        assertThat(webImport.payload).doesNotContain("customTabItems_shared-a")
+        assertThat(webImport.payload).doesNotContain("قائمة أ")
+    }
+
+    /** A web-shaped backup: two lists, one item each, for the list-cut import. */
+    private fun twoListDocumentPayload(): String = WebBackupWriter.write(
+        folders = emptyList(),
+        lists = listOf(
+            WebListRow(
+                id = 20L,
+                sourceId = "shared-a",
+                name = "قائمة أ",
+                folderId = null,
+                viewMode = "list",
+                contentType = "series",
+                fieldsConfig = ListFieldsCodec.encode(setOf(ListField.TITLE)),
+                sortOrder = 0,
+                createdAt = 1_000L,
+            ),
+            WebListRow(
+                id = 21L,
+                sourceId = "shared-b",
+                name = "قائمة ب",
+                folderId = null,
+                viewMode = "list",
+                contentType = "series",
+                fieldsConfig = ListFieldsCodec.encode(setOf(ListField.TITLE)),
+                sortOrder = 1,
+                createdAt = 2_000L,
+            ),
+        ),
+        items = listOf(
+            WebItemRow(
+                listId = 20L,
+                itemKey = "tv:1396",
+                position = 0,
+                personalRating = null,
+                isLiked = false,
+                review = null,
+                watchedDate = null,
+                reviewed = false,
+                customImageSource = null,
+                secondaryImageSource = null,
+            ),
+            WebItemRow(
+                listId = 21L,
+                itemKey = "movie:603",
+                position = 0,
+                personalRating = null,
+                isLiked = false,
+                review = null,
+                watchedDate = null,
+                reviewed = false,
+                customImageSource = null,
+                secondaryImageSource = null,
+            ),
+        ),
+    )
 
     /** A web-shaped backup: one list with a rated+liked item, plus flat title state. */
     private fun sharedDocumentPayload(): String = WebBackupWriter.write(
@@ -924,9 +1020,6 @@ private class ProfileCloudBackup : CloudBackupRepository {
     override suspend fun backupNow(): CloudResult<BackupReceipt> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
-    override suspend fun restore(): CloudResult<RestoreReceipt> =
-        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
-
     override suspend fun publishProfileShare(
         scope: ProfileShareScope,
         rotate: Boolean,
@@ -936,6 +1029,12 @@ private class ProfileCloudBackup : CloudBackupRepository {
     }
 
     override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun publishListShare(listName: String, rotate: Boolean): CloudResult<String> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun revokeListShare(listName: String): CloudResult<Unit> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
     override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
@@ -981,5 +1080,33 @@ private class ProfileSessionStub : SessionStorage {
 
     override suspend fun clear() {
         sessionFlow.value = null
+    }
+}
+
+/** Records the payload the link import hands the engine, without applying it. */
+private class RecordingWebImport : WebImportRepository {
+
+    var payload: String? = null
+
+    override suspend fun inspect(payload: String): WebImportPreview? = null
+
+    override suspend fun import(
+        payload: String,
+        source: WebImportSource,
+        mode: WebImportMode,
+    ): WebImportReport {
+        this.payload = payload
+        return WebImportReport(
+            source = source,
+            foldersCreated = 0,
+            listsCreated = 1,
+            listsMerged = 0,
+            itemsImported = 1,
+            itemsSkipped = 0,
+            ratingsImported = 0,
+            imagesImported = 0,
+            imagesFailed = 0,
+            pendingEnrichment = 0,
+        )
     }
 }

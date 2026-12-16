@@ -9,17 +9,7 @@ sealed interface SettingsMessage {
 
     data object ExportEmpty : SettingsMessage
 
-    data class Imported(val lists: Int, val items: Int, val ratings: Int) : SettingsMessage
-
-    /** The reader rejected the payload: not a backup this app understands. */
-    data object ImportInvalid : SettingsMessage
-
-    /** The picked file could not be read at all (gone, unreadable, or over the size cap). */
-    data object ImportUnreadable : SettingsMessage
-
     data object BackedUp : SettingsMessage
-
-    data class Restored(val lists: Int, val items: Int) : SettingsMessage
 
     data object CacheCleared : SettingsMessage
 

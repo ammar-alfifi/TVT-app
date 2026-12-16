@@ -117,6 +117,7 @@ internal fun CustomListDetailContent(
     onRestoreEveryTarget: () -> Unit,
     onAddItems: () -> Unit,
     onExport: () -> Unit,
+    onRevokeLiveLink: () -> Unit,
     onEdit: () -> Unit,
     onSortModeChange: (ListSortMode) -> Unit,
     onTypeFilterChange: (ListTypeFilter) -> Unit,
@@ -271,6 +272,7 @@ internal fun CustomListDetailContent(
             onSavePersonal = onSavePersonal,
             onRatingDismiss = onRatingDismiss,
             onExportDismiss = onExportDismiss,
+            onRevokeLiveLink = onRevokeLiveLink,
         )
 
         if (hiddenOpen) {
@@ -294,6 +296,7 @@ private fun ListOverlays(
     onSavePersonal: (ListItem, Double?, Boolean, String?) -> Unit,
     onRatingDismiss: () -> Unit,
     onExportDismiss: () -> Unit,
+    onRevokeLiveLink: () -> Unit,
 ) {
     state.ratingTarget?.let { target ->
         RatingFeedbackSheet(
@@ -313,7 +316,8 @@ private fun ListOverlays(
             export = export,
             onDismiss = onExportDismiss,
             webPayload = state.webPayload,
-            shareLinkPayload = state.shareLinkPayload,
+            liveLink = state.liveLink,
+            onRevokeLiveLink = onRevokeLiveLink,
         )
     }
 }

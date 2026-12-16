@@ -5,14 +5,13 @@ import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
-import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Uploads and restores the same payload the web uses, so one account serves both clients.
+ * Uploads the same payload the web uses, so one account serves both clients.
  *
- * Both operations are serialised: a restore must never interleave with an upload, because a backup
- * built from a half-applied payload would overwrite the user's real one.
+ * Incoming data never lands through this surface: other accounts' lists arrive only through
+ * their live share links (see `ProfileRepository.importSharedCloudList`).
  */
 interface CloudBackupRepository {
 
@@ -21,9 +20,6 @@ interface CloudBackupRepository {
 
     /** Uploads the current state and rotates the index. */
     suspend fun backupNow(): CloudResult<BackupReceipt>
-
-    /** Downloads the newest backup and applies it through the web import path. */
-    suspend fun restore(): CloudResult<RestoreReceipt>
 
     /**
      * Returns a public link to the account's document — the web's `?cloudProfile=…&token=…` form —
@@ -42,6 +38,16 @@ interface CloudBackupRepository {
      * the result. Idempotent: with no token stored there is nothing to upload.
      */
     suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit>
+
+    /**
+     * Returns a live link revealing only the owner's list named [listName] — the same
+     * `?cloudProfile=…&token=…` form as a profile link, with a list-scoped token. Reuses the
+     * list's live token unless [rotate] replaces it. Uploads first, like a profile publish.
+     */
+    suspend fun publishListShare(listName: String, rotate: Boolean = false): CloudResult<String>
+
+    /** Invalidates every live token for the list named [listName]. Idempotent. */
+    suspend fun revokeListShare(listName: String): CloudResult<Unit>
 
     /** The live profile tokens stored in the document, one entry per scope that has a link out. */
     suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>>

@@ -52,9 +52,6 @@
                     android:host="profile"
                     android:scheme="tvt" />
                 <data
-                    android:host="list"
-                    android:scheme="tvt" />
-                <data
                     android:host="notifications"
                     android:scheme="tvt" />
                 <data
@@ -83,10 +80,6 @@
                 <data
                     android:host="shownow.pages.dev"
                     android:path="/profile"
-                    android:scheme="https" />
-                <data
-                    android:host="shownow.pages.dev"
-                    android:path="/list"
                     android:scheme="https" />
                 <data
                     android:host="shownow.pages.dev"
@@ -152,10 +145,6 @@
                 <data
                     android:host="shownow.pages.dev"
                     android:path="/profile/"
-                    android:scheme="https" />
-                <data
-                    android:host="shownow.pages.dev"
-                    android:path="/list/"
                     android:scheme="https" />
                 <data
                     android:host="shownow.pages.dev"

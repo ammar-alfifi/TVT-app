@@ -325,6 +325,11 @@ data class SharedCloudList(
 data class PublicProfileDocument(
     val text: String,
     val noLists: Boolean,
+    /**
+     * The one list this link reveals, when the token is a list token; `null` for a profile
+     * token. The recipient renders only that list — the token itself scopes the grant.
+     */
+    val listName: String? = null,
 )
 
 /** One live cloud profile token as stored in the account document. */

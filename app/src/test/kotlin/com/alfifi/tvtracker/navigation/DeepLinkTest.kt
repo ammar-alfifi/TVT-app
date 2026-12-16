@@ -41,9 +41,8 @@ class DeepLinkTest {
     }
 
     @Test
-    fun `parses a web list link`() {
-        assertThat(deepLinkTarget("https://shownow.pages.dev/list?data=eyJpZCI6ImFiYyJ9"))
-            .isEqualTo(SharedList("eyJpZCI6ImFiYyJ9"))
+    fun `a snapshot list link no longer lands anywhere`() {
+        assertThat(deepLinkTarget("https://shownow.pages.dev/list?data=eyJpZCI6ImFiYyJ9")).isNull()
     }
 
     @Test
@@ -57,7 +56,6 @@ class DeepLinkTest {
             .isEqualTo(Details(mediaType = "tv", mediaId = 1399))
         assertThat(deepLinkTarget("tvt://person?id=31")).isEqualTo(PersonDetails(31))
         assertThat(deepLinkTarget("tvt://profile?data=abc")).isEqualTo(PublicProfile("abc"))
-        assertThat(deepLinkTarget("tvt://list?data=abc")).isEqualTo(SharedList("abc"))
         assertThat(deepLinkTarget("tvt://notifications")).isEqualTo(Notifications)
     }
 
@@ -81,7 +79,7 @@ class DeepLinkTest {
         assertThat(deepLinkTarget("https://shownow.pages.dev/browse.html?type=movie&actorId=31"))
             .isEqualTo(PersonDetails(31))
         assertThat(deepLinkTarget("https://shownow.pages.dev/list.html?data=abc"))
-            .isEqualTo(SharedList("abc"))
+            .isEqualTo(Library)
         assertThat(deepLinkTarget("https://shownow.pages.dev/notifications.html"))
             .isEqualTo(Notifications)
         assertThat(deepLinkTarget("https://shownow.pages.dev/settings.html#notifications-settings"))
@@ -135,7 +133,7 @@ class DeepLinkTest {
         assertThat(deepLinkTarget("https://shownow.pages.dev/details/?type=tv&id=1399"))
             .isEqualTo(Details(mediaType = "tv", mediaId = 1399))
         assertThat(deepLinkTarget("https://shownow.pages.dev/list.html/?data=abc"))
-            .isEqualTo(SharedList("abc"))
+            .isEqualTo(Library)
         assertThat(deepLinkTarget("HTTPS://SHOWNow.Pages.Dev/Details?type=tv&id=1399"))
             .isEqualTo(Details(mediaType = "tv", mediaId = 1399))
     }

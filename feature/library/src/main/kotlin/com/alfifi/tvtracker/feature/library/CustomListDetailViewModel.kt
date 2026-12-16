@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.extension.moved
+import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
@@ -19,6 +20,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.domain.model.toSmartSort
 import com.alfifi.tvtracker.core.domain.model.toSnapshot
+import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
@@ -92,6 +94,7 @@ class CustomListDetailViewModel @Inject constructor(
     private val webExport: WebExportRepository,
     private val details: DetailsRepository,
     @ApplicationContext private val context: Context,
+    private val cloudBackup: CloudBackupRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CustomListDetailUiState())
@@ -912,13 +915,26 @@ class CustomListDetailViewModel @Inject constructor(
                 null
             }
             val web = runCatchingCancellable { webExport.exportList(listId) }.getOrNull()
-            val link = runCatchingCancellable { webExport.shareLinkPayload(listId) }.getOrNull()
-            _uiState.update { it.copy(export = export, webPayload = web, shareLinkPayload = link) }
+            val link = export?.let { list ->
+                runCatchingCancellable {
+                    (cloudBackup.publishListShare(list.listName) as? CloudResult.Success)?.value
+                }.getOrNull()
+            }
+            _uiState.update { it.copy(export = export, webPayload = web, liveLink = link) }
         }
     }
 
     fun onExportDismiss() = _uiState.update {
-        it.copy(export = null, webPayload = null, shareLinkPayload = null)
+        it.copy(export = null, webPayload = null, liveLink = null)
+    }
+
+    /** Stops the live link handed out for this list; the dialog drops back to the other formats. */
+    fun onRevokeLiveLink() {
+        val listName = _uiState.value.export?.listName ?: return
+        _uiState.update { it.copy(liveLink = null) }
+        viewModelScope.launch {
+            runCatchingCancellable { cloudBackup.revokeListShare(listName) }
+        }
     }
 
     private companion object {

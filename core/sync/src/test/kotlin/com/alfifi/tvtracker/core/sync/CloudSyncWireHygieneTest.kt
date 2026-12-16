@@ -127,7 +127,6 @@ class CloudSyncWireHygieneTest {
         val api: FakeTelegramApi = FakeTelegramApi(),
         val storage: FakeSessionStorage = FakeSessionStorage(),
         val export: FakeWebExport = FakeWebExport(PAYLOAD),
-        val import: FakeWebImport = FakeWebImport(),
         val settings: SyncSettingsSource = FakeSyncSettings(),
     ) {
         val gateway = TelegramGateway(api, api)
@@ -139,7 +138,6 @@ class CloudSyncWireHygieneTest {
             index = index,
             documents = documents,
             exportRepository = export,
-            importRepository = import,
             settings = settings,
         )
         val accounts = CloudAccountRepositoryImpl(

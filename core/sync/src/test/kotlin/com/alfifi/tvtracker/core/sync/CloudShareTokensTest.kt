@@ -246,4 +246,39 @@ class CloudShareTokensTest {
             .isEqualTo(expiresAt.toEpochMilli())
         assertThat(CloudShareTokens.infos(bothShares, now = expiresAt.plusSeconds(1))).isEmpty()
     }
+
+    @Test
+    fun `a list token is minted once, reused, rotated alone, and dies at expiry`() {
+        val (token, shares) = CloudShareTokens.withListToken(
+            JsonObject(emptyMap()),
+            "أفضل الحلقات",
+            rotate = false,
+            now = mintedAt,
+        )
+        assertThat(CloudShareTokens.listNameOf(shares, token, mintedAt)).isEqualTo("أفضل الحلقات")
+        assertThat(CloudShareTokens.noListsOf(shares, token, mintedAt)).isNull()
+
+        val (reused, _) = CloudShareTokens.withListToken(shares, "أفضل الحلقات", rotate = false, now = mintedAt)
+        assertThat(reused).isEqualTo(token)
+
+        val (profileToken, withProfile) = CloudShareTokens.withToken(
+            shares,
+            ProfileShareScope.FULL,
+            rotate = false,
+            now = mintedAt,
+        )
+        assertThat(CloudShareTokens.listNameOf(withProfile, profileToken, mintedAt)).isNull()
+
+        val (rotated, rotatedShares) = CloudShareTokens.withListToken(
+            withProfile,
+            "أفضل الحلقات",
+            rotate = true,
+            now = mintedAt,
+        )
+        assertThat(rotated).isNotEqualTo(token)
+        assertThat(rotatedShares.keys).containsExactly(rotated, profileToken)
+        assertThat(CloudShareTokens.withoutList(rotatedShares, "أفضل الحلقات").keys)
+            .containsExactly(profileToken)
+        assertThat(CloudShareTokens.listNameOf(rotatedShares, rotated, expiresAt)).isNull()
+    }
 }

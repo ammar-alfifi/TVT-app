@@ -8,7 +8,6 @@
     <string name="library_tab_count_desc">%1$s, %2$d</string>
 
     <string name="library_library_options">Library options</string>
-    <string name="library_action_import_lists">Import lists</string>
     <string name="library_action_export_all">Export all lists</string>
     <string name="library_action_export_all_web">Export all lists as a shareable copy</string>
     <string name="library_export_all_empty">There are no lists to export.</string>
@@ -151,62 +150,6 @@
     <string name="library_hub_breadcrumb_root">Lists</string>
     <string name="library_hub_breadcrumb_desc">Go to %1$s</string>
 
-    <string name="library_import_title">Import a list</string>
-    <string name="library_shared_list_title">Shared list</string>
-    <string name="library_import_intro">Pick a backup you downloaded from a shared list, or paste a list share link.</string>
-    <string name="library_import_pick_file">Choose a backup</string>
-    <string name="library_import_pick_file_desc">Open the file picker to choose the backup</string>
-    <string name="library_import_paste_label">Or paste the backup contents / share link</string>
-    <string name="library_import_check">Preview</string>
-    <string name="library_import_confirm">Import</string>
-    <string name="library_import_done">Imported</string>
-    <string name="library_import_close">Close</string>
-    <string name="library_import_step_source">Source</string>
-    <string name="library_import_step_preview">Review</string>
-    <string name="library_import_step_report">Result</string>
-    <string name="library_import_step_of">Step %1$d of %2$d</string>
-    <string name="library_import_summary">%1$d lists · %2$d folders · %3$d items</string>
-    <string name="library_import_ratings">%1$d ratings · %2$d items with posters</string>
-    <string name="library_import_titles">Your library. Titles: %1$d · Followed people: %2$d · Followed titles: %3$d</string>
-    <plurals name="library_import_already">
-        <item quantity="one">%1$d list was imported before. Its contents will be updated, not duplicated</item>
-        <item quantity="other">%1$d lists were imported before. Their contents will be updated, not duplicated</item>
-    </plurals>
-    <string name="library_import_names">Lists: %1$s</string>
-    <string name="library_import_mode_skip">Skip existing</string>
-    <string name="library_import_mode_replace">Replace existing</string>
-    <string name="library_import_replace_warning">Imported lists will have their contents replaced.</string>
-    <string name="library_import_replace_confirm_title">Replace existing lists?</string>
-    <string name="library_import_replace_confirm_text">The contents of %1$d previously imported lists will be replaced.</string>
-    <string name="library_import_report">%1$d new lists · %2$d merged · %3$d items · %4$d ratings · %5$d posters</string>
-    <string name="library_import_report_titles">Personal library: %1$d titles (%2$d fully loaded)</string>
-    <plurals name="library_import_report_unresolved">
-        <item quantity="one">%1$d title has no metadata yet. It fills in when its page is opened</item>
-        <item quantity="other">%1$d titles have no metadata yet. They fill in when their page is opened</item>
-    </plurals>
-    <string name="library_import_report_extras">Followed people: %1$d · Followed titles: %2$d</string>
-    <plurals name="library_import_pending">
-        <item quantity="one">%1$d item is still loading its details</item>
-        <item quantity="other">%1$d items are still loading their details</item>
-    </plurals>
-    <plurals name="library_import_images_failed">
-        <item quantity="one">%1$d poster could not be downloaded and stays as a link</item>
-        <item quantity="other">%1$d posters could not be downloaded and stay as links</item>
-    </plurals>
-    <string name="library_import_warnings">Notes while reading: %1$d</string>
-    <string name="library_import_warnings_show">Show notes</string>
-    <string name="library_import_warnings_hide">Hide notes</string>
-    <string name="library_import_invalid">This is not a valid backup.</string>
-    <string name="library_import_failed">The import could not be saved. Try again.</string>
-    <string name="library_shared_list_invalid">This link does not contain a valid list.</string>
-    <string name="library_shared_list_empty">This shared list is empty.</string>
-    <string name="library_import_read_error">The file could not be read.</string>
-    <string name="library_import_file_too_large">The file is larger than the 32 MB limit and was not read in full.</string>
-    <string name="library_import_busy_check">Checking the backup…</string>
-    <string name="library_import_busy_import">Importing…</string>
-    <string name="library_import_preview_empty">There is nothing to import in this backup.</string>
-    <string name="library_import_retry">Try again</string>
-
     <plurals name="library_enrich_pending">
         <item quantity="one">Loading details for %1$d item…</item>
         <item quantity="other">Loading details for %1$d items…</item>
@@ -268,7 +211,9 @@
     <string name="library_export_json">Data file</string>
     <string name="library_export_text">Text</string>
     <string name="library_export_web">Shareable copy</string>
-    <string name="library_export_link">Link</string>
+    <string name="library_export_link">Live link</string>
+    <string name="library_export_revoke_link">Revoke live link</string>
+    <string name="library_import_close">Close</string>
     <string name="library_export_share">Share</string>
     <string name="library_export_copy">Copy</string>
     <string name="library_export_copied_short">Copied</string>
@@ -530,7 +475,6 @@
     <string name="library_smart_all_hidden_desc">You hid every row the rules match. Restore them to bring the list back.</string>
     <string name="library_smart_restore_all">Restore all</string>
     <string name="library_list_separator">", "</string>
-    <string name="library_import_note_line">• %1$s</string>
 
     <!-- Pinned lists -->
     <string name="library_pinned_view_rows">Show rows</string>

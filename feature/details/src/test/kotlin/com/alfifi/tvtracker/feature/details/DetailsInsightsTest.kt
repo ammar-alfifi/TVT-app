@@ -652,14 +652,53 @@ class DetailsInsightsTest {
     @Test
     fun `protection resolves override over global behind the started gate`() {
         // started = 0 disables protection whatever was chosen; otherwise the override wins.
+        // Total 10 keeps every case below unfinished; an unknown total (0) never finishes it.
         for (override in listOf<Boolean?>(true, false, null)) {
             for (global in listOf(true, false)) {
                 assertThat(
-                    SpoilerInsights.effectiveSpoilerProtection(global, override, watchedEpisodes = 0),
+                    SpoilerInsights.effectiveSpoilerProtection(
+                        global,
+                        override,
+                        watchedEpisodes = 0,
+                        totalEpisodes = 10,
+                    ),
                 ).isFalse()
                 assertThat(
-                    SpoilerInsights.effectiveSpoilerProtection(global, override, watchedEpisodes = 1),
+                    SpoilerInsights.effectiveSpoilerProtection(
+                        global,
+                        override,
+                        watchedEpisodes = 1,
+                        totalEpisodes = 10,
+                    ),
                 ).isEqualTo(override ?: global)
+                assertThat(
+                    SpoilerInsights.effectiveSpoilerProtection(
+                        global,
+                        override,
+                        watchedEpisodes = 1,
+                        totalEpisodes = 0,
+                    ),
+                ).isEqualTo(override ?: global)
+            }
+        }
+    }
+
+    @Test
+    fun `a finished regular run stands protection down whatever was chosen`() {
+        // Both counts are the regular spine only (specials are in neither), so reaching the
+        // total finishes the series here exactly as everywhere else: no choice re-arms it.
+        for (override in listOf<Boolean?>(true, false, null)) {
+            for (global in listOf(true, false)) {
+                for (watched in listOf(10, 11)) {
+                    assertThat(
+                        SpoilerInsights.effectiveSpoilerProtection(
+                            global,
+                            override,
+                            watchedEpisodes = watched,
+                            totalEpisodes = 10,
+                        ),
+                    ).isFalse()
+                }
             }
         }
     }

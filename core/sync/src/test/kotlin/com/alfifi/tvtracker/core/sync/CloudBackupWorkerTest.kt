@@ -11,7 +11,6 @@ import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
-import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.testing.fake.FakeContext
 import com.google.common.truth.Truth.assertThat
@@ -99,14 +98,18 @@ class CloudBackupWorkerTest {
             return result
         }
 
-        override suspend fun restore(): CloudResult<RestoreReceipt> = error("the worker never restores")
-
         override suspend fun publishProfileShare(
             scope: ProfileShareScope,
             rotate: Boolean,
         ): CloudResult<String> = error("the worker never shares")
 
         override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
+            error("the worker never shares")
+
+        override suspend fun publishListShare(listName: String, rotate: Boolean): CloudResult<String> =
+            error("the worker never shares")
+
+        override suspend fun revokeListShare(listName: String): CloudResult<Unit> =
             error("the worker never shares")
 
         override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =

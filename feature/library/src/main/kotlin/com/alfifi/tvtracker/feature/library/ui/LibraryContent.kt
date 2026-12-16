@@ -16,7 +16,6 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
@@ -96,7 +95,6 @@ internal fun LibraryContent(
     onRenameFolder: (Long, String) -> Unit,
     onDeleteFolder: (Long) -> Unit,
     onMoveList: (Long, Long?) -> Unit,
-    onImportClick: () -> Unit,
     onExportWebBackup: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -138,7 +136,6 @@ internal fun LibraryContent(
                         onContinueWatchingUndo = onContinueWatchingUndo,
                         onPinnedListClick = onPinnedListClick,
                         onMediaClick = onMediaClick,
-                        onImportClick = onImportClick,
                         onExportWebBackup = onExportWebBackup,
                     )
                 },
@@ -162,7 +159,6 @@ private fun LibraryRootHeader(
     onContinueWatchingUndo: (Long) -> Unit,
     onPinnedListClick: (PinnedListKind) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
-    onImportClick: () -> Unit,
     onExportWebBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -174,7 +170,6 @@ private fun LibraryRootHeader(
         LibraryHeader(
             stats = state.stats,
             canExport = state.lists.isNotEmpty(),
-            onImportClick = onImportClick,
             onExportWebBackup = onExportWebBackup,
             modifier = Modifier.padding(bottom = TvSpacing.xs),
         )
@@ -220,7 +215,6 @@ private fun LibraryRootHeader(
 private fun LibraryHeader(
     stats: LibraryStats,
     canExport: Boolean,
-    onImportClick: () -> Unit,
     onExportWebBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -242,7 +236,6 @@ private fun LibraryHeader(
         }
         LibraryOverflowMenu(
             canExport = canExport,
-            onImport = onImportClick,
             onExportAll = onExportWebBackup,
         )
     }
@@ -384,7 +377,6 @@ private fun ShelfCard(
 @Composable
 private fun LibraryOverflowMenu(
     canExport: Boolean,
-    onImport: () -> Unit,
     onExportAll: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -397,16 +389,6 @@ private fun LibraryOverflowMenu(
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.library_action_import_lists)) },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Filled.FileDownload, contentDescription = null)
-                },
-                onClick = {
-                    open = false
-                    onImport()
-                },
-            )
             DropdownMenuItem(
                 text = { Text(text = stringResource(R.string.library_action_export_all)) },
                 leadingIcon = {

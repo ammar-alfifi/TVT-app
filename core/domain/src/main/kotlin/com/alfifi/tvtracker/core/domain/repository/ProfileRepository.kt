@@ -12,6 +12,7 @@ import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
+import com.alfifi.tvtracker.core.domain.model.WebImportReport
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -70,4 +71,11 @@ interface ProfileRepository {
      * names its token allows, or the typed failure when the token is unknown or revoked.
      */
     suspend fun fetchSharedCloudProfile(username: String, token: String): CloudResult<SharedCloudProfile>
+
+    /**
+     * Copies the one list named [listName] behind a live share link into the local library —
+     * the only way lists enter the app now. The document is re-fetched and cut to that list
+     * before the import engine applies it; `null` when the link reveals no such list.
+     */
+    suspend fun importSharedCloudList(username: String, token: String, listName: String): WebImportReport?
 }

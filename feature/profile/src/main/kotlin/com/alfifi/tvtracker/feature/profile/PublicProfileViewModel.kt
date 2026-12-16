@@ -60,7 +60,19 @@ sealed interface PublicProfileUiState {
     data class Loaded(
         val profile: PublicProfileView,
         val refreshing: Boolean = false,
+        /** Set when a list was just copied into the local library (or failed to copy). */
+        val importNotice: PublicProfileImportNotice? = null,
     ) : PublicProfileUiState
+}
+
+/** The outcome of copying one shared list into the local library, shown once as a snackbar. */
+sealed interface PublicProfileImportNotice {
+
+    /** The list named [listName] now lives in the recipient's own library. */
+    data class Imported(val listName: String) : PublicProfileImportNotice
+
+    /** The copy failed; the shared list itself is untouched either way. */
+    data object Failed : PublicProfileImportNotice
 }
 
 /** What the frozen snapshot knows about its age; the live profile simply says it is live. */
@@ -138,6 +150,7 @@ data class PublicProfileView(
  * key card standing (still openable); nothing here can fail the profile itself.
  */
 @HiltViewModel
+@Suppress("TooManyFunctions") // load/refresh/retry plus link import share one screen state
 class PublicProfileViewModel @Inject constructor(
     private val profiles: ProfileRepository,
     private val details: DetailsRepository,
@@ -257,6 +270,41 @@ class PublicProfileViewModel @Inject constructor(
         val token = lastToken ?: return
         activeLiveLink = null
         loadLive(username, token)
+    }
+
+    /**
+     * Copies the shared list named [listName] into the local library through the link it was
+     * opened from. Only a live profile can import (a frozen snapshot carries no document to
+     * re-fetch behind its token); the outcome lands as a one-shot notice on the loaded state.
+     */
+    fun importSharedList(listName: String) {
+        val standing = _uiState.value as? PublicProfileUiState.Loaded
+        val link = lastUsername?.let { username -> lastToken?.let { token -> username to token } }
+        val liveStanding = standing?.takeIf { it.profile.provenance is PublicProfileProvenance.Live }
+        if (link == null || liveStanding == null) return
+        viewModelScope.launch {
+            val report = try {
+                profiles.importSharedCloudList(link.first, link.second, listName)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+            val current = _uiState.value as? PublicProfileUiState.Loaded ?: return@launch
+            _uiState.value = current.copy(
+                importNotice = if (report != null) {
+                    PublicProfileImportNotice.Imported(listName)
+                } else {
+                    PublicProfileImportNotice.Failed
+                },
+            )
+        }
+    }
+
+    /** Clears the import notice once the screen has shown it. */
+    fun consumeImportNotice() {
+        val standing = _uiState.value as? PublicProfileUiState.Loaded ?: return
+        if (standing.importNotice != null) _uiState.value = standing.copy(importNotice = null)
     }
 
     private fun cancelLive() {

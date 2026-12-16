@@ -119,7 +119,6 @@ private fun targetForHost(host: String?, params: Map<String, String>): NavKey? =
     HOST_PERSON -> personTarget(params)
     HOST_DETAILS -> detailsTarget(params)
     HOST_PROFILE -> cloudProfileTarget(params) ?: profileTarget(params)
-    HOST_LIST -> listTarget(params)
     HOST_NOTIFICATIONS -> Notifications
     HOST_SETTINGS -> Settings
     else -> null
@@ -134,7 +133,6 @@ private fun targetForPath(path: String?, params: Map<String, String>): NavKey? {
         PATH_PERSON, PATH_PERSON_HTML -> personTarget(params)
         PATH_DETAILS -> detailsTarget(params)
         PATH_PROFILE -> cloudProfileTarget(params) ?: profileTarget(params)
-        PATH_LIST -> listTarget(params)
         PATH_NOTIFICATIONS -> Notifications
         PATH_SETTINGS -> Settings
         else -> htmlPageTarget(path, params)
@@ -148,7 +146,7 @@ private fun targetForPath(path: String?, params: Map<String, String>): NavKey? {
  */
 private fun htmlPageTarget(path: String?, params: Map<String, String>): NavKey? = when (path) {
     PATH_DETAILS_HTML -> detailsTarget(params)
-    PATH_LIST_HTML -> listTarget(params) ?: Library
+    PATH_LIST_HTML -> Library
     PATH_NOTIFICATIONS_HTML -> Notifications
     PATH_SETTINGS_HTML -> Settings
     PATH_BROWSE_HTML -> personTarget(params) ?: when (params[PARAM_TYPE]) {
@@ -214,9 +212,6 @@ private fun cloudProfileTarget(params: Map<String, String>): NavKey? {
 private fun percentDecoded(value: String): String =
     SharePayloadDecoding.percentDecoded(value, maxPasses = 1)
 
-private fun listTarget(params: Map<String, String>): NavKey? =
-    params[PARAM_DATA]?.takeIf { it.isNotBlank() }?.let(::SharedList)
-
 /** Splits a raw query into its first-value-wins parameters (enough for our links). */
 private fun parseQuery(rawQuery: String?): Map<String, String> = rawQuery
     ?.split('&')
@@ -237,14 +232,12 @@ private const val WEB_HOST = AppLinks.WEB_HOST
 private const val HOST_PERSON = "person"
 private const val HOST_DETAILS = "details"
 private const val HOST_PROFILE = "profile"
-private const val HOST_LIST = "list"
 private const val HOST_NOTIFICATIONS = "notifications"
 private const val HOST_SETTINGS = "settings"
 
 private const val PATH_PERSON = "/person"
 private const val PATH_DETAILS = "/details"
 private const val PATH_PROFILE = "/profile"
-private const val PATH_LIST = "/list"
 private const val PATH_NOTIFICATIONS = "/notifications"
 private const val PATH_SETTINGS = "/settings"
 private const val PATH_PERSON_HTML = "/person.html"

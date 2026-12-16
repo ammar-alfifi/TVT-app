@@ -153,33 +153,10 @@ class CloudAccountRepositoryImpl @Inject constructor(
                 ?.takeIf { it.isNotBlank() },
         )
         sessions.save(session)
-        // A restore failure leaves the user signed in, exactly like the web: the session is valid,
-        // and the settings screen offers an explicit retry.
-        val restored = backups.restore()
-        // A legacy (unsalted) hash is replaced in the document on the first sign-in, after the
-        // restore so the upload carries the account's data rather than this device's stale copy.
-        // It is therefore gated on the restore having actually applied that document: uploading
-        // after a failed restore replaces the account with whatever this device happens to hold,
-        // which is the one way a sign-in can destroy the user's library. An upgrade that is
-        // skipped here is not lost — the session already carries the new hash, so the next
-        // scheduled backup writes it.
-        if (upgraded && restored is CloudResult.Success) uploadUpgradedHash()
+        // Sign-in never pulls the account document: incoming data arrives only through share
+        // links. A legacy hash upgrade therefore rides the next scheduled backup, which uploads
+        // this device's state under the new hash instead of overwriting the account here.
         return CloudResult.Success(session)
-    }
-
-    /**
-     * Best-effort upload of the re-hashed document: a failure only delays the upgrade to the next
-     * scheduled backup, but a cancellation is not a failure and must keep propagating.
-     */
-    @Suppress("TooGenericExceptionCaught") // the gateway's failures are not one type.
-    private suspend fun uploadUpgradedHash() {
-        try {
-            backups.backupNow()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            Timber.w(error, "تعذّر رفع التجزئة المرقّاة")
-        }
     }
 
     /**

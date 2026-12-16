@@ -53,11 +53,3 @@ data class BackupReceipt(
     val byteSize: Int,
     val syncedAt: Long,
 )
-
-/** What a successful restore applied. */
-data class RestoreReceipt(
-    val lists: Int,
-    val items: Int,
-    val titles: Int,
-    val restoredAt: Long,
-)

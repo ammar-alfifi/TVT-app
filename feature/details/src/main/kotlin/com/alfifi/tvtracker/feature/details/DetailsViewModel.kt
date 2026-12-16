@@ -1279,8 +1279,10 @@ class DetailsViewModel @Inject constructor(
     private inline fun updateState(transform: (DetailsUiState) -> DetailsUiState) {
         _uiState.update { state ->
             val derived = transform(state).withDerived()
-            // The one protection decision (override over global, behind the started gate) is
-            // resolved here and nowhere else, so every spoiler branch reads the same answer.
+            // The one protection decision (override over global, behind the started and
+            // finished gates) is resolved here and nowhere else, so every spoiler branch
+            // reads the same answer. The finished gate reads the same regular-spine counts
+            // as completion everywhere else: unwatched specials keep nothing alive.
             // While the next unwatched episode has not aired yet, that answer narrows to stills
             // and overviews only: the full scope (scores, hero, summaries) stands down until
             // the episode the user is waiting for actually exists to watch.
@@ -1295,6 +1297,7 @@ class DetailsViewModel @Inject constructor(
                     global = spoilerGlobal,
                     override = spoilerOverrides[derived.mediaId],
                     watchedEpisodes = derived.watchedEpisodes,
+                    totalEpisodes = derived.details?.numberOfEpisodes ?: 0,
                 )
             } else {
                 true

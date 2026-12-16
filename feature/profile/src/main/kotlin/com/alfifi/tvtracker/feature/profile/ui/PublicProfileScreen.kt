@@ -52,6 +52,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,6 +68,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,6 +106,7 @@ import com.alfifi.tvtracker.core.ui.component.TvWideMediaRow
 import com.alfifi.tvtracker.core.ui.component.TvWideMediaRowData
 import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
+import com.alfifi.tvtracker.feature.profile.PublicProfileImportNotice
 import com.alfifi.tvtracker.feature.profile.PublicProfileProvenance
 import com.alfifi.tvtracker.feature.profile.PublicProfileSection
 import com.alfifi.tvtracker.feature.profile.PublicProfileStat
@@ -112,6 +116,29 @@ import com.alfifi.tvtracker.feature.profile.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Shows the one-shot import outcome as a snackbar, then clears it from the state. */
+@Composable
+private fun PublicProfileImportNoticeEffect(
+    state: PublicProfileUiState,
+    hostState: SnackbarHostState,
+    onConsume: () -> Unit,
+) {
+    val notice = (state as? PublicProfileUiState.Loaded)?.importNotice
+    val importedText = stringResource(
+        R.string.public_profile_imported,
+        (notice as? PublicProfileImportNotice.Imported)?.listName.orEmpty(),
+    )
+    val failedText = stringResource(R.string.public_profile_import_failed)
+    val currentOnConsume by rememberUpdatedState(onConsume)
+    LaunchedEffect(notice) {
+        if (notice == null) return@LaunchedEffect
+        hostState.showSnackbar(
+            if (notice is PublicProfileImportNotice.Imported) importedText else failedText,
+        )
+        currentOnConsume()
+    }
+}
 
 /**
  * «ملف عامّ» — someone else's profile, opened read-only from the link they shared: the
@@ -131,6 +158,8 @@ internal fun PublicProfileScreen(
     onMediaClick: (MediaSummary) -> Unit,
     onPersonClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onImportList: ((String) -> Unit)? = null,
+    onConsumeImportNotice: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     // The hero repeats the owner's name; the bar only takes it once the hero has scrolled away,
@@ -141,8 +170,11 @@ internal fun PublicProfileScreen(
         }
     }
     val loaded = state as? PublicProfileUiState.Loaded
+    val snackbarHostState = remember { SnackbarHostState() }
+    PublicProfileImportNoticeEffect(state, snackbarHostState, onConsumeImportNotice)
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -175,6 +207,7 @@ internal fun PublicProfileScreen(
             onOpenSection = onOpenSection,
             onMediaClick = onMediaClick,
             onPersonClick = onPersonClick,
+            onImportList = onImportList,
             modifier = Modifier.padding(padding),
         )
     }
@@ -193,6 +226,7 @@ private fun PublicProfileBody(
     onMediaClick: (MediaSummary) -> Unit,
     onPersonClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onImportList: ((String) -> Unit)? = null,
 ) {
     when (state) {
         PublicProfileUiState.Loading -> PublicProfileSkeleton(modifier = modifier)
@@ -206,6 +240,7 @@ private fun PublicProfileBody(
                     listState = listState,
                     onOpenSection = onOpenSection,
                     onOpenItem = { item -> openPublicItem(item, onMediaClick, onPersonClick) },
+                    onImportList = onImportList,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -265,6 +300,7 @@ private fun PublicProfileContent(
     onOpenSection: (String) -> Unit,
     onOpenItem: (SharedContentItem) -> Unit,
     modifier: Modifier = Modifier,
+    onImportList: ((String) -> Unit)? = null,
 ) {
     var selectedTab by remember(profile.name, profile.provenance) { mutableStateOf<String?>(null) }
     val visibleSections = if (selectedTab == null) {
@@ -273,11 +309,8 @@ private fun PublicProfileContent(
         profile.sections.filter { section -> sectionKeyOf(section) == selectedTab }
     }
     val listsSection = profile.sections.filterIsInstance<PublicProfileSection.Lists>().firstOrNull()
-    val showListChips =
-        listsSection != null && listsSection.lists.size > 1 && selectedTab == SECTION_KEY_LISTS
-    var selectedListIndex by remember(profile.name, profile.provenance, selectedTab) {
-        mutableIntStateOf(0)
-    }
+    val showListChips = listsSection != null && listsSection.lists.size > 1 && selectedTab == SECTION_KEY_LISTS
+    var selectedListIndex by remember(profile.name, profile.provenance, selectedTab) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val listHeadingIndices = remember(profile, selectedTab, showListChips) {
         overviewListHeadingIndices(profile, visibleSections, selectedTab, showListChips)
@@ -321,6 +354,7 @@ private fun PublicProfileContent(
                 pending = profile.pendingEnrichment,
                 onOpenSection = onOpenSection,
                 onOpenItem = onOpenItem,
+                onImportList = onImportList,
             )
         }
     }
@@ -449,6 +483,7 @@ private fun LazyListScope.publicSectionItems(
     pending: Boolean,
     onOpenSection: (String) -> Unit,
     onOpenItem: (SharedContentItem) -> Unit,
+    onImportList: ((String) -> Unit)? = null,
 ) {
     when (section) {
         is PublicProfileSection.Titles -> {
@@ -497,6 +532,7 @@ private fun LazyListScope.publicSectionItems(
                     listIndex = index,
                     pending = pending,
                     onOpenItem = onOpenItem,
+                    onImportList = onImportList,
                 )
             }
         }
@@ -596,25 +632,36 @@ private fun LazyListScope.publicListItems(
     listIndex: Int,
     pending: Boolean,
     onOpenItem: (SharedContentItem) -> Unit,
+    onImportList: ((String) -> Unit)? = null,
 ) {
     item(key = "list-heading:$listIndex") {
-        Column(modifier = Modifier.padding(top = TvSpacing.md, bottom = TvSpacing.xxs)) {
-            Text(
-                text = list.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = pluralStringResource(
-                    R.plurals.public_profile_list_items,
-                    list.itemCount,
-                    list.itemCount,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = TvSpacing.md, bottom = TvSpacing.xxs),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = list.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.public_profile_list_items,
+                        list.itemCount,
+                        list.itemCount,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (onImportList != null) {
+                TextButton(onClick = { onImportList(list.name) }) {
+                    Text(text = stringResource(R.string.public_profile_import_list))
+                }
+            }
         }
     }
     items(list.items, key = { item -> "list$listIndex:${item.key}" }) { item ->
@@ -1121,12 +1168,17 @@ internal fun PublicProfileSectionScreen(
     onRefresh: () -> Unit = {},
     onMediaClick: (MediaSummary) -> Unit = {},
     onPersonClick: (Long) -> Unit = {},
+    onImportList: ((String) -> Unit)? = null,
+    onConsumeImportNotice: () -> Unit = {},
 ) {
     var selectedKey by remember(sectionKey) { mutableStateOf(sectionKey) }
     val loaded = state as? PublicProfileUiState.Loaded
     val section = loaded?.profile?.sections?.let { sections -> findPublicSection(sections, selectedKey) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    PublicProfileImportNoticeEffect(state, snackbarHostState, onConsumeImportNotice)
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -1163,6 +1215,7 @@ internal fun PublicProfileSectionScreen(
                     refreshing = state.refreshing,
                     onRefresh = onRefresh,
                     onOpenItem = { item -> openPublicItem(item, onMediaClick, onPersonClick) },
+                    onImportList = onImportList,
                     modifier = contentModifier,
                 )
             }
@@ -1191,6 +1244,7 @@ private fun PublicSectionBody(
     onRefresh: () -> Unit,
     onOpenItem: (SharedContentItem) -> Unit,
     modifier: Modifier = Modifier,
+    onImportList: ((String) -> Unit)? = null,
 ) {
     val listState = remember(selectedKey) { LazyListState() }
     val scope = rememberCoroutineScope()
@@ -1225,6 +1279,7 @@ private fun PublicSectionBody(
                 section = section,
                 pending = profile.pendingEnrichment,
                 onOpenItem = onOpenItem,
+                onImportList = onImportList,
                 listState = listState,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -1283,6 +1338,7 @@ private fun PublicSectionContent(
     section: PublicProfileSection,
     pending: Boolean,
     onOpenItem: (SharedContentItem) -> Unit,
+    onImportList: ((String) -> Unit)?,
     listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
@@ -1324,6 +1380,7 @@ private fun PublicSectionContent(
                     listIndex = index,
                     pending = pending,
                     onOpenItem = onOpenItem,
+                    onImportList = onImportList,
                 )
             }
         }

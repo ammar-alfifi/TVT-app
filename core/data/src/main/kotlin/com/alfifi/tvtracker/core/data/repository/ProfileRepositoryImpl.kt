@@ -37,6 +37,7 @@ import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
+import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
 import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.SharedCloudList
@@ -44,11 +45,15 @@ import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
 import com.alfifi.tvtracker.core.domain.model.SharedContentItem
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
+import com.alfifi.tvtracker.core.domain.model.WebImportMode
+import com.alfifi.tvtracker.core.domain.model.WebImportReport
+import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.model.libraryKey
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import com.alfifi.tvtracker.core.domain.repository.SessionStorage
+import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -59,8 +64,11 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import java.time.Instant
 import java.time.LocalDate
@@ -76,7 +84,7 @@ import javax.inject.Singleton
  * installs by patching `localStorage.setItem`.
  */
 @Singleton
-@Suppress("TooManyFunctions") // one accessor per profile projection keeps the store readable.
+@Suppress("TooManyFunctions", "LargeClass") // one store: profile projections + shared-link surface.
 class ProfileRepositoryImpl @Inject constructor(
     private val userMediaDao: UserMediaDao,
     private val episodeDao: EpisodeDao,
@@ -88,6 +96,7 @@ class ProfileRepositoryImpl @Inject constructor(
     private val profileStore: ProfileHeaderStore,
     private val sessions: SessionStorage,
     private val cloudBackup: CloudBackupRepository,
+    private val webImport: WebImportRepository,
     private val json: Json,
     private val appPreferences: com.alfifi.tvtracker.core.common.preference.AppPreferencesSource,
 ) : ProfileRepository {
@@ -465,36 +474,106 @@ class ProfileRepositoryImpl @Inject constructor(
             val profile = backup.raw[KEY_PROFILE] as? JsonObject
             val displayName = (profile?.get("username") as? JsonPrimitive)
                 ?.content?.takeIf { it.isNotBlank() } ?: username
-            val personalItems = backup.personalItems()
-            val likedItems = personalItems.likedItems
-            val ratedItems = personalItems.ratedItems
-            val ratings = personalItems.ratings
-            CloudResult.Success(
-                SharedCloudProfile(
-                    username = displayName,
-                    ratedCount = backup.countRated(),
-                    likedCount = backup.countLiked(),
-                    watchlistCount = backup.watchlistMovieIds.size + backup.watchlistSeriesIds.size,
-                    lists = if (document.noLists) {
-                        emptyList()
-                    } else {
-                        backup.lists.map { list -> backup.toSharedCloudList(list, personalItems) }
-                    },
-                    listsHidden = document.noLists,
-                    imageUrl = sanitizedCloudAvatar(
-                        text?.let { payload -> WebPayloadSupport.cloudProfile(payload)?.imageUrl },
-                    ),
-                    likedItems = likedItems,
-                    ratedItems = ratedItems,
-                    watchlistItems = backup.watchlistItems(
-                        ratings,
-                        personalItems.reviews,
-                        personalItems.likedKeys,
-                    ),
-                ),
-            )
+            CloudResult.Success(backup.toSharedCloudProfile(document, displayName, text))
         }
     }
+
+    /**
+     * The shared document as the recipient draws it. A list token reveals that one list and
+     * nothing else: counters and shelves of the wider profile stay out of the view, exactly
+     * as the token scopes them.
+     */
+    private fun WebBackup.toSharedCloudProfile(
+        document: PublicProfileDocument,
+        displayName: String,
+        text: String?,
+    ): SharedCloudProfile {
+        val personalItems = personalItems()
+        val listScoped = document.listName != null
+        return SharedCloudProfile(
+            username = displayName,
+            ratedCount = if (listScoped) 0 else countRated(),
+            likedCount = if (listScoped) 0 else countLiked(),
+            watchlistCount = if (listScoped) 0 else watchlistMovieIds.size + watchlistSeriesIds.size,
+            lists = when {
+                document.noLists -> emptyList()
+                listScoped ->
+                    lists
+                        .filter { list -> list.name == document.listName }
+                        .map { list -> toSharedCloudList(list, personalItems) }
+                else -> lists.map { list -> toSharedCloudList(list, personalItems) }
+            },
+            listsHidden = document.noLists,
+            imageUrl = sanitizedCloudAvatar(
+                text?.let { payload -> WebPayloadSupport.cloudProfile(payload)?.imageUrl },
+            ),
+            likedItems = if (listScoped) emptyList() else personalItems.likedItems,
+            ratedItems = if (listScoped) emptyList() else personalItems.ratedItems,
+            watchlistItems = if (listScoped) {
+                emptyList()
+            } else {
+                watchlistItems(personalItems.ratings, personalItems.reviews, personalItems.likedKeys)
+            },
+        )
+    }
+
+    /**
+     * Copies the one list named [listName] behind a live share link into the local library:
+     * the document is re-fetched behind the link's token and cut to that list before the
+     * import engine applies it, so a token only ever imports what it reveals.
+     */
+    override suspend fun importSharedCloudList(
+        username: String,
+        token: String,
+        listName: String,
+    ): WebImportReport? {
+        val document = (cloudBackup.fetchPublicDocument(username, token) as? CloudResult.Success)?.value
+        val payload = document
+            ?.takeUnless { document -> document.noLists }
+            ?.let { document -> singleListPayload(document.text, listName) }
+        return if (payload == null) {
+            null
+        } else {
+            webImport.import(payload, WebImportSource.SHARE_LINK, WebImportMode.SKIP_EXISTING)
+        }
+    }
+
+    /**
+     * The raw document cut to one named list: other lists' tabs and item arrays are dropped so
+     * the import engine creates exactly that list (folders stay; they carry no titles). Legacy
+     * tabs addressed by position have their item key renamed to their new position.
+     */
+    private fun singleListPayload(text: String, listName: String): String? = runCatching {
+        val root = json.parseToJsonElement(text).jsonObject
+        val tabsRaw = (root[KEY_TABS] as? JsonPrimitive)?.content ?: return null
+        val tabs = json.parseToJsonElement(tabsRaw).jsonArray
+        val keptTabs = mutableListOf<JsonElement>()
+        val droppedItemKeys = mutableSetOf<String>()
+        val renames = mutableMapOf<String, String>()
+        tabs.forEachIndexed { index, element ->
+            val tab = element as? JsonObject ?: return@forEachIndexed
+            val name = (tab["tabName"] as? JsonPrimitive)?.content
+            val isFolder =
+                (tab["type"] as? JsonPrimitive)?.content.equals("folder", ignoreCase = true)
+            val id = (tab["id"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+            if (isFolder || name == listName) {
+                if (id == null && keptTabs.size != index) {
+                    renames[KEY_TAB_ITEMS + index] = KEY_TAB_ITEMS + keptTabs.size
+                }
+                keptTabs += element
+            } else {
+                droppedItemKeys += KEY_TAB_ITEMS + (id ?: index.toString())
+            }
+        }
+        val found = keptTabs.any { tab ->
+            ((tab as? JsonObject)?.get("tabName") as? JsonPrimitive)?.content == listName
+        }
+        if (!found) return null
+        val rebuilt = root.filterKeys { key -> key !in droppedItemKeys && key !in renames }.toMutableMap()
+        renames.forEach { (oldKey, newKey) -> root[oldKey]?.let { rebuilt[newKey] = it } }
+        rebuilt[KEY_TABS] = JsonPrimitive(JsonArray(keptTabs).toString())
+        JsonObject(rebuilt).toString()
+    }.getOrNull()
 
     /** One shared list as the recipient draws it: the owner's items with artwork and personal state. */
     private fun WebBackup.toSharedCloudList(

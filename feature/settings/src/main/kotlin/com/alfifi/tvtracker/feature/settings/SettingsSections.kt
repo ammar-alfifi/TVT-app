@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -17,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -126,7 +124,6 @@ internal fun WatchingSection(preferences: AppPreferences, actions: SettingsActio
 
 @Composable
 internal fun CloudSection(state: SettingsUiState, actions: SettingsActions) {
-    var confirmRestore by remember { mutableStateOf(false) }
     SettingsCard(title = stringResource(R.string.settings_cloud)) {
         NavigationRow(
             title = stringResource(R.string.settings_cloud_open),
@@ -147,39 +144,9 @@ internal fun CloudSection(state: SettingsUiState, actions: SettingsActions) {
                 OutlinedButton(onClick = actions.onBackup, enabled = !state.busy) {
                     Text(stringResource(R.string.settings_backup_now))
                 }
-                OutlinedButton(onClick = { confirmRestore = true }, enabled = !state.busy) {
-                    Text(stringResource(R.string.settings_restore))
-                }
                 TextButton(onClick = actions.onSignOut, enabled = !state.busy) {
                     Text(stringResource(R.string.settings_sign_out))
                 }
-            }
-            Text(
-                text = stringResource(R.string.settings_restore_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (confirmRestore) {
-                AlertDialog(
-                    onDismissRequest = { confirmRestore = false },
-                    title = { Text(stringResource(R.string.settings_restore_confirm_title)) },
-                    text = { Text(stringResource(R.string.settings_restore_confirm_body)) },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                confirmRestore = false
-                                actions.onRestore()
-                            },
-                        ) {
-                            Text(stringResource(R.string.settings_restore))
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { confirmRestore = false }) {
-                            Text(stringResource(R.string.settings_cancel))
-                        }
-                    },
-                )
             }
         }
     }
@@ -192,12 +159,6 @@ internal fun DataSection(actions: SettingsActions, busy: Boolean) {
             title = stringResource(R.string.settings_export),
             subtitle = stringResource(R.string.settings_export_hint),
             onClick = actions.onExport,
-            enabled = !busy,
-        )
-        NavigationRow(
-            title = stringResource(R.string.settings_import),
-            subtitle = stringResource(R.string.settings_import_hint),
-            onClick = actions.onImport,
             enabled = !busy,
         )
         NavigationRow(

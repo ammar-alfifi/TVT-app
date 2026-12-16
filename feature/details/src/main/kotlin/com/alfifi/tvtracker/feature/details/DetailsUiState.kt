@@ -86,8 +86,8 @@ data class DetailsUiState(
     val selectedSeasonProgress: SeasonProgress? = null,
     /**
      * Spoiler protection as resolved for this title (per-series choice over the global
-     * preference, behind the started gate) — written only by the ViewModel, read by every
-     * spoiler branch on this screen so no composable re-derives it.
+     * preference, behind the started and finished gates) — written only by the ViewModel,
+     * read by every spoiler branch on this screen so no composable re-derives it.
      */
     val spoilerProtection: Boolean = false,
     /**

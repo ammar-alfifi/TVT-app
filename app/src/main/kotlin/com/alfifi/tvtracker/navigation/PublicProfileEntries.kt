@@ -2,7 +2,6 @@ package com.alfifi.tvtracker.navigation
 
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
-import com.alfifi.tvtracker.feature.library.ui.SharedListRoute
 import com.alfifi.tvtracker.feature.profile.PublicProfileViewModel
 import com.alfifi.tvtracker.feature.profile.ui.PublicCloudProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.PublicCloudProfileSectionRoute
@@ -50,14 +49,6 @@ internal fun EntryProviderScope<NavKey>.publicProfileEntries(
         )
     }
     publicProfileSectionEntries(actions, viewModel)
-    entry<SharedList> { key ->
-        SharedListRoute(
-            payload = key.data,
-            onBack = actions.onBack,
-            onMediaClick = actions.openMedia,
-            onPersonClick = actions.openPerson,
-        )
-    }
 }
 
 /** The two section destinations, one per link kind, over the same shared ViewModel. */

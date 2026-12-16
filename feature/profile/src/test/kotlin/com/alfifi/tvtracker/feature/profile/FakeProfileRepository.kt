@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
 import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
+import com.alfifi.tvtracker.core.domain.model.WebImportReport
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
@@ -123,6 +124,18 @@ internal class FakeProfileRepository : ProfileRepository {
         fetchedCloudToken = token
         fetchCloudCount += 1
         return sharedCloud
+    }
+
+    var importedListName: String? = null
+    var importReport: WebImportReport? = null
+
+    override suspend fun importSharedCloudList(
+        username: String,
+        token: String,
+        listName: String,
+    ): WebImportReport? {
+        importedListName = listName
+        return importReport
     }
 }
 

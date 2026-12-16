@@ -34,5 +34,7 @@ fun PublicCloudProfileRoute(
         modifier = modifier,
         onMediaClick = onMediaClick,
         onPersonClick = onPersonClick,
+        onImportList = viewModel::importSharedList,
+        onConsumeImportNotice = viewModel::consumeImportNotice,
     )
 }

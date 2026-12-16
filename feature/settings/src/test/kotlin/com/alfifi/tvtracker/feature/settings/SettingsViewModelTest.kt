@@ -10,19 +10,12 @@ import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
-import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
-import com.alfifi.tvtracker.core.domain.model.WebImportMode
-import com.alfifi.tvtracker.core.domain.model.WebImportPreview
-import com.alfifi.tvtracker.core.domain.model.WebImportReport
-import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryMaintenanceRepository
 import com.alfifi.tvtracker.core.domain.repository.LocalDataWiper
-import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.domain.repository.TmdbLanguageStore
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
-import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import com.alfifi.tvtracker.core.testing.fake.FakeContext
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
@@ -72,8 +65,6 @@ class SettingsViewModelTest {
     private val accounts = FakeAccounts()
     private val backups = FakeBackups()
     private val exporter = FakeExporter()
-    private val importer = FakeImporter()
-    private val localizer = FakeLocalizer()
     private val maintenance = FakeMaintenance()
     private val languageStore = FakeLanguageStore()
     private val localDataWiper = FakeLocalDataWiper()
@@ -114,8 +105,6 @@ class SettingsViewModelTest {
         accounts = accounts,
         backups = backups,
         exporter = exporter,
-        importer = importer,
-        localizer = localizer,
         maintenance = maintenance,
         languageStore = languageStore,
         localDataWiper = localDataWiper,
@@ -172,30 +161,6 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `restore reports how much came back`() = runTest(testDispatcher) {
-        backups.restoreResult = CloudResult.Success(
-            RestoreReceipt(lists = 3, items = 42, titles = 10, restoredAt = 1L),
-        )
-        val viewModel = viewModel()
-
-        viewModel.restore()
-
-        val state = viewModel.awaitState { it.message == SettingsMessage.Restored(lists = 3, items = 42) }
-        assertThat(state.busy).isFalse()
-    }
-
-    @Test
-    fun `a typed restore failure reports it and clears busy`() = runTest(testDispatcher) {
-        backups.restoreResult = CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
-        val viewModel = viewModel()
-
-        viewModel.restore()
-
-        val state = viewModel.awaitState { it.message == SettingsMessage.Failed }
-        assertThat(state.busy).isFalse()
-    }
-
-    @Test
     fun `export hands the exact payload to the caller and waits for the save result`() =
         runTest(testDispatcher) {
             val payload = """{"lists":[{"name":"عمار","items":[]}]}"""
@@ -227,55 +192,6 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `an import reports its counts and refreshes the names it left raw`() = runTest(testDispatcher) {
-        importer.report = WebImportReport(
-            source = WebImportSource.BACKUP_FILE,
-            foldersCreated = 1,
-            listsCreated = 2,
-            listsMerged = 1,
-            itemsImported = 7,
-            itemsSkipped = 0,
-            ratingsImported = 4,
-            imagesImported = 0,
-            imagesFailed = 0,
-            pendingEnrichment = 0,
-        )
-        val viewModel = viewModel()
-
-        viewModel.importJson("""{"data":{}}""")
-
-        val state = viewModel.awaitState {
-            it.message == SettingsMessage.Imported(lists = 3, items = 7, ratings = 4)
-        }
-        assertThat(state.busy).isFalse()
-        assertThat(importer.calls)
-            .containsExactly("BACKUP_FILE:SKIP_EXISTING:{\"data\":{}}")
-        assertThat(localizer.refreshes).isEqualTo(1)
-    }
-
-    @Test
-    fun `a payload the reader rejects reports an invalid import`() = runTest(testDispatcher) {
-        importer.report = null
-        val viewModel = viewModel()
-
-        viewModel.importJson("not a backup")
-
-        val state = viewModel.awaitState { it.message == SettingsMessage.ImportInvalid }
-        assertThat(state.busy).isFalse()
-        assertThat(localizer.refreshes).isEqualTo(0)
-    }
-
-    @Test
-    fun `a file that never reached the parser reports an unreadable import`() = runTest(testDispatcher) {
-        val viewModel = viewModel()
-
-        viewModel.importUnreadable()
-
-        val state = viewModel.awaitState { it.message == SettingsMessage.ImportUnreadable }
-        assertThat(state.busy).isFalse()
-    }
-
-    @Test
     fun `a repository that throws during backup clears busy and reports failure`() =
         runTest(testDispatcher) {
             backups.backupFailure = IllegalStateException("boom")
@@ -285,20 +201,6 @@ class SettingsViewModelTest {
             viewModel.backupNow()
 
             assertThat(backups.backupCalls).isEqualTo(1)
-            val state = viewModel.awaitState { it.message != null }
-            assertThat(state.message).isEqualTo(SettingsMessage.Failed)
-            assertThat(state.busy).isFalse()
-        }
-
-    @Test
-    fun `a repository that throws during restore clears busy and reports failure`() =
-        runTest(testDispatcher) {
-            backups.restoreFailure = IllegalStateException("boom")
-            val viewModel = viewModel()
-
-            viewModel.restore()
-
-            assertThat(backups.restoreCalls).isEqualTo(1)
             val state = viewModel.awaitState { it.message != null }
             assertThat(state.message).isEqualTo(SettingsMessage.Failed)
             assertThat(state.busy).isFalse()
@@ -436,12 +338,9 @@ class SettingsViewModelTest {
 
         override val lastBackupAt = MutableStateFlow<Long?>(null)
         var backupResult: CloudResult<BackupReceipt> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
-        var restoreResult: CloudResult<RestoreReceipt> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
         var gate: CompletableDeferred<Unit>? = null
         var backupFailure: Throwable? = null
-        var restoreFailure: Throwable? = null
         var backupCalls = 0
-        var restoreCalls = 0
 
         override suspend fun backupNow(): CloudResult<BackupReceipt> {
             backupCalls++
@@ -450,18 +349,18 @@ class SettingsViewModelTest {
             return backupResult
         }
 
-        override suspend fun restore(): CloudResult<RestoreReceipt> {
-            restoreCalls++
-            restoreFailure?.let { throw it }
-            return restoreResult
-        }
-
         override suspend fun publishProfileShare(
             scope: ProfileShareScope,
             rotate: Boolean,
         ): CloudResult<String> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
         override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
+            CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+        override suspend fun publishListShare(listName: String, rotate: Boolean): CloudResult<String> =
+            CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+        override suspend fun revokeListShare(listName: String): CloudResult<Unit> =
             CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
         override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
@@ -481,35 +380,6 @@ class SettingsViewModelTest {
         override suspend fun exportBackup(): String? = payload
 
         override suspend fun exportList(listId: Long): String? = null
-
-        override suspend fun shareLinkPayload(listId: Long): String? = null
-    }
-
-    private class FakeImporter : WebImportRepository {
-
-        var report: WebImportReport? = null
-        val calls = mutableListOf<String>()
-
-        override suspend fun inspect(payload: String): WebImportPreview? = null
-
-        override suspend fun import(
-            payload: String,
-            source: WebImportSource,
-            mode: WebImportMode,
-        ): WebImportReport? {
-            calls += "$source:$mode:$payload"
-            return report
-        }
-    }
-
-    private class FakeLocalizer : TitleLocalizationRepository {
-
-        var refreshes = 0
-
-        override suspend fun refreshLibrary(limit: Int): Int {
-            refreshes++
-            return 0
-        }
     }
 
     private class FakeMaintenance : LibraryMaintenanceRepository {

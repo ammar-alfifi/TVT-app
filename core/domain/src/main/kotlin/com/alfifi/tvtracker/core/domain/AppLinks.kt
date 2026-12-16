@@ -33,15 +33,6 @@ object AppLinks {
     fun cloudProfile(username: String, token: String): String =
         BASE_URL + "/?cloudProfile=" + encode(username) + "&token=" + encode(token)
 
-    /**
-     * `…/list?data=<base64 payload>`.
-     *
-     * The web decodes this with `atob`, so the alphabet has to stay standard base64 — but `+` and
-     * `=` mean something else inside a query string (`+` decodes to a space), which corrupted the
-     * document before the page ever read it. Percent-encoding keeps the payload intact.
-     */
-    fun list(payload: String): String = BASE_URL + "/list?data=" + percentEncodePayload(payload)
-
     private fun percentEncodePayload(payload: String): String = payload
         .replace("%", "%25")
         .replace("+", "%2B")

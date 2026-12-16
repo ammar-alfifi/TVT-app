@@ -47,7 +47,7 @@
     <string name="settings_include_donghua">Include donghua (Chinese/Korean) in anime</string>
     <string name="settings_include_donghua_hint">By default anime is Japanese only. When on, Chinese and Korean animated works join the Anime tab and its filters. This choice stays on this device only.</string>
     <string name="settings_spoiler_protection">Spoiler protection</string>
-    <string name="settings_spoiler_protection_hint">For unwatched episodes of series you have started, stills, overviews and IMDb scores are hidden; titles, dates and numbers stay visible. You can override this per series from "More actions".</string>
+    <string name="settings_spoiler_protection_hint">For unwatched episodes of series you have started but not yet finished: stills, overviews and IMDb scores are hidden; titles, dates and numbers stay visible. It turns off once the regular episodes are complete. Unwatched specials do not keep it on. You can override this per series from "More actions".</string>
 
     <!-- Notifications -->
     <string name="settings_notifications">Notifications</string>
@@ -63,21 +63,12 @@
     <string name="settings_cloud_never">No backup yet</string>
     <string name="settings_cloud_open">Open account</string>
     <string name="settings_backup_now">Back up now</string>
-    <string name="settings_restore">Restore</string>
-    <string name="settings_restore_hint">Restore replaces your current lists and items with the backup\'s content.</string>
-    <string name="settings_restore_confirm_title">Confirm restore</string>
-    <string name="settings_restore_confirm_body">The data on this device will be replaced with the current cloud copy. Changes that have not been backed up yet will be lost.</string>
     <string name="settings_sign_out">Sign out</string>
 
     <!-- Data -->
     <string name="settings_data">Data</string>
     <string name="settings_export">Export a copy</string>
     <string name="settings_export_hint">Saves a full copy of your data to the location you choose.</string>
-    <string name="settings_import">Import a copy</string>
-    <string name="settings_import_hint">Reads a copy file and adds what it holds, removing nothing. A list\'s item order comes from the file.</string>
-    <string name="settings_imported">Imported: %1$d lists, %2$d items, %3$d ratings.</string>
-    <string name="settings_import_invalid">That file is not a valid copy.</string>
-    <string name="settings_import_unreadable">The file could not be read.</string>
     <string name="settings_clear_cache">Clear temporary data</string>
     <string name="settings_wipe">Clear all data</string>
     <string name="settings_wipe_hint">Lists, ratings and the session cannot be undone.</string>
@@ -94,7 +85,6 @@
     <string name="settings_exported">Backup file saved on your device.</string>
     <string name="settings_export_empty">Nothing to export yet.</string>
     <string name="settings_backed_up">Backup saved.</string>
-    <string name="settings_restored">Restored %1$d lists and %2$d items.</string>
     <string name="settings_cache_cleared">Temporary data cleared.</string>
     <string name="settings_wiped">All data was cleared.</string>
     <string name="settings_failed">That did not finish. Try again.</string>

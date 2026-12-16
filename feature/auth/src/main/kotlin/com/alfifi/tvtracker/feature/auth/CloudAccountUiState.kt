@@ -17,8 +17,6 @@ sealed interface CloudNotice {
 
     data object BackedUp : CloudNotice
 
-    data class Restored(val lists: Int, val items: Int) : CloudNotice
-
     data object SignedOut : CloudNotice
 }
 

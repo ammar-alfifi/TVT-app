@@ -1,5 +1,8 @@
 package com.alfifi.tvtracker.feature.library
 
+import com.alfifi.tvtracker.core.domain.model.BackupReceipt
+import com.alfifi.tvtracker.core.domain.model.CloudFailure
+import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
@@ -15,9 +18,13 @@ import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
+import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
+import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
+import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
 import kotlinx.coroutines.flow.Flow
@@ -430,5 +437,35 @@ internal class FakeWebExportRepository : com.alfifi.tvtracker.core.domain.reposi
     override suspend fun exportBackup(): String? = backup
 
     override suspend fun exportList(listId: Long): String? = listPayload
-    override suspend fun shareLinkPayload(listId: Long): String? = null
+}
+
+/** Signed-out cloud double: every share attempt is refused, like a missing session. */
+internal class FakeCloudBackupRepository : CloudBackupRepository {
+
+    override val lastBackupAt: Flow<Long?> = MutableStateFlow(null)
+
+    override suspend fun backupNow(): CloudResult<BackupReceipt> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun publishProfileShare(
+        scope: ProfileShareScope,
+        rotate: Boolean,
+    ): CloudResult<String> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun publishListShare(listName: String, rotate: Boolean): CloudResult<String> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun revokeListShare(listName: String): CloudResult<Unit> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun fetchPublicDocument(
+        username: String,
+        token: String,
+    ): CloudResult<PublicProfileDocument> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 }

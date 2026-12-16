@@ -43,7 +43,6 @@ fun LibraryRoute(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var listToDelete by rememberSaveable { mutableStateOf<Long?>(null) }
-    var importOpen by rememberSaveable { mutableStateOf(false) }
 
     val deletedMessage = stringResource(R.string.library_list_deleted)
     val folderDeletedMessage = stringResource(R.string.library_folder_deleted)
@@ -70,7 +69,6 @@ fun LibraryRoute(
         onRenameFolder = viewModel::onRenameFolder,
         onDeleteFolder = viewModel::onDeleteFolder,
         onMoveList = viewModel::onMoveListToFolder,
-        onImportClick = { importOpen = true },
         onExportWebBackup = viewModel::onExportWebBackup,
         onRetry = viewModel::refresh,
         modifier = modifier,
@@ -105,10 +103,6 @@ fun LibraryRoute(
                 viewModel.onWebBackupHandled()
             }
         }
-    }
-
-    if (importOpen) {
-        ImportWebListDialog(onDismiss = { importOpen = false })
     }
 
     val pendingDelete = listToDelete

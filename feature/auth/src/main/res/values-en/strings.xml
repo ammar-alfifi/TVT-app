@@ -12,9 +12,6 @@
     <string name="cloud_action_sign_in">Sign in and restore</string>
     <string name="cloud_action_register">Create account</string>
     <string name="cloud_action_backup">Back up now</string>
-    <string name="cloud_action_restore">Restore</string>
-    <string name="cloud_restore_confirm_title">Confirm restore</string>
-    <string name="cloud_restore_confirm_body">The data on this device will be replaced with the current cloud copy. Changes that have not been backed up yet will be lost.</string>
     <string name="cloud_action_cancel">Cancel</string>
     <string name="cloud_action_logout">Sign out</string>
     <string name="cloud_signed_in_as">Signed in as %1$s</string>
@@ -24,7 +21,6 @@
     <string name="cloud_back">Back</string>
     <string name="cloud_password_show">Show password</string>
     <string name="cloud_password_hide">Hide password</string>
-    <string name="cloud_restore_done">Restored %1$d lists and %2$d items.</string>
     <string name="cloud_register_done">Account created and your first backup saved.</string>
     <string name="cloud_sign_in_done">Signed in and restored your data.</string>
     <string name="cloud_signed_out">Signed out. Your data on this device is untouched.</string>

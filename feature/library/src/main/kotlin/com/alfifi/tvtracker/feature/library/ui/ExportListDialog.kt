@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.alfifi.tvtracker.core.domain.AppLinks
 import com.alfifi.tvtracker.core.domain.format.toJson
 import com.alfifi.tvtracker.core.domain.format.toPlainText
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
@@ -58,17 +57,15 @@ internal fun ExportListDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     webPayload: String? = null,
-    shareLinkPayload: String? = null,
+    liveLink: String? = null,
+    onRevokeLiveLink: (() -> Unit)? = null,
 ) {
     var format by rememberSaveable { mutableStateOf(ExportFormat.JSON) }
     val webFailed = format == ExportFormat.WEB && webPayload == null
-    // The link is the same payload the web's own share button builds, so a recipient opening it
-    // lands on the list preview instead of a wall of JSON.
-    // The link carries the short payload, not the whole backup document: the web page reads the
-    // list's name, type and item keys and rebuilds the rest from its own store.
-    val shareLink = remember(shareLinkPayload) {
-        shareLinkPayload?.takeIf { it.isNotBlank() }?.let { AppLinks.list(it) }
-    }
+    // The link is the owner's live cloud link for this one list: it stays current as the list
+    // changes, and stops working when its token is revoked or expires.
+    val shareLink = remember(liveLink) { liveLink?.takeIf { it.isNotBlank() } }
+    LaunchedEffect(shareLink) { if (format == ExportFormat.LINK && shareLink == null) format = ExportFormat.JSON }
     // Only the plain-text reading list needs the localized count line; the other three formats
     // carry their own shape, so the plural is not resolved for them.
     val labels = exportLabels(export, format)
@@ -108,6 +105,7 @@ internal fun ExportListDialog(
                     copyToClipboard(context, export.listName, payload)
                     copied = true
                 },
+                onRevokeLiveLink = onRevokeLiveLink,
             )
         },
         confirmButton = {
@@ -157,6 +155,7 @@ private fun ExportPreview(
     copied: Boolean,
     onFormatSelect: (ExportFormat) -> Unit,
     onCopy: () -> Unit,
+    onRevokeLiveLink: (() -> Unit)? = null,
 ) {
     Column(modifier = Modifier, verticalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
         Text(
@@ -171,6 +170,11 @@ private fun ExportPreview(
             onSelect = onFormatSelect,
         )
         PayloadBody(payload = payload, webFailed = webFailed, copied = copied, onCopy = onCopy)
+        if (format == ExportFormat.LINK && onRevokeLiveLink != null) {
+            TextButton(onClick = onRevokeLiveLink) {
+                Text(text = stringResource(R.string.library_export_revoke_link))
+            }
+        }
     }
 }
 

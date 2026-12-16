@@ -7,7 +7,6 @@ import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
-import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
@@ -116,18 +115,6 @@ class CloudAccountViewModelTest {
     }
 
     @Test
-    fun `restore reports how much came back`() = runTest(testDispatcher) {
-        backups.restoreResult = CloudResult.Success(
-            RestoreReceipt(lists = 3, items = 42, titles = 10, restoredAt = 1L),
-        )
-        val viewModel = tracked()
-
-        viewModel.restore()
-
-        assertThat(viewModel.uiState.value.notice).isEqualTo(CloudNotice.Restored(lists = 3, items = 42))
-    }
-
-    @Test
     fun `backup and logout report their notices`() = runTest(testDispatcher) {
         backups.backupResult = CloudResult.Success(BackupReceipt(1L, 10, 1L))
         val viewModel = tracked()
@@ -179,11 +166,8 @@ class CloudAccountViewModelTest {
 
         override val lastBackupAt = MutableStateFlow<Long?>(null)
         var backupResult: CloudResult<BackupReceipt> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
-        var restoreResult: CloudResult<RestoreReceipt> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
         override suspend fun backupNow(): CloudResult<BackupReceipt> = backupResult
-
-        override suspend fun restore(): CloudResult<RestoreReceipt> = restoreResult
 
         override suspend fun publishProfileShare(
             scope: ProfileShareScope,
@@ -191,6 +175,12 @@ class CloudAccountViewModelTest {
         ): CloudResult<String> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
         override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
+            CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+        override suspend fun publishListShare(listName: String, rotate: Boolean): CloudResult<String> =
+            CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+        override suspend fun revokeListShare(listName: String): CloudResult<Unit> =
             CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
         override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =

@@ -397,14 +397,23 @@ object SpoilerInsights {
 
     /**
      * The one protection decision for a series. A per-series choice beats the global preference,
-     * and the started gate is absolute: an unstarted series is never protected, whatever was
-     * chosen, because there is nothing of the user's yet to protect it from.
+     * between two absolute gates. The started gate: an unstarted series is never protected,
+     * whatever was chosen, because there is nothing of the user's yet to protect it from. The
+     * finished gate: a series whose regular run is complete is never protected either, because
+     * there is nothing left in the run to spoil. Both counts measure the regular spine only —
+     * [watchedEpisodes] is the counted regular watched count and [totalEpisodes] the sealed
+     * regular total — so specials (season 0) are in neither number: unwatched specials can
+     * neither start protection nor keep it alive after the regular run is finished. An unknown
+     * total (0) never closes the finished gate.
      */
     fun effectiveSpoilerProtection(
         global: Boolean,
         override: Boolean?,
         watchedEpisodes: Int,
-    ): Boolean = watchedEpisodes > 0 && (override ?: global)
+        totalEpisodes: Int,
+    ): Boolean = watchedEpisodes > 0 &&
+        (totalEpisodes <= 0 || watchedEpisodes < totalEpisodes) &&
+        (override ?: global)
 
     /**
      * True while the next unwatched episode has not aired yet.

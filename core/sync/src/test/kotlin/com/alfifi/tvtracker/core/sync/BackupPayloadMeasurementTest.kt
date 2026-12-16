@@ -33,7 +33,6 @@ class BackupPayloadMeasurementTest {
             index = index,
             documents = CloudDocuments(gateway),
             exportRepository = FakeWebExport(payload),
-            importRepository = FakeWebImport(),
             settings = FixedSyncSettings(),
         )
 
