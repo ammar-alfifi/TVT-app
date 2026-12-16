@@ -452,7 +452,9 @@ private fun List<SharedContentItem>.enrichedPerson(
     if (refPersonId == personId) {
         item.copy(
             title = fetched.name.takeIf { it.isNotBlank() } ?: item.title,
-            posterPath = fetched.profilePath ?: item.posterPath,
+            // A list item's stored artwork (its character poster) outranks the portrait:
+            // the lists draw that poster, so the shared row keeps it too.
+            posterPath = item.posterPath ?: fetched.profilePath,
         )
     } else {
         item

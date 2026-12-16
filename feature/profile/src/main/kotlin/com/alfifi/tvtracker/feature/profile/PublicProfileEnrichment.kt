@@ -121,14 +121,30 @@ internal fun SharedCloudProfile.enrichedCharacterWork(
     },
 )
 
-/** A character item's context line: the work it belongs to, nothing else of the work's. */
+/**
+ * A character item draws as the lists draw it: the character's own name from the work's cast
+ * (the actor's name only when the cast does not credit them there), with the work's context
+ * line and shared fields — but never its poster, backdrop or runtime.
+ */
 internal fun List<SharedContentItem>.enrichedCharacterWork(
     workId: Long,
     fetched: MediaDetails,
 ): List<SharedContentItem> = map { item ->
     val ref = parseListItemKey(item.key) as? ListItemRef.Character
     if (ref?.workId == workId) {
-        item.copy(workTitle = fetched.title.takeIf { it.isNotBlank() } ?: item.workTitle)
+        val characterName = fetched.cast
+            .firstOrNull { cast -> cast.personId == ref.personId }
+            ?.character
+            ?.takeIf { it.isNotBlank() }
+        item.copy(
+            title = characterName ?: item.title,
+            workTitle = fetched.title.takeIf { it.isNotBlank() } ?: item.workTitle,
+            year = fetched.releaseDate?.take(4)?.toIntOrNull() ?: item.year,
+            imdbRating = fetched.imdbRating?.rating ?: item.imdbRating,
+            genreIds = fetched.genres.map { genre -> genre.id }
+                .ifEmpty { item.genreIds },
+            ageRating = fetched.ageRating?.display ?: item.ageRating,
+        )
     } else {
         item
     }

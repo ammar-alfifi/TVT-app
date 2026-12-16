@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -57,11 +58,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,6 +110,7 @@ import com.alfifi.tvtracker.feature.profile.PublicProfileUiState
 import com.alfifi.tvtracker.feature.profile.PublicProfileView
 import com.alfifi.tvtracker.feature.profile.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -251,7 +256,7 @@ private fun PublicRetryBox(onRetry: () -> Unit, modifier: Modifier = Modifier) {
 
 /**
  * Identity and stats stay on top; the shelves sit behind one tab row («الكل» plus one chip
- * per shelf) instead of one endless scroll, drawn in the lists' poster-card grid.
+ * per shelf) instead of one endless scroll, drawn as the lists' own wide rows.
  */
 @Composable
 private fun PublicProfileContent(
@@ -266,6 +271,16 @@ private fun PublicProfileContent(
         profile.sections
     } else {
         profile.sections.filter { section -> sectionKeyOf(section) == selectedTab }
+    }
+    val listsSection = profile.sections.filterIsInstance<PublicProfileSection.Lists>().firstOrNull()
+    val showListChips =
+        listsSection != null && listsSection.lists.size > 1 && selectedTab == SECTION_KEY_LISTS
+    var selectedListIndex by remember(profile.name, profile.provenance, selectedTab) {
+        mutableIntStateOf(0)
+    }
+    val scope = rememberCoroutineScope()
+    val listHeadingIndices = remember(profile, selectedTab, showListChips) {
+        overviewListHeadingIndices(profile, visibleSections, selectedTab, showListChips)
     }
     LazyColumn(
         state = listState,
@@ -287,6 +302,17 @@ private fun PublicProfileContent(
                     onSelect = { selectedTab = it },
                 )
             }
+        }
+        if (showListChips && listsSection != null) {
+            publicListChipsItem(
+                lists = listsSection.lists,
+                selectedIndex = selectedListIndex,
+                onSelect = { index ->
+                    selectedListIndex = index
+                    val target = listHeadingIndices.getOrNull(index)
+                    if (target != null) scope.launch { listState.animateScrollToItem(target) }
+                },
+            )
         }
         visibleSections.forEach { section ->
             publicSectionItems(
@@ -326,6 +352,93 @@ private fun PublicOverviewTabs(
             )
         }
     }
+}
+
+/**
+ * The per-list switcher: hop between the owner's lists by name instead of scrolling the
+ * whole stack. Hidden when there is only one list to hop to.
+ */
+@Composable
+private fun PublicListChips(
+    lists: List<SharedCloudList>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(vertical = TvSpacing.xxs),
+) {
+    val rowState = rememberLazyListState()
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex > 0) rowState.animateScrollToItem(selectedIndex)
+    }
+    LazyRow(
+        state = rowState,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        contentPadding = contentPadding,
+    ) {
+        itemsIndexed(lists, key = { index, _ -> "list-chip:$index" }) { index, list ->
+            FilterChip(
+                selected = selectedIndex == index,
+                onClick = { onSelect(index) },
+                label = {
+                    Text(
+                        text = list.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
+    }
+}
+
+/** The sticky per-list switcher row inside the overview column (lists tab only). */
+@OptIn(ExperimentalFoundationApi::class)
+private fun LazyListScope.publicListChipsItem(
+    lists: List<SharedCloudList>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    stickyHeader(key = "lists-chips") {
+        Box(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
+            PublicListChips(lists = lists, selectedIndex = selectedIndex, onSelect = onSelect)
+        }
+    }
+}
+
+/**
+ * Where each owner's-list heading sits in the overview column (identity, stats, tabs and
+ * the sticky chips row first), so a list chip can scroll straight to its list.
+ */
+private fun overviewListHeadingIndices(
+    profile: PublicProfileView,
+    visibleSections: List<PublicProfileSection>,
+    selectedTab: String?,
+    showListChips: Boolean,
+): List<Int> {
+    val indices = mutableListOf<Int>()
+    var index = 2
+    if (profile.sections.size > 1) index++
+    if (showListChips) index++
+    for (section in visibleSections) {
+        when (section) {
+            is PublicProfileSection.Titles -> {
+                if (selectedTab == null) index++
+                index += section.items.size
+            }
+            is PublicProfileSection.Badges -> {
+                if (selectedTab == null) index++
+                index++
+            }
+            is PublicProfileSection.Lists -> {
+                if (selectedTab == null) index++
+                section.lists.forEach { list ->
+                    indices += index
+                    index += 1 + list.items.size
+                }
+            }
+            PublicProfileSection.ListsHidden -> index++
+        }
+    }
+    return indices
 }
 
 /** One shelf of the scroll: its sticky heading (overview only), then whatever it carries. */
@@ -427,14 +540,22 @@ private fun PublicWideRow(
                 subtitle = subtitle,
                 metaText = publicItemMetaText(item),
                 posterPath = item.posterPath,
+                secondaryPosterPath = item.secondaryPosterPath,
                 backdropPath = item.backdropPath,
                 publicRating = item.imdbRating,
                 personalRating = item.rating,
+                review = item.review,
+                isLiked = item.isLiked,
             ),
             onClick = { onOpenItem(item) },
             pending = pending,
             imdbDescription = item.imdbRating?.takeIf { it > 0.0 }?.let { rating ->
                 stringResource(R.string.public_profile_imdb_desc, RatingFormat.oneDecimal(rating))
+            },
+            likedDescription = if (item.isLiked) {
+                stringResource(R.string.public_profile_liked_desc)
+            } else {
+                null
             },
         )
     }
@@ -1071,6 +1192,10 @@ private fun PublicSectionBody(
     onOpenItem: (SharedContentItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val listState = remember(selectedKey) { LazyListState() }
+    val scope = rememberCoroutineScope()
+    var selectedListIndex by remember(selectedKey) { mutableIntStateOf(0) }
+    val listsSection = section as? PublicProfileSection.Lists
     Column(modifier = modifier.fillMaxSize()) {
         PublicSectionHeader(profile = profile)
         HorizontalDivider(
@@ -1082,11 +1207,25 @@ private fun PublicSectionBody(
             selectedKey = selectedKey,
             onSelectSection = onSelectSection,
         )
+        if (listsSection != null && listsSection.lists.size > 1) {
+            PublicListChips(
+                lists = listsSection.lists,
+                selectedIndex = selectedListIndex,
+                contentPadding = PaddingValues(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+                onSelect = { index ->
+                    selectedListIndex = index
+                    scope.launch {
+                        listState.animateScrollToItem(listHeadingIndex(listsSection.lists, index))
+                    }
+                },
+            )
+        }
         val content: @Composable () -> Unit = {
             PublicSectionContent(
                 section = section,
                 pending = profile.pendingEnrichment,
                 onOpenItem = onOpenItem,
+                listState = listState,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -1134,16 +1273,22 @@ private fun PublicSectionSwitcher(
     }
 }
 
+/** Where one owner's-list heading sits inside the section column. */
+private fun listHeadingIndex(lists: List<SharedCloudList>, targetIndex: Int): Int =
+    lists.take(targetIndex).sumOf { list -> 1 + list.items.size }
+
 /** The shelf itself: wide rows, the badges grid, or the owner's lists under their names. */
 @Composable
 private fun PublicSectionContent(
     section: PublicProfileSection,
     pending: Boolean,
     onOpenItem: (SharedContentItem) -> Unit,
+    listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
     when (section) {
         is PublicProfileSection.Titles -> LazyColumn(
+            state = listState,
             modifier = modifier,
             contentPadding = PaddingValues(TvSpacing.md),
             verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
@@ -1168,6 +1313,7 @@ private fun PublicSectionContent(
         }
 
         is PublicProfileSection.Lists -> LazyColumn(
+            state = listState,
             modifier = modifier,
             contentPadding = PaddingValues(TvSpacing.md),
             verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),

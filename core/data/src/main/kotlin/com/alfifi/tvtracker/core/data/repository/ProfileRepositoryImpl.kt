@@ -8,6 +8,7 @@ import com.alfifi.tvtracker.core.data.mapper.titleLogoPath
 import com.alfifi.tvtracker.core.data.mapper.toUnlockedBadge
 import com.alfifi.tvtracker.core.data.webimport.WebBackup
 import com.alfifi.tvtracker.core.data.webimport.WebBackupReader
+import com.alfifi.tvtracker.core.data.webimport.WebListRecord
 import com.alfifi.tvtracker.core.data.webimport.WebPayloadSupport
 import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
@@ -464,7 +465,10 @@ class ProfileRepositoryImpl @Inject constructor(
             val profile = backup.raw[KEY_PROFILE] as? JsonObject
             val displayName = (profile?.get("username") as? JsonPrimitive)
                 ?.content?.takeIf { it.isNotBlank() } ?: username
-            val (likedItems, ratedItems, ratings) = backup.personalItems()
+            val personalItems = backup.personalItems()
+            val likedItems = personalItems.likedItems
+            val ratedItems = personalItems.ratedItems
+            val ratings = personalItems.ratings
             CloudResult.Success(
                 SharedCloudProfile(
                     username = displayName,
@@ -474,26 +478,7 @@ class ProfileRepositoryImpl @Inject constructor(
                     lists = if (document.noLists) {
                         emptyList()
                     } else {
-                        backup.lists.map { list ->
-                            SharedCloudList(
-                                name = list.name,
-                                itemCount = list.itemKeys.size,
-                                items = list.itemKeys
-                                    .filter { key -> parseListItemKey(key) != null }
-                                    .distinct()
-                                    .take(MAX_SHARED_LIST_ITEMS)
-                                    .map { key ->
-                                        SharedContentItem(
-                                            key = key,
-                                            posterPath = sanitizedShareImage(
-                                                backup.primaryImage(list.sourceId, key),
-                                            ),
-                                            rating = backup.personalFor(list.sourceId, key)?.rating
-                                                ?: ratings[key],
-                                        )
-                                    },
-                            )
-                        }
+                        backup.lists.map { list -> backup.toSharedCloudList(list, personalItems) }
                     },
                     listsHidden = document.noLists,
                     imageUrl = sanitizedCloudAvatar(
@@ -501,10 +486,47 @@ class ProfileRepositoryImpl @Inject constructor(
                     ),
                     likedItems = likedItems,
                     ratedItems = ratedItems,
-                    watchlistItems = backup.watchlistItems(ratings),
+                    watchlistItems = backup.watchlistItems(
+                        ratings,
+                        personalItems.reviews,
+                        personalItems.likedKeys,
+                    ),
                 ),
             )
         }
+    }
+
+    /** One shared list as the recipient draws it: the owner's items with artwork and personal state. */
+    private fun WebBackup.toSharedCloudList(
+        list: WebListRecord,
+        personalItems: PersonalItemsResult,
+    ): SharedCloudList = SharedCloudList(
+        name = list.name,
+        itemCount = list.itemKeys.size,
+        items = list.itemKeys
+            .filter { key -> parseListItemKey(key) != null }
+            .distinct()
+            .take(MAX_SHARED_LIST_ITEMS)
+            .map { key -> sharedListItem(list, key, personalItems) },
+    )
+
+    private fun WebBackup.sharedListItem(
+        list: WebListRecord,
+        key: String,
+        personalItems: PersonalItemsResult,
+    ): SharedContentItem {
+        val personal = personalFor(list.sourceId, key)
+        return SharedContentItem(
+            key = key,
+            posterPath = sanitizedShareImage(primaryImage(list.sourceId, key)),
+            rating = personal?.rating ?: personalItems.ratings[key],
+            review = personal?.review ?: personalItems.reviews[key],
+            secondaryPosterPath = sanitizedShareImage(secondaryImage(list.sourceId, key)),
+            isLiked = personal?.liked
+                ?: titlePersonal[key]?.liked
+                ?: globalPersonal[key]?.liked
+                ?: false,
+        )
     }
 
     /** The web's `nolists` cut on the raw document, so the parser never sees the lists. */
@@ -535,42 +557,60 @@ class ProfileRepositoryImpl @Inject constructor(
      * on the shared page; display data (title, poster, year) is the caller's enrichment,
      * not the document's — the web document stores keys, and titles live on TMDB.
      */
-    private fun WebBackup.personalItems(): Triple<
-        List<SharedContentItem>,
-        List<SharedContentItem>,
-        Map<String, Double>,
-        > {
+    private fun WebBackup.personalItems(): PersonalItemsResult {
         val ratings = mutableMapOf<String, Double>()
+        val reviews = mutableMapOf<String, String>()
         val liked = mutableSetOf<String>()
-        fun offer(key: String, rating: Double?, isLiked: Boolean) {
+        fun offer(key: String, rating: Double?, isLiked: Boolean, review: String?) {
             if (parseListItemKey(key) == null) return
             rating?.let { ratings[key] = maxOf(ratings[key] ?: it, it) }
             if (isLiked) liked += key
+            if (!review.isNullOrBlank() && reviews[key].isNullOrBlank()) reviews[key] = review
         }
-        titlePersonal.forEach { (key, personal) -> offer(key, personal.rating, personal.liked) }
-        globalPersonal.forEach { (key, personal) -> offer(key, personal.rating, personal.liked) }
+        titlePersonal.forEach { (key, personal) ->
+            offer(key, personal.rating, personal.liked, personal.review)
+        }
+        globalPersonal.forEach { (key, personal) ->
+            offer(key, personal.rating, personal.liked, personal.review)
+        }
         listPersonal.forEach { (compound, personal) ->
-            offer(compound.substringAfter("|"), personal.rating, personal.liked)
+            offer(compound.substringAfter("|"), personal.rating, personal.liked, personal.review)
         }
         val likedItems = liked
             .sortedByDescending { key -> ratings[key] ?: -1.0 }
             .take(MAX_SHARED_LIKED_ITEMS)
-            .map { key -> SharedContentItem(key = key, rating = ratings[key]) }
+            .map { key ->
+                SharedContentItem(
+                    key = key,
+                    rating = ratings[key],
+                    review = reviews[key],
+                    isLiked = true,
+                )
+            }
         val ratedItems = ratings.keys
             .filter { key -> key !in liked }
             .sortedByDescending { key -> ratings[key] }
             .take(MAX_SHARED_RATED_ITEMS)
-            .map { key -> SharedContentItem(key = key, rating = ratings[key]) }
-        return Triple(likedItems, ratedItems, ratings)
+            .map { key -> SharedContentItem(key = key, rating = ratings[key], review = reviews[key]) }
+        return PersonalItemsResult(likedItems, ratedItems, ratings, reviews, liked)
     }
 
     private fun WebBackup.watchlistItems(
         ratings: Map<String, Double>,
+        reviews: Map<String, String>,
+        likedKeys: Set<String>,
     ): List<SharedContentItem> =
         (watchlistMovieIds.map { id -> "movie:$id" } + watchlistSeriesIds.map { id -> "tv:$id" })
             .filter { key -> parseListItemKey(key) != null }
             .take(MAX_SHARED_WATCHLIST_ITEMS)
-            .map { key -> SharedContentItem(key = key, rating = ratings[key]) }
+            .map { key ->
+                SharedContentItem(
+                    key = key,
+                    rating = ratings[key],
+                    review = reviews[key],
+                    isLiked = key in likedKeys,
+                )
+            }
 
     /** Distinct titles liked in either personal store. */
     private fun WebBackup.countLiked(): Int {
@@ -722,6 +762,15 @@ class ProfileRepositoryImpl @Inject constructor(
             android.util.Base64.NO_WRAP,
         )
     }.getOrNull()?.takeIf { it.length <= MAX_SNAPSHOT_AVATAR_CHARS }
+
+    /** What the three personal stores merge into: the two shelves plus both lookup maps. */
+    private data class PersonalItemsResult(
+        val likedItems: List<SharedContentItem>,
+        val ratedItems: List<SharedContentItem>,
+        val ratings: Map<String, Double>,
+        val reviews: Map<String, String>,
+        val likedKeys: Set<String>,
+    )
 
     private companion object {
         /** The web's `old_school` criterion: released before 1990. */

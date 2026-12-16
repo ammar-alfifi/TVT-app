@@ -166,6 +166,12 @@ data class SharedContentItem(
      * filled by enrichment from the work's own details; null for plain works.
      */
     val workTitle: String? = null,
+    /** The owner's written review of this item, where the source recorded one. */
+    val review: String? = null,
+    /** The second stored poster (an episode's other still), split under the primary. */
+    val secondaryPosterPath: String? = null,
+    /** Whether the owner liked this exact item, heart and all, as the lists draw it. */
+    val isLiked: Boolean = false,
 )
 
 /**

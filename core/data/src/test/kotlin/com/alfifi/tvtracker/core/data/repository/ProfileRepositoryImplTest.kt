@@ -273,6 +273,11 @@ class ProfileRepositoryImplTest {
         assertThat(profile.watchlistItems.map { it.key }).containsExactly("movie:603")
         assertThat(profile.lists.single().items.map { it.key })
             .containsExactly("tv:1396", "movie:603")
+        val listed = profile.lists.single().items.first()
+        assertThat(listed.review).isEqualTo("رائع")
+        assertThat(listed.secondaryPosterPath).isEqualTo("/second.jpg")
+        assertThat(listed.isLiked).isTrue()
+        assertThat(profile.likedItems.single().isLiked).isTrue()
         assertThat(cloudBackup.fetchedUsername).isEqualTo("ammar")
         assertThat(cloudBackup.fetchedToken).isEqualTo("token-1")
     }
@@ -313,11 +318,11 @@ class ProfileRepositoryImplTest {
                 position = 0,
                 personalRating = 8.5,
                 isLiked = true,
-                review = null,
+                review = "رائع",
                 watchedDate = null,
                 reviewed = false,
                 customImageSource = null,
-                secondaryImageSource = null,
+                secondaryImageSource = "https://image.tmdb.org/t/p/w500/second.jpg",
             ),
             WebItemRow(
                 listId = 10L,

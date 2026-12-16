@@ -191,6 +191,7 @@
     <string name="public_profile_tab_all">All</string>
     <string name="public_profile_episode_fallback">Episode %1$d</string>
     <string name="public_profile_season_fallback">Season %1$d</string>
+    <string name="public_profile_liked_desc">In Liked</string>
     <string name="public_profile_invalid">This link is invalid or corrupted.</string>
     <string name="public_profile_invalid_desc">The link may have expired, been revoked, or been damaged. Ask the profile owner for a new link, then open it again.</string>
     <string name="public_profile_loading">Loading the public profile</string>

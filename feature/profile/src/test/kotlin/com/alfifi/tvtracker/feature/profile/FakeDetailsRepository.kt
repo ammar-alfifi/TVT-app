@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.profile
 
 import com.alfifi.tvtracker.core.domain.model.AgeRating
+import com.alfifi.tvtracker.core.domain.model.CastMember
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
 import com.alfifi.tvtracker.core.domain.model.Genre
@@ -32,6 +33,7 @@ internal class FakeDetailsRepository : DetailsRepository {
         genreIds: List<Int> = emptyList(),
         ageRating: String? = null,
         runtimeMinutes: Int? = null,
+        cast: List<CastMember> = emptyList(),
     ) {
         detailsByRef["$mediaType:$mediaId"] = sampleDetails(
             mediaId = mediaId,
@@ -44,6 +46,7 @@ internal class FakeDetailsRepository : DetailsRepository {
             genreIds = genreIds,
             ageRating = ageRating,
             runtimeMinutes = runtimeMinutes,
+            cast = cast,
         )
     }
 
@@ -140,6 +143,7 @@ internal fun sampleDetails(
     genreIds: List<Int> = emptyList(),
     ageRating: String? = null,
     runtimeMinutes: Int? = null,
+    cast: List<CastMember> = emptyList(),
 ): MediaDetails = MediaDetails(
     mediaId = mediaId,
     mediaType = mediaType,
@@ -162,7 +166,7 @@ internal fun sampleDetails(
     numberOfSeasons = null,
     numberOfEpisodes = null,
     seasons = emptyList(),
-    cast = emptyList(),
+    cast = cast,
     crew = emptyList(),
     videos = emptyList(),
     images = emptyList(),

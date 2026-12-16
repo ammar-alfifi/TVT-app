@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.feature.profile
 
+import com.alfifi.tvtracker.core.domain.model.CastMember
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
@@ -498,7 +499,25 @@ class PublicProfileViewModelTest {
             ),
         )
         browse.put(31, "توم هانكس", "/tom.jpg")
-        details.put("tv", 1399, "صراع العروش", "/got.jpg", "2011-04-17")
+        details.put(
+            "tv",
+            1399,
+            "صراع العروش",
+            "/got.jpg",
+            "2011-04-17",
+            imdbRating = 9.2,
+            genreIds = listOf(10765),
+            ageRating = "+18",
+            cast = listOf(
+                CastMember(
+                    personId = 31,
+                    name = "Peter Dinklage",
+                    character = "Tyrion Lannister",
+                    profilePath = "/peter.jpg",
+                    order = 0,
+                ),
+            ),
+        )
 
         viewModel.loadLive("ammar", "token-1")
 
@@ -508,8 +527,15 @@ class PublicProfileViewModelTest {
         assertThat(liked?.posterPath).isEqualTo("/tom.jpg")
         val listed = profile?.sections?.filterIsInstance<PublicProfileSection.Lists>()
             ?.single()?.lists?.single()?.items?.single()
-        assertThat(listed?.title).isEqualTo("توم هانكس")
+        // The character's own name from the work's cast, with the work's shared fields —
+        // exactly as the lists draw a character row.
+        assertThat(listed?.title).isEqualTo("Tyrion Lannister")
         assertThat(listed?.workTitle).isEqualTo("صراع العروش")
+        assertThat(listed?.year).isEqualTo(2011)
+        assertThat(listed?.imdbRating).isEqualTo(9.2)
+        assertThat(listed?.genreIds).containsExactly(10765)
+        assertThat(listed?.ageRating).isEqualTo("+18")
+        assertThat(listed?.posterPath).isEqualTo("/tom.jpg")
     }
 
     @Test
