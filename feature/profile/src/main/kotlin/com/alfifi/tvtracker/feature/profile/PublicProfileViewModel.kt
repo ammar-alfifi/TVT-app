@@ -459,17 +459,27 @@ private fun List<SharedContentItem>.enriched(
     fetched: MediaDetails,
 ): List<SharedContentItem> {
     val year = fetched.releaseDate?.take(4)?.toIntOrNull()
-    return map { item ->
-        val ref = parseListItemKey(item.key)
-        if (ref?.workRef() != work) {
-            item
-        } else if (ref is ListItemRef.Season || ref is ListItemRef.Episode) {
-            // A season or episode keeps its own identity (filled by the season phase); the work
-            // only lends it the context its subtitle carries and the shared score fields.
-            item.contextFilledByWork(fetched)
-        } else {
-            item.filledByWork(fetched, year)
-        }
+    return map { item -> item.enrichedByWork(work, fetched, year) }
+}
+
+/**
+ * One row's fields from its work's details. A title takes the work whole; a season keeps its own
+ * identity (the season phase fills it) but borrows the work's backdrop behind the row, exactly as
+ * the library draws a season; an episode's backdrop is its own still, painted by the season phase.
+ */
+private fun SharedContentItem.enrichedByWork(
+    work: Pair<String, Long>,
+    fetched: MediaDetails,
+    year: Int?,
+): SharedContentItem {
+    val ref = parseListItemKey(key)
+    return when {
+        ref?.workRef() != work -> this
+        ref is ListItemRef.Season -> contextFilledByWork(fetched).copy(
+            backdropPath = fetched.backdropPath ?: backdropPath,
+        )
+        ref is ListItemRef.Episode -> contextFilledByWork(fetched)
+        else -> filledByWork(fetched, year)
     }
 }
 

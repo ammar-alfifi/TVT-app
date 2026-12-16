@@ -75,29 +75,56 @@ internal fun List<SharedContentItem>.enriched(
     pair: Pair<Long, Int>,
     season: SeasonDetails,
     episodeRatings: Map<Int, Double> = emptyMap(),
-): List<SharedContentItem> = map { item ->
-    when (val ref = parseListItemKey(item.key)) {
-        is ListItemRef.Season if ref.showId == pair.first && ref.seasonNumber == pair.second -> item.copy(
-            title = season.name?.takeIf { it.isNotBlank() } ?: item.title,
-            posterPath = season.posterPath ?: item.posterPath,
-            year = season.episodes.mapNotNull { episode ->
-                episode.airDate?.take(4)?.toIntOrNull()
-            }.minOrNull() ?: item.year,
-        )
-        is ListItemRef.Episode if ref.showId == pair.first && ref.seasonNumber == pair.second -> {
-            val episode = season.episodes.firstOrNull { it.episodeNumber == ref.episodeNumber }
-            item.copy(
-                title = episode?.name?.takeIf { it.isNotBlank() } ?: item.title,
-                posterPath = episode?.stillPath ?: item.posterPath,
-                year = episode?.airDate?.take(4)?.toIntOrNull() ?: item.year,
-                runtimeMinutes = episode?.runtime ?: item.runtimeMinutes,
-                // The episode's own IMDb score, never the series' again: the row would
-                // otherwise carry the show's number where the library shows the episode's.
-                imdbRating = episodeRatings[ref.episodeNumber] ?: item.imdbRating,
-            )
+): List<SharedContentItem> = map { item -> item.enrichedBySeason(pair, season, episodeRatings) }
+
+/**
+ * One row's own fields from its season: the season's name and poster for season rows, each
+ * episode's name, still, year, runtime and its own IMDb score for episode rows. Missing pieces
+ * keep what the item already had, never blank it.
+ */
+private fun SharedContentItem.enrichedBySeason(
+    pair: Pair<Long, Int>,
+    season: SeasonDetails,
+    episodeRatings: Map<Int, Double>,
+): SharedContentItem = when (val ref = parseListItemKey(key)) {
+    is ListItemRef.Season ->
+        if (ref.showId == pair.first && ref.seasonNumber == pair.second) seasonFields(season) else this
+    is ListItemRef.Episode ->
+        if (ref.showId == pair.first && ref.seasonNumber == pair.second) {
+            episodeFields(season, ref.episodeNumber, episodeRatings)
+        } else {
+            this
         }
-        else -> item
-    }
+    else -> this
+}
+
+/** A season row: the season's own name and poster, and the earliest year its episodes aired. */
+private fun SharedContentItem.seasonFields(season: SeasonDetails): SharedContentItem = copy(
+    title = season.name?.takeIf { it.isNotBlank() } ?: title,
+    posterPath = season.posterPath ?: posterPath,
+    year = season.episodes.mapNotNull { episode ->
+        episode.airDate?.take(4)?.toIntOrNull()
+    }.minOrNull() ?: year,
+)
+
+/** An episode row: its name, still, year, runtime and its own IMDb score. */
+private fun SharedContentItem.episodeFields(
+    season: SeasonDetails,
+    episodeNumber: Int,
+    episodeRatings: Map<Int, Double>,
+): SharedContentItem {
+    val episode = season.episodes.firstOrNull { it.episodeNumber == episodeNumber }
+    return copy(
+        title = episode?.name?.takeIf { it.isNotBlank() } ?: title,
+        posterPath = episode?.stillPath ?: posterPath,
+        year = episode?.airDate?.take(4)?.toIntOrNull() ?: year,
+        runtimeMinutes = episode?.runtime ?: runtimeMinutes,
+        // The episode's own IMDb score, never the series' again: the row would otherwise
+        // carry the show's number where the library shows the episode's.
+        imdbRating = episodeRatings[episodeNumber] ?: imdbRating,
+        // The still behind the row, as the library draws an episode.
+        backdropPath = episode?.stillPath ?: backdropPath,
+    )
 }
 
 /** The distinct works behind character items: work id to whether its key named it a movie. */

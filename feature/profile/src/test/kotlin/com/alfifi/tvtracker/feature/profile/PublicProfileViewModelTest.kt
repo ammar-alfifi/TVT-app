@@ -209,7 +209,8 @@ class PublicProfileViewModelTest {
         // while its name and poster wait for the season itself (absent here, so they stay null).
         assertThat(liked?.title).isNull()
         assertThat(liked?.posterPath).isNull()
-        assertThat(liked?.backdropPath).isNull()
+        // The work's backdrop still paints behind the season row, as the library draws it.
+        assertThat(liked?.backdropPath).isEqualTo("/stargate-wide.jpg")
         assertThat(liked?.workTitle).isEqualTo("بوابة النجوم")
         assertThat(liked?.imdbRating).isEqualTo(8.6)
         assertThat(liked?.genreIds).containsExactly(10765)
@@ -320,6 +321,8 @@ class PublicProfileViewModelTest {
         val episode = profile?.titles("liked")?.single()
         assertThat(episode?.title).isEqualTo("الحلقة الأخيرة")
         assertThat(episode?.posterPath).isEqualTo("/still14.jpg")
+        // The still behind the row, as the library draws an episode.
+        assertThat(episode?.backdropPath).isEqualTo("/still14.jpg")
         assertThat(episode?.year).isEqualTo(2011)
         assertThat(episode?.runtimeMinutes).isEqualTo(47)
         assertThat(episode?.workTitle).isEqualTo("بوابة النجوم")
