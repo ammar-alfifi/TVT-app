@@ -4,12 +4,15 @@ import com.alfifi.tvtracker.core.domain.model.CastMember
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SharedCloudList
 import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
 import com.alfifi.tvtracker.core.domain.model.SharedContentItem
+import com.alfifi.tvtracker.core.domain.repository.ListItemResolver
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,7 +32,8 @@ class PublicProfileViewModelTest {
     private val profiles = FakeProfileRepository()
     private val details = FakeDetailsRepository()
     private val browse = FakeBrowseRepository()
-    private val viewModel = PublicProfileViewModel(profiles, details, browse)
+    private val resolver = FakeListItemResolver()
+    private val viewModel = PublicProfileViewModel(profiles, details, browse, resolver)
 
     private val PublicProfileUiState.loadedOrNull: PublicProfileView?
         get() = (this as? PublicProfileUiState.Loaded)?.profile
@@ -546,4 +550,12 @@ class PublicProfileViewModelTest {
 
         assertThat(viewModel.uiState.value).isEqualTo(PublicProfileUiState.Invalid)
     }
+}
+
+/** Resolves nothing by default; a test may pin one snapshot per ref. */
+private class FakeListItemResolver : ListItemResolver {
+
+    val snapshots = mutableMapOf<String, ListItemSnapshot>()
+
+    override suspend fun resolve(ref: ListItemRef): ListItemSnapshot? = snapshots[ref.itemKey]
 }

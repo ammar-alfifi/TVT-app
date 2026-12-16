@@ -30,13 +30,19 @@ class SeasonRatingsModelTest {
         noSeasonRatings = "لا توجد تقييمات",
     )
 
-    private fun cell(rating: Double?, myRating: Double? = null, episode: Int = 8) = SeasonRatingsModel.cell(
+    private fun cell(
+        rating: Double?,
+        myRating: Double? = null,
+        episode: Int = 8,
+        source: ShareRatingsSource = ShareRatingsSource.PUBLIC,
+    ) = SeasonRatingsModel.cell(
         seasonNumber = 1,
         episodeNumber = episode,
         rating = rating?.let { imdb(it) },
         myRating = myRating,
         present = true,
         labels = labels,
+        source = source,
     )
 
     @Test
@@ -164,6 +170,94 @@ class SeasonRatingsModelTest {
         assertThat(model.title).isEqualTo("الموسم 3")
         assertThat(model.emptyLabel).isEqualTo("لا توجد تقييمات")
         assertThat(model.cells).isEmpty()
+    }
+
+    @Test
+    fun `in my-ratings mode a cell prints my score in my band, with no star or suffix`() {
+        val model = cell(rating = 8.0, myRating = 6.5, source = ShareRatingsSource.MINE)
+
+        assertThat(model.scoreText).isEqualTo("6.5")
+        assertThat(model.band?.label).isEqualTo("6–7")
+        assertThat(model.hasScore).isTrue()
+        assertThat(model.mine).isFalse()
+        assertThat(model.description).isEqualTo("الموسم 1، الحلقة 8، التقييم 6.5")
+    }
+
+    @Test
+    fun `in my-ratings mode an episode i did not rate draws unrated, whatever IMDb says`() {
+        val model = cell(rating = 8.0, myRating = null, source = ShareRatingsSource.MINE)
+
+        assertThat(model.scoreText).isEqualTo("—")
+        assertThat(model.band).isNull()
+        assertThat(model.hasScore).isFalse()
+        assertThat(model.mine).isFalse()
+        assertThat(model.description).isEqualTo("الموسم 1، الحلقة 8، بلا تقييم")
+    }
+
+    @Test
+    fun `the strip in my-ratings mode averages my scores, not the community ones`() {
+        val model = SeasonRatingsModel.buildStrip(
+            season = summary(2, episodeCount = 2, name = "Season Two"),
+            ratings = mapOf(1 to imdb(8.0), 2 to imdb(9.0)),
+            myRatings = mapOf(1 to 9.0, 2 to 7.0),
+            labels = labels,
+            source = ShareRatingsSource.MINE,
+        )
+
+        assertThat(model.title).isEqualTo("Season Two (متوسط 8.0)")
+        assertThat(model.cells.map { it.scoreText }).containsExactly("9.0", "7.0").inOrder()
+        assertThat(model.cells.map { it.band?.label }).containsExactly("9–9.7", "7–8").inOrder()
+    }
+
+    @Test
+    fun `the strip in my-ratings mode with none of mine carries no average`() {
+        val model = SeasonRatingsModel.buildStrip(
+            season = summary(2, episodeCount = 2, name = "Season Two"),
+            ratings = mapOf(1 to imdb(8.0), 2 to imdb(9.0)),
+            myRatings = emptyMap(),
+            labels = labels,
+            source = ShareRatingsSource.MINE,
+        )
+
+        assertThat(model.title).isEqualTo("Season Two")
+        assertThat(model.cells.map { it.scoreText }).containsExactly("—", "—").inOrder()
+    }
+
+    @Test
+    fun `my-ratings mode is offered only where both kinds of scores are drawn`() {
+        val seasons = listOf(summary(1, episodeCount = 2), summary(2, episodeCount = 2))
+        val public = mapOf(
+            1 to mapOf(1 to imdb(8.0)),
+            2 to mapOf(1 to imdb(7.0)),
+        )
+        val mineInS1 = mapOf(1 to mapOf(1 to 9.0))
+
+        // Whole series: my scores exist somewhere, public scores exist -> offered.
+        assertThat(SeasonRatingsModel.mineOfferedInScope(seasons, public, mineInS1, null)).isTrue()
+        // Scoped to the drawn strip: S1 has both, S2 has public only -> only S1 offers it.
+        assertThat(SeasonRatingsModel.mineOfferedInScope(seasons, public, mineInS1, 1)).isTrue()
+        assertThat(SeasonRatingsModel.mineOfferedInScope(seasons, public, mineInS1, 2)).isFalse()
+        // No ratings of mine anywhere -> never offered.
+        assertThat(SeasonRatingsModel.mineOfferedInScope(seasons, public, emptyMap(), null)).isFalse()
+        // Mine but no visible public scores to replace -> not offered.
+        assertThat(SeasonRatingsModel.mineOfferedInScope(seasons, emptyMap(), mineInS1, null)).isFalse()
+        // A score outside the spine has no cell, so it cannot offer the switch either.
+        val orphan = mapOf(1 to mapOf(99 to 9.0))
+        assertThat(SeasonRatingsModel.mineOfferedInScope(seasons, public, orphan, null)).isFalse()
+    }
+
+    @Test
+    fun `specials never offer my-ratings mode in the whole-series matrix`() {
+        val seasons = listOf(summary(0, episodeCount = 2), summary(1, episodeCount = 2))
+        val public = mapOf(
+            0 to mapOf(1 to imdb(8.0)),
+            1 to mapOf(1 to imdb(8.0)),
+        )
+        val mineOnlyInSpecials = mapOf(0 to mapOf(1 to 9.0))
+
+        assertThat(
+            SeasonRatingsModel.mineOfferedInScope(seasons, public, mineOnlyInSpecials, null),
+        ).isFalse()
     }
 
     private fun imdb(value: Double) = RatingValue(value = value, source = RatingSource.IMDB)

@@ -74,6 +74,41 @@ class RatingsLabels(
  */
 internal object SeasonRatingsModel {
 
+    /**
+     * Whether the «my ratings» view may be offered for this scope at all. It needs both sides:
+     * a visible community score to replace and one of the owner's own scores drawn by a cell
+     * in scope — with no ratings of one's own (or none left visible) the switch would only
+     * offer an all-dash grid, so the caller hides it and spends no space on it.
+     *
+     * [seasonNumber] null means the whole-series matrix (main seasons only); a number means
+     * that one season's strip. Scores outside a season's spine have no cell and do not count.
+     */
+    fun mineOfferedInScope(
+        seasons: List<SeasonSummary>,
+        ratings: Map<Int, Map<Int, RatingValue>>,
+        myRatings: Map<Int, Map<Int, Double?>>,
+        seasonNumber: Int?,
+    ): Boolean {
+        val scoped = if (seasonNumber == null) {
+            seasons.filter { it.seasonNumber > 0 }
+        } else {
+            seasons.filter { it.seasonNumber == seasonNumber }
+        }
+        fun inSpine(season: SeasonSummary, episodeNumber: Int): Boolean =
+            season.numbers.takeIf { it.isNotEmpty() }?.let { episodeNumber in it } ?: true
+        val hasMine = scoped.any { season ->
+            myRatings[season.seasonNumber].orEmpty().any { (number, value) ->
+                value != null && inSpine(season, number)
+            }
+        }
+        if (!hasMine) return false
+        return scoped.any { season ->
+            ratings[season.seasonNumber].orEmpty().any { (number, rating) ->
+                rating.value > 0.0 && rating.value.isFinite() && inSpine(season, number)
+            }
+        }
+    }
+
     /** The matrix, or null when there is no main season to draw. */
     fun buildMatrix(
         seasons: List<SeasonSummary>,
@@ -81,6 +116,7 @@ internal object SeasonRatingsModel {
         myRatings: Map<Int, Map<Int, Double?>>,
         labels: RatingsLabels,
         buckets: List<RatingBucket> = defaultRatingBuckets,
+        source: ShareRatingsSource = ShareRatingsSource.PUBLIC,
     ): MatrixModel? {
         val columns = seasons.filter { it.seasonNumber > 0 }.sortedBy { it.seasonNumber }
         if (columns.isEmpty()) return null
@@ -118,6 +154,7 @@ internal object SeasonRatingsModel {
                             present = number != null,
                             labels = labels,
                             buckets = buckets,
+                            source = source,
                         )
                     },
                 )
@@ -136,6 +173,7 @@ internal object SeasonRatingsModel {
         labels: RatingsLabels,
         buckets: List<RatingBucket> = defaultRatingBuckets,
         loadedNumbers: List<Int> = emptyList(),
+        source: ShareRatingsSource = ShareRatingsSource.PUBLIC,
     ): SeasonStripModel {
         // Before the seal, a loaded season's real numbers (1156..1180) outrank the
         // summary's dense 1..N fallback: cells drawn from the fallback would key scores
@@ -147,15 +185,24 @@ internal object SeasonRatingsModel {
             season.effectiveNumbers
         }
         // The title's average describes the drawn cells: scores outside the spine (no cell
-        // exists for them) must not move it.
-        val summary = DetailsInsights.seasonRatingSummary(
-            if (numbers.isEmpty()) ratings else ratings.filterKeys { it in numbers },
-        )
+        // exists for them) must not move it, and in «my ratings» it is my average, not IMDb's.
+        val average = if (source == ShareRatingsSource.MINE) {
+            val mineNumbers = numbers.toSet()
+            myRatings.entries
+                .filter { (number, _) -> mineNumbers.isEmpty() || number in mineNumbers }
+                .mapNotNull { (_, value) -> value?.takeIf { it.isFinite() && it > 0.0 } }
+                .takeIf { it.isNotEmpty() }
+                ?.let { values -> values.sumOf { it } / values.size }
+        } else {
+            DetailsInsights.seasonRatingSummary(
+                if (numbers.isEmpty()) ratings else ratings.filterKeys { it in numbers },
+            )?.average
+        }
         val seasonLabel = labels.seasonLabel(season.seasonNumber, season.name)
-        val title = if (summary == null) {
+        val title = if (average == null) {
             seasonLabel
         } else {
-            labels.seasonWithAverage(seasonLabel, RatingFormat.oneDecimal(summary.average))
+            labels.seasonWithAverage(seasonLabel, RatingFormat.oneDecimal(average))
         }
         return SeasonStripModel(
             title = title,
@@ -170,12 +217,20 @@ internal object SeasonRatingsModel {
                     labels = labels,
                     showEpisodeLabel = true,
                     buckets = buckets,
+                    source = source,
                 )
             },
         )
     }
 
-    /** The single place a cell's text, colour band and announcement are decided. */
+    /**
+     * The single place a cell's text, colour band and announcement are decided.
+     *
+     * [ShareRatingsSource.PUBLIC] is the community view: its score, its band, and a star plus
+     * suffix when the episode is also yours. [ShareRatingsSource.MINE] swaps the lead: my
+     * score and its band, with no star or suffix — every drawn score is already mine, so
+     * marking each one again would only repeat what the view itself says.
+     */
     internal fun cell(
         seasonNumber: Int,
         episodeNumber: Int,
@@ -185,26 +240,29 @@ internal object SeasonRatingsModel {
         labels: RatingsLabels,
         buckets: List<RatingBucket> = defaultRatingBuckets,
         showEpisodeLabel: Boolean = false,
+        source: ShareRatingsSource = ShareRatingsSource.PUBLIC,
     ): RatingCellModel {
         val value = rating?.value?.takeIf { it > 0.0 }
-        val mine = myRating != null
+        val mineOnly = source == ShareRatingsSource.MINE
+        val mine = !mineOnly && myRating != null
         // A cell with no community score still shows the score you gave it: "—" next to your own
         // star would claim the episode is unrated.
-        val shown = value ?: myRating
+        val shown = if (mineOnly) myRating else value ?: myRating
+        val scored = if (mineOnly) myRating != null else value != null
         val description = labels.cellDescription(
             seasonNumber.toString(),
             episodeNumber.toString(),
             RatingFormat.oneDecimal(shown ?: 0.0),
-            value != null,
+            scored,
         ) + if (mine) labels.mineSuffix else ""
         return RatingCellModel(
             episodeNumber = episodeNumber,
             scoreText = shown?.let(RatingFormat::oneDecimal) ?: labels.unratedShort,
             episodeLabel = if (showEpisodeLabel) labels.episodeCode(episodeNumber) else null,
             description = description,
-            band = bucketFor(value, buckets),
+            band = bucketFor(if (mineOnly) myRating else value, buckets),
             mine = mine,
-            hasScore = value != null,
+            hasScore = scored,
             present = present,
         )
     }

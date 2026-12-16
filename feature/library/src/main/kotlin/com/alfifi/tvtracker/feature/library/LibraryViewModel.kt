@@ -5,12 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSource
+import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
 import com.alfifi.tvtracker.core.domain.model.ListFolder
+import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
-import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import com.alfifi.tvtracker.feature.library.data.ContinueWatchingPreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -38,7 +39,7 @@ import javax.inject.Inject
 @Suppress("TooManyFunctions") // one accessor per hub action keeps the screen wiring trivial.
 class LibraryViewModel @Inject constructor(
     private val repository: LibraryRepository,
-    private val webExport: WebExportRepository,
+    private val cloudBackup: CloudBackupRepository,
     private val continueWatchingPreferences: ContinueWatchingPreferences,
     private val appPreferences: AppPreferencesSource,
     private val spoilerProtection: SpoilerProtectionSource,
@@ -194,22 +195,29 @@ class LibraryViewModel @Inject constructor(
         launchWrite(null) { repository.moveListToFolder(listId, folderId) }
     }
 
-    /** Every list, in the web's backup shape, ready to be shared back into the cloud. */
-    fun onExportWebBackup() {
+    /** Opens the share dialog for [list] and mints its live link behind it. */
+    fun onShareList(list: CustomList) {
+        _uiState.update {
+            it.copy(shareListName = list.name, shareLiveLink = null, sharePending = true)
+        }
         viewModelScope.launch {
-            // Cancellable: a superseded export must not paint its failure over the newer state.
-            val outcome = runCatchingCancellable { webExport.exportBackup() }
-            _uiState.update {
-                it.copy(
-                    webBackup = outcome.getOrNull(),
-                    webBackupEmpty = outcome.isSuccess && outcome.getOrNull() == null,
-                    webBackupFailed = outcome.isFailure,
-                )
-            }
+            val link = runCatchingCancellable {
+                (cloudBackup.publishListShare(list.name) as? CloudResult.Success)?.value
+            }.getOrNull()
+            _uiState.update { it.copy(shareLiveLink = link, sharePending = false) }
         }
     }
 
-    fun onWebBackupHandled() = _uiState.update {
-        it.copy(webBackup = null, webBackupEmpty = false, webBackupFailed = false)
+    fun onShareDismiss() = _uiState.update {
+        it.copy(shareListName = null, shareLiveLink = null, sharePending = false)
+    }
+
+    /** Stops the live link handed out for the open list; the dialog says it is gone. */
+    fun onRevokeShareLink() {
+        val listName = _uiState.value.shareListName ?: return
+        _uiState.update { it.copy(shareLiveLink = null) }
+        viewModelScope.launch {
+            runCatchingCancellable { cloudBackup.revokeListShare(listName) }
+        }
     }
 }

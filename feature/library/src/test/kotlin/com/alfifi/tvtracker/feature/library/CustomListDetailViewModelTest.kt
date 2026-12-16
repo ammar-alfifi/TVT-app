@@ -1,6 +1,5 @@
 package com.alfifi.tvtracker.feature.library
 
-import com.alfifi.tvtracker.core.domain.model.CustomListExport
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
@@ -59,7 +58,6 @@ class CustomListDetailViewModelTest {
             repository,
             smartLists,
             enrichment,
-            FakeWebExportRepository(),
             details,
             FakeContext(),
             FakeCloudBackupRepository(),
@@ -890,18 +888,20 @@ class CustomListDetailViewModelTest {
     }
 
     @Test
-    fun `export stores the snapshot and can be dismissed`() = runTest(testDispatcher) {
-        repository.exportResult = CustomListExport("A", null, emptyList(), 1L)
+    fun `share opens for the list and can be dismissed`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(customList(id = LIST_ID, name = "A", itemCount = 1))
         val viewModel = viewModel()
 
         viewModel.onExport()
 
-        assertThat(repository.exported).containsExactly(LIST_ID)
-        assertThat(viewModel.uiState.value.export?.listName).isEqualTo("A")
+        assertThat(viewModel.uiState.value.shareListName).isEqualTo("A")
+        // Signed out in the test double: minting fails, the dialog says so instead of hanging.
+        assertThat(viewModel.uiState.value.sharePending).isFalse()
+        assertThat(viewModel.uiState.value.shareLiveLink).isNull()
 
         viewModel.onExportDismiss()
 
-        assertThat(viewModel.uiState.value.export).isNull()
+        assertThat(viewModel.uiState.value.shareListName).isNull()
     }
 
     @Test

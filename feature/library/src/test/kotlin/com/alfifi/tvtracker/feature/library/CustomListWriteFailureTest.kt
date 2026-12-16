@@ -36,7 +36,6 @@ class CustomListWriteFailureTest {
             repository,
             smartLists,
             FakeListEnrichmentRepository(),
-            FakeWebExportRepository(),
             FakeMediaDetailsRepository(),
             FakeContext(),
             FakeCloudBackupRepository(),

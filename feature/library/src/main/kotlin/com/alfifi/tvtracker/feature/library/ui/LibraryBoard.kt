@@ -99,6 +99,7 @@ internal fun LibraryBoard(
     onListClick: (Long) -> Unit,
     onEditList: (Long) -> Unit,
     onDeleteList: (Long) -> Unit,
+    onShareList: (CustomList) -> Unit,
     onCreateFolder: (String, Long?) -> Unit,
     onRenameFolder: (Long, String) -> Unit,
     onDeleteFolder: (Long) -> Unit,
@@ -177,6 +178,7 @@ internal fun LibraryBoard(
             }
         },
         onDeleteList = onDeleteList,
+        onShareList = onShareList,
         onMoveList = { movingList = it },
         onCreateList = onCreateList,
         modifier = modifier,
@@ -312,6 +314,7 @@ private fun HubGrid(
     onListClick: (Long) -> Unit,
     onEditList: (Long) -> Unit,
     onDeleteList: (Long) -> Unit,
+    onShareList: (CustomList) -> Unit,
     onMoveList: (CustomList) -> Unit,
     onCreateList: () -> Unit,
     modifier: Modifier = Modifier,
@@ -353,6 +356,7 @@ private fun HubGrid(
                 onEdit = { onEditList(list.id) },
                 onDelete = { onDeleteList(list.id) },
                 onMove = { onMoveList(list) },
+                onShare = { onShareList(list) },
             )
         }
         if (folders.isEmpty() && lists.isEmpty() && listsLoaded) {

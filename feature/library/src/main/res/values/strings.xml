@@ -10,10 +10,6 @@
 
     <!-- Screen-level actions -->
     <string name="library_library_options">خيارات المكتبة</string>
-    <string name="library_action_export_all">تصدير كل القوائم</string>
-    <string name="library_action_export_all_web">تصدير كل القوائم كنسخة مشتركة</string>
-    <string name="library_export_all_empty">لا قوائم لتصديرها.</string>
-    <string name="library_export_all_failed">تعذّر تجهيز نسخة القوائم.</string>
     <string name="library_write_failed">تعذّر حفظ التغيير.</string>
 
     <!-- Loading / error / retry (shared by every library surface) -->
@@ -21,7 +17,6 @@
     <string name="library_load_failed_title">تعذّر تحميل المكتبة</string>
     <string name="library_load_failed_desc">تعذّرت قراءة مكتبتك. تحقق من اتصالك ثم حاول مرة أخرى.</string>
     <string name="library_retry">إعادة المحاولة</string>
-    <string name="library_saved_offline_hint">يُحفظ كل شيء على جهازك.</string>
 
     <!-- Kind / filters -->
     <string name="library_kind_all">الكل</string>
@@ -259,23 +254,11 @@
 
     <!-- Export -->
     <string name="library_export">تصدير</string>
-    <plurals name="library_export_truncated">
-        <item quantity="other">القائمة أطول من الملف: يحمل أول %1$d من عناصرها.</item>
-    </plurals>
-    <string name="library_export_snapshot">لقطة وقت التصدير: قد تتغير القائمة بعدها.</string>
-    <string name="library_export_title">تصدير القائمة</string>
-    <string name="library_export_json">ملف البيانات</string>
-    <string name="library_export_web">نسخة مشتركة</string>
-    <string name="library_export_link">رابط حي</string>
     <string name="library_export_revoke_link">إيقاف الرابط الحي</string>
     <string name="library_import_close">إغلاق</string>
-    <string name="library_export_text">نص</string>
     <string name="library_export_share">مشاركة</string>
     <string name="library_export_copy">نسخ</string>
     <string name="library_export_copied_short">نُسخ</string>
-    <string name="library_export_empty">القائمة فارغة.</string>
-    <string name="library_export_web_failed">تعذّر إنشاء نسخة مشتركة لهذه القائمة.</string>
-    <string name="library_export_preview_truncated">المعاينة مختصرة. النسخ والمشاركة يشملان القائمة كاملة.</string>
 
     <!-- Editor -->
     <string name="library_editor_new_title">قائمة جديدة</string>
@@ -604,17 +587,14 @@
     <string name="smart_list_name_imdb">IMDb ≥ %1$s</string>
     <string name="smart_list_name_my_rating">تقييمي ≥ %1$s</string>
 
-    <plurals name="library_export_items">
-        <item quantity="zero">%d عنصر</item>
-        <item quantity="one">%d عنصر</item>
-        <item quantity="two">عنصران</item>
-        <item quantity="few">%d عناصر</item>
-        <item quantity="many">%d عنصراً</item>
-        <item quantity="other">%d عنصر</item>
-    </plurals>
     <string name="smart_list_name_anime">أنمي</string>
     <string name="library_smart_section_anime">التصنيف</string>
     <string name="library_smart_anime_only">أنمي فقط (ياباني، أو مع الدونغهوا من الإعدادات)</string>
     <string name="library_smart_anime_error">قاعدة الأنمي لا تعمل في نطاق الحلقات</string>
     <string name="library_anime_only">أنمي فقط</string>
+    <string name="library_list_share">مشاركة</string>
+    <string name="library_share_list_title">مشاركة «%1$s»</string>
+    <string name="library_share_link_pending">جارٍ إنشاء الرابط الحي</string>
+    <string name="library_share_link_failed">تعذّر إنشاء الرابط. سجّل الدخول إلى الحساب السحابي ثم أعد المحاولة.</string>
+    <string name="library_share_link_desc">يفتح هذا الرابط القائمة وحدها، ويبقى محدّثاً ما دام صالحاً.</string>
 </resources>

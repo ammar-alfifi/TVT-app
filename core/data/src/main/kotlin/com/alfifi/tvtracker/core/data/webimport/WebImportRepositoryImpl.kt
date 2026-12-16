@@ -107,10 +107,12 @@ class WebImportRepositoryImpl @Inject constructor(
     ): WebImportReport? {
         val (backup, prepared, cloudProfile) = prepare(payload) ?: return null
         // A share link is another user's list, however the payload was cooked: saving it copies
-        // the list and nothing else — never the sender's ratings, likes, reviews, episode
-        // progress, favorite people, subscriptions or pictures, and never their cloud avatar.
-        // The guard lives here, at the write, because the caller-chosen source is the only
-        // signal that distinguishes "restore my own backup" from "open a stranger's link".
+        // the list as the sender curated it — its items with the per-item ratings, likes,
+        // reviews and artwork that are part of that list's own rows — but never the sender's
+        // wider library state: no title ratings, episode progress, favorite people,
+        // subscriptions or cloud avatar cross over. The guard lives here, at the write, because
+        // the caller-chosen source is the only signal that distinguishes "restore my own
+        // backup" from "open a stranger's link".
         val shareLink = source == WebImportSource.SHARE_LINK
         val plan = if (shareLink) prepared.asShareLink() else prepared
 
@@ -669,22 +671,18 @@ class WebImportRepositoryImpl @Inject constructor(
         )
 
     /**
-     * The same plan with everything personal about the sender removed: one list and its
-     * titles, with no ratings, likes, reviews, watched dates, custom pictures, title rows,
-     * episode progress, favorite people or subscriptions for the importer to inherit.
+     * The same plan with the sender's wider library removed: the list travels as curated —
+     * its items keep the rating, like, review and artwork written on the list's own rows —
+     * while watched dates, title rows, episode progress, favorite people and subscriptions
+     * never cross into the importer's library.
      */
     private fun WebImportPlan.asShareLink(): WebImportPlan = copy(
         lists = lists.map { list ->
             list.copy(
                 items = list.items.map { item ->
                     item.copy(
-                        personalRating = null,
-                        isLiked = false,
-                        review = null,
                         watchedDate = null,
                         reviewed = false,
-                        primaryImageSource = null,
-                        secondaryImageSource = null,
                     )
                 },
             )

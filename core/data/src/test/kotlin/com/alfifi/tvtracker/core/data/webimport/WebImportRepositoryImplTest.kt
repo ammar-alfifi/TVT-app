@@ -251,10 +251,10 @@ class WebImportRepositoryImplTest {
     }
 
     @Test
-    fun `a share link imports the list only, never the sender personal state`() = runTest {
+    fun `a share link imports the list as curated, never the sender wider library`() = runTest {
         // The same payload a backup would restore whole: opened from a stranger's link it
-        // must land as titles in a list — the sender's rating, like, review and watched
-        // date stay theirs, however the payload was cooked.
+        // lands as the list the sender curated — per-item rating, like and review ride along
+        // with the list's own rows — while the sender's wider library state never crosses over.
         val payload =
             """
                 {
@@ -274,13 +274,16 @@ class WebImportRepositoryImplTest {
 
         assertThat(report.listsCreated).isEqualTo(1)
         assertThat(report.itemsImported).isEqualTo(2)
-        assertThat(report.ratingsImported).isEqualTo(0)
+        // No title rows and no episode progress: the personal library stays the recipient's.
         assertThat(report.titlesImported).isEqualTo(0)
         assertThat(userMediaDao.upserted).isEmpty()
         val imported = listDao.items.value.single { it.itemKey == "movie:603" }
-        assertThat(imported.personalRating).isNull()
-        assertThat(imported.isLiked).isFalse()
-        assertThat(imported.review).isNull()
+        // The list's own row keeps what the owner wrote on it.
+        assertThat(imported.personalRating).isEqualTo(8.0)
+        assertThat(imported.isLiked).isTrue()
+        assertThat(imported.review).isEqualTo("رائع")
+        // The watched date is library state, not list curation, so it is dropped.
+        assertThat(imported.watchedDate).isNull()
     }
 
     @Test

@@ -42,11 +42,12 @@ data class LibraryUiState(
      * («لا قوائم ولا مجلدات بعد») painted over seven existing lists until the flow woke up (F7).
      */
     val listsLoaded: Boolean = false,
-    /** A complete `backup.json` body waiting to be shared, or null. */
-    val webBackup: String? = null,
-    val webBackupEmpty: Boolean = false,
-    /** The backup could not be prepared at all (as opposed to "there is nothing to export"). */
-    val webBackupFailed: Boolean = false,
+    /** The list whose live share link is being shown, or null while the dialog is closed. */
+    val shareListName: String? = null,
+    /** The live link for [shareListName], once minted. */
+    val shareLiveLink: String? = null,
+    /** True while the link is being minted. */
+    val sharePending: Boolean = false,
     val loading: Boolean = true,
     /** A Room stream failed; the screen must offer a retry instead of pretending to be empty. */
     val loadError: Boolean = false,

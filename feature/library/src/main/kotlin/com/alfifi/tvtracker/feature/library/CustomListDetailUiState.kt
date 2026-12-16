@@ -1,7 +1,6 @@
 package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.CustomList
-import com.alfifi.tvtracker.core.domain.model.CustomListExport
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemType
@@ -25,11 +24,13 @@ data class CustomListDetailUiState(
      * full list. This flag lets the screen wait for the rows instead of guessing.
      */
     val itemsLoaded: Boolean = false,
-    val export: CustomListExport? = null,
-    /** The same list in the web's backup shape, for a user who still keeps a web copy. */
-    val webPayload: String? = null,
-    /** The live cloud link revealing only this list, for the «رابط» format. */
-    val liveLink: String? = null,
+    /** The list being shared, or null while no share dialog is open. */
+    val shareListName: String? = null,
+    /** The live cloud link revealing only this list, once it is minted. */
+    val shareLiveLink: String? = null,
+    /** True while the link is being minted, so the dialog can say it is working.
+     */
+    val sharePending: Boolean = false,
     /** Items whose snapshot is still being fetched (imported keys); drives the banner. */
     val pendingEnrichment: Int = 0,
     /** The rating sheet's target, or null when closed. */

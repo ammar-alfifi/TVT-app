@@ -310,13 +310,13 @@ private fun ListOverlays(
         )
     }
 
-    val export = state.export
-    if (export != null) {
-        ExportListDialog(
-            export = export,
+    val shareListName = state.shareListName
+    if (shareListName != null) {
+        LiveListLinkDialog(
+            listName = shareListName,
+            liveLink = state.shareLiveLink,
+            pending = state.sharePending,
             onDismiss = onExportDismiss,
-            webPayload = state.webPayload,
-            liveLink = state.liveLink,
             onRevokeLiveLink = onRevokeLiveLink,
         )
     }

@@ -30,6 +30,8 @@ import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -124,6 +126,9 @@ fun SeasonSection(
     /** Ratings opens on the whole-series overview; picking a season zooms that season's curve. */
     var ratingsAll by rememberSaveable { mutableStateOf(true) }
 
+    /** Which scores the ratings view draws; PUBLIC until the owner asks for their own. */
+    var ratingsSource by rememberSaveable { mutableStateOf(ShareRatingsSource.PUBLIC) }
+
     /**
      * Episode the user deliberately dived into (next-up card, ratings matrix, jump-by-number):
      * the list scrolls to it and flashes it once composed. Opening the screen never sets this —
@@ -152,10 +157,33 @@ fun SeasonSection(
         revealedEpisodes = revealedEpisodes,
         spoilerProtection = spoilerProtection,
     )
-    val matrix = remember(seasons, visibleRatings, myRatings, labels) {
-        SeasonRatingsModel.buildMatrix(seasons, visibleRatings, myRatings, labels)
+    val (mineOffered, effectiveRatingsSource) = rememberRatingsScope(
+        seasons = seasons,
+        visibleRatings = visibleRatings,
+        myRatings = myRatings,
+        ratingsAll = ratingsAll,
+        selectedSeason = selectedSeason,
+        summary = summary,
+        chosenSource = ratingsSource,
+    )
+    val matrix = remember(seasons, visibleRatings, myRatings, labels, effectiveRatingsSource) {
+        SeasonRatingsModel.buildMatrix(
+            seasons,
+            visibleRatings,
+            myRatings,
+            labels,
+            source = effectiveRatingsSource,
+        )
     }
-    val strip = remember(selectedSeason, summary, season, visibleRatings, myRatings, labels) {
+    val strip = remember(
+        selectedSeason,
+        summary,
+        season,
+        visibleRatings,
+        myRatings,
+        labels,
+        effectiveRatingsSource,
+    ) {
         if (selectedSeason == null || summary == null) {
             null
         } else {
@@ -165,6 +193,7 @@ fun SeasonSection(
                 myRatings = myRatings[selectedSeason].orEmpty(),
                 labels = labels,
                 loadedNumbers = season?.numbers.orEmpty(),
+                source = effectiveRatingsSource,
             )
         }
     }
@@ -221,6 +250,15 @@ fun SeasonSection(
                 matrix = matrix,
                 strip = strip,
                 ratingsUnavailable = season?.ratingsUnavailable == true,
+                mineOffered = mineOffered,
+                mineSelected = effectiveRatingsSource == ShareRatingsSource.MINE,
+                onToggleMine = {
+                    ratingsSource = if (ratingsSource == ShareRatingsSource.MINE) {
+                        ShareRatingsSource.PUBLIC
+                    } else {
+                        ShareRatingsSource.MINE
+                    }
+                },
                 onOpenEpisode = { episodeNumber ->
                     tab = SeasonTab.Episodes
                     focusEpisode = episodeNumber
@@ -292,6 +330,37 @@ private fun rememberVisibleRatings(
     } else {
         ratings
     }
+}
+
+/**
+ * Whether «my ratings» may be offered in the view on screen, and the source to draw with.
+ *
+ * The scope is what is drawn: the strip's season, or every main season in the matrix. Where
+ * the scope has no own scores, or no visible community scores to replace, the switch is not
+ * composed at all — no row, no space spent — and the public view stands, whatever was
+ * chosen before.
+ */
+@Composable
+private fun rememberRatingsScope(
+    seasons: List<SeasonSummary>,
+    visibleRatings: Map<Int, Map<Int, RatingValue>>,
+    myRatings: Map<Int, Map<Int, Double?>>,
+    ratingsAll: Boolean,
+    selectedSeason: Int?,
+    summary: SeasonSummary?,
+    chosenSource: ShareRatingsSource,
+): Pair<Boolean, ShareRatingsSource> {
+    val stripShown = !ratingsAll && selectedSeason != null && summary != null
+    val mineOffered = remember(seasons, visibleRatings, myRatings, stripShown, selectedSeason) {
+        SeasonRatingsModel.mineOfferedInScope(
+            seasons = seasons,
+            ratings = visibleRatings,
+            myRatings = myRatings,
+            seasonNumber = if (stripShown) selectedSeason else null,
+        )
+    }
+    val effective = if (mineOffered) chosenSource else ShareRatingsSource.PUBLIC
+    return mineOffered to effective
 }
 
 /** One deliberate reveal for reviewing a whole season, instead of a tap per row. */
@@ -395,6 +464,9 @@ private fun SeasonRatingsView(
     matrix: MatrixModel?,
     strip: SeasonStripModel?,
     ratingsUnavailable: Boolean,
+    mineOffered: Boolean,
+    mineSelected: Boolean,
+    onToggleMine: () -> Unit,
     onOpenEpisode: (Int) -> Unit,
     onSeasonClick: (Int) -> Unit,
     onEpisodeClick: (seasonNumber: Int, episodeNumber: Int) -> Unit,
@@ -410,16 +482,49 @@ private fun SeasonRatingsView(
         )
         return
     }
-    if (!ratingsAll && selectedSeason != null && summary != null) {
-        strip?.let { model -> SeasonRatingsStrip(model = model, onOpenEpisode = onOpenEpisode) }
-    } else {
-        matrix?.let { model ->
-            RatingsMatrixBlock(
-                model = model,
-                onSeasonClick = onSeasonClick,
-                onEpisodeClick = onEpisodeClick,
-            )
+    Column {
+        if (mineOffered) {
+            MineRatingsChip(selected = mineSelected, onClick = onToggleMine)
         }
+        if (!ratingsAll && selectedSeason != null && summary != null) {
+            strip?.let { model -> SeasonRatingsStrip(model = model, onOpenEpisode = onOpenEpisode) }
+        } else {
+            matrix?.let { model ->
+                RatingsMatrixBlock(
+                    model = model,
+                    onSeasonClick = onSeasonClick,
+                    onEpisodeClick = onEpisodeClick,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The one compact switch into «my ratings»: a single chip on the view's end edge, composed
+ * only when [SeasonRatingsModel.mineOfferedInScope] says this scope has both kinds of
+ * scores. Tapping again returns to the public scores; nothing else on screen changes.
+ */
+@Composable
+private fun MineRatingsChip(selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        FilterChip(
+            selected = selected,
+            onClick = onClick,
+            label = { Text(text = stringResource(R.string.details_season_ratings_mine)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+            },
+        )
     }
 }
 

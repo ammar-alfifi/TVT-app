@@ -56,12 +56,13 @@ internal fun enrichmentSeasonTargets(profile: SharedCloudProfile): List<Pair<Lon
 internal fun SharedCloudProfile.enriched(
     pair: Pair<Long, Int>,
     season: SeasonDetails,
+    episodeRatings: Map<Int, Double> = emptyMap(),
 ): SharedCloudProfile = copy(
-    likedItems = likedItems.enriched(pair, season),
-    ratedItems = ratedItems.enriched(pair, season),
-    watchlistItems = watchlistItems.enriched(pair, season),
+    likedItems = likedItems.enriched(pair, season, episodeRatings),
+    ratedItems = ratedItems.enriched(pair, season, episodeRatings),
+    watchlistItems = watchlistItems.enriched(pair, season, episodeRatings),
     lists = lists.map { list ->
-        list.copy(items = list.items.enriched(pair, season))
+        list.copy(items = list.items.enriched(pair, season, episodeRatings))
     },
 )
 
@@ -73,6 +74,7 @@ internal fun SharedCloudProfile.enriched(
 internal fun List<SharedContentItem>.enriched(
     pair: Pair<Long, Int>,
     season: SeasonDetails,
+    episodeRatings: Map<Int, Double> = emptyMap(),
 ): List<SharedContentItem> = map { item ->
     when (val ref = parseListItemKey(item.key)) {
         is ListItemRef.Season if ref.showId == pair.first && ref.seasonNumber == pair.second -> item.copy(
@@ -89,6 +91,9 @@ internal fun List<SharedContentItem>.enriched(
                 posterPath = episode?.stillPath ?: item.posterPath,
                 year = episode?.airDate?.take(4)?.toIntOrNull() ?: item.year,
                 runtimeMinutes = episode?.runtime ?: item.runtimeMinutes,
+                // The episode's own IMDb score, never the series' again: the row would
+                // otherwise carry the show's number where the library shows the episode's.
+                imdbRating = episodeRatings[ref.episodeNumber] ?: item.imdbRating,
             )
         }
         else -> item

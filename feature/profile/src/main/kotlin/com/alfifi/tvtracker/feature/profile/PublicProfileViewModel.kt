@@ -16,6 +16,7 @@ import com.alfifi.tvtracker.core.domain.model.SharedContentItem
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
+import com.alfifi.tvtracker.core.domain.repository.ListItemResolver
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -155,6 +156,7 @@ class PublicProfileViewModel @Inject constructor(
     private val profiles: ProfileRepository,
     private val details: DetailsRepository,
     private val browse: BrowseRepository,
+    private val resolver: ListItemResolver,
 ) : ViewModel() {
 
     /**
@@ -343,7 +345,9 @@ class PublicProfileViewModel @Inject constructor(
         current = enrichPhase(
             targets = seasonTargets,
             fetch = { target -> fetchSeason(target)?.let { target to it } },
-            apply = { acc, pair -> acc.enriched(pair.first, pair.second) },
+            apply = { acc, pair ->
+                acc.enriched(pair.first, pair.second.season, pair.second.episodeRatings)
+            },
             current = current,
             moreComingAfter = personIds.isNotEmpty() || characterWorks.isNotEmpty(),
         )
@@ -387,8 +391,20 @@ class PublicProfileViewModel @Inject constructor(
         return result
     }
 
-    private suspend fun fetchSeason(pair: Pair<Long, Int>): SeasonDetails? = try {
-        details.season(pair.first, pair.second)
+    private suspend fun fetchSeason(pair: Pair<Long, Int>): SeasonEnrichment? = try {
+        val season = details.season(pair.first, pair.second)
+        // The episode's own IMDb score comes from the same resolver the library rows use, so a
+        // shared row and a shelved row can never disagree about an episode.
+        val episodeRatings =
+            if (season.ratingsUnavailable) {
+                emptyMap()
+            } else {
+                season.episodes.mapNotNull { episode ->
+                    val ref = ListItemRef.Episode(pair.first, pair.second, episode.episodeNumber)
+                    resolver.resolve(ref)?.meta?.rating?.let { episode.episodeNumber to it }
+                }.toMap()
+            }
+        SeasonEnrichment(season = season, episodeRatings = episodeRatings)
     } catch (error: CancellationException) {
         throw error
     } catch (_: Exception) {
@@ -419,6 +435,12 @@ class PublicProfileViewModel @Inject constructor(
         null
     }
 }
+
+/** One season's own fields plus its episodes' IMDb scores, keyed by episode number. */
+private data class SeasonEnrichment(
+    val season: SeasonDetails,
+    val episodeRatings: Map<Int, Double>,
+)
 
 private fun SharedCloudProfile.enriched(
     work: Pair<String, Long>,

@@ -1,6 +1,4 @@
 package com.alfifi.tvtracker.feature.library.ui
-import android.content.Context
-import android.content.Intent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,8 +45,6 @@ fun LibraryRoute(
     val deletedMessage = stringResource(R.string.library_list_deleted)
     val folderDeletedMessage = stringResource(R.string.library_folder_deleted)
     val folderCreatedMessage = stringResource(R.string.library_folder_created)
-    val emptyExportMessage = stringResource(R.string.library_export_all_empty)
-    val failedExportMessage = stringResource(R.string.library_export_all_failed)
     val writeFailedMessage = stringResource(R.string.library_write_failed)
 
     LibraryContent(
@@ -65,11 +61,11 @@ fun LibraryRoute(
         onEditList = onEditList,
         onEditSmartList = onEditSmartList,
         onDeleteList = { listId -> listToDelete = listId },
+        onShareList = viewModel::onShareList,
         onCreateFolder = viewModel::onCreateFolder,
         onRenameFolder = viewModel::onRenameFolder,
         onDeleteFolder = viewModel::onDeleteFolder,
         onMoveList = viewModel::onMoveListToFolder,
-        onExportWebBackup = viewModel::onExportWebBackup,
         onRetry = viewModel::refresh,
         modifier = modifier,
     )
@@ -86,23 +82,15 @@ fun LibraryRoute(
         snackbarHostState.showSnackbar(text)
         viewModel.onAnnouncementShown()
     }
-    LaunchedEffect(state.webBackup) {
-        val payload = state.webBackup ?: return@LaunchedEffect
-        shareBackup(context, payload)
-        viewModel.onWebBackupHandled()
-    }
-    LaunchedEffect(state.webBackupEmpty, state.webBackupFailed) {
-        when {
-            state.webBackupEmpty -> {
-                snackbarHostState.showSnackbar(emptyExportMessage)
-                viewModel.onWebBackupHandled()
-            }
-
-            state.webBackupFailed -> {
-                snackbarHostState.showSnackbar(failedExportMessage)
-                viewModel.onWebBackupHandled()
-            }
-        }
+    val shareListName = state.shareListName
+    if (shareListName != null) {
+        LiveListLinkDialog(
+            listName = shareListName,
+            liveLink = state.shareLiveLink,
+            pending = state.sharePending,
+            onDismiss = viewModel::onShareDismiss,
+            onRevokeLiveLink = viewModel::onRevokeShareLink,
+        )
     }
 
     val pendingDelete = listToDelete
@@ -118,13 +106,4 @@ fun LibraryRoute(
             },
         )
     }
-}
-
-/** Shares the web-shaped backup as text: the web's restore field accepts it as-is. */
-private fun shareBackup(context: Context, payload: String) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "application/json"
-        putExtra(Intent.EXTRA_TEXT, payload)
-    }
-    context.startActivity(Intent.createChooser(intent, null))
 }

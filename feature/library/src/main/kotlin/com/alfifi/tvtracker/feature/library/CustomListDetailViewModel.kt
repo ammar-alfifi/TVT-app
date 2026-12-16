@@ -25,7 +25,6 @@ import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
-import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -91,7 +90,6 @@ class CustomListDetailViewModel @Inject constructor(
     private val repository: LibraryRepository,
     private val smartLists: SmartListRepository,
     private val enrichment: ListEnrichmentRepository,
-    private val webExport: WebExportRepository,
     private val details: DetailsRepository,
     @ApplicationContext private val context: Context,
     private val cloudBackup: CloudBackupRepository,
@@ -903,35 +901,28 @@ class CustomListDetailViewModel @Inject constructor(
         }
     }
 
+    /** Opens the share dialog and mints this list's live link behind it. */
     fun onExport() {
+        val listName = _uiState.value.list?.name ?: return
+        _uiState.update {
+            it.copy(shareListName = listName, shareLiveLink = null, sharePending = true)
+        }
         viewModelScope.launch {
-            val listId = _uiState.value.listId
-            val export = try {
-                repository.exportList(listId)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                _uiState.update { it.copy(feedback = CustomListFeedback.WriteFailed) }
-                null
-            }
-            val web = runCatchingCancellable { webExport.exportList(listId) }.getOrNull()
-            val link = export?.let { list ->
-                runCatchingCancellable {
-                    (cloudBackup.publishListShare(list.listName) as? CloudResult.Success)?.value
-                }.getOrNull()
-            }
-            _uiState.update { it.copy(export = export, webPayload = web, liveLink = link) }
+            val link = runCatchingCancellable {
+                (cloudBackup.publishListShare(listName) as? CloudResult.Success)?.value
+            }.getOrNull()
+            _uiState.update { it.copy(shareLiveLink = link, sharePending = false) }
         }
     }
 
     fun onExportDismiss() = _uiState.update {
-        it.copy(export = null, webPayload = null, liveLink = null)
+        it.copy(shareListName = null, shareLiveLink = null, sharePending = false)
     }
 
-    /** Stops the live link handed out for this list; the dialog drops back to the other formats. */
+    /** Stops the live link handed out for this list; the dialog says it is gone. */
     fun onRevokeLiveLink() {
-        val listName = _uiState.value.export?.listName ?: return
-        _uiState.update { it.copy(liveLink = null) }
+        val listName = _uiState.value.shareListName ?: return
+        _uiState.update { it.copy(shareLiveLink = null) }
         viewModelScope.launch {
             runCatchingCancellable { cloudBackup.revokeListShare(listName) }
         }

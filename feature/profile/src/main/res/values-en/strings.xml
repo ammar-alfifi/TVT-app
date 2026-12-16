@@ -192,6 +192,7 @@
     <string name="public_profile_episode_fallback">Episode %1$d</string>
     <string name="public_profile_season_fallback">Season %1$d</string>
     <string name="public_profile_liked_desc">In Liked</string>
+    <string name="public_profile_rating_desc">Your rating: %1$s of %2$s</string>
     <string name="public_profile_import_list">Import list to my library</string>
     <string name="public_profile_imported">Added “%1$s” to your lists</string>
     <string name="public_profile_import_failed">Couldn\'t add the list. Try again later.</string>
@@ -202,6 +203,14 @@
     <plurals name="public_profile_list_items">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="public_profile_episodes_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <plurals name="public_profile_seasons_count">
+        <item quantity="one">%1$d season</item>
+        <item quantity="other">%1$d seasons</item>
     </plurals>
     <string name="public_profile_badges_title">Unlocked badges</string>
     <string name="public_profile_highlights">Selected titles</string>

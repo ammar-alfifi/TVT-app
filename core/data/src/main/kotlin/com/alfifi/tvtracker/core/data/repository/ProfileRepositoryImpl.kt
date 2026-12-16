@@ -585,7 +585,6 @@ class ProfileRepositoryImpl @Inject constructor(
         items = list.itemKeys
             .filter { key -> parseListItemKey(key) != null }
             .distinct()
-            .take(MAX_SHARED_LIST_ITEMS)
             .map { key -> sharedListItem(list, key, personalItems) },
     )
 
@@ -859,7 +858,6 @@ class ProfileRepositoryImpl @Inject constructor(
         const val MAX_SHARED_LIKED_ITEMS = 18
         const val MAX_SHARED_RATED_ITEMS = 12
         const val MAX_SHARED_WATCHLIST_ITEMS = 12
-        const val MAX_SHARED_LIST_ITEMS = 12
 
         /** Picked pictures are capped at 2MB on the way in; a data URI past this is not one. */
         const val MAX_CLOUD_AVATAR_CHARS = 3_000_000

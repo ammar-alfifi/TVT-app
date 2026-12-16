@@ -33,7 +33,7 @@ class LibraryViewModelTest {
     private fun viewModel() =
         LibraryViewModel(
             repository,
-            FakeWebExportRepository(),
+            FakeCloudBackupRepository(),
             preferences,
             appPreferences,
             spoilerProtection,

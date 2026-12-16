@@ -8,17 +8,12 @@
     <string name="library_tab_count_desc">%1$s, %2$d</string>
 
     <string name="library_library_options">Library options</string>
-    <string name="library_action_export_all">Export all lists</string>
-    <string name="library_action_export_all_web">Export all lists as a shareable copy</string>
-    <string name="library_export_all_empty">There are no lists to export.</string>
     <string name="library_write_failed">The change could not be saved.</string>
-    <string name="library_export_all_failed">Could not prepare the lists backup.</string>
 
     <string name="library_loading">Loading your library…</string>
     <string name="library_load_failed_title">Could not load the library</string>
     <string name="library_load_failed_desc">Your library could not be read. Check your connection, then try again.</string>
     <string name="library_retry">Try again</string>
-    <string name="library_saved_offline_hint">Everything is stored on your device.</string>
 
     <string name="library_kind_all">All</string>
     <string name="library_kind_movies">Movies</string>
@@ -202,24 +197,11 @@
     <string name="library_list_search_close">Close search</string>
 
     <string name="library_export">Export</string>
-    <plurals name="library_export_truncated">
-        <item quantity="one">The list is longer: this file holds the first %1$d item.</item>
-        <item quantity="other">The list is longer: this file holds the first %1$d items.</item>
-    </plurals>
-    <string name="library_export_snapshot">A snapshot at export time: the list may change afterwards.</string>
-    <string name="library_export_title">Export list</string>
-    <string name="library_export_json">Data file</string>
-    <string name="library_export_text">Text</string>
-    <string name="library_export_web">Shareable copy</string>
-    <string name="library_export_link">Live link</string>
     <string name="library_export_revoke_link">Revoke live link</string>
     <string name="library_import_close">Close</string>
     <string name="library_export_share">Share</string>
     <string name="library_export_copy">Copy</string>
     <string name="library_export_copied_short">Copied</string>
-    <string name="library_export_empty">This list is empty.</string>
-    <string name="library_export_web_failed">Could not build a shareable copy of this list.</string>
-    <string name="library_export_preview_truncated">Preview shortened. Copy and share include the whole list.</string>
 
     <string name="library_editor_new_title">New list</string>
     <string name="library_editor_edit_title">Edit list</string>
@@ -553,13 +535,14 @@
     <string name="smart_list_name_imdb">IMDb ≥ %1$s</string>
     <string name="smart_list_name_my_rating">My rating ≥ %1$s</string>
 
-    <plurals name="library_export_items">
-        <item quantity="one">%d item</item>
-        <item quantity="other">%d items</item>
-    </plurals>
     <string name="smart_list_name_anime">Anime</string>
     <string name="library_smart_section_anime">Classification</string>
     <string name="library_smart_anime_only">Anime only (Japanese, or with donghua from settings)</string>
     <string name="library_smart_anime_error">The anime rule does not apply to an episodes scope</string>
     <string name="library_anime_only">Anime only</string>
+    <string name="library_list_share">Share</string>
+    <string name="library_share_list_title">Share “%1$s”</string>
+    <string name="library_share_link_pending">Creating the live link…</string>
+    <string name="library_share_link_failed">Couldn\'t create the link. Sign in to your cloud account and try again.</string>
+    <string name="library_share_link_desc">This link opens this list alone and stays current while it is valid.</string>
 </resources>

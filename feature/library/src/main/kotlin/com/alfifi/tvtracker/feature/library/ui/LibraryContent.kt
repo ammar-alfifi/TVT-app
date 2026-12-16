@@ -16,8 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -25,7 +24,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -39,7 +37,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,11 +88,11 @@ internal fun LibraryContent(
     onEditList: (Long) -> Unit,
     onEditSmartList: (Long) -> Unit,
     onDeleteList: (Long) -> Unit,
+    onShareList: (CustomList) -> Unit,
     onCreateFolder: (String, Long?) -> Unit,
     onRenameFolder: (Long, String) -> Unit,
     onDeleteFolder: (Long) -> Unit,
     onMoveList: (Long, Long?) -> Unit,
-    onExportWebBackup: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -118,6 +115,7 @@ internal fun LibraryContent(
                 onListClick = onListClick,
                 onEditList = onEditList,
                 onDeleteList = onDeleteList,
+                onShareList = onShareList,
                 onCreateFolder = onCreateFolder,
                 onRenameFolder = onRenameFolder,
                 onDeleteFolder = onDeleteFolder,
@@ -136,7 +134,6 @@ internal fun LibraryContent(
                         onContinueWatchingUndo = onContinueWatchingUndo,
                         onPinnedListClick = onPinnedListClick,
                         onMediaClick = onMediaClick,
-                        onExportWebBackup = onExportWebBackup,
                     )
                 },
             )
@@ -159,7 +156,6 @@ private fun LibraryRootHeader(
     onContinueWatchingUndo: (Long) -> Unit,
     onPinnedListClick: (PinnedListKind) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
-    onExportWebBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -169,8 +165,6 @@ private fun LibraryRootHeader(
     Column(modifier = modifier.fillMaxWidth()) {
         LibraryHeader(
             stats = state.stats,
-            canExport = state.lists.isNotEmpty(),
-            onExportWebBackup = onExportWebBackup,
             modifier = Modifier.padding(bottom = TvSpacing.xs),
         )
         if (state.continueWatching.isNotEmpty()) {
@@ -214,8 +208,6 @@ private fun LibraryRootHeader(
 @Composable
 private fun LibraryHeader(
     stats: LibraryStats,
-    canExport: Boolean,
-    onExportWebBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -234,10 +226,6 @@ private fun LibraryHeader(
             )
             LibraryStatsSummary(stats)
         }
-        LibraryOverflowMenu(
-            canExport = canExport,
-            onExportAll = onExportWebBackup,
-        )
     }
 }
 
@@ -373,57 +361,6 @@ private fun ShelfCard(
     }
 }
 
-/** Screen-level transfer actions, available from every section instead of hiding inside the lists. */
-@Composable
-private fun LibraryOverflowMenu(
-    canExport: Boolean,
-    onExportAll: () -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    var confirmExport by rememberSaveable { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(
-                imageVector = Icons.Filled.MoreVert,
-                contentDescription = stringResource(R.string.library_library_options),
-            )
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.library_action_export_all)) },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Filled.FileUpload, contentDescription = null)
-                },
-                enabled = canExport,
-                onClick = {
-                    open = false
-                    confirmExport = true
-                },
-            )
-        }
-    }
-    if (confirmExport) {
-        AlertDialog(
-            onDismissRequest = { confirmExport = false },
-            title = { Text(text = stringResource(R.string.library_action_export_all_web)) },
-            text = { Text(text = stringResource(R.string.library_saved_offline_hint)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmExport = false
-                        onExportAll()
-                    },
-                ) { Text(text = stringResource(R.string.library_export_share)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmExport = false }) {
-                    Text(text = stringResource(R.string.library_cancel))
-                }
-            },
-        )
-    }
-}
-
 /**
  * The compact ordering menu: a chip that names the active order and opens the list of orders.
  *
@@ -497,6 +434,7 @@ internal fun ListCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onMove: () -> Unit,
+    onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     HubTile(
@@ -521,6 +459,7 @@ internal fun ListCard(
                 onEdit = onEdit,
                 onMove = onMove,
                 onDelete = onDelete,
+                onShare = onShare,
             )
         },
     ) {
@@ -535,9 +474,18 @@ internal fun ListMenuItems(
     onEdit: () -> Unit,
     onMove: () -> Unit,
     onDelete: () -> Unit,
+    onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
+        DropdownMenuItem(
+            text = { Text(text = stringResource(R.string.library_list_share)) },
+            leadingIcon = { Icon(imageVector = Icons.Filled.IosShare, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onShare()
+            },
+        )
         DropdownMenuItem(
             text = { Text(text = stringResource(R.string.library_list_rename)) },
             onClick = {

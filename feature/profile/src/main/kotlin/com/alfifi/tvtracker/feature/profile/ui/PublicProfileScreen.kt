@@ -593,9 +593,19 @@ private fun PublicWideRow(
             } else {
                 null
             },
+            ratingDescription = item.rating?.takeIf { it > 0.0 }?.let { rating ->
+                stringResource(
+                    R.string.public_profile_rating_desc,
+                    RatingFormat.oneDecimal(rating),
+                    PUBLIC_RATING_SCALE_MAX.toString(),
+                )
+            },
         )
     }
 }
+
+/** The web's 0-10 personal rating scale, named for the row's accessibility line. */
+private const val PUBLIC_RATING_SCALE_MAX = 10
 
 /** The label an untitled episode or season draws until (or unless) enrichment names it. */
 @Composable
@@ -648,11 +658,7 @@ private fun LazyListScope.publicListItems(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = pluralStringResource(
-                        R.plurals.public_profile_list_items,
-                        list.itemCount,
-                        list.itemCount,
-                    ),
+                    text = listMetaLine(list),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -705,6 +711,30 @@ private fun PublicSectionHeading(title: String, count: Int, onOpen: (() -> Unit)
             }
         }
     }
+}
+
+/**
+ * The list's summary line, in the same shape the owner's list screen writes it: the item count,
+ * then how many seasons and episodes it holds (each only when it holds any).
+ */
+@Composable
+private fun listMetaLine(list: SharedCloudList): String {
+    val refs = list.items.mapNotNull { item -> parseListItemKey(item.key) }
+    val seasons = refs.count { ref -> ref is ListItemRef.Season }
+    val episodes = refs.count { ref -> ref is ListItemRef.Episode }
+    return listOfNotNull(
+        pluralStringResource(R.plurals.public_profile_list_items, list.itemCount, list.itemCount),
+        if (seasons > 0) {
+            pluralStringResource(R.plurals.public_profile_seasons_count, seasons, seasons)
+        } else {
+            null
+        },
+        if (episodes > 0) {
+            pluralStringResource(R.plurals.public_profile_episodes_count, episodes, episodes)
+        } else {
+            null
+        },
+    ).joinToString(" · ")
 }
 
 /** The honest line where the link's token hides the owner's lists. */
