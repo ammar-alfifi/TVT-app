@@ -360,6 +360,9 @@ private val ROW_POSTER_WIDTH = 100.dp
 private val POSTER_MARGIN = 4.dp
 private val POSTER_GAP = 2.dp
 private val POSTER_HEIGHT = ROW_POSTER_WIDTH / ROW_POSTER_RATIO + POSTER_MARGIN * 2 + POSTER_GAP
+
+/** The row's real settled height: the poster column is taller than the info column's minimum. */
+val TvWideMediaRowHeight = POSTER_HEIGHT
 private const val PRIMARY_SHARE = 0.6f
 private const val SECONDARY_SHARE = 0.4f
 private const val ROW_POSTER_RATIO = 2f / 3f

@@ -37,6 +37,7 @@ import com.alfifi.tvtracker.core.domain.model.ListField
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
+import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportPreview
@@ -316,6 +317,22 @@ class ProfileRepositoryImplTest {
         assertThat(profile.likedCount).isEqualTo(0)
         assertThat(profile.likedItems).isEmpty()
         assertThat(profile.ratedItems).isEmpty()
+        assertThat(profile.listScoped).isTrue()
+        assertThat(profile.lists.single().listId).isEqualTo("shared-list")
+    }
+
+    @Test
+    fun `a list token whose list is gone fails invalid instead of showing a blank profile`() = runTest {
+        cloudBackup.publicDocument = PublicProfileDocument(
+            twoListDocumentPayload(),
+            noLists = false,
+            listName = "قائمة محذوفة",
+            listId = "deleted-list",
+        )
+
+        val result = repository.fetchSharedCloudProfile("ammar", "token-1")
+
+        assertThat(result).isInstanceOf(CloudResult.Failure::class.java)
     }
 
     @Test
@@ -1020,6 +1037,9 @@ private class ProfileCloudBackup : CloudBackupRepository {
     override suspend fun backupNow(): CloudResult<BackupReceipt> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
+    override suspend fun restore(): CloudResult<RestoreReceipt> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
     override suspend fun publishProfileShare(
         scope: ProfileShareScope,
         rotate: Boolean,
@@ -1031,10 +1051,14 @@ private class ProfileCloudBackup : CloudBackupRepository {
     override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
-    override suspend fun publishListShare(listName: String, rotate: Boolean): CloudResult<String> =
+    override suspend fun publishListShare(
+        listName: String,
+        listId: String?,
+        rotate: Boolean,
+    ): CloudResult<String> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
-    override suspend fun revokeListShare(listName: String): CloudResult<Unit> =
+    override suspend fun revokeListShare(listName: String, listId: String?): CloudResult<Unit> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
     override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =

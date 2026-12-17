@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.SpoilerProtectionSource
+import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.LibraryStats
 import com.alfifi.tvtracker.core.testing.fake.FakeAppPreferencesSource
@@ -30,14 +31,15 @@ class LibraryViewModelTest {
     private val appPreferences = FakeAppPreferencesSource()
     private val spoilerProtection = FakeSpoilerProtectionSource()
 
-    private fun viewModel() =
-        LibraryViewModel(
-            repository,
-            FakeCloudBackupRepository(),
-            preferences,
-            appPreferences,
-            spoilerProtection,
-        )
+    private fun viewModel(
+        backups: FakeCloudBackupRepository = FakeCloudBackupRepository(),
+    ) = LibraryViewModel(
+        repository,
+        backups,
+        preferences,
+        appPreferences,
+        spoilerProtection,
+    )
 
     @Test
     fun `loads stats and lists from the repository`() = runTest(testDispatcher) {
@@ -172,6 +174,25 @@ class LibraryViewModelTest {
 
             assertThat(viewModel.uiState.value.spoilerProtectedIds).containsExactly(9L)
         }
+
+    @Test
+    fun `sharing a list passes its stable id and revoking reports success`() = runTest(testDispatcher) {
+        val backups = FakeCloudBackupRepository().apply {
+            listShareResult = CloudResult.Success("https://shownow.pages.dev/?cloudProfile=a&token=t")
+            revokeListResult = CloudResult.Success(Unit)
+        }
+        repository.lists.value = listOf(customList(id = 5, name = "My list", itemCount = 1))
+        val viewModel = viewModel(backups)
+
+        viewModel.onShareList(repository.lists.value.single())
+        assertThat(backups.lastListShareId).isEqualTo("app-5")
+        assertThat(viewModel.uiState.value.shareLiveLink).isNotNull()
+
+        viewModel.onRevokeShareLink()
+        assertThat(backups.lastRevokeListId).isEqualTo("app-5")
+        assertThat(viewModel.uiState.value.shareRevoked).isTrue()
+        assertThat(viewModel.uiState.value.shareLiveLink).isNull()
+    }
 }
 
 private fun continueWatchingShow(

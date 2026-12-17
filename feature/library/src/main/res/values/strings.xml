@@ -597,4 +597,10 @@
     <string name="library_share_link_pending">جارٍ إنشاء الرابط الحي</string>
     <string name="library_share_link_failed">تعذّر إنشاء الرابط. سجّل الدخول إلى الحساب السحابي ثم أعد المحاولة.</string>
     <string name="library_share_link_desc">يفتح هذا الرابط القائمة وحدها، ويبقى محدّثاً ما دام صالحاً.</string>
+    <string name="library_share_link_expiry">ينتهي الرابط تلقائياً بعد %1$d يوماً ما لم تُوقفه.</string>
+    <string name="library_share_link_revoked">أُوقف الرابط الحي، ولم يعد يفتح القائمة.</string>
+    <string name="library_share_revoke_pending">جارٍ إيقاف الرابط الحي</string>
+    <string name="library_share_link_revoke_failed">تعذّر إيقاف الرابط. تحقق من اتصالك ثم أعد المحاولة.</string>
+    <string name="library_share_revoke_confirm_title">إيقاف الرابط الحي؟</string>
+    <string name="library_share_revoke_confirm_body">لن يفتح الرابط القائمة بعد الآن. يمكنك إنشاء رابط جديد لاحقاً.</string>
 </resources>

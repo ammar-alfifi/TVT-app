@@ -208,6 +208,7 @@ fun AppNavigation(
     val invalidLinkMessage = stringResource(R.string.deep_link_invalid)
     val largeLinkMessage = stringResource(R.string.deep_link_too_large)
     val incompleteCloudLinkMessage = stringResource(R.string.deep_link_incomplete_cloud_profile)
+    val legacyListLinkMessage = stringResource(R.string.deep_link_legacy_list)
     val routeLinkTarget: (NavKey) -> Unit = { target ->
         if (target == Library) {
             if (homeStack.lastOrNull() == Library) homeStack.removeLastOrNull()
@@ -230,6 +231,7 @@ fun AppNavigation(
                 when (outcome.reason) {
                     InvalidReason.TOO_LARGE -> largeLinkMessage
                     InvalidReason.INCOMPLETE_CLOUD_PROFILE -> incompleteCloudLinkMessage
+                    InvalidReason.LEGACY_LIST_LINK -> legacyListLinkMessage
                     InvalidReason.UNRECOGNIZED -> invalidLinkMessage
                 },
             )

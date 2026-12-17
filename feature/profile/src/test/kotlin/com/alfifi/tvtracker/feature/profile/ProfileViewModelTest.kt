@@ -9,6 +9,7 @@ import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
+import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
@@ -334,6 +335,9 @@ private class FakeCloudBackupRepository : CloudBackupRepository {
         return result
     }
 
+    override suspend fun restore(): CloudResult<RestoreReceipt> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
     override suspend fun publishProfileShare(
         scope: ProfileShareScope,
         rotate: Boolean,
@@ -342,10 +346,14 @@ private class FakeCloudBackupRepository : CloudBackupRepository {
     override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
-    override suspend fun publishListShare(listName: String, rotate: Boolean): CloudResult<String> =
+    override suspend fun publishListShare(
+        listName: String,
+        listId: String?,
+        rotate: Boolean,
+    ): CloudResult<String> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
-    override suspend fun revokeListShare(listName: String): CloudResult<Unit> =
+    override suspend fun revokeListShare(listName: String, listId: String?): CloudResult<Unit> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
     override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =

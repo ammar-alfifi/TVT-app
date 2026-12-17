@@ -218,8 +218,8 @@ fun SharedContentItem.toLibraryEntry(): LibraryEntry {
             userRating = rating,
             imdbRating = imdbRating,
             genreIds = genreIds,
-            review = null,
-            isLiked = false,
+            review = review,
+            isLiked = isLiked,
             isInWatchlist = false,
             isWatched = false,
             watchedAt = null,
@@ -233,8 +233,8 @@ fun SharedContentItem.toLibraryEntry(): LibraryEntry {
             posterPath = posterPath,
             backdropPath = null,
             userRating = rating,
-            review = null,
-            isLiked = false,
+            review = review,
+            isLiked = isLiked,
             isInWatchlist = false,
             isWatched = false,
             watchedAt = null,
@@ -306,6 +306,11 @@ data class SharedCloudProfile(
     val ratedItems: List<SharedContentItem> = emptyList(),
     /** Titles on the owner's watchlist. */
     val watchlistItems: List<SharedContentItem> = emptyList(),
+    /**
+     * True when the token behind this link reveals one list only — counters and the wider
+     * shelves stay out of the view, so the screen must not show empty profile numbers.
+     */
+    val listScoped: Boolean = false,
 )
 
 /**
@@ -316,6 +321,8 @@ data class SharedCloudList(
     val name: String,
     val itemCount: Int,
     val items: List<SharedContentItem> = emptyList(),
+    /** The web/App identity this list was stored under; the stable key for a share token. */
+    val listId: String? = null,
 )
 
 /**
@@ -323,6 +330,10 @@ data class SharedCloudList(
  * payload (the caller parses counts from it in memory and discards it) — never persisted.
  */
 data class PublicProfileDocument(
+    /**
+     * The part of the owner's backup the token permits — never the whole raw document: the
+     * transport strips secrets, hidden lists and every other list before handing this over.
+     */
     val text: String,
     val noLists: Boolean,
     /**
@@ -330,7 +341,12 @@ data class PublicProfileDocument(
      * token. The recipient renders only that list — the token itself scopes the grant.
      */
     val listName: String? = null,
+    /** The stable identity of the one list this link reveals, alongside its display name. */
+    val listId: String? = null,
 )
+
+/** How long a minted share link stays valid unless revoked or rotated. */
+const val SHARE_LINK_TTL_DAYS: Long = 90
 
 /** One live cloud profile token as stored in the account document. */
 data class ProfileTokenInfo(

@@ -44,7 +44,7 @@ fun ListItemImage(
 }
 
 /** True when the stored path is already a loadable URL rather than a TMDB `poster_path`. */
-private fun isDirectImagePath(path: String): Boolean =
+fun isDirectImagePath(path: String): Boolean =
     path.startsWith("file://") ||
         path.startsWith("content://") ||
         path.startsWith("data:") ||

@@ -579,6 +579,13 @@ private fun ratingsLabels(context: Context) = RatingsLabels(
             score,
         )
     },
+    cellDescriptionMineUnrated = { season, episode ->
+        context.getString(
+            R.string.details_ratings_matrix_cell_unrated_mine,
+            season,
+            episode,
+        )
+    },
     noSeasonRatings = context.getString(R.string.details_no_season_ratings),
 )
 

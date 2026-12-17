@@ -47,7 +47,7 @@
     <string name="settings_include_donghua">تضمين الدونغهوا (الصيني/الكوري) في الأنمي</string>
     <string name="settings_include_donghua_hint">افتراضياً الأنمي ياباني فقط. عند التفعيل تدخل الأعمال الصينية والكورية المتحركة في تبويب «الأنمي» ومرشحاته. هذا الاختيار يبقى على هذا الجهاز فقط.</string>
     <string name="settings_spoiler_protection">الحماية من الحرق</string>
-    <string name="settings_spoiler_protection_hint">للحلقات غير المشاهدة في المسلسلات التي بدأتَها ولم تُكمل حلقاتها العادية بعد: تُخفى اللقطات والملخصات ودرجات IMDb، ويبقى العنوان والتاريخ والعدد ظاهرين. تنطفئ عند إكمال الحلقات العادية. الحلقات الخاصة غير المشاهدة لا تُبقيها مفعّلة. يمكنك تجاوز ذلك لكل مسلسل من «إجراءات أخرى».</string>
+    <string name="settings_spoiler_protection_hint">للحلقات غير المشاهدة في المسلسلات التي بدأتَها: تُخفى اللقطات والملخصات ودرجات IMDb، ويبقى العنوان والتاريخ والعدد ظاهرين. يمكنك تجاوز ذلك لكل مسلسل من «إجراءات أخرى».</string>
 
     <!-- Notifications -->
     <string name="settings_notifications">الإشعارات</string>
@@ -63,12 +63,21 @@
     <string name="settings_cloud_never">لم تُحفظ نسخة بعد</string>
     <string name="settings_cloud_open">فتح الحساب</string>
     <string name="settings_backup_now">حفظ الآن</string>
+    <string name="settings_restore">استعادة</string>
+    <string name="settings_restore_hint">الاستعادة تستبدل القوائم والعناصر الحالية بمحتوى النسخة.</string>
+    <string name="settings_restore_confirm_title">تأكيد الاستعادة</string>
+    <string name="settings_restore_confirm_body">ستُستبدل بيانات هذا الجهاز بنسخة السحابة الحالية. أي تغييرات لم تُرفع بعد ستُفقد.</string>
     <string name="settings_sign_out">تسجيل الخروج</string>
 
     <!-- Data -->
     <string name="settings_data">البيانات</string>
     <string name="settings_export">تصدير نسخة</string>
     <string name="settings_export_hint">تُحفظ نسخة كاملة من بياناتك في الموقع الذي تختاره.</string>
+    <string name="settings_import">استيراد نسخة</string>
+    <string name="settings_import_hint">يقرأ ملف نسخة ويضيف ما فيه دون حذف شيء. ترتيب عناصر القائمة يأتي من الملف.</string>
+    <string name="settings_imported">اكتمل الاستيراد: القوائم %1$d، العناصر %2$d، التقييمات %3$d.</string>
+    <string name="settings_import_invalid">الملف ليس نسخة صالحة.</string>
+    <string name="settings_import_unreadable">تعذّرت قراءة الملف.</string>
     <string name="settings_clear_cache">مسح البيانات المؤقتة</string>
     <string name="settings_wipe">مسح كل البيانات</string>
     <string name="settings_wipe_hint">القوائم والتقييمات والجلسة. لا يمكن التراجع.</string>
@@ -85,6 +94,7 @@
     <string name="settings_exported">حُفظت النسخة الاحتياطية على الجهاز.</string>
     <string name="settings_export_empty">لا بيانات لتصديرها.</string>
     <string name="settings_backed_up">حُفظت النسخة الاحتياطية.</string>
+    <string name="settings_restored">اكتملت الاستعادة: القوائم %1$d، العناصر %2$d.</string>
     <string name="settings_cache_cleared">مُسحت البيانات المؤقتة.</string>
     <string name="settings_wiped">مُسحت كل البيانات.</string>
     <string name="settings_failed">تعذّر إتمام الإجراء. أعد المحاولة.</string>

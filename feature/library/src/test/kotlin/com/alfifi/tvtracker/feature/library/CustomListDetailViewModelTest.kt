@@ -1,5 +1,7 @@
 package com.alfifi.tvtracker.feature.library
 
+import com.alfifi.tvtracker.core.domain.model.CloudFailure
+import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
@@ -53,14 +55,16 @@ class CustomListDetailViewModelTest {
 
     private val details = FakeDetailsRepository()
 
-    private fun viewModel(): CustomListDetailViewModel {
+    private fun viewModel(
+        backups: FakeCloudBackupRepository = FakeCloudBackupRepository(),
+    ): CustomListDetailViewModel {
         val viewModel = CustomListDetailViewModel(
             repository,
             smartLists,
             enrichment,
             details,
             FakeContext(),
-            FakeCloudBackupRepository(),
+            backups,
         )
         viewModel.load(LIST_ID)
         return viewModel
@@ -888,20 +892,66 @@ class CustomListDetailViewModelTest {
     }
 
     @Test
-    fun `share opens for the list and can be dismissed`() = runTest(testDispatcher) {
+    fun `share opens for the list, keys on its stable id and reports minting failure`() =
+        runTest(testDispatcher) {
+            repository.lists.value = listOf(customList(id = LIST_ID, name = "A", itemCount = 1))
+            val backups = FakeCloudBackupRepository()
+            val viewModel = viewModel(backups)
+
+            viewModel.onShare()
+
+            assertThat(viewModel.uiState.value.shareListName).isEqualTo("A")
+            assertThat(viewModel.uiState.value.shareListId).isEqualTo("app-$LIST_ID")
+            assertThat(backups.lastListShareId).isEqualTo("app-$LIST_ID")
+            // Signed out in the test double: minting fails, the dialog says so instead of hanging.
+            assertThat(viewModel.uiState.value.sharePending).isFalse()
+            assertThat(viewModel.uiState.value.shareLiveLink).isNull()
+            assertThat(viewModel.uiState.value.shareFailed).isTrue()
+
+            viewModel.onShareDismiss()
+
+            assertThat(viewModel.uiState.value.shareListName).isNull()
+            assertThat(viewModel.uiState.value.shareFailed).isFalse()
+        }
+
+    @Test
+    fun `successful revoke clears the link and reports it revoked`() = runTest(testDispatcher) {
         repository.lists.value = listOf(customList(id = LIST_ID, name = "A", itemCount = 1))
-        val viewModel = viewModel()
+        val backups = FakeCloudBackupRepository().apply {
+            listShareResult = CloudResult.Success("https://shownow.pages.dev/?cloudProfile=a&token=t")
+            revokeListResult = CloudResult.Success(Unit)
+        }
+        val viewModel = viewModel(backups)
+        viewModel.onShare()
+        assertThat(viewModel.uiState.value.shareLiveLink).isNotNull()
 
-        viewModel.onExport()
+        viewModel.onRevokeLiveLink()
 
-        assertThat(viewModel.uiState.value.shareListName).isEqualTo("A")
-        // Signed out in the test double: minting fails, the dialog says so instead of hanging.
-        assertThat(viewModel.uiState.value.sharePending).isFalse()
-        assertThat(viewModel.uiState.value.shareLiveLink).isNull()
+        assertThat(backups.lastRevokeListId).isEqualTo("app-$LIST_ID")
+        val state = viewModel.uiState.value
+        assertThat(state.shareLiveLink).isNull()
+        assertThat(state.shareRevoked).isTrue()
+        assertThat(state.shareRevoking).isFalse()
+        assertThat(state.shareFailed).isFalse()
+    }
 
-        viewModel.onExportDismiss()
+    @Test
+    fun `failed revoke keeps the link and says the revocation failed`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(customList(id = LIST_ID, name = "A", itemCount = 1))
+        val backups = FakeCloudBackupRepository().apply {
+            listShareResult = CloudResult.Success("https://shownow.pages.dev/?cloudProfile=a&token=t")
+            revokeListResult = CloudResult.Failure(CloudFailure.NETWORK)
+        }
+        val viewModel = viewModel(backups)
+        viewModel.onShare()
 
-        assertThat(viewModel.uiState.value.shareListName).isNull()
+        viewModel.onRevokeLiveLink()
+
+        val state = viewModel.uiState.value
+        assertThat(state.shareLiveLink).isNotNull()
+        assertThat(state.shareRevoked).isFalse()
+        assertThat(state.shareRevoking).isFalse()
+        assertThat(state.shareFailed).isTrue()
     }
 
     @Test

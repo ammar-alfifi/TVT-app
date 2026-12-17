@@ -29,9 +29,12 @@ internal fun SharedContentItem.filledByWork(
  */
 internal fun SharedContentItem.contextFilledByWork(
     fetched: MediaDetails,
+    includeSeriesImdb: Boolean = true,
 ): SharedContentItem = copy(
     workTitle = fetched.title.takeIf { it.isNotBlank() } ?: workTitle,
-    imdbRating = fetched.imdbRating?.rating ?: imdbRating,
+    // A season borrows the show's IMDb score like the library does; an episode must never:
+    // its own score arrives from the season phase and stays null when unknown.
+    imdbRating = if (includeSeriesImdb) fetched.imdbRating?.rating ?: imdbRating else imdbRating,
     genreIds = fetched.genres.map { genre -> genre.id }.ifEmpty { genreIds },
     ageRating = fetched.ageRating?.display ?: ageRating,
     runtimeMinutes = fetched.runtime ?: runtimeMinutes,
@@ -50,7 +53,6 @@ internal fun enrichmentSeasonTargets(profile: SharedCloudProfile): List<Pair<Lon
             }
         }
         .distinct()
-        .take(MAX_ENRICHED_WORKS)
 }
 
 internal fun SharedCloudProfile.enriched(
@@ -138,7 +140,6 @@ internal fun enrichmentCharacterWorks(profile: SharedCloudProfile): List<Pair<Lo
             }
         }
         .distinct()
-        .take(MAX_ENRICHED_WORKS)
 }
 
 internal fun SharedCloudProfile.enrichedCharacterWork(

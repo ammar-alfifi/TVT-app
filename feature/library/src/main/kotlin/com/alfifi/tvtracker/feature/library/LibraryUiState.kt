@@ -44,10 +44,18 @@ data class LibraryUiState(
     val listsLoaded: Boolean = false,
     /** The list whose live share link is being shown, or null while the dialog is closed. */
     val shareListName: String? = null,
+    /** The stable id the share token keys on, so renaming never breaks the link. */
+    val shareListId: String? = null,
     /** The live link for [shareListName], once minted. */
     val shareLiveLink: String? = null,
     /** True while the link is being minted. */
     val sharePending: Boolean = false,
+    /** True while the live link is being revoked. */
+    val shareRevoking: Boolean = false,
+    /** True after the link was revoked successfully. */
+    val shareRevoked: Boolean = false,
+    /** True when minting or revoking failed. */
+    val shareFailed: Boolean = false,
     val loading: Boolean = true,
     /** A Room stream failed; the screen must offer a retry instead of pretending to be empty. */
     val loadError: Boolean = false,

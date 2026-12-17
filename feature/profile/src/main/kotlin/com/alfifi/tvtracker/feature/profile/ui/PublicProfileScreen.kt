@@ -104,6 +104,7 @@ import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.core.ui.component.TvWideMediaRow
 import com.alfifi.tvtracker.core.ui.component.TvWideMediaRowData
+import com.alfifi.tvtracker.core.ui.component.TvWideMediaRowHeight
 import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.PublicProfileImportNotice
@@ -158,7 +159,7 @@ internal fun PublicProfileScreen(
     onMediaClick: (MediaSummary) -> Unit,
     onPersonClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    onImportList: ((String) -> Unit)? = null,
+    onImportList: ((SharedCloudList) -> Unit)? = null,
     onConsumeImportNotice: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
@@ -226,7 +227,7 @@ private fun PublicProfileBody(
     onMediaClick: (MediaSummary) -> Unit,
     onPersonClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    onImportList: ((String) -> Unit)? = null,
+    onImportList: ((SharedCloudList) -> Unit)? = null,
 ) {
     when (state) {
         PublicProfileUiState.Loading -> PublicProfileSkeleton(modifier = modifier)
@@ -300,7 +301,7 @@ private fun PublicProfileContent(
     onOpenSection: (String) -> Unit,
     onOpenItem: (SharedContentItem) -> Unit,
     modifier: Modifier = Modifier,
-    onImportList: ((String) -> Unit)? = null,
+    onImportList: ((SharedCloudList) -> Unit)? = null,
 ) {
     var selectedTab by remember(profile.name, profile.provenance) { mutableStateOf<String?>(null) }
     val visibleSections = if (selectedTab == null) {
@@ -321,31 +322,25 @@ private fun PublicProfileContent(
         contentPadding = PublicContentPadding,
         verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
-        item(key = "identity") {
-            PublicIdentityHeader(profile = profile)
-        }
-        item(key = "stats") {
-            PublicStatsCard(stats = profile.stats, onSectionClick = onOpenSection)
-        }
-        if (profile.sections.size > 1) {
-            item(key = "tabs") {
-                PublicOverviewTabs(
-                    sections = profile.sections,
-                    selectedKey = selectedTab,
-                    onSelect = { selectedTab = it },
+        publicOverviewHeaderItems(
+            profile = profile,
+            selectedTab = selectedTab,
+            onSelectTab = { selectedTab = it },
+            onOpenSection = onOpenSection,
+        )
+        if (showListChips) {
+            val chipLists = listsSection.lists
+            if (chipLists.isNotEmpty()) {
+                publicListChipsItem(
+                    lists = chipLists,
+                    selectedIndex = selectedListIndex,
+                    onSelect = { index ->
+                        selectedListIndex = index
+                        val target = listHeadingIndices.getOrNull(index)
+                        if (target != null) scope.launch { listState.animateScrollToItem(target) }
+                    },
                 )
             }
-        }
-        if (showListChips && listsSection != null) {
-            publicListChipsItem(
-                lists = listsSection.lists,
-                selectedIndex = selectedListIndex,
-                onSelect = { index ->
-                    selectedListIndex = index
-                    val target = listHeadingIndices.getOrNull(index)
-                    if (target != null) scope.launch { listState.animateScrollToItem(target) }
-                },
-            )
         }
         visibleSections.forEach { section ->
             publicSectionItems(
@@ -355,6 +350,30 @@ private fun PublicProfileContent(
                 onOpenSection = onOpenSection,
                 onOpenItem = onOpenItem,
                 onImportList = onImportList,
+            )
+        }
+    }
+}
+
+/** Identity, stats and the shelf switcher at the top of the overview scroll. */
+private fun LazyListScope.publicOverviewHeaderItems(
+    profile: PublicProfileView,
+    selectedTab: String?,
+    onSelectTab: (String?) -> Unit,
+    onOpenSection: (String) -> Unit,
+) {
+    item(key = "identity") { PublicIdentityHeader(profile = profile) }
+    if (profile.stats.isNotEmpty()) {
+        item(key = "stats") {
+            PublicStatsCard(stats = profile.stats, onSectionClick = onOpenSection)
+        }
+    }
+    if (profile.sections.size > 1) {
+        item(key = "tabs") {
+            PublicOverviewTabs(
+                sections = profile.sections,
+                selectedKey = selectedTab,
+                onSelect = onSelectTab,
             )
         }
     }
@@ -401,7 +420,7 @@ private fun PublicListChips(
 ) {
     val rowState = rememberLazyListState()
     LaunchedEffect(selectedIndex) {
-        if (selectedIndex > 0) rowState.animateScrollToItem(selectedIndex)
+        rowState.animateScrollToItem(selectedIndex.coerceAtLeast(0))
     }
     LazyRow(
         state = rowState,
@@ -449,7 +468,7 @@ private fun overviewListHeadingIndices(
     showListChips: Boolean,
 ): List<Int> {
     val indices = mutableListOf<Int>()
-    var index = 2
+    var index = if (profile.stats.isNotEmpty()) 2 else 1
     if (profile.sections.size > 1) index++
     if (showListChips) index++
     for (section in visibleSections) {
@@ -483,7 +502,7 @@ private fun LazyListScope.publicSectionItems(
     pending: Boolean,
     onOpenSection: (String) -> Unit,
     onOpenItem: (SharedContentItem) -> Unit,
-    onImportList: ((String) -> Unit)? = null,
+    onImportList: ((SharedCloudList) -> Unit)? = null,
 ) {
     when (section) {
         is PublicProfileSection.Titles -> {
@@ -642,7 +661,7 @@ private fun LazyListScope.publicListItems(
     listIndex: Int,
     pending: Boolean,
     onOpenItem: (SharedContentItem) -> Unit,
-    onImportList: ((String) -> Unit)? = null,
+    onImportList: ((SharedCloudList) -> Unit)? = null,
 ) {
     item(key = "list-heading:$listIndex") {
         Row(
@@ -664,7 +683,7 @@ private fun LazyListScope.publicListItems(
                 )
             }
             if (onImportList != null) {
-                TextButton(onClick = { onImportList(list.name) }) {
+                TextButton(onClick = { onImportList(list) }) {
                     Text(text = stringResource(R.string.public_profile_import_list))
                 }
             }
@@ -1106,44 +1125,62 @@ private fun PublicProfileSkeleton(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         userScrollEnabled = false,
     ) {
-        item(key = "skeleton-identity") {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = TvSpacing.md),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-            ) {
-                ShimmerBox(
-                    modifier = Modifier.size(AVATAR_SIZE).clip(CircleShape),
-                )
-                ShimmerBox(
-                    modifier = Modifier
-                        .size(width = SKELETON_NAME_WIDTH, height = SKELETON_BAR_HEIGHT)
-                        .clip(MaterialTheme.shapes.medium),
-                )
-                ShimmerBox(
-                    modifier = Modifier
-                        .size(width = SKELETON_SUBTITLE_WIDTH, height = SKELETON_BAR_HEIGHT)
-                        .clip(MaterialTheme.shapes.medium),
-                )
+        item(key = "skeleton-identity") { SkeletonIdentityBlock() }
+        item(key = "skeleton-stats") {
+            SkeletonBlock(height = SKELETON_STATS_HEIGHT, shape = MaterialTheme.shapes.large)
+        }
+        item(key = "skeleton-tabs") {
+            Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
+                repeat(SKELETON_TAB_COUNT) {
+                    SkeletonBlock(
+                        width = SKELETON_TAB_WIDTH,
+                        height = SKELETON_TAB_HEIGHT,
+                        shape = MaterialTheme.shapes.large,
+                    )
+                }
             }
         }
-        item(key = "skeleton-stats") {
-            ShimmerBox(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(SKELETON_STATS_HEIGHT)
-                    .clip(MaterialTheme.shapes.large),
-            )
-        }
         items(count = SKELETON_ROW_COUNT) {
-            ShimmerBox(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(ROW_MIN_HEIGHT)
-                    .clip(MaterialTheme.shapes.large),
-            )
+            SkeletonBlock(height = TvWideMediaRowHeight, shape = MaterialTheme.shapes.large)
         }
     }
+}
+
+@Composable
+private fun SkeletonIdentityBlock() {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = TvSpacing.md, bottom = TvSpacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+    ) {
+        ShimmerBox(modifier = Modifier.size(AVATAR_SIZE).clip(CircleShape))
+        SkeletonBar(SKELETON_NAME_WIDTH)
+        SkeletonBar(SKELETON_SUBTITLE_WIDTH)
+        SkeletonBar(SKELETON_PROVENANCE_WIDTH)
+    }
+}
+
+@Composable
+private fun SkeletonBar(width: androidx.compose.ui.unit.Dp) {
+    ShimmerBox(
+        modifier = Modifier
+            .size(width = width, height = SKELETON_BAR_HEIGHT)
+            .clip(MaterialTheme.shapes.medium),
+    )
+}
+
+@Composable
+private fun SkeletonBlock(
+    height: androidx.compose.ui.unit.Dp,
+    shape: androidx.compose.ui.graphics.Shape,
+    width: androidx.compose.ui.unit.Dp? = null,
+) {
+    val modifier = if (width == null) {
+        Modifier.fillMaxWidth().height(height)
+    } else {
+        Modifier.size(width = width, height = height)
+    }
+    ShimmerBox(modifier = modifier.clip(shape))
 }
 
 /** Opens a public title where every other row opens it: its details page, or the person. */
@@ -1198,7 +1235,7 @@ internal fun PublicProfileSectionScreen(
     onRefresh: () -> Unit = {},
     onMediaClick: (MediaSummary) -> Unit = {},
     onPersonClick: (Long) -> Unit = {},
-    onImportList: ((String) -> Unit)? = null,
+    onImportList: ((SharedCloudList) -> Unit)? = null,
     onConsumeImportNotice: () -> Unit = {},
 ) {
     var selectedKey by remember(sectionKey) { mutableStateOf(sectionKey) }
@@ -1274,7 +1311,7 @@ private fun PublicSectionBody(
     onRefresh: () -> Unit,
     onOpenItem: (SharedContentItem) -> Unit,
     modifier: Modifier = Modifier,
-    onImportList: ((String) -> Unit)? = null,
+    onImportList: ((SharedCloudList) -> Unit)? = null,
 ) {
     val listState = remember(selectedKey) { LazyListState() }
     val scope = rememberCoroutineScope()
@@ -1368,7 +1405,7 @@ private fun PublicSectionContent(
     section: PublicProfileSection,
     pending: Boolean,
     onOpenItem: (SharedContentItem) -> Unit,
-    onImportList: ((String) -> Unit)?,
+    onImportList: ((SharedCloudList) -> Unit)?,
     listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
@@ -1488,7 +1525,7 @@ private fun PublicSectionSkeleton(modifier: Modifier = Modifier) {
             ShimmerBox(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(ROW_MIN_HEIGHT)
+                    .height(TvWideMediaRowHeight)
                     .clip(MaterialTheme.shapes.large),
             )
         }
@@ -1512,8 +1549,6 @@ private val PublicContentPadding = PaddingValues(
 private val STAT_MEDALLION_SIZE = 36.dp
 private val STAT_DIVIDER_HEIGHT = 44.dp
 
-/** The wide row's minimum height — the skeleton rows stand at the loaded rows' own height. */
-private val ROW_MIN_HEIGHT = 144.dp
 private const val ROW_META_SEPARATOR = " · "
 
 private val SECTION_HEADER_AVATAR_SIZE = 56.dp
@@ -1529,8 +1564,12 @@ private val ICON_SIZE = 18.dp
 private val PROVENANCE_ICON_SIZE = 14.dp
 private val SKELETON_NAME_WIDTH = 160.dp
 private val SKELETON_SUBTITLE_WIDTH = 112.dp
+private val SKELETON_PROVENANCE_WIDTH = 148.dp
 private val SKELETON_BAR_HEIGHT = 18.dp
-private val SKELETON_STATS_HEIGHT = 104.dp
+private val SKELETON_STATS_HEIGHT = 208.dp
+private val SKELETON_TAB_WIDTH = 72.dp
+private val SKELETON_TAB_HEIGHT = 32.dp
+private const val SKELETON_TAB_COUNT = 3
 
 private const val SECTION_KEY_BADGES = "badges"
 private const val SECTION_KEY_LISTS = "lists"

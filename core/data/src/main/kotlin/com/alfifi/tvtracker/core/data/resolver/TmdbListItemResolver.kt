@@ -61,6 +61,21 @@ class TmdbListItemResolver @Inject constructor(
             .getOrNull()
     }
 
+    override suspend fun episodeRatings(showId: Long, seasonNumber: Int): Map<Int, Double> =
+        withContext(Dispatchers.IO) {
+            val imdbId = detailsRepository.refreshDetails("tv", showId)?.externalIds?.imdbId
+                ?: return@withContext emptyMap()
+            val ratings = runCatchingCancellable {
+                ratingsRepository.episodeRatings(imdbId, seasonNumber)
+            }.onFailure {
+                Timber.w(it, "تعذّر جلب تقييمات الموسم %s من %s", seasonNumber, showId)
+            }.getOrNull() ?: return@withContext emptyMap()
+            ratings.mapNotNull { (episode, rating) ->
+                rating.value.takeIf { value -> value.isFinite() && value > 0.0 }
+                    ?.let { value -> episode to value }
+            }.toMap()
+        }
+
     private suspend fun resolveOrNull(ref: ListItemRef): ListItemSnapshot? = when (ref) {
         is ListItemRef.Movie -> media("movie", ref.mediaId)
         is ListItemRef.Series -> media("tv", ref.mediaId)

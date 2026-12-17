@@ -192,7 +192,7 @@
     <string name="public_profile_episode_fallback">Episode %1$d</string>
     <string name="public_profile_season_fallback">Season %1$d</string>
     <string name="public_profile_liked_desc">In Liked</string>
-    <string name="public_profile_rating_desc">Your rating: %1$s of %2$s</string>
+    <string name="public_profile_rating_desc">Owner\'s rating: %1$s of %2$s</string>
     <string name="public_profile_import_list">Import list to my library</string>
     <string name="public_profile_imported">Added “%1$s” to your lists</string>
     <string name="public_profile_import_failed">Couldn\'t add the list. Try again later.</string>

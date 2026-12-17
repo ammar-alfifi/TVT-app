@@ -545,4 +545,10 @@
     <string name="library_share_link_pending">Creating the live link…</string>
     <string name="library_share_link_failed">Couldn\'t create the link. Sign in to your cloud account and try again.</string>
     <string name="library_share_link_desc">This link opens this list alone and stays current while it is valid.</string>
+    <string name="library_share_link_expiry">The link expires automatically after %1$d days unless revoked.</string>
+    <string name="library_share_link_revoked">The live link was revoked and no longer opens the list.</string>
+    <string name="library_share_revoke_pending">Revoking the live link…</string>
+    <string name="library_share_link_revoke_failed">Couldn\'t revoke the link. Check your connection and try again.</string>
+    <string name="library_share_revoke_confirm_title">Revoke the live link?</string>
+    <string name="library_share_revoke_confirm_body">The link will no longer open this list. You can create a new link later.</string>
 </resources>

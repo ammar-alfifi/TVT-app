@@ -116,6 +116,10 @@ object ProfileShareCodec {
         val gi: List<Int> = emptyList(),
         val ag: String? = null,
         val rt: Int? = null,
+        val wt: String? = null,
+        val rv: String? = null,
+        val sp: String? = null,
+        val lk: Boolean = false,
     )
 
     private fun ProfileShare.toPayload() = ProfileSharePayload(
@@ -145,6 +149,10 @@ object ProfileShareCodec {
                 gi = item.genreIds,
                 ag = item.ageRating,
                 rt = item.runtimeMinutes,
+                wt = item.workTitle,
+                rv = item.review,
+                sp = item.secondaryPosterPath,
+                lk = item.isLiked,
             )
         },
     )
@@ -205,6 +213,9 @@ object ProfileShareCodec {
                     genreIds = item.genreIds.filter { id -> id > 0 }.take(MAX_GENRE_IDS),
                     ageRating = item.ageRating?.takeIf { it.isNotBlank() }?.take(MAX_AGE_RATING_CHARS),
                     runtimeMinutes = item.runtimeMinutes?.takeIf { minutes -> minutes > 0 },
+                    workTitle = item.workTitle?.takeIf { it.isNotBlank() }?.take(MAX_WORK_TITLE_CHARS),
+                    review = item.review?.takeIf { it.isNotBlank() }?.take(MAX_REVIEW_CHARS),
+                    secondaryPosterPath = sanitizedShareImage(item.secondaryPosterPath),
                 )
             }
             .toList()
@@ -237,12 +248,18 @@ object ProfileShareCodec {
                 genreIds = item.gi,
                 ageRating = item.ag,
                 runtimeMinutes = item.rt,
+                workTitle = item.wt,
+                review = item.rv,
+                secondaryPosterPath = item.sp,
+                isLiked = item.lk,
             )
         },
     )
 
     private const val SNAPSHOT_VERSION = 2
     private const val MAX_HIGHLIGHTS = 24
+    private const val MAX_WORK_TITLE_CHARS = 300
+    private const val MAX_REVIEW_CHARS = 500
     private const val MAX_GENRE_IDS = 3
     private const val MAX_AGE_RATING_CHARS = 8
 }

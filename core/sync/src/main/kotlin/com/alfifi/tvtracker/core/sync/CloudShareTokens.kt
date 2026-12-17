@@ -4,6 +4,7 @@ import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
+import com.alfifi.tvtracker.core.domain.model.SHARE_LINK_TTL_DAYS
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -36,7 +37,7 @@ internal object CloudShareTokens {
      * strictly after `now` — tokens minted before this bound existed carry no `expiresAt`
      * and are therefore expired, however recent their `createdAt`.
      */
-    const val TOKEN_TTL_DAYS: Long = 90
+    const val TOKEN_TTL_DAYS: Long = SHARE_LINK_TTL_DAYS
 
     /** Reads the token map out of a fetched document, or the typed failure behind the fetch. */
     fun sharesOf(fetched: CloudResult<String>): CloudResult<JsonObject> {
@@ -93,36 +94,46 @@ internal object CloudShareTokens {
     fun withListToken(
         shares: JsonObject,
         listName: String,
-        rotate: Boolean,
+        listId: String? = null,
+        rotate: Boolean = false,
         now: Instant = Instant.now(),
     ): Pair<String, JsonObject> {
         val existing = shares.entries.firstOrNull { (_, entry) ->
-            isListTokenFor(entry, listName) && isLive(entry, now)
+            isListTokenFor(entry, listName, listId) && isLive(entry, now)
         }?.key
         if (!rotate && existing != null) return existing to shares
         val token = java.util.UUID.randomUUID().toString()
         val kept = shares.filterKeys { key ->
-            key == token || !isListTokenFor(shares.getValue(key), listName)
+            key == token || !isListTokenFor(shares.getValue(key), listName, listId)
         }
-        return token to JsonObject(kept + (token to newListToken(listName, now)))
+        return token to JsonObject(kept + (token to newListToken(listName, listId, now)))
     }
 
-    /** The map with every token for the list named [listName] removed. */
-    fun withoutList(shares: JsonObject, listName: String): JsonObject =
-        JsonObject(shares.filterValues { entry -> !isListTokenFor(entry, listName) })
+    /** The map with every token for the list [listId] (or [listName] when it has none) removed. */
+    fun withoutList(shares: JsonObject, listName: String, listId: String? = null): JsonObject =
+        JsonObject(shares.filterValues { entry -> !isListTokenFor(entry, listName, listId) })
 
     /**
      * The list a live list token [token] reveals, or `null` when it is no such live token —
      * the recipient-side check a list link lives or dies by, mirroring [noListsOf].
      */
     fun listNameOf(shares: JsonObject, token: String, now: Instant = Instant.now()): String? {
-        val entry = shares[token] as? JsonObject
-        val type = entry?.let { (it["type"] as? JsonPrimitive)?.content }
-        return if (type != SHARE_TYPE_LIST || entry == null || !isLive(entry, now)) {
-            null
-        } else {
-            (entry["listName"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
-        }
+        val entry = liveListEntry(shares, token, now) ?: return null
+        return (entry["listName"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+    }
+
+    /** The stable list identity carried by a live list token, when the token recorded one. */
+    fun listIdOf(shares: JsonObject, token: String, now: Instant = Instant.now()): String? =
+        liveListEntry(shares, token, now)
+            ?.get("listId")
+            ?.let { it as? JsonPrimitive }
+            ?.content
+            ?.takeIf { it.isNotBlank() }
+
+    private fun liveListEntry(shares: JsonObject, token: String, now: Instant): JsonObject? {
+        val entry = shares[token] as? JsonObject ?: return null
+        val type = (entry["type"] as? JsonPrimitive)?.content
+        return entry.takeIf { type == SHARE_TYPE_LIST && isLive(entry, now) }
     }
 
     /** The live profile tokens, for the share sheet's status line; expired ones are excluded. */
@@ -184,17 +195,24 @@ internal object CloudShareTokens {
         }
     }
 
-    /** True when [entry] is a list token for the list named [listName]. */
-    private fun isListTokenFor(entry: JsonElement, listName: String): Boolean {
+    /**
+     * True when [entry] is a list token for this list. The stable [listId] wins when both sides
+     * carry one — a renamed list or another list with the same display name never aliases the
+     * token — with the name as the fallback for older tokens that recorded only a name.
+     */
+    private fun isListTokenFor(entry: JsonElement, listName: String, listId: String?): Boolean {
         val token = entry as? JsonObject ?: return false
         val type = (token["type"] as? JsonPrimitive)?.content == SHARE_TYPE_LIST
-        val name = (token["listName"] as? JsonPrimitive)?.content
-        return type && name == listName
+        val storedName = (token["listName"] as? JsonPrimitive)?.content
+        val storedId = (token["listId"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+        return type &&
+            (if (listId != null && storedId != null) storedId == listId else storedName == listName)
     }
 
-    private fun newListToken(listName: String, now: Instant): JsonObject = buildJsonObject {
+    private fun newListToken(listName: String, listId: String?, now: Instant): JsonObject = buildJsonObject {
         put("type", SHARE_TYPE_LIST)
         put("listName", listName)
+        if (listId != null) put("listId", listId)
         put("createdAt", now.toString())
         put("expiresAt", now.plus(Duration.ofDays(TOKEN_TTL_DAYS)).toString())
     }

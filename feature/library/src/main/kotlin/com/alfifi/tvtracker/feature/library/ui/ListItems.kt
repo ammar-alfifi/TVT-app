@@ -409,12 +409,4 @@ private fun MenuLikeItem(item: ListItem, onLike: () -> Unit, onDismiss: () -> Un
     )
 }
 
-/** True when the stored path is already a loadable URL rather than a TMDB `poster_path`. */
-internal fun isDirectImage(path: String): Boolean =
-    path.startsWith("file://") ||
-        path.startsWith("content://") ||
-        path.startsWith("data:") ||
-        path.startsWith("http://") ||
-        path.startsWith("https://")
-
 internal const val SCALE_MAX = 10

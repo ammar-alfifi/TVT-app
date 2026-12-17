@@ -78,8 +78,8 @@ class DeepLinkTest {
             .isEqualTo(Details(mediaType = "movie", mediaId = 278))
         assertThat(deepLinkTarget("https://shownow.pages.dev/browse.html?type=movie&actorId=31"))
             .isEqualTo(PersonDetails(31))
-        assertThat(deepLinkTarget("https://shownow.pages.dev/list.html?data=abc"))
-            .isEqualTo(Library)
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/list.html?data=abc"))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.LEGACY_LIST_LINK))
         assertThat(deepLinkTarget("https://shownow.pages.dev/notifications.html"))
             .isEqualTo(Notifications)
         assertThat(deepLinkTarget("https://shownow.pages.dev/settings.html#notifications-settings"))
@@ -132,8 +132,8 @@ class DeepLinkTest {
         // Links copied through chat apps arrive rewritten: a slash at the end, a shouty scheme.
         assertThat(deepLinkTarget("https://shownow.pages.dev/details/?type=tv&id=1399"))
             .isEqualTo(Details(mediaType = "tv", mediaId = 1399))
-        assertThat(deepLinkTarget("https://shownow.pages.dev/list.html/?data=abc"))
-            .isEqualTo(Library)
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/list.html/?data=abc"))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.LEGACY_LIST_LINK))
         assertThat(deepLinkTarget("HTTPS://SHOWNow.Pages.Dev/Details?type=tv&id=1399"))
             .isEqualTo(Details(mediaType = "tv", mediaId = 1399))
     }

@@ -116,7 +116,7 @@ internal fun CustomListDetailContent(
     onRestoreTarget: (SmartListTarget) -> Unit,
     onRestoreEveryTarget: () -> Unit,
     onAddItems: () -> Unit,
-    onExport: () -> Unit,
+    onShare: () -> Unit,
     onRevokeLiveLink: () -> Unit,
     onEdit: () -> Unit,
     onSortModeChange: (ListSortMode) -> Unit,
@@ -134,7 +134,7 @@ internal fun CustomListDetailContent(
     onRepair: () -> Unit,
     onSavePersonal: (ListItem, Double?, Boolean, String?) -> Unit,
     onRatingDismiss: () -> Unit,
-    onExportDismiss: () -> Unit,
+    onShareDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -192,7 +192,7 @@ internal fun CustomListDetailContent(
                     meta = listMeta(state),
                     onBack = onBack,
                     // A smart list stores no rows; its export is a snapshot of its answer (D-D).
-                    onExport = onExport,
+                    onShare = onShare,
                     onEdit = onEdit,
                     // A hidden work is a fact of this list only; the count is the whole remedy.
                     onRestoreEveryTarget = onRestoreEveryTarget.takeIf { state.hiddenCount > 0 },
@@ -271,7 +271,7 @@ internal fun CustomListDetailContent(
             state = state,
             onSavePersonal = onSavePersonal,
             onRatingDismiss = onRatingDismiss,
-            onExportDismiss = onExportDismiss,
+            onShareDismiss = onShareDismiss,
             onRevokeLiveLink = onRevokeLiveLink,
         )
 
@@ -295,7 +295,7 @@ private fun ListOverlays(
     state: CustomListDetailUiState,
     onSavePersonal: (ListItem, Double?, Boolean, String?) -> Unit,
     onRatingDismiss: () -> Unit,
-    onExportDismiss: () -> Unit,
+    onShareDismiss: () -> Unit,
     onRevokeLiveLink: () -> Unit,
 ) {
     state.ratingTarget?.let { target ->
@@ -316,7 +316,10 @@ private fun ListOverlays(
             listName = shareListName,
             liveLink = state.shareLiveLink,
             pending = state.sharePending,
-            onDismiss = onExportDismiss,
+            revoking = state.shareRevoking,
+            revoked = state.shareRevoked,
+            failed = state.shareFailed,
+            onDismiss = onShareDismiss,
             onRevokeLiveLink = onRevokeLiveLink,
         )
     }
@@ -627,7 +630,7 @@ private fun CustomListTopBar(
     title: String,
     meta: String,
     onBack: () -> Unit,
-    onExport: (() -> Unit)?,
+    onShare: (() -> Unit)?,
     onEdit: () -> Unit,
     onRestoreEveryTarget: (() -> Unit)?,
     onManageTargets: (() -> Unit)?,
@@ -669,7 +672,7 @@ private fun CustomListTopBar(
                 onOpen = { menuOpen = true },
                 onDismiss = { menuOpen = false },
                 onEdit = onEdit,
-                onExport = onExport,
+                onShare = onShare,
                 onRestoreEveryTarget = onRestoreEveryTarget,
                 onManageTargets = onManageTargets,
                 hiddenCount = hiddenCount,
@@ -687,7 +690,7 @@ private fun ListActionsMenu(
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
-    onExport: (() -> Unit)?,
+    onShare: (() -> Unit)?,
     onRestoreEveryTarget: (() -> Unit)?,
     onManageTargets: (() -> Unit)?,
     hiddenCount: Int,
@@ -708,13 +711,13 @@ private fun ListActionsMenu(
                     onEdit()
                 },
             )
-            if (onExport != null) {
+            if (onShare != null) {
                 DropdownMenuItem(
                     text = { Text(text = stringResource(R.string.library_export)) },
                     leadingIcon = { Icon(Icons.Filled.IosShare, contentDescription = null) },
                     onClick = {
                         onDismiss()
-                        onExport()
+                        onShare()
                     },
                 )
             }

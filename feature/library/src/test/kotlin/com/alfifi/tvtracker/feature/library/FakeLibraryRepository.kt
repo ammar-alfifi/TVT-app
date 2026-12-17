@@ -22,6 +22,7 @@ import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
@@ -443,8 +444,17 @@ internal class FakeWebExportRepository : com.alfifi.tvtracker.core.domain.reposi
 internal class FakeCloudBackupRepository : CloudBackupRepository {
 
     override val lastBackupAt: Flow<Long?> = MutableStateFlow(null)
+    var listShareResult: CloudResult<String> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+    var revokeListResult: CloudResult<Unit> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+    var lastListShareName: String? = null
+    var lastListShareId: String? = null
+    var lastRevokeListName: String? = null
+    var lastRevokeListId: String? = null
 
     override suspend fun backupNow(): CloudResult<BackupReceipt> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+    override suspend fun restore(): CloudResult<RestoreReceipt> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
     override suspend fun publishProfileShare(
@@ -455,11 +465,21 @@ internal class FakeCloudBackupRepository : CloudBackupRepository {
     override suspend fun revokeProfileShare(scope: ProfileShareScope): CloudResult<Unit> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
-    override suspend fun publishListShare(listName: String, rotate: Boolean): CloudResult<String> =
-        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+    override suspend fun publishListShare(
+        listName: String,
+        listId: String?,
+        rotate: Boolean,
+    ): CloudResult<String> {
+        lastListShareName = listName
+        lastListShareId = listId
+        return listShareResult
+    }
 
-    override suspend fun revokeListShare(listName: String): CloudResult<Unit> =
-        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+    override suspend fun revokeListShare(listName: String, listId: String?): CloudResult<Unit> {
+        lastRevokeListName = listName
+        lastRevokeListId = listId
+        return revokeListResult
+    }
 
     override suspend fun profileShareStatus(): CloudResult<List<ProfileTokenInfo>> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)

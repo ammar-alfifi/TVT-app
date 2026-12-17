@@ -27,4 +27,5 @@
     <string name="deep_link_invalid">This link could not be opened in the app.</string>
     <string name="deep_link_too_large">This link is too large.</string>
     <string name="deep_link_incomplete_cloud_profile">This profile link is incomplete.</string>
+    <string name="deep_link_legacy_list">Old list links no longer work. Ask the owner for a new live link.</string>
 </resources>

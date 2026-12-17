@@ -234,7 +234,7 @@ private fun ListDetailScreen(
         onRestoreTarget = viewModel::onRestoreTarget,
         onRestoreEveryTarget = viewModel::onRestoreEveryTarget,
         onAddItems = onAddItems,
-        onExport = viewModel::onExport,
+        onShare = viewModel::onShare,
         onRevokeLiveLink = viewModel::onRevokeLiveLink,
         onEdit = onEdit,
         onSortModeChange = viewModel::onSortModeChange,
@@ -260,7 +260,7 @@ private fun ListDetailScreen(
             )
         },
         onRatingDismiss = viewModel::onRatingDismiss,
-        onExportDismiss = viewModel::onExportDismiss,
+        onShareDismiss = viewModel::onShareDismiss,
         modifier = modifier,
     )
 }

@@ -14,13 +14,14 @@ import java.util.Locale
  * Parses the app's links, in every form it has to understand:
  *
  * - `https://shownow.pages.dev/details?type=movie|tv&id=NN` (plus `/person?id=`, `/profile?data=`,
- *   `/list?data=`, `/notifications`, `/settings`) — the links the app hands out: they open the app
- *   through verified Android App Links and render the web page when it is absent.
- * - Cloud profile links (`/?cloudProfile=…&token=…`, also on `/profile.html`) — the live shared
- *   profile, fetched read-only; without them the root path fell through to the browser.
+ *   `/notifications`, `/settings`) — the links the app hands out: they open the app through
+ *   verified Android App Links and render the web page when it is absent.
+ * - Cloud profile/list links (`/?cloudProfile=…&token=…`, also on `/profile.html`) — the live
+ *   shared profile or one shared list, fetched read-only; without them the root path fell through
+ *   to the browser.
  * - The web build's own forms of the same destinations: `details.html?seriesId=…&season=…&episode=…`,
- *   `list.html?data=…`, `browse.html?personId=…`, `notifications.html`, `settings.html`. Without
- *   these, a link copied from the site would be swallowed by the app and land on the home screen.
+ *   `list.html?data=…` (legacy list payload: refused with an explanation, never silently routed
+ *   to the library), `browse.html?personId=…`, `notifications.html`, `settings.html`.
  * - `tvt://details?…` — the legacy form still present in links shared before the switch.
  *
  * Uses `java.net.URI` (not `android.net.Uri`) so the parser stays unit-testable on the JVM.
@@ -38,7 +39,12 @@ internal sealed interface DeepLinkOutcome {
 }
 
 /** Why a link that names this app still cannot be opened. */
-internal enum class InvalidReason { TOO_LARGE, INCOMPLETE_CLOUD_PROFILE, UNRECOGNIZED }
+internal enum class InvalidReason {
+    TOO_LARGE,
+    INCOMPLETE_CLOUD_PROFILE,
+    LEGACY_LIST_LINK,
+    UNRECOGNIZED,
+}
 
 internal fun deepLinkTarget(uri: String?): NavKey? =
     (deepLinkOutcome(uri) as? DeepLinkOutcome.Target)?.key
@@ -82,6 +88,8 @@ private fun pathOutcome(rawPath: String?, params: Map<String, String>): DeepLink
         path in CLOUD_PROFILE_PATHS && cloud != null -> DeepLinkOutcome.Target(cloud)
         path in CLOUD_PROFILE_PATHS && isIncompleteCloudProfile(params) ->
             DeepLinkOutcome.Invalid(InvalidReason.INCOMPLETE_CLOUD_PROFILE)
+        path == PATH_LIST_HTML && !params[PARAM_DATA].isNullOrBlank() ->
+            DeepLinkOutcome.Invalid(InvalidReason.LEGACY_LIST_LINK)
         bareHomepage -> DeepLinkOutcome.Ignored
         else -> targetForPath(path, params)?.let(DeepLinkOutcome::Target)
             ?: DeepLinkOutcome.Invalid(invalidReason(params))
@@ -146,6 +154,8 @@ private fun targetForPath(path: String?, params: Map<String, String>): NavKey? {
  */
 private fun htmlPageTarget(path: String?, params: Map<String, String>): NavKey? = when (path) {
     PATH_DETAILS_HTML -> detailsTarget(params)
+    // A bare legacy list page is the closest native destination; a payload link is refused as
+    // LEGACY_LIST_LINK before reaching this table.
     PATH_LIST_HTML -> Library
     PATH_NOTIFICATIONS_HTML -> Notifications
     PATH_SETTINGS_HTML -> Settings

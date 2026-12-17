@@ -77,5 +77,10 @@ interface ProfileRepository {
      * the only way lists enter the app now. The document is re-fetched and cut to that list
      * before the import engine applies it; `null` when the link reveals no such list.
      */
-    suspend fun importSharedCloudList(username: String, token: String, listName: String): WebImportReport?
+    suspend fun importSharedCloudList(
+        username: String,
+        token: String,
+        listName: String,
+        listId: String? = null,
+    ): WebImportReport?
 }

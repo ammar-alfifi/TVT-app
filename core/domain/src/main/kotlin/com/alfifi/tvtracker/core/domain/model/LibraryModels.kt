@@ -174,6 +174,13 @@ data class CustomList(
     val kind: CustomListKind = CustomListKind.Manual,
 ) {
     /**
+     * The id this list carries inside the web backup document: its imported web UUID when it
+     * has one, otherwise the stable app-scoped id the writer emits. Share tokens key on it so
+     * renaming a list or duplicating its name never re-points an existing link.
+     */
+    val shareId: String get() = sourceId ?: "app-$id"
+
+    /**
      * The image the hub tile paints: the custom cover first, then the item the user pinned as the
      * cover, then a list item's own poster.
      */

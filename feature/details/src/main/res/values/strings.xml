@@ -78,7 +78,8 @@
     <string name="details_providers_buy">شراء</string>
     <string name="details_season_label">الموسم %1$s</string>
     <string name="details_ratings_matrix_cell">الموسم %1$s، الحلقة %2$s، التقييم %3$s</string>
-    <string name="details_ratings_matrix_cell_unrated">الموسم %1$s، الحلقة %2$s، بلا تقييم</string>
+    <string name="details_ratings_matrix_cell_unrated">الموسم %1$s، الحلقة %2$s، بلا تقييم عام</string>
+    <string name="details_ratings_matrix_cell_unrated_mine">الموسم %1$s، الحلقة %2$s، لم تقيّمها</string>
     <string name="details_ratings_unrated_short">—</string>
     <string name="details_episode_label">حلقة %1$s</string>
     <string name="details_mark_watched">علّم كمشاهدة</string>

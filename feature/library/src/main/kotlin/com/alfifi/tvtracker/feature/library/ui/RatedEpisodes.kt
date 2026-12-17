@@ -52,6 +52,7 @@ import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
 import com.alfifi.tvtracker.core.ui.component.PosterPlaceholder
 import com.alfifi.tvtracker.core.ui.component.StarRatingDisplay
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
+import com.alfifi.tvtracker.core.ui.component.isDirectImagePath
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.PinnedSort
@@ -303,7 +304,7 @@ private fun EpisodeThumbnail(
     ) {
         when {
             !stillPath.isNullOrBlank() -> TvRemoteImage(
-                url = if (isDirectImage(stillPath)) stillPath else TmdbImages.still(stillPath),
+                url = if (isDirectImagePath(stillPath)) stillPath else TmdbImages.still(stillPath),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
             )

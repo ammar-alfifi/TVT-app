@@ -200,7 +200,7 @@
     <string name="public_profile_episode_fallback">الحلقة %1$d</string>
     <string name="public_profile_season_fallback">الموسم %1$d</string>
     <string name="public_profile_liked_desc">في أعجبني</string>
-    <string name="public_profile_rating_desc">تقييمك: %1$s من %2$s</string>
+    <string name="public_profile_rating_desc">تقييم صاحب الملف: %1$s من %2$s</string>
     <string name="public_profile_import_list">استيراد القائمة إلى مكتبتي</string>
     <string name="public_profile_imported">أُضيفت «%1$s» إلى قوائمك</string>
     <string name="public_profile_import_failed">تعذّرت إضافة القائمة. حاول مجدداً لاحقاً.</string>

@@ -16,4 +16,11 @@ import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 interface ListItemResolver {
 
     suspend fun resolve(ref: ListItemRef): ListItemSnapshot?
+
+    /**
+     * Per-episode IMDb scores for one season, keyed by episode number (empty when the source
+     * knows none). One lookup for the whole season, so a shared profile enriches a long season
+     * without re-fetching the series and its season rating for every single row.
+     */
+    suspend fun episodeRatings(showId: Long, seasonNumber: Int): Map<Int, Double> = emptyMap()
 }

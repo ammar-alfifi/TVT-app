@@ -279,14 +279,14 @@ class PublicProfileViewModel @Inject constructor(
      * opened from. Only a live profile can import (a frozen snapshot carries no document to
      * re-fetch behind its token); the outcome lands as a one-shot notice on the loaded state.
      */
-    fun importSharedList(listName: String) {
+    fun importSharedList(list: SharedCloudList) {
         val standing = _uiState.value as? PublicProfileUiState.Loaded
         val link = lastUsername?.let { username -> lastToken?.let { token -> username to token } }
         val liveStanding = standing?.takeIf { it.profile.provenance is PublicProfileProvenance.Live }
         if (link == null || liveStanding == null) return
         viewModelScope.launch {
             val report = try {
-                profiles.importSharedCloudList(link.first, link.second, listName)
+                profiles.importSharedCloudList(link.first, link.second, list.name, list.listId)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -295,7 +295,7 @@ class PublicProfileViewModel @Inject constructor(
             val current = _uiState.value as? PublicProfileUiState.Loaded ?: return@launch
             _uiState.value = current.copy(
                 importNotice = if (report != null) {
-                    PublicProfileImportNotice.Imported(listName)
+                    PublicProfileImportNotice.Imported(list.name)
                 } else {
                     PublicProfileImportNotice.Failed
                 },
@@ -393,16 +393,14 @@ class PublicProfileViewModel @Inject constructor(
 
     private suspend fun fetchSeason(pair: Pair<Long, Int>): SeasonEnrichment? = try {
         val season = details.season(pair.first, pair.second)
-        // The episode's own IMDb score comes from the same resolver the library rows use, so a
-        // shared row and a shelved row can never disagree about an episode.
+        // One season-wide lookup through the same resolver the library rows use, so a shared row
+        // and a shelved row can never disagree about an episode and a long season is not fetched
+        // once per episode.
         val episodeRatings =
             if (season.ratingsUnavailable) {
                 emptyMap()
             } else {
-                season.episodes.mapNotNull { episode ->
-                    val ref = ListItemRef.Episode(pair.first, pair.second, episode.episodeNumber)
-                    resolver.resolve(ref)?.meta?.rating?.let { episode.episodeNumber to it }
-                }.toMap()
+                resolver.episodeRatings(pair.first, pair.second)
             }
         SeasonEnrichment(season = season, episodeRatings = episodeRatings)
     } catch (error: CancellationException) {
@@ -478,7 +476,7 @@ private fun SharedContentItem.enrichedByWork(
         ref is ListItemRef.Season -> contextFilledByWork(fetched).copy(
             backdropPath = fetched.backdropPath ?: backdropPath,
         )
-        ref is ListItemRef.Episode -> contextFilledByWork(fetched)
+        ref is ListItemRef.Episode -> contextFilledByWork(fetched, includeSeriesImdb = false)
         else -> filledByWork(fetched, year)
     }
 }
@@ -505,7 +503,6 @@ private fun enrichmentPersonIds(profile: SharedCloudProfile): List<Long> {
             }
         }
         .distinct()
-        .take(MAX_ENRICHED_WORKS)
 }
 
 private fun SharedCloudProfile.enriched(
@@ -548,7 +545,6 @@ private fun enrichmentTargets(profile: SharedCloudProfile): List<Pair<String, Lo
     return shelves
         .mapNotNull { item -> parseListItemKey(item.key)?.workRef() }
         .distinct()
-        .take(MAX_ENRICHED_WORKS)
 }
 
 /** The frozen card as the screen shows it: its counters in the account header's order. */
@@ -596,61 +592,109 @@ private fun ProfileShare.toPublicView(): PublicProfileView = PublicProfileView(
 /** The live document as the screen shows it: one shelf per non-empty shelf of the owner. */
 private fun SharedCloudProfile.toPublicView(
     pendingEnrichment: Boolean = false,
-): PublicProfileView = PublicProfileView(
-    name = username,
-    imageUrl = imageUrl,
-    levelId = null,
-    points = 0,
-    provenance = PublicProfileProvenance.Live,
-    pendingEnrichment = pendingEnrichment,
-    stats = listOf(
-        PublicProfileStat(R.string.profile_stat_rated, ratedCount, SECTION_RATED),
-        PublicProfileStat(R.string.profile_stat_liked, likedCount, SECTION_LIKED),
-        PublicProfileStat(R.string.profile_stat_watchlist, watchlistCount, SECTION_WATCHLIST),
-        PublicProfileStat(
-            R.string.public_profile_lists,
-            lists.size,
-            SECTION_LISTS.takeIf { !listsHidden && lists.isNotEmpty() },
-        ),
-    ),
-    sections = buildList {
-        if (likedItems.isNotEmpty()) {
-            add(
-                PublicProfileSection.Titles(
-                    key = SECTION_LIKED,
-                    headingRes = R.string.profile_stat_liked,
-                    items = likedItems,
-                ),
-            )
+): PublicProfileView {
+    val sections = LiveProfileProjection.sections(this)
+    return PublicProfileView(
+        name = username,
+        imageUrl = imageUrl,
+        levelId = null,
+        points = 0,
+        provenance = PublicProfileProvenance.Live,
+        pendingEnrichment = pendingEnrichment,
+        stats = LiveProfileProjection.stats(this, sections),
+        sections = sections,
+    )
+}
+
+private object LiveProfileProjection {
+
+    fun sections(profile: SharedCloudProfile): List<PublicProfileSection> = with(profile) {
+        buildList {
+            if (likedItems.isNotEmpty()) {
+                add(
+                    PublicProfileSection.Titles(
+                        key = SECTION_LIKED,
+                        headingRes = R.string.profile_stat_liked,
+                        items = likedItems,
+                    ),
+                )
+            }
+            if (ratedItems.isNotEmpty()) {
+                add(
+                    PublicProfileSection.Titles(
+                        key = SECTION_RATED,
+                        headingRes = R.string.profile_stat_rated,
+                        items = ratedItems,
+                    ),
+                )
+            }
+            if (watchlistItems.isNotEmpty()) {
+                add(
+                    PublicProfileSection.Titles(
+                        key = SECTION_WATCHLIST,
+                        headingRes = R.string.profile_stat_watchlist,
+                        items = watchlistItems,
+                    ),
+                )
+            }
+            when {
+                listsHidden -> add(PublicProfileSection.ListsHidden)
+                lists.isNotEmpty() -> add(PublicProfileSection.Lists(lists))
+            }
         }
-        if (ratedItems.isNotEmpty()) {
-            add(
-                PublicProfileSection.Titles(
-                    key = SECTION_RATED,
-                    headingRes = R.string.profile_stat_rated,
-                    items = ratedItems,
-                ),
-            )
+    }
+
+    fun stats(
+        profile: SharedCloudProfile,
+        sections: List<PublicProfileSection>,
+    ): List<PublicProfileStat> = with(profile) {
+        fun sectionKeyIfPresent(sectionKey: String): String? =
+            sectionKey.takeIf { key -> sections.any { section -> LiveProfileProjection.sectionKeyOf(section) == key } }
+        buildList {
+            // A list-scoped link grants one list and nothing of the wider profile: showing
+            // «مقيّمة 0 / أعجبني 0 / قائمة الانتظار 0» there would state numbers the token never revealed.
+            if (!listScoped) {
+                add(
+                    PublicProfileStat(
+                        labelRes = R.string.profile_stat_rated,
+                        value = ratedCount,
+                        sectionKey = sectionKeyIfPresent(SECTION_RATED),
+                    ),
+                )
+                add(
+                    PublicProfileStat(
+                        labelRes = R.string.profile_stat_liked,
+                        value = likedCount,
+                        sectionKey = sectionKeyIfPresent(SECTION_LIKED),
+                    ),
+                )
+                add(
+                    PublicProfileStat(
+                        labelRes = R.string.profile_stat_watchlist,
+                        value = watchlistCount,
+                        sectionKey = sectionKeyIfPresent(SECTION_WATCHLIST),
+                    ),
+                )
+            }
+            if (listScoped || !listsHidden) {
+                add(
+                    PublicProfileStat(
+                        labelRes = R.string.public_profile_lists,
+                        value = lists.size,
+                        sectionKey = sectionKeyIfPresent(SECTION_LISTS),
+                    ),
+                )
+            }
         }
-        if (watchlistItems.isNotEmpty()) {
-            add(
-                PublicProfileSection.Titles(
-                    key = SECTION_WATCHLIST,
-                    headingRes = R.string.profile_stat_watchlist,
-                    items = watchlistItems,
-                ),
-            )
-        }
-        when {
-            listsHidden -> add(PublicProfileSection.ListsHidden)
-            lists.isNotEmpty() -> add(
-                PublicProfileSection.Lists(
-                    lists,
-                ),
-            )
-        }
-    },
-)
+    }
+
+    fun sectionKeyOf(section: PublicProfileSection): String = when (section) {
+        is PublicProfileSection.Titles -> section.key
+        is PublicProfileSection.Badges -> SECTION_BADGES
+        is PublicProfileSection.Lists -> SECTION_LISTS
+        PublicProfileSection.ListsHidden -> SECTION_LISTS
+    }
+}
 
 private val CloudFailure.isRetryable: Boolean
     get() = this in RETRYABLE_FAILURES
@@ -669,5 +713,4 @@ private const val SECTION_LIKED = "liked"
 private const val SECTION_RATED = "rated"
 private const val SECTION_WATCHLIST = "watchlist"
 
-internal const val MAX_ENRICHED_WORKS = 120
 private const val ENRICH_CONCURRENCY = 6

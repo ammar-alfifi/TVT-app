@@ -78,7 +78,8 @@
     <string name="details_providers_buy">Buy</string>
     <string name="details_season_label">Season %1$s</string>
     <string name="details_ratings_matrix_cell">Season %1$s, episode %2$s, rated %3$s</string>
-    <string name="details_ratings_matrix_cell_unrated">Season %1$s, episode %2$s, not rated</string>
+    <string name="details_ratings_matrix_cell_unrated">Season %1$s, episode %2$s, no public rating</string>
+    <string name="details_ratings_matrix_cell_unrated_mine">Season %1$s, episode %2$s, not rated by you</string>
     <string name="details_ratings_unrated_short">—</string>
     <string name="details_episode_label">Episode %1$s</string>
     <string name="details_mark_watched">Mark as watched</string>

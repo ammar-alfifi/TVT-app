@@ -133,6 +133,7 @@ internal class FakeProfileRepository : ProfileRepository {
         username: String,
         token: String,
         listName: String,
+        listId: String?,
     ): WebImportReport? {
         importedListName = listName
         return importReport

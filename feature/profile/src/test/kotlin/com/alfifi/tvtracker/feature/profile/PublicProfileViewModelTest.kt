@@ -110,6 +110,8 @@ class PublicProfileViewModelTest {
                 lists = listOf(SharedCloudList(name = "قائمتي", itemCount = 4)),
                 listsHidden = false,
                 likedItems = listOf(SharedContentItem(key = "movie:603")),
+                ratedItems = listOf(SharedContentItem(key = "movie:604", rating = 8.0)),
+                watchlistItems = listOf(SharedContentItem(key = "movie:605")),
             ),
         )
 
@@ -326,7 +328,7 @@ class PublicProfileViewModelTest {
         assertThat(episode?.year).isEqualTo(2011)
         assertThat(episode?.runtimeMinutes).isEqualTo(47)
         assertThat(episode?.workTitle).isEqualTo("بوابة النجوم")
-        assertThat(episode?.imdbRating).isEqualTo(8.6)
+        assertThat(episode?.imdbRating).isNull()
         val listed = profile?.sections?.filterIsInstance<PublicProfileSection.Lists>()
             ?.single()?.lists?.single()?.items
         val season = listed?.get(1)
@@ -546,6 +548,81 @@ class PublicProfileViewModelTest {
     }
 
     @Test
+    fun `an episode keeps its own imdb score, never the series score`() = runTest(testDispatcher) {
+        profiles.sharedCloud = CloudResult.Success(
+            SharedCloudProfile(
+                username = "ammar",
+                ratedCount = 0,
+                likedCount = 1,
+                watchlistCount = 0,
+                lists = emptyList(),
+                listsHidden = true,
+                likedItems = listOf(SharedContentItem(key = "tv:1396:s5:e14", rating = 10.0)),
+            ),
+        )
+        details.put("tv", 1396, "بوابة النجوم", "/stargate.jpg", "1997-07-27", imdbRating = 8.6)
+        seedSeason5()
+        resolver.seasonRatings[5] = mapOf(14 to 7.4)
+
+        viewModel.loadLive("ammar", "token-1")
+
+        val episode = viewModel.uiState.value.loadedOrNull?.titles("liked")?.single()
+        assertThat(episode?.imdbRating).isEqualTo(7.4)
+    }
+
+    @Test
+    fun `a list-scoped link hides the wider profile counters and only lists stay clickable`() =
+        runTest(testDispatcher) {
+            profiles.sharedCloud = CloudResult.Success(
+                SharedCloudProfile(
+                    username = "ammar",
+                    ratedCount = 0,
+                    likedCount = 0,
+                    watchlistCount = 0,
+                    lists = listOf(
+                        SharedCloudList(
+                            name = "قائمتي",
+                            itemCount = 1,
+                            listId = "app-7",
+                            items = listOf(SharedContentItem(key = "movie:603")),
+                        ),
+                    ),
+                    listsHidden = false,
+                    listScoped = true,
+                ),
+            )
+
+            viewModel.loadLive("ammar", "token-1")
+
+            val profile = viewModel.uiState.value.loadedOrNull
+            assertThat(profile?.stats?.map { it.labelRes })
+                .containsExactly(R.string.public_profile_lists).inOrder()
+            assertThat(profile?.stats?.single()?.sectionKey).isEqualTo("lists")
+        }
+
+    @Test
+    fun `a shelf with a zero count is not clickable`() = runTest(testDispatcher) {
+        profiles.sharedCloud = CloudResult.Success(
+            SharedCloudProfile(
+                username = "ammar",
+                ratedCount = 0,
+                likedCount = 1,
+                watchlistCount = 0,
+                lists = emptyList(),
+                listsHidden = true,
+                likedItems = listOf(SharedContentItem(key = "movie:603")),
+            ),
+        )
+
+        viewModel.loadLive("ammar", "token-1")
+
+        val stats = viewModel.uiState.value.loadedOrNull?.stats.orEmpty()
+        assertThat(stats.first { it.labelRes == R.string.profile_stat_rated }.sectionKey).isNull()
+        assertThat(stats.first { it.labelRes == R.string.profile_stat_watchlist }.sectionKey).isNull()
+        assertThat(stats.first { it.labelRes == R.string.profile_stat_liked }.sectionKey).isEqualTo("liked")
+    }
+
+    @Test
     fun `a refused token lands on the invalid state`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS)
 
@@ -559,6 +636,10 @@ class PublicProfileViewModelTest {
 private class FakeListItemResolver : ListItemResolver {
 
     val snapshots = mutableMapOf<String, ListItemSnapshot>()
+    val seasonRatings = mutableMapOf<Int, Map<Int, Double>>()
 
     override suspend fun resolve(ref: ListItemRef): ListItemSnapshot? = snapshots[ref.itemKey]
+
+    override suspend fun episodeRatings(showId: Long, seasonNumber: Int): Map<Int, Double> =
+        seasonRatings[seasonNumber].orEmpty()
 }

@@ -7,6 +7,9 @@ import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -15,8 +18,9 @@ import kotlinx.serialization.json.put
 import org.junit.Test
 
 /**
- * The protocol against a fake channel: register → upload → index, plus the ways it must refuse
- * to corrupt an account (empty payload, failed rotation, wrong password).
+ * The protocol against a fake channel: register → upload → index → restore, plus the four ways it
+ * must refuse to corrupt an account (empty payload, failed rotation, wrong password, restore racing
+ * with an upload).
  */
 class CloudSyncTest {
 
@@ -367,6 +371,22 @@ class CloudSyncTest {
     }
 
     @Test
+    fun `restore applies the payload and keeps the document for the next upload`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 1))
+        fixture.api.documents[1] = FakeTelegramApi.Stored(1, "backup_1.json", "حساب", RESTORED_PAYLOAD)
+
+        val result = fixture.backups.restore()
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val receipt = (result as CloudResult.Success).value
+        assertThat(receipt.items).isEqualTo(2)
+        assertThat(fixture.import.imported).containsExactly(RESTORED_PAYLOAD)
+        assertThat(fixture.storage.pendingPayload()).contains("unlocked_badges")
+        assertThat(fixture.storage.pendingPayload()).contains("\"customTabs\"")
+    }
+
+    @Test
     fun `a failed index rotation deletes the new document and keeps the old code`() = runTest {
         val fixture = Fixture()
         fixture.accounts.register("ammar", "Secret123")
@@ -396,6 +416,7 @@ class CloudSyncTest {
             index = fixture.index,
             documents = fixture.documents,
             exportRepository = FakeWebExport(PAYLOAD),
+            importRepository = FakeWebImport(),
             settings = fixture.settings,
         )
         val registered = CloudAccountRepositoryImpl(
@@ -536,6 +557,24 @@ class CloudSyncTest {
     }
 
     @Test
+    fun `restore in flight makes a backup refuse instead of overwriting`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 1))
+        fixture.api.documents[1] = FakeTelegramApi.Stored(1, "backup_1.json", "حساب", RESTORED_PAYLOAD)
+        val gate = CompletableDeferred<Unit>()
+        fixture.import.gate = gate
+
+        val restore = launch { fixture.backups.restore() }
+        runCurrent()
+        val result = fixture.backups.backupNow()
+
+        assertThat(result).isEqualTo(CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS))
+        gate.complete(Unit)
+        restore.join()
+        assertThat(fixture.restoreCompleted).isTrue()
+    }
+
+    @Test
     fun `a rate limit is retried after the stated delay`() = runTest {
         val fixture = Fixture()
         fixture.api.rateLimitOnce = 1
@@ -600,7 +639,7 @@ class CloudSyncTest {
     }
 
     @Test
-    fun `a legacy document hash is upgraded on the next backup after sign-in`() = runTest {
+    fun `a legacy document hash is upgraded on the first sign-in`() = runTest {
         val fixture = Fixture()
         val legacy = WebPasswordHasher.hash("Secret123")
         fixture.api.documents[1] = FakeTelegramApi.Stored(
@@ -616,15 +655,14 @@ class CloudSyncTest {
         val session = fixture.storage.current()!!
         assertThat(WebPasswordHasher.needsUpgrade(session.passwordHash)).isFalse()
         assertThat(WebPasswordHasher.verify("Secret123", session.passwordHash)).isTrue()
-        // Sign-in itself uploads nothing; the upgrade is written back by the next backup.
-        fixture.backups.backupNow()
+        // The upgrade is written back so the channel stops carrying the unsalted digest.
         val uploaded = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
         assertThat(uploaded).contains("pbkdf2-sha256")
         assertThat(uploaded).doesNotContain(legacy)
     }
 
     @Test
-    fun `sign-in never overwrites the account document`() = runTest {
+    fun `a failed restore never lets the hash upgrade overwrite the account document`() = runTest {
         val fixture = Fixture()
         val legacy = WebPasswordHasher.hash("Secret123")
         fixture.api.documents[1] = FakeTelegramApi.Stored(
@@ -633,8 +671,10 @@ class CloudSyncTest {
             "حساب",
             """{"_profile":{"username":"ammar","passwordHash":"$legacy"}}""",
         )
-        // Sign-in applies nothing and uploads nothing: the account document stays as it was,
-        // and the re-hashed profile rides the next scheduled backup instead.
+        // The document exists and is readable by the channel, but this build cannot apply it. The
+        // upload that writes the re-hashed profile would then carry this device's data instead of
+        // the account's — the one path where signing in could destroy the user's library.
+        fixture.import.failing = true
         val documentsBefore = fixture.api.documents.keys.toSet()
 
         val result = fixture.accounts.login("ammar", "Secret123", syncCode = 1)
@@ -672,6 +712,7 @@ class CloudSyncTest {
         val api: FakeTelegramApi = FakeTelegramApi(),
         val storage: FakeSessionStorage = FakeSessionStorage(),
         val export: FakeWebExport = FakeWebExport(PAYLOAD),
+        val import: FakeWebImport = FakeWebImport(),
         val settings: SyncSettingsSource = FakeSyncSettings(),
     ) {
         val gateway = TelegramGateway(api, api)
@@ -683,6 +724,7 @@ class CloudSyncTest {
             index = index,
             documents = documents,
             exportRepository = export,
+            importRepository = import,
             settings = settings,
         )
         val accounts = CloudAccountRepositoryImpl(
@@ -692,6 +734,8 @@ class CloudSyncTest {
             documents = documents,
             backups = backups,
         )
+
+        val restoreCompleted: Boolean get() = import.imported.isNotEmpty()
     }
 
     private class FakeSyncSettings : SyncSettingsSource {
@@ -715,6 +759,15 @@ class CloudSyncTest {
             put("personalRatingScale", "10")
             put("titleLanguage", "ar")
             put("notification_history", "[]")
+        }.toString()
+
+        val RESTORED_PAYLOAD: String = buildJsonObject {
+            put("customTabs", "[]")
+            put("theme", "light")
+            put("unlocked_badges", """["first_list"]""")
+            put("_profile", buildJsonObject { put("username", "ammar") })
+            put("personalRatingScale", "10")
+            put("animationsEnabled", "true")
         }.toString()
     }
 }

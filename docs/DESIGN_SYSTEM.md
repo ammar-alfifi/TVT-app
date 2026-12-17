@@ -83,6 +83,8 @@
 | بطاقة (أي سطح مستطيل) | `TvCard` — يملك `surfaceContainerHigh` + حدّ `1dp outlineVariant` معًا؛ `Card` المجرّدة ممنوعة بـ`DesignTokensTest` |
 | مفتاح تشغيل | `TvSwitch` (`core/ui/component`) |
 | مبدّل نوع العمل | `TvKindSwitch` |
+| صف وسائط عريض (قوائم وملف عام) | `TvWideMediaRow` + `TvWideMediaRowData` |
+| صورة صف/ملصق قائمة من أي مصدر | `ListItemImage` |
 | بطاقة عمل في شبكة | `TvMediaPosterCard` / `TvLibraryCard` |
 | بطاقة إحصاء | `TvStatCard` |
 | ورقة تقييم | `RatingFeedbackSheet` |

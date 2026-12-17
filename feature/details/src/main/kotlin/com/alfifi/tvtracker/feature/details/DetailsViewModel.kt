@@ -648,7 +648,7 @@ class DetailsViewModel @Inject constructor(
         // the confirmation — or take the screen's scope down with it. Real cancellation
         // still propagates via [runCatchingCancellable].
         runCatchingCancellable {
-            repository.completeIfAllEpisodesWatched(details.toSummary(), details.numberOfEpisodes)
+            repository.completeIfAllEpisodesWatched(details.toSummary(), details.regularEpisodeTotal())
         }
     }
 
@@ -1184,7 +1184,7 @@ class DetailsViewModel @Inject constructor(
 
     /** True when the title is flagged watched but the stored episodes no longer reach the end. */
     private suspend fun completionLost(details: MediaDetails): Boolean {
-        val total = details.numberOfEpisodes?.takeIf { it > 0 } ?: 0
+        val total = details.regularEpisodeTotal().takeIf { it > 0 } ?: 0
         return total > 0 &&
             _uiState.value.watched &&
             repository.watchedEpisodeCount(details.mediaId) < total
@@ -1281,8 +1281,8 @@ class DetailsViewModel @Inject constructor(
             val derived = transform(state).withDerived()
             // The one protection decision (override over global, behind the started and
             // finished gates) is resolved here and nowhere else, so every spoiler branch
-            // reads the same answer. The finished gate reads the same regular-spine counts
-            // as completion everywhere else: unwatched specials keep nothing alive.
+            // reads the same answer. The finished gate reads the same regular-spine count
+            // (season > 0 only) as completion everywhere else: unwatched specials keep nothing alive.
             // While the next unwatched episode has not aired yet, that answer narrows to stills
             // and overviews only: the full scope (scores, hero, summaries) stands down until
             // the episode the user is waiting for actually exists to watch.
@@ -1297,7 +1297,7 @@ class DetailsViewModel @Inject constructor(
                     global = spoilerGlobal,
                     override = spoilerOverrides[derived.mediaId],
                     watchedEpisodes = derived.watchedEpisodes,
-                    totalEpisodes = derived.details?.numberOfEpisodes ?: 0,
+                    totalEpisodes = derived.details?.regularEpisodeTotal() ?: 0,
                 )
             } else {
                 true

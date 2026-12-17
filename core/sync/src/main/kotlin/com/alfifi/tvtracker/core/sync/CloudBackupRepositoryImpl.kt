@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.sync
 
+import com.alfifi.tvtracker.core.data.webimport.SharedDocumentScope
 import com.alfifi.tvtracker.core.data.webimport.WebIndexCodec
 import com.alfifi.tvtracker.core.data.webimport.WebPayloadSupport
 import com.alfifi.tvtracker.core.domain.AppLinks
@@ -10,9 +11,13 @@ import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.PublicProfileDocument
+import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
+import com.alfifi.tvtracker.core.domain.model.WebImportMode
+import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.SessionStorage
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
+import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,9 +29,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Uploads the account's document and publishes its share links, mirroring the web's `backup()`.
+ * Uploads and restores the account's document and publishes its share links, mirroring the web's
+ * `backup()` and `restore()`.
  *
- * One behaviour is inherited on purpose:
+ * Two behaviours are inherited on purpose:
+ * - **Last write wins.** A restore applies every key the payload carries; there is no `updatedAt`
+ *   merge, because a merge would make the phone and the web diverge after an offline session.
  * - **The index is updated before the new sync code is trusted.** If the index write fails, the
  *   freshly uploaded document is deleted and the old code stays, so a failed rotation can never
  *   orphan the account.
@@ -40,14 +48,24 @@ class CloudBackupRepositoryImpl @Inject constructor(
     private val index: CloudIndex,
     private val documents: CloudDocuments,
     private val exportRepository: WebExportRepository,
+    private val importRepository: WebImportRepository,
 ) : CloudBackupRepository {
 
     private val mutex = Mutex()
 
+    @Volatile
+    private var restoring = false
+
     override val lastBackupAt: Flow<Long?> = sessions.lastBackupAt
 
     override suspend fun backupNow(): CloudResult<BackupReceipt> {
+        if (restoring) {
+            return CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
+        }
         return mutex.withLock {
+            if (restoring) {
+                return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
+            }
             // Re-read inside the lock: an account switch while this call waited must not let
             // the captured session upload (or stamp its sync code) under the new account.
             val session = sessions.current()
@@ -74,6 +92,42 @@ class CloudBackupRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun restore(): CloudResult<RestoreReceipt> {
+        return mutex.withLock {
+            val session = sessions.current()
+                ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+            restoring = true
+            try {
+                // A failed fetch is not a missing backup: NETWORK/429 must offer a retry, and only
+                // NOT_FOUND may tell the user their account has no document.
+                val fetched = documents.fetch(session.syncCode)
+                val payload = (fetched as? CloudResult.Success)?.value
+                    ?: return@withLock fetched.asFailure()
+                // Ownership: the settings retry path must never apply another account's
+                // document (a stale/cross-account sync code) over the local library.
+                if (!ownsPayload(payload, session.username)) {
+                    return@withLock CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS)
+                }
+                val report = importRepository.import(
+                    payload = payload,
+                    source = WebImportSource.BACKUP_FILE,
+                    mode = WebImportMode.REPLACE_EXISTING,
+                ) ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
+                rememberPendingPayload(payload)
+                CloudResult.Success(
+                    RestoreReceipt(
+                        lists = report.listsCreated + report.listsMerged,
+                        items = report.itemsImported,
+                        titles = report.titlesImported,
+                        restoredAt = System.currentTimeMillis(),
+                    ),
+                )
+            } finally {
+                restoring = false
+            }
+        }
+    }
+
     /**
      * Publishes the web's shared-profile link. The recipient's page reads the account document, so
      * the payload is uploaded first: a share tap must show the ratings, likes and lists as they are
@@ -84,6 +138,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
         return mutex.withLock {
             val session = sessions.current()
                 ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+            if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
             // The tokens live in the document, not in this app: read them back so publishing a
             // link never invalidates the ones already shared. Each scope owns its token, and a
             // rotation replaces only that scope's entry.
@@ -102,6 +157,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
         return mutex.withLock {
             val session = sessions.current()
                 ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+            if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
             val read = CloudShareTokens.sharesOf(documents.fetch(session.syncCode))
             val shares = (read as? CloudResult.Success)?.value
                 ?: return@withLock read.asFailure()
@@ -116,14 +172,15 @@ class CloudBackupRepositoryImpl @Inject constructor(
      * reveals only the named list. Uploaded first like a profile publish.
      */
     @Suppress("CyclomaticComplexMethod") // one publish pass: fetch, tokens, upload
-    override suspend fun publishListShare(listName: String, rotate: Boolean): CloudResult<String> {
+    override suspend fun publishListShare(listName: String, listId: String?, rotate: Boolean): CloudResult<String> {
         return mutex.withLock {
             val session = sessions.current()
                 ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+            if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
             val read = CloudShareTokens.sharesOf(documents.fetch(session.syncCode))
             val shares = (read as? CloudResult.Success)?.value
                 ?: return@withLock read.asFailure()
-            val (token, sharesWithToken) = CloudShareTokens.withListToken(shares, listName, rotate)
+            val (token, sharesWithToken) = CloudShareTokens.withListToken(shares, listName, listId, rotate)
             when (val uploaded = uploadWithShares(session, sharesWithToken)) {
                 is CloudResult.Success -> CloudResult.Success(AppLinks.cloudProfile(session.username, token))
                 is CloudResult.Failure -> uploaded.asFailure()
@@ -131,14 +188,15 @@ class CloudBackupRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun revokeListShare(listName: String): CloudResult<Unit> {
+    override suspend fun revokeListShare(listName: String, listId: String?): CloudResult<Unit> {
         return mutex.withLock {
             val session = sessions.current()
                 ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+            if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
             val read = CloudShareTokens.sharesOf(documents.fetch(session.syncCode))
             val shares = (read as? CloudResult.Success)?.value
                 ?: return@withLock read.asFailure()
-            val remaining = CloudShareTokens.withoutList(shares, listName)
+            val remaining = CloudShareTokens.withoutList(shares, listName, listId)
             if (remaining == shares) return@withLock CloudResult.Success(Unit)
             uploadWithShares(session, remaining)
         }
@@ -148,6 +206,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
         return mutex.withLock {
             val session = sessions.current()
                 ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+            if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
             val read = CloudShareTokens.sharesOf(documents.fetch(session.syncCode))
             val shares = (read as? CloudResult.Success)?.value
                 ?: return@withLock read.asFailure()
@@ -163,6 +222,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
      */
     override suspend fun fetchPublicDocument(username: String, token: String): CloudResult<PublicProfileDocument> {
         return mutex.withLock {
+            if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
             val read = index.read()
             val snapshot = (read as? CloudResult.Success)?.value
                 ?: return@withLock read.asFailure()
@@ -176,13 +236,29 @@ class CloudBackupRepositoryImpl @Inject constructor(
                 ?: return@withLock sharesResult.asFailure()
             val noLists = CloudShareTokens.noListsOf(shares, token)
             val listName = CloudShareTokens.listNameOf(shares, token)
+            val listId = CloudShareTokens.listIdOf(shares, token)
+            // Scope before returning: the caller never receives the raw account document, the
+            // owner's password verifier/tokens, or content this token does not grant.
             when {
-                noLists != null -> CloudResult.Success(
-                    PublicProfileDocument(text = text, noLists = noLists),
-                )
-                listName != null -> CloudResult.Success(
-                    PublicProfileDocument(text = text, noLists = false, listName = listName),
-                )
+                noLists != null -> {
+                    val scoped = SharedDocumentScope.profile(text, noLists = noLists)
+                        ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
+                    CloudResult.Success(
+                        PublicProfileDocument(text = scoped, noLists = noLists),
+                    )
+                }
+                listName != null -> {
+                    val scoped = SharedDocumentScope.onlyList(text, listName, listId)
+                        ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
+                    CloudResult.Success(
+                        PublicProfileDocument(
+                            text = scoped,
+                            noLists = false,
+                            listName = listName,
+                            listId = listId,
+                        ),
+                    )
+                }
                 else -> CloudResult.Failure(
                     CloudFailure.INVALID_CREDENTIALS,
                     "الرابط غير صالح أو أُلغي",
@@ -419,9 +495,9 @@ class CloudBackupRepositoryImpl @Inject constructor(
      * `WebPayloadSupport.carryOver` needs their original values on the next upload.
      */
     private suspend fun rememberPendingPayload(payload: String) {
-        // Best-effort in its caller (publish): the upload has already
+        // Best-effort in both callers (restore and publish): the import/upload has already
         // succeeded by the time this runs, so a DataStore failure here must not escape as an
-        // exception and turn a successful publish into a reported failure. The cost of
+        // exception and turn a successful restore/publish into a reported failure. The cost of
         // losing the pending copy is only the unmodelled keys on the next upload.
         runCatching { sessions.savePendingPayload(payload) }
             .onFailure { error ->
@@ -432,6 +508,17 @@ class CloudBackupRepositoryImpl @Inject constructor(
     private fun caption(username: String, stamp: Long): String {
         val date = Instant.ofEpochMilli(stamp).toString()
         return "حساب: ${username.replace('\n', ' ')}\nالتاريخ: $date"
+    }
+
+    /** The payload's `_profile.username` (or legacy `cloud_username`) matches [username]. */
+    private fun ownsPayload(payload: String, username: String): Boolean {
+        val root = runCatching { telegramJson.parseToJsonElement(payload) as? JsonObject }.getOrNull()
+            ?: return false
+        val profile = root[PROFILE_KEY] as? JsonObject
+        val owner = (profile?.get("username") as? JsonPrimitive)?.content
+            ?: (root["cloud_username"] as? JsonPrimitive)?.content
+            ?: return false
+        return owner == username
     }
 
     private companion object {

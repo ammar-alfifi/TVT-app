@@ -26,11 +26,18 @@ data class CustomListDetailUiState(
     val itemsLoaded: Boolean = false,
     /** The list being shared, or null while no share dialog is open. */
     val shareListName: String? = null,
+    /** The stable id the share token keys on, so renaming never breaks the link. */
+    val shareListId: String? = null,
     /** The live cloud link revealing only this list, once it is minted. */
     val shareLiveLink: String? = null,
-    /** True while the link is being minted, so the dialog can say it is working.
-     */
+    /** True while the link is being minted, so the dialog can say it is working. */
     val sharePending: Boolean = false,
+    /** True while the live link is being revoked. */
+    val shareRevoking: Boolean = false,
+    /** True after the link was revoked successfully; the dialog confirms it instead of failing. */
+    val shareRevoked: Boolean = false,
+    /** True when minting or revoking failed; the dialog says so and keeps the link for retry. */
+    val shareFailed: Boolean = false,
     /** Items whose snapshot is still being fetched (imported keys); drives the banner. */
     val pendingEnrichment: Int = 0,
     /** The rating sheet's target, or null when closed. */

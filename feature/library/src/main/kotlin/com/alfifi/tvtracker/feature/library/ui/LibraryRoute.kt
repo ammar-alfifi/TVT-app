@@ -88,6 +88,9 @@ fun LibraryRoute(
             listName = shareListName,
             liveLink = state.shareLiveLink,
             pending = state.sharePending,
+            revoking = state.shareRevoking,
+            revoked = state.shareRevoked,
+            failed = state.shareFailed,
             onDismiss = viewModel::onShareDismiss,
             onRevokeLiveLink = viewModel::onRevokeShareLink,
         )

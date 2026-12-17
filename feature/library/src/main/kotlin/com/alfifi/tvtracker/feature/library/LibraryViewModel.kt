@@ -198,26 +198,66 @@ class LibraryViewModel @Inject constructor(
     /** Opens the share dialog for [list] and mints its live link behind it. */
     fun onShareList(list: CustomList) {
         _uiState.update {
-            it.copy(shareListName = list.name, shareLiveLink = null, sharePending = true)
+            it.copy(
+                shareListName = list.name,
+                shareListId = list.shareId,
+                shareLiveLink = null,
+                sharePending = true,
+                shareRevoking = false,
+                shareRevoked = false,
+                shareFailed = false,
+            )
         }
         viewModelScope.launch {
             val link = runCatchingCancellable {
-                (cloudBackup.publishListShare(list.name) as? CloudResult.Success)?.value
+                (cloudBackup.publishListShare(list.name, list.shareId) as? CloudResult.Success)?.value
             }.getOrNull()
-            _uiState.update { it.copy(shareLiveLink = link, sharePending = false) }
+            _uiState.update {
+                if (it.shareListId != list.shareId) {
+                    it
+                } else {
+                    it.copy(shareLiveLink = link, sharePending = false, shareFailed = link == null)
+                }
+            }
         }
     }
 
     fun onShareDismiss() = _uiState.update {
-        it.copy(shareListName = null, shareLiveLink = null, sharePending = false)
+        it.copy(
+            shareListName = null,
+            shareListId = null,
+            shareLiveLink = null,
+            sharePending = false,
+            shareRevoking = false,
+            shareRevoked = false,
+            shareFailed = false,
+        )
     }
 
-    /** Stops the live link handed out for the open list; the dialog says it is gone. */
+    /** Stops the live link handed out for the open list; the result is reported, never assumed. */
     fun onRevokeShareLink() {
-        val listName = _uiState.value.shareListName ?: return
-        _uiState.update { it.copy(shareLiveLink = null) }
+        val state = _uiState.value
+        val listName = state.shareListName ?: return
+        if (state.shareRevoking) return
+        _uiState.update { it.copy(shareRevoking = true, shareFailed = false) }
         viewModelScope.launch {
-            runCatchingCancellable { cloudBackup.revokeListShare(listName) }
+            val revoked = runCatchingCancellable {
+                cloudBackup.revokeListShare(listName, state.shareListId) is CloudResult.Success
+            }.getOrDefault(false)
+            _uiState.update { current ->
+                if (current.shareListName != listName) {
+                    current
+                } else if (revoked) {
+                    current.copy(
+                        shareLiveLink = null,
+                        shareRevoking = false,
+                        shareRevoked = true,
+                        shareFailed = false,
+                    )
+                } else {
+                    current.copy(shareRevoking = false, shareFailed = true)
+                }
+            }
         }
     }
 }

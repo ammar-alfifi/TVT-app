@@ -248,6 +248,42 @@ class CloudShareTokensTest {
     }
 
     @Test
+    fun `list tokens key on the stable list id so rename or duplicate names never alias`() {
+        val (sharedListToken, shares) = CloudShareTokens.withListToken(
+            JsonObject(emptyMap()),
+            "أفضل الحلقات",
+            listId = "app-7",
+            rotate = false,
+            now = mintedAt,
+        )
+        assertThat(CloudShareTokens.listIdOf(shares, sharedListToken, mintedAt)).isEqualTo("app-7")
+
+        // Same display name, another list: a fresh token, both live.
+        val (otherToken, both) = CloudShareTokens.withListToken(
+            shares,
+            "أفضل الحلقات",
+            listId = "app-8",
+            rotate = false,
+            now = mintedAt,
+        )
+        assertThat(otherToken).isNotEqualTo(sharedListToken)
+        assertThat(CloudShareTokens.listIdOf(both, sharedListToken, mintedAt)).isEqualTo("app-7")
+        assertThat(CloudShareTokens.listIdOf(both, otherToken, mintedAt)).isEqualTo("app-8")
+
+        // Reusing the renamed list by id keeps its token; revoking the id leaves the duplicate alone.
+        val (reused, _) = CloudShareTokens.withListToken(
+            both,
+            "اسم جديد",
+            listId = "app-7",
+            rotate = false,
+            now = mintedAt,
+        )
+        assertThat(reused).isEqualTo(sharedListToken)
+        assertThat(CloudShareTokens.withoutList(both, "اسم جديد", "app-7").keys)
+            .containsExactly(otherToken)
+    }
+
+    @Test
     fun `a list token is minted once, reused, rotated alone, and dies at expiry`() {
         val (token, shares) = CloudShareTokens.withListToken(
             JsonObject(emptyMap()),

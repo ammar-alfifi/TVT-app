@@ -24,8 +24,11 @@ class SeasonRatingsModelTest {
             if (rated) {
                 "الموسم $season، الحلقة $episode، التقييم $score"
             } else {
-                "الموسم $season، الحلقة $episode، بلا تقييم"
+                "الموسم $season، الحلقة $episode، بلا تقييم عام"
             }
+        },
+        cellDescriptionMineUnrated = { season, episode ->
+            "الموسم $season، الحلقة $episode، لم تقيّمها"
         },
         noSeasonRatings = "لا توجد تقييمات",
     )
@@ -74,7 +77,7 @@ class SeasonRatingsModelTest {
             assertThat(model.scoreText).isEqualTo("—")
             assertThat(model.band).isNull()
             assertThat(model.hasScore).isFalse()
-            assertThat(model.description).isEqualTo("الموسم 1، الحلقة 8، بلا تقييم")
+            assertThat(model.description).isEqualTo("الموسم 1، الحلقة 8، بلا تقييم عام")
         }
     }
 
@@ -87,7 +90,7 @@ class SeasonRatingsModelTest {
         assertThat(model.band).isNull()
         assertThat(model.hasScore).isFalse()
         assertThat(model.mine).isTrue()
-        assertThat(model.description).isEqualTo("الموسم 1، الحلقة 8، بلا تقييم، قيّمتها")
+        assertThat(model.description).isEqualTo("الموسم 1، الحلقة 8، بلا تقييم عام، قيّمتها")
     }
 
     @Test
@@ -191,7 +194,7 @@ class SeasonRatingsModelTest {
         assertThat(model.band).isNull()
         assertThat(model.hasScore).isFalse()
         assertThat(model.mine).isFalse()
-        assertThat(model.description).isEqualTo("الموسم 1، الحلقة 8، بلا تقييم")
+        assertThat(model.description).isEqualTo("الموسم 1، الحلقة 8، لم تقيّمها")
     }
 
     @Test

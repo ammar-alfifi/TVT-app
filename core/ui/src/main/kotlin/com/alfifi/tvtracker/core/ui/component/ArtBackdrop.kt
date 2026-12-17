@@ -32,7 +32,7 @@ fun BoxScope.ArtBackdrop(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(modifier = modifier.matchParentSize()) {
         TvRemoteImage(
-            url = if (isDirectImage(art)) art else url(art),
+            url = if (isDirectImagePath(art)) art else url(art),
             contentDescription = null,
             modifier = Modifier.matchParentSize(),
         )
@@ -59,14 +59,6 @@ private fun artScrim(rtl: Boolean): Brush {
         Brush.horizontalGradient(*stops.map { (at, alpha) -> at to veil.copy(alpha = alpha) }.toTypedArray())
     }
 }
-
-/** True when the stored path is already a loadable URL rather than a TMDB `poster_path`. */
-private fun isDirectImage(path: String): Boolean =
-    path.startsWith("file://") ||
-        path.startsWith("content://") ||
-        path.startsWith("data:") ||
-        path.startsWith("http://") ||
-        path.startsWith("https://")
 
 /**
  * The palette's own veil at the art edge: how much of the surface colour sits over the art where the

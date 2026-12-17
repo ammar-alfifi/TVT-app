@@ -82,6 +82,17 @@ class CloudAccountViewModel @Inject constructor(
         }
     }
 
+    fun restore() = start {
+        when (val result = backups.restore()) {
+            is CloudResult.Success -> finish(
+                notice = CloudNotice.Restored(result.value.lists, result.value.items),
+                clearPassword = false,
+            )
+
+            is CloudResult.Failure -> fail(result)
+        }
+    }
+
     fun logout() = start {
         accounts.logout()
         finish(notice = CloudNotice.SignedOut, clearPassword = true)

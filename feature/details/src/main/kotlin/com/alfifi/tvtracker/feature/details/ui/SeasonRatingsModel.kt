@@ -63,6 +63,7 @@ class RatingsLabels(
     val unratedShort: String,
     val mineSuffix: String,
     val cellDescription: (season: String, episode: String, score: String, rated: Boolean) -> String,
+    val cellDescriptionMineUnrated: (season: String, episode: String) -> String,
     val noSeasonRatings: String,
 )
 
@@ -249,12 +250,19 @@ internal object SeasonRatingsModel {
         // star would claim the episode is unrated.
         val shown = if (mineOnly) myRating else value ?: myRating
         val scored = if (mineOnly) myRating != null else value != null
-        val description = labels.cellDescription(
-            seasonNumber.toString(),
-            episodeNumber.toString(),
-            RatingFormat.oneDecimal(shown ?: 0.0),
-            scored,
-        ) + if (mine) labels.mineSuffix else ""
+        val description = if (mineOnly && myRating == null) {
+            labels.cellDescriptionMineUnrated(
+                seasonNumber.toString(),
+                episodeNumber.toString(),
+            )
+        } else {
+            labels.cellDescription(
+                seasonNumber.toString(),
+                episodeNumber.toString(),
+                RatingFormat.oneDecimal(shown ?: 0.0),
+                scored,
+            ) + if (mine) labels.mineSuffix else ""
+        }
         return RatingCellModel(
             episodeNumber = episodeNumber,
             scoreText = shown?.let(RatingFormat::oneDecimal) ?: labels.unratedShort,
