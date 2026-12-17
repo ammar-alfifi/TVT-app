@@ -13,7 +13,7 @@ plugins {
  * Versioning policy: `MAJOR.MINOR.PATCH` → `MAJOR * 10_000 + MINOR * 100 + PATCH`, so a Play
  * upload only needs the name bumped and the code always moves forward. 1.0.0 → 10000.
  */
-val appVersionName = "1.0.62"
+val appVersionName = "1.0.63"
 // The version *code* must keep rising or Android refuses the update; the published *name* is
 // what the user asked for, so it moves with the name and always past builds already out.
 // 10019 shipped as 1.0.7, 10020 as 1.0.8, 10021 as 1.0.9, 10022 as 1.0.10, 10023 as 1.0.11,
@@ -26,10 +26,11 @@ val appVersionName = "1.0.62"
 // 10054 as 1.0.42, 10055 as 1.0.43, 10056 as 1.0.44, 10057 as 1.0.45, 10058 as 1.0.46,
 // 10059 as 1.0.47, 10060 as 1.0.48, 10061 as 1.0.49, 10062 as 1.0.50, 10063 as 1.0.51,
 // 10064 as 1.0.52, 10065 as 1.0.53, 10066 as 1.0.54, 10067 as 1.0.55, 10068 as 1.0.56,
-// 10069 as 1.0.57, 10070 as 1.0.58, 10071 as 1.0.59, 10072 as 1.0.60 and 10073 as 1.0.61;
+// 10069 as 1.0.57, 10070 as 1.0.58, 10071 as 1.0.59, 10072 as 1.0.60, 10073 as 1.0.61,
+// 10074 as 1.0.62;
 // this release moves both the name and the code forward, so the signed APK installs over
-// 1.0.61 and a store upload is accepted.
-val appVersionCode = 10074
+// 1.0.62 and a store upload is accepted.
+val appVersionCode = 10075
 
 /**
  * Release signing never lives in the repository: the keystore sits outside it and is referenced
